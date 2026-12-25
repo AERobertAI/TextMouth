@@ -3157,23 +3157,23 @@ class StepTimeDivisionTests(unittest.TestCase):
 
     def test_generous_margin_gives_way_so_unit_tests_keep_their_time_with_margin(self):
         # 4-piece numbers of December 25, 2026: 5.52m unit, 35.56m UI, 1 late run, 51.5m remaining.
-        # Old rule left only 3.05m (floored to 5m, cutting off unit tests); new rule gives 5.52 * 1.25 = 6.90m.
+        # Old rule left only 3.05m (floored to 5m, cutting off unit tests); new rule gives 5.52 * 1.25 + 1.5 = 8.40m.
         div = uitests.divide_step_time(5.52 * 60, 35.56 * 60, late_runs=1, remaining_seconds=51.5 * 60)
         self.assertTrue(div.fits)
-        self.assertAlmostEqual(div.unit_minutes, 5.52 * uitests.UNIT_TIME_MARGIN, places=2)
+        self.assertAlmostEqual(div.unit_minutes, 5.52 * uitests.UNIT_TIME_MARGIN + uitests.UNIT_RUN_START_MINUTES, places=2)
         self.assertAlmostEqual(div.late_kept_minutes, 51.5 - div.unit_minutes, places=2)
         self.assertGreaterEqual(div.late_kept_minutes, 35.56 + uitests.INTERFACE_RUN_OVERHEAD_MINUTES)
-        self.assertIn("estimate with 1.25x margin", div.why)
+        self.assertIn("estimate with 1.25x margin and their start", div.why)
 
     def test_two_late_runs_each_keep_their_start_up_and_recorded_time(self):
         # Piece 3 of 4 on December 25, 2026: 5.51m unit, 31.69m UI + 0.12m voice across 2 late runs (8m start-up).
         div = uitests.divide_step_time(5.51 * 60, 31.81 * 60, late_runs=2, remaining_seconds=51.5 * 60)
         self.assertTrue(div.fits)
-        self.assertAlmostEqual(div.unit_minutes, 5.51 * uitests.UNIT_TIME_MARGIN, places=2)
+        self.assertAlmostEqual(div.unit_minutes, 5.51 * uitests.UNIT_TIME_MARGIN + uitests.UNIT_RUN_START_MINUTES, places=2)
         self.assertGreaterEqual(div.late_kept_minutes, 31.81 + 2 * uitests.INTERFACE_RUN_OVERHEAD_MINUTES)
 
     def test_when_even_bare_late_time_leaves_too_little_for_unit_tests_it_does_not_fit(self):
-        # 10m unit (needs 12.5m) with 38m UI + 4m start-up (42m bare) in 51.5m leaves only 9.5m.
+        # 10m unit (needs 14m with its start-up) with 38m UI + 4m start-up (42m bare) in 51.5m leaves only 9.5m.
         div = uitests.divide_step_time(10 * 60, 38 * 60, late_runs=1, remaining_seconds=51.5 * 60)
         self.assertFalse(div.fits)
         self.assertAlmostEqual(div.unit_minutes, 51.5 - 42.0, places=2)
