@@ -197,10 +197,18 @@ class ReadyTests(MacCase):
         phone = {"name": "phone", "kind": "iphone-tests", "request": {"ios_ui": True}}
         world = self.work(self.SPEED, self.OTHER, phone)
         self.assertEqual(self.commands(world, "xcrun"), [])
+        self.assertFalse([line for line in self.commands(world) if runner_list.SIMULATOR_SERVICE in line])
         self.folder = self.folder / "second"
         self.folder.mkdir()
         world = self.work(phone, self.SPEED)
+        lines = self.commands(world)
         self.assertEqual(self.commands(world, "xcrun"), ["xcrun simctl shutdown all", "xcrun simctl erase all"])
+        kill_service = f"sudo killall -9 {runner_list.SIMULATOR_SERVICE}"
+        self.assertEqual(lines.count(kill_service), 1)
+        erase = lines.index("xcrun simctl erase all")
+        killed = lines.index(kill_service)
+        coreaudio = lines.index("sudo killall coreaudiod", erase)
+        self.assertTrue(erase < killed < coreaudio, "end CoreSimulatorService after erase and before restarting coreaudiod")
 
     SHEETS = {"name": "sheets", "kind": "voiceover", "request": {"a_place": {}}}
 
