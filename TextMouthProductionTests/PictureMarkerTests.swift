@@ -262,6 +262,49 @@ final class PictureMarkerTests: XCTestCase {
         }
     }
 
+    /// A description keeps a space from the words or the other picture beside
+    /// it (B195): two with nothing between them ran together ("…a red
+    /// boat.Image, described…"), and so did one and its caption. Emphasis, a
+    /// link, a page, and a picture that isn't described are looked past. Left
+    /// out of what is spoken, a description takes its spaces with it.
+    func testADescriptionKeepsApartFromWhatStandsBesideIt() throws {
+        let description = PictureFixtures.machine("3fa9c1d2e4b60718", "A chart.")
+        let line = description.line
+        let page = MarkdownPageMarker(label: "7", ordinal: 7).markdown
+        for (markdown, expected) in [
+            ("![](<a.png>)![](<b.png>)", "\(line) \(line)"),
+            ("![](<a.png>)![](<unknown.png>)\(page)![](<b.png>)", "\(line) \(line)"),
+            ("Ferry![](<a.png>)leaves", "Ferry \(line) leaves"),
+            ("Ferry ![](<a.png>) leaves", "Ferry \(line) leaves"),
+            ("*Ferry*![](<a.png>)**leaves**", "Ferry \(line) leaves"),
+            ("*Ferry![](<a.png>)leaves*", "Ferry \(line) leaves"),
+            ("![](<a.png>)\(page)Figure 1", "\(line) Figure 1"),
+            ("[Ferry](<a.xhtml>)[![](<a.png>)](<large.xhtml>)[leaves](<b.xhtml>)", "Ferry \(line) leaves"),
+            ("[![](<unknown.png>)](<large.xhtml>)![](<a.png>)", line),
+            ("![Pier](<p.png>)![](<a.png>)![Quay](<q.png>)", "Pier \(line) Quay"),
+            ("The plan \\(![](<a.png>)\\), then", "The plan (\(line)), then"),
+            ("東京![](<a.png>)港", "東京 \(line) 港"),
+        ] {
+            let markdown = "Quay.\n\n" + markdown
+
+            let read = try chapter(PictureMarkdown.weaving(markdown) { $0 == "unknown.png" ? nil : description })
+
+            XCTAssertEqual(read.text, "Quay.\n\n" + expected, markdown)
+            let machine = read.pictures.filter { $0.source == .machine }
+            XCTAssertEqual(
+                machine.map { words(of: $0, in: read).trimmingCharacters(in: .whitespaces) },
+                Array(repeating: line, count: expected.components(separatedBy: line).count - 1), markdown
+            )
+            let spoken = NSMutableString(string: read.text)
+            for range in PictureLineFilter.silentRanges(of: read.pictures, under: .authorOnly).reversed() {
+                spoken.deleteCharacters(in: NSRange(location: range.lowerBound, length: range.count))
+            }
+            XCTAssertEqual(
+                (spoken as String).trimmingCharacters(in: .whitespacesAndNewlines), try chapter(markdown).text, markdown
+            )
+        }
+    }
+
     /// An export carries a described picture's words with their mark, as
     /// the text they are, and nothing of the marker: so every export, a
     /// braille file included, says the computer wrote them, as a braille
