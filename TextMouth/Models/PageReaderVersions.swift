@@ -228,9 +228,14 @@ enum PageReaderVersions {
             // a word or number divided by a line-continuation sign is whole,
             // and a contents page is a list without its guide dots; and in any
             // braille a paragraph set in from the left is one, where each row
-            // was a paragraph or a heading (FU88). 1.3.0 shipped in 0.6.11, so
-            // every braille book is read again once more; one with none of
-            // these reads byte for byte as before.
+            // was a paragraph or a heading (FU88). In UEB the letters of a
+            // passage in capitals are capitals, passages in grade 1 and of
+            // numbers, raised and lowered numbers, ".375", joined letters, and
+            // the quotation marks of two cells are read, and in American
+            // braille "George V", "beefsteak", "girlfriend", a quotation after
+            // a hyphen, and a question mark after a dash (FU99). 1.3.0 shipped
+            // in 0.6.11, so every braille book is read again once more; one
+            // with none of these reads byte for byte as before.
             return "1.4.0"
         case .txt:
             // Plain text's form feeds begin pages (PG13), and its own case

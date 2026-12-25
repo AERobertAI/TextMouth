@@ -472,6 +472,36 @@ final class BrailleEbaeFixesTests: BrailleReadingTestCase {
         ])
     }
 
+    /// After a king's or a pope's name V and X are numerals, for a transcriber spells the word out where a
+    /// numeral could be meant (the manual, 14.1f): "George V was" read "George Very was" (FU99).
+    func testANumeralAfterARulersNameIsANumeral() throws {
+        try assertFixed([
+            (",K+ ,GEORGE ,V 0", "King George V was"), (",H5RY ,V4", "Henry V."), (",*>LES ,V1 KING", "Charles V, king"), (",L\\IS ,X 0", "Louis X was"),
+        ])
+        try assertUnchanged([
+            (",*>LES ,V]Y WROTE", "Charles Very wrote"), (",HE IS ,V GD", "He is Very good"), (",! ,V ,HUNGRY", "The Very Hungry"),
+        ])
+    }
+
+    /// "f" and "st" inside a word are no "first", and "friend" keeps its shortform there (EBAE XVI.47.d and f):
+    /// "beefsteak" read "beefirsteak", and "girlfriend" "girlfr" (FU99).
+    func testShortformsInsideAWord() throws {
+        try assertFixed([
+            ("BEEF/1K", "beefsteak"), ("(F/AGE", "offstage"), ("HALF/>V$", "halfstarved"), ("GIRLFR4", "girlfriend."), ("BOYFRS", "boyfriends"),
+            ("GIRLFR'S", "girlfriend's"), ("UNFRLY", "unfriendly"), ("P5FR", "penfriend"), (",GIRLFR%IP", "Girlfriendship"),
+        ])
+        try assertUnchanged([
+            ("H1DF/", "headfirst"), ("H1DF/1", "headfirst,"), ("F/H&", "firsthand"), ("FRLY", "friendly"), (",,CFR", "CFR"), (",CFR4", "Cfr."),
+        ])
+        // liblouis alone reads its first full stop as "dd".
+        XCTAssertEqual(try read(",S4,AFR4", contracted).text, "S.Afr.")
+    }
+
+    /// "be" and its shortforms after a parenthesis, in one that a hyphen follows: "(before)-man" read "(bef)-man" (FU99).
+    func testAShortformInParenthesesBeforeAHyphen() throws {
+        try assertFixed([("72F7-MAN", "(before)-man"), ("72C7-MAN", "(because)-man"), ("72H7-MAN", "(behind)-man")])
+    }
+
     // MARK: - Marks that end a word
 
     /// No word of one lower sign touches a dash (the NLS manual, 7.2a), so what stands
@@ -488,6 +518,25 @@ final class BrailleEbaeFixesTests: BrailleReadingTestCase {
             ("7! M5--7 !Y87", "(the men -- were they?)"), ("7OR S7--& !Y--7", "(or so) -- and they -- were"),
         ])
         try assertUnchanged([(",WAIT--6 HE", "Wait -- ! he"), (",WAIT--7' HE", "Wait -- ] he"), ("X IS--! CAT", "it is -- the cat"), ("I--0,Y", "I -- by You")])
+    }
+
+    /// "A space is necessary after a dash if it ends an incomplete sentence" (EBAE I.6), so ⠦ after a dash
+    /// is a question mark before a capitalized word: "What did you--? He" read "you -- his He" (FU99).
+    func testAQuestionMarkAfterADashEndsItsSentence() throws {
+        try assertFixed([(",:AT DID Y--8 ,HE", "What did you -- ? He"), ("Y--8 8,NO0", "you -- ? \"No\"")])
+    }
+
+    /// A quotation after a hyphen opens there, and one before it closes: "stop"-"go" read "stop"-8go", and
+    /// 'smiley'-face 'smiley"'-face (FU99).
+    func testQuotationMarksBesideAHyphenAreRead() throws {
+        try assertFixed([
+            ("8/OP0-8G0", "\"stop\"-\"go\""), ("8S0-8S0", "\"so\"-\"so\""), ("MAN-8NO0 X", "man-\"no\" it"), ("7MAN-8NO07", "(man-\"no\")"),
+            (",8SMILEY0'-FACE", "'smiley'-face"), (",8,I0'-^W", "'I'-word"), ("MAN-,8NO0'", "man-'no'"), ("#B-8G0", "2-\"go\""),
+        ])
+        try assertUnchanged([("8NO0--8YES0", "\"no\" -- \"yes\""), ("WORD-8", "word-?")])
+        XCTAssertEqual(try read(",8NO0'--,8YES0'", contracted).text, "'no' -- 'yes'")
+        // The sign of italics holds for the whole word.
+        XCTAssertEqual(BrailleBookReader.markdownLine(of: try read(".MAN-8NO0 X", contracted)), #"*man\-\"no*\" it"#)
     }
 
     /// "to" and "by" never come before a mark (8.1c), so ⠖ and ⠴ between two others are
