@@ -20618,157 +20618,157 @@
       }
     },
     "audioEditor.editsDoNotFitExplanation" : {
-      "comment" : "Explains the question about audio edits that no longer fit: a likely cause, then what Start Over does.",
+      "comment" : "Explains the question about audio edits that no longer fit: a likely cause, then what Start Over does. Markers are places the listener marked in the audio; the recorded sound is what they recorded over or into the book's audio.",
       "extractionState" : "manual",
       "localizations" : {
         "ar" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "ربما غيّر برنامج آخر الملف الصوتي. ابدأ من جديد لتعديل الصوت كما هو الآن؛ وتُحفظ نسخة من التعديلات القديمة في حزمة الكتاب."
+            "value" : "ربما غيّر برنامج آخر الملف الصوتي. ابدأ من جديد لتعديل الصوت كما هو الآن، من دون التعديلات والعلامات القديمة. وتبقى نسخة منها في حزمة الكتاب، مع أي صوت سجّلته لها."
           }
         },
         "bn" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "অন্য কোনো প্রোগ্রাম হয়তো অডিও ফাইলটি বদলে দিয়েছে। অডিওটি এখন যেমন আছে তেমন অবস্থায় সম্পাদনা করতে নতুন করে শুরু করুন; পুরনো সম্পাদনাগুলোর একটি কপি বইয়ের প্যাকেজে রাখা হয়।"
+            "value" : "অন্য কোনো প্রোগ্রাম হয়তো অডিও ফাইলটি বদলে দিয়েছে। পুরনো সম্পাদনা ও মার্কার ছাড়া অডিওটি এখন যেমন আছে তেমন অবস্থায় সম্পাদনা করতে নতুন করে শুরু করুন। সেগুলোর একটি কপি, সেগুলোর জন্য আপনার রেকর্ড করা যেকোনো শব্দ সহ, বইয়ের প্যাকেজে থাকে।"
           }
         },
         "de" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Vielleicht hat ein anderes Programm die Audiodatei geändert. Fange neu an, um das Audio so zu bearbeiten, wie es jetzt ist; eine Kopie der alten Bearbeitungen bleibt im Paket des Buchs."
+            "value" : "Vielleicht hat ein anderes Programm die Audiodatei geändert. Fange neu an, um das Audio so zu bearbeiten, wie es jetzt ist, ohne die alten Bearbeitungen und Marker. Eine Kopie davon bleibt im Paket des Buchs, mitsamt den Aufnahmen, die du dafür gemacht hast."
           }
         },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "The audio file may have been changed by another program. Start over to edit the audio as it is now; a copy of the old edits is kept in the book's package."
+            "value" : "The audio file may have been changed by another program. Start over to edit the audio as it is now, without the old edits and markers. A copy of them, with any sound you recorded for them, stays in the book's package."
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Puede que otro programa haya cambiado el archivo de audio. Empieza de nuevo para editar el audio tal como está ahora; se conserva una copia de las ediciones anteriores en el paquete del libro."
+            "value" : "Puede que otro programa haya cambiado el archivo de audio. Empieza de nuevo para editar el audio tal como está ahora, sin las ediciones ni las marcas anteriores. En el paquete del libro se conserva una copia de ellas, con el sonido que hayas grabado para ellas."
           }
         },
         "fa" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "شاید برنامه‌ی دیگری فایل صوتی را تغییر داده باشد. برای ویرایش صدا به همان صورت فعلی، از ابتدا شروع کنید؛ یک نسخه از ویرایش‌های قبلی در بسته‌ی کتاب نگه داشته می‌شود."
+            "value" : "شاید برنامه‌ی دیگری فایل صوتی را تغییر داده باشد. برای ویرایش صدا به همان صورت فعلی، بدون ویرایش‌ها و علامت‌های قبلی، از ابتدا شروع کنید. یک نسخه از آن‌ها، همراه با هر صدایی که برایشان ضبط کرده‌اید، در بسته‌ی کتاب می‌ماند."
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Un autre programme a peut-être changé le fichier audio. Recommencez pour modifier l’audio tel qu’il est maintenant ; une copie des anciennes modifications est conservée dans le paquet du livre."
+            "value" : "Un autre programme a peut-être changé le fichier audio. Recommencez pour modifier l’audio tel qu’il est maintenant, sans les anciennes modifications ni les anciens marqueurs. Une copie en est conservée dans le paquet du livre, avec les sons que vous avez enregistrés pour ces modifications."
           }
         },
         "he" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "ייתכן שתוכנה אחרת שינתה את קובץ השמע. התחל מחדש כדי לערוך את השמע כפי שהוא עכשיו; עותק של העריכות הקודמות נשמר בחבילת הספר."
+            "value" : "ייתכן שתוכנה אחרת שינתה את קובץ השמע. התחל מחדש כדי לערוך את השמע כפי שהוא עכשיו, ללא העריכות ונקודות הציון הקודמות. עותק שלהן, עם כל צליל שהקלטת עבורן, נשאר בחבילת הספר."
           }
         },
         "hi" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "हो सकता है किसी और प्रोग्राम ने ऑडियो फ़ाइल बदल दी हो। ऑडियो जैसा अभी है वैसे ही संपादित करने के लिए नए सिरे से शुरू करें; पुराने संपादनों की एक प्रति पुस्तक के पैकेज में रखी जाती है।"
+            "value" : "हो सकता है किसी और प्रोग्राम ने ऑडियो फ़ाइल बदल दी हो। पुराने संपादनों और मार्करों के बिना, ऑडियो जैसा अभी है वैसे ही संपादित करने के लिए नए सिरे से शुरू करें। उनकी एक प्रति, उनके लिए आपकी रिकॉर्ड की गई हर ध्वनि के साथ, पुस्तक के पैकेज में रहती है।"
           }
         },
         "id" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Mungkin program lain telah mengubah file audio. Mulai dari awal untuk mengedit audio sebagaimana adanya sekarang; salinan edit lama disimpan di paket buku."
+            "value" : "Mungkin program lain telah mengubah file audio. Mulai dari awal untuk mengedit audio sebagaimana adanya sekarang, tanpa edit dan penanda lama. Salinannya, beserta suara yang Anda rekam untuk edit itu, tetap ada di paket buku."
           }
         },
         "it" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Il file audio potrebbe essere stato cambiato da un altro programma. Ricomincia per modificare l’audio così com’è ora; una copia delle vecchie modifiche viene conservata nel pacchetto del libro."
+            "value" : "Il file audio potrebbe essere stato cambiato da un altro programma. Ricomincia per modificare l’audio così com’è ora, senza le vecchie modifiche e i vecchi marcatori. Una copia, con i suoni registrati per quelle modifiche, resta nel pacchetto del libro."
           }
         },
         "ja" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "別のプログラムがオーディオファイルを変更した可能性があります。最初からやり直すと、現在のオーディオを編集できます。以前の編集のコピーはブックのパッケージ内に保管されます。"
+            "value" : "別のプログラムがオーディオファイルを変更した可能性があります。最初からやり直すと、以前の編集とマーカーなしで、現在のオーディオを編集できます。それらのコピーは、編集のために録音した音声とともに、ブックのパッケージ内に残ります。"
           }
         },
         "ko" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "다른 프로그램이 오디오 파일을 변경했을 수 있습니다. 처음부터 다시 시작하면 현재 상태의 오디오를 편집할 수 있으며, 이전 편집의 사본은 책 패키지에 보관됩니다."
+            "value" : "다른 프로그램이 오디오 파일을 변경했을 수 있습니다. 처음부터 다시 시작하면 이전 편집과 마커 없이 현재 상태의 오디오를 편집할 수 있습니다. 이전 편집과 마커의 사본은 편집을 위해 녹음한 소리와 함께 책 패키지에 남습니다."
           }
         },
         "nl" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Misschien heeft een ander programma het audiobestand gewijzigd. Begin opnieuw om de audio te bewerken zoals die nu is; een kopie van de oude bewerkingen blijft in het pakket van het boek."
+            "value" : "Misschien heeft een ander programma het audiobestand gewijzigd. Begin opnieuw om de audio te bewerken zoals die nu is, zonder de oude bewerkingen en markeringen. Een kopie daarvan blijft in het pakket van het boek, met het geluid dat je ervoor hebt opgenomen."
           }
         },
         "pl" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Być może inny program zmienił plik dźwiękowy. Zacznij od nowa, aby edytować dźwięk w obecnej postaci; kopia dawnych edycji zostaje w pakiecie książki."
+            "value" : "Być może inny program zmienił plik dźwiękowy. Zacznij od nowa, aby edytować dźwięk w obecnej postaci, bez dawnych edycji i znaczników. Ich kopia, razem z nagranym do nich dźwiękiem, zostaje w pakiecie książki."
           }
         },
         "pt-BR" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Talvez outro programa tenha alterado o arquivo de áudio. Recomece para editar o áudio como ele está agora; uma cópia das edições antigas é mantida no pacote do livro."
+            "value" : "Talvez outro programa tenha alterado o arquivo de áudio. Recomece para editar o áudio como ele está agora, sem as edições e marcas antigas. Uma cópia delas, com o som que você gravou para elas, permanece no pacote do livro."
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Возможно, аудиофайл изменила другая программа. Начните заново, чтобы редактировать аудио в нынешнем виде; копия старых правок сохраняется в пакете книги."
+            "value" : "Возможно, аудиофайл изменила другая программа. Начните заново, чтобы редактировать аудио в нынешнем виде, без старых правок и меток. Их копия вместе со звуком, который вы для них записали, остаётся в пакете книги."
           }
         },
         "sv" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Ett annat program kan ha ändrat ljudfilen. Börja om för att redigera ljudet som det är nu; en kopia av de gamla redigeringarna sparas i bokens paket."
+            "value" : "Ett annat program kan ha ändrat ljudfilen. Börja om för att redigera ljudet som det är nu, utan de gamla redigeringarna och ljudmärkena. En kopia av dem, med det ljud du har spelat in för dem, finns kvar i bokens paket."
           }
         },
         "th" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "โปรแกรมอื่นอาจเปลี่ยนไฟล์เสียง เริ่มใหม่เพื่อแก้ไขเสียงตามที่เป็นอยู่ตอนนี้ สำเนาของการแก้ไขเดิมจะเก็บไว้ในแพ็กเกจของหนังสือ"
+            "value" : "โปรแกรมอื่นอาจเปลี่ยนไฟล์เสียง เริ่มใหม่เพื่อแก้ไขเสียงตามที่เป็นอยู่ตอนนี้ โดยไม่มีการแก้ไขและเครื่องหมายเดิม สำเนาของสิ่งเหล่านั้น พร้อมเสียงที่คุณบันทึกไว้สำหรับการแก้ไข จะยังอยู่ในแพ็กเกจของหนังสือ"
           }
         },
         "tr" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Ses dosyasını başka bir program değiştirmiş olabilir. Sesi şimdiki haliyle düzenlemek için baştan başlayın; eski düzenlemelerin bir kopyası kitabın paketinde saklanır."
+            "value" : "Ses dosyasını başka bir program değiştirmiş olabilir. Sesi şimdiki haliyle, eski düzenlemeler ve işaretler olmadan düzenlemek için baştan başlayın. Bunların bir kopyası, onlar için kaydettiğiniz seslerle birlikte kitabın paketinde kalır."
           }
         },
         "uk" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Можливо, аудіофайл змінила інша програма. Почніть спочатку, щоб редагувати аудіо в нинішньому вигляді; копія старих правок зберігається в пакеті книги."
+            "value" : "Можливо, аудіофайл змінила інша програма. Почніть спочатку, щоб редагувати аудіо в нинішньому вигляді, без старих правок і міток. Їхня копія разом зі звуком, який ви для них записали, залишається в пакеті книги."
           }
         },
         "ur" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "ممکن ہے کسی اور پروگرام نے آڈیو فائل بدل دی ہو۔ آڈیو جیسی اب ہے ویسی ہی ترمیم کرنے کے لیے نئے سرے سے شروع کریں؛ پرانی ترامیم کی ایک کاپی کتاب کے پیکیج میں رکھی جاتی ہے۔"
+            "value" : "ممکن ہے کسی اور پروگرام نے آڈیو فائل بدل دی ہو۔ پرانی ترامیم اور مارکرز کے بغیر، آڈیو جیسی اب ہے ویسی ہی ترمیم کرنے کے لیے نئے سرے سے شروع کریں۔ ان کی ایک کاپی، ان کے لیے آپ کی ریکارڈ کی گئی ہر آواز کے ساتھ، کتاب کے پیکیج میں رہتی ہے۔"
           }
         },
         "vi" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Có thể một chương trình khác đã thay đổi tệp âm thanh. Hãy bắt đầu lại để chỉnh sửa âm thanh như hiện tại; một bản sao của các chỉnh sửa cũ được giữ trong gói của sách."
+            "value" : "Có thể một chương trình khác đã thay đổi tệp âm thanh. Hãy bắt đầu lại để chỉnh sửa âm thanh như hiện tại, không có các chỉnh sửa và điểm đánh dấu cũ. Một bản sao của chúng, kèm âm thanh bạn đã ghi cho chúng, vẫn nằm trong gói của sách."
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "音频文件可能已被其他程序更改。重新开始即可编辑现在的音频；旧编辑的副本会保留在图书的包中。"
+            "value" : "音频文件可能已被其他程序更改。重新开始即可编辑现在的音频，但不含旧的编辑和标记。它们的副本，连同你为这些编辑录制的声音，会保留在图书的包中。"
           }
         },
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "音訊檔案可能已被其他程式更改。重新開始即可編輯目前的音訊；舊編輯的副本會保留在書籍套件中。"
+            "value" : "音訊檔案可能已被其他程式更改。重新開始即可編輯目前的音訊，但不含舊的編輯和標記。它們的副本，連同你為這些編輯錄製的聲音，會保留在書籍套件中。"
           }
         }
       }
@@ -697766,7 +697766,7 @@
       }
     },
     "savedText.chapters.mac" : {
-      "comment" : "Shown in an audiobook's reader and spoken as the book opens. The first %@ is the book's title, the second the numbers of the chapters that are missing, such as \"2, 5–7\".",
+      "comment" : "Shown in an audiobook's reader and spoken as the book opens. The first %@ is the book's title, the second the numbers of the chapters that are missing, such as \"2, 5 to 7\".",
       "extractionState" : "manual",
       "localizations" : {
         "ar" : {
@@ -697910,19 +697910,19 @@
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "“%1$@”的一部分不在这台 Mac上，且无法下载。这里没有的章节：%2$@。播放其中任意一章即可重试。"
+            "value" : "“%1$@”的一部分不在这台 Mac 上，且无法下载。这里没有的章节：%2$@。播放其中任意一章即可重试。"
           }
         },
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "「%1$@」的一部分不在這部 Mac上，且無法下載。此處沒有的章節：%2$@。播放其中任一章即可重試。"
+            "value" : "「%1$@」的一部分不在這部 Mac 上，且無法下載。此處沒有的章節：%2$@。播放其中任一章即可重試。"
           }
         }
       }
     },
     "savedText.chapters.phone" : {
-      "comment" : "Shown in an audiobook's reader on an iPhone and spoken as the book opens. The first %@ is the book's title, the second the numbers of the chapters that are missing, such as \"2, 5–7\".",
+      "comment" : "Shown in an audiobook's reader on an iPhone and spoken as the book opens. The first %@ is the book's title, the second the numbers of the chapters that are missing, such as \"2, 5 to 7\".",
       "extractionState" : "manual",
       "localizations" : {
         "ar" : {
@@ -698066,13 +698066,13 @@
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "“%1$@”的一部分不在这部 iPhone上，且无法下载。这里没有的章节：%2$@。播放其中任意一章即可重试。"
+            "value" : "“%1$@”的一部分不在这部 iPhone 上，且无法下载。这里没有的章节：%2$@。播放其中任意一章即可重试。"
           }
         },
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "「%1$@」的一部分不在這支 iPhone上，且無法下載。此處沒有的章節：%2$@。播放其中任一章即可重試。"
+            "value" : "「%1$@」的一部分不在這支 iPhone 上，且無法下載。此處沒有的章節：%2$@。播放其中任一章即可重試。"
           }
         }
       }

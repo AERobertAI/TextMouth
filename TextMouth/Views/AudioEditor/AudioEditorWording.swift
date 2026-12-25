@@ -125,10 +125,11 @@ enum AudioEditorWording {
         InterfaceText.line("audioEditor.editsDoNotFitQuestion", "Saved edits of \(book) no longer fit its audio.")
     }
 
-    /// What starting over does to edits that no longer fit.
+    /// What starting over does to edits that no longer fit: what goes, and
+    /// what stays, the user's recordings among it.
     static var editsDoNotFitExplanation: String {
-        // Translators: Explains the question about audio edits that no longer fit: a likely cause, then what Start Over does.
-        InterfaceText.line("audioEditor.editsDoNotFitExplanation", "The audio file may have been changed by another program. Start over to edit the audio as it is now; a copy of the old edits is kept in the book's package.")
+        // Translators: Explains the question about audio edits that no longer fit: a likely cause, then what Start Over does. Markers are places the listener marked in the audio; the recorded sound is what they recorded over or into the book's audio.
+        InterfaceText.line("audioEditor.editsDoNotFitExplanation", "The audio file may have been changed by another program. Start over to edit the audio as it is now, without the old edits and markers. A copy of them, with any sound you recorded for them, stays in the book's package.")
     }
 
     /// The button that starts over with an empty history.
