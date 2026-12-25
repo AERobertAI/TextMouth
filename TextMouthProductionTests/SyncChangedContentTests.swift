@@ -158,7 +158,7 @@ final class SyncChangedContentTests: XCTestCase {
         _ name: String, in sandbox: URL, drive: URL,
         preferences: UserDefaults? = nil, dataDirectory: URL? = nil, library: Library = Library(),
         makeAccess: @escaping @Sendable @MainActor (Data) -> any SyncFolderAccess = { PlainSyncFolderAccess(bookmark: $0) },
-        connection: NetworkPathReport = NetworkPathReport(isSatisfied: true), freeSpace: Int64 = 100_000_000_000
+        connection: NetworkPathReport = NetworkPathReport(isSatisfied: true), freeSpace: @escaping @Sendable () -> Int64 = { 100_000_000_000 }
     ) throws -> Device {
         let dataDirectory = dataDirectory ?? sandbox.appendingPathComponent(name, isDirectory: true)
         let libraryDirectory = dataDirectory.appendingPathComponent("Library", isDirectory: true)
@@ -175,7 +175,7 @@ final class SyncChangedContentTests: XCTestCase {
             now: { Date(timeIntervalSince1970: 1_700_000_000) },
             sleep: { _ in try await Task.sleep(for: .seconds(3600)) },
             announce: { _ in },
-            freeSpace: { _ in freeSpace },
+            freeSpace: { _ in freeSpace() },
             pauseWhileJoining: { _ in }
         )
         let center = SyncCenter(environment: environment)
@@ -866,11 +866,44 @@ final class SyncChangedContentTests: XCTestCase {
             let phone = try makeDevice(
                 "iPhone", in: world.phone.dataDirectory.deletingLastPathComponent(), drive: world.folder.deletingLastPathComponent(),
                 preferences: world.phone.preferences, dataDirectory: world.phone.dataDirectory, library: world.phone.host.library,
-                connection: connection, freeSpace: freeSpace
+                connection: connection, freeSpace: { freeSpace }
             )
             await sync(phone)
             XCTAssertEqual(try Data(contentsOf: file), isPutBack ? PowerCut.whole : PowerCut.cutShort.left)
             XCTAssertEqual(manifests(world).count, 1, "nothing went up")
+        }
+    }
+
+    /// Two books changed on the Mac, and the iPhone's disk has room for either, not for both. One is taken, and the other
+    /// waits until there is room again. Each used to be compared with the room there was before the first (FU21).
+    func testEachUpdateNeedsTheRoomThatTheOnesBeforeItLeft() async throws {
+        let world = try await makeWorld()
+        let other = try importBook("Another book.", on: world.mac)
+        await sync(world.mac)
+        await sync(world.phone)
+        let otherPackage = try await download(other, on: world.phone, from: world.folder)
+        let longer = String(repeating: "A longer edition. ", count: 200)
+        try write(longer, as: Name.book, in: world.macPackage)
+        try write(longer + "The end.", as: Name.book, in: package(of: other, on: world.mac))
+        await sync(world.mac)
+
+        let library = world.phone.host.libraryDirectory
+        /// The bytes of every file in the iPhone's library.
+        @Sendable func used() -> Int64 {
+            let names = FileManager.default.enumerator(atPath: library.path)?.allObjects as? [String] ?? []
+            return names.reduce(0) { $0 + StoreBackup.size(of: library.appendingPathComponent($1)) }
+        }
+        let before = used()
+        for (room, taken) in [(Int64(5_000), 1), (100_000_000_000, 2)] {
+            // The iPhone's TextMouth, started again.
+            let phone = try makeDevice(
+                "iPhone", in: world.phone.dataDirectory.deletingLastPathComponent(), drive: world.folder.deletingLastPathComponent(),
+                preferences: world.phone.preferences, dataDirectory: world.phone.dataDirectory, library: world.phone.host.library,
+                freeSpace: { StoreBackupBudget.reserve + room - (used() - before) }
+            )
+            await sync(phone)
+            let editions = [world.phonePackage, otherPackage].map { text(of: Name.book, in: $0)?.hasPrefix(longer) }
+            XCTAssertEqual(editions.filter { $0 == true }.count, taken)
         }
     }
 

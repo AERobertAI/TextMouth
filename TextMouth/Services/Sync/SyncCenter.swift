@@ -1296,7 +1296,7 @@ struct SyncCenterEnvironment {
     private func updateContents(_ updates: [SyncContentUpdate], host: any SyncLibraryHost, mayDownload: Bool) async -> Set<SyncKey> {
         guard !updates.isEmpty, let access, let storeID, let local, let dataDirectory else { return [] }
         let staging = local.stagingFolder
-        let room = environment.freeSpace(dataDirectory) - StoreBackupBudget.reserve
+        let freeSpace = environment.freeSpace
         var landed = Set<SyncKey>()
         for update in updates {
             // The library is read anew for each book: the fetch before it took time.
@@ -1328,7 +1328,8 @@ struct SyncCenterEnvironment {
                     return try await fetch.update(
                         package: package.url, to: update.content.manifest, takesDerivedText: takesDerivedText,
                         source: book.bookFileURL.lastPathComponent,
-                        mayFetch: { bytes in mayDownload && bytes <= room },
+                        // Read for each book: the ones before it may have filled the disk (FU21).
+                        mayFetch: { bytes in mayDownload && bytes <= freeSpace(dataDirectory) - StoreBackupBudget.reserve },
                         // Asked again once the files are here: the book may have been opened meanwhile.
                         mayReplace: { [weak self] in await self?.mayReplaceFiles(of: id) ?? false }
                     )
