@@ -1834,9 +1834,11 @@ final class BookManifestEditTests: XCTestCase {
     }
 
     /// Files that come from another device can hold a manifest older than the row, as a book downloaded before the new title's
-    /// own file is there. The row's title stands. A series that no device ever gave the book is taken from the manifest.
+    /// own file is there. The row's title stands. A series that no device ever gave the book is taken from the manifest. So is
+    /// an edit made here that no look has seen, while only other files of the book come.
     func testAnArrivingManifestOlderThanTheRowIsPassedOver() throws {
         let (_, book, sessions, manifest) = try makeSyncedBook("Arriving Manifest")
+        let folder = book.bookFileURL.lastPathComponent
         var renamed = changed(book, title: "Night Pilots")
         try save(#"{"title": "Harbour Pilots", "series": "Tide Watch", "narrator": "Ines Okafor"}"#, to: manifest)
         sessions.noteArrived(renamed)
@@ -1844,6 +1846,12 @@ final class BookManifestEditTests: XCTestCase {
         renamed.details[.narrator] = "Ines Okafor"
         XCTAssertNil(taken(by: sessions, from: renamed))
         XCTAssertEqual(try manifestTitle(of: book), "Harbour Pilots")
+
+        for (paths, expected) in [([folder + "/01.wav"], [.title: "Dusk Pilots"]), ([folder + "/manifest.json"], nil)] as [([String], [Book.MetadataField: String]?)] {
+            try save(#"{"title": "Dusk Pilots", "series": "Tide Watch", "narrator": "Ines Okafor"}"#, to: manifest)
+            sessions.noteArrived(renamed, at: paths)
+            XCTAssertEqual(taken(by: sessions, from: renamed), expected, "\(paths) came")
+        }
     }
 
     /// The title typed here is written into the manifest again when another device's file brings back the one it replaced, so

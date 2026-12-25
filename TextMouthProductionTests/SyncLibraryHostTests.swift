@@ -430,7 +430,8 @@ final class SyncLibraryHostTests: XCTestCase {
     }
 
     /// A title that comes by sync stays though the audiobook's own manifest.json still holds the old one, as it does until the
-    /// other device's file is here, and so it does when a file with the old title comes (B280).
+    /// other device's file is here, and so it does when a file with an old title comes. A title typed into the file here is
+    /// taken, though other files of the book came since (B280).
     func testASyncedTitleIsNotTakenBackByTheAudiobooksManifest() async throws {
         let world = try makeIntegrationWorld("Synced Title Host")
         let book = try world.makeSilentAudioBook(title: "Harbour Pilots", trackDurations: [0.2], manifest: #"{"title": "Harbour Pilots"}"#)
@@ -449,12 +450,19 @@ final class SyncLibraryHostTests: XCTestCase {
         }
         XCTAssertEqual(try titleAfterALook(), "Night Pilots", "the old manifest took the title back")
 
-        world.library.syncDidUpdateContent(
-            bookID: book.id, content: makeNewBook("Harbour Pilots").content, outcome: StoreUpdateOutcome(changedPaths: [TextMouthPaths.transcriptFileName])
-        )
+        /// Writes `title` into the manifest, and tells the library that the files at `paths` came from the other device.
+        func bring(_ paths: [String], withTitle title: String) throws {
+            try Data("{\"title\": \"\(title)\"}".utf8).write(to: book.bookFileURL.appendingPathComponent("manifest.json"))
+            world.library.syncDidUpdateContent(
+                bookID: book.id, content: makeNewBook("Harbour Pilots").content, outcome: StoreUpdateOutcome(changedPaths: paths)
+            )
+        }
+        try bring([book.bookFileURL.lastPathComponent + "/manifest.json"], withTitle: "The Pilots")
         XCTAssertEqual(try titleAfterALook(), "Night Pilots", "a manifest that came took the title back")
         world.library.syncDidFetch(bookID: book.id, contentPath: nil)
         XCTAssertEqual(try titleAfterALook(), "Night Pilots", "a downloaded manifest took the title back")
+        try bring([TextMouthPaths.transcriptFileName], withTitle: "Dusk Pilots")
+        XCTAssertEqual(try titleAfterALook(), "Dusk Pilots", "a title typed into the file here was passed over")
     }
 
     /// Another edition's file can have another ISBN, and each device reads

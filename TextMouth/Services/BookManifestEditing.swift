@@ -1057,15 +1057,21 @@ final class BookManifestEditSessions: Sendable {
         }
     }
 
-    /// Notes that files of `book` came from another device. Where their manifest and the row differ, the row stands: it has
-    /// what the sync says, and an edit of that manifest comes as a change of the row, from the device it was made on. A value
-    /// that TextMouth wrote over on this device is written over again, so that every device gets it. A detail the row was
-    /// never given is left to the look, which takes the manifest's.
-    func noteArrived(_ book: Book) {
+    /// Notes that files of `book` came from another device: those at `paths` in its package, or all of them. Where their
+    /// manifest and the row differ, the row stands: it has what the sync says, and an edit of that manifest comes as a change
+    /// of the row, from the device it was made on. A value that TextMouth wrote over on this device is written over again, so
+    /// that every device gets it. A detail the row was never given is left to the look, which takes the manifest's. So is
+    /// a manifest that is not among `paths`: it can hold an edit made here.
+    func noteArrived(_ book: Book, at paths: [String]? = nil) {
         queue.async { [self] in
             boundary.perform(.contentAnalysis) { _ in
                 let current = boundary.rebasedToCurrent(book)
                 guard let changes = BookManifestFile.changes(to: current) else { return }
+                if let paths {
+                    let manifest = AudioManifestLocation.find(in: current.bookFileURL)?.url.standardizedFileURL.path
+                    let arrived = paths.map { current.tmbDirectory.appendingPathComponent($0).standardizedFileURL.path }
+                    guard arrived.contains(where: { $0 == manifest }) else { return }
+                }
                 let given = changes
                     .filter { !Book.MetadataField.details.contains($0.key) || current.details[$0.key] != nil }
                     .mapValues { [ManifestOwedFields.digest(of: $0)] }

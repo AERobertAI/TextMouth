@@ -642,10 +642,16 @@ extension LibraryViewModel: SyncLibraryHost {
             let path = book.tmbDirectory.appendingPathComponent(contentPath).path
             if book.filePath != path { updateBook(id: bookID) { $0.filePath = path } }
         }
-        guard let fetched = bookByID(bookID) else { return }
-        if BookManifestEditing.mayHaveTrackFolder(fetched) { BookManifestEditSessions.shared.noteArrived(fetched) }
+        noteArrivedManifest(of: bookID)
         // An edit made on another device comes before the first reading here (FU26).
-        takeTravelingEditBeforeFirstReading(of: fetched)
+        if let fetched = bookByID(bookID) { takeTravelingEditBeforeFirstReading(of: fetched) }
+    }
+
+    /// Tells the looks at the audiobooks' manifests that files of the book `bookID` came from another device: those at
+    /// `paths` in its package, or all of them. Their manifest may be older than the row (B280).
+    private func noteArrivedManifest(of bookID: UUID, at paths: [String]? = nil) {
+        guard let book = bookByID(bookID), BookManifestEditing.mayHaveTrackFolder(book) else { return }
+        BookManifestEditSessions.shared.noteArrived(book, at: paths)
     }
 
     /// Fetches the book `id`, which this device has yet to fetch from its web address (FR69), for
@@ -672,7 +678,8 @@ extension LibraryViewModel: SyncLibraryHost {
         if outcome.keptBothFiles {
             VoiceOverAnnouncer.announce(SyncWording.keptBothFiles(bookTitle: book.title, usesOwnFile: outcome.usesOwnFile))
         }
-        if BookManifestEditing.mayHaveTrackFolder(book) { BookManifestEditSessions.shared.noteArrived(book) }
+        // Once the row names the folder that came.
+        defer { noteArrivedManifest(of: bookID, at: outcome.changedPaths) }
         let readsTextAgain = outcome.readsTextAgain(ofAudiobook: content.format.isAudio)
         guard outcome.changedContent || readsTextAgain else { return }
         let path = outcome.contentPath.map { book.tmbDirectory.appendingPathComponent($0).path }
