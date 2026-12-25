@@ -649,6 +649,13 @@ final class SyncChangedContentTests: XCTestCase {
         await sync(world.phone)
         XCTAssertEqual(manifests(world).count, 1)
         XCTAssertTrue(world.phone.host.updates.isEmpty)
+
+        // The book has something new as well, whose copy leaves out the files that are there by name.
+        try whole.prefix(9).write(to: copy)
+        try write("{\"segments\":[]}", as: Name.transcript, in: world.macPackage)
+        let (changed, _) = try restartMac(of: world)
+        await sync(changed)
+        XCTAssertEqual(try Data(contentsOf: copy), whole, "not looked for in a book that changed")
     }
 
     /// The name of the copy that the sync folder has of the file of the book whose package is `package`.

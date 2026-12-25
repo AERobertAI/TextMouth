@@ -40,7 +40,7 @@ TextMouth Sync/Devices/<device id>/device.json, <seq>.changes.json, <seq>.snapsh
 <!-- id: store-damaged-copies; keys: B259, sendDamagedFilesAgain, damageLookDue, doubtful blob, size 0, evicted; src: TextMouth/Services/Sync/StoreBackup.swift, TextMouth/Services/Sync/PlainSyncFolderAccess.swift, TextMouth/Services/Sync/SyncCenter.swift, TextMouthProductionTests/StoreBackupTests.swift, TextMouthProductionTests/SyncChangedContentTests.swift -->
 
 A backup skips each blob whose name is in the folder, so one that was damaged there would stay so.
-`StoreBackup.sendDamagedFilesAgain` looks at the blobs of each book the backup has nothing new of:
+`StoreBackup.sendDamagedFilesAgain` looks at the blobs of each book, once the books with something new are copied:
 - a listed size that differs from the pointer's raises a doubt; no size raises none, nor does a blob on its way up;
 - `PlainSyncFolderAccess.list` gives no size for a stand-in, nor for a file in the cloud whose size is 0, as iCloud Drive can report for one it evicted;
 - the device's own file must be as the pointer records it, with the SHA-256 that names the blob;

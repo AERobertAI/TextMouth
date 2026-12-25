@@ -181,7 +181,7 @@ struct SyncCenterEnvironment {
     /// their files were (`StorePointer.replacementVersion`), while what else the sync folder has of them can't be read
     /// (B255), or here with a file that can't be compared with its good copy yet (FU94).
     private var waitingBooks: Set<UUID> = []
-    /// When a backup next looks for damaged copies of the books it has nothing new of (B259), nil once one has: the first
+    /// When a backup next looks for damaged copies of the books' files (B259), nil once one has: the first
     /// after launch, each after Sync Now, and one after a look that couldn't end, `damageLooksFailed` of them in a row. Every
     /// look lists each book's folder, and waits for each doubtful copy.
     private var damageLookDue: Date? = .distantPast
@@ -1139,7 +1139,9 @@ struct SyncCenterEnvironment {
                 }
                 if await self.takeLookForDamage() {
                     var couldEnd = true
-                    for (bookID, package) in scan.unchanged {
+                    // The books that had something new too: their copies left out each file whose name is in the folder.
+                    let packages = scan.unchanged.merging(scanned.map { ($0.bookID, $0.package) }) { package, _ in package }
+                    for (bookID, package) in packages {
                         do {
                             try Task.checkCancellation()
                             guard try await backup.sendDamagedFilesAgain(of: package, bookID: bookID, mayFetch: {
