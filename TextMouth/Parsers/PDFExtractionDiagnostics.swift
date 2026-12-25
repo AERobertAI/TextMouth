@@ -71,7 +71,7 @@ package struct PDFExtractionDiagnostics: Equatable, Sendable {
     /// What the pages are: a PDF's unless said otherwise.
     package var medium: Medium
     /// How text recognition stopped during this extraction, when it did
-    /// (B252): the pages after it are unread, and read at the next launch.
+    /// (B252): the pages it left unread are read at the next launch.
     package var recognitionStop: TextRecognitionStop?
 
     /// Diagnostics for `pages` of `medium`, with OCR unavailable for
@@ -122,6 +122,12 @@ package struct PDFExtractionDiagnostics: Equatable, Sendable {
         }
     }
 
+    /// Whether recognition stopped (B252) and the page at `index` was not read
+    /// in full, so that this reading says nothing of the words it has.
+    package func wasLeftByStop(pageAt index: Int) -> Bool {
+        recognitionStop != nil && pages[index].couldNotRunReason != nil
+    }
+
     /// Whether every page was read in full: OCR ran wherever a page needed
     /// it. A page OCR found nothing on was still read.
     package var isComplete: Bool { pagesWhereOCRCouldNotRun.isEmpty }
@@ -141,16 +147,14 @@ package struct PDFExtractionDiagnostics: Equatable, Sendable {
     /// in images: "Text recognition could not read 1 of 3 pages: page 2
     /// (its picture could not be decoded)." (`PageImageWording.pagesNotRead`).
     /// Recognition that stopped is told first, what helps with it before the
-    /// pages, and that they are read when the app is next opened after them.
+    /// pages, and that they are read when the app next starts after them.
     /// Each case is a whole sentence of its own (FR34): "its" or "their"
     /// agrees with how many pages it names, and a page's reason inside the
     /// parentheses is a parser's English.
     package var problem: String? {
         guard let recognitionStop else { return unreadPagesProblem }
-        // Translators: Follows the warning that text recognition stopped and which pages it could not read: the app reads those pages itself the next time it is started. "TextMouth" is the app's name.
-        let readLater = InterfaceText.line("pdfExtractionDiagnostics.problem.readLater", "TextMouth reads those pages the next time you open it.")
         return SentenceWording.joined(
-            [recognitionStop.message] + (unreadPagesProblem.map { [$0, readLater] } ?? [])
+            [recognitionStop.message] + (unreadPagesProblem.map { [$0, TextRecognitionStop.readsPagesLater] } ?? [])
         )
     }
 

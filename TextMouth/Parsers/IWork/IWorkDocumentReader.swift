@@ -58,8 +58,9 @@ package enum IWorkDocumentReader {
     /// - Throws: `IWorkUnreadableError` for a file that cannot be read as a
     ///   document of its app, `PasswordProtectedDocument`,
     ///   `DocumentTooLargeError`, `FileImportError.noTextToRead` for a
-    ///   document without a word, `ImportCancelled`, and what the PDF
-    ///   reader throws for a carried PDF.
+    ///   document without a word, `ImportCancelled`, what the PDF reader
+    ///   throws for a carried PDF, and `TextRecognitionStopped` when text
+    ///   recognition stopped on one of its pages.
     package static func extract(from url: URL, format: BookFormat, includesPages: Bool = true) throws -> Extraction {
         switch try source(of: url, format: format) {
         case .blocks(let blocks):
@@ -68,6 +69,8 @@ package enum IWorkDocumentReader {
         case .previewPDF(let data):
             return try withPreviewFile(holding: data) { file in
                 let pdf = try PDFTextParser.extract(from: file, includesPages: includesPages)
+                // No later launch reads such a document again, so none is added in part (B252).
+                if let stop = pdf.report.pdf?.recognitionStop { throw TextRecognitionStopped(stop) }
                 return Extraction(markdown: pdf.markdown, report: pdf.report)
             }
         }

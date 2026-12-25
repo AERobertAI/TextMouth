@@ -250,32 +250,32 @@ final class PageImageImportTests: XCTestCase {
         )
     }
 
-    /// A comic whose recognition stops on its second page asks about no later
-    /// one, and is added with the page read and due to be read again (B252).
+    /// A comic whose recognition stops on its second page asks about two more
+    /// and then no other, and is added with the page read and due to be read
+    /// again (B252).
     func testAComicWhoseRecognitionStopsAsksNoMore() throws {
         let saved = PageImageReader.defaultRecognizer
         defer { PageImageReader.defaultRecognizer = saved }
         let recognizer = ScriptedPageRecognizer([
             .lines(PageImageFixtures.paragraph(["Sailings resume at dawn"])),
-            .failure(PDFTextRecognitionError.stopped("text recognition stopped")),
-        ])
+        ] + Array(repeating: .failure(PDFTextRecognitionError.stopped("text recognition stopped")), count: 3))
         PageImageReader.defaultRecognizer = recognizer
         let page = try PageImageFixtures.plainPage()
-        let comic = try PageImageFixtures.comicArchive(named: "timetable.cbz", [
-            TestZIPEntry("1.png", page), TestZIPEntry("2.png", page), TestZIPEntry("3.png", page),
-        ], for: self)
+        let comic = try PageImageFixtures.comicArchive(
+            named: "timetable.cbz", (1...6).map { TestZIPEntry("\($0).png", page) }, for: self
+        )
 
         let imported = try FileImportService.importFileWithReport(from: comic)
         addTeardownBlock { try? FileManager.default.removeItem(at: imported.book.tmbDirectory) }
 
-        XCTAssertEqual(recognizer.pictures.count, 2)
-        XCTAssertEqual(imported.report.pdf?.pagesWhereOCRCouldNotRun, [2, 3])
+        XCTAssertEqual(recognizer.pictures.count, 4)
+        XCTAssertEqual(imported.report.pdf?.pagesWhereOCRCouldNotRun, [2, 3, 4, 5, 6])
         XCTAssertNotNil(imported.report.pdf?.recognitionStop)
         XCTAssertTrue(PageReaderVersions.isDueForPages(imported.book), imported.book.pageReaderVersion ?? "no stamp")
 
-        PageImageReader.defaultRecognizer = ScriptedPageRecognizer([
-            .failure(PDFTextRecognitionError.stopped("text recognition stopped")),
-        ])
+        PageImageReader.defaultRecognizer = ScriptedPageRecognizer(
+            Array(repeating: .failure(PDFTextRecognitionError.stopped("text recognition stopped")), count: 3)
+        )
         XCTAssertThrowsError(try FileImportService.importFileWithReport(from: comic)) { error in
             XCTAssertTrue(error is TextRecognitionStopped || error.localizedDescription.contains("Quit TextMouth"), "\(error)")
         }

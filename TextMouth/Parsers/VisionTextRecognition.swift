@@ -31,7 +31,9 @@ package enum VisionTextRecognition {
 
     /// What names the failure of a request whose compiled model is gone (B252):
     /// the system's own words, which arrive as `e5rtError` in a
-    /// `TextRecognition.CRImageReaderError`, outside `VNErrorDomain`.
+    /// `TextRecognition.CRImageReaderError`, outside `VNErrorDomain`. With
+    /// each file of the models taken away in turn, a request gave all its lines
+    /// or this error, never fewer lines (macOS 27.2, print in Latin letters).
     package static let lostModelsMark = "e5rt_execution_stream_operation_create_precompiled" // l10n: no (an error's text)
 
     /// The lines of text in `image`, in reading order

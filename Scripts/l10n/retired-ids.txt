@@ -44,3 +44,5 @@ phoneRow.removalMessage.synced.one
 phoneRow.removalMessage.synced.several
 metadataEditor.artistLabel
 oggConversionProgress.count
+pdfExtractionDiagnostics.problem.readLater
+textRecognitionStop.diskNearlyFull

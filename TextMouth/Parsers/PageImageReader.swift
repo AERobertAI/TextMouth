@@ -168,7 +168,7 @@ package enum PageImageReader {
         var firstRecognitionFailure: String?
         // Once text recognition proves unavailable, no later page asks it.
         var unavailableReason: String?
-        var stop: TextRecognitionStop?
+        var stops = TextRecognitionStops()
         var scripts = PageScripts()
 
         try ImportPageProgress.pagesRead(0, of: total)
@@ -188,6 +188,7 @@ package enum PageImageReader {
             let recognition: PDFPageDiagnosis.Recognition
             switch outcome {
             case .read(let found):
+                if !found.isEmpty { stops.wordsWereRead() }
                 paragraphs = found
                 recognition = found.isEmpty ? .foundNothing : .recognizedText
             case .unreadable(let error):
@@ -200,7 +201,8 @@ package enum PageImageReader {
                 unavailableReason = reason
                 recognition = .couldNotRun(reason)
             case .recognitionStopped(let reason):
-                (unavailableReason, stop) = (reason, .now())
+                stops.pageFailed()
+                if stops.isSettled { unavailableReason = reason }
                 recognition = .couldNotRun(reason)
             }
             pages.append(PageImagePageText(title: book.title(ofPage: index), paragraphs: paragraphs))
@@ -211,7 +213,7 @@ package enum PageImageReader {
         }
 
         var diagnostics = PDFExtractionDiagnostics(
-            pages: diagnoses, ocrUnavailableReason: unavailableReason, medium: .pictures, recognitionStop: stop
+            pages: diagnoses, ocrUnavailableReason: unavailableReason, medium: .pictures, recognitionStop: stops.stop
         )
         guard pages.contains(where: \.hasText) else {
             throw refusal(of: book, diagnostics: diagnostics, firstUnreadable: firstUnreadable,
@@ -219,7 +221,8 @@ package enum PageImageReader {
         }
         let earlierTexts = earlierMarkdown.map(PageImageText.pageTexts) ?? []
         for index in earlierTexts.indices where earlierTexts.count == total {
-            guard let missed = pages[index].keep(earlierTexts[index]) else { continue }
+            let isUnread = diagnostics.wasLeftByStop(pageAt: index)
+            guard let missed = pages[index].keep(earlierTexts[index], isUnread: isUnread) else { continue }
             diagnostics.noteEarlierTextKept(onPageAt: index, missing: missed)
         }
         return Extraction(
