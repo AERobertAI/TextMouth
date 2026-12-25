@@ -58,8 +58,8 @@ final class BookWindowsTests: XCTestCase {
     }
 
     /// A book that is transcribed or exported stays, since its removal would
-    /// throw that work away, and so does its window. Once the work has ended
-    /// both go.
+    /// throw that work away, and so does its window, and the question doesn't
+    /// say that it closes. Once the work has ended both go.
     func testABookBeingTranscribedOrExportedStaysWithItsWindow() async throws {
         keepDeletionsOutOfTheTrash()
         let world = try makeWorld("Book Windows At Work")
@@ -73,10 +73,12 @@ final class BookWindowsTests: XCTestCase {
         ]
         for work in works {
             work.begin()
+            let question = library.deletionMessage("It goes.", deleting: [open.book])
             let deletion = library.removeBooksAndDeleteReturningOutcome([open.book])
             library.removeBooksFromLibraryOnly([open.book])
             work.end()
 
+            XCTAssertEqual(question, "It goes.", work.name)
             XCTAssertFalse(deletion.succeeded, "It was deleted while it was \(work.name)")
             XCTAssertNotNil(library.errorMessage, "Remove from Library Only gave no reason while it was \(work.name)")
             XCTAssertNotNil(library.bookByID(id), work.name)

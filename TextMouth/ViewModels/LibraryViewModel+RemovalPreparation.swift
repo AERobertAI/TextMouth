@@ -17,13 +17,15 @@ extension LibraryViewModel {
     /// `message`, which the question before removing `books` says, with one
     /// sentence more when that stops anything: the book that plays and those
     /// that are open, which close (`readerCloser`), and the conversions of
-    /// the books' audio.
+    /// the books' audio. A book that is transcribed or exported stays, as
+    /// the refusal then says, so nothing is said of it.
     func deletionMessage(_ message: String, deleting books: some Collection<Book>) -> String {
-        let converting = Set(books.map(\.id).filter { oggConversion.isConverting($0) })
+        let going = books.filter { feedBookWork(on: $0.id) == nil }
+        let converting = Set(going.map(\.id).filter { oggConversion.isConverting($0) })
         // A reader that waits for a conversion shows Playing, but plays nothing yet.
-        let playing = playingBookID().flatMap { id in books.first { $0.id == id && !converting.contains(id) } }
+        let playing = playingBookID().flatMap { id in going.first { $0.id == id && !converting.contains(id) } }
         let openInReaders = openBookIDsNow
-        let open = books.filter { book in
+        let open = going.filter { book in
             book.id != playing?.id && (openInReaders.contains(book.id) || audioEditActivity.isBeingEdited(book.id))
         }
         var clauses: [String] = []
