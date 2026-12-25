@@ -41,24 +41,30 @@ A run that ends logs counts only, under `PICTURES_DESCRIBED`.
 A description edited while a run goes on is kept, not written over.
 
 ## The picture marker and Chapter.pictures
-<!-- id: picture-marker; keys: MarkdownPictureMarker, PictureLine, PictureMarkdown, content.md, check, edited; src: TextMouth/Parsers/MarkdownPictureMarker.swift, TextMouth/Parsers/PictureMarkdown.swift, TextMouth/Parsers/EPUBPictures.swift, TextMouth/Parsers/DocumentContent.swift -->
+<!-- id: picture-marker; keys: MarkdownPictureMarker, PictureLine, PictureMarkdown, PictureNoteMark, PictureNoteMixer, BookPictureCount, none, content.md; src: TextMouth/Parsers/MarkdownPictureMarker.swift, TextMouth/Parsers/PictureMarkdown.swift, TextMouth/Parsers/PictureDescription.swift, TextMouth/Parsers/EPUBPictures.swift, TextMouth/Parsers/DocumentContent.swift, TextMouth/Services/Pictures/PictureNote.swift, TextMouth/Services/Pictures/BookPictureCount.swift, TextMouth/Views/Library/BookPictureCountRow.swift -->
 
 `HTMLToMarkdownConverter` writes each picture as a Markdown image, so the Markdown already holds its place and source (`PictureMarkdown`, `EPUBPictures`).
-A description is written as the alt text of a picture that has none, followed by `<!-- picture: machine|edited <digest16> <check8> -->`.
+A description is written as the alt text of a picture that has none, followed by `<!-- picture: machine|edited|none <digest16> <check8> -->`.
+The marker `none` (`PictureDescriptionSource.undescribed`) marks TextMouth's note that a picture has no description (FR62); its 16 digits hold how many adjacent pictures the note stands for.
+`PictureMarkdown.notingUndescribed` writes the note, leaving out decoration and ornaments (`ornamentCount`, 3) and merging adjacent undescribed pictures; `PictureMarkdown.words` drops a description that is only a picture file's name (FU116).
 Where words or another picture touch the picture, `PictureMarkdown.weaving` writes a space inside the description (B195); `unweaving` takes the descriptions out again.
 A picture in a heading that has no description is written below the heading.
 The check covers the words TextMouth wrote, so a change made in Edit Text no longer matches and the reader takes the description for the user's, `edited` (`readSource(ofText:)`).
 The marker is inert and adds no reading text, so no saved place moves.
 `MarkdownParser` reads each image through `readImage` into `Chapter.pictures`: `PictureLine`s, each with its UTF-16 range in the reading text, its source, and its digest.
 The reading text never depends on the Pictures read setting: `PictureLineFilter` removes unspoken words in speech preparation (`ChapterSpeechInputs.prepare()`) and in spoken export.
+Speech preparation also inserts `PictureNoteMark` (U+FDD0) before each spoken description (not before `none` notes or inside a word), splitting utterances there (FR64).
+Direct speech plays the sound and delays the utterance by `PictureNoteSound.longestLead` (0.15 s), while `PictureNoteMixer` mixes up to 0.15 s before the words and the rest under them in rendered speech and spoken exports.
+`BookPictureCount` counts a book's pictures and undescribed pictures from content.md off the main thread for Book Information's `BookPictureCountRow`.
 `ReadingTextCache` layout 3 stores each chapter's pictures; an older file is re-parsed once (`ReadingTextCache.formatVersion`).
 After a run, `rewriteText(afterDescribingPicturesOf:)` rewrites that one book's text, and saved places move as in a Redo Text Extraction.
 
 ## Settings keys
-<!-- id: picture-settings-keys; keys: pictureReading, pictureDescriptionInstructions, PicturePreferences, PictureReading; src: TextMouth/Models/PictureReading.swift, TextMouth/Services/ConfigService.swift, TextMouth/ViewModels/SettingsViewModel.swift -->
+<!-- id: picture-settings-keys; keys: pictureReading, pictureDescriptionInstructions, PicturePreferences, PictureReading, pictureDescription, SoundEvent; src: TextMouth/Models/PictureReading.swift, TextMouth/Services/ConfigService.swift, TextMouth/Services/SoundEffectService.swift, TextMouth/ViewModels/SettingsViewModel.swift -->
 
 `PicturePreferences` holds both as `StoredPreference`s.
 `pictureReading` (`PictureReading`: `all`, `authorOnly`, `none`; `SettingsPolicy.pictureReading` reads a bad value as `all`).
 `pictureDescriptionInstructions` (`PictureInstructions.validated(_:)`: one line, control characters dropped, 500 characters).
 Both ride in config.json and its mirror (`sameNames(PicturePreferences.keys)`), so they sync like other settings.
+The sound before a description is `SoundEvent.pictureDescription` ("Picture Description" in `soundEffectAssignments`, defaulting to `BundledSound.highTone`, `"tm-highTone"`), shown in `PictureSettingsRows` and omitted from `SoundEvent.listedInSoundEffects`.
 The controls are `PictureSettingsSection` on the Mac's Playback tab and `PictureSettingsRows` on the iPhone.
