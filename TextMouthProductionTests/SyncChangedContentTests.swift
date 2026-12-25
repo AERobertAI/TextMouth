@@ -736,6 +736,35 @@ final class SyncChangedContentTests: XCTestCase {
         XCTAssertEqual(manifests(world).count, 3)
     }
 
+    /// A book is edited while others are copied before it, which can take hours. The checksum of its new file goes up with
+    /// it: with the old one, Find Duplicate Books would take it on the other device for a copy of a book that holds the
+    /// old file (B218).
+    func testABookEditedBeforeItsTurnGoesUpWithItsNewChecksum() async throws {
+        let world = try await makeWorld()
+        let (mac, folder) = try restartMac(of: world)
+        let first = try importBook("Short.", on: mac)
+        let second = try importBook("A longer book, copied after the short one.", on: mac)
+        let file = try package(of: second, on: mac).appendingPathComponent(Name.book)
+        let host = mac.host
+        folder.atNextListing(of: first.uuidString.lowercased()) {
+            // As in the test below, never on the main thread.
+            guard !Thread.isMainThread else { return }
+            DispatchQueue.main.sync {
+                MainActor.assumeIsolated {
+                    guard let index = host.library.books.firstIndex(where: { $0.id == second }) else { return }
+                    try? Data("The longer book, edited meanwhile.".utf8).write(to: file)
+                    host.library.books[index].md5Hash = "sync-content-edited"
+                }
+            }
+        }
+        await sync(mac)
+        XCTAssertEqual(mac.host.bookByID(second)?.md5Hash, "sync-content-edited", "it was edited while the first book was copied")
+        await sync(world.phone)
+        XCTAssertEqual(world.phone.host.bookByID(second)?.md5Hash, "sync-content-edited")
+        let package = try await download(second, on: world.phone, from: world.folder)
+        XCTAssertEqual(text(of: Name.book, in: package), "The longer book, edited meanwhile.")
+    }
+
     /// A book moved to another folder, or replaced, while others are copied before it: its turn finds nothing where the
     /// scan saw it. That refused the book until the next launch; the sync after it copies the book from where it is.
     func testABookMovedBeforeItsTurnGoesUpAtTheNextSync() async throws {

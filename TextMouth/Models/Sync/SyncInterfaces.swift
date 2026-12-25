@@ -399,6 +399,16 @@ struct SyncContent: Codable, Equatable, Sendable {
     var audioDuration: TimeInterval?
 }
 
+extension SyncContent {
+    /// What the row of `book` says of the files that the version `manifest` holds.
+    init(manifest: String, of book: Book) {
+        self.init(
+            manifest: manifest, format: book.format, dateAdded: book.dateAdded, md5Hash: book.md5Hash,
+            totalWordCount: book.totalWordCount, audioDuration: book.audioDuration
+        )
+    }
+}
+
 /// A book another device added, with what its row is made from.
 struct SyncNewBook: Sendable {
     var book: Book
