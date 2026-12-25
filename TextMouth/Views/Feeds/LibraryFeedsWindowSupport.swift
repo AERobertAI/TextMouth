@@ -279,8 +279,8 @@ struct LibraryFeedsWindowSupport: ViewModifier {
             } message: { notice in
                 Text(notice.message)
             }
-            // The question before Delete Episode, Unsubscribe, and Delete
-            // Feed… (FR14).
+            // The question before Delete Episode, Unsubscribe, Delete Feed…
+            // (FR14), and Delete Download of an open item (B273).
             .alert(presenter.confirmation?.title ?? "", isPresented: isConfirming, presenting: presenter.confirmation) { confirmation in
                 Button(confirmation.confirmTitle, role: .destructive) {
                     presenter.confirm(confirmation, in: context)

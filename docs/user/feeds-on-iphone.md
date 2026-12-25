@@ -26,7 +26,7 @@ It is the Mac's sheet, and the feed's folder goes in the folder the Library was 
   - a feed's: Check Feed, Feed Info…, Mark All Played, Unsubscribe… or Resubscribe, and Delete Feed…;
   - an episode's: Open, Download, Cancel Download, Delete Download, Mark Played or Mark Unplayed, Show Description…, Move to Library… once it is downloaded, and Delete Episode….
   A downloaded episode's book row offers the same, beside the book's own.
-- On a downloaded episode's or article's row, Command-Delete on a keyboard deletes the download, and asks first while Confirm before removing a book is on.
+- On a downloaded episode's or article's row, Command-Delete on a keyboard deletes the download, and asks first while Confirm before removing a book is on, or the episode or article is open or playing.
   VoiceOver then goes to the episode's own row, and Delete Download names the key while a keyboard is connected.
 - A command that takes its row away, Delete Download, Move to Library…, Delete Episode…, or Delete Feed…, leaves focus on the row now in its place: the row that took its identity, else the next row, else the one before.
 - Show in Finder is the Mac's alone: the iPhone has no Finder, and a download is not a file the Files app shows.

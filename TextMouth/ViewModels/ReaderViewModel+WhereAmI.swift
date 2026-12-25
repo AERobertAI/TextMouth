@@ -411,6 +411,9 @@ extension ReaderViewModel {
             || isChapterHeldByWhereAmI
     }
 
+    /// Whether the book plays, or will as Where Am I? ends.
+    var isHeard: Bool { isPlaybackActivelyAdvancing || whereAmIWillPlayBook }
+
     /// Holds a Play pressed while Where Am I? has the book in hand
     /// (`isWhereAmIUnderWay`), so that the book starts once the announcement
     /// is over (`startPlayHeldByWhereAmI()`), as a play waiting for its

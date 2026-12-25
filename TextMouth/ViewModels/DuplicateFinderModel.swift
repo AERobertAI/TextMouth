@@ -13,8 +13,8 @@ final class DuplicateFinderModel: ObservableObject {
     /// A removal waiting for confirmation: the books it captured when it was
     /// requested, the groups it leaves without a book, the words of the
     /// question, and whether sync was on, which takes the books from the
-    /// other devices too. The message names a book of theirs that plays,
-    /// which stops on the iPhone (`LibraryViewModel.deletionMessage(_:deleting:)`).
+    /// other devices too. The message says what of theirs stops and closes
+    /// (`LibraryViewModel.deletionMessage(_:deleting:)`).
     struct PendingRemoval {
         let bookIDs: Set<UUID>
         let emptied: [DuplicateGroup]
@@ -472,9 +472,11 @@ final class DuplicateFinderModel: ObservableObject {
     /// - Parameter expected: The groups that keep no book, as the question or
     ///   the list said.
     private func remove(_ bookIDs: Set<UUID>, emptying expected: [DuplicateGroup]) {
-        finish(with: listHolds(for: bookIDs, emptying: expected)
-            ? DuplicateRemoval.remove(bookIDs, from: library)
-            : .failure(RemovalText.libraryChanged))
+        library.whenReadyForRemoval(of: library.library.books.filter { bookIDs.contains($0.id) }) { [self] in
+            finish(with: listHolds(for: bookIDs, emptying: expected)
+                ? DuplicateRemoval.remove(bookIDs, from: library)
+                : .failure(RemovalText.libraryChanged))
+        }
     }
 
     /// Whether the last scan still holds for the removal of `bookIDs`. A sync

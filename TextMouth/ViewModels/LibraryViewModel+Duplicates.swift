@@ -999,12 +999,12 @@ extension LibraryViewModel {
 
     /// Why `existing` can't be replaced now, once the reader that has it open
     /// is closed, its place saved (B192): on the iPhone, where a played book
-    /// stays open behind the Library (`readerCloser`). Whatever else refuses
+    /// stays open behind the Library (`closesReaders`). Whatever else refuses
     /// leaves the reader open; the Mac closes none, so there an open book
     /// still refuses.
     private func refusalOnceReaderCloses(of existing: Book) -> DuplicateReplacement.Refusal? {
         let refusal = replacementRefusal(of: existing)
-        guard case .inUse(.openInReader, _)? = refusal else { return refusal }
+        guard closesReaders, case .inUse(.openInReader, _)? = refusal else { return refusal }
         readerCloser(existing.id)
         return replacementRefusal(of: existing)
     }

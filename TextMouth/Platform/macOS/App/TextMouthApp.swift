@@ -50,6 +50,8 @@ struct TextMouthApp: App {
                     // Recordings are saved into this library, whichever menu
                     // opens the Record window (FR04).
                     RecordingWindowController.shared.attach(libraryViewModel)
+                    // A book removed from this library closes its windows.
+                    BookWindows.shared.attach(to: libraryViewModel)
                     // Search Library… searches this library, whichever window
                     // its menu command is chosen in.
                     LibrarySearchWindowController.shared.attach(libraryViewModel)

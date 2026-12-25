@@ -305,8 +305,8 @@ enum PhoneLibraryAlert: Equatable {
     }
 
     /// The alert's message. `syncIsOn` is whether sync is on as it is shown, which decides what the removal question
-    /// says of the other devices (`PhoneRowWording.removalReach(syncIsOn:)`); a removal from `library` that stops the
-    /// book playing there says so last (B184).
+    /// says of the other devices (`PhoneRowWording.removalReach(syncIsOn:)`). A removal from `library` that stops or
+    /// closes anything there says so last (`LibraryViewModel.deletionMessage(_:deleting:)`).
     @MainActor
     func message(syncIsOn: Bool, in library: LibraryViewModel) -> String {
         switch self {

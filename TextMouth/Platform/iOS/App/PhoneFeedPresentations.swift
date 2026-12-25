@@ -96,7 +96,7 @@ struct PhoneFeedPresentations: ViewModifier {
             } message: { notice in
                 Text(notice.message)
             }
-            // The question before Delete Episode, Unsubscribe, and Delete Feed… (FR14).
+            // The question before Delete Episode, Unsubscribe, Delete Feed… (FR14), and Delete Download of an open item (B273).
             .phoneAlert(presenter.confirmation?.title ?? "", isPresented: isConfirming, presenting: presenter.confirmation) { asked in
                 Button(asked.confirmTitle, role: .destructive) {
                     presenter.confirm(asked, in: context)

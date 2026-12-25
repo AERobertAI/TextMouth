@@ -1406,7 +1406,8 @@ struct PhoneLibraryView: View {
         case .moveUp, .moveDown:
             move(book, direction: action == .moveUp ? -1 : 1)
         case .remove:
-            if RemovalPreferencesModel.shared.preferences.confirmsFirst {
+            guard !library.refusesRemoval(of: [book]) else { return }
+            if library.asksBeforeRemoving([book]) {
                 alert = .removal(book)
             } else {
                 remove(book)
@@ -1490,9 +1491,14 @@ struct PhoneLibraryView: View {
         PhoneAnnouncer.say(said)
     }
 
+    /// Removes the book once nothing writes into it any more.
+    private func remove(_ requested: Book) {
+        library.whenReadyForRemoval(of: [requested]) { removeNow(requested) }
+    }
+
     /// Move the book to Recently Deleted after the reader saves its place.
     /// A book that stays is named by the library's own alert.
-    private func remove(_ requested: Book) {
+    private func removeNow(_ requested: Book) {
         guard let book = library.confirmedPhoneBook(requested) else {
             rows.rebuild()
             PhoneLibraryEdit.announceResult(PhoneLibraryEditWording.changed)

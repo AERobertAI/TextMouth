@@ -12,18 +12,38 @@ import SwiftUI
 /// listener who no longer wants the book to start. VoiceOver reads the
 /// progress when the listener lands on it; the reader announces the
 /// milestones (`ReaderViewModel.conversionReached(_:)`).
+///
+/// Cancel takes the strip away, and VoiceOver, which may have been on it, goes
+/// to Play if Play started the conversion. After any other, such as one that a
+/// transcription asked for, the app doesn't move it (the user's decision of
+/// December 25, 2026).
 struct ReaderConversionStrip: View {
     /// The conversions, which redraw this strip and nothing else of the reader.
     @ObservedObject var conversion: OggConversionProgress
     /// The reader's book.
     let bookID: UUID
-    /// Cancels the conversion of the book.
-    let onCancel: @MainActor () -> Void
+    /// Cancels the conversion of the book, given whether VoiceOver goes to
+    /// Play next.
+    let onCancel: @MainActor (_ goingToPlay: Bool) -> Void
+    /// Takes VoiceOver to the reader's Play.
+    let goToPlay: @MainActor () -> Void
+    /// Whether Cancel was pressed on a conversion that Play started, so that
+    /// VoiceOver goes to Play once the strip has gone: asked while VoiceOver's
+    /// control is still leaving, it could be taken elsewhere after.
+    @State private var endsAtPlay = false
 
     /// How far the book has come, in words, whether its turn has come or not.
     var status: String {
         conversion.underWay?.id == bookID
             ? OggConversionProgress.percentConverted(conversion.percent(of: bookID)) : OggConversionWording.inLine
+    }
+
+    /// What Cancel does.
+    private func cancel() {
+        // Asked first: a cancelled conversion no longer tells who started it.
+        let goingToPlay = conversion.isStartedByPlay(bookID)
+        endsAtPlay = goingToPlay
+        onCancel(goingToPlay)
     }
 
     var body: some View {
@@ -38,7 +58,7 @@ struct ReaderConversionStrip: View {
                 .accessibilityElement(children: .ignore)
                 .accessibilityLabel(OggConversionProgress.title)
                 .accessibilityValue(status)
-                Button(ReaderViewWording.cancelTitle, action: onCancel)
+                Button(ReaderViewWording.cancelTitle, action: cancel)
                     #if os(iOS)
                     .keyboardShortcut(.phoneCancelButton)
                     #else
@@ -51,15 +71,41 @@ struct ReaderConversionStrip: View {
             // A container: combined, Cancel would be out of VoiceOver's reach.
             .accessibilityElement(children: .contain)
             .keepsWindowKeys(KeyBinding.cancelButtonKeys)
+            .onDisappear {
+                guard endsAtPlay else { return }
+                endsAtPlay = false
+                goToPlay()
+            }
         }
     }
 }
 
 extension ReaderConversionStrip {
-    /// The strip for the book `reader` shows.
-    init(reader: ReaderViewModel) {
+    /// The strip for the book `reader` shows, whose Play `goToPlay` takes
+    /// VoiceOver to.
+    init(reader: ReaderViewModel, goToPlay: @escaping @MainActor () -> Void) {
         let library = reader.libraryViewModel
         let bookID = reader.book.id
-        self.init(conversion: library.oggConversion, bookID: bookID) { library.cancelConversion(ofBook: bookID) }
+        self.init(conversion: library.oggConversion, bookID: bookID) { goingToPlay in
+            library.cancelConversion(ofBook: bookID, goingToPlay: goingToPlay)
+        } goToPlay: { [weak reader] in
+            // A focus still waiting for a page of formatted text would pull VoiceOver back.
+            reader?.formattedText?.focusWentElsewhere()
+            goToPlay()
+        }
+    }
+
+    /// The strip in the Mac's window of `reader`, where VoiceOver goes to Play
+    /// as Control-Tab takes it there. Without VoiceOver the keyboard stays
+    /// where it is. The iPhone's reader gives its own way (`PhoneReaderCloudGate`).
+    init(reader: ReaderViewModel) {
+        #if os(macOS)
+        self.init(reader: reader) { [weak reader] in
+            guard VoiceOverLanding.voiceOverRuns(), let window = reader?.hostWindow else { return }
+            ReaderControlsFocus.place(in: window)
+        }
+        #else
+        self.init(reader: reader) {}
+        #endif
     }
 }

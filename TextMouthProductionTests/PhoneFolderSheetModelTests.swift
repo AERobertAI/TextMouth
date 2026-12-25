@@ -582,7 +582,7 @@ final class PhoneFolderSheetModelTests: XCTestCase {
         library.playingBookID = { elsewhere.id }
         XCTAssertEqual(model.deleteQuestion(syncIsOn: true), silent)
         library.playingBookID = { inside.id }
-        XCTAssertEqual(model.deleteQuestion(syncIsOn: true), "\(silent) “Emma” stops playing.")
+        XCTAssertEqual(model.deleteQuestion(syncIsOn: true), "\(silent) “Emma” stops playing and closes.")
     }
 
     /// Move Contents offers every folder but the one deleted and those inside
@@ -619,7 +619,7 @@ final class PhoneFolderSheetModelTests: XCTestCase {
     /// Delete Everything closes with the folder gone only when it is: a folder
     /// the library couldn't delete, whose reason its alert gives, reports
     /// nothing.
-    func testDeleteEverythingReportsOnlyAFolderThatIsGone() {
+    func testDeleteEverythingReportsOnlyAFolderThatIsGone() async {
         let library = Self.library(folders: ["A", "D"])
         let folder = Self.folder("A", in: library)
 
@@ -628,16 +628,19 @@ final class PhoneFolderSheetModelTests: XCTestCase {
             library.library.folders.removeAll { $0.id == removed.id }
         }
         let deleted = PhoneFolderSheetModel(task: .deleteFolder(folder), library: library, operations: deleting)
-        XCTAssertEqual(deleted.deleteEverything(), .deletedFolder(id: folder.id, contentsMovedTo: nil))
+        let done = await deleted.deleteEverything()
+        XCTAssertEqual(done, .deletedFolder(id: folder.id, contentsMovedTo: nil))
 
         let other = Self.folder("D", in: library)
         var failing = Self.unusedOperations()
         failing.removeFolderAndEverything = { _ in }
         let kept = PhoneFolderSheetModel(task: .deleteFolder(other), library: library, operations: failing)
-        XCTAssertNil(kept.deleteEverything())
+        let stayed = await kept.deleteEverything()
+        XCTAssertNil(stayed)
 
         let notDelete = PhoneFolderSheetModel(task: .renameFolder(other), library: library, operations: failing)
-        XCTAssertNil(notDelete.deleteEverything(), "only Delete Folder deletes everything")
+        let renamed = await notDelete.deleteEverything()
+        XCTAssertNil(renamed, "only Delete Folder deletes everything")
     }
 
     // MARK: - Arrival and Requests

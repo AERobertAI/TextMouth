@@ -326,7 +326,7 @@ struct FeedInfoSheet: View {
             onUnsubscribe(confirmation)
         case .deleteFeed:
             onDeleteFeed()
-        case .deleteItem:
+        case .deleteItem, .deleteDownload:
             break
         }
     }

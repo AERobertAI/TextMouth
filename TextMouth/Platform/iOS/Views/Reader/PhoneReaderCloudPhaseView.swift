@@ -113,7 +113,8 @@ struct PhoneReaderCloudGate<Normal: View>: View {
     /// The open reader, or none.
     let reader: ReaderViewModel?
     /// Runs when the book's controls take the place of the cloud phase: the download ended. Focus is given to Play once then,
-    /// and to no other target, since the arrival that did so when the book opened had no Play to give it to.
+    /// and to no other target, since the arrival that did so when the book opened had no Play to give it to. It runs too once the
+    /// strip of a cancelled conversion has gone, if Play had started it (FR118).
     let contentArrived: @MainActor () -> Void
     /// What shows when the book is ready.
     @ViewBuilder let normal: () -> Normal
@@ -127,7 +128,7 @@ struct PhoneReaderCloudGate<Normal: View>: View {
             } else {
                 VStack(spacing: 0) {
                     // The conversion Play waits for, with Cancel, while there is one (FR118).
-                    if let reader { ReaderConversionStrip(reader: reader) }
+                    if let reader { ReaderConversionStrip(reader: reader, goToPlay: contentArrived) }
                     normal()
                 }
             }

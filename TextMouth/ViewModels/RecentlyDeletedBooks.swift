@@ -137,11 +137,18 @@ extension LibraryViewModel {
 
     /// Both the folder loop and all single and multiple removals use this
     /// boundary. The phone keeps packages, including cloud placeholders.
-    func takePackage(_ book: Book, pending: inout [UUID]) throws {
+    /// - Parameter delete: Deletes the Mac's package; a test gives its own.
+    func takePackage(
+        _ book: Book, pending: inout [UUID], delete: (Book) throws -> Void = { try FileImportService.deleteBookPackage($0) }
+    ) throws {
+        try requireNothingWrites(into: book)
+        // The place that its reader saved as it closed goes with it: a
+        // package can come back, from the Trash too.
+        LibraryPersistenceService.writePendingBookInfoNow(bookID: book.id)
         guard let bin = recentlyDeleted else {
             // Even a missing phone model must never fall back to unlink.
             guard !ThisDevice.isPhone else { throw CocoaError(.fileWriteUnknown) }
-            try FileImportService.deleteBookPackage(book)
+            try delete(book)
             return
         }
         guard !book.isFeedItem, !LibraryPersistenceService.areIndexWritesSuspended else {
@@ -158,7 +165,6 @@ extension LibraryViewModel {
         var book = book
         if MaintenanceFileAccess.live.isGone(book.tmbDirectory) { book.nameFile(in: book.tmbDirectory) }
         let folderID = library.folders.first { $0.fullPath == book.folderPath }?.id
-        LibraryPersistenceService.writePendingBookInfoNow(bookID: book.id)
         // Removing the row withdraws its outstanding retry. Leave both
         // the original and the retry in place until the edit is safe.
         if let failure = PersistenceFailureCenter.shared.unsavedFailures().first(where: { $0.key == .book(book.id) }) {

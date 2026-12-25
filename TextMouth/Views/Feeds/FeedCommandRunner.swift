@@ -36,12 +36,15 @@ extension FeedCenter {
 /// A question asked before a command that can't be undone (FR03): Delete
 /// Episode or Delete Article; Unsubscribe, which Resubscribe undoes but for
 /// the places kept for removed downloads, which Unsubscribe deletes (FR11,
-/// branch D); and Delete Feed… (FR14).
+/// branch D); and Delete Feed… (FR14). And before Delete Download, while the
+/// item is open or plays, since that closes it (B273).
 struct FeedConfirmation: Identifiable, Equatable {
     /// What confirming does.
     enum Kind: Equatable {
         /// Deletes the item `itemID` of the feed `feedID`, titled `title`.
         case deleteItem(feedID: UUID, itemID: FeedItem.ID, title: String)
+        /// Deletes the download of the item `itemID` of the feed `feedID`.
+        case deleteDownload(feedID: UUID, itemID: FeedItem.ID)
         /// Unsubscribes from the feed `feedID`, deleting the packages kept
         /// for the removed downloads of the items `keptItemIDs`, those the
         /// question named, and no other (REV14 feeds 1).
@@ -233,8 +236,8 @@ extension LibraryFeedsPresenter {
     /// has closed (REV13 item 1), naming what the packages kept for
     /// removed downloads held, as the question did (REV14 feeds 9); a
     /// feed that stays, as when one of its downloads is being transcribed,
-    /// or open in a Mac's reader, says why in an alert, which VoiceOver
-    /// reads as it appears (REV14 feeds 6).
+    /// says why in an alert, which VoiceOver reads as it appears (REV14
+    /// feeds 6).
     /// - Returns: The deletion, which tests await; nil once the feed's
     ///   record is gone.
     @discardableResult
@@ -250,6 +253,7 @@ extension LibraryFeedsPresenter {
             feedInfo = nil
         }
         return Task {
+            guard await context.library.readyForRemoval(Array(context.library.feedItemRows(of: feedID).downloaded.values)) else { return }
             do throws(FeedDeleteError) {
                 guard let outcome = try await center.deleteFeed(feedID) else { return }
                 say(FeedWording.deletedFeed(outcome, noun: noun, keptParts: partsKept), afterAlert: true, in: context)
@@ -270,9 +274,9 @@ extension LibraryFeedsPresenter {
 
     /// Runs `action` for one of a feed's items, from its row or its book's
     /// row, saying what it did from the window it was chosen in. A refusal,
-    /// such as Delete Download while the book is transcribed, exported, or
-    /// open in a Mac's reader, shows in an alert in the engine's words, which
-    /// VoiceOver reads as it appears (`refuse(message:)`, REV14 feeds 6).
+    /// such as Delete Download while the book is transcribed or exported,
+    /// shows in an alert in the engine's words, which VoiceOver reads as it
+    /// appears (`refuse(message:)`, REV14 feeds 6).
     func perform(_ action: FeedItemAction, in context: FeedCommandContext) {
         let center = context.center
         guard let record = center.store.record(of: action.feedID), let item = record.item(action.itemID) else { return }
@@ -304,17 +308,17 @@ extension LibraryFeedsPresenter {
             }
             announce(said, context.window)
         case .deleteDownload:
-            do {
-                try center.deleteDownload(item.id, of: record.feed.id)
-                // A package that held the listener's place was kept, its
-                // row waiting on the feed's shelf (FR11, branch A2): say
-                // only what it holds (feed review item 18).
-                let kept = context.library.feedItemRows(of: record.feed.id).kept[item.id]
-                    .map { FeedWording.KeptParts.of($0, package: $0.tmbDirectory) } ?? []
-                announce(FeedWording.downloadDeleted(title: item.title, kept: kept), context.window)
-            } catch {
-                refuse(error)
+            guard let book = center.downloadedRow(of: item, in: record.feed.id),
+                  context.library.closesOpenDownload(among: [book]) else {
+                return deleteDownload(item.id, of: record.feed.id, in: context)
             }
+            let wording = FeedDownloadRemovalWording(context.library.removalPreferences.deletionMode, items: [book])
+            confirmation = FeedConfirmation(
+                kind: .deleteDownload(feedID: record.feed.id, itemID: item.id),
+                title: wording.confirmationTitle,
+                message: context.library.deletionMessage(wording.confirmationMessage, deleting: [book]),
+                confirmTitle: wording.buttonTitle
+            )
         case .markPlayed, .markUnplayed:
             let played = action.command == .markPlayed
             if played {
@@ -347,6 +351,37 @@ extension LibraryFeedsPresenter {
                 confirmTitle: FeedWording.deleteItemButton(isArticle: item.isArticle)
             )
         }
+    }
+
+    /// Deletes the download of the item `itemID` of the feed `feedID`, saying
+    /// what it kept: once the question's alert has closed, `afterAlert`.
+    private func deleteDownload(
+        _ itemID: FeedItem.ID, of feedID: UUID, afterAlert: Bool = false, in context: FeedCommandContext
+    ) {
+        guard let title = context.center.store.record(of: feedID)?.item(itemID)?.title else { return }
+        whenReadyForRemoval(of: itemID, in: feedID, context) { [self] in
+            do {
+                try context.center.deleteDownload(itemID, of: feedID)
+                // A package that held the listener's place was kept, its
+                // row waiting on the feed's shelf (FR11, branch A2): say
+                // only what it holds (feed review item 18).
+                let kept = context.library.feedItemRows(of: feedID).kept[itemID]
+                    .map { FeedWording.KeptParts.of($0, package: $0.tmbDirectory) } ?? []
+                say(FeedWording.downloadDeleted(title: title, kept: kept), afterAlert: afterAlert, in: context)
+            } catch {
+                refuse(error)
+            }
+        }
+    }
+
+    /// Runs `remove`, a deletion of the item `itemID` of the feed `feedID`,
+    /// once nothing writes into its download any more, if it has one
+    /// (`LibraryViewModel.whenReadyForRemoval(of:_:)`).
+    private func whenReadyForRemoval(
+        of itemID: FeedItem.ID, in feedID: UUID, _ context: FeedCommandContext, _ remove: @escaping @MainActor () -> Void
+    ) {
+        let download = context.library.feedItemRows(of: feedID).downloaded[itemID]
+        context.library.whenReadyForRemoval(of: download.map { [$0] } ?? [], remove)
     }
 
     /// Whether TextMouth keeps something of the listener's for the item
@@ -402,15 +437,19 @@ extension LibraryFeedsPresenter {
     func confirm(_ confirmation: FeedConfirmation, in context: FeedCommandContext) {
         switch confirmation.kind {
         case let .deleteItem(feedID, itemID, title):
-            do {
-                try context.center.deleteItem(itemID, of: feedID)
-                // An item moved into the library keeps its book there (FR11,
-                // branch D), and its state says so after the deletion too.
-                let inLibrary = context.center.store.record(of: feedID)?.item(itemID)?.state.libraryBookID != nil
-                say(FeedWording.itemDeleted(title: title, isInLibrary: inLibrary), afterAlert: true, in: context)
-            } catch {
-                refuse(error)
+            whenReadyForRemoval(of: itemID, in: feedID, context) { [self] in
+                do {
+                    try context.center.deleteItem(itemID, of: feedID)
+                    // An item moved into the library keeps its book there (FR11,
+                    // branch D), and its state says so after the deletion too.
+                    let inLibrary = context.center.store.record(of: feedID)?.item(itemID)?.state.libraryBookID != nil
+                    say(FeedWording.itemDeleted(title: title, isInLibrary: inLibrary), afterAlert: true, in: context)
+                } catch {
+                    refuse(error)
+                }
             }
+        case let .deleteDownload(feedID, itemID):
+            deleteDownload(itemID, of: feedID, afterAlert: true, in: context)
         case let .unsubscribe(feedID, keptItemIDs):
             unsubscribe(feedID, deletingKeptOf: keptItemIDs, in: context)
         case .deleteFeed(let feedID):

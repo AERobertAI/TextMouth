@@ -24,7 +24,7 @@ struct SyncRemoveDownloadRow: View {
         if states.syncIsOn {
             Button(LibraryCloudWording.removeDownloadTitle(count: 1, forSelection: false)) { remove() }
                 .disabled(isWorking || !states.canRemoveDownload(book))
-                .accessibilityHint(library.deletionMessage(SyncWording.removeDownloadHint, deleting: [book]))
+                .accessibilityHint(library.hint(SyncWording.removeDownloadHint, closing: book))
             if let refusal {
                 // The words say why, so nothing is told by a color alone.
                 Text(refusal).fixedSize(horizontal: false, vertical: true)

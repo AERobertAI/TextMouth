@@ -130,7 +130,7 @@ The button before the groups is dimmed until you select a book.
 It names what will go, as in "Remove 2 books from the library".
 Each book's row also offers that action.
 The iPhone asks first and puts removed books in [Recently Deleted](#recently-deleted-on-the-iphone).
-Its question ends by saying that a book you selected stops playing, when one plays.
+Its question ends by saying what [stops or closes](library-window.md#removing-a-book-that-is-in-use) with the books you selected.
 
 ## Redo Text Extraction
 <!-- id: redo-text-extraction; keys: re-read text, reextract, Library Maintenance, text encoding, edited text; src: TextMouth/ViewModels/TextExtractionProgress.swift, TextMouth/ViewModels/LibraryViewModel+BookOperations.swift, TextMouth/Views/Settings/StorageSettingsView.swift, TextMouth/ViewModels/LibraryViewModel+Migration.swift, TextMouth/ViewModels/LibraryViewModel+TextEncoding.swift -->

@@ -69,7 +69,7 @@ struct PhoneFolderDeleteQuestion: View {
         // be deleted, the library's alert names.
         .alert(wording?.confirmationTitle ?? "", isPresented: $isConfirmingDeleteEverything) {
             Button(RecentlyDeletedWording.remove, role: .destructive) {
-                finish(model.deleteEverything())
+                Task { finish(await model.deleteEverything()) }
             }
             Button(PhoneAppWording.cancel, role: .cancel) {}
         } message: {

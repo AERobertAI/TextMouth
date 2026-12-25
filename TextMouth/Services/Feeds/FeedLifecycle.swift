@@ -170,8 +170,8 @@ extension FeedCenter {
     /// holds something of the listener's, keeping the place, the playback
     /// times, the bookmarks, the item's own settings, and its transcript for
     /// a later download; otherwise it goes whole (FR11, branch A2). Refused
-    /// while the download is being transcribed or exported, or open in a
-    /// reader the listener closes, as on the Mac; the iPhone closes it
+    /// while the download is being transcribed or exported; a reader that
+    /// has it open closes
     /// (`FeedLibraryHost.readyFeedBooksForDeletion(_:fromSync:)`).
     /// - Throws: `FeedDownloadInUseError`, `FeedItemPackageError`, or why
     ///   the file could not be removed; the download then stays.

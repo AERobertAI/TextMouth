@@ -270,6 +270,9 @@ final class LibraryViewModel: ObservableObject {
     /// device now (FR46), which the editors, an export, a transcription,
     /// and a sync's removal wait for.
     let booksBeingFreed = BooksBeingFreed()
+    /// The books whose conversions a removal is stopping now
+    /// (`readyForRemoval(_:)`, FU81).
+    var booksBeingRemoved: Set<UUID> = []
     /// The books being edited with Edit Text, whose feed downloads the
     /// feeds' rules leave for their next pass (`feedBooksInUse`): the app's
     /// sessions, unless a test gives the model sessions of its own.
@@ -411,13 +414,13 @@ final class LibraryViewModel: ObservableObject {
     var readerOpener: @MainActor (UUID) -> Void = { bookID in
         NotificationCenter.default.post(name: .openBookWindow, object: bookID)
     }
-    /// Closes the reader that has a book open, if one has, before the book's
-    /// files are deleted, taken off this device, or replaced. The iPhone's
-    /// one session sets it (`PhoneSession.closeBook(id:)`), and its app has
-    /// the reader's screen left too (`PhoneAppModel.closeReader(ofBook:)`): a
-    /// deleted book would otherwise play on behind the Library, with no row
-    /// left to stop it from. The Mac's readers are windows, which stay until
-    /// they are closed, so there it does nothing.
+    /// Closes whatever has a book open, before the book's files are deleted,
+    /// taken off this device, or replaced: a deleted book would otherwise
+    /// play on, with no row left to stop it from. The iPhone's one session
+    /// sets it (`PhoneSession.closeBook(id:)`), and its app has the reader's
+    /// screen left too (`PhoneAppModel.closeReader(ofBook:)`). The Mac's
+    /// windows set it as well (`BookWindows.close(_:)`, B273), where only a
+    /// removal reaches it (`closesReaders`).
     var readerCloser: @MainActor (UUID) -> Void = { _ in }
     /// Closes the reader that has a book open only if nothing is left to hear
     /// or to see in it, for the rule that deletes played episodes' downloads
@@ -426,17 +429,27 @@ final class LibraryViewModel: ObservableObject {
     /// the Mac's reader windows are the listener's to close, so there it does
     /// nothing.
     var finishedReaderCloser: @MainActor (UUID) -> Void = { _ in }
-    /// Whether `readerCloser` closes readers, as the iPhone's session has it.
-    /// A command that works for a while before it needs a book closed asks
-    /// this first: where nothing would close the reader, on the Mac, an open
-    /// book refuses the command at once (B192).
+    /// Whether the commands that keep the book, Replace Existing, Remove
+    /// Download, and Reload from Web, close its reader too, as the iPhone's
+    /// session has it, where a played book stays open behind the Library. On
+    /// the Mac, where an open book has its window, it refuses them (B192).
     var closesReaders = false
-    /// The book that plays now and that deleting it would stop, since
-    /// `readerCloser` closes its reader: the iPhone's session sets this too
-    /// (`PhoneSession.playingBookID`), for the question before a deletion and
-    /// the hints of the other commands that close it
-    /// (`deletionMessage(_:deleting:)`). Nil on the Mac.
+    /// The book that plays now, and that `readerCloser` stops, for the
+    /// question before a deletion (`deletionMessage(_:deleting:)`) and the
+    /// hints of the other commands that close it (`hint(_:closing:)`):
+    /// `PhoneSession.playingBookID`, or a reader's window's on the Mac.
     var playingBookID: @MainActor () -> UUID? = { nil }
+    /// The question about the unsaved edits of the audio of the books named,
+    /// which the listener's removal would lose, or nil when there are none.
+    /// It is asked, and its answers carried out, as it is called; its result
+    /// is false when the listener keeps the books. The Mac's audio editor
+    /// sets it (`AudioEditorWindowController.reviewBeforeRemoval(of:)`); the
+    /// iPhone refuses to remove a book whose editor is open.
+    var unsavedEditsReview: @MainActor (Set<UUID>) -> (@MainActor () async -> Bool)? = { _ in nil }
+    /// Whether the audio editor of the book named records, or is at work, so
+    /// that the book can't be removed now (`workRefusal(of:cloud:)`). The
+    /// Mac's audio editor sets this too (`AudioEditorWindowController.isAtWork(on:)`).
+    var audioEditorIsAtWork: @MainActor (UUID) -> Bool = { _ in false }
     /// Whether an import offers to transcribe the book it added (FR05):
     /// the setting and this Mac's system decide (`TranscriptionOffers`);
     /// tests replace it to offer without either.

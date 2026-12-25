@@ -129,6 +129,12 @@ extension LibraryViewModel {
         RemovalPreferences(configService.config)
     }
 
+    /// The mode whose words name what could not be removed: on the iPhone,
+    /// whose removed books go to Recently Deleted, nothing was to be deleted.
+    var removalFailureMode: RemovalMode {
+        recentlyDeleted == nil ? removalPreferences.deletionMode : .keepFiles
+    }
+
     /// Remove a folder and delete all its contents (books, subfolders, .tmb
     /// files), to the Trash or permanently as the preference chooses. Items
     /// that cannot be deleted stay in the library, and the error alert names
@@ -216,7 +222,7 @@ extension LibraryViewModel {
         saveRemoval(pending)
         if !failures.isEmpty {
             let wording = FolderRemovalWording(
-                mode: recentlyDeleted == nil ? removalPreferences.deletionMode : .keepFiles,
+                mode: removalFailureMode,
                 folderName: folder.name,
                 bookCount: booksToRemove.count
             )

@@ -472,6 +472,115 @@ final class ReaderConversionWaitTests: OpusConversionTestCase {
         await waitUntilHeard(Self.cancelled, after: scene.mark)
     }
 
+    // MARK: - Where VoiceOver Goes after Cancel
+
+    /// Hosts the strip of `scene`'s reader, presses its Cancel, and returns
+    /// how often VoiceOver was sent to Play as the strip went, which must be
+    /// after the conversion's end and before the words that tell of it.
+    private func movesToPlayAfterCancel(in scene: Scene, file: StaticString = #filePath, line: UInt = #line) -> Int {
+        var moves = 0
+        let strip = ReaderConversionStrip(reader: scene.reader) {
+            moves += 1
+            XCTAssertFalse(scene.conversion.isAskedFor(scene.book.id), "VoiceOver moved before the strip went", file: file, line: line)
+            XCTAssertFalse(scene.heard().contains(Self.cancelled), "The words came before the move", file: file, line: line)
+        }
+        withHostedView(strip, until: { !self.buttons(in: $0).isEmpty }) { hostingView in
+            XCTAssertEqual(buttons(in: hostingView).first?.element.accessibilityPerformPress(), true, file: file, line: line)
+            XCTAssertTrue(waitUntil { self.buttons(in: hostingView).isEmpty }, "The strip stayed after Cancel", file: file, line: line)
+        }
+        return moves
+    }
+
+    /// Cancel takes VoiceOver to Play when Play started the conversion (FR118),
+    /// also when the listener has paused the book since, and the words that
+    /// tell of the cancel come after.
+    func testCancelGoesToPlayWhenPlayStartedTheConversion() async throws {
+        for pauses in [false, true] {
+            let scene = try await makeScene("Wait Back To Play")
+            scene.reader.play()
+            try await scene.waitUntilConverting()
+            if pauses { scene.reader.pause() }
+
+            XCTAssertEqual(movesToPlayAfterCancel(in: scene), 1, "paused first: \(pauses)")
+
+            await waitForConversion(of: scene.book, in: scene.world)
+            await waitUntilHeard(Self.cancelled, after: scene.mark)
+        }
+    }
+
+    /// Cancel leaves VoiceOver where it is when something else started the
+    /// conversion, as the audio editor and a transcription do, though Play
+    /// waits for it since.
+    func testCancelMovesNothingWhenPlayDidNotStartTheConversion() async throws {
+        let scene = try await makeScene("Wait Not Play")
+        XCTAssertEqual(scene.world.library.askForConversion(ofBook: scene.book.id), .begun)
+        try await scene.waitUntilConverting()
+        scene.reader.play()
+        XCTAssertTrue(scene.reader.isWaitingForConversion)
+
+        XCTAssertEqual(movesToPlayAfterCancel(in: scene), 0)
+
+        await waitForConversion(of: scene.book, in: scene.world)
+        await waitUntilHeard(Self.cancelled, after: scene.mark)
+    }
+
+    /// The strip goes without a move of VoiceOver's when its own Cancel wasn't
+    /// pressed: the Library's was, whose window has no Play, or the book is
+    /// ready.
+    func testTheStripThatGoesByItselfMovesNothing() async throws {
+        let scene = try await makeScene("Wait Goes By Itself")
+        scene.reader.play()
+        try await scene.waitUntilConverting()
+        XCTAssertTrue(scene.conversion.isStartedByPlay(scene.book.id))
+        var moves = 0
+        withHostedView(ReaderConversionStrip(reader: scene.reader) { moves += 1 }, until: { !self.buttons(in: $0).isEmpty }) { hostingView in
+            scene.world.library.cancelConversionUnderWay()
+            XCTAssertTrue(waitUntil { self.buttons(in: hostingView).isEmpty }, "The strip stayed after the Library's Cancel")
+        }
+        XCTAssertEqual(moves, 0)
+        XCTAssertFalse(scene.conversion.isStartedByPlay(scene.book.id), "A cancelled conversion still counts as Play's")
+        await waitForConversion(of: scene.book, in: scene.world)
+        await waitUntilHeard(Self.cancelled, after: scene.mark)
+    }
+
+    /// In the Mac's window VoiceOver goes to the control marked for it, which
+    /// is Play, as after Control-Tab; without VoiceOver the keyboard stays
+    /// where it is. Recorders stand in for what moves either.
+    func testTheMacsStripGoesToItsWindowsPlay() async throws {
+        let scene = try await makeScene("Wait Window")
+        let window = OffscreenTestWindow(
+            contentRect: NSRect(x: 0, y: 0, width: 300, height: 100), styleMask: [.titled], backing: .buffered, defer: false
+        )
+        window.isReleasedWhenClosed = false
+        let play = NSButton(title: "Play", target: nil, action: nil)
+        play.setAccessibilityIdentifier(voiceOverFocusID)
+        window.contentView?.addSubview(play)
+        scene.reader.hostWindow = window
+        var targets: [NSView?] = []
+        let (front, runs) = (VoiceOverLanding.isFront, VoiceOverLanding.voiceOverRuns)
+        let (mover, keyboardMover) = (VoiceOverLanding.mover, VoiceOverLanding.keyboardMover)
+        VoiceOverLanding.isFront = { _ in true }
+        VoiceOverLanding.voiceOverRuns = { false }
+        VoiceOverLanding.mover = { target, _ in targets.append(target as? NSView) }
+        VoiceOverLanding.keyboardMover = VoiceOverLanding.mover
+        defer {
+            VoiceOverLanding.shared.listenerActed(in: window)
+            (VoiceOverLanding.isFront, VoiceOverLanding.voiceOverRuns) = (front, runs)
+            (VoiceOverLanding.mover, VoiceOverLanding.keyboardMover) = (mover, keyboardMover)
+            window.close()
+        }
+        let strip = ReaderConversionStrip(reader: scene.reader)
+
+        strip.goToPlay()
+        XCTAssertEqual(targets.count, 0, "The keyboard was moved without VoiceOver")
+        VoiceOverLanding.voiceOverRuns = { true }
+        strip.goToPlay()
+
+        let moved = await eventually { !targets.isEmpty }
+        XCTAssertTrue(moved, "VoiceOver was not sent to Play")
+        XCTAssertTrue(targets.first ?? nil === play)
+    }
+
     /// Escape presses the strip's Cancel.
     func testEscapeCancelsFromTheReader() async throws {
         let scene = try await makeScene("Wait Escape")
@@ -576,18 +685,6 @@ final class ReaderConversionWaitTests: OpusConversionTestCase {
         return Scene(world: world, aac: aac, book: book, file: file, reader: reader, nowPlaying: nowPlaying, gate: gate)
     }
 
-    /// Waits until VoiceOver has heard `words`, said after the first `mark`
-    /// announcements; `name` tells one case of a loop from the others. Every
-    /// test that has a conversion cancelled ends with this: what came of the
-    /// Cancel is said a moment after the conversion has gone, and would
-    /// otherwise be heard in the next test.
-    private func waitUntilHeard(_ words: String, after mark: Int, _ name: String = "", line: UInt = #line) async {
-        let isHeard = await eventually(timeout: 10) {
-            VoiceOverAnnouncer.recordedAnnouncements.dropFirst(mark).contains { $0.message == words }
-        }
-        XCTAssertTrue(isHeard, "VoiceOver never heard “\(words)” \(name)", line: line)
-    }
-
     /// Puts "Breakwater" ahead of the scene's book: its conversion, which
     /// nobody waits for, is under way when this returns.
     private func convertAnotherBook(in scene: Scene) async throws -> Book {
@@ -597,14 +694,6 @@ final class ReaderConversionWaitTests: OpusConversionTestCase {
         let begun = await eventually(timeout: 30) { scene.conversion.underWay?.id == book.id }
         XCTAssertTrue(begun, "The conversion ahead never began")
         return book
-    }
-
-    /// Has each conversion in `world` wait, once it has written its file, for
-    /// the file this returns, about thirty seconds at most.
-    private func holdConversions(in world: IntegrationWorld) throws -> URL {
-        let gate = try makeSandboxDirectory("Conversion Gate").appendingPathComponent("Finish")
-        afterEachCopy(in: world, run: #"i=0; while [ ! -e '\#(gate.path)' ] && [ $i -lt 600 ]; do sleep 0.05; i=$((i + 1)); done"#)
-        return gate
     }
 
     /// The system's continued tasks, recorded in place of the iPhone's.

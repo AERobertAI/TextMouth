@@ -352,7 +352,7 @@ struct PhoneFeedInfoSheet: View {
             onUnsubscribe(asked)
         case .deleteFeed:
             onDeleteFeed()
-        case .deleteItem:
+        case .deleteItem, .deleteDownload:
             break
         }
     }

@@ -164,7 +164,7 @@ On the iPhone, a sound is part of the book's audio:
 - None plays while you record, or as your headphones disconnect, when it would come from the iPhone's speaker.
 
 ## Audio that must be converted before it plays
-<!-- id: reader-audio-being-converted-from-ogg; keys: Ogg, Opus, Vorbis, M4B, Play refused, ready to play, Not Enough Space, OggConversion; status: incomplete; issues: FU81; src: TextMouth/ViewModels/ReaderViewModel+OggConversion.swift, TextMouth/ViewModels/LibraryViewModel+OggConversion.swift, TextMouth/ViewModels/OggConversionProgress.swift, TextMouth/Phone/PhoneLibraryEdit.swift -->
+<!-- id: reader-audio-being-converted-from-ogg; keys: Ogg, Opus, Vorbis, M4B, Play refused, ready to play, Not Enough Space, OggConversion; src: TextMouth/ViewModels/ReaderViewModel+OggConversion.swift, TextMouth/ViewModels/LibraryViewModel+OggConversion.swift, TextMouth/ViewModels/OggConversionProgress.swift, TextMouth/Phone/PhoneLibraryEdit.swift -->
 
 TextMouth never plays Ogg, Opus, or Vorbis sound as it is, whatever the file's name (see [Ogg audio](reads-audiobooks.md#ogg-audio)).
 An import converts it, and a book that came into your library before TextMouth looked for it is converted the first time you play it.
@@ -176,6 +176,7 @@ The book starts when that finishes."
 - VoiceOver says "25 percent converted", then 50 and 75, once each, and is silent otherwise.
   The reader shows the progress and Cancel: on the Mac just above the playback controls, on the iPhone above the book.
   On the Mac, Escape presses Cancel, unless a Go To panel is open, which it closes first; Command-Period does on both.
+  After Cancel in the reader, VoiceOver goes to Play if Play started the conversion; otherwise TextMouth leaves it where it is.
   The Library shows how far it has come too (see [Converting audio already in the library](helper-programs.md#converting-audio-already-in-the-library)).
 - The book then starts by itself at your place.
   Pause, Stop, Cancel, closing the book, playing another book, or a sleep timer that ends keeps it from starting; so do a phone call and another app's sound on the iPhone.
@@ -192,4 +193,4 @@ The book starts when that finishes."
   To try again, play the book."
 - Edit Audio… and Transcribe Audio… begin the conversion too, and give the same reasons.
 - A book that could not open for this reason opens by itself once it is converted, but doesn't play.
-- On the iPhone, a book can't be removed from the library while it converts, and an alert gives the same reason.
+- Removing the book from the library stops its conversion.

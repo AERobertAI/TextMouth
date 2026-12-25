@@ -108,6 +108,10 @@ extension ReaderViewModel {
     /// opened for a new window finds none.
     func attach(to window: PlatformWindow) {
         hostWindow = window
+        #if os(macOS)
+        // Its window closes when the book is removed (B273).
+        BookWindows.shared.note(self)
+        #endif
         guard !hasClosed, windowSwitchRequests.consume(for: book.id) != nil else { return }
         DiagnosticLog.trace(.playback, "next book: this window was switched to this book; its focus is seen to once it has loaded")
         if isLoading {

@@ -17,24 +17,27 @@ extension LibraryViewModel {
         removeBooks([book])
     }
 
-    /// Request removal of one or more books — shows confirmation if enabled.
+    /// Request removal of one or more books — shows confirmation if enabled,
+    /// or if it closes an open download (`asksBeforeRemoving(_:)`).
     /// Without one, a removal of feed items alone says at once what it did
     /// and kept, no dialog closing over the words.
     func removeBooks(_ books: [Book]) {
-        guard !books.isEmpty else { return }
-        if configService.config.confirmBeforeDelete {
+        guard !books.isEmpty, !refusesRemoval(of: books) else { return }
+        if asksBeforeRemoving(books) {
             pendingRemoveBooks = books
             showRemoveBookDialog = true
-        } else if let report = performRemoveBooks(books, deleteTMB: true) {
+        } else {
             // Default: remove from library and delete .tmb
-            VoiceOverAnnouncer.announce(report)
+            whenReadyForRemoval(of: books) { [self] in
+                if let report = performRemoveBooks(books, deleteTMB: true) { VoiceOverAnnouncer.announce(report) }
+            }
         }
     }
 
     /// Deletion and Remove from Library Only both need the package's
     /// current path. Until publication, the old path can look empty, so
     /// neither deletion nor its removal marker would reach the package.
-    private func removalRefusalWhileMoving(_ book: Book) -> String? {
+    func removalRefusalWhileMoving(_ book: Book) -> String? {
         guard StorageBoundary.shared.heldFor == .movingBooksBetweenFolders,
               bookUpdates.isPackageMoving(book.id) else { return nil }
         return "\(book.title): \(StorageBusyError(reason: .movingBooksBetweenFolders).localizedDescription)"
@@ -57,19 +60,23 @@ extension LibraryViewModel {
             // The confirmation captured these books when it opened. Act on
             // the current row, so a book moved meanwhile is marked where its
             // package is now; a book no longer listed needs nothing.
-            guard let book = bookByID(requested.id) else { continue }
-            if let refusal = removalRefusalWhileMoving(book) {
+            guard let current = bookByID(requested.id) else { continue }
+            if let refusal = removalRefusalWhileMoving(current) ?? workRefusal(of: current) {
                 refused.append(refusal)
                 continue
             }
             // A feed item stays in its feed while its file is here, and
             // retiring its package would delete its record, with its place
             // and bookmarks (FR11, branch A2): Delete Download removes it.
-            guard !book.isFeedItem else {
-                refused.append("\(book.title): \(FeedItemPackageError.staysInItsFeed.localizedDescription)")
+            guard !current.isFeedItem else {
+                refused.append("\(current.title): \(FeedItemPackageError.staysInItsFeed.localizedDescription)")
                 continue
             }
+            readerCloser(current.id)
+            // The reader saved its place in the row as it closed.
+            guard let book = bookByID(current.id) else { continue }
             do {
+                try requireNothingWrites(into: book)
                 let retirement = try SyncCenter.shared.removing(book.id, from: self) {
                     try LibraryPersistenceService.retirePackage(of: book)
                 }
@@ -212,7 +219,7 @@ extension LibraryViewModel {
                 } else {
                     try SyncCenter.shared.removing(book.id, from: self) {
                         guard deletingPackages else { return }
-                        if let deletePackage { try deletePackage(book) }
+                        if let deletePackage { try takePackage(book, pending: &pending, delete: deletePackage) }
                         else { try takePackage(book, pending: &pending) }
                     }
                 }
@@ -241,19 +248,8 @@ extension LibraryViewModel {
         )
         let completion = Self.removalCompletion(removed, mode: mode, kept: kept, retained: !pending.isEmpty)
         guard !failures.isEmpty else { return .success(completion) }
-        let failureMode: RemovalMode = recentlyDeleted == nil ? mode : .keepFiles
-        let report = [completion, failureMode.failureMessage(failures)].compactMap { $0 }
+        let report = [completion, removalFailureMode.failureMessage(failures)].compactMap { $0 }
         return .failure(report.joined(separator: "\n\n"))
-    }
-
-    /// `message`, which the question before deleting `books` says, with one
-    /// sentence more while one of them plays: that it stops, since its reader
-    /// closes as it goes (`playingBookID`). So does the hint of a button that
-    /// replaces a book or removes its download, which close it too (B192).
-    func deletionMessage(_ message: String, deleting books: some Sequence<Book>) -> String {
-        let playing = playingBookID()
-        guard let book = books.first(where: { $0.id == playing }) else { return message }
-        return SentenceWording.joined([message, RemovalText.playbackStops(title: book.title)])
     }
 
     /// The report of a removal that deleted `removed` in `mode`, or nil when
