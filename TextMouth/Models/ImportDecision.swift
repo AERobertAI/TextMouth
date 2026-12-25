@@ -47,7 +47,7 @@ struct ImportRequest: Sendable {
     /// import read it. "After Importing a Book" may delete the original hours
     /// later, once a question is answered. Another file can lie at its path
     /// by then: a new edition, or a download that had only begun (B265). Nil
-    /// when nobody looked, or for a folder, which is never deleted.
+    /// when nobody looked, and for a folder, which is never deleted.
     var originalStamp: FileStamp?
 
     /// A typed book or recording has no other source. Its owner keeps
@@ -58,9 +58,15 @@ struct ImportRequest: Sendable {
     var isCancelled: Bool { batch.isCancelled }
 
     /// This request for the import of the file at `url`, which begins now.
+    ///
+    /// A file that can't be examined now could never be told from another one
+    /// at its path later. It is kept, whatever "After Importing a Book" says.
     func importing(_ url: URL) -> ImportRequest {
         var request = self
         request.originalStamp = FileStamp(of: url)
+        if request.originalStamp == nil, !FolderContents.isFolder(url) {
+            request.appliesAfterImportingBehavior = false
+        }
         return request
     }
 }

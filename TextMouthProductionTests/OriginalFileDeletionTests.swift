@@ -175,6 +175,36 @@ final class OriginalFileDeletionTests: XCTestCase {
         XCTAssertNil(center.outstandingFailures().first?.retry)
     }
 
+    /// In a folder that can't be looked into, as on a share that lost its
+    /// connection, nothing tells whether the file is still the one imported.
+    /// It stays, the banner says why, and Retry deletes it once it can be
+    /// looked at. An import that begins while it can't be marks it as one to
+    /// keep, since no later look could say what was read.
+    func testAnOriginalThatCannotBeExaminedStays() throws {
+        let center = cleanSharedFailureCenter()
+        let folder = try makeSandboxDirectory("UnseenOriginal")
+        let original = try writeOriginal(named: "Unseen.epub", in: folder)
+        let request = ImportRequest().importing(original)
+        XCTAssertTrue(request.appliesAfterImportingBehavior)
+        XCTAssertTrue(ImportRequest().importing(folder).appliesAfterImportingBehavior, "a folder is kept in its own way")
+        let model = LibraryViewModel(initializeServices: false)
+        let deleted = CallLog<URL>()
+        XCTAssertEqual(chmod(folder.path, 0), 0)
+        addTeardownBlock { _ = chmod(folder.path, 0o755) }
+
+        XCTAssertFalse(ImportRequest().importing(original).appliesAfterImportingBehavior)
+        model.deleteOriginalFile(at: original, unchangedSince: request.originalStamp) { deleted.record($0) }
+        XCTAssertEqual(deleted.calls, [])
+        let failure = try XCTUnwrap(center.outstandingFailures().first)
+        XCTAssertNotNil(failure.retry)
+        XCTAssertFalse(failure.sentence.contains("It changed after"), failure.sentence)
+
+        XCTAssertEqual(chmod(folder.path, 0o755), 0)
+        center.retry(.originalFileCleanup)
+        XCTAssertEqual(deleted.calls, [original])
+        XCTAssertTrue(center.outstandingFailures().isEmpty)
+    }
+
     // MARK: - The Trash
 
     /// With the Trash preference on, the original goes through the Trash

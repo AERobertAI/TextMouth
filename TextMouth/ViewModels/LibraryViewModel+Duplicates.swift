@@ -1361,7 +1361,7 @@ extension LibraryViewModel {
     /// A file that changed since its import read it isn't the one the library
     /// has, whether the listener is asked hours later or a retry comes a day
     /// after. It stays, and is reported with that reason and without a retry
-    /// (B265).
+    /// (B265). One that can't be examined now stays too, and can be tried again.
     ///
     /// - Parameters:
     ///   - url: The original file.
@@ -1377,19 +1377,30 @@ extension LibraryViewModel {
         }
     ) {
         let subject = PersistenceFailure.Subject.originalFile(path: url.path, movesToTrash: removalPreferences.movesToTrash)
-        // A file that is gone has no stamp, and counts as removed.
-        if let imported, let now = FileStamp(of: url),
-           now.byteCount != imported.byteCount || !now.hasSameModificationTime(as: imported) {
-            failureCenter.recordFailure(subject, path: url.path, error: OriginalFileChanged())
-            return
-        }
         do {
+            if let imported { try Self.checkOriginal(at: url, isStill: imported) }
             try delete(url)
             failureCenter.recordSuccess(.originalFile(url.path))
+        } catch let changed as OriginalFileChanged {
+            failureCenter.recordFailure(subject, path: url.path, error: changed)
         } catch {
             failureCenter.recordFailure(subject, path: url.path, error: error) { [weak self] _ in
                 self?.deleteOriginalFile(at: url, unchangedSince: imported, using: delete)
             }
         }
+    }
+
+    /// Checks that the file at `url` is the one its import read, which had the
+    /// stamp `imported`. A file that is gone passes, since it counts as
+    /// removed, and so does a folder, which the deletion itself refuses.
+    /// - Throws: `OriginalFileChanged` when another file lies there, or the
+    ///   system's reason when the file can't be examined.
+    private static func checkOriginal(at url: URL, isStill imported: FileStamp) throws {
+        guard !MaintenanceFileAccess.live.isGone(url), !FolderContents.isFolder(url) else { return }
+        guard let now = FileStamp(of: url) else {
+            _ = try FileManager.default.attributesOfItem(atPath: url.path)
+            throw CocoaError(.fileReadUnknown)
+        }
+        guard now.byteCount == imported.byteCount, now.hasSameModificationTime(as: imported) else { throw OriginalFileChanged() }
     }
 }
