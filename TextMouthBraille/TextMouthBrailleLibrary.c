@@ -5753,9 +5753,57 @@ put_ellipsis(const widechar *print, int i, int end, int count, int dots, settled
 	else if (dots > 3 && !is_attached) put_print(out, '.', end - 1);
 }
 
+/* Whether `c` is a digit or a fraction of one character. */
+static int
+is_numeral_character(widechar c) {
+	return is_print_digit(c) || fraction_of(c) != NULL;
+}
+
+/* The length of the dash at `print[i]`, – or — or two hyphens; 0 for none. */
+static int
+dash_length(const widechar *print, int i, int count) {
+	if (i < 0 || i >= count) return 0;
+	if (print[i] == 0x2013 || print[i] == 0x2014) return 1;
+	return print[i] == '-' && i + 1 < count && print[i + 1] == '-' && (i + 2 == count || print[i + 2] != '-') && (i == 0 || print[i - 1] != '-') ? 2 : 0;
+}
+
 /*
- * Settles the ellipses and the fractions of `print[0..count)` in `out`, whose arrays have
- * room for them, as the comment above says.
+ * Whether the blank `print[i]` is beside a dash that has one on either side, inside a sentence, as a small letter after
+ * it shows, or a word right before it: "no space is left between a mid-sentence dash and the words that immediately
+ * precede and follow it, regardless of print spacing" (the manual, 2.5a; British 4.3.2). liblouis's contracted tables leave
+ * the blanks out, but as if they were there, with the signs of words that stand alone: "it – was" ⠭⠤⠤⠴ (Rule XIII.39;
+ * the manual, 7.2a). Those round a dash between sentences stay, "We won. — Oh, boy!" (2.5a).
+ */
+static int
+is_blank_beside_dash(const widechar *print, int i, int count) {
+	int dash = i + 1;
+	int length = dash_length(print, dash, count);
+	int next;
+	if (!is_print_blank(print[i])) return 0;
+	if (length == 0) {
+		length = i > 1 && print[i - 1] == '-' ? 2 : 1;
+		dash = i - length;
+		if (dash_length(print, dash, count) != length) return 0;
+	}
+	next = dash + length + 1;
+	if (dash < 2 || !is_print_blank(print[dash - 1]) || is_print_blank(print[dash - 2]) || next >= count || !is_print_blank(print[next - 1])) return 0;
+	return (is_print_letter(print[next]) && !is_print_capital(print[next])) || (is_word_character(print[dash - 2]) && is_word_at(print, next, count));
+}
+
+/*
+ * What the short dash – at `print[i]` is written as. "An unspaced hyphen is substituted for a dash" between "inclusive
+ * numbers", "1970–1980" (the manual, 2.6c; British 4.3.1). liblouis's British tables write any other as ⠰⠤, a minus sign,
+ * unless it is spaced, so they are given —, which has the dash's cells.
+ */
+static widechar
+settled_short_dash(int rules, const widechar *print, int i, int count) {
+	if (i > 0 && i + 1 < count && is_numeral_character(print[i - 1]) && is_numeral_character(print[i + 1])) return '-';
+	return rules == RULES_BRITISH ? 0x2014 : print[i];
+}
+
+/*
+ * Settles the ellipses, the fractions, and the dashes of `print[0..count)` in `out`, whose
+ * arrays have room for them, as the comments above say.
  */
 static void
 settle_print(int rules, const widechar *print, int count, settled_print *out) {
@@ -5777,6 +5825,10 @@ settle_print(int rules, const widechar *print, int count, settled_print *out) {
 		if (end > i) {
 			put_ellipsis(print, i, end, count, dots, out);
 			i = end - 1;
+		} else if (is_blank_beside_dash(print, i, count)) {
+			continue;
+		} else if (print[i] == 0x2013) {
+			put_print(out, settled_short_dash(rules, print, i, count), i);
 		} else if (is_blank_dropped) {
 			if (is_american) put_print(out, '-', i);
 		} else if (fraction != NULL) {

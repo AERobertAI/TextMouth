@@ -261,6 +261,44 @@ final class BrailleExportSignsTests: XCTestCase {
         XCTAssertEqual(try written(["with a--well", "with a\u{2014}well", "of a... pause"], contracted), [")A--WELL", ")A--WELL", "(A ''' PAUSE"])
     }
 
+    /// "No space is left between a mid-sentence dash and the words that immediately precede and follow it, regardless of print
+    /// spacing" (the manual, 2.5a, whose own example the first is; British 4.3.2), and "his", "was", and the like are spelled
+    /// beside it (Rule XIII.39). liblouis wrote their signs, "--8", which is a question mark there.
+    func testADashInsideASentenceHasNoBlanks() throws {
+        // The dash reads back with blanks, as a listener needs it.
+        let samples = [
+            ("He is tall \u{2014} six feet anyway.", ",HE IS TALL--SIX FEET ANYWAY4"), ("the King \u{2013} his Majesty", "! ,K+--HIS ,MAJE/Y"),
+            ("it -- was so", "X--WAS S"), ("we \u{2014} were in", "WE--W]E 9"), ("it was \u{2013} Ann knew", "X WAS--,ANN KNEW"),
+            // No sentence goes on there.
+            ("Oh, my\u{2014} Jessica", ",OH1 MY-- ,JESSICA"), ("\u{2014} his", "-- 8"),
+        ]
+        XCTAssertEqual(try written(samples.map(\.0), contracted), samples.map(\.1))
+        // "When a dash represents a pause and separates complete sentences", it keeps them (the manual, 2.5a).
+        XCTAssertEqual(
+            try written(["tall \u{2014} six", "We won. \u{2014} Oh, boy!", "so \u{2013} I"], uncontracted), ["TALL--SIX", ",WE WON4 -- ,OH1 BOY6", "SO--,I"]
+        )
+        try skipWithoutBritishTables()
+        XCTAssertEqual(try written(["the King \u{2013} his Majesty", "the King \u{2014} his"], british), ["! ,K+--HIS ,MAJE/Y", "! ,K+--HIS"])
+    }
+
+    /// "An unspaced hyphen is substituted for a dash" between "inclusive numbers" (the manual, 2.6c, whose own the first two
+    /// are; British 4.3.1). liblouis wrote a dash in American braille, and in British braille wrote the short dash between
+    /// words as a minus sign, ⠰⠤: "London–Paris" came back as "London;comParis".
+    func testAShortDashIsAHyphenBetweenNumbersAndADashBetweenWords() throws {
+        for table in [contracted, uncontracted] {
+            XCTAssertEqual(
+                try written(["1970\u{2013}1980", "1,258\u{2013}895", "6:15\u{2013}7:45", "\u{BD}\u{2013}\u{BE}"], table),
+                ["#AIGJ-AIHJ", "#A1BEH-HIE", "#F3AE-#G3DE", "#A/B-#C/D"], table
+            )
+        }
+        XCTAssertEqual(try written(["8:00\u{2014}8:30 is late"], contracted), ["#H3JJ--#H3CJ IS LATE"])
+        try skipWithoutBritishTables()
+        let samples = [
+            ("1970\u{2013}1980", "#AIGJ-#AIHJ"), ("\u{BD}\u{2013}\u{BE}", "#A2-#C4"), ("London\u{2013}Paris", ",LONDON--,P>IS"), ("word \u{2013}word", "^W --^W"),
+        ]
+        XCTAssertEqual(try written(samples.map(\.0), british), samples.map(\.1))
+    }
+
     /// British braille joins the same words, but leaves "a space ... between such words when one of them is part of a
     /// hyphenated compound word" (8.2.7, whose own examples these are).
     func testBritishWordSignsStandApartFromACompound() throws {
