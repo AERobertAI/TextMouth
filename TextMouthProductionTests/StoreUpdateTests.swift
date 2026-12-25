@@ -1143,6 +1143,34 @@ final class StoreUpdateTests: XCTestCase {
         XCTAssertEqual(text(of: "notes/first.json", in: world.second), "{\"note\":1}")
     }
 
+    /// A version with two files that could open the book says which one does on its own device, and every other device opens
+    /// that one, after an update and after a whole download. They used to open the first by name, which could be a stray
+    /// file (B237). A version that doesn't say, or names a file that it lacks, is opened by the first as before.
+    func testEveryDeviceOpensTheFileThatTheVersionsOwnDeviceOpens() async throws {
+        let world = try await makeWorld()
+        let before = try await world.fetch.storedManifest(named: world.manifest, of: bookID)
+        XCTAssertNil(before.opens, "a book of one file doesn't say")
+        try write("A list that somebody put beside the book.", as: "a list.txt", in: world.first)
+        let next = try world.backup.back(up: world.first, bookID: bookID, source: Name.book)
+        XCTAssertEqual(next.manifest.opens, Name.book)
+
+        let outcome = try await world.fetch.update(package: world.second, to: next.manifestName, takesDerivedText: false, source: Name.book)
+        XCTAssertEqual(outcome.contentPath, Name.book)
+        XCTAssertNotNil(text(of: "a list.txt", in: world.second), "the other file came too")
+
+        let third = world.second.deletingLastPathComponent().appendingPathComponent("Third.tmb", isDirectory: true)
+        try FileManager.default.createDirectory(at: third, withIntermediateDirectories: true)
+        try StoreFetch.write(StoreFetch.placeholderPointer(storeID: world.storeID, manifestName: next.manifestName, manifest: next.manifest), in: third)
+        let opened = try await world.fetch.fetch(package: third)
+        XCTAssertEqual(opened, Name.book)
+
+        for said in [nil, "gone.txt"] {
+            var manifest = next.manifest
+            manifest.opens = said
+            XCTAssertEqual(manifest.nameToOpen(in: third), "a list.txt")
+        }
+    }
+
     /// TextMouth is stopped once another device's file is in place, before the pointer says so. The next version is taken
     /// all the same: the file that came is no change made here. It used to pass for one, and that older edition went into
     /// use on every device, with the newest kept as a copy on one of them (B236). A person's own change is still kept.

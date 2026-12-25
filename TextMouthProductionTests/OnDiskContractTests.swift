@@ -1032,6 +1032,9 @@ final class OnDiskContractTests: XCTestCase {
         let sayingKeys = try Self.object(from: SyncFormats.encode(saying))
         XCTAssertEqual(Set(sayingKeys.keys), ["formatVersion", "bookID", "files", "madeFrom"])
         XCTAssertEqual(sayingKeys["madeFrom"] as? [String], ["beginning"])
+        // 0.6.11 and earlier pass over this one, which only a version with several files of the book's own has (B237).
+        saying.opens = "a"
+        XCTAssertEqual(Set(try Self.object(from: SyncFormats.encode(saying)).keys), ["formatVersion", "bookID", "files", "madeFrom", "opens"])
         let manifestFile = try XCTUnwrap((manifestKeys["files"] as? [[String: Any]])?.first)
         XCTAssertEqual(Set(manifestFile.keys), ["path", "sha256", "blob", "role", "size"])
         let pointer = StorePointer(

@@ -237,14 +237,21 @@ extension StoreManifest {
     /// The first of the book's own files, by path.
     var contentPath: String? { bookPaths().min() }
 
-    /// What a library row can name to open the book, the first of them after a fetch or an update: one of its own files
-    /// at the top of the package, or the folder there that holds them, as an audiobook's tracks or an RTFD document's
-    /// files lie in one. Of a DAISY book kept as loose files, only a file that stands for the whole book.
+    /// What a library row can name to open the book: one of its own files at the top of the package, or the folder there
+    /// that holds them, as an audiobook's tracks or an RTFD document's files lie in one. Of a DAISY book kept as loose
+    /// files, only a file that stands for the whole book.
     /// - Parameter package: The package that holds these files, or is to hold them.
     func rowNames(in package: URL) -> Set<String> {
         let names = Set(bookPaths(in: package).map(PackageFileNames.topLevelName))
         let entries = names.filter(DAISYParser.isPackageEntryName)
         return entries.isEmpty ? names : entries
+    }
+
+    /// The one of the `rowNames` that the book's row names in the package at `package` after a fetch or an update: the one
+    /// that the device which made this version opens (`opens`), or the first where it doesn't say.
+    func nameToOpen(in package: URL) -> String? {
+        let names = rowNames(in: package)
+        return names.first { $0 == opens } ?? names.min()
     }
 
     /// The paths of the book's own files. Older backups marked a Kindle page file as content too, and Harbour.apnx sorts
@@ -537,7 +544,7 @@ struct StoreFetch: Sendable {
     /// what was moved in stays, and the pointer says so, so the next fetch goes on from there.
     ///
     /// Every file is written at its manifest `path`, so the book's content has the name it had where it was
-    /// backed up. Returns the name that opens the book (`StoreManifest.rowNames`), which the host sets as the
+    /// backed up. Returns the name that opens the book (`StoreManifest.nameToOpen`), which the host sets as the
     /// row's `filePath` (`SyncLibraryHost.syncDidFetch`). Returns nil when TextMouth has replaced that file here: the
     /// row already names the new one, which goes up with the next version (B235).
     @discardableResult
@@ -638,7 +645,7 @@ struct StoreFetch: Sendable {
             progress(completedFiles, completedBytes, manifest.files.count, totalBytes)
         }
         Self.excludeFromBackup(package)
-        return manifest.rowNames(in: package).min().flatMap { Self.isGone($0, in: package) ? nil : $0 }
+        return manifest.nameToOpen(in: package).flatMap { Self.isGone($0, in: package) ? nil : $0 }
     }
 
     // MARK: The steps a fetch and an update share

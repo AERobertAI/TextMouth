@@ -5,7 +5,7 @@ import TextMouthParsers
 
 /// What bringing a book this device holds to another device's version did.
 struct StoreUpdateOutcome: Equatable, Sendable {
-    /// The name in the package that opens the new version (`StoreManifest.rowNames`), which the host sets as the
+    /// The name in the package that opens the new version (`StoreManifest.nameToOpen`), which the host sets as the
     /// row's `filePath` when the book's own file changed; nil when the manifest names none, and when the package
     /// was this version already and the row names it.
     var contentPath: String?
@@ -632,7 +632,7 @@ extension StoreFetch {
             pointer.madeFrom = manifest.madeFrom
             pointer.madeHere = nil
             try Self.write(pointer, in: package)
-            outcome.contentPath = manifest.rowNames(in: package).min()
+            outcome.contentPath = manifest.nameToOpen(in: package)
             outcome.changedContent = true
             return outcome
         }
@@ -756,7 +756,7 @@ extension StoreFetch {
         pointer.arriving = nil
         try Self.write(pointer, in: package)
 
-        outcome.contentPath = plan.keepsSource ? original : manifest.rowNames(in: package).min()
+        outcome.contentPath = plan.keepsSource ? original : manifest.nameToOpen(in: package)
         outcome.changedPaths = (plan.fetch.map(\.path) + plan.remove + [retired].compactMap { $0 }).sorted()
         outcome.changedContent = plan.changedContent || retired != nil
         outcome.keptLocalChanges = plan.keptLocalChanges || plan.keepsSource

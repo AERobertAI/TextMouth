@@ -434,10 +434,13 @@ struct StoreBackup: Sendable {
         }
 
         // It says which versions it was made from, so that a device holding another one, made meanwhile, can tell (B161).
-        let manifest = StoreManifest(
+        var manifest = StoreManifest(
             formatVersion: SyncFormats.currentVersion, bookID: bookID, files: entries,
             madeFrom: pointer?.versionsSoFar ?? [StoreManifest.beginning]
         )
+        // Of several files that could open the book, the others are told which one does here (B237).
+        let names = manifest.rowNames(in: package)
+        if names.count > 1 { manifest.opens = names.first { $0 == source } }
         // An older TextMouth left a protected source out of its copies and
         // of this pointer. Another device can have removed the password
         // since, so send the file as that version would, without the mark:

@@ -526,6 +526,10 @@ struct StoreManifest: Codable, Equatable, Sendable {
     /// first: whoever made it had taken each of them. So a version that isn't among them was made at the same time on
     /// another device (B161, `fork(named:from:)`). Nil from TextMouth 0.6.10 and earlier, which don't say.
     var madeFrom: [String]?
+    /// The file that opens the book on the device that made this version, by its name at the top of the package. Only where
+    /// the version holds several that could (`rowNames(in:)`), so that the others open the same one (B237). TextMouth
+    /// 0.6.11 and earlier pass over it, and open the first by name.
+    var opens: String?
 
     /// What stands in `madeFrom` before a book's first version. It names no manifest.
     static let beginning = "beginning"
