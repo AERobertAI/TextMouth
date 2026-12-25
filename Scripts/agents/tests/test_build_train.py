@@ -6,6 +6,7 @@ Every test points the train and the lock at a temporary folder, and replaces
 the steps that build, post, or touch the main checkout, before it calls
 anything, so the real queue, trains, lock, and board are never read or changed.
 """
+import fcntl
 import importlib.util
 import io
 import json
@@ -50,7 +51,9 @@ class TrainTestCase(unittest.TestCase):
                    RESULTS=records / "results", LOCK=records / "lock", STATE=records / "lock" / "state.txt",
                    NEXT=records / "next.txt")
         self.patch(heavy_lock, LOCK=self.folder / "heavy-lock", FIRST=self.folder / "heavy-lock-first.json",
-                   POLL_SECONDS=0.02)
+                   POLL_SECONDS=0.02, DEFAULT_MAKE_ROOM=None)
+        self._heavy_lock_handles = []
+        self.addCleanup(self._close_heavy_lock_handles)
         # A train gives up on the lock after 3 seconds here, not 50 minutes, so no test can hang.
         self.patch(train, LOCK_WAIT_MINUTES=0.05)
         # Never let a test reach the real records or lock, whatever it does: the
@@ -112,14 +115,23 @@ class TrainTestCase(unittest.TestCase):
         self.addCleanup(process.kill)
         return process.pid
 
+    def _close_heavy_lock_handles(self):
+        """Closes any flock handles opened by hold_heavy_lock()."""
+        while self._heavy_lock_handles:
+            self._heavy_lock_handles.pop().close()
+
     def hold_heavy_lock(self, name="a full suite"):
-        """Makes the heavy-work lock as another job holding it would."""
+        """Makes the heavy-work lock as another job holding it would, including its kernel flock."""
         heavy_lock.LOCK.mkdir()
         (heavy_lock.LOCK / "owner.json").write_text(
             json.dumps({"pid": self.live_pid(), "name": name, "since": "2026-11-08 07:58:00"}))
+        handle = (heavy_lock.LOCK / heavy_lock.OWNER_LOCK).open("w")
+        fcntl.flock(handle, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        self._heavy_lock_handles.append(handle)
 
     def free_heavy_lock(self):
         """Frees the heavy-work lock in one step, as its job would on ending."""
+        self._close_heavy_lock_handles()
         heavy_lock.LOCK.rename(self.folder / f"freed-{time.monotonic_ns()}")
 
     def later(self, seconds, action):
