@@ -209,7 +209,7 @@ final class WordMLReaderTests: XCTestCase {
         let styles = "<w:styles><w:style w:type=\"table\" w:default=\"on\" w:styleId=\"Signs\">\(symbol)</w:style>"
             + "<w:style w:type=\"table\" w:styleId=\"Based\"><w:basedOn w:val=\"Signs\"/></w:style>"
             + "<w:style w:type=\"table\" w:styleId=\"Header\"><w:tblStylePr w:type=\"firstRow\">\(symbol)</w:tblStylePr></w:style>"
-            + "<w:style w:type=\"paragraph\" w:styleId=\"Plain\"><w:rPr><w:rFonts w:ascii=\"Arial\" w:h-ansi=\"Arial\"/></w:rPr></w:style></w:styles>"
+            + "<w:style w:type=\"paragraph\" w:styleId=\"Pointers\"><w:rPr><w:rFonts w:ascii=\"Wingdings\" w:h-ansi=\"Wingdings\"/></w:rPr></w:style></w:styles>"
         // The words of a one-cell table of the style `table`, in a paragraph of the style `paragraph`.
         func heard(_ words: String, table: String?, paragraph: String? = nil) throws -> String {
             let look = paragraph.map { "<w:pPr><w:pStyle w:val=\"\($0)\"/></w:pPr>" } ?? ""
@@ -222,7 +222,7 @@ final class WordMLReaderTests: XCTestCase {
             XCTAssertTrue(try heard("a (b)", table: table).contains("a (b)"), table ?? "the default")
         }
         XCTAssertFalse(try heard("\u{F061}", table: "Header").contains("\u{03B1}"))
-        XCTAssertFalse(try heard("\u{F061}", table: "Signs", paragraph: "Plain").contains("\u{03B1}"))
+        XCTAssertFalse(try heard("\u{F061}", table: "Signs", paragraph: "Pointers").contains("\u{03B1}"))
     }
 
     /// A paragraph that holds only hidden words begins no page, whatever its

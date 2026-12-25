@@ -87,8 +87,10 @@ final class DOCXSymbolTests: XCTestCase {
         }
         // A look for some of the table's cells alone isn't read.
         XCTAssertNotEqual(try heard(table(typed, style: "Header"), styles: styles), "\u{03B1}")
-        let inArial = docxRun("\u{F0E9}", "<w:rFonts w:ascii=\"Arial\" w:hAnsi=\"Arial\"/>")
-        XCTAssertNotEqual(try heard(table(inArial, style: "Signs"), styles: styles), try heard(table(docxRun("\u{F0E9}"), style: "Signs"), styles: styles))
+        // A run's own symbol font wins: the code is another sign in it.
+        let inWingdings = docxRun("\u{F061}", "<w:rFonts w:ascii=\"Wingdings\" w:hAnsi=\"Wingdings\"/>")
+        XCTAssertEqual(try heard(table(inWingdings, style: "Signs"), styles: styles), try heard(docxParagraph(inWingdings), styles: styles))
+        XCTAssertNotEqual(try heard(table(inWingdings, style: "Signs"), styles: styles), "\u{03B1}")
         let defaulted = stylesPart(
             "<w:style w:type=\"table\" w:default=\"1\" w:styleId=\"Std\"><w:rPr><w:rFonts w:ascii=\"Symbol\"/></w:rPr></w:style>")
         XCTAssertEqual(try heard(table(typed, style: nil), styles: defaulted), "\u{03B1}")

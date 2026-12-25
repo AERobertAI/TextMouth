@@ -395,7 +395,8 @@ final class RTFReaderTests: XCTestCase {
 
     /// What a listener hears of the rich text `body`: the reading text.
     private func heard(_ body: String, includesPages: Bool = false) throws -> Chapter {
-        let html = try rtfHTML("{\\rtf1\\ansi" + body + "}", includesPages: includesPages)
+        // The space ends the word \ansi, which would take the first letters of `body` for its own.
+        let html = try rtfHTML("{\\rtf1\\ansi " + body + "}", includesPages: includesPages)
         let markdown = try HTMLToMarkdownConverter.convert(html, includesPages: includesPages)
         return try MarkdownDocParser.parseChapter(markdown: markdown, title: "", includeNavigationHeadings: true)
     }
@@ -490,9 +491,9 @@ final class RTFReaderTests: XCTestCase {
             + "\\par\\fs24 More body words here.\\par"
         XCTAssertEqual(try heard(body).headings.map(\.text), [])
         let paged = try heard("One.\\par\\page" + picture("Second page sign") + "\\par\\page Three.\\par", includesPages: true)
-        XCTAssertEqual(paged.pages.map(\.label), ["2", "3"])
-        let text = paged.text as NSString
-        XCTAssertTrue(text.substring(from: try XCTUnwrap(paged.pages.first).characterOffset).hasPrefix("Second page sign"))
+        XCTAssertEqual(paged.pages.map(\.label), ["1", "2", "3"])
+        let second = try XCTUnwrap(paged.pages.first { $0.label == "2" })
+        XCTAssertTrue((paged.text as NSString).substring(from: second.characterOffset).hasPrefix("Second page sign"), paged.text)
     }
 
     /// A picture in a table's cell and in a footnote is read too.
