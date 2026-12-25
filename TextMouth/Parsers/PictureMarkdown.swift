@@ -254,12 +254,11 @@ package enum PictureMarkdown {
 
     // MARK: Word and Rich Text Pictures
 
-    /// What a picture in a Word or rich text document is read as: its
-    /// description, or else its title, as OpenDocument text reads one; empty
+    /// What a picture in an office document (Word, rich text, OpenDocument text,
+    /// or a slide deck) is read as: its description, or else its title; empty
     /// for a picture with neither, which is silent. What Office writes there by
-    /// itself is left out: its note on a description a machine wrote, as in a
-    /// slide deck, the labels "Title:" and "Description:", and the name of the
-    /// picture's file.
+    /// itself is left out: its note on a description a machine wrote, the labels
+    /// "Title:" and "Description:", and the name of the picture's file.
     package static func words(description: String?, title: String? = nil) -> String {
         let parts = unlabelled(SlideBookWriter.tidied(description ?? ""))
         for candidate in [parts.description, parts.title, SlideBookWriter.tidied(title ?? "")] {
