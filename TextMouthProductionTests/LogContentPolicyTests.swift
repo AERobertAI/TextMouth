@@ -317,6 +317,9 @@ final class LogContentPolicyTests: XCTestCase {
         // window's failures to open, save, or record; and the caches a crash left, removed at launch.
         "AUDIO_EDITS_FILE", "AUDIO_EDITS_SAVED", "AUDIO_ORIGINALS_SWEPT", "AUDIO_ORIGINAL_REMOVAL_FAILED",
         "AUDIO_FILTERS_FILE", "AUDIO_EDITOR", "AUDIO_EDIT_CACHES_SWEPT",
+        // Audio that came out shorter than what it was made from: a recording's audiobook (B270) and a converted file
+        // (B266), each with both lengths; and a stopped save of edited audio that a launch couldn't finish (FU119).
+        "RECORDING_ENCODED_SHORT", "AUDIO_CONVERTED_SHORT", "AUDIO_EDITS_LEFT_UNFINISHED",
         // The half-written EPUBs that stopped saves of a book's details left, deleted at launch (B182): their number.
         "EPUB_SAVE_LEFTOVERS",
         // Cloud libraries (FR02): a book's download and the removal of its download, the library's
