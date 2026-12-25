@@ -461,7 +461,8 @@ enum ImportAudioConverter {
         /// The source's chapters, which no conversion carries (FMT17): an Ogg
         /// file's CHAPTERnnn comments (`OggHeaderReader.Tags.chapters`), the
         /// markers afinfo lists of any other (`AudioFileInfo.markers`), or an
-        /// MPEG-4 file's Nero list, which afinfo doesn't read.
+        /// MPEG-4 file's own (`NeroChapterReader.chaptersToKeep(of:)`), which
+        /// afinfo doesn't read.
         /// A conversion that keeps chapters writes them into the .m4a's
         /// chapter track (`ChapterTrackWriter`).
         var chapters: [NeroChapterReader.Chapter] = []

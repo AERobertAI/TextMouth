@@ -23,7 +23,9 @@ package enum QuickTimeChapterTrack {
               let movieScale = numberAfterDates("mvhd", in: movie, of: boxes), movieScale > 0 else { return [] }
         let tracks = boxes.contents(["trak"], in: movie)
         let ids = tracks.map { numberAfterDates("tkhd", in: $0, of: boxes) }
-        for id in tracks.flatMap({ numbers(["tref", "chap"], in: $0, of: boxes) }) {
+        // Each once: a malformed list can name one track tens of thousands of times.
+        var tried = Set<Int>()
+        for id in tracks.flatMap({ numbers(["tref", "chap"], in: $0, of: boxes) }) where tried.insert(id).inserted {
             guard let track = ids.firstIndex(of: id) else { continue }
             let chapters = chapters(of: tracks[track], in: boxes, movieScale: movieScale)
             if !chapters.isEmpty { return chapters }
