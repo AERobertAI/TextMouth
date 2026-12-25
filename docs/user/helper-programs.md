@@ -9,15 +9,22 @@ Part of [TextMouth's documentation](../../README.md).
 Once for each library, TextMouth converts the Ogg audio of the books already in it, one book at a time.
 A book of any other file that holds Opus or Vorbis, such as an .m4b, waits for its first Play (see [Audio that must be converted before it plays](reader-speech-problems.md#audio-that-must-be-converted-before-it-plays)).
 Meanwhile the Library shows "Converting audio: 12 of 176 tracks of “Title”": the Mac in its window's overlay, and the iPhone in a card at the top titled "Converting Audio".
-There is no Cancel, and VoiceOver reads the progress only when you move to it.
-When you leave TextMouth on the iPhone, the conversion pauses after a moment and goes on when you return.
+Beside that it says how much is done, such as "42 percent converted", which VoiceOver reads when you move to it.
+Cancel stops the conversion and leaves the book as it was; in the Mac's Library window Escape presses it too.
+VoiceOver then says "Conversion cancelled.
+“Title” is unchanged."
+A Cancel in the last moment, while the new file takes its place, lets the conversion finish.
+After a Cancel, the books that were still to come wait for the next launch.
+When you leave TextMouth on the iPhone, a conversion that Play asked for can go on, with its progress on the lock screen, on an iOS that allows it.
+Any other pauses after a moment and goes on when you return.
 
 Bookmarks and positions stay where they were.
 A book needs room for its converted copy plus TextMouth's one-gigabyte reserve; one that doesn't fit waits, and an alert says how much space it needs.
 A book whose files are only in the cloud waits until they are on this device.
 When part of a file's sound can't be decoded, an alert says so in [the import's words](reads-audiobooks.md#sound-that-is-damaged-or-too-large), and the book keeps that original file, except in a feed's episode.
-Any other original goes, once the converted file is safely on the disk, unless Keep originals of converted audio is on in the Storage tab of Settings.
-The debug log records OGG_CONVERTED for each book converted and OGG_CONVERSION_WAITS for each that waits.
+Any other original goes once the converted file is safely on the disk and the library names it, unless Keep originals of converted audio is on in the Storage tab of Settings.
+An original that changed while it was being converted stays, and the book is converted once more.
+The debug log records OGG_CONVERTED for each book converted, OGG_CONVERSION_WAITS for each that waits, OGG_CONVERSION_CANCELLED for one that was cancelled, and OGG_CONVERSION_STOOD_STILL when a book you asked to play no longer starts by itself.
 
 ## afconvert, the audio converter
 <!-- id: afconvert-audio-converter; keys: AAC, Apple Lossless, converter limits, AUDIO_CONVERSION_KILLED; src: TextMouth/Services/ImportAudioConverter.swift, TextMouth/Platform/macOS/Services/WatchedProcess.swift -->
@@ -31,7 +38,7 @@ TextMouth converts Ogg audio, and the other audio its import converts (see [What
 
 The Mac itself ends it when it has used more than four times that many seconds of processor time or tries to write past that amount.
 An import that can't convert a track stops (see [Adding playlists, CUE sheets, and audio to convert](adding-audio.md#importing-audio-that-textmouth-converts)).
-A library book whose conversion fails is left exactly as it was, and is tried again only after you quit and reopen TextMouth; Play says so.
+A library book whose conversion fails is left exactly as it was, and the next Play tries again.
 The debug log records AUDIO_CONVERSION_KILLED for each conversion stopped, as OGG_CONVERSION_KILLED did before version 0.2.0.
 
 ### When the converter ends

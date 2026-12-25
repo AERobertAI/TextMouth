@@ -226,11 +226,10 @@ Not yet checked:
 - A folder, ZIP, or playlist with a file named for these formats whose bytes are of none leaves it out, as on the Mac.
 
 ## Chapter lists in Nero format
-<!-- id: chapter-lists-nero-format; keys: Nero chapters, chpl, M4B chapters, untitled chapter; status: incomplete; issues: FU81; src: TextMouth/Parsers/NeroChapterReader.swift -->
+<!-- id: chapter-lists-nero-format; keys: Nero chapters, chpl, M4B chapters, untitled chapter; src: TextMouth/Parsers/NeroChapterReader.swift, TextMouth/Parsers/QuickTimeChapterTrack.swift -->
 
 - An M4B, M4A, MP4, M4V, or MOV file whose only chapter list is a Nero list (some audiobook tools write only that) has its chapters as headings, an untitled one called "Chapter" and its number.
-- When the import converts such a file, for sound that TextMouth doesn't play, the Nero list's chapters are kept.
-  Chapters that only a QuickTime chapter track names are lost then.
+- When the import converts such a file, for sound that TextMouth doesn't play, its chapters are kept: those of its QuickTime chapter track, or, without one, its Nero list's.
 
 ## Chapters from markers, cue sheets, and label files
 <!-- id: chapters-markers-cue-sheets-labels; keys: CUE sheet, .cue, WAV markers, BWF, AIFF markers, Ogg CHAPTER comments, Audacity labels, CD rip; src: TextMouth/Parsers/FileChapterReaders.swift, TextMouth/Parsers/CueSheet.swift, TextMouth/Parsers/CueSheetArrangement.swift, TextMouth/Parsers/AudacityLabels.swift, TextMouth/Parsers/AudioMarkerList.swift, TextMouth/Parsers/CueSheetWording.swift -->

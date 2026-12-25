@@ -61,6 +61,15 @@ package struct WordHTMLWriter {
     private let numbersAreWords: Bool
     /// The document's fonts, which say what a symbol's code means.
     private let fonts: WordFontTable
+    /// The descriptions of the document's pictures.
+    private var pictures: WordPictures
+    /// What the floating shapes anchored in the paragraph being written are
+    /// read as: written right after it, as a text box's words are.
+    private var floatingWords: [String] = []
+    /// About what they take when they are written.
+    private var floatingSize = 0
+    /// Whether the last thing written to the paragraph was a picture.
+    private var followsPicture = false
 
     /// A document with more page breaks than this reader numbers has no
     /// pages (`TextutilPageBreaks.maximumPages`); the writer says so by
@@ -167,8 +176,10 @@ package struct WordHTMLWriter {
     package init(
         styles: WordStyleSheet, sections: WordSections, includesPages: Bool, outputLimit: Int,
         paragraphs: WordFormatRuns<WordParagraphFormat>, characters: WordFormatRuns<WordCharacterFormat>,
-        lists: WordListTables = .none, numbersAreWords: Bool = false, fonts: WordFontTable = .none
+        lists: WordListTables = .none, numbersAreWords: Bool = false, fonts: WordFontTable = .none,
+        pictures: WordPictures = .none
     ) {
+        self.pictures = pictures
         self.fonts = fonts
         self.lists = WordListNumbering(tables: lists)
         self.numbersAreWords = numbersAreWords
@@ -258,8 +269,26 @@ package struct WordHTMLWriter {
         case 0x1E:
             // A non-breaking hyphen.
             try addText("-", at: position)
+        case 0x01:
+            // A picture in the line, unless the character's place holds other data.
+            let format = characters.format(at: position) ?? WordCharacterFormat()
+            if let location = format.pictureLocation, !format.isData, !format.isObject, !isHidden(at: position) {
+                let words = pictures.inlineWords(at: location)
+                // A drawing in the line is stored twice (a SHAPE field): as the
+                // anchor of its shape and, right after, as a picture of it.
+                while let last = floatingWords.last, words.contains(last) { floatingWords.removeLast() }
+                for words in words { try addPicture(words, at: position) }
+            }
+        case 0x08:
+            // The anchor of a floating shape.
+            if !isHidden(at: position) {
+                let words = pictures.floatingWords(at: position)
+                floatingWords += words
+                floatingSize += words.reduce(0) { $0 + PictureMarkdown.element($1).utf8.count }
+                try checkOutputSize(with: floatingSize)
+            }
         case 0x00..<0x20, 0x7F, 0xFFFE, 0xFFFF:
-            // Pictures, objects, footnote and comment marks, and the rest
+            // Objects, footnote and comment marks, and the rest
             // of the control characters have no words to read.
             break
         default:
@@ -300,6 +329,9 @@ package struct WordHTMLWriter {
         // The emphasis that ends closes before the white space that follows
         // it, and the emphasis that begins opens after it.
         if emphasis.bold != boldIsOpen || emphasis.italic != italicIsOpen { closeEmphasis() }
+        // A letter or digit keeps a space between itself and a picture before it.
+        if followsPicture, pendingWhitespace.isEmpty, TextutilPageBreaks.isCounted(scalar) { addWhitespace(" ") }
+        followsPicture = false
         let needsSeparator = !previousWasSpace && pendingWhitespace.isEmpty
         // White space that begins a paragraph is not written.
         if paragraphHasText { paragraph += pendingWhitespace }
@@ -329,6 +361,50 @@ package struct WordHTMLWriter {
         paragraphLength += 1
         paragraphCensus.add(size: appearance.size, isBold: appearance.bold)
         previousWasSpace = false
+    }
+
+    /// Writes a picture read as `words` where it stands in the paragraph,
+    /// with the pages that wait begun before it, as before a word.
+    private mutating func addPicture(_ words: String, at position: Int) throws {
+        if !askedPageBreakBefore {
+            askedPageBreakBefore = true
+            try beginPageIfParagraphDoes(currentParagraphFormat(at: position))
+        }
+        closeEmphasis()
+        if paragraphHasText {
+            // One space between the words before and the description.
+            if pendingWhitespace.isEmpty && !previousWasSpace { pendingWhitespace = " " }
+            paragraph += pendingWhitespace
+        }
+        pendingWhitespace = ""
+        if words.unicodeScalars.contains(where: TextutilPageBreaks.isCounted) {
+            wroteCountedCharacter = true
+            if !pendingPages.isEmpty { writePendingPages(separated: false) }
+        }
+        paragraph += PictureMarkdown.element(words)
+        if !paragraphHasText { paragraphFirst = " " }
+        paragraphHasText = true
+        paragraphLength += 1
+        previousWasSpace = false
+        followsPicture = true
+        try checkOutputSize(with: paragraph.utf8.count)
+    }
+
+    /// Writes the descriptions of the floating shapes of the paragraph just
+    /// ended, each a paragraph of its own.
+    private mutating func writeFloatingWords() {
+        for words in floatingWords {
+            write("<p>" + PictureMarkdown.element(words) + "</p>\n")
+        }
+        floatingWords = []
+        floatingSize = 0
+    }
+
+    /// Ends the reading when what is written, with `waiting` bytes more, is over
+    /// the limit. A picture's words are asked about one by one: a single
+    /// character of the text can name thousands of them.
+    private func checkOutputSize(with waiting: Int = 0) throws {
+        guard outputSize + waiting <= outputLimit else { throw DocumentTooLargeError(limit: Int64(outputLimit)) }
     }
 
     /// What the character `scalar` of a run `format` in a paragraph `paragraph` stands for. A symbol
@@ -487,6 +563,7 @@ package struct WordHTMLWriter {
         paragraphLength = 0
         pendingWhitespace = ""
         previousWasSpace = true
+        followsPicture = false
         // Only the main story's words say what its headings are by size and weight.
         if inMainStory { documentCensus.merge(census) }
 
@@ -553,6 +630,7 @@ package struct WordHTMLWriter {
             if hasText || standsAlone {
                 if let ordered = itemKind, hasText { writeItem(content, level: level, ordered: ordered) } else { write("<p>" + shown + "</p>\n") }
             }
+            writeFloatingWords()
             // The mark of a cell of this table ends the cell; a cell of a
             // table inside it is only the end of a paragraph.
             if mark == 0x07, depth == 1 { closeCell() }
@@ -574,14 +652,15 @@ package struct WordHTMLWriter {
                         writeItem(item, level: 0, ordered: false)
                     } else {
                         write("<p>" + shown + "</p>\n")
-                        if inMainStory, length <= Self.longestHeading, !(length == 1 && startsWithLetter) {
+                        if inMainStory, length <= Self.longestHeading, !census.sizes.isEmpty, !(length == 1 && startsWithLetter) {
                             candidates.append((blocks.count - 1, census, shown))
                         }
                     }
                 }
             }
+            writeFloatingWords()
         }
-        guard outputSize <= outputLimit else { throw DocumentTooLargeError(limit: Int64(outputLimit)) }
+        try checkOutputSize()
     }
 
     /// The level (0 to 8) of the list paragraph last given a marker.
@@ -752,7 +831,7 @@ package struct WordHTMLWriter {
             pendingHighSurrogate = nil
             try addText("\u{FFFD}", at: position)
         }
-        if paragraphHasText || !paragraph.isEmpty { try endParagraph(mark: 0x0D, at: position) }
+        if paragraphHasText || !paragraph.isEmpty || !floatingWords.isEmpty { try endParagraph(mark: 0x0D, at: position) }
     }
 
     // MARK: Finishing

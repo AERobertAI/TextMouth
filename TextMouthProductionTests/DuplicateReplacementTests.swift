@@ -1353,20 +1353,31 @@ final class DuplicateReplacementTests: XCTestCase {
 
     /// A transcript of a layout a later TextMouth writes, which this one
     /// cannot check, goes into the new copy's package as it is, rather than
-    /// leave with the old package unannounced.
-    func testATranscriptOfALaterLayoutGoesAsItIs() throws {
-        let scene = try makeScene()
-        let sound = scene.sources.appendingPathComponent("Earlier Tide.wav")
-        try AudioTestFixtures.writeSilence(to: sound, duration: 1)
-        let existing = try FileImportService.importFileWithReport(from: sound, toFolder: scene.shelf.path).book
-        let later = Data(#"{"version": 99, "chapters": []}"#.utf8)
-        try later.write(to: TextMouthPaths.transcriptPath(in: existing.tmbDirectory))
-        let copy = try importAudioCopy(of: sound, named: "Tide.wav", into: scene)
+    /// leave with the old package unannounced. So does a damaged one, which
+    /// can hold the listener's corrections. While the file can't be read at
+    /// all, nothing is replaced (B253).
+    func testATranscriptThatCannotBeUsedGoesAsItIs() throws {
+        for (words, canBeRead) in [(#"{"version": 99, "chapters": []}"#, true), (#"{"version": 1, "chap"#, true), ("closed", false)] {
+            let scene = try makeScene()
+            let sound = scene.sources.appendingPathComponent("Earlier Tide.wav")
+            try AudioTestFixtures.writeSilence(to: sound, duration: 1)
+            let existing = try FileImportService.importFileWithReport(from: sound, toFolder: scene.shelf.path).book
+            let transcript = TextMouthPaths.transcriptPath(in: existing.tmbDirectory)
+            try Data(words.utf8).write(to: transcript)
+            let copy = try importAudioCopy(of: sound, named: "Tide.wav", into: scene)
+            guard canBeRead else {
+                XCTAssertEqual(chmod(transcript.path, 0), 0)
+                XCTAssertThrowsError(try DuplicateReplacement.prepare(replacing: existing, with: copy))
+                XCTAssertEqual(chmod(transcript.path, 0o644), 0)
+                XCTAssertEqual(try Data(contentsOf: transcript), Data(words.utf8))
+                continue
+            }
 
-        let preparation = try DuplicateReplacement.prepare(replacing: existing, with: copy)
+            let preparation = try DuplicateReplacement.prepare(replacing: existing, with: copy)
 
-        XCTAssertTrue(preparation.keptTranscript)
-        XCTAssertEqual(try Data(contentsOf: TextMouthPaths.transcriptPath(in: preparation.movedTo)), later)
+            XCTAssertTrue(preparation.keptTranscript)
+            XCTAssertEqual(try Data(contentsOf: TextMouthPaths.transcriptPath(in: preparation.movedTo)), Data(words.utf8))
+        }
     }
 
     /// Imports a copy of the audio file `sound`, named `name`, into the

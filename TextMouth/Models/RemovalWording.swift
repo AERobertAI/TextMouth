@@ -18,6 +18,12 @@ enum RemovalText {
         InterfaceText.line("phoneLibraryEdit.changed", "The library changed. Check your selection and try again.")
     }
 
+    /// Why a book's files were not deleted: they are another book's too.
+    static var filesAreShared: String {
+        // Translators: Why a book was not deleted, after the book's title and a colon: two books in the library are kept in one folder on the disk, so deleting one would delete the other too.
+        InterfaceText.line("removal.filesAreShared", "Another book in your library uses the same files, so they were not deleted.")
+    }
+
     /// What the question before a deletion adds while the book or episode
     /// titled `title`, one of those that go, plays: "“Ep. 368” stops playing."
     /// The hint of a button that replaces the book, or removes its download,

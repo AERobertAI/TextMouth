@@ -45,7 +45,7 @@ package enum MachineLocalPaths {
     /// taken moves them (T06's branch E, `PlaceSnapshot`): this Mac's own,
     /// never in the data directory. It is apart from `placeSnapshots`, whose
     /// launch recovery finishes rebuilds' leftovers and removes any folder
-    /// there it cannot read. Never nest one folder in the other.
+    /// there without a record. Never nest one folder in the other.
     package static var editTextSnapshots: URL {
         root.appendingPathComponent("Edit Text Snapshots", isDirectory: true)
     }
@@ -56,7 +56,7 @@ package enum MachineLocalPaths {
     /// own, never in the data directory. A launch that finds one puts the
     /// book back as it was, so a re-read the system stopped half-way leaves
     /// no new text beside an old record. Apart from `placeSnapshots`, whose
-    /// launch recovery removes any folder there it cannot read.
+    /// launch recovery removes any folder there without its own record.
     package static var rereadJournals: URL {
         root.appendingPathComponent("Reread Journals", isDirectory: true)
     }

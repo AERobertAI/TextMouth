@@ -189,6 +189,9 @@ struct WordDocumentBuilder {
     /// The `Data` stream (where `sprmPHugePapx` and `sprmPTableProps` keep
     /// properties), written when not empty.
     var dataStream: [UInt8] = []
+    /// Structures put in the table stream as they are, each under its pair of
+    /// the FIB (the drawing records, say).
+    var extraStructures: [WordFileInformationBlock.Structure: [UInt8]] = [:]
     /// The character positions in the main text of the reference marks of
     /// the footnotes and of the endnotes, one for each paragraph of those
     /// stories (a note is a paragraph); none leaves out the note tables.
@@ -493,6 +496,12 @@ struct WordDocumentBuilder {
                 bytes += [UInt8(39 + characters.count), 0x10, 0x90, 0x01, 0, 0] + [UInt8](repeating: 0, count: 34) + characters
             }
             listPairs[WordFileInformationBlock.Structure.fontTable.rawValue] = (table.count, bytes.count)
+            table += bytes
+        }
+
+        for (structure, bytes) in extraStructures.sorted(by: { $0.key.rawValue < $1.key.rawValue }) {
+            while table.count % 4 != 0 { table.append(0) }
+            listPairs[structure.rawValue] = (table.count, bytes.count)
             table += bytes
         }
 

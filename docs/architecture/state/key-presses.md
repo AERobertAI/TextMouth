@@ -22,7 +22,7 @@ Key presses: which action a key press is, single or double, and the keys a text 
 
   A sheet over a reader is a kind of its own, readerSheet, or headings for the Headings sheet ([below](#keys-in-a-sheet-over-a-reader)).
   A press has no kind (nil, so no shortcut matches) over an audio editor (pressKind(window:sheetParent:)), and in the Search Library window or a sheet over it; with no key window the kind is .other.
-  An Open or Save panel and an alert are a kind of their own, `panelOrAlert` (`isPanelOrAlert(_:)`: an "NSSavePanel", or a window whose delegate is an "NSAlert", as SwiftUI's alerts have).
+  An Open or Save panel, an alert, and a window showing another process's view (such as Share…) are a kind of their own, `panelOrAlert` (`isPanelOrAlert(_:)`: an `NSSavePanel`, a window whose delegate is an `NSAlert`, or `showsAnotherProcessView(_:)`, which looks for `NSRemoteView`, B209).
   No scope reaches it, so every key there is the panel's, and a recorder and Try a Double Press leave it its keys too (B170).
 
 ### How the dispatcher reads a press
@@ -93,7 +93,7 @@ The user pressed Space on the Sleep Timer's "10 minutes" several times, and the 
   It was C in 0.6.11 (FR120): VoiceOver's Quick Nav takes a letter alone, and on the iPhone C is its next form control.
 - Control-C arrives with the character U+0003, the keypad Enter's too.
   `KeyBinding.from(event:)` and `phoneKey(_:)` go by the characters without modifiers, which are "c".
-  On a layout that isn't Latin those are its own letter, so there a default that is a letter, alone or with Control, doesn't match (read from the layouts' tables, not tried).
+  On a non-Latin layout, a key no shortcut holds is tried as the Latin key beneath it (`ShortcutPressDispatcher.Index.stroke(matching:latin:in:)`, B242; on iOS, by the key's US position), while shortcuts on the listener's own layout still match first.
 
 ### The keys a menu names
 <!-- id: keys-a-menu-names; keys: FR22, badge, key equivalent, ShortcutMenuItem, context menu, VoiceOver action, dimmed item; src: TextMouth/Views/ShortcutKeys.swift, TextMouth/App/MenuCommands.swift, TextMouth/Platform/macOS/App/FrontWindowKind.swift, TextMouth/Platform/iOS/App/PhoneShortcutKeys.swift, TextMouthProductionTests/ShortcutKeysTests.swift, TextMouthProductionTests/MenuKeyShortcutTests.swift, TextMouth/Platform/iOS/Views/Import/PhoneAddToLibrarySheet.swift -->

@@ -287,6 +287,10 @@ final class LogContentPolicyTests: XCTestCase {
         // file fetched from a web address for its import, or not; a book reloaded from its web
         // address, or kept as it was (FR67); and one whose package was gone (B196).
         "HTML_READING_CHANGED", "WEB_ADDED", "WEB_ADD_FAILED", "WEB_RELOADED", "WEB_RELOAD_KEPT", "WEB_BOOK_LOST",
+        // A reload whose old file could not come back in place of the new one (B253), by the file's name.
+        "WEB_RELOAD_NOT_PUT_BACK",
+        // A row whose checksum was another file's, and is its own file's now (B254).
+        "CHECKSUM_CORRECTED",
         // A book read again with the table reading another device gave it (B26).
         "TABLE_READING_CHANGED",
         // The data directory: a move and what it waits for (TODO S04); a library found again, lost,

@@ -101,6 +101,7 @@ A `SyncKey` is one register of the shared state, written as a line of text: `boo
   A changed book's `content` is applied only once its files are here (see [a book's changed files](library-sync-store.md)).
 - A bookmark merges one by one, keeping both devices' additions; its `number` is not synced, since removals renumber.
 - Two positions or bookmarks with words that differ only in chapter and offset are one value (`SyncValueCoding.isSame`, B197): each device counts in its own version of the text, and would otherwise answer the other for ever.
+  Skipped headings compare by their words (`SyncSkippedHeadingsValue.skipsTheSame(as:)`, B211), and a bookmark moved by a text or audio edit keeps the age of the listener's last change (B212).
 - A folder has `presence`, `name`, and `parent` by ID, where the library's paths name folders.
 - A feed has `presence`, `address`, `subscribed`, `folder` (the library folder's ID), `unsubscribed`, and its own `itemPolicy`, `deleteAfterPlayed`, and `listening` choices (`SyncFeedField`, `SyncFeedValues`).
   A refresh's reading (title, items, fetch state) is no key, so a refresh records nothing.
@@ -142,6 +143,7 @@ A key or file the table does not name fails `BookDataTravelTests`, so no one add
   A book this device has read is read again with a person's choice (`SyncApplication.sharedValueUpdates`, `SyncLibraryHost.syncApplySharedValue`, through `readTextAgain`); an import's guess changes no book already read, and a value this device can't use leaves the book as it is.
   A spreadsheet's column names never replace a text edited on this device, and a book being edited waits (FR58).
   The key is applied only once the book follows it, and a busy book is tried at the next sync.
+  A re-read that failed for a passing reason, such as a full disk (B93), retries after 10 minutes, then 20, up to a day, or at once with Sync Now.
   A device's first recording of its books stamps no shared value as a fresh choice (`hasRecordedSharedValues`).
 - Edit Text's edit travels as the file `.editedText.json` (`EditedTextEnvelope`: the whole text, its digest, and when it was taken; a drop when Redo Text Extraction or a re-read in another encoding replaced it).
   `EditedTextTravel.reconcile` writes the file from an edit made here or takes another device's through the check that moves the book's places by their words; text written here and unsaved to the file is kept beside content.md as a copy first, so sync never replaces it unseen.

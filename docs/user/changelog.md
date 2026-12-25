@@ -4,6 +4,35 @@ Part of [TextMouth's documentation](../../README.md).
 
 Every version of TextMouth, newest first, and what changed for you in each.
 
+## 0.6.12 (December 25, 2026)
+
+### VoiceOver in the reader
+
+- In [Headings](reader-windows.md#show-headings), the key of Current Heading is now Control-C, on the Mac and on an iPhone with a keyboard.
+  It was C, which VoiceOver's Quick Nav takes.
+  A key you chose yourself stays.
+- On the Mac, Current Heading brings VoiceOver to the heading at once and says it once, also in a book with thousands of headings.
+  Before, VoiceOver could stay silent or say it twice.
+- A panel you open in a book's window on the Mac, such as Headings, Bookmarks or the Sleep Timer, brings VoiceOver to its current item also when you had moved away from Play.
+  Before, VoiceOver could stay at the panel's top, above all in the first one after opening a book.
+- After you delete a bookmark on the Mac, VoiceOver says the next one once.
+- VoiceOver says the search field in Search in Book on the Mac to its end.
+  It was often cut off.
+- Opening a book on the Mac has VoiceOver say "Play button", no longer "Play button 1 updated item".
+  It says Play once when the next book opens in the same window.
+- On the Mac, Control-Tab brings VoiceOver from Formatted Text back to Play, also pressed twice quickly.
+- Space pressed while a book opens on the Mac starts it and leaves VoiceOver on Play.
+
+### Both apps
+
+- The iPhone app is smaller: 25.7 MB, from 32.0.
+- `make install-ios` stops at once when Xcode has no Apple account, and says how to sign in.
+
+### Known, to be cured in 0.6.13
+
+- After Edit Note in Bookmarks on the Mac, VoiceOver doesn't come to the note's text field by itself.
+- Escape in that field closes Bookmarks, not only the note.
+
 ## 0.6.11 (December 23, 2026)
 
 Update TextMouth on every device together.

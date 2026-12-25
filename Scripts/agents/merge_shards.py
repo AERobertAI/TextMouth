@@ -279,10 +279,15 @@ def merge(shards_dir, out_dir, expected, ios_dir=None, ios_expected=1, size_dir=
     passed_retry, skipped_retry = test_tries.split_retried(retried)
     skipped_md = ([f"- Skipped on a later try: {len(skipped_retry)}", *[f"  - {l}" for l in skipped_retry[:40]]]
                   if skipped_retry else [])
+    # Count crashes apart from test failures and compile errors so a timed-out test with a CRASH line isn't counted twice (TL72).
+    crashes = [line for line in lines if line.startswith("CRASH")]
+    failure_lines = [line for line in lines if not line.startswith("CRASH")]
+    crashes_md = ([f"- Crashes: {len(crashes)}", *[f"  - {l}" for l in crashes[:40]]] if crashes else [])
     (out_dir / "summary.md").write_text(
         "\n".join(["# Test build", "", f"- Verdict: {'PASSED' if passed else 'FAILED'}", f"- {executed}",
                    f"- Shards: {expected}", f"- Left out on the runner: {left_out} tests or classes (Scripts/agents/runner-skips.conf)",
-                   *ios_line, f"- Failures and errors: {len(lines)}", *[f"  - {l}" for l in lines[:40]],
+                   *ios_line, f"- Failures and errors: {len(failure_lines)}", *[f"  - {l}" for l in failure_lines[:40]],
+                   *crashes_md,
                    f"- Passed on a later try: {len(passed_retry)}", *[f"  - {l}" for l in passed_retry[:40]],
                    *skipped_md,
                    *[f"- {l}" for l in iterations], *[f"- Problem: {p}" for p in problems]]) + "\n", encoding="utf-8")

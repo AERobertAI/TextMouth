@@ -85,11 +85,23 @@ package final class WordMLReader: OfficeXMLReader {
         var properties = WordMLRunProperties()
         var isStarted = false
         var isHidden = false
-        /// The font of the run: its own, else its character style's, else its paragraph style's, else the
-        /// document defaults' (nil when none is named). A symbol is read in it.
+        /// The font of the run: its own, else its character style's, else its paragraph style's, else its
+        /// table style's, else the document defaults' (nil when none is named). A symbol is read in it.
         var font: String?
     }
     private var runs: [OpenRun] = []
+
+    /// The styles of the tables open (`w:tblStyle`), innermost last; nil for
+    /// one that names none, which takes the default table style.
+    private var tableStyles: [String?] = []
+    /// Whether the part of a table style that is for some of its cells alone
+    /// (`w:tblStylePr`, a header row's look, say) is open: it isn't read.
+    private var inConditionalFormatting = false
+
+    /// The pictures and drawings open (`w:pict`, `w:object`), innermost last,
+    /// each with how many blocks waited when it began. Their VML descriptions
+    /// are read as the DOCX reader reads them (`DOCXDrawing`).
+    private var drawings: [(drawing: DOCXDrawing, firstWaiting: Int)] = []
 
     /// Prepares to read `data`, the document, whose sections after the first
     /// begin pages as `sectionsStartPages` says (empty when pages are not asked for).
@@ -172,6 +184,12 @@ package final class WordMLReader: OfficeXMLReader {
             return
         }
 
+        // A shape of an open drawing, and whether it holds words of its own.
+        if name.hasPrefix("v:"), !drawings.isEmpty {
+            drawings[drawings.count - 1].drawing.readVML(String(name.dropFirst(2)), attributes: attributes)
+        }
+        if name == "w:txbxContent", !drawings.isEmpty { drawings[drawings.count - 1].drawing.noteWords() }
+
         // Anything else inside a paragraph starts it, once its properties are read.
         try startParagraphIfNeeded()
         switch name {
@@ -216,7 +234,11 @@ package final class WordMLReader: OfficeXMLReader {
             // A drawing or text box anchored in hidden text is hidden with it.
             try startRunIfNeeded()
             if runs.last?.isHidden == true { return skipSubtree() }
-        case "w:tbl": try writer.beginTable(startsPage: false, startsPageAfter: false)
+            drawings.append((DOCXDrawing(isVML: true, firstBox: 0), writer.waitingCount))
+        case "w:tbl":
+            tableStyles.append(nil)
+            try writer.beginTable(startsPage: false, startsPageAfter: false)
+        case "w:tblStyle": if let table = tableStyles.indices.last { tableStyles[table] = attributes["w:val"] }
         default: break
         }
     }
@@ -232,6 +254,14 @@ package final class WordMLReader: OfficeXMLReader {
             inRunProperties = false
             if !inParagraphProperties { try startRunIfNeeded() }
         case "w:t": inText = false
+        case "w:pict", "w:object":
+            guard let (drawing, firstWaiting) = drawings.popLast() else { break }
+            let words = drawing.words
+            if drawing.isFloating {
+                try writer.addFloatingPictures(words, at: firstWaiting)
+            } else {
+                for words in words { try writer.addPicture(words) }
+            }
         case "w:r":
             if let run = runs.popLast(), run.isStarted { writer.endSpan() }
         case "w:p":
@@ -240,7 +270,9 @@ package final class WordMLReader: OfficeXMLReader {
         case "w:trPr": inRowProperties = false
         case "w:tc": try writer.endCell()
         case "w:tr": try writer.endRow()
-        case "w:tbl": try writer.endTable()
+        case "w:tbl":
+            _ = tableStyles.popLast()
+            try writer.endTable()
         default: break
         }
     }
@@ -322,7 +354,8 @@ package final class WordMLReader: OfficeXMLReader {
             Self.toggled(paragraphStyle: paragraphStyle[keyPath: property], characterStyle: character[keyPath: property], direct: direct[keyPath: property])
         }
         runs[index].isHidden = settle(\.hidden) == true
-        runs[index].font = direct.font ?? character.font ?? paragraphStyle.font ?? sheet.defaultFont
+        runs[index].font = direct.font ?? character.font ?? paragraphStyle.font
+            ?? tableStyles.last.flatMap { sheet.resolved(type: "table", id: $0).run.font } ?? sheet.defaultFont
         if runs[index].isHidden { writer.markHiddenText() }
         let size = direct.size ?? character.size ?? paragraphStyle.size
         writer.beginSpan(OfficeRun(size: size ?? 24).applying(bold: settle(\.bold) ?? false, italic: settle(\.italic) ?? false, size: nil))
@@ -345,6 +378,7 @@ package final class WordMLReader: OfficeXMLReader {
         case "w:charset": if let font = declaringFont { sheet.fonts.declare(font: font, characterSet: attributes["w:val"]) }
         case "w:pPr": inParagraphProperties = true
         case "w:rPr": inRunProperties = true
+        case "w:tblStylePr": inConditionalFormatting = true
         case "w:listDef": listDefinition = attributes["w:listDefId"]
         case "w:lvl": listLevel = attributes["w:ilvl"].flatMap { Int($0) }
         case "w:nfc":
@@ -356,7 +390,9 @@ package final class WordMLReader: OfficeXMLReader {
             if let list = currentList, let definition = attributes["w:val"] { sheet.addList(list, definition: definition) }
         case "w:body": inBody = true
         default:
-            if style != nil, inRunProperties {
+            if inConditionalFormatting {
+                break
+            } else if style != nil, inRunProperties {
                 style?.style.run.read(name, attributes)
             } else if inDocumentDefaults, inRunProperties, name == "w:rFonts" {
                 // The font of all text that no style or run names another for.
@@ -382,6 +418,7 @@ package final class WordMLReader: OfficeXMLReader {
         case "o:Title", "o:Author": naming = nil
         case "w:pPr": inParagraphProperties = false
         case "w:rPr": inRunProperties = false
+        case "w:tblStylePr": inConditionalFormatting = false
         case "w:style":
             if let finished = style { sheet.add(finished.style, type: finished.type, id: finished.id) }
             style = nil

@@ -177,6 +177,26 @@ final class RecordingServiceTests: XCTestCase {
         XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: folder.path), [])
     }
 
+    /// A take whose file can't be opened was deleted as one with nothing in it, and could hold everything that was said
+    /// (B253). It stays, and the Record window finds it. A file of no bytes holds nothing, and goes.
+    func testATakeThatCannotBeOpenedStays() async throws {
+        for (bytes, isKept) in [(Data("no header that a player knows".utf8), true), (Data(), false)] {
+            let folder = try RecordingAudioFixtures.makeTakesFolder(for: self)
+            let backend = FakeCaptureBackend()
+            let service = makeService(backend: backend, folder: folder)
+            await service.start(from: TestMicrophones.builtIn)
+            await backend.record(seconds: 2)
+            await backend.finishFile(with: bytes)
+
+            await service.stop()
+
+            XCTAssertEqual(service.state, .failed(isKept ? .couldNotFinish : .nothingRecorded, nil))
+            let recovered = RecordingTakeFiles.leftovers(in: folder)
+            XCTAssertEqual(recovered.map(\.duration), isKept ? [nil] : [])
+            XCTAssertEqual(try recovered.map { try Data(contentsOf: $0.url) }, isKept ? [bytes] : [])
+        }
+    }
+
     /// Discard deletes the take that ended and gets ready for another;
     /// Reset gets ready while leaving the file to whoever saved it.
     func testDiscardDeletesTheTakeAndResetKeepsIt() async throws {

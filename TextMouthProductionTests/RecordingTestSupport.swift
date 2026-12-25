@@ -150,6 +150,8 @@ actor FakeCaptureBackend: RecordingCaptureBackend {
     /// The error resumes throw, while set, as the iPhone's capture throws
     /// when a call still holds the microphone.
     private var resumeError: Error?
+    /// What finishing leaves in the file in place of audio, if set.
+    private var bytesInsteadOfAudio: Data?
     /// Whether capture stopped on its own (`stopCapturing()`), until a
     /// resume starts it again.
     private var hasStoppedCapturing = false
@@ -222,6 +224,11 @@ actor FakeCaptureBackend: RecordingCaptureBackend {
         hasStoppedCapturing = true
     }
 
+    /// Makes finishing leave `bytes` in the file, which no player opens.
+    func finishFile(with bytes: Data) {
+        bytesInsteadOfAudio = bytes
+    }
+
     /// Makes every resume from now on throw `error`, or, for nil, succeed
     /// again.
     func failResumes(with error: Error?) {
@@ -253,6 +260,7 @@ actor FakeCaptureBackend: RecordingCaptureBackend {
     private func finishFile() throws {
         guard !isFinished, let url else { return }
         isFinished = true
+        if let bytesInsteadOfAudio { return try bytesInsteadOfAudio.write(to: url) }
         try RecordingAudioFixtures.writeTake(to: url, duration: recorded, sampleRate: sampleRate)
     }
 }
