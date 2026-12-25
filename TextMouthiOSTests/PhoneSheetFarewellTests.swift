@@ -33,6 +33,25 @@ final class PhoneSheetFarewellTests: XCTestCase {
         return reader
     }
 
+    /// A sheet over the screen keeps a book that waited for its conversion
+    /// from starting by itself (FU81); a locked iPhone, where nobody is in
+    /// the sheet, doesn't.
+    func testASheetKeepsAConvertedBookFromStartingByItself() {
+        let reader = makeReader()
+        defer {
+            reader.sleepTimerService.stop()
+            reader.close()
+        }
+        let library = reader.libraryViewModel
+        library.listenerPlace = { .library }
+        library.isScreenCovered = { false }
+        XCTAssertFalse(reader.windowStanding.forbidsStartingUnasked)
+        library.isScreenCovered = { true }
+        XCTAssertTrue(reader.windowStanding.forbidsStartingUnasked)
+        library.listenerPlace = { .away }
+        XCTAssertFalse(reader.windowStanding.forbidsStartingUnasked)
+    }
+
     /// Exercise all three immediate reader replies in the phone bundle.
     /// A private timer, no file and a no-op Play keep the test silent.
     func testReaderAnswersInterruptAndANewPlaceInvalidatesAnOldJump() {
@@ -66,25 +85,6 @@ final class PhoneSheetFarewellTests: XCTestCase {
         XCTAssertTrue(stillHere())
         reader.pendingMoveGeneration += 1
         XCTAssertFalse(stillHere())
-    }
-
-    /// A sheet over the screen keeps a book that waited for its conversion
-    /// from starting by itself (FU81); a locked iPhone, where nobody is in
-    /// the sheet, doesn't.
-    func testASheetKeepsAConvertedBookFromStartingByItself() {
-        let reader = makeReader()
-        defer {
-            reader.sleepTimerService.stop()
-            reader.close()
-        }
-        let library = reader.libraryViewModel
-        library.listenerPlace = { .library }
-        library.isScreenCovered = { false }
-        XCTAssertFalse(reader.windowStanding.forbidsStartingUnasked)
-        library.isScreenCovered = { true }
-        XCTAssertTrue(reader.windowStanding.forbidsStartingUnasked)
-        library.listenerPlace = { .away }
-        XCTAssertFalse(reader.windowStanding.forbidsStartingUnasked)
     }
 
     /// Each test sends finish notices only to its own waiting farewells.
