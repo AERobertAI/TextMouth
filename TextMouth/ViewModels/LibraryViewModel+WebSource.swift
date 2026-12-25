@@ -444,7 +444,7 @@ extension LibraryViewModel {
     /// place moved, an Edit Text change is kept beside it, and a failure
     /// puts the old file back. The book keeps its package, its file's name,
     /// its title, and its details; its web record takes `source`, and its
-    /// checksum the new file's, unless another book of the library has it.
+    /// checksum is the new file's, also where another book has that one (B218).
     private func reloadInPlace(
         _ book: Book, with download: WebDownload, recording source: WebSource, host: String, origin: WebReloadOrigin
     ) async -> WebReloadOutcome {
@@ -457,10 +457,9 @@ extension LibraryViewModel {
         }
         let file = book.bookFileURL
         let checksum = await OffMainWork.run { try? FileImportService.md5Hash(of: file) }
-        let checksumIsFree = checksum.map { hash in !library.books.contains { $0.id != book.id && $0.md5Hash == hash } } ?? false
         updateBook(id: book.id) { row in
             row.webSource = source
-            if let checksum, checksumIsFree { row.md5Hash = checksum }
+            if let checksum { row.md5Hash = checksum }
         }
         return updated(book, adding: clauses)
     }
