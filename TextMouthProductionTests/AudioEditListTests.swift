@@ -270,6 +270,25 @@ final class AudioEditListTests: XCTestCase {
         XCTAssertEqual(list.takesInUse, ["takes/two.caf"], "the rendered audio holds the first take")
     }
 
+    /// The edits of a file follow it to the name its conversion gives it, but
+    /// never over the edits of a file that has that name: both lists stay.
+    func testEditsFollowAConvertedFileButReplaceNoOthers() throws {
+        var converted = AudioEditList(audioFile: "audio/01.ogg"), other = AudioEditList(audioFile: "audio/02.m4a")
+        converted.record(.trimStart(to: 1), at: moment(1))
+        other.record(.trimEnd(at: 9), at: moment(2))
+        var history = AudioEditHistory()
+        history.setList(converted)
+        history.setList(other)
+
+        history.renameFile("audio/01.ogg", to: "audio/02.m4a")
+        XCTAssertEqual(history.list(for: "audio/01.ogg"), converted)
+        XCTAssertEqual(history.list(for: "audio/02.m4a"), other)
+
+        history.renameFile("audio/01.ogg", to: "audio/01.m4a")
+        XCTAssertNil(history.list(for: "audio/01.ogg"))
+        XCTAssertEqual(try XCTUnwrap(history.list(for: "audio/01.m4a")).entries, converted.entries)
+    }
+
     /// A take that no edit uses any more is deleted, and noted, so that a
     /// sync deletes it on the user's other devices too (B203).
     func testATakeNoLongerInUseIsDeletedOnTheOtherDevicesToo() throws {
