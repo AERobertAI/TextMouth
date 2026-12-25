@@ -70,9 +70,35 @@ extension String {
         }
         return end
     }
+
+    /// The most Characters `endOfPhrase(at:)` goes on past a word. In this
+    /// app's own Chinese and Japanese lines no more than 1 place in 5,000 is
+    /// farther from the next mark or space, in its Thai ones 1 in 28.
+    private static let longestRestOfPhrase = 40
+
+    /// Where the phrase at `place` ends, for a cut between two utterances,
+    /// where a voice pauses: at white space, as every word does in most
+    /// scripts, or in those that put none between words after the next mark
+    /// a voice pauses at anyway, so that no noun is cut from its particle
+    /// (B164). Where neither is near, the end of the word.
+    package func endOfPhrase(at place: Index) -> Index {
+        let word = endOfWord(at: place)
+        var end = word
+        // Before a digit the mark may be inside a number (３．１４).
+        while end < endIndex, !self[end].isWhitespace, self[end].isNumber || !self[index(before: end)].isPauseMark {
+            end = endOfWord(at: end)
+            if distance(from: word, to: end) > Self.longestRestOfPhrase { return word }
+        }
+        return end
+    }
 }
 
 extension Character {
+    /// Whether a voice pauses after this mark.
+    fileprivate var isPauseMark: Bool {
+        isSentenceTerminal || isClosingMark || "、，；：…,;:".contains(self)
+    }
+
     /// Whether this is a punctuation mark that opens nothing.
     fileprivate var staysWithTheWordBefore: Bool {
         guard let category = unicodeScalars.first?.properties.generalCategory else { return false }

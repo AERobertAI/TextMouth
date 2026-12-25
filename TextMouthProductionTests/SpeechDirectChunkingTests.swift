@@ -54,6 +54,27 @@ final class SpeechDirectChunkingTests: XCTestCase {
         }
     }
 
+    /// Wherever the limit falls in Chinese, Japanese, or Thai, the chunk ends
+    /// where a voice pauses: never inside a character of several code points,
+    /// a number, or a word's reading in brackets, nor between a noun and its
+    /// particle (B164).
+    func testAChunkEndsWithItsPhraseWhereNoSpacesDivideWords() {
+        let phrases = [
+            ["漢字（かんじ）", "を読む人は、", "東京（とうきょう）", "へ行く。", "「はい！」", "と彼は言った。"],
+            ["𠮷野家で葛\u{E0100}飾の人が、", "👨‍👩‍👧と食べた。", "か\u{309A}き\u{309A}くは、", "ジョン・スミスさんは来ない。"],
+            ["老周推船下水。", "“你去哪儿？”", "价格是３．１４元，", "或者3.14元。", "他写了example.org，", "天黑了。"],
+            ["ฉันรักประเทศไทยและภาษาไทย", " ฝนตกหนักมากในคืนนั้น", " แม่น้ำสูงขึ้น"],
+        ]
+        for parts in phrases {
+            let text = parts.joined()
+            let ends = parts.indices.map { parts[...$0].joined().utf16.count }
+            for start in 0..<text.utf16.count {
+                let chunk = DirectSpeechChunk.starting(at: start, in: text, maximumLength: 3)
+                XCTAssertTrue(ends.contains(chunk.end), "from \(start), “\(chunk.words(of: text))” ends inside a phrase of \(text)")
+            }
+        }
+    }
+
     /// Chunk after chunk, from any offset, a text is spoken whole and in
     /// order: each chunk begins where the one before ended, ends after a
     /// word or at the text's end, and together they hold the rest of the
