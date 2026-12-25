@@ -565,28 +565,30 @@ final class FictionBookReaderTests: XCTestCase {
     /// listener the book: they are read as themselves, in the text, the
     /// title, and an address, beside a wrong tag too (FU111).
     func testSignsThatStandForThemselvesAreRead() throws {
-        let words = "Smith & Sons, AT&T: 3 < 5 &amp; <3"
+        let words = "Smith & Sons, AT&T: 3 < 5 &amp; <3&hellip;"
         let literal = "<p><![CDATA[a & b < c]]><!-- d & e < f --> and <a l:href=\"https://harbour.example/?a=1&b=2\">tides</a></p>"
         for end in ["</p>", "</v>"] {
             let body = "<body>\(section("Low & High", "<p>\(words)\(end)\(literal)"))</body>"
             let book = try read(fictionBook(titleInfo: "<book-title>Ropes & Knots</book-title>", body))
             XCTAssertEqual(book.title, "Ropes & Knots")
-            XCTAssertEqual(lines(of: book), [["Low & High", "Smith & Sons, AT&T: 3 < 5 & <3", "a & b < c and tides"]], end)
+            XCTAssertEqual(lines(of: book), [["Low & High", "Smith & Sons, AT&T: 3 < 5 & <3…", "a & b < c and tides"]], end)
         }
     }
 
-    /// Only a sign that can be nothing else is written anew: no reference,
-    /// known or not, and no tag, whole or cut off, is touched.
+    /// Only a sign that can be nothing else is written anew, and a name that
+    /// HTML alone knows, by its characters' numbers. No other reference, known
+    /// or not, and no tag, whole or cut off, is touched.
     func testOnlyLoneSignsAreEscaped() {
         for (text, expected) in [
             ("a & b", "a &amp; b"), ("&", "&amp;"), ("&&amp;", "&amp;&amp;"), ("&#; &;", "&amp;#; &amp;;"), ("1 << 2", "1 &lt;&lt; 2"),
             ("<a b=\"c & d < e\">", "<a b=\"c &amp; d &lt; e\">"), ("a <- b <.5", "a &lt;- b &lt;.5"),
+            ("a&nbsp;b&nbsp;&mdash;", "a&#160;b&#160;&#8212;"), ("&Eacute;&eacute;&NotEqualTilde;", "&#201;&#233;&#8770;&#824;"),
         ] {
             let escaped = XMLTagScanner.escapingLoneSigns(in: Array(text.utf8))
             XCTAssertEqual(String(decoding: escaped.bytes, as: UTF8.self), expected)
             XCTAssertGreaterThan(escaped.count, 0, text)
         }
-        for text in ["&amp;&#233;&#xE9;&laugh;", "<p>a</p>", "<p", "<", "</", "<б>", "<!-- & < -->", "<![CDATA[& <]]>", "<?a & <?>", "<!A & >", ""] {
+        for text in ["&amp;&#233;&#xE9;&laugh;&notit;", "<p>a</p>", "<p", "<", "</", "<б>", "<!-- & < -->", "<![CDATA[& <]]>", "<?a & <?>", "<!A & >", ""] {
             let escaped = XMLTagScanner.escapingLoneSigns(in: Array(text.utf8))
             XCTAssertEqual(String(decoding: escaped.bytes, as: UTF8.self), text)
             XCTAssertEqual(escaped.count, 0, text)

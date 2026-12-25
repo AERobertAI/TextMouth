@@ -1,11 +1,12 @@
 import Foundation
+import SwiftSoup
 import TextMouthBase
 
 /// Puts right the closing tags of a FictionBook that isn't well-formed XML (FU84). Many are made by hand, and one wrong
 /// closing tag stops an XML parser, though the text around it is whole.
 ///
-/// Only closing tags are added, exchanged, or taken out, and signs of the text that XML takes for its own are written as
-/// it has them (`XMLTagScanner.escapingLoneSigns(in:)`), so no word of the file can be lost or read twice. Where the tags
+/// Only closing tags are added, exchanged, or taken out, and signs of the text that XML takes for its own, or doesn't know,
+/// are written as it has them (`XMLTagScanner.escapingLoneSigns(in:)`), so no word of the file can be lost or read twice. Where the tags
 /// leave open what a stretch of the text is, nothing is put right, and the file is refused as damaged.
 struct FictionBookTags {
     /// The elements a FictionBook holds directly in its root, and nowhere else.
@@ -291,25 +292,34 @@ struct XMLTagScanner {
 
     /// `bytes` with every "&" and "<" that stands for itself written as XML has it, and how many did: a "&" that begins no
     /// reference, as in "AT&T", and a "<" that can begin no tag, as in "3 < 5" (FU111). XML takes both for its own, in
-    /// words and in an address alike, and an XML parser stops there.
+    /// words and in an address alike, and an XML parser stops there. It stops as well at a name that only HTML gives a
+    /// character, such as "&nbsp;", which a book converted from a web page may keep: the character's number stands there.
     static func escapingLoneSigns(in bytes: [UInt8]) -> (bytes: [UInt8], count: Int) {
         var scanner = XMLTagScanner(bytes: bytes)
         var escaped: [UInt8] = []
         var copied = 0, count = 0
+        // What each name stands for, looked up once. No book has more than a few names; a file made of them isn't looked up whole.
+        var characters: [String: String?] = [:]
         while scanner.position < bytes.count {
             let position = scanner.position
-            let isLone: Bool
+            var found: (length: Int, text: String)?
             switch bytes[position] {
-            case UInt8(ascii: "&"): isLone = !scanner.beginsReference
+            case UInt8(ascii: "&"):
+                if let name = scanner.referenceName {
+                    if characters[name] == nil { characters[name] = .some(characters.count < 300 ? references(forHTMLName: name) : nil) }
+                    found = characters[name]?.map { (name.utf8.count + 2, $0) }
+                } else {
+                    found = (1, "&amp;")
+                }
             case UInt8(ascii: "<"):
                 if scanner.passOtherMarkup() { continue }
-                isLone = !scanner.mayBeginTag
-            default: isLone = false
+                if !scanner.mayBeginTag { found = (1, "&lt;") }
+            default: break
             }
-            if isLone {
+            if let found {
                 escaped += bytes[copied..<position]
-                escaped += Array((bytes[position] == UInt8(ascii: "&") ? "&amp;" : "&lt;").utf8)
-                copied = position + 1
+                escaped += Array(found.text.utf8)
+                copied = position + found.length
                 count += 1
             }
             scanner.position += 1
@@ -317,13 +327,26 @@ struct XMLTagScanner {
         return count == 0 ? (bytes, 0) : (escaped + bytes[copied...], count)
     }
 
-    /// Whether the "&" here begins a reference, by a number or by a name, known or not: a ";" follows either.
-    private var beginsReference: Bool {
+    /// The name or number, "#" and all, of the reference that the "&" here begins, known or not: a ";" follows either.
+    private var referenceName: String? {
         var end = position + 1
         if end < bytes.count, bytes[end] == UInt8(ascii: "#") { end += 1 }
         let start = end
         while end < bytes.count, Self.isPartOfName(bytes[end]) { end += 1 }
-        return end > start && end < bytes.count && bytes[end] == UInt8(ascii: ";")
+        guard end > start, end < bytes.count, bytes[end] == UInt8(ascii: ";") else { return nil }
+        return String(decoding: bytes[position + 1..<end], as: UTF8.self)
+    }
+
+    /// The characters that HTML gives `name`, each by its number, which an XML parser reads in any encoding; nil for a
+    /// number, for one of the five names that XML has itself, and for a name that HTML doesn't know either.
+    private static func references(forHTMLName name: String) -> String? {
+        guard !name.hasPrefix("#"), !["amp", "lt", "gt", "quot", "apos"].contains(name),
+              let text = try? MarkupGuard.parseBodyFragment("x&\(name);").body()?.getChildNodes().first as? TextNode
+        else { return nil }
+        // HTML leaves an unknown name as it stands, and reads "&notit;" as the "¬" of its beginning and the rest.
+        let characters = text.getWholeText().unicodeScalars.dropFirst()
+        guard characters.last != ";" else { return nil }
+        return characters.map { "&#\($0.value);" }.joined()
     }
 
     /// Whether the "<" here may begin a tag: a "/" follows, or what a name may begin with. In a file that was cut off here,
