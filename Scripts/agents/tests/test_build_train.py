@@ -878,6 +878,48 @@ class ReportAccuracyTests(TrainTestCase):
             result,
         )
 
+    def test_one_agents_two_branches_in_one_train_keep_both_in_its_result_file(self):
+        """Two branches of the same agent in one train (both after a normal report and after give_up_remote with a
+        broken branch) both appear in results/<agent>.md instead of the second overwriting the first (TL72)."""
+        self.patch(train, selected_classes=lambda areas, classes: list(classes), changed_files=lambda base, head: set())
+        waiting_req = {"agent": "same", "branch": "fix/waiting", "head": "11111111", "areas": [], "classes": []}
+        broken_req = {"agent": "same", "branch": "fix/broken", "head": "22222222", "areas": [], "classes": [],
+                      "build_log": "run-with-all.log"}
+        (self.train_dir / "requests").mkdir(parents=True, exist_ok=True)
+        with redirect_stdout(io.StringIO()):
+            train.give_up_remote("1225-0100", self.train_dir, [waiting_req, broken_req], "network",
+                                 broken=[(broken_req, ["ERROR Foo.swift:1: nope"])])
+        result = (train.RESULTS / "same.md").read_text()
+        self.assertIn("fix/waiting", result)
+        self.assertIn("back in the queue", result)
+        self.assertIn("fix/broken", result)
+        self.assertIn("ERROR Foo.swift:1: nope", result)
+
+        # Also check report() with two merged branches of one agent.
+        output = "Executed 1 test, with 0 failures\nPASSED\n"
+        merged = [
+            {"agent": "dual", "branch": "fix/first", "head": "33333333", "areas": [], "classes": []},
+            {"agent": "dual", "branch": "fix/second", "head": "44444444", "areas": [], "classes": []},
+        ]
+        with redirect_stdout(io.StringIO()):
+            train.report("1225-0100", "main", merged, {}, output, self.train_dir)
+        dual_result = (train.RESULTS / "dual.md").read_text()
+        self.assertIn("fix/first", dual_result)
+        self.assertIn("fix/second", dual_result)
+
+    def test_two_trains_in_the_same_minute_get_distinct_folders(self):
+        """allocate_train_dir appends -2, -3 when a train already claimed that minute's folder (TL72)."""
+        from datetime import datetime
+        fixed = datetime(2026, 12, 25, 1, 30, 0)
+        trains_root = self.folder / "same-minute-trains"
+        self.patch(train, TRAINS=trains_root)
+        id1, dir1 = train.allocate_train_dir(now=fixed)
+        id2, dir2 = train.allocate_train_dir(now=fixed)
+        id3, dir3 = train.allocate_train_dir(now=fixed)
+        self.assertEqual((id1, id2, id3), ("1225-0130", "1225-0130-2", "1225-0130-3"))
+        self.assertEqual(len({dir1, dir2, dir3}), 3)
+        self.assertTrue(all(d.is_dir() for d in (dir1, dir2, dir3)))
+
 
 if __name__ == "__main__":
     unittest.main()
