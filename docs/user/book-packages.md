@@ -212,7 +212,7 @@ content.md.edited- followed by a date and time: a copy of text in content.md tha
 - or, for a transcribed audiobook, writing it again from the transcript.
 
 Delete Transcript leaves these copies.
-On the iPhone, open [Kept Copies](book-information.md#kept-copies-on-the-iphone) to share, put back or delete a copy.
+Open [Kept Copies](kept-copies.md) in Book Information to export (on the iPhone, share), put back, or delete a copy.
 
 ## transcript.json, an audiobook's transcript
 <!-- id: transcript-json-audiobook-transcript; keys: speech recognition, word timings, confidence, Transcribe Audio; src: TextMouth/Parsers/Transcript.swift, TextMouth/Services/TranscriptStore.swift, TextMouth/Services/TranscriptTextLoader.swift, TextMouth/Services/TranscriptInstallation.swift -->
@@ -289,7 +289,7 @@ It keeps the package on disk without the book returning to the library.
 For a braille book it also keeps its braille table, and the liblouis version of this Mac's tables when it is one of them, so the book reads as before when it is added back, and a braille book whose code was guessed keeps that too, so it is still said to be guessed.
 A text book whose encoding was guessed or chosen keeps that encoding, and who decided it, too, for the same reason, and a BRF or BRL book keeps its braille file characters.
 A book added back from such a package keeps the text its package holds: when reading the book's file would write other text over content.md, TextMouth first keeps content.md as content.md.edited- followed by a date and time, and says "The text of Harbour Pilots was read again from its own file.
-The text content.md held before was kept as content.md.edited-20261004T123012Z, in the book's package."
+A copy of the text was saved in Book Information under Kept Copies."
 A marker written before markers carried an edit record gets the same, and a package of a book edited with Edit Text imports with its edit kept.
 When no copy can be kept, adding the book back stops with "Harbour Pilots was not added back: no copy of the text its package held could be kept first, so TextMouth left the text as it was."
 
@@ -305,13 +305,14 @@ A new copy made by Replace Existing keeps it.
 Its leading dot keeps it out of export and out of the files a book is said to have.
 
 ## storeCopy.edited- files kept beside the book
-<!-- id: storecopy-edited-kept-files; keys: kept copy, changed on two devices, conflict, earlier download, digest; src: TextMouth/Services/Sync/StoreFetch.swift, TextMouth/Services/Sync/StoreUpdate.swift, TextMouth/Parsers/PackageFileNames.swift -->
+<!-- id: storecopy-edited-kept-files; keys: kept copy, changed on two devices, conflict, earlier download, digest, com.textmouth.keptCopy; src: TextMouth/Services/Sync/StoreFetch.swift, TextMouth/Services/Sync/StoreUpdate.swift, TextMouth/Parsers/PackageFileNames.swift, TextMouth/Services/KeptCopyNote.swift -->
 
 storeCopy.edited- followed by 64 letters and digits: a book file that a sync kept when another took its place, as after the book [changed on two devices at once](syncing-your-library.md#when-a-book-changes-later).
 It is the whole file, without its extension.
-To open it, copy it out of the package and add the extension of the book's file, such as .epub.
+To open it, export it from [Kept Copies](kept-copies.md), which gives it its old name and extension.
+The name is noted on the file as the extended attribute `com.textmouth.keptCopy`.
 It stays on this device until you delete it.
-On the iPhone, open [Kept Copies](book-information.md#kept-copies-on-the-iphone) to share or delete it.
+Open [Kept Copies](kept-copies.md) in Book Information to export (on the iPhone, share) or delete it.
 
 ## .import- folders, imports in progress
 <!-- id: import-folders-imports-progress; keys: import staging, interrupted import, leftover folder; src: TextMouth/Services/ImportStaging.swift -->

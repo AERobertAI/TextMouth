@@ -77,6 +77,7 @@ If the new reading was saved before a power failure or forced quit, it stays.
 If only the text changed and TextMouth can tell the reread wrote it, the next launch puts the earlier text back.
 If it finds a different edit instead, it leaves that edit in place.
 When it keeps the earlier text beside it, as content.md.edited- followed by the date and time, VoiceOver says where.
+[Kept Copies](kept-copies.md) in Book Information lists it.
 A folder is there only while a re-read runs or after one was cut off.
 One that can't be read at a launch stays for the next.
 

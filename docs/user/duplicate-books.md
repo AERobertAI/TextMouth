@@ -23,7 +23,8 @@ How books are added is in [Adding books](adding-books.md).
 - The question says which file matches which book, as in "“Moby-Dick.epub” matches “Moby-Dick”, already in your library.
   Replace the existing copy, or keep both as separate books?", and then, after a blank line, what Replace Existing keeps of the existing copy and where its files go:
   - For a text book: "Replacing keeps the existing copy's reading position and bookmarks, moved to their words in the new text where found, and its settings, folder, and place on the reading list.
-    An edit of its text is kept as a copy beside the new text, not applied."
+    TextMouth saves the edited text in Book Information under Kept Copies.
+    It won’t apply those edits to the new text."
   - For an audiobook: "Replacing keeps the existing copy's reading position, bookmarks, settings, folder, and place on the reading list, and its transcript when the audio is the same.
     Edits of its audio or of its manifest are not kept."
   - For an audiobook whose new copy came with a transcript file beside its audio (see [Transcribing an audiobook](transcribing.md)), the sentence says which transcript will stay:
@@ -36,7 +37,7 @@ How books are added is in [Adding books](adding-books.md).
     Replacing keeps the reading position and the bookmarks with their notes, moved to where the recording reads those words or the nearest ones, and the folder and place on the reading list, but not the settings.
   - When otherwise one copy is played from a recording and the other is read aloud from its text, as a DAISY book is.
     "One copy is played from a recording and the other is read aloud from text, so replacing keeps only the existing copy's folder and place on the reading list, not its reading position, bookmarks and their notes, or settings."
-  - On the iPhone, look for replaced edits in [Kept Copies](book-information.md#kept-copies-on-the-iphone).
+  - Look for replaced edits in [Kept Copies](kept-copies.md).
   - On the Mac, one more sentence follows, by Move to Trash instead of deleting, under Removal Behavior in the Storage tab of Settings.
     "The existing copy's files go to the Trash, but putting them back won't return that copy to your library." while it is on, and "The existing copy's files are deleted permanently and cannot be recovered." while it is off.
   - An incomplete copy adds "The copy just imported is incomplete." and what it lacks.
@@ -108,7 +109,7 @@ Replace Existing makes the new copy the same book as the existing one, under the
 - The copies of edited text that Edit Text kept for the existing copy go with it into the new copy's package.
   And so does the existing copy's own text, kept as a content.md.edited- copy beside the new text, when it holds an edit you made or a save that no edit took (see [Where TextMouth keeps your library](book-packages.md)).
   - When such a copy is kept, VoiceOver says, after the answer, "Replaced “X”.
-    Its earlier text was kept as content.md.edited-…, in the book's package.", with X the book's title and the dots standing for the date and time in the copy's name.
+    A copy of the text was saved in Book Information under Kept Copies.", with X the book's title.
 
 ### An audiobook's transcript
 <!-- id: replace-keeps-audio-transcript; keys: same audio, proven the same, path size date, cloud only, offer to transcribe; src: TextMouth/Services/DuplicateReplacement.swift -->

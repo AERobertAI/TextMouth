@@ -49,13 +49,14 @@ A device never replaces text you edited on it without keeping that copy.
 The text each device reads for itself, and its own record, do not travel.
 If you changed the book on two devices before either had the other's change, both end with one version, put together file by file: a file that only one device changed is as that device left it.
 Of a file that both changed, the later version's is used.
-If that is the book's own file, the one that isn't in use stays as a copy, and VoiceOver says once that the book was changed on two devices at once.
-- On the iPhone, the copy is in Book Information, under [Kept Copies](book-information.md#kept-copies-on-the-iphone).
-- On the Mac, it is in [the book's package](book-packages.md#storecopyedited--files-kept-beside-the-book).
-
-The copy is on the device that says so and doesn't sync.
-To use it, share it or copy it out, and choose Replace Existing for the book.
+Of the book's own file, the one that isn't in use stays as a copy, in Book Information under [Kept Copies](kept-copies.md).
+VoiceOver says once that the book was changed on two devices at once, and whose file is in use.
+The device whose file isn't in use always keeps it and says so.
+A device that was asked to take the other file while its own change was waiting keeps that one, and says so too.
+The copies don't sync.
+To use one, export or share it out of Kept Copies, and choose Replace Existing for the book.
 A device with version 0.6.10 or earlier keeps no copy and doesn't say what its changes were based on, so update every device.
+With version 0.6.12 or earlier on either device, a device that had already sent its change can lose its file from use without a word; the copy is then on the other device alone.
 A device that holds the book waits for Wi-Fi or Ethernet, as other downloads you didn't ask for do, before it takes a changed book, and a library restored from a backup takes the recorded version instead of putting an old one back.
 An older TextMouth on another device reads the book's record as before but has no part in this.
 

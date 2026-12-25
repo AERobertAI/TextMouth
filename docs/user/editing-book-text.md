@@ -70,7 +70,7 @@ Edit Text stops for a book that Replace Existing replaced too, in words of its o
 <!-- id: book-text-stops-reread; keys: Text Encoding pop-up, Book Information, content.md.edited, encoding re-read; src: TextMouth/Services/BookTextEditing.swift, TextMouth/Models/BookTextEditWording.swift, TextMouth/ViewModels/LibraryViewModel+TextEdits.swift, TextMouth/ViewModels/LibraryViewModel+TextEncoding.swift -->
 
 Edit Text stops for a book whose file TextMouth reads again in another encoding, from the Text Encoding pop-up in Book Information (see [The Library window](book-information.md)), since the new reading replaces the text being edited.
-Your edit is kept beside it as a copy, in the book's package as content.md.edited- followed by the date and time.
+Your edit is kept as a copy, in Book Information under [Kept Copies](kept-copies.md).
 The confirmation says so beforehand, in "Edit Text stops for this book; choose Edit Text again to edit the new reading.", and once the book is read again VoiceOver says where the copy was kept, then "Edit Text has stopped for Moby-Dick, since its file was read again.
 Choose Edit Text again to edit the new text."
 Choose Edit Text again to edit the new text.
@@ -87,7 +87,7 @@ Redo Text Extraction waits in the same words while any book is read again, and R
 <!-- id: book-text-save-refused; keys: not UTF-8, no chapter, kept copy, edit not taken; src: TextMouth/Services/BookTextEditing.swift, TextMouth/Models/BookTextEditWording.swift -->
 
 A save that isn't UTF-8 text, that leaves no chapter with anything in it, that nests a chapter too deeply (below), or that the book's record can't take now, isn't taken.
-VoiceOver says why, and that your edited text was also kept in the book's package as content.md.edited- followed by the date and time.
+VoiceOver says why, and that a copy of the text is in Book Information under [Kept Copies](kept-copies.md).
 Nothing replaces your edit meanwhile: the book keeps the text it had, and opening it shows why in place of the book until you save text TextMouth can take, when that window opens the book with it.
 
 A chapter that nests quotes, lists, or emphasis more than 128 levels deep is a save TextMouth can't take, since an export can't write it.
@@ -115,15 +115,15 @@ Storage settings then say how many books it left, as in "Done.
 
 A text book's edit saved while TextMouth was closed, or while no Edit Text session was open for the book, is found at TextMouth's next launch, or when its library next opens.
 It is then taken as the book's text, as Edit Text takes one but without an announcement, when it is UTF-8 text with a chapter in it and the book's own file hasn't changed.
-Otherwise it is kept in the book's package as content.md.edited- followed by the date and time, and the text is read from the book's own file again.
+Otherwise it is kept as a copy, in Book Information under [Kept Copies](kept-copies.md), and the text is read from the book's own file again.
 Whatever else reads a book's text from its own file again, such as opening the book before TextMouth has found the edit, or Redo Text Extraction, first keeps text in content.md that TextMouth didn't write or take the same way, and leaves the book as it is when no copy can be kept.
 When a transcript edit fails, or a synced edit is refused, TextMouth restores the earlier text only if nothing else has saved the book since: a later save stays, and the earlier text is kept beside it as a copy, with VoiceOver saying where.
 An edit TextMouth took stays the book's text after it quits, and TextMouth's automatic reads of the book's file again, such as one after a new version of TextMouth reads the book's format better, leave it as it is, logging TEXT_EDIT_KEPT in the debug log.
 Only Redo Text Extraction and a choice in a book's Text Encoding pop-up read the text from the book's own file again over such an edit.
 Redo Text Extraction's question says in how many books it would.
 It leaves out a book of which any file, the edited text or another, is only in the cloud, and doesn't count it.
-On the iPhone, look in Book Information under [Kept Copies](book-information.md#kept-copies-on-the-iphone) for Put Back….
-Each first keeps a copy of the text it replaces in the book's package as content.md.edited- followed by the date and time, which TextMouth leaves for you to delete.
+Put Back… is in Book Information under [Kept Copies](kept-copies.md), on the Mac and the iPhone.
+Each first keeps a copy of the text it replaces, which TextMouth leaves for you to delete.
 Bookmarks keep their chapter and position, so an edit earlier in a chapter can shift the words they point at.
 
 ## Editing a transcribed audiobook's text
