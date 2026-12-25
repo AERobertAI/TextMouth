@@ -130,8 +130,11 @@ enum PageReaderVersions {
             // break (w:br) is a line's end, as in an EPUB, where it was
             // written as the end of a wrapped line. That reads as a space, so
             // only a Chinese or Japanese document, whose lines would run
-            // together (B159), is read again for it (`toldByText`).
-            return "1.4.0"
+            // together (B159), was read again for it. At "1.5.0" a picture is
+            // read as its description (DR35), and a table style's symbol font
+            // is read as its signs (DR20), so every .docx book is read again
+            // once more.
+            return "1.5.0"
         case .rtf, .rtfd:
             // TextMouth's own reader reads rich text (FMT47) instead of
             // textutil: headings from the style sheet, bold and italic, and
@@ -336,11 +339,9 @@ enum PageReaderVersions {
     /// has the words the newer reader would give it, so its book is not read
     /// again: only its stamp is raised
     /// (`LibraryViewModel.pageUpgradeCheck(of:access:)`).
-    /// - DOCX writes a line break as one (B159): two lines run together.
-    /// - The others leave a row whole at a picture above its caption (B195): a
-    ///   row ends at one.
+    /// - These leave a row whole at a picture above its caption (B195): a row
+    ///   ends at one.
     private static let toldByText: [BookFormat: (before: String, now: String, mark: @Sendable (String) -> Bool)] = [
-        .docx: ("1.3.0", "1.4.0", { MarkdownTree.read($0) { $0.runsLinesTogether } }),
         .epub: ("1.0.4", "1.0.5", TableRowMarkdown.hasRowEndingAtPicture(in:)),
         .html: ("1.0.6", "1.0.7", TableRowMarkdown.hasRowEndingAtPicture(in:)),
         .mobi: ("1.1.3", "1.1.4", TableRowMarkdown.hasRowEndingAtPicture(in:)),

@@ -38,7 +38,7 @@ final class PagesUpgradeTests: XCTestCase {
     /// since FMT47 and with its follow-ups since, at 1.2.0, Word (.doc: 97-2003
     /// since FMT47, and Word 6 and Word 95 with it since) at 1.3.0, Word (.docx,
     /// with its table styles and document defaults, its symbols by font, and its
-    /// line breaks as lines, B159, since) at 1.4.0, Word 2003 XML (.wordml, read by its own
+    /// line breaks as lines, B159, and pictures by their descriptions, DR35, and table styles' symbol fonts, DR20, since) at 1.5.0, Word 2003 XML (.wordml, read by its own
     /// reader since FMT53, with hidden row marks and symbols by font since) at 1.3.0, OpenDocument
     /// text (.odt) at 1.1.0, Kindle books (.mobi, .azw3) at 1.1.4 (a page file's pages preserve words, B73, and
     /// begin at theirs in Chinese, Japanese, and Thai too, B81, and pictures in table cells, B171 and B195),
@@ -52,7 +52,7 @@ final class PagesUpgradeTests: XCTestCase {
         case .txt: return "1.1.0"
         case .rtf, .rtfd: return "1.2.0"
         case .doc, .wordml: return "1.3.0"
-        case .docx: return "1.4.0"
+        case .docx: return "1.5.0"
         case .odt: return "1.1.0"
         case .mobi: return "1.1.4"
         case .braille: return "1.3.0"
@@ -646,35 +646,6 @@ final class PagesUpgradeTests: XCTestCase {
         XCTAssertEqual(row.pageReaderVersion, PageReaderVersions.current(for: .docx))
         assertPlaces(of: row, areAt: places, in: content)
         XCTAssertEqual(keptCopies(of: row), [])
-    }
-
-    /// A Word document whose lines stay apart as they are stored reads as it
-    /// did, so it is not read again: only its stamp is raised, and content.md
-    /// is not touched. So it is with one in English, and with one of Japanese lines too
-    /// short to be a page's. One an older page reader wrote is read again.
-    func testAWordDocumentWhoseLinesStayApartIsOnlyStamped() async throws {
-        for (language, lines) in [
-            ("English", ["The ferry is late again,", "the lamps are lit along the quay,", "and nobody has gone home."]),
-            ("Japanese", ["海は遠く", "山は近く", "風は歌う"]),
-        ] {
-            let world = try makeIntegrationWorld("Pages Upgrade Word \(language)")
-            let places = FixturePlaces(position: lines[1], bookmark: lines[2], skippedHeading: nil)
-            let fixture = try makeBookBeforePages(
-                file: wordDocument(of: [lines]), places: places, withPages: true, changingText: Self.withPlainLineEnds, stamp: "1.3.0", in: world
-            )
-            XCTAssertEqual(try LibraryViewModel.pageUpgradeCheck(of: fixture.book, access: .live), .writtenWithPages, language)
-            var older = fixture.book
-            older.pageReaderVersion = "1.2.0"
-            XCTAssertEqual(try LibraryViewModel.pageUpgradeCheck(of: older, access: .live), .readAgain, language)
-
-            await runBatch(in: world)
-
-            let row = try XCTUnwrap(world.library.bookByID(fixture.book.id))
-            XCTAssertEqual(try Data(contentsOf: MarkdownCacheService.cacheURL(for: row)), fixture.bytes, language)
-            XCTAssertEqual(row.pageReaderVersion, PageReaderVersions.current(for: .docx), language)
-            assertPlaces(of: row, areAt: places, in: try MarkdownCacheService.loadFromCache(for: row))
-            XCTAssertEqual(LibraryViewModel.booksNeedingCacheUpdate([row], access: .live), [], language)
-        }
     }
 
     /// A batch that stopped after writing a textutil document's content.md

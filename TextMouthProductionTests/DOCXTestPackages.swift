@@ -11,13 +11,19 @@ extension XCTestCase {
 
     /// The namespaces a Word text part declares, which the small documents
     /// below use: the document's own, relationships, markup compatibility,
-    /// word processing shapes, symbol extensions (typed emoji), and the VML that
-    /// older Word writes.
+    /// word processing shapes and their groups, drawings and pictures, symbol
+    /// extensions (typed emoji), and the VML that older Word writes.
     static let docxNamespaces = """
         xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main" \
         xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" \
         xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006" \
         xmlns:wps="http://schemas.microsoft.com/office/word/2010/wordprocessingShape" \
+        xmlns:wpg="http://schemas.microsoft.com/office/word/2010/wordprocessingGroup" \
+        xmlns:wp="http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing" \
+        xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" \
+        xmlns:pic="http://schemas.openxmlformats.org/drawingml/2006/picture" \
+        xmlns:adec="http://schemas.microsoft.com/office/drawing/2017/decorative" \
+        xmlns:o="urn:schemas-microsoft-com:office:office" \
         xmlns:w16se="http://schemas.microsoft.com/office/word/2015/wordml/symex" \
         xmlns:v="urn:schemas-microsoft-com:vml"
         """

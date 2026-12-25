@@ -1,4 +1,5 @@
 import Foundation
+import TextMouthBase
 
 /// Finds the pictures in the Markdown TextMouth writes for a book, and
 /// writes a book's picture descriptions into it.
@@ -249,6 +250,27 @@ package enum PictureMarkdown {
                 range: start - 1..<link.end, markdown: "[" + picture + String(decoding: bytes[end..<link.end], as: UTF8.self)
             )
         }
+    }
+
+    // MARK: Word and Rich Text Pictures
+
+    /// What a picture in a Word or rich text document is read as: its
+    /// description, or else its title, as OpenDocument text reads one; empty
+    /// for a picture with neither, which is silent. The note Office adds to a
+    /// description it wrote itself is left out, as in a slide deck.
+    package static func words(description: String?, title: String? = nil) -> String {
+        for candidate in [description, title] {
+            let words = SlideBookWriter.withoutMachineNote(SlideBookWriter.tidied(candidate ?? ""))
+            if !words.isEmpty { return words }
+        }
+        return ""
+    }
+
+    /// The HTML element of a picture read as `words`, for a reader that writes
+    /// HTML: the shared converter makes of it what it makes of a web page's
+    /// picture (`image(_:source:)`), so the Pictures setting applies.
+    package static func element(_ words: String) -> String {
+        "<img alt=\"\(XMLEscaping.markup(words))\">" // l10n: no (generated markup, not interface text)
     }
 
     // MARK: Writing
