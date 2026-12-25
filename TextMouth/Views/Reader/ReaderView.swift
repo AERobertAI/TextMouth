@@ -401,10 +401,10 @@ struct ReaderLocationHeader: View {
 /// controls. An audiobook always shows the plain text area.
 ///
 /// It also answers the switching command (Option-Command-R) and the View
-/// menu's Show Text As. A switch moves VoiceOver into the new text only if it
-/// was in the old one, so focus never stays on a view that has gone, and
-/// never leaves a button for the text; when the text is hidden from under
-/// it, focus goes to Play.
+/// menu's Show Text As. A switch from the formatted text takes VoiceOver into
+/// the plain text only if it was in the formatted one, so it never leaves a
+/// button for the text; when the formatted text is hidden from under it,
+/// focus goes to Play. From the plain text both leave VoiceOver to macOS.
 ///
 /// And it answers the two commands that move focus on purpose (FR78's
 /// phase 1): Control-Tab, between the text and Play, and Go to Spoken
@@ -504,12 +504,14 @@ struct ReaderBookContent: View {
 
     /// Shows the book's text as `mode`, saying nothing: the switching key
     /// says the new text's name itself, and VoiceOver reads the menu's item.
-    /// The new text takes focus only if the old one had it, and focus that
-    /// was in a text now hidden goes to Play. An audiobook's text stays
-    /// plain, whatever is asked.
+    /// Focus that was in the formatted text goes to the plain text, or to
+    /// Play as the text is hidden. From the plain text VoiceOver is left to
+    /// macOS, as ever: the user names each place that it is sent to, and has
+    /// named none for that. An audiobook's text stays plain, whatever is
+    /// asked.
     private func show(_ mode: BookContentMode) {
         guard !viewModel.isAudioBook, mode != settingsViewModel.bookContentMode else { return }
-        let hadFocus = focusIsInContent
+        let hadFocus = shownMode == .formatted && focusIsInContent
         newTextTakesFocus = hadFocus && mode != .hidden
         settingsViewModel.bookContentMode = mode
         if hadFocus, mode == .hidden { moveFocusToControls() }

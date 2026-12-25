@@ -239,8 +239,8 @@ final class ReaderBookContentTests: XCTestCase {
         }
     }
 
-    /// VoiceOver lands on the plain text's words, inside the scroll area. From there Control-Tab leads to Play, and so does hiding the text by
-    /// the menu, and a switch to Formatted Text takes VoiceOver along into that. From Play the same three leave VoiceOver out of it (B249).
+    /// VoiceOver lands on the plain text's words, inside the scroll area. From there Control-Tab leads to Play (B249). Hiding the text by the
+    /// menu, and a switch to Formatted Text, leave VoiceOver to macOS, since the user has named no place for it there.
     func testVoiceOverOnThePlainTextIsInTheText() throws {
         try TestMachine.skipUnlessGitHubRunner("It makes a real reader, which hosted tests cannot yet be sure is silent (B53)")
         for isInTheText in [true, false] {
@@ -257,10 +257,10 @@ final class ReaderBookContentTests: XCTestCase {
 
                 command(name, mode, from: hosted.window)
                 settle(hosted.view, seconds: VoiceOverLanding.keyboardDelay + 0.3)
-                XCTAssertEqual(led, isInTheText && mode != .formatted ? 1 : 0, what)
+                XCTAssertEqual(led, isInTheText && mode == nil ? 1 : 0, what)
                 if mode == .formatted {
                     let text = try XCTUnwrap(hosted.reader.formattedText, what)
-                    XCTAssertEqual(text.owesFocus || text.focusIsInView(), isInTheText, what)
+                    XCTAssertFalse(text.owesFocus || text.focusIsInView(), what)
                 }
             }
         }
