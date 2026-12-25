@@ -148,6 +148,51 @@ class ReadyTests(MacCase):
         world = self.work(self.SPEED, outcome=lambda command: (1, 0))
         self.assertEqual(world.results()["speed"]["ready"], ["VoiceOver was still on"])
 
+    def test_sound_ready_at_once_does_not_sleep_and_leaves_no_note(self):
+        # TL103: when the sound service answers with an output device on the first check, make_ready moves on at once.
+        world = self.work(self.SPEED)
+        check = " ".join(runner_list.AUDIO_OUTPUT_CHECK)
+        lines = self.commands(world)
+        self.assertEqual(lines.count(check), 1)
+        self.assertLess(lines.index("sudo killall coreaudiod"), lines.index(check))
+        self.assertEqual(self.commands(world, "sleep"), [])
+        self.assertEqual(world.results()["speed"]["ready"], [])
+
+    def test_sound_ready_after_some_tries_waits_and_leaves_no_note(self):
+        # TL103: when coreaudiod takes a few tries to report an output device, make_ready sleeps between them and goes on.
+        tries = 0
+        check = list(runner_list.AUDIO_OUTPUT_CHECK)
+
+        def outcome(command):
+            nonlocal tries
+            if command == check:
+                tries += 1
+                return 1, 0 if tries >= 3 else 1
+            if command[0] == "sleep":
+                return float(command[1]), 0
+            return 1, 1 if command[0] == "pgrep" else 0
+
+        world = self.work(self.SPEED, outcome=outcome)
+        self.assertEqual(tries, 3)
+        self.assertEqual(self.commands(world, "sleep"), [f"sleep {runner_list.AUDIO_POLL_SECONDS}"] * 2)
+        self.assertEqual(world.results()["speed"]["ready"], [])
+
+    def test_sound_never_ready_stops_after_the_limit_and_notes_it(self):
+        # TL103: if no output device appears within 60 s, make_ready notes the trouble and lets the part run.
+        check = list(runner_list.AUDIO_OUTPUT_CHECK)
+
+        def outcome(command):
+            if command == check:
+                return 1, 1
+            if command[0] == "sleep":
+                return float(command[1]), 0
+            return 1, 1 if command[0] == "pgrep" else 0
+
+        world = self.work(self.SPEED, outcome=outcome)
+        self.assertEqual(world.results()["speed"]["ready"], ["the sound service gave no output device in 60 s"])
+        self.assertEqual(world.results()["speed"]["verdict"], "PASSED")
+        self.assertGreater(len(self.commands(world, "sleep")), 1)
+
     def test_simulators_are_shut_down_only_after_a_part_that_had_one(self):
         phone = {"name": "phone", "kind": "iphone-tests", "request": {"ios_ui": True}}
         world = self.work(self.SPEED, self.OTHER, phone)

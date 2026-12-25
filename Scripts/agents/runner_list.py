@@ -72,6 +72,13 @@ AFTER_VOICEOVER = (
 )
 # The app's library in the user's home.
 LIBRARY = ".TextMouth"
+# How long make_ready waits after restarting coreaudiod for the sound service to answer with an output device, and how
+# long it pauses between tries, in seconds (TL103).
+AUDIO_WAIT_SECONDS = 60
+AUDIO_POLL_SECONDS = 2
+# The command that checks whether macOS's sound service answers with an output device (tests.yml asks system_profiler
+# SPAudioDataType for the devices).
+AUDIO_OUTPUT_CHECK = ("bash", "-c", 'system_profiler SPAudioDataType | grep -q "Output Channels:"')
 # What a part may leave running, by the programs' names: `log` is the reader of the system's log that the VoiceOver bench starts.
 LEFT_RUNNING = ("TextMouth", "xcodebuild", "Simulator", "log", "VoiceOver")
 # The file in which the script of each kind that runs tests says how they went.
@@ -404,9 +411,16 @@ class Job:
             if "iphone-tests" in kinds:
                 order("xcrun", "simctl", "shutdown", "all")
                 order("xcrun", "simctl", "erase", "all")
-        # As the other jobs do before their tests (tests.yml, "Restart the audio service").
+        # As the other jobs do before their tests (tests.yml, "Restart the audio service"), restart coreaudiod and wait
+        # until the sound service answers with an output device, up to AUDIO_WAIT_SECONDS, instead of a fixed sleep (TL103).
         order("sudo", "killall", "coreaudiod")
-        order("sleep", "5")
+        deadline = self.clock() + AUDIO_WAIT_SECONDS
+        while order(*AUDIO_OUTPUT_CHECK) != 0:
+            left = deadline - self.clock()
+            if left <= 0:
+                notes.append(f"the sound service gave no output device in {AUDIO_WAIT_SECONDS} s")
+                break
+            order("sleep", str(min(AUDIO_POLL_SECONDS, max(1, int(left)))))
         if order("pgrep", "-x", "VoiceOver") == 0:
             notes.append("VoiceOver was still on")
         self.keep_state()
