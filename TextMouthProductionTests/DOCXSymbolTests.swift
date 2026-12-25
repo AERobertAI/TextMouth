@@ -76,12 +76,17 @@ final class DOCXSymbolTests: XCTestCase {
         let styles = stylesPart("""
             <w:style w:type="table" w:styleId="Signs"><w:rPr><w:rFonts w:ascii="Symbol" w:hAnsi="Symbol"/></w:rPr></w:style>
             <w:style w:type="table" w:styleId="Based"><w:basedOn w:val="Signs"/></w:style>
+            <w:style w:type="table" w:styleId="Header"><w:tblStylePr w:type="firstRow"><w:rPr><w:rFonts w:ascii="Symbol"/></w:rPr></w:tblStylePr></w:style>
             <w:style w:type="paragraph" w:styleId="Plain"><w:rPr><w:rFonts w:ascii="Arial" w:hAnsi="Arial"/></w:rPr></w:style>
             """)
         let typed = docxRun("\u{F061}")
         for style in ["Signs", "Based"] {
             XCTAssertEqual(try heard(table(typed, style: style), styles: styles), "\u{03B1}", style)
+            // Ordinary words in such a table stay the words they are.
+            XCTAssertEqual(try heard(table(docxRun("a (b)"), style: style), styles: styles), "a (b)", style)
         }
+        // A look for some of the table's cells alone isn't read.
+        XCTAssertNotEqual(try heard(table(typed, style: "Header"), styles: styles), "\u{03B1}")
         let inArial = docxRun("\u{F0E9}", "<w:rFonts w:ascii=\"Arial\" w:hAnsi=\"Arial\"/>")
         XCTAssertNotEqual(try heard(table(inArial, style: "Signs"), styles: styles), try heard(table(docxRun("\u{F0E9}"), style: "Signs"), styles: styles))
         let defaulted = stylesPart(
