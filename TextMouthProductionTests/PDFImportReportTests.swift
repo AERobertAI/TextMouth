@@ -380,6 +380,22 @@ final class PDFImportReportTests: XCTestCase {
         }
     }
 
+    /// A document of iWork '09 whose pages text recognition stopped on (B252)
+    /// is not added in part: no later launch reads such a book again.
+    func testAnOldDocumentIsNotAddedWhenRecognitionStops() throws {
+        let previous = PDFTextParser.defaultRecognizer
+        defer { PDFTextParser.defaultRecognizer = previous }
+        PDFTextParser.defaultRecognizer = Self.stopping(afterPage: 1)
+        let preview = try PDFFixtures.makePDF(for: self, pages: 2, named: "Preview.pdf") { _, _ in }
+        let document = try makeIWorkFile(named: "old.pages", entries: [
+            TestZIPEntry("index.xml", Data("<sl:document/>".utf8)), TestZIPEntry("QuickLook/Preview.pdf", try Data(contentsOf: preview)),
+        ])
+
+        XCTAssertThrowsError(try IWorkDocumentReader.extract(from: document, format: .iworkPages)) { error in
+            XCTAssertTrue(error is TextRecognitionStopped, "\(error)")
+        }
+    }
+
     /// A recognizer that reads the pages up to `page`, then loses its models.
     private static func stopping(afterPage page: Int) -> ScriptedTextRecognizer {
         ScriptedTextRecognizer { request in
