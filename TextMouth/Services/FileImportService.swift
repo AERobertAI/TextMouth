@@ -1807,7 +1807,9 @@ enum FileImportService {
         return try DAISYPackageInventory.ofSource(source)
     }
 
-    /// Most sources keep their names. A name sync takes for a kept copy
+    /// Most sources keep their names. A hidden file's loses the periods it
+    /// begins with (`visibleName(of:)`), before the other rules look at it.
+    /// A name sync takes for a kept copy
     /// or a variant of the text cache becomes "book" with its extension.
     /// The cache's exact name, compared without regard to case as the
     /// Mac's volumes compare names, becomes "content (book)" with the
@@ -1827,7 +1829,7 @@ enum FileImportService {
         // to every content.md.* path, including content.md.edited.txt.
         let staged = format == .braille && BrailleBookReader.isNamedLikeAnEPUB(source)
             ? source.deletingPathExtension().appendingPathExtension(EBraillePackage.fileExtension) : source
-        let name = staged.lastPathComponent
+        let name = visibleName(of: staged.lastPathComponent)
         if PackageFileNames.isKeptCopy(name) || PackageFileNames.hasTextCachePrefix(name) {
             return PackageFileNames.isKeptDownload(name) || staged.pathExtension.isEmpty
                 ? "book" : "book." + staged.pathExtension // l10n: no (package file name)
@@ -1836,6 +1838,18 @@ enum FileImportService {
         guard name.caseInsensitiveCompare(cacheName) == .orderedSame else { return name }
         let cacheBaseName = (cacheName as NSString).deletingPathExtension
         return "\(cacheBaseName) (book).\(source.pathExtension)"
+    }
+
+    /// `name` without the periods that hide a file, or "book" with its
+    /// extension when nothing else comes before that (FU94). In a package a
+    /// hidden name means a file of TextMouth's own: a scan of the library
+    /// would pass the book over, and the sync wouldn't take the file for a
+    /// book's.
+    private static func visibleName(of name: String) -> String {
+        guard name.hasPrefix(".") else { return name }
+        let stem = (name as NSString).deletingPathExtension.drop { $0 == "." }
+        let fileExtension = (name as NSString).pathExtension
+        return (stem.isEmpty ? "book" : String(stem)) + (fileExtension.isEmpty ? "" : "." + fileExtension) // l10n: no (package file name)
     }
 
     /// Refuses a Kindle KFX book that is protected by what sits beside it: a
@@ -4882,8 +4896,9 @@ enum FileImportService {
         // the record changed from the placeholder to the real name.
         let recordedName = StoreFetch.sourceName(in: url, recorded: info.metadata.originalFileName)
             ?? info.metadata.originalFileName
-        // A reserved spelling cannot disqualify the very file named by
-        // the record. Keep all the other exclusions, including content.md.
+        // Neither a reserved spelling nor a hidden name can disqualify the
+        // very file named by the record. Keep all the other exclusions,
+        // including content.md.
         let canBeSource = PackageFileNames.isPackageContentName(recordedName, source: recordedName)
         let bookFileName = tmbContents.contains(recordedName) && canBeSource
             ? recordedName

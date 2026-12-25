@@ -476,6 +476,13 @@ extension FileImportService {
 
     // MARK: Finishing an Interrupted Migration
 
+    /// Whether an older TextMouth moved a file called `name` into its package
+    /// under that very name, where `stagedFileName(for:)` gives another now:
+    /// one that starts like the text cache's (B141), or a hidden one (FU94).
+    private static func wasStagedUnderItsName(_ name: String) -> Bool {
+        PackageFileNames.hasTextCachePrefix(name) || name.hasPrefix(".")
+    }
+
     /// The move of `book` that an earlier run completed, when that run was
     /// interrupted after removing the original but before the library index
     /// recorded the package. Only the usual package can hold such a move,
@@ -489,10 +496,11 @@ extension FileImportService {
         guard !book.md5Hash.isEmpty, let info = try? BookInfo.load(from: package),
               info.metadata.bookID == book.id else { return nil }
         // Before B141 the move could finish under the original content.md.*
-        // name. Require the record and the old index to agree on that name,
+        // name, and before FU94 under a hidden one. Require the record and the
+        // old index to agree on that name,
         // then check the bytes just as for a move under today's staged name.
         let original = book.bookFileURL.lastPathComponent
-        let usedOriginal = PackageFileNames.hasTextCachePrefix(original) && info.metadata.originalFileName == original
+        let usedOriginal = wasStagedUnderItsName(original) && info.metadata.originalFileName == original
         let content = package.appendingPathComponent(usedOriginal ? original : stagedFileName(for: book.bookFileURL))
         guard (try? ContentFingerprint(of: content))?.md5Hash == book.md5Hash else { return nil }
         var migrated = book
@@ -630,10 +638,10 @@ extension FileImportService {
         guard attributes[.type] as? FileAttributeType == .typeDirectory else { return .occupied }
         if itemExists(at: TextMouthPaths.bookInfoPath(in: package)) {
             guard let info = try? BookInfo.load(from: package), info.metadata.bookID == bookID else { return .occupied }
-            // 0.6.10 may have written the record before it could remove
-            // the loose original. Avoid a second copy under today's
+            // An older TextMouth may have written the record before it could
+            // remove the loose original. Avoid a second copy under today's
             // staged name, and leave any differing revision untouched.
-            if PackageFileNames.hasTextCachePrefix(originalName), info.metadata.originalFileName == originalName {
+            if wasStagedUnderItsName(originalName), info.metadata.originalFileName == originalName {
                 let earlier = package.appendingPathComponent(originalName)
                 if itemExists(at: earlier) {
                     return fingerprint.matchesFile(at: earlier) ? .ownWithIdenticalCopy(earlier) : .occupied
