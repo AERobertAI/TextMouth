@@ -161,7 +161,11 @@ def _name_in_translation(name, translation, language):
             prefix = name[:-len(last)]
     if prefix not in translation:
         return False
-    return bool(_compiled_word_pattern(name, 0, rule).search(translation))
+    pattern = _compiled_word_pattern(name, 0, rule)
+    exclusions = catalog.name_exclusions(language)
+    if not exclusions:
+        return bool(pattern.search(translation))
+    return any(match.group(0) not in exclusions for match in pattern.finditer(translation))
 
 
 @functools.lru_cache(maxsize=None)

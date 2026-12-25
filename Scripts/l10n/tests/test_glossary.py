@@ -491,13 +491,32 @@ class NameEndingTests(unittest.TestCase):
         self.assertEqual(gl.missing_names("iPhone", "s iPhonů", "sk"), ["iPhone"], "Slovak has its own endings")
 
     def test_swedish_takes_the_plural_r_of_a_name_ending_in_a_vowel(self):
-        """Swedish writes the plural of a name ending in a vowel with -r ("iPhoner", "iPhonerna"), as "Macar" and
-        "Macarna" take -ar; English still refuses them."""
+        """Swedish, Danish, and Norwegian write the plural of a name ending in a vowel with -r ("iPhoner"); English
+        still refuses those forms."""
         gl = self.make_glossary()
-        for name, form in (("iPhone", "iPhoner"), ("iPhone", "iPhonerna"), ("iPhone", "iPhonernas"), ("Mac", "Macarna")):
-            with self.subTest(form=form):
-                self.assertEqual(gl.missing_names(name, form, "sv"), [])
+        for language, name, form in (
+            ("sv", "iPhone", "iPhoner"), ("sv", "iPhone", "iPhonerna"), ("sv", "iPhone", "iPhonernas"), ("sv", "Mac", "Macarna"),
+            ("da", "iPhone", "iPhoner"), ("da", "iPhone", "iPhoners"), ("da", "iPhone", "iPhonerne"), ("da", "iPhone", "iPhonernes"),
+            ("nb", "iPhone", "iPhoner"), ("nb", "iPhone", "iPhoners"), ("nb", "iPhone", "iPhonene"), ("nb", "iPhone", "iPhonenes"),
+            ("nn", "iPhone", "iPhoner"), ("no", "iPhone", "iPhoner"),
+        ):
+            with self.subTest(language=language, form=form):
+                self.assertEqual(gl.missing_names(name, form, language), [])
                 self.assertEqual(gl.missing_names(name, form, "en"), [name])
+
+    def test_excluded_false_friend_words_do_not_pass_as_inflected_names(self):
+        """Words that happen to spell a name plus a real ending ("Applet" for Apple, "Macy" for Mac in Polish) are
+        refused as the name, while real inflections beside them still pass and Czech/Slovak keep their real plural Macy."""
+        gl = glossary.Glossary(["Apple", "Mac"], [])
+        for language in ("da", "et", "fi", "hu", "nb", "nn", "no", "sv", "sv-SE"):
+            with self.subTest(language=language, word="Applet"):
+                self.assertEqual(gl.missing_names("Apple", "Applet", language), ["Apple"])
+                self.assertEqual(gl.missing_names("Apple", "Applet, Apple", language), [])
+        self.assertEqual(gl.missing_names("Mac", "Macy", "pl"), ["Mac"])
+        self.assertEqual(gl.missing_names("Mac", "Macy", "pl-PL"), ["Mac"])
+        self.assertEqual(gl.missing_names("Mac", "Macy i Macu", "pl"), [])
+        for language in ("cs", "sk"):
+            self.assertEqual(gl.missing_names("Mac", "Macy", language), [], f"Macy is the real plural of Mac in {language}")
 
     def test_turkish_writes_a_case_ending_after_an_apostrophe_and_the_plural_straight_on(self):
         """TDK's rule: a case or possessive ending on a name follows an apostrophe ("Mac'te", "TextMouth'u"), and the
