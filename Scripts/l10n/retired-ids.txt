@@ -51,3 +51,5 @@ iWork.falseValue
 iWork.trueValue
 daisyArchive.originalKept.import
 keptCopy.download
+sync.bothFiles.kept.mac
+sync.bothFiles.kept.phone
