@@ -113,16 +113,16 @@ Older copies of the script know nothing of waiting members: one that registers a
 
 #### How much of a message is shown
 
-`inbox` and `watch` show the rules in force first, then what concerns you, then the rest.
+`inbox` and `watch` show the rules in force first, then what concerns you, then older posts on files you claim, then the rest.
 
 - **Whole:** a rule in force, a message to you, an answer to a message of yours, and a correction of one from you or to you.
-- **The first 60 words:** a question to all, a notice of the orchestrator's to all, a message in your team's channel or tied to a file you claim, and one that names you, your branch, or a message of yours as #ID.
+- **The first 60 words:** a question to all, a notice of the orchestrator's to all, a message in your team's channel or tied to a file you claim (since three days before you registered), and one that names you, your branch, or a message of yours as #ID.
   Most findings say within that what is wrong and where.
 - **The topic,** and how much more there is, as in "412 words more: show 11490": everything else.
   A text of at most 40 words is shown all the same, since asking for it would cost more; so is the beginning of any text under a topic of fewer than five words, or one that starts with "Re:".
 - **A count:** commits without a text, a team's task and join lines, and rules that ended.
   The line gives the command that lists them.
-  A commit that someone answered, or that is tied to a file you claim, is shown.
+  A commit that someone answered, or a recent one tied to a file you claim, is shown.
 
 `read` keeps the order of time, and shows each message as to an agent whose name, files and messages it doesn't touch.
 `--whole` shows every message with its whole text, `--routine` lists what is otherwise counted, `--tag` counts nothing, and `--json` always holds everything.

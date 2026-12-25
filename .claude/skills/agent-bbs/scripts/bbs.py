@@ -148,7 +148,12 @@ COMMIT_LINE = re.compile(r"[0-9a-f]{7,40}\s")
 TEAM_LINE = re.compile(r"(Added|Assigned|Moved) task \d|Joined team |Added .+ to team ")
 
 #: How much a post concerns a reader (``concern``).
-NOT_YOURS, TOUCHES, FOR_YOU = range(3)
+NOT_YOURS, OLDER, TOUCHES, FOR_YOU = range(4)
+
+#: A post on a file that the reader claims is history once it was written this
+#: many days before the reader registered. Agents take on files with a hundred
+#: such posts, four in five of them older than this.
+FRESH_DAYS = 3
 
 #: Hours after which an agent that did nothing on the board counts as gone, and
 #: one that reads none of its posts as not reading. Between two posts of one
@@ -2070,6 +2075,7 @@ class Reader:
 
     name: str
     registered: str  # when it first registered, as UTC text
+    fresh: str  # posts on its files since then are news to it, as UTC text
     claims: Tuple[str, ...]
     channels: Dict[str, str]  # its teams' channels (``team_channels``)
     own: FrozenSet[int]  # the ids of its own posts
@@ -2090,6 +2096,7 @@ def load_reader(conn: sqlite3.Connection, name: str) -> Reader:
     return Reader(
         name=name,
         registered=agent["registered_at"],
+        fresh=to_utc_text(from_utc_text(agent["registered_at"]) - dt.timedelta(days=FRESH_DAYS)),
         claims=tuple(claim["pattern"] for claim in load_claims(conn, name=name)),
         channels=team_channels(conn, name, agent["registered_at"]),
         own=frozenset(row["id"] for row in conn.execute("SELECT id FROM messages WHERE sender = ?", (name,))),
@@ -2111,6 +2118,8 @@ def concern(message: dict, reader: Optional[Reader]) -> int:
     to a channel of the reader's, is tied to a file the reader claims, or
     names the reader, the reader's branch, or a post of the reader's. The
     board's own lines in a channel touch only whom they name.
+    OLDER: it is tied to a file the reader claims, but from long before the
+    reader came (FRESH_DAYS).
     NOT_YOURS: anything else.
     """
     if message.get("in_force"):
@@ -2123,14 +2132,15 @@ def concern(message: dict, reader: Optional[Reader]) -> int:
     corrected = [end for post in message.get("corrects", []) for end in (post["from"], post["to"])]
     if reader.name in (message["to"], *corrected) or message["reply_to"] in reader.own:
         return FOR_YOU
+    on_its_files = covers_claims(message, reader)
     touches = (
         for_everyone
         or (message["to"] in reader.channels and not is_routine_line(message))
-        or covers_claims(message, reader)
+        or (on_its_files and message["posted"] >= reader.fresh)
         or not reader.own.isdisjoint(typed_ids(message))
         or reader.named.search(f"{message['topic']}\n{message['body']}")
     )
-    return TOUCHES if touches else NOT_YOURS
+    return TOUCHES if touches else OLDER if on_its_files else NOT_YOURS
 
 
 def is_to_many(recipient: str) -> bool:
@@ -2148,12 +2158,12 @@ def is_routine_line(message: dict) -> bool:
 def is_routine(message: dict, level: int, answers: Dict[int, List[int]]) -> bool:
     """Whether a listing may count a post instead of naming it.
 
-    That is a rule no longer in force, or a routine line that doesn't concern
+    That is a rule no longer in force, or a routine line that is no news to
     the reader (``level``), that nobody answered and that corrects nothing.
     """
     if message.get("in_force") is False:
         return True
-    return level == NOT_YOURS and message["id"] not in answers and "corrects" not in message and is_routine_line(message)
+    return level <= OLDER and message["id"] not in answers and "corrects" not in message and is_routine_line(message)
 
 
 def only_routine(messages: List[dict], answers: Dict[int, List[int]], reader: Optional[Reader] = None) -> List[dict]:
@@ -2178,7 +2188,7 @@ def describe_at(level: int, message: dict, *, mark_unread: bool = False) -> str:
         words = SHORT_TEXT_WORDS
     else:
         words = 0
-    return describe_message(message, words=words, details=level != NOT_YOURS, mark_unread=mark_unread)
+    return describe_message(message, words=words, details=level > OLDER, mark_unread=mark_unread)
 
 
 def describe_listing(
@@ -2193,7 +2203,8 @@ def describe_listing(
 ) -> str:
     """Describe posts under a heading, what concerns the reader first.
 
-    A reader gets the rules in force, then what concerns it, then the others.
+    A reader gets the rules in force, then what concerns it, then the older
+    posts on its files, then the others.
     Without one, as in `read`, the posts keep their order. A correction comes
     before what it corrects, whose topic it repeats, so a corrected post that
     would only show its topic is left out. With ``grouped``, routine posts are
@@ -2201,8 +2212,14 @@ def describe_listing(
     """
     routine = [message["id"] for message in only_routine(messages, answers, reader)] if grouped else []
     shown = {message["id"] for message in messages} - set(routine)
-    sections: Dict[str, List[str]] = {"Rules in force:": [], "These concern you:": [], "The others, by topic:": []}
-    first, yours, others = sections
+    rules = "Rules in force:"
+    titles = {
+        FOR_YOU: "These concern you:",
+        TOUCHES: "These concern you:",
+        OLDER: "Older posts on files you claim, by topic:",
+        NOT_YOURS: "The others, by topic:",
+    }
+    sections: Dict[str, List[str]] = {title: [] for title in (rules, *titles.values())}
 
     def after_its_correction(message: dict) -> Tuple[int, bool]:
         """Sort key: posts by id, a corrected one right after its correction."""
@@ -2211,11 +2228,11 @@ def describe_listing(
 
     for message in sorted((message for message in messages if message["id"] in shown), key=after_its_correction):
         level = concern(message, reader)
-        if level != NOT_YOURS or message.get("corrected_by", {}).get("id") not in shown:
-            title = first if message.get("in_force") else yours if level != NOT_YOURS else others
+        if level > OLDER or message.get("corrected_by", {}).get("id") not in shown:
+            title = rules if message.get("in_force") else titles[level]
             entry = describe_at(level, message, mark_unread=mark_unread)
             # Entries of one line follow each other; a longer one ends with a blank line.
-            sections[title if reader else others].append(entry + "\n" if "\n" in entry else entry)
+            sections[title if reader else titles[NOT_YOURS]].append(entry + "\n" if "\n" in entry else entry)
     parts = [heading] if heading else []
     for title, entries in sections.items():
         if entries:

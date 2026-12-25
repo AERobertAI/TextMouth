@@ -344,6 +344,24 @@ class InboxViewTests(ReadingTestCase):
         self.assertEqual(text.count("These concern you"), 1)
         self.assertNotIn("The others", text)
 
+    def test_a_post_on_a_claimed_file_from_long_before_the_reader_came_is_a_topic(self) -> None:
+        on_a_file = ["--file", "TextMouth/Services/Zip.swift", "--body", self.LONG]
+        with self.clock(NOON):
+            old = self.post("beta", "Zip leaks when it is closed", *on_a_file)
+            named = self.post("beta", "Zip leaks and delta will take it", *on_a_file)
+            self.post("beta", "8d93bce93 A list is spoken", "--tag", "commit", "--file", "TextMouth/Services/Zip.swift")
+        with self.clock(NOON + dt.timedelta(days=1)):
+            fresh = self.post("beta", "Zip leaks when it is opened", *on_a_file)
+        with self.clock(NOON + dt.timedelta(days=bbs.FRESH_DAYS, hours=1)):
+            self.ok("register", "delta", "--role", "r", "--branch", "b", "--files", "TextMouth/Services/")
+            text = self.inbox("delta")
+        concerning, older = text.split("Older posts on files you claim, by topic:\n")
+        for post in (named, fresh):
+            self.assertIn(f"  {200 - bbs.EXCERPT_WORDS} words more: show {post}", concerning)
+        self.assertIn(f": Zip leaks when it is closed (200 words more: show {old})", older)
+        self.assertNotIn("Files:", older)
+        self.assertIn("1 routine post", older)
+
     def test_a_notice_of_the_orchestrators_to_all_shows_its_beginning(self) -> None:
         notice = self.post("orchestrator", "Compiles go through the line", "--body", self.LONG)
         self.post("orchestrator", "merged: a branch of beta's", "--tag", "merge", "--body", self.LONG)
