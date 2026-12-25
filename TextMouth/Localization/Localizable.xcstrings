@@ -822493,6 +822493,162 @@
         }
       }
     },
+    "sync.editedText.damaged" : {
+      "comment" : "Said aloud when a book has been downloaded from the sync folder, but the text that another of the listener's devices had saved with it is damaged there. The book opens, with its text read again from the book's file. Changes that the listener made with Edit Text on that device may be lost here. %@ is the book's title.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "نص “%@” في iCloud Drive تالف، لذلك يقرأ TextMouth ملف الكتاب نفسه بدلًا منه. قد تكون التغييرات التي أُجريت على النص على جهاز آخر مفقودة هنا."
+          }
+        },
+        "bn" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "iCloud Drive-এ থাকা “%@”-এর টেক্সট ক্ষতিগ্রস্ত, তাই TextMouth তার বদলে বইয়ের নিজের ফাইলটি পড়ছে। অন্য ডিভাইসে টেক্সটে করা পরিবর্তনগুলো এখানে না-ও থাকতে পারে।"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Der Text von „%@“ in iCloud Drive ist beschädigt, deshalb liest TextMouth stattdessen die Datei des Buchs selbst. Änderungen, die auf einem anderen Gerät am Text vorgenommen wurden, fehlen hier möglicherweise."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The text of “%@” in iCloud Drive is damaged, so TextMouth reads the book's own file instead. Changes made to the text on another device may be missing here."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "El texto de “%@” en iCloud Drive está dañado, así que TextMouth lee en su lugar el archivo del propio libro. Puede que aquí falten cambios hechos en el texto en otro dispositivo."
+          }
+        },
+        "fa" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "متن «%@» در iCloud Drive آسیب دیده است، بنابراین TextMouth به‌جای آن فایل خود کتاب را می‌خواند. ممکن است تغییرهایی که در دستگاه دیگری در متن انجام شده است، اینجا نباشند."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Le texte de « %@ » dans iCloud Drive est endommagé, TextMouth lit donc à la place le fichier du livre lui-même. Des modifications apportées au texte sur un autre appareil peuvent manquer ici."
+          }
+        },
+        "he" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "הטקסט של “%@” ב-iCloud Drive פגום, ולכן TextMouth קורא במקומו את הקובץ של הספר עצמו. ייתכן ששינויים שנעשו בטקסט במכשיר אחר חסרים כאן."
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "iCloud Drive में “%@” का टेक्स्ट क्षतिग्रस्त है, इसलिए TextMouth उसकी जगह पुस्तक की अपनी फ़ाइल पढ़ता है। हो सकता है कि किसी दूसरे डिवाइस पर टेक्स्ट में किए गए बदलाव यहाँ न हों।"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Teks “%@” di iCloud Drive rusak, jadi TextMouth membaca file buku itu sendiri sebagai gantinya. Perubahan yang dibuat pada teks di perangkat lain mungkin tidak ada di sini."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Il testo di “%@” in iCloud Drive è danneggiato, quindi TextMouth legge al suo posto il file del libro stesso. Le modifiche fatte al testo su un altro dispositivo potrebbero mancare qui."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "iCloud Drive にある「%@」のテキストが壊れているため、TextMouth は代わりにブック自体のファイルを読み込みます。別のデバイスでテキストに加えた変更は、ここには含まれていない可能性があります。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "iCloud Drive에 있는 “%@”의 텍스트가 손상되어 TextMouth가 대신 책 자체의 파일을 읽습니다. 다른 기기에서 텍스트에 한 변경 사항이 여기에는 없을 수도 있습니다."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "De tekst van “%@” in iCloud Drive is beschadigd, dus leest TextMouth in plaats daarvan het bestand van het boek zelf. Wijzigingen die op een ander apparaat in de tekst zijn aangebracht, ontbreken hier misschien."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Tekst „%@” w iCloud Drive jest uszkodzony, więc TextMouth odczytuje zamiast niego sam plik książki. Może tu brakować zmian wprowadzonych w tekście na innym urządzeniu."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "O texto de “%@” no iCloud Drive está danificado, por isso o TextMouth lê no lugar dele o arquivo do próprio livro. Alterações feitas no texto em outro dispositivo podem estar faltando aqui."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Текст «%@» в iCloud Drive повреждён, поэтому TextMouth читает вместо него сам файл книги. Изменений, внесённых в текст на другом устройстве, здесь может не быть."
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Texten i ”%@” i iCloud Drive är skadad, så TextMouth läser bokens egen fil i stället. Ändringar som gjorts i texten på en annan enhet kan saknas här."
+          }
+        },
+        "th" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "ข้อความของ “%@” ใน iCloud Drive เสียหาย TextMouth จึงอ่านไฟล์ของหนังสือเองแทน การเปลี่ยนแปลงข้อความที่ทำบนอุปกรณ์เครื่องอื่นอาจไม่มีอยู่ที่นี่"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "“%@” kitabının iCloud Drive'daki metni hasarlı, bu nedenle TextMouth onun yerine kitabın kendi dosyasını okuyor. Başka bir aygıtta metinde yapılan değişiklikler burada eksik olabilir."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Текст «%@» в iCloud Drive пошкоджено, тому TextMouth читає замість нього сам файл книги. Змін, внесених до тексту на іншому пристрої, тут може не бути."
+          }
+        },
+        "ur" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "iCloud Drive میں “%@” کا متن خراب ہے، اس لیے TextMouth اس کے بجائے کتاب کی اپنی فائل پڑھتا ہے۔ ہو سکتا ہے کہ کسی دوسرے آلے پر متن میں کی گئی تبدیلیاں یہاں موجود نہ ہوں۔"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Văn bản của “%@” trong iCloud Drive bị hỏng, vì vậy TextMouth đọc chính tệp của sách để thay thế. Các thay đổi đã thực hiện với văn bản trên thiết bị khác có thể không có ở đây."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "“%@”在 iCloud Drive 中的文本已损坏，因此 TextMouth 改为读取图书本身的文件。在另一台设备上对文本所做的更改可能不会出现在这里。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "「%@」在 iCloud Drive 中的文字已損毀，因此 TextMouth 改為讀取書籍本身的檔案。在另一部裝置上對文字所做的更改可能不會出現在這裡。"
+          }
+        }
+      }
+    },
     "sync.editedText.replaced" : {
       "comment" : "Said aloud when a sync replaced the text of a book edited on this device with Edit Text, by text edited on another of the listener's devices or by a choice made there. %@ is the book's title. A sentence saying where the earlier text was kept follows.",
       "extractionState" : "manual",
