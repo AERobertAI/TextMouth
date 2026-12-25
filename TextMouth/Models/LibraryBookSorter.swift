@@ -136,7 +136,7 @@ enum LibraryBookSorter {
         let fileSize: Int
         /// Where it stands among the series, for the Series sort; nil for a
         /// book in none, and for every other sort, which reads none.
-        let series: SeriesPlace?
+        var series: SeriesPlace?
 
         /// The keys of `book`, whose size on disk is `fileSize`, its title
         /// read as `articles` says, in the articles of English and of the
@@ -163,7 +163,7 @@ enum LibraryBookSorter {
         let name: String
         /// The name as sorts read it, a leading article left out as a
         /// title's is.
-        let nameKey: String
+        var nameKey: String
         /// The decimal number the book's number starts with, `1.5` of
         /// "1.5"; nil for one that starts with none, such as "IV".
         let number: Double?
@@ -178,9 +178,17 @@ enum LibraryBookSorter {
             self.name = name
             nameKey = articles.sortKey(of: name, language: book.epubLanguage)
             let written = book.details[.seriesNumber]?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
-            let leading = written.prefixMatch(of: /[0-9]+([.,][0-9]+)?/)
-            number = leading.flatMap { Double($0.output.0.replacingOccurrences(of: ",", with: ".")) }
-            rest = String(written[(leading?.range.upperBound ?? written.startIndex)...])
+            // By hand: a regular expression took twice as long as the sort.
+            let whole = written.prefix(while: Self.isDigit)
+            let after = written[whole.endIndex...]
+            let fraction = [".", ","].contains(after.first) && !whole.isEmpty ? after.dropFirst().prefix(while: Self.isDigit) : ""
+            number = Double(fraction.isEmpty ? String(whole) : "\(whole).\(fraction)")
+            rest = String(fraction.isEmpty ? after : after[fraction.endIndex...])
+        }
+
+        /// Whether `character` is one of the digits 0 to 9.
+        private static func isDigit(_ character: Character) -> Bool {
+            character.isASCII && character.isNumber
         }
 
         /// Whether the book has any number in its series.
@@ -201,10 +209,29 @@ enum LibraryBookSorter {
         fileSizes: [UUID: Int] = [:],
         articles: LeadingArticles = .partOfTitle
     ) -> [Book] {
-        let keys = books.map { SortKeys($0, fileSize: fileSizes[$0.id] ?? 0, articles: articles, for: field) }
+        var keys = books.map { SortKeys($0, fileSize: fileSizes[$0.id] ?? 0, articles: articles, for: field) }
+        if field == .series, articles.sortsWithoutArticles {
+            fileEachSeriesOnce(&keys)
+        }
         return keys.indices
             .sorted { areInIncreasingOrder(keys[$0], keys[$1], by: field, ascending: ascending) }
             .map { books[$0] }
+    }
+
+    /// Gives every book of one series the same place among the series.
+    /// Which article a name begins with depends on the book's language, and
+    /// an audiobook's file seldom names one, so "La Marea" would file under
+    /// M for its EPUBs and under L for its audiobooks. It files without the
+    /// article as soon as one of its books is in the article's language.
+    private static func fileEachSeriesOnce(_ keys: inout [SortKeys]) {
+        let shortest = Dictionary(
+            keys.compactMap(\.series).map { ($0.name.lowercased(), $0.nameKey) },
+            uniquingKeysWith: { $1.count < $0.count ? $1 : $0 }
+        )
+        for index in keys.indices {
+            guard let name = keys[index].series?.name, let key = shortest[name.lowercased()] else { continue }
+            keys[index].series?.nameKey = key
+        }
     }
 
     /// Whether `first` sorts before `second`, by their keys as

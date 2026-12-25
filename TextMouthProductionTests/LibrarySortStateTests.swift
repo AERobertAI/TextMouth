@@ -397,6 +397,21 @@ final class LibrarySortStateTests: XCTestCase {
         ])
     }
 
+    /// While sorting passes over leading articles, the books of one series
+    /// stay together though only some name the language of its article, as
+    /// an EPUB does and an audiobook seldom (FU100).
+    func testASeriesStaysTogetherAcrossItsBooksLanguages() {
+        var books = [
+            Self.seriesBook("Uno", series: "La Marea", number: "1"), Self.seriesBook("Dos", series: "la marea", number: "2"),
+            Self.seriesBook("Tres", series: "La Marea", number: "3"), Self.seriesBook("Mast", series: "Lanterns", number: "1")
+        ]
+        books[0].epubLanguage = "es"
+        books[2].epubLanguage = "es"
+        let sorted = LibraryBookSorter.sorted(books, by: .series, ascending: true, articles: .ignoredWhenTypingAndSorting)
+        XCTAssertEqual(sorted.map(\.title), ["Mast", "Uno", "Dos", "Tres"])
+        XCTAssertEqual(LibraryBookSorter.sorted(books, by: .series, ascending: true).map(\.title), ["Uno", "Dos", "Tres", "Mast"])
+    }
+
     /// Under Author, one author's books stand by title, whichever way the
     /// authors run (FU100).
     func testAuthorSortKeepsAnAuthorsBooksByTitle() {
