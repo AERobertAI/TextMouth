@@ -155,6 +155,36 @@ class IphoneFitTests(unittest.TestCase):
         self.assertIsInstance(found["four_4"], list)
         self.assertEqual(found["few"], ["ReaderUITests"])
 
+    def test_december_25_2026_numbers_refuse_four_pieces_under_old_rule_and_accept_five_or_new_rule(self):
+        # December 25, 2026 (TL97): ~142.2m of UI tests (35.56m/quarter, 28.45m/fifth) and ~22.1m of unit tests (5.52m/quarter, 4.42m/fifth).
+        ui = [f"Screen{i:02d}UITests" for i in range(20)]
+        unit = [f"Core{i:02d}Tests" for i in range(20)]
+        times = {**dict.fromkeys(ui, 35.56 * 60 / 5), **dict.fromkeys(unit, 5.52 * 60 / 5)}
+        tests = fake_ios_tests(ui, unit, times)
+        # Old rule (version lacking divide_step_time): room = max(54 - 1.5 - (35.56*1.25 + 4), 5) = 5.0m < 5.52m -> refuses 4, accepts 5.
+        refused = dealt_classes.iphone_checked(tests, (40, 54), {"ios_ui": True}, 1, 4)
+        self.assertIn("refused", refused)
+        self.assertIn("unit tests", refused["refused"])
+        self.assertIn("so use at least 5 pieces", refused["refused"])
+        self.assertIsInstance(dealt_classes.iphone_checked(tests, (40, 54), {"ios_ui": True}, 1, 5), list)
+        # New rule (this repo's divide_step_time): 1.25x margin gives way so unit tests get 6.9m -> accepts 4 pieces.
+        limits = dealt_classes.ios_limits_of(REPO)
+        self.assertIsNotNone(limits.divide)
+        self.assertIsInstance(dealt_classes.iphone_checked(tests, limits, {"ios_ui": True}, 1, 4), list)
+
+    def test_divide_step_time_refuses_piece_when_unit_tests_do_not_fit_even_at_bare_late_time(self):
+        # 4 UI classes of 38m (36.1m after 0.95 margin <= 40m) and 4 unit classes of 10m (total 48*0.95 = 45.6m <= 54m).
+        # Under divide_step_time: 38m + 4m = 42m bare late need leaves 9.5m < 12.5m unit need -> refuses 4, proposes 5+.
+        ui = [f"Big{i}UITests" for i in range(4)]
+        unit = [f"Slow{i}Tests" for i in range(4)]
+        times = {**dict.fromkeys(ui, 38 * 60), **dict.fromkeys(unit, 10 * 60)}
+        tests = fake_ios_tests(ui, unit, times)
+        limits = dealt_classes.ios_limits_of(REPO)
+        refused = dealt_classes.iphone_checked(tests, limits, {"ios_ui": True}, 1, 4)
+        self.assertIn("refused", refused)
+        self.assertIn("unit tests", refused["refused"])
+        self.assertIn("so use at least", refused["refused"])
+
 
 if __name__ == "__main__":
     unittest.main()
