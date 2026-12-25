@@ -226,7 +226,7 @@ FileImportService adopts the title and author through MOBIParser.readMetadata, w
 - MOBIText, MOBIIndex, MOBIHuffman, and KF8Layout follow foliate-js's mobi.js (MIT) closely; its licence ships in the app (see [Third-party code](../../developer/third-party-code.md)).
 
 ## FictionBook
-<!-- id: fictionbook; keys: FMT26, .fb2, FictionBookParser, com.textmouth.fb2, PreparedBook, encoding declaration, notes, sections, FictionBookError, wrong closing tags, FB2_TAGS_MENDED; src: TextMouth/Parsers/FictionBookParser.swift, TextMouth/Parsers/FictionBookContentReader.swift, TextMouth/Parsers/FictionBookTags.swift, TextMouth/Parsers/MOBIParser.swift, TextMouth/Parsers/BookFormat.swift, TextMouth/Services/FileImportService.swift, TextMouth/Services/MarkdownCacheService.swift, TextMouth/Services/Web/WebContentType.swift, TextMouthModuleTests/FictionBookReaderTests.swift, TextMouthProductionTests/FictionBookImportTests.swift -->
+<!-- id: fictionbook; keys: FMT26, .fb2, FictionBookParser, com.textmouth.fb2, encoding declaration, notes, wrong closing tags, FB2_TAGS_MENDED; src: TextMouth/Parsers/FictionBookParser.swift, TextMouth/Parsers/FictionBookContentReader.swift, TextMouth/Parsers/FictionBookTags.swift, TextMouth/Parsers/MOBIParser.swift, TextMouth/Parsers/BookFormat.swift, TextMouth/Services/FileImportService.swift, TextMouth/Services/MarkdownCacheService.swift, TextMouth/Services/Web/WebContentType.swift, TextMouthModuleTests/FictionBookReaderTests.swift, TextMouthProductionTests/FictionBookImportTests.swift -->
 
 - The format: `BookFormat.fictionBook` (FMT26), extension fb2, a type the app imports as `com.textmouth.fb2`.
   A `.fb2.zip` is an archive of one book, opened as every archive of books is.
