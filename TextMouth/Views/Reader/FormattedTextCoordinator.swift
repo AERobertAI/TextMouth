@@ -448,6 +448,10 @@ final class FormattedTextCoordinator: NSObject, ObservableObject, WKNavigationDe
     /// costs no memory, and comparing it with the same text again is instant.
     private var shownText = ""
 
+    /// The book's pages as they were when the page shown was loaded; nil for
+    /// one that shows a chapter (`Reader.pages`).
+    private var shownPages: BookPages?
+
     /// Serves the page.
     private let schemeHandler: FormattedTextSchemeHandler
 
@@ -486,10 +490,17 @@ final class FormattedTextCoordinator: NSObject, ObservableObject, WKNavigationDe
     /// The reader's book content was replaced. When the chapter shown reads
     /// differently now (its edited text was shown), the page is of the old
     /// text and its map is wrong, so it loads again whatever has focus; a
-    /// replacement that left the chapter's text alone changes nothing.
+    /// replacement that left the chapter's text alone changes nothing. Where
+    /// the book is shown one page at a time and its pages alone are others
+    /// now, or none (it was read again), the page there now is shown by the
+    /// rules speech turns pages by: not while VoiceOver is in the text.
     func contentChanged() {
-        guard let shown, reader?.chapter(shown.chapterIndex)?.text != shownText else { return }
-        self.shown = nil
+        guard let shown else { return }
+        if reader?.chapter(shown.chapterIndex)?.text != shownText {
+            self.shown = nil
+        } else if reader?.pages() == shownPages {
+            return
+        }
         follow()
     }
 
@@ -887,6 +898,7 @@ final class FormattedTextCoordinator: NSObject, ObservableObject, WKNavigationDe
         alignment = nil
         pressedLink = nil
         shownText = chapter.text
+        shownPages = reader?.pages()
         shown = FormattedTextFollowPolicy.Shown(
             // A document's range is its window clamped to the chapter.
             chapterIndex: index,

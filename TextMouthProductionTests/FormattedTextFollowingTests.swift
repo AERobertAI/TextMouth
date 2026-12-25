@@ -463,6 +463,40 @@ final class FormattedTextFollowingTests: XCTestCase {
         XCTAssertEqual(host.focusRequests, 0)
     }
 
+    /// A book read again may have other pages, or none any more, with the
+    /// same words. The text then shows what is there now, without waiting for
+    /// speech to move, but not under VoiceOver. A chapter's text that stayed
+    /// as it was still loads nothing.
+    func testABookReadAgainShowsItsNewPages() async throws {
+        let host = pagedHost()
+        defer { host.takeDown() }
+        guard await host.load(place(3)) else { return }
+
+        /// Gives the book `pages`, tells the coordinator of its new content,
+        /// and returns the window shown once `loads` pages have loaded.
+        func readAgain(_ pages: BookPages?, loads: Int) async -> Range<Int>? {
+            host.pages = pages
+            host.coordinator.contentChanged()
+            let settled = await host.wait { host.settled.count == loads }
+            XCTAssertTrue(settled, "the pages the book has now did not show")
+            return host.coordinator.shown?.window
+        }
+        var window = await readAgain(BookPages(breaks: [PageBreak(label: "2", chapterIndex: 0, characterOffset: 25)]), loads: 2)
+        XCTAssertEqual(window, 0..<25)
+        host.focusIsInView = true
+        window = await readAgain(nil, loads: 2)
+        XCTAssertEqual(window, 0..<25, "the page changed under VoiceOver")
+        host.focusIsInView = false
+        window = await readAgain(nil, loads: 3)
+        XCTAssertEqual(window, 0..<host.chapters[0].text.utf16Length)
+
+        // The same text and the same pages: nothing loads. The next load, of
+        // another chapter, is the fourth.
+        host.coordinator.contentChanged()
+        guard await host.load(place(0, chapter: 2)) else { return }
+        XCTAssertEqual(host.settled.count, 4, "a book read again with the same words and pages loaded its chapter again")
+    }
+
     /// The part the person asked for is held as their own scroll is: under
     /// focus, and for five seconds without it, speech elsewhere loads
     /// nothing and paints nothing; after that the view goes back to the
