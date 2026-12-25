@@ -359,8 +359,9 @@ final class LongListElementsView: NSView, @preconcurrency NSAccessibilityCustomR
     /// have gone; where every row is new, as after another search, they begin anew.
     private func renewElements(from previous: [AnyHashable]) {
         let before = elements
-        // Found while the places are still those of the rows before.
-        let top = topRow
+        // Found while the places are still those of the rows before. A change that comes before the last one was laid out keeps the row
+        // that one holds: the places are the new rows' by then, and the view still stands where the old ones were.
+        let top = heldRow ?? topRow
         var kept = Dictionary(zip(previous, before)) { first, _ in first }
         // An element that isn't kept stands for no row any more.
         for element in before { element.index = nil }

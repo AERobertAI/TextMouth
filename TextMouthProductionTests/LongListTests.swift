@@ -995,6 +995,23 @@ final class LongListTests: XCTestCase {
         XCTAssertEqual(view.keyboardIndex, 0)
     }
 
+    /// Changes that follow each other before the list is laid out, as a sync may bring them, move nothing that is in view.
+    func testChangesBeforeALayoutMoveNothingInView() throws {
+        let (window, view) = makeBareList()
+        defer { takeDown(window) }
+        var names = (0..<300).map { "Row \($0)" }
+        view.show(bareContents(names))
+        window.contentView?.layoutSubtreeIfNeeded()
+        view.scrollToRow(100, centered: true)
+        let before = view.screenFrame(ofRow: 100).minY
+        for gone in ["Row 3", "Row 4", "Row 5"] {
+            names.removeAll { $0 == gone }
+            view.show(bareContents(names))
+        }
+        window.contentView?.layoutSubtreeIfNeeded()
+        XCTAssertEqual(view.screenFrame(ofRow: 97).minY, before, accuracy: 1)
+    }
+
     /// VoiceOver can hold a row's element long after the list has closed. It keeps nothing of the list alive with it, such as the drawing,
     /// whose buttons hold the reader and its book.
     func testAnElementThatIsHeldKeepsNothingOfAClosedList() {
