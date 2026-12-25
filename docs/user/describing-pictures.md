@@ -20,7 +20,7 @@ At the end it says "Pictures described: 12.", or that there was nothing to descr
 One run describes at most 1,000 pictures.
 If more are left, it adds "Pictures left for another run: 250."
 Choose the command again to describe them.
-A run also ends early when [text recognition stops working](reads-text-files.md#text-recognition-stops): it keeps what it described, says so, and leaves the others for another run.
+A run also ends early when [text recognition stops working](reads-text-files.md#when-text-recognition-stops-working): it keeps what it described, says so, and leaves the others for another run.
 
 A picture the book's author described is left alone, and so is one you changed.
 A picture the computer found nothing to say about reads "Image, no description."
