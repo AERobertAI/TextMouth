@@ -130,7 +130,7 @@ struct PhoneLibraryMaintenance: View {
         }
         .onAppear {
             extraction.rowsAreShown = { true }
-            Task { await extraction.askAboutPoorerPages(in: library) }
+            Task { await extraction.askAboutPoorerPages(in: library, rowsAppeared: true) }
         }
         .onDisappear { extraction.rowsAreShown = { false } }
         // The progress goes as the work ends, and focus left on it would go nowhere.

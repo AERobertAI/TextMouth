@@ -114,10 +114,16 @@ final class HeldTextReadingTests: ScanReadingTestCase {
         let own = await model.poorerPagesQuestion(about: other.id)
         XCTAssertEqual(own?.scans.map(\.bookID), [other.id])
 
+        // Back in the window that stood behind another, they are asked once; opened anew, once more.
         progress.rowsAreShown = { true }
-        await progress.askAboutPoorerPages(in: model)
+        await progress.askAboutPoorerPages(in: model, rowsAppeared: false)
         let question = try XCTUnwrap(progress.poorerPages)
         XCTAssertEqual(question.scans.map(\.bookID), [book.id, other.id])
+        progress.asksAboutPoorerPages = false
+        await progress.askAboutPoorerPages(in: model, rowsAppeared: false)
+        XCTAssertNil(progress.poorerPages, "the window that is key again as the alert closes asks the same")
+        await progress.askAboutPoorerPages(in: model, rowsAppeared: true)
+        XCTAssertEqual(progress.poorerPages, question)
         await progress.answer(question, with: nil, in: model) { spoken.append($0) }
         XCTAssertEqual(spoken.count, 1, "nothing was done, so nothing is said")
         XCTAssertEqual(try text(of: book), markdown(Self.words))

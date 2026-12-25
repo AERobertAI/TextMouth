@@ -46,9 +46,14 @@ final class TextExtractionProgress: ObservableObject {
         set { if !newValue { poorerPages = nil } }
     }
 
-    /// Whether those rows are on screen, as they say themselves. A question
-    /// for rows nobody sees would bring Settings back over a book being read.
+    /// Whether the listener is at those rows, as they say themselves. A
+    /// question elsewhere would bring Settings back over a book being read,
+    /// or stand unheard in a window behind it.
     var rowsAreShown: @MainActor () -> Bool = { false }
+
+    /// Whether the rows are still to ask about the scans that wait: once each
+    /// time they come on screen, and after a redo that ended without the listener there.
+    private var isToAsk = false
 
     /// Whether what the last redo did is still to be said, once the question
     /// that came with it is answered.
@@ -66,7 +71,7 @@ final class TextExtractionProgress: ObservableObject {
     /// another extraction runs.
     ///
     /// Scans that came back with less text are asked about at once where the
-    /// rows are on screen, and the alert is then read in place of `announce`;
+    /// listener is at the rows, and the alert is then read in place of `announce`;
     /// otherwise the listener hears that each is asked about as it opens.
     /// - Parameter access: How the books' files are reached (FR02).
     func redo(
@@ -87,7 +92,8 @@ final class TextExtractionProgress: ObservableObject {
             announce(done.message)
             return
         }
-        if rowsAreShown() {
+        isToAsk = !rowsAreShown()
+        if !isToAsk {
             lastRedo = done
             redoIsUnsaid = true
             poorerPages = question
@@ -99,12 +105,18 @@ final class TextExtractionProgress: ObservableObject {
         }
     }
 
-    /// Asks about the scans of `library` that still wait for an answer, as the
-    /// rows come on screen: TextMouth was quit, or Settings left, before it.
-    func askAboutPoorerPages(in library: LibraryViewModel) async {
-        guard !isExtracting, poorerPages == nil else { return }
+    /// Asks about the scans of `library` that still wait for an answer, once
+    /// the listener is at the rows: TextMouth was quit, or Settings left, before it.
+    /// - Parameter rowsAppeared: Whether the rows have just come on screen, and not only the listener back to them.
+    func askAboutPoorerPages(in library: LibraryViewModel, rowsAppeared: Bool) async {
+        if rowsAppeared { isToAsk = true }
+        /// Whether to ask now.
+        func isTime() -> Bool { isToAsk && !isExtracting && poorerPages == nil && rowsAreShown() }
+        guard isTime() else { return }
         let question = await library.poorerPagesQuestion()
-        if !isExtracting, poorerPages == nil, rowsAreShown() { poorerPages = question }
+        guard isTime() else { return }
+        isToAsk = false
+        poorerPages = question
     }
 
     /// Does what the listener chose for the scans of `question`, a text of

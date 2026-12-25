@@ -1251,13 +1251,14 @@ struct StorageExtractionRows: View {
             Text(ScanReadingWording.lessTextMessage(question))
         }
         #if os(macOS)
-        // SwiftUI keeps a closed Settings window, so only the window says whether the rows are on screen.
+        // SwiftUI keeps a closed Settings window, so only the window says whether the listener is there.
         .background(WindowAccessor(
-            onWindowFound: { window in extraction.rowsAreShown = { [weak window] in window?.isVisible == true } },
-            onWindowBecameVisible: askAboutPoorerPages
+            onWindowFound: { window in extraction.rowsAreShown = { [weak window] in ImportDecisionPresenter.userIsIn(window) } },
+            onWindowBecameKey: { askAboutPoorerPages(rowsAppeared: false) },
+            onWindowBecameVisible: { askAboutPoorerPages(rowsAppeared: true) }
         ))
         #endif
-        .onAppear(perform: askAboutPoorerPages)
+        .onAppear { askAboutPoorerPages(rowsAppeared: true) }
         .onDisappear { extraction.rowsAreShown = { false } }
 
         if extraction.isExtracting {
@@ -1287,8 +1288,8 @@ struct StorageExtractionRows: View {
     }
 
     /// Asks about scans an earlier redo left waiting for an answer.
-    private func askAboutPoorerPages() {
-        Task { await extraction.askAboutPoorerPages(in: library) }
+    private func askAboutPoorerPages(rowsAppeared: Bool) {
+        Task { await extraction.askAboutPoorerPages(in: library, rowsAppeared: rowsAppeared) }
     }
 
     /// Reads every book's text again, which goes on when Settings closes,
