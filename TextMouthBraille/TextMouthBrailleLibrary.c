@@ -3488,19 +3488,27 @@ word_capitals(const widechar *cells, int at, int end) {
 
 /*
  * Whether the word `cells[start..end)` of `cells[0..n)`, which is in capitals, stands
- * among others that are: two of them, or one in a text with no lowercase, as
- * "KING'S CROSS" is. It looks at four words on each side.
+ * among others that are: two of them, or one in a text or a sentence with no lowercase, as
+ * "KING'S CROSS" is, and "A WOMAN'S VOICE." before what she says; or whether it is all of the text, as
+ * a heading may be. It looks at four words on each side.
  */
 static int
 is_among_capitals(const widechar *cells, int start, int end, int n) {
 	enum { REACH = 4 };
 	int count = 0;
 	int has_lowercase = 0;
+	/* Not "CD's" after a letter sign, ⠰⠠⠠⠉⠙⠄⠎, which is an abbreviation. */
+	int is_alone = cells[start] != CELL_56;
+	/* The first two of the sentence alone. */
+	int in_sentence = 0;
+	int is_lowercase_sentence = 0;
 	for (int side = -1; side <= 1; side += 2) {
 		int first = start;
 		int last = end;
+		int is_other_sentence = 0;
 		for (int k = 0; k < REACH; k++) {
 			int kind;
+			if (side > 0) is_other_sentence = is_other_sentence || ends_sentence(cells, first, last);
 			if (side < 0) {
 				for (last = first; last > 0 && cells[last - 1] == CELL_BLANK; last--) {}
 				for (first = last; first > 0 && cells[first - 1] != CELL_BLANK; first--) {}
@@ -3509,13 +3517,17 @@ is_among_capitals(const widechar *cells, int start, int end, int n) {
 				for (last = first; last < n && cells[last] != CELL_BLANK; last++) {}
 			}
 			if (first == last) break;
+			is_alone = 0;
 			kind = word_capitals(cells, first, last);
 			count += kind == WORD_IN_CAPITALS;
 			has_lowercase = has_lowercase || kind == WORD_IN_LOWERCASE;
+			if (side < 0) is_other_sentence = is_other_sentence || ends_sentence(cells, first, last);
+			in_sentence += !is_other_sentence && kind == WORD_IN_CAPITALS;
+			is_lowercase_sentence = is_lowercase_sentence || (!is_other_sentence && kind == WORD_IN_LOWERCASE);
 			if (kind == WORD_IN_LOWERCASE) break;
 		}
 	}
-	return count > (has_lowercase ? 1 : 0);
+	return is_alone || count > (has_lowercase ? 1 : 0) || (in_sentence > 0 && !is_lowercase_sentence);
 }
 
 /*

@@ -836,6 +836,16 @@ final class BrailleEbaeFixesTests: BrailleReadingTestCase {
         XCTAssertEqual(try read("A##D_/E", contracted).text, "able4/5")
     }
 
+    /// 'S is in capitals where the word's sentence is, before others that are not, and where the word is all of a text: "A WOMAN'S VOICE. Say
+    /// yes" in a play read "WOMAN's".
+    func testAnEndingIsInCapitalsWithItsSentence() throws {
+        for (braille, print) in [
+            (",A ,,WOMAN'S ,,VOICE4 ,SAY YES4", "A WOMAN'S VOICE. Say yes."), (",,GULLIV]'S", "GULLIVER'S"), (",! ,,BBC'S ,,CEO SD S4", "The BBC's CEO said so."),
+        ] {
+            XCTAssertEqual(try read(braille, contracted).text, print)
+        }
+    }
+
     /// An ordinal in capitals has the "st" and "th" contractions too, in both
     /// grades (Rule VII.29); "21ST" had read "21/", and "5TH" "5?" uncontracted.
     func testOrdinalsInCapitals() throws {
