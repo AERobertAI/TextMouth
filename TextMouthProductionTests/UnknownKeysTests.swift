@@ -811,6 +811,32 @@ final class UnknownKeysTests: XCTestCase {
         XCTAssertEqual(carried.filePath, location.filePath)
     }
 
+    /// Replace Existing: a setting of the old row that this TextMouth can't
+    /// read, as a later one may write it, stays as it was, as the settings it
+    /// can read do.
+    func testReplaceExistingKeepsSettingsItCannotRead() throws {
+        let encoder = JSONEncoder(), decoder = JSONDecoder()
+        let settings = ["localWPM", "localPitch", "formattedTextScope"]
+        let future = JSONValue.object(["later": .integer(1)])
+        var row = try decoder.decode([String: JSONValue].self, from: encoder.encode(Self.plainBook(seed: 1)))
+        for name in settings { row[name] = future }
+        let existing = try decoder.decode(Book.self, from: encoder.encode(row))
+        // A copy just imported has no settings of its own.
+        var copy = Self.plainBook(seed: 2)
+        copy.localWPM = nil
+        copy.localPitch = nil
+        copy.formattedTextScope = nil
+
+        let carried = DuplicateReplacement.carriedBook(
+            replacing: existing, with: copy, places: existing.relocatablePlaces,
+            location: Book.FileLocation(folderPath: "Fiction", filePath: "/library/new.txt", tmbDirectoryName: "New.tmb")
+        )
+
+        XCTAssertEqual(carried.localVoiceID, existing.localVoiceID)
+        let written = try decoder.decode([String: JSONValue].self, from: encoder.encode(carried))
+        for name in settings { XCTAssertEqual(written[name], future, name) }
+    }
+
     /// A place changed in place keeps its unknown keys (a bookmark renamed,
     /// a place given its words); a place made anew has none.
     func testAPlaceChangedInPlaceKeepsItsKeysAndANewPlaceHasNone() throws {

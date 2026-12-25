@@ -45,6 +45,8 @@ final class ReaderBookContentTests: XCTestCase {
             Chapter(title: "Two", text: "Second chapter."),
         ])
         reader.isLoading = false
+        // As the app does once a book has loaded: until then the plain text shows no words.
+        reader.refreshPlaybackUI()
         return reader
     }
 
@@ -208,6 +210,20 @@ final class ReaderBookContentTests: XCTestCase {
         return (reader, hosted.window, hosted.hostingView)
     }
 
+    /// The element of the plain text's words in `view`, on which VoiceOver lands, once SwiftUI has made it; without it, the test says
+    /// what is there instead.
+    private func plainTextWords(in view: NSView) throws -> NSObject {
+        var words: NSObject?
+        _ = wait(in: view) {
+            // SwiftUI makes its elements at a client's question.
+            _ = clientElements(in: view)
+            words = appElement(under: view) { $0.accessibilityRole?() == .staticText }
+            return words != nil
+        }
+        let there = clientElements(in: view).map(\.role).joined(separator: ", ")
+        return try XCTUnwrap(words, "The text has no element. A client finds: \(there)")
+    }
+
     /// How many times the keyboard was to lead VoiceOver to Play since `hostWithPlay(_:)`.
     private var led = 0
 
@@ -250,7 +266,7 @@ final class ReaderBookContentTests: XCTestCase {
                 defer { takeDown(hosted.window) }
                 VoiceOverLanding.shared.markedElementAppeared(in: hosted.window, windowRemembers: true)
                 let play = try XCTUnwrap(VoiceOverLanding.markedElement(in: hosted.window) as? NSObject)
-                let words = try XCTUnwrap(appElement(under: hosted.view) { $0.accessibilityRole?() == .staticText }, "The text has no element")
+                let words = try plainTextWords(in: hosted.view)
                 VoiceOverLanding.shared.voiceOverLanded(on: play)
                 if isInTheText { VoiceOverLanding.shared.voiceOverLanded(on: words) }
                 led = 0

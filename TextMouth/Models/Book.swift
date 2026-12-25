@@ -804,7 +804,7 @@ struct Book: Identifiable, Codable, Hashable, KeepsUnknownKeys {
         try container.encodeIfPresent(storage.localEndOfBookBehavior, forKey: .localEndOfBookBehavior)
         try container.encodeIfPresent(storage.localSkipForwardUnit, forKey: .localSkipForwardUnit)
         try container.encodeIfPresent(storage.localSkipBackwardUnit, forKey: .localSkipBackwardUnit)
-        try container.encodeIfPresent(storage.formattedTextScope, forKey: .formattedTextScope)
+        try storage.unknownKeys.writeKeepingUnreadable(storage.formattedTextScope, .formattedTextScope, to: &container)
         try container.encodeIfPresent(storage.manualSortOrder, forKey: .manualSortOrder)
         try container.encodeIfPresent(storage.audioDuration, forKey: .audioDuration)
         try container.encodeIfPresent(storage.audioAlbum, forKey: .audioAlbum)
@@ -1545,6 +1545,12 @@ struct Book: Identifiable, Codable, Hashable, KeepsUnknownKeys {
     /// set together: their IDs first, which the headings follow, then the
     /// headings exactly as the state holds them, so the two lists stay the
     /// pair the state's copy of the book kept.
+    ///
+    /// A value this TextMouth can't read, as a later one's may be, counts as
+    /// none, and setting its field lets go of it. So a field that has such
+    /// values (`unreadableFields`) is set only where the state differs: the
+    /// value stays while the state has none either, as `editableMetadata`
+    /// keeps the details.
     var readingState: ReadingState {
         get {
             ReadingState(
@@ -1571,16 +1577,18 @@ struct Book: Identifiable, Codable, Hashable, KeepsUnknownKeys {
             lastPlaybackStarted = newValue.lastPlaybackStarted
             lastPlaybackStopped = newValue.lastPlaybackStopped
             bookmarks = newValue.bookmarks
-            skippedHeadingIDs = newValue.skippedHeadingIDs
-            skippedHeadings = newValue.skippedHeadings
-            waitingSkippedHeadings = newValue.waitingSkippedHeadings
+            if skippedHeadingIDs != newValue.skippedHeadingIDs || skippedHeadings != newValue.skippedHeadings {
+                skippedHeadingIDs = newValue.skippedHeadingIDs
+                skippedHeadings = newValue.skippedHeadings
+            }
+            if waitingSkippedHeadings != newValue.waitingSkippedHeadings { waitingSkippedHeadings = newValue.waitingSkippedHeadings }
             localVoiceID = newValue.localVoiceID
-            localWPM = newValue.localWPM
-            localPitch = newValue.localPitch
+            if localWPM != newValue.localWPM { localWPM = newValue.localWPM }
+            if localPitch != newValue.localPitch { localPitch = newValue.localPitch }
             localEndOfBookBehavior = newValue.localEndOfBookBehavior
             localSkipForwardUnit = newValue.localSkipForwardUnit
             localSkipBackwardUnit = newValue.localSkipBackwardUnit
-            formattedTextScope = newValue.formattedTextScope
+            if formattedTextScope != newValue.formattedTextScope { formattedTextScope = newValue.formattedTextScope }
         }
     }
 

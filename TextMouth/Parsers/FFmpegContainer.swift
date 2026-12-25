@@ -17,10 +17,9 @@ import Foundation
 /// The cases from `ac3` on are another group (FMT55): the containers of the
 /// audio the Mac hands to Apple's converter, afconvert, which the iPhone,
 /// able to start no program, reads with the same session in the app. Only
-/// `ofAppleConverted(fileAt:)` answers with one, and only the iPhone's import
-/// asks it: `of(fileAt:)` never does, so the Mac goes on sending such a file
-/// to afconvert, and its helper is built without their demuxers
-/// (Scripts/vendor/ffmpeg/build.py, `IPHONE_DEMUXERS`).
+/// `ofAppleConverted(fileAt:)` answers with one: `of(fileAt:)` never does, so
+/// the Mac goes on sending such a file to afconvert, and its helper is built
+/// without their demuxers (Scripts/vendor/ffmpeg/build.py, `IPHONE_DEMUXERS`).
 package enum FFmpegContainer: String, CaseIterable, Equatable, Sendable {
     /// Advanced Systems Format: WMA and WMV (its header object's identifier).
     case asf
@@ -227,9 +226,10 @@ package enum FFmpegContainer: String, CaseIterable, Equatable, Sendable {
     /// file, or is only in the cloud; and for a file of TextMouth's own
     /// readers, which they convert.
     ///
-    /// The iPhone's import alone asks this, for a file the import converts
-    /// that neither `of(fileAt:)` nor TextMouth's own readers claim
-    /// (`ImportAudioConverter.convert`).
+    /// The iPhone's import reads a file by this that neither `of(fileAt:)` nor
+    /// TextMouth's own readers claim (`ImportAudioConverter.convert`). The
+    /// Mac's asks it of a file whose converted copy came out short: a raw
+    /// stream states no length (`statesItsLength`, B266).
     package static func ofAppleConverted(fileAt url: URL) -> FFmpegContainer? {
         let kind = AudioContentSniffer.kind(of: url)
         guard kind == .ac3 else { return ofAppleConverted(kind) }

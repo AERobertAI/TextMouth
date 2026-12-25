@@ -1008,7 +1008,8 @@ enum ImportAudioConverter {
         }
         // The length of a raw stream is worked out from its size, so with a few
         // kilobytes of something else behind it, a whole one passes for short.
-        let lacksSound = isShort && FFmpegContainer.of(fileAt: source)?.statesItsLength != false
+        // `of(fileAt:)` answers with none of the raw streams.
+        let lacksSound = isShort && FFmpegContainer.ofAppleConverted(fileAt: source)?.statesItsLength != false
         var conversion = Conversion(
             source: source,
             converted: staged,
