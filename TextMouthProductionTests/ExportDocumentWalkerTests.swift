@@ -482,6 +482,14 @@ final class ExportDocumentWalkerTests: XCTestCase {
 
         book.epubLanguage = "English"
         XCTAssertNil(ExportBookDetails(book).language)
+
+        // The series as the library shows it; one the person cleared is none.
+        book.details[.series] = "Harbour Almanacs"
+        book.details[.seriesNumber] = "4"
+        XCTAssertEqual(ExportBookDetails(book).series, "Harbour Almanacs")
+        XCTAssertEqual(ExportBookDetails(book).seriesNumber, "4")
+        book.details[.series] = ""
+        XCTAssertNil(ExportBookDetails(book).series)
     }
 
     /// Which addresses may be links.
