@@ -118,6 +118,8 @@ final class BritishBrailleTests: XCTestCase {
     func testAFractionIsToldFromAMarkAfterANumber() throws {
         try assertReads([
             ("#A2;P", "1/2p"), ("#A#C16", "1 3/16"), ("#D#E16", "4 5/16"), ("#B#A2,4", "2 1/2."), ("#G#A2;P2", "7 1/2p;"), ("7#A77", "(1/7)"),
+            // After a pound sign, and before the separation sign and a mark.
+            ("L#B#A2", "£2 1/2"), (",HE SD #A4,4", "He said 1/4."),
             (",X TOOK #C4 ( AN H\\R4", "It took 3/4 of an hour."), (",TAKE #B3 ( X4", "Take 2/3 of it."), ("A #A4-9* GAP", "a 1/4-inch gap"),
         ])
         try assertReads([
@@ -126,6 +128,12 @@ final class BritishBrailleTests: XCTestCase {
             // Braille without capitals (5.2.1) shows no sentence, though it has ⠠ in "nation" and before a mark.
             ("! N,N 9 GR\\P #A4 !N #B,4", "the nation in group 1. then 2."),
         ])
+    }
+
+    /// TextMouth 0.6.12 exported "$.50" with its point before the number sign, which read "$450", and "£.50" as "l.50". After a blank
+    /// the same sign is the dollar's, as in the examples of a braille primer, "$2".
+    func testAPointBeforeTheNumberSign() throws {
+        try assertReads([("@44#EJ", "$.50"), (",X COST @L4#EJ1 &", "It cost £.50, and"), ("+4#E", "+.5"), ("4#B2 4#H1GE2", "$2; $8.75;"), (",NO4#E", "No.5")])
     }
 
     // MARK: - Capitals and Italics

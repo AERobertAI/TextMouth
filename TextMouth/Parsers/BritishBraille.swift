@@ -43,8 +43,10 @@ package struct BritishBraille {
         /// The brackets, both ⠶, and the outer quotation marks, ⠴ also "by".
         static let bracket: UInt8 = 0x36, openingQuote: UInt8 = 0x26, closingQuote: UInt8 = 0x34
         /// "in" ⠔, "to" ⠖, "of" ⠷, and "con" ⠒, which is a colon too.
+        /// The full stop ⠲, which before a number is the dollar sign.
+        static let stop: UInt8 = 0x32
         static let `in`: UInt8 = 0x14, to: UInt8 = 0x16, of: UInt8 = 0x37, con: UInt8 = 0x12
-        static let d: UInt8 = 0x19, g: UInt8 = 0x1B, p: UInt8 = 0x0F
+        static let d: UInt8 = 0x19, g: UInt8 = 0x1B, l: UInt8 = 0x07, p: UInt8 = 0x0F
         /// The letters a to j, the digits 1 to 9 and 0.
         static let digits: [UInt8] = [0x01, 0x03, 0x09, 0x19, 0x11, 0x0B, 0x1B, 0x13, 0x0A, 0x1A]
         /// The consonants, without y.
@@ -92,7 +94,7 @@ package struct BritishBraille {
     private var isInQuotation = false
 
     private init(_ cells: [UInt8]) {
-        self.cells = cells
+        self.cells = Self.withPointsInNumbers(cells)
         // ⠠ is a separation sign or a part of a mark too, and after a letter
         // it begins "ation" and "ally".
         hasCapitals = cells.indices.dropLast().contains {
@@ -100,7 +102,21 @@ package struct BritishBraille {
         }
     }
 
-    /// `braille`, one text of contracted British braille in Unicode cells, in
+    /// `cells` with the point of "$.50" and "+.5" in its number, ⠼⠂⠑⠚ (6.3.1). TextMouth 0.6.12 wrote it before ⠼, where
+    /// "$450" was read. After a blank ⠲ is the dollar sign: "$8.75" is ⠲⠼⠓⠂⠛⠑ in the braille primers.
+    private static func withPointsInNumbers(_ cells: [UInt8]) -> [UInt8] {
+        var settled = cells
+        for index in cells.indices.dropFirst().dropLast(2)
+        where cells[index] == Cell.stop && cells[index + 1] == Cell.numberSign && Cell.isDigit(cells[index + 2]) {
+            let beforeSign = index > 1 ? cells[index - 2] : Cell.blank
+            guard beforeSign == Cell.dot4 || (beforeSign == Cell.blank && cells[index - 1] == Cell.ing) else { continue }
+            settled[index] = Cell.numberSign
+            settled[index + 1] = Cell.dot2
+        }
+        return settled
+    }
+
+    /// `braille`, one text of British braille in Unicode cells, in
     /// EBAE's signs; as it is when it holds anything but cells.
     package static func inEBAE(_ braille: [Unicode.Scalar]) -> [Unicode.Scalar] {
         guard braille.allSatisfy({ (0x2800...0x28FF).contains($0.value) }) else { return braille }
@@ -167,7 +183,7 @@ package struct BritishBraille {
                 let isPassage = cell(index + 1) == Cell.italic
                 beginItalics(isPassage ? .passage : .word)
                 index += isPassage ? 2 : 1
-            } else if !isInWord, beginsNumber(at: index) {
+            } else if beginsNumber(at: index), !isInWord || !Cell.isDigit(cell(index + 1)) {
                 index = writeNumber(at: index)
             } else {
                 index = writeSign(at: index, in: word)
@@ -262,11 +278,14 @@ package struct BritishBraille {
     // MARK: - Numbers
 
     /// Whether a number begins at `index`: ⠼, then ⠄ for each digit left out
-    /// ("'45", 6.1.2) or a decimal point, and a digit.
+    /// ("'45", 6.1.2) or a decimal point, and a digit. Inside a word, too,
+    /// ⠼ is no "ble" before ⠂ and a digit ("p<.05"), nor before ⠄ and two
+    /// ("Sept.'93"), but is in "table's" ⠞⠁⠼⠄⠎.
     private func beginsNumber(at index: Int) -> Bool {
         guard cell(index) == Cell.numberSign else { return false }
         var next = index + 1
         while cell(next) == Cell.dot3 { next += 1 }
+        if isInWord, next > index + 1, !Cell.isDigit(cell(next + 1)) { return false }
         return Cell.isDigit(cell(cell(next) == Cell.dot2 ? next + 1 : next))
     }
 
@@ -286,7 +305,9 @@ package struct BritishBraille {
     /// with a blank between two, or a time's colon, and the symbol after the
     /// last. Returns the index after them.
     private mutating func writeNumber(at start: Int) -> Int {
-        let isAfterLetters = !isAtLetters
+        // The "l" of "£2½" ⠇⠼⠃⠼⠁⠆ is the pound sign.
+        let isPound = start > 0 && cells[start - 1] == Cell.l && (start == 1 || !Cell.isUpper(cells[start - 2]))
+        let isAfterLetters = !isAtLetters && !isPound
         var index = start
         var groups = 0
         while beginsNumber(at: index) {
@@ -380,7 +401,7 @@ package struct BritishBraille {
     /// So a proper fraction it must be, and
     /// - "½", for "1;" is hardly ever print, or a fraction after a whole
     ///   number, "2¾" ⠼⠃⠼⠉⠲;
-    /// - or a fraction before a hyphen or pence, "¼-inch" and "¼p" ⠼⠁⠲⠰⠏; or
+    /// - or a fraction before the separation sign and a mark, "¼." ⠼⠁⠲⠠⠲, a hyphen, or pence, "¼-inch" and "¼p" ⠼⠁⠲⠰⠏; or
     /// - inside a sentence: neither first in the text, as a list's number is,
     ///   nor before a capital, in braille that writes capitals. A colon may
     ///   stand there too, so "⅓" ⠼⠁⠒ needs "of" after it.
@@ -400,7 +421,8 @@ package struct BritishBraille {
         let next = cell(end + 1)
         if cell(end) != Cell.blank {
             let isBeforePence = cell(end) == Cell.letterSign && (next == Cell.p || next == Cell.d)
-            return cell(end) == Cell.hyphen || isBeforePence || isSeventh ? start..<end : nil
+            let isBeforeMark = cell(end) == Cell.capital && Cell.isLoweredDigit(next)
+            return cell(end) == Cell.hyphen || isBeforePence || isBeforeMark || isSeventh ? start..<end : nil
         }
         let isInSentence = hasCapitals && numerator.lowerBound > 1 && Cell.isUpper(next)
         return isInSentence && (bottom != 3 || next == Cell.of) ? start..<end : nil

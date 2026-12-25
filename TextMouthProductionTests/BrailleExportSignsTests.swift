@@ -464,7 +464,7 @@ final class BrailleExportSignsTests: XCTestCase {
     /// 6.3.1, whose own example is the first). liblouis wrote ⠲⠼⠛, which reads "$7".
     func testABritishDecimalMayBeginWithItsPoint() throws {
         try skipWithoutBritishTables()
-        try assertWrites([(".7", "#1G"), ("0.7", "#J1G"), ("a .22 rifle", "A #1BB RIFLE"), (".75-1.5", "#1GE-#A1E"), ("he.", "HE4")], british)
+        try assertWrites([(".7", "#1G"), ("0.7", "#J1G"), ("a .22 rifle", "A #1BB RIFLE"), (".75-1.5", "#1GE-#A1E"), ("he.", "HE4"), ("+.5", "+#1E"), ("$.50", "@4#1EJ")], british)
         XCTAssertEqual(try written(["a .22 rifle"], "en-gb-g1.utb"), ["A #1BB RIFLE"])
     }
 
