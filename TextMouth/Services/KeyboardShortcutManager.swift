@@ -755,14 +755,44 @@ final class KeyboardShortcutManager: ObservableObject {
     }
 
     /// Whether `window` is an Open or Save panel or an alert, over a window
-    /// or on its own, whose keys are all its own (B170): Shift-Command-N
+    /// or on its own, or shows another process's view (B209,
+    /// `showsAnotherProcessView(_:)`), whose keys are all its own (B170): Shift-Command-N
     /// makes a folder in the panel, and is not New Folder's there. AppKit
     /// makes an `NSAlert` the delegate of the window it shows, SwiftUI's
     /// alerts included. TextMouth's own sheets are neither, so most shortcuts
     /// of the window under a sheet work in it, and one that opened it closes
     /// it again (`ShortcutAction.needsTheOpenBook` has those that wait).
     static func isPanelOrAlert(_ window: NSWindow?) -> Bool {
-        window is NSSavePanel || window?.delegate is NSAlert
+        guard let window else { return false }
+        return window is NSSavePanel || window.delegate is NSAlert || showsAnotherProcessView(window)
+    }
+
+    /// The class AppKit shows another process's view with, as in the window
+    /// Share… opens for Messages or Mail. It is loaded only once something
+    /// uses it, so it is asked for each time. A test names a class of its own.
+    static var otherProcessViewClassName = "NSRemoteView" // l10n: no (a class's name)
+
+    /// Whether `window` shows another process's view: the view with the
+    /// keyboard is one or stands in one, or the window's content is one, at
+    /// its top or two views down. The text fields in such a view are not ours
+    /// to see (`isTextInput(_:)`), so a letter typed there must not start or
+    /// stop a book (B209). Deeper views are not looked for: a control that
+    /// borrows another process's view inside one of our own windows must not
+    /// take every shortcut from it.
+    static func showsAnotherProcessView(_ window: NSWindow) -> Bool {
+        guard let remote: AnyClass = NSClassFromString(otherProcessViewClassName) else { return false }
+        var responderView = window.firstResponder as? NSView
+        while let view = responderView {
+            if view.isKind(of: remote) { return true }
+            responderView = view.superview
+        }
+        // The content view, its subviews, and theirs.
+        var level = [window.contentView].compactMap { $0 }
+        for _ in 0..<3 {
+            if level.contains(where: { $0.isKind(of: remote) }) { return true }
+            level = level.flatMap(\.subviews)
+        }
+        return false
     }
 
 #endif

@@ -20,6 +20,45 @@ final class SheetKeysTests: XCTestCase {
         VoiceOverLanding.voiceOverRuns = savedVoiceOverRuns
     }
 
+    // MARK: - A Window of Another Process
+
+    /// The window Share… opens shows another process's view, whose text fields are not ours to see: a letter typed there
+    /// starts and stops nothing (B209), whether that view has the keyboard or is the window's content. A view of another
+    /// class, and one deep inside one of our own windows, take no shortcut away.
+    func testAnotherProcesssViewKeepsItsKeys() throws {
+        let saved = KeyboardShortcutManager.otherProcessViewClassName
+        defer { KeyboardShortcutManager.otherProcessViewClassName = saved }
+        KeyboardShortcutManager.otherProcessViewClassName = NSStringFromClass(StandInRemoteView.self)
+        let (manager, posted) = makeManager("remote")
+        let press = try ShortcutKeyPresses.keyPress(of: KeyBinding(key: "k"))
+        let remote = StandInRemoteView()
+        let field = NSView()
+        remote.addSubview(field)
+
+        // The content of a sheet, a view beneath it, and a view that has the keyboard.
+        for content in [remote, NSView()] {
+            let sheet = makeShortcutSheet(on: makeShortcutWindow(.reader))
+            sheet.contentView = content
+            if content !== remote { content.addSubview(remote) }
+            XCTAssertTrue(KeyboardShortcutManager.isPanelOrAlert(sheet))
+            XCTAssertFalse(manager.handleKeyEvent(press, keyWindow: sheet, firstResponder: field))
+        }
+        XCTAssertEqual(posted.names, [])
+
+        // Buried in a window of ours, without the keyboard, it takes nothing from it.
+        let reader = makeShortcutWindow(.reader)
+        var deep = NSView()
+        reader.contentView = deep
+        for _ in 0..<3 {
+            let child = NSView()
+            deep.addSubview(child)
+            deep = child
+        }
+        deep.addSubview(StandInRemoteView())
+        XCTAssertTrue(manager.handleKeyEvent(press, keyWindow: reader, firstResponder: nil))
+        XCTAssertEqual(posted.names, [ShortcutAction.togglePlayback.rawValue])
+    }
+
     // MARK: - The Keys That Wait
 
     /// The actions that play the open book, move in it, or show another in its place.
@@ -477,3 +516,6 @@ private final class CountingButton: NSButton {
 
     @objc private func press() { presses += 1 }
 }
+
+/// Stands for AppKit's view of another process, which a test cannot make.
+private final class StandInRemoteView: NSView {}
