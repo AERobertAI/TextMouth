@@ -996,15 +996,17 @@ def check_bench(cwd, source, listed):
 
 
 def dealt(cwd, source, asked):
-    """Which test classes the parts `asked` would run with the files of `source`, a commit or tree, by its own scripts: {name: [classes]}, or
-    a sentence in place of the classes (dealt_classes.py). They read a copy of the files, so that `cwd` can have others."""
+    """Which test classes the parts `asked` would run with the files of `source`, a commit or tree, by its own scripts: {name: [classes]},
+    a sentence in place of the classes, or a dict for an iPhone time-limit refusal or warning (dealt_classes.py). They read a copy of the
+    files, so that `cwd` can have others."""
     with tempfile.TemporaryDirectory() as folder:
         files = [name for name in git(cwd, "ls-tree", "--name-only", source).splitlines()
                  if name in ("Scripts", "project.yml") or name.endswith("Tests")]
         git(cwd, "archive", "--format=tar", f"--output={folder}/files.tar", source, "--", *files)
         unpacked = call(["tar", "-xf", "files.tar"], cwd=folder)
         parts = {part.name: [part.kind, part.request, *part.slice] for part in asked}
-        said = call([sys.executable, "-I", "-B", str(Path(__file__).resolve().parent / "dealt_classes.py"), folder], input_text=json.dumps(parts))
+        said = call([sys.executable, "-I", "-B", str(Path(__file__).resolve().parent / "dealt_classes.py"), folder, "--check-limits"],
+                    input_text=json.dumps(parts))
     if unpacked.returncode or said.returncode:
         why = (unpacked.stderr or said.stderr).strip().splitlines()[-1:]
         raise RemoteFailure(f"{source[:9]} can't say which tests its parts would run: {' '.join(why)[:300]}")
@@ -1012,20 +1014,34 @@ def dealt(cwd, source, asked):
 
 
 def check_dealt(cwd, source, listed):
-    """Refuses parts among `listed` that would run no test with their own version, or else with `source`, a commit or tree: a Mac would be
-    taken for nothing. Such are a request that names no class of its kind, and a slice with more pieces than there are classes."""
+    """Refuses parts among `listed` that would run no test with their own version, or else with `source`, a commit or tree, or an
+    iPhone part whose tests can't end within that version's runner limits. An older version whose scripts lack what the limit check
+    needs is let through, with a line on stderr saying so."""
     asked = [part for part in listed if part.kind in shared_list.WITH_CLASSES]
-    answers, refused = {}, []
+    answers, empty_refused, limit_refused = {}, [], []
     for version in {part.version or source for part in asked}:
         answers.update(dealt(cwd, version, [part for part in asked if (part.version or source) == version]))
     for part in asked:
-        if isinstance(answers[part.name], str):
-            refused.append(f"{part.name}: {answers[part.name]}")
-        elif not answers[part.name]:
+        answer = answers[part.name]
+        if isinstance(answer, dict):
+            if "unchecked" in answer:
+                print(f"{part.name}: not checked against the iPhone runner's time limits ({answer['unchecked']}).", file=sys.stderr)
+            if "refused" in answer:
+                limit_refused.append(f"{part.name} {answer['refused']}")
+                continue
+            # An older version that could not even list classes leaves "classes" None, so it is not refused as empty.
+            if answer.get("classes") is None:
+                continue
+            answer = answer["classes"]
+        if isinstance(answer, str):
+            empty_refused.append(f"{part.name}: {answer}")
+        elif not answer:
             piece = f"piece {part.slice[0]} of {part.slice[1]} of " if part.slice[1] > 1 else ""
-            refused.append(f"{part.name} would run no test: {piece}its request has no class for {part.kind}")
-    if refused:
-        raise RemoteFailure(f"{'; '.join(refused)}. The whole suite, also in pieces, is \"areas\": [\"all\"] in every version")
+            empty_refused.append(f"{part.name} would run no test: {piece}its request has no class for {part.kind}")
+    if limit_refused:
+        raise RemoteFailure(f"{'; '.join(limit_refused)}.")
+    if empty_refused:
+        raise RemoteFailure(f"{'; '.join(empty_refused)}. The whole suite, also in pieces, is \"areas\": [\"all\"] in every version")
 
 
 def add_parts(cwd, destination, entries, version=None, before=None):
