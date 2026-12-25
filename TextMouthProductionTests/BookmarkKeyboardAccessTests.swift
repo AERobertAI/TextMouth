@@ -826,6 +826,43 @@ final class BookmarkKeyboardAccessTests: XCTestCase {
         }
     }
 
+    /// Bookmarks that a sync adds and deletes while the panel is open come and
+    /// go around the others (B214): VoiceOver's row stays the same element,
+    /// and nothing asks for focus. The 84th bookmark, from which on a panel
+    /// opens with the list that draws only the rows in view (B221), doesn't
+    /// bring that list, all of new elements, under VoiceOver either.
+    func testASyncedBookmarkLeavesTheOtherRowsAsTheyWere() throws {
+        for count in [3, 83] {
+            let bookmarks = makeBookmarks(count: count)
+            let reader = makeReader(bookmarks: bookmarks)
+            defer { reader.close() }
+            // A reader takes what a sync brings once its text is here.
+            reader.content = MillBook.loaded(MillBook.chapters)
+
+            try withRenderedPanel(for: reader) { hostingView in
+                let opening = focusTriggers(in: hostingView).map(ObjectIdentifier.init)
+                let row = try XCTUnwrap(renderedButton(.editNote, row: 1, in: hostingView))
+
+                // Listed last, by its number, and then the first is gone.
+                let added = Bookmark(number: count + 1, chapterIndex: 0, characterOffset: 40)
+                for (marks, place) in [(bookmarks + [added], 1), (Array(bookmarks.dropFirst()) + [added], 0)] {
+                    reader.libraryViewModel.updateBook(id: reader.book.id) { $0.bookmarks = marks }
+                    let state = try XCTUnwrap(reader.libraryViewModel.bookByID(reader.book.id)).readingState
+                    reader.libraryViewModel.syncedReadingStates.send(
+                        SyncedReadingState(bookID: reader.book.id, state: state, device: "iPhone")
+                    )
+                    let listed = waitUntil {
+                        hostingView.layoutSubtreeIfNeeded()
+                        return renderedRowButtons(in: hostingView).count == marks.count
+                    }
+                    XCTAssertTrue(listed, "\(renderedRowButtons(in: hostingView).count) rows of \(marks.count)")
+                    XCTAssertTrue(renderedButton(.editNote, row: place, in: hostingView) === row, "Bookmark 2 of \(count) has a new element")
+                }
+                XCTAssertTrue(focusTriggers(in: hostingView).allSatisfy { opening.contains(ObjectIdentifier($0)) }, "The list asked for focus")
+            }
+        }
+    }
+
     // MARK: - Hosted test windows
 
     /// The panel asks for VoiceOver focus, so the window hosting it in a

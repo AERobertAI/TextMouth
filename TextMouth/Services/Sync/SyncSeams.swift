@@ -99,6 +99,8 @@ struct SyncStatus: Equatable, Sendable {
     var removalsWaiting = 0
     /// How many books "All books" would download but cannot, for want of room on this device (FR45).
     var booksShortOfRoom = 0
+    /// What of the library doesn't sync, since this version can't read it (B134).
+    var unreadable = SyncUnreadableParts()
 }
 
 /// Makes the folder access for a bookmark; the iPhone sets its own.

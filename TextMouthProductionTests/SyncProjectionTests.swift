@@ -191,6 +191,7 @@ final class SyncProjectionTests: XCTestCase {
         for value in values {
             index["readingList"] = value
             let read = try decoder.decode(Library.self, from: encoder.encode(index))
+            XCTAssertEqual(SyncUnreadableParts(of: read, feeds: nil), SyncUnreadableParts(readingList: true))
             let now = SyncProjection.of(read, contents: [:])
             XCTAssertTrue(SyncMerge.changes(from: baseline, to: now, atLaunch: false).isEmpty)
             let move = Fixtures.entry(.readingList(book: second.id), .string("A"), wall: 20)
@@ -270,6 +271,8 @@ final class SyncProjectionTests: XCTestCase {
         let read = try decoder.decode(Library.self, from: encoder.encode(index))
         XCTAssertTrue(read.books.isEmpty)
         XCTAssertEqual(read.unreadableRows.compactMap(\.id), [book.id])
+        XCTAssertEqual(SyncUnreadableParts(of: read, feeds: nil), SyncUnreadableParts(others: true))
+        XCTAssertEqual(SyncUnreadableParts(of: original, feeds: []), SyncUnreadableParts())
         let now = SyncProjection.of(read, contents: [:])
         XCTAssertTrue(SyncMerge.changes(from: recording(original), to: now, atLaunch: false).isEmpty)
         let entries = Fixtures.registers(Fixtures.presence(of: book, wall: 10))
@@ -326,6 +329,9 @@ final class SyncProjectionTests: XCTestCase {
         let app = SyncMerge.apply(Fixtures.registers([listen, items, next]), to: library, feeds: [feed], voices: nil)
         XCTAssertNil(projection.values[listen.key])
         XCTAssertNil(projection.values[items.key])
+        // The folder's options never sync, so only the feed's are a part of the sync left out.
+        XCTAssertEqual(SyncUnreadableParts(of: library, feeds: nil), SyncUnreadableParts())
+        XCTAssertEqual(SyncUnreadableParts(of: library, feeds: [feed]), SyncUnreadableParts(others: true))
         XCTAssertTrue(app.appliedKeys.isDisjoint(with: [listen.key, items.key, next.key]))
         let saved = try decoder.decode(JSONValue.self, from: encoder.encode(feed))
         let savedFolder = try decoder.decode(JSONValue.self, from: encoder.encode(folder))
@@ -365,6 +371,8 @@ final class SyncProjectionTests: XCTestCase {
         XCTAssertEqual(read.unreadableFields["localWPM"], future)
         XCTAssertNil(copy.unreadableFields["localWPM"])
         let library = Library(books: [read])
+        XCTAssertEqual(SyncUnreadableParts(of: library, feeds: nil), SyncUnreadableParts(others: true))
+        XCTAssertEqual(SyncUnreadableParts(of: Library(books: [row]), feeds: nil), SyncUnreadableParts())
         let projection = SyncProjection.of(library, contents: [:])
         XCTAssertTrue(SyncMerge.changes(from: baseline, to: projection, atLaunch: false).isEmpty)
         let removal = Fixtures.entry(.bookmark(book: row.id, id: mark.id), .null, wall: 100)

@@ -283,6 +283,51 @@ final class SyncReaderPlaceTests: XCTestCase {
         XCTAssertEqual(saved?.lastUpdated, state.readingPosition?.lastUpdated)
     }
 
+    /// A sync can bring the place, bookmarks and skipped headings while the
+    /// book still loads, as at launch. Nothing is taken by its numbers then:
+    /// once the text is here, each goes to its words. A bookmark the listener
+    /// deletes in between stays deleted.
+    func testWhatASyncBringsWhileTheBookLoadsGoesToItsWords() throws {
+        let here = MillBook.chapters, there = ["It had rained all February."] + here
+        let (reader, library, book) = makeReader(showing: here)
+        reader.content = nil
+        reader.isLoading = true
+        let later = try MillBook.heading(ofChapter: 2, in: there)
+        let skip = try SavedPlace.skip(of: later, in: there)
+        let place = try Phrase.place(of: "spirit level", inChapter: 1, of: there)
+        let deleted = Bookmark(number: 1, chapterIndex: 0, characterOffset: 4)
+
+        let early = mergeMarks(into: book, of: library) { row in
+            row.readingPosition = ReadingPosition(
+                chapterIndex: place.chapter, characterOffset: place.offset, anchor: try? SavedPlace.anchor(at: place, in: there)
+            )
+            row.readingPosition?.lastUpdated = Date(timeIntervalSince1970: 1_790_000_060)
+            row.setSkippedHeadings([skip])
+            row.bookmarks = [deleted]
+        }
+        reader.removeBookmark(deleted)
+        XCTAssertEqual(early, [])
+        XCTAssertEqual(reader.currentCharacterOffset, 10)
+
+        let content = MillBook.loaded(here)
+        let recorder = recordingAnnouncements {
+            reader.showLoadedContent(
+                ReaderViewModel.LoadedContent(
+                    content: content, index: content.contentIndex, audioFiles: nil, audioSegments: nil, audioTags: nil,
+                    shouldPersistContentIndex: false, cacheFormatVersion: nil
+                ),
+                readFrom: book.filePath
+            )
+        }
+        XCTAssertEqual(recorder.announcements.map(\.message), [SyncWording.announceMovedToPlace(from: "iPhone")])
+        XCTAssertEqual(reader.currentChapterIndex, 0)
+        XCTAssertEqual(reader.currentCharacterOffset, place.offset)
+        XCTAssertEqual(reader.skippedHeadingIDs, [try MillBook.heading(ofChapter: 1, in: here).id])
+        XCTAssertEqual(reader.book.bookmarks, [])
+        XCTAssertEqual(reader.bookmarks, [])
+        XCTAssertEqual(library.bookByID(book.id)?.readingPosition?.lastUpdated, Date(timeIntervalSince1970: 1_790_000_060))
+    }
+
     /// A place whose words aren't in the text this reader shows moves nothing
     /// and says nothing, since its numbers are other words here. The library
     /// keeps it as the other device saved it, and a close saves nothing over
@@ -351,5 +396,113 @@ final class SyncReaderPlaceTests: XCTestCase {
         }
         XCTAssertEqual(reader.currentCharacterOffset, 10)
         XCTAssertTrue(recorder.announcements.isEmpty)
+    }
+
+    // MARK: - Bookmarks and Skipped Headings (B214)
+
+    /// What an open reader may be doing as a sync comes.
+    private static let readerStates: [(name: String, playing: Bool, paused: Bool)] = [
+        ("at rest", false, false), ("playing", true, false), ("paused", false, true)
+    ]
+
+    /// Gives the row of `book` what another device made of its marks, as a
+    /// merge does, and tells the reader. Returns what was said.
+    private func mergeMarks(into book: Book, of library: LibraryViewModel, _ change: (inout Book) -> Void) -> [String] {
+        let recorder = recordingAnnouncements {
+            library.updateBook(id: book.id, change)
+            guard let row = library.bookByID(book.id) else { return }
+            library.syncedReadingStates.send(SyncedReadingState(bookID: book.id, state: row.readingState, device: "iPhone"))
+        }
+        return recorder.announcements.map(\.message)
+    }
+
+    /// A bookmark added, renamed and deleted on another device is so in the
+    /// open book's list too, though no later place comes with it, and whether
+    /// the book is playing, paused or neither. The cursor stays where it is,
+    /// nothing is said, and the reader's place in the library is untouched.
+    func testMarksFromAnotherDeviceComeWithoutALaterPlace() {
+        for state in Self.readerStates {
+            let (reader, library, book) = makeReader()
+            reader.isCurrentlyPlaying = state.playing
+            reader.isCurrentlyPaused = state.paused
+            let kept = Bookmark(number: 1, chapterIndex: 0, characterOffset: 5)
+            let passing = Bookmark(number: 2, chapterIndex: 1, characterOffset: 90)
+
+            var said = mergeMarks(into: book, of: library) { $0.bookmarks = [kept, passing] }
+            XCTAssertEqual(reader.bookmarks.map(\.id), [kept.id, passing.id], "added, \(state.name)")
+            said += mergeMarks(into: book, of: library) { $0.bookmarks[0].label = "Read this again" }
+            XCTAssertEqual(reader.bookmarks.map(\.label), ["Read this again", ""], "renamed, \(state.name)")
+            said += mergeMarks(into: book, of: library) { $0.bookmarks.removeAll { $0.id == passing.id } }
+            XCTAssertEqual(reader.bookmarks.map(\.id), [kept.id], "deleted, \(state.name)")
+
+            XCTAssertEqual(said, [], state.name)
+            XCTAssertEqual(reader.currentChapterIndex, 0, state.name)
+            XCTAssertEqual(reader.currentCharacterOffset, 10, state.name)
+            XCTAssertEqual(library.bookByID(book.id)?.readingPosition, book.readingPosition, state.name)
+        }
+    }
+
+    /// A bookmark is deleted on another device while its note is being edited
+    /// here. Save keeps it, with the note, at its place among the others, in
+    /// the reader's list and in the library; until then, as after Cancel, it
+    /// stays deleted.
+    func testSavingANoteKeepsABookmarkDeletedMeanwhile() {
+        let (reader, library, book) = makeReader()
+        let marks = (1...3).map { number in
+            Bookmark(number: number, chapterIndex: 0, characterOffset: 20 * number, dateCreated: Date(timeIntervalSince1970: TimeInterval(number)))
+        }
+        _ = mergeMarks(into: book, of: library) { $0.bookmarks = marks }
+        // The panel and the iPhone's sheet edit a copy of the bookmark.
+        let edited = reader.bookmarks[1]
+        _ = mergeMarks(into: book, of: library) { $0.bookmarks.removeAll { $0.id == edited.id } }
+        XCTAssertEqual(reader.bookmarks.map(\.id), [marks[0].id, marks[2].id])
+
+        reader.updateBookmarkLabel(edited, label: "Read this again")
+
+        var kept = marks
+        kept[1].label = "Read this again"
+        XCTAssertEqual(reader.bookmarks, kept)
+        XCTAssertEqual(library.bookByID(book.id)?.bookmarks, kept)
+    }
+
+    /// A bookmark another device saved in a later version of the text is
+    /// listed at its words in the text this reader shows, while the book
+    /// plays on.
+    func testABookmarkInAnotherVersionOfTheTextIsListedAtItsWords() throws {
+        let here = MillBook.chapters
+        let there = [MillBook.millrace.replacingOccurrences(of: "By noon", with: "It had rained all February. By noon")] + here.dropFirst()
+        let (reader, library, book) = makeReader(showing: here)
+        reader.isCurrentlyPlaying = true
+        let place = try Phrase.place(of: "seed packet", inChapter: 0, of: there)
+        let anchor = try SavedPlace.anchor(at: place, in: there)
+
+        let said = mergeMarks(into: book, of: library) {
+            $0.bookmarks = [Bookmark(number: 1, chapterIndex: 0, characterOffset: place.offset, anchor: anchor)]
+        }
+
+        XCTAssertEqual(reader.bookmarks.map(\.characterOffset), [try Phrase.offset(of: "seed packet", in: MillBook.millrace)])
+        XCTAssertEqual(said, [])
+    }
+
+    /// A heading skipped on another device while the book is open here is
+    /// skipped here too, and stays so when the listener skips one here: the
+    /// reader once saved its own older list over it, on every device.
+    func testASkipMadeHereKeepsTheOneFromAnotherDevice() throws {
+        for state in Self.readerStates {
+            let (reader, library, book) = makeReader(showing: MillBook.chapters)
+            reader.content = MillBook.loaded(MillBook.chapters)
+            reader.isCurrentlyPlaying = state.playing
+            reader.isCurrentlyPaused = state.paused
+            let theirs = try MillBook.heading(ofChapter: 1, in: MillBook.chapters)
+            let ours = try MillBook.heading(ofChapter: 2, in: MillBook.chapters)
+            let skip = try SavedPlace.skip(of: theirs, in: MillBook.chapters)
+
+            let said = mergeMarks(into: book, of: library) { $0.setSkippedHeadings([skip]) }
+            XCTAssertEqual(said, [], state.name)
+            XCTAssertTrue(reader.isHeadingSkipped(theirs), state.name)
+
+            _ = recordingAnnouncements { reader.toggleHeadingSkip(ours) }
+            XCTAssertEqual(library.bookByID(book.id)?.skippedHeadingIDs, [theirs.id, ours.id], state.name)
+        }
     }
 }
