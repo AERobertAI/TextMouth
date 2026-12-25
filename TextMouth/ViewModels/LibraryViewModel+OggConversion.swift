@@ -44,7 +44,8 @@ enum OggBookConversionResult: Equatable, Sendable {
     /// converted ones now. `notice` tells the listener, as an import does, of
     /// sound that could not be decoded; nil when all of it was.
     case converted(tracks: Int, notice: String? = nil)
-    /// The book was left as it was, for a later launch or its next Play.
+    /// The book waits for a later launch or its next Play, as it was, unless
+    /// some of its files were converted before another failed (FU107).
     case waiting(OggConversionWait)
     /// The conversion was cancelled, and the book left as it was (FR118).
     case cancelled
@@ -269,7 +270,7 @@ extension LibraryViewModel {
         oggConversion.enqueue(bookID: bookID) { [weak self] in
             var result = OggBookConversionResult.waiting(.bookChanged)
             for _ in 1...2 where result == .waiting(.bookChanged) {
-                guard let self else { break }
+                guard let self, !Task.isCancelled else { break }
                 result = await self.convertOggBookAudio(
                     ofBook: bookID, holding: ImportAudioConverter.mustBeConverted, access: access
                 )
@@ -327,8 +328,9 @@ extension LibraryViewModel {
     /// its Cancel buttons do (FR118): the reader that waits for it stops
     /// waiting at once, and the listener hears that the book is unchanged,
     /// once that is certain. One that has come as far as the book's own files
-    /// is finished instead, and says so as any other does. The next Play
-    /// converts the book again.
+    /// is finished instead, and says so as any other does, or that it failed,
+    /// when only some of them are converted (FU107). The next Play converts
+    /// what is left.
     /// - Parameter words: What the listener hears, given the book's title.
     func cancelConversion(
         ofBook bookID: UUID,
@@ -494,6 +496,8 @@ extension LibraryViewModel {
             committed = isFolder
                 ? await commitConvertedTracks(renamed, of: book, folder: bookURL)
                 : await commitConvertedFile(renamed, of: book)
+            // The files that keep their names may still fail (FU107).
+            if committed.isConverted { oggConversion.noteChange(of: bookID) }
         }
         if case .waiting = committed {
             ImportAudioConverter.discard(replaced)
@@ -655,7 +659,11 @@ extension LibraryViewModel {
             return .converted(tracks: conversions.count)
         } catch {
             ImportAudioConverter.discard(conversions)
-            return .waiting(error is SourceChanged ? .bookChanged : .failed(Self.loggable(error)))
+            guard !(error is SourceChanged) else { return .waiting(.bookChanged) }
+            // The files before the one that failed are converted (FU107).
+            let isWhole = await OffMainWork.run { Self.areUnchanged(conversions.map(\.source), since: stamps) }
+            if !isWhole { oggConversion.noteChange(of: book.id) }
+            return .waiting(.failed(Self.loggable(error)))
         }
     }
 

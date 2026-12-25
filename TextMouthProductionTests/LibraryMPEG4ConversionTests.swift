@@ -1,3 +1,4 @@
+import Combine
 import XCTest
 @testable import TextMouth
 @testable import TextMouthBase
@@ -402,6 +403,41 @@ final class LibraryMPEG4ConversionTests: OpusConversionTestCase {
         XCTAssertNotNil(reader.content?.transcript, "The reader let go of the transcript")
         let row = try XCTUnwrap(world.library.bookByID(book.id))
         try assertTranscriptIsShown(of: row, describing: ["03.m4a", "02.m4a", "01.wav"])
+    }
+
+    /// A book of both kinds is converted in two steps. When the second fails
+    /// after a Cancel that came too late for the first, nobody hears that the
+    /// book is unchanged: the listener learns that it isn't converted, and its
+    /// next conversion does the rest (FU107).
+    func testNoCancelCallsABookConvertedInPartUnchanged() async throws {
+        let (world, aac) = try makeWorld("MPEG-4 In Part")
+        let (book, tracks) = try makeBookOfTracks(endingWith: "03.ogg", holding: Self.ogg, in: world)
+        let library = world.library
+        let other = tracks.appendingPathComponent("02.m4a")
+        let mark = VoiceOverAnnouncer.recordedAnnouncements.count
+        library.bookUpdates.watch(book)
+        // The book's readers hear of the first step between the two.
+        let steps = library.bookUpdates.events(for: book.id).sink { event in
+            guard case .tracksRearranged = event else { return }
+            library.cancelConversion(ofBook: book.id)
+            try? (Self.opus + Data("x".utf8)).write(to: other)
+        }
+
+        library.requestOggConversion(ofBook: book.id)
+        await waitForConversion(of: book, in: world)
+
+        XCTAssertEqual(OggTestFixtures.names(in: tracks), ["01.wav", "02.m4a", "03.m4a", "manifest.json"])
+        XCTAssertEqual(try Data(contentsOf: other), Self.opus + Data("x".utf8), "The file that changed was replaced")
+        XCTAssertEqual(library.errorMessage, ReaderOggWording.conversionFailed)
+        let isUnchanged = await eventually(timeout: 1) {
+            VoiceOverAnnouncer.recordedAnnouncements.dropFirst(mark).contains { $0.message.contains("unchanged") }
+        }
+        XCTAssertFalse(isUnchanged, "The listener heard that the book is unchanged")
+
+        steps.cancel()
+        let result = await convert(book, in: world)
+        XCTAssertEqual(result, .converted(tracks: 1))
+        XCTAssertEqual(try Data(contentsOf: other), aac)
     }
 
     // MARK: - Fixtures
