@@ -15,6 +15,8 @@ AGENTS = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(AGENTS))
 import app_log_lines  # noqa: E402  (imported by path, after sys.path is set)
 import split_logs  # noqa: E402
+import testkit_path  # noqa: F401,E402  (puts Scripts/test on the path)
+import testkit  # noqa: E402
 
 # A whole app line in the form of train 1125-1123's, which cut an iPhone test's class name (TL17).
 APP = "2026-11-25 17:06:45.859092+0000 TextMouth[65200:169312] [Client] XPC connection interrupted\n"
@@ -82,6 +84,44 @@ class RejoinTests(unittest.TestCase):
         with mock.patch.object(app_log_lines, "_moved_once", side_effect=lambda text: (text + "x", True)) as moved_once:
             self.assertEqual(app_log_lines.rejoin("a"), "a" + "x" * app_log_lines.MAX_PASSES)
         self.assertEqual(moved_once.call_count, app_log_lines.MAX_PASSES)
+
+    def test_app_line_start_whose_end_follows_an_xctest_line_does_not_shift_the_xctest_line(self):
+        # TL78: an app line cut by another app line whose own end comes after an XCTest line must not be
+        # glued onto the front of that XCTest line, or anchored readers (_EXECUTED, _TEST_ERROR) miss it.
+        executed = "\t Executed 10 tests, with 0 tests skipped and 1 failure (0 unexpected) in 0.500 (0.500) seconds\n"
+        test_err = "/Users/reader/TextMouthTests/PitchTests.swift:42: error: -[TextMouthProductionTests.PitchTests testPitch] : expected 1\n"
+        app_start = "2026-12-13 07:47:42.477"
+        app_end = "500+0000 TextMouth[25648:91245] [] <<< FigReportingAgentRef >>> signalled err=-12005 at <>:1602\n"
+        log = (
+            "Test Case '-[TextMouthProductionTests.PitchTests testPitch]' started.\n"
+            + app_start + APP
+            + test_err
+            + "Test Case '-[TextMouthProductionTests.PitchTests testPitch]' failed (0.003 seconds).\n"
+            + app_end
+            + "Test Suite 'All tests' failed at 2026-12-17 20:00:00.000.\n"
+            + app_start + APP
+            + executed
+            + app_end
+            + "** TEST FAILED **\n"
+        )
+        joined = app_log_lines.rejoin(log)
+        self.assertIn("\n" + test_err, joined)
+        self.assertIn("\n" + executed, joined)
+        self.assertIn(app_start + app_end, joined)
+        summary = testkit.summarize_log(log, Path("/Users/reader"))
+        self.assertEqual(summary.executed, 10)
+        self.assertEqual(summary.failures, 1)
+        self.assertEqual(summary.failed_tests, (("PitchTests.testPitch", "PitchTests.swift", "42", "expected 1"),))
+
+    def test_app_line_start_before_xctest_line_and_split_test_line_keeps_both_at_column_zero(self):
+        # An app line start with no tail before a whole XCTest line and then a split Test Case line must not glue
+        # onto either XCTest line.
+        app_start = "2026-12-13 07:47:42.477"
+        started = "Test Case '-[TextMouthProductionTests.PitchTests testPitch]' started.\n"
+        log = app_start + APP + started + cut(RESULT, "passed", APP)
+        joined = app_log_lines.rejoin(log)
+        self.assertIn("\n" + started, joined)
+        self.assertIn("\n" + RESULT, joined)
 
 
 if __name__ == "__main__":

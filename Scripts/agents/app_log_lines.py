@@ -44,23 +44,61 @@ APP_LOG_LINE = re.compile(r"\d{4}-\d\d-\d\d \d\d:\d\d:\d\d\.\d+[+-]\d{4} [^\[\n]
 MAX_PASSES = 10
 
 
+# The beginning of an app log line (its date stamp, even if the time or [pid:tid] was cut off).
+APP_LINE_START = re.compile(r"\d{4}-\d\d-\d\d(?: |$)")
+# Prefixes of XCTest and compiler diagnostic lines that must stay at column 0 for anchored readers
+# such as testkit.py's _EXECUTED, _TEST_ERROR, and _COMPILE_ERROR (TL78).
+_XCTEST_PREFIX = (
+    r"(?:[ \t]*Executed \d+ tests?,"
+    r"|Test (?:Case|Suite) '"
+    r"|/.+?:\d+(?::\d+)?: (?:fatal )?error: "
+    r"|\*\* TEST (?:EXECUTE )?(?:SUCCEEDED|FAILED) \*\*"
+    r"|Failing tests:)"
+)
+XCTEST_START = re.compile(_XCTEST_PREFIX)
+XCTEST_LINE = re.compile(_XCTEST_PREFIX + r"[^\n]*\n")
+
+
+def _skip_xctest_lines(pieces, held, following):
+    """When `held` is an app line's start waiting for its end, move any whole XCTest lines at the front of
+    `following` into `pieces` ahead of `held`, so `held` is never glued onto the front of an XCTest line.
+    Returns the remaining tail of `following`."""
+    if not held or not APP_LINE_START.match("".join(held)):
+        return following
+    pos = 0
+    while match := XCTEST_LINE.match(following, pos):
+        pieces.append(match.group())
+        pos = match.end()
+    return following[pos:]
+
+
 def _moved_once(text):
     """One pass of `rejoin`: (the text with each app line that begins after the start of its line moved to the front of
     that line, whether any was moved). The text of the line it landed in waits until that line's end of line comes, so
-    two app lines in one line both go to its front, in the order they came, and the line's own text follows them."""
+    two app lines in one line both go to its front, in the order they came, and the line's own text follows them. An
+    app line's start never lands in front of a whole XCTest line: those lines are emitted first so anchored readers
+    still see them at column 0."""
     pieces, held, end, moved = [], [], 0, False
     for app_line in APP_LOG_LINE.finditer(text):
         # The text since the last app line: whole lines up to its last end of line, then the start of the line this app
         # line landed in (empty when the app line begins its line).
         whole, newline, start = text[end:app_line.start()].rpartition("\n")
         if newline:
-            pieces += held + [whole, newline]
-            held = []
+            tail = _skip_xctest_lines(pieces, held, whole + newline)
+            if tail:
+                pieces += held + [tail]
+                held = []
+            elif held and start and XCTEST_START.match(start):
+                # Every line before `start` was a whole XCTest line and `start` begins another one, so `held` has
+                # no continuation here; end it on its own line so it cannot glue onto `start`.
+                pieces += held + ["\n"]
+                held = []
         held.append(start)
         moved = moved or bool(start)
         pieces.append(app_line.group())
         end = app_line.end()
-    return "".join(pieces + held + [text[end:]]), moved
+    tail = _skip_xctest_lines(pieces, held, text[end:])
+    return "".join(pieces + held + [tail]), moved
 
 
 def rejoin(text):
