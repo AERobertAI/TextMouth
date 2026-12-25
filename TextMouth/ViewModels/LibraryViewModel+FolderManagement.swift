@@ -204,9 +204,8 @@ extension LibraryViewModel {
                     folderPath: path,
                     keepingPackagesOf: library.keptRowPackages,
                     keptFolders: library.keptRowFolders(inFolderTree: path),
-                    removeItem: recentlyDeleted?.store.removeEmptyFolders ?? { item in
-                        if !FolderContents.removeIfEmpty(item) { try trashItem(item) }
-                    }
+                    removeItem: recentlyDeleted?.store.removeEmptyFolders
+                        ?? { try Self.removeWhatNoRowNames(at: $0, trashItem: trashItem) }
                 )
                 _ = library.removeFolderAndContents(id: folder.id, keepingFolders: stayed)
             } catch {
@@ -223,6 +222,18 @@ extension LibraryViewModel {
             )
             presentAlert(wording.failureMessage(failures))
         }
+    }
+
+    /// Takes away the item at `url`, which no row names: a tree of empty
+    /// folders for good, by rmdir(2), the deepest first, and anything else
+    /// with `trashItem`. An item that is gone needs nothing.
+    private static func removeWhatNoRowNames(at url: URL, trashItem: (URL) throws -> Void) throws {
+        // Each folder comes before what it holds, and rmdir refuses a file.
+        for path in (FileManager.default.subpaths(atPath: url.path) ?? []).reversed() {
+            FolderContents.removeIfEmpty(url.appendingPathComponent(path))
+        }
+        guard !FolderContents.removeIfEmpty(url), !MaintenanceFileAccess.live.isGone(url) else { return }
+        try trashItem(url)
     }
 
     /// Move a folder to a new parent, preserving its internal structure on

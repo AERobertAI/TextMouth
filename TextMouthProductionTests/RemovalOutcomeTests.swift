@@ -73,14 +73,19 @@ final class RemovalOutcomeTests: XCTestCase {
     /// A folder can hold what no row names: a book that Remove from Library
     /// left there, or a file from Finder. The question counts none of it, so
     /// it goes to the Trash even where books are deleted for good. A folder
-    /// with nothing in it just goes (B253).
+    /// that holds only empty folders just goes, and one that isn't on the
+    /// disk is no failure (B253).
     func testDeleteEverythingMovesWhatNoRowNamesToTheTrash() throws {
         try withRemovalPreferences(confirmsFirst: true, movesToTrash: false) {
-            for holdsSomething in [true, false] {
+            for (isThere, holdsSomething) in [(true, true), (true, false), (false, false)] {
                 let folder = BookFolder(name: "Shelf-\(UUID().uuidString)")
                 let place = TextMouthPaths.libraryDir.appendingPathComponent(folder.fullPath, isDirectory: true)
-                try FileManager.default.createDirectory(at: place, withIntermediateDirectories: true)
                 addTeardownBlock { try? FileManager.default.removeItem(at: place) }
+                if isThere {
+                    try FileManager.default.createDirectory(
+                        at: place.appendingPathComponent("Inner/Innermost"), withIntermediateDirectories: true
+                    )
+                }
                 if holdsSomething { try Data("The listener's own".utf8).write(to: place.appendingPathComponent("Notes.txt")) }
                 let model = LibraryViewModel(initializeServices: false)
                 model.library = Library(folders: [folder])
@@ -91,6 +96,7 @@ final class RemovalOutcomeTests: XCTestCase {
 
                 XCTAssertEqual(trashed, holdsSomething ? [folder.name] : [])
                 XCTAssertEqual(FileManager.default.fileExists(atPath: place.path), holdsSomething)
+                XCTAssertFalse(model.showError, model.errorMessage ?? "")
                 XCTAssertTrue(model.library.folders.isEmpty)
             }
         }
