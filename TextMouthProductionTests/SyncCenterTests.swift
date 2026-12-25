@@ -221,32 +221,62 @@ final class SyncCenterTests: XCTestCase {
     }
 
     #if os(macOS)
-    /// Storage settings' Stop Syncing… asks in an alert first. There Escape and Return both leave sync on, and only Stop
-    /// Syncing turns it off (B183). The test doesn't suspend: the window is looked at between turns of the run loop.
-    func testOnlyStopSyncingStopsTheSyncFromItsQuestion() throws {
+    /// How big `makeSyncedSettings()` makes the settings.
+    private static let settingsSize = NSSize(width: 600, height: 500)
+
+    /// A world whose sync is on and has run, with Storage settings' section of it. Doesn't suspend.
+    private func makeSyncedSettings() throws -> (world: World, settings: some View) {
         let world = try makeWorld()
         world.center.install(host: world.host, dataDirectory: world.dataDirectory)
         Task {
             do { try await world.center.setUp(in: world.parent) } catch { XCTFail("Sync wasn't set up: \(error)") }
         }
         XCTAssertTrue(waitUntil(timeout: 10) { world.center.status.isOn && !world.center.status.isSyncing }, "Sync never came on")
-        let size = NSSize(width: 600, height: 500)
         let settings = Form {
             SyncSettingsSection(center: world.center, model: SyncSettingsModel(stop: { world.center.stop() }))
         }
+        return (world, settings.frame(width: Self.settingsSize.width, height: Self.settingsSize.height))
+    }
+
+    /// Storage settings' Stop Syncing… asks in an alert first. There Escape and Return both leave sync on, and only Stop
+    /// Syncing turns it off (B183). The test doesn't suspend: the window is looked at between turns of the run loop.
+    func testOnlyStopSyncingStopsTheSyncFromItsQuestion() throws {
+        let (world, settings) = try makeSyncedSettings()
         /// The section's button, as VoiceOver finds it.
         @MainActor func stopButton(in hostingView: NSView) -> AccessibleControl? {
             accessibleControls(in: hostingView).first { $0.label == SyncWording.stopTitle }
         }
 
-        try withHostedView(
-            settings.frame(width: size.width, height: size.height), size: size, until: { stopButton(in: $0) != nil }
-        ) { hostingView in
+        try withHostedView(settings, size: Self.settingsSize, until: { stopButton(in: $0) != nil }) { hostingView in
             try assertOnlyTheAnswerActs(
                 "Stop Syncing", to: SyncWording.stopQuestion(isPhone: false), over: hostingView, isDone: { !world.center.status.isOn }
             ) {
                 XCTAssertTrue(try XCTUnwrap(stopButton(in: hostingView)).element.accessibilityPerformPress())
             }
+        }
+    }
+
+    /// As sync stops, the buttons change under VoiceOver, and the app brings it to the status line, by a request of its own that names only that
+    /// (B243). As Settings opens nothing takes it from where macOS puts it.
+    func testVoiceOverIsBroughtToTheStatusLineAsSyncStops() throws {
+        let (world, settings) = try makeSyncedSettings()
+        let (runs, front, mover) = (VoiceOverLanding.voiceOverRuns, VoiceOverLanding.isFront, VoiceOverLanding.mover)
+        defer { (VoiceOverLanding.voiceOverRuns, VoiceOverLanding.isFront, VoiceOverLanding.mover) = (runs, front, mover) }
+        VoiceOverLanding.voiceOverRuns = { true }
+        VoiceOverLanding.isFront = { _ in true }
+        var asked: [String] = []
+        VoiceOverLanding.mover = { target, _ in asked.append((target as AnyObject).accessibilityIdentifier?() ?? "no identifier") }
+
+        try withHostedView(settings, size: Self.settingsSize, until: { !clientElements(in: $0).isEmpty }) { hostingView in
+            let window = try XCTUnwrap(hostingView.window)
+            XCTAssertNil(VoiceOverLanding.markedElement(in: window), "Nothing is asked for as the section opens")
+            world.center.stop()
+            // VoiceOver lands nowhere here, so the app waits as long as it does for a landing, and then asks.
+            XCTAssertTrue(waitUntil(timeout: 10) { !asked.isEmpty }, "VoiceOver wasn't asked for the status line")
+            XCTAssertEqual(asked, [voiceOverFocusID])
+            let words = accessibilityElements(identified: voiceOverFocusID, in: hostingView).map { $0.accessibilityValue() as? String ?? "" }
+            XCTAssertEqual(words.count, 1)
+            XCTAssertTrue(words.first?.contains(SyncWording.statusOff) == true, "\(words)")
         }
     }
     #endif
