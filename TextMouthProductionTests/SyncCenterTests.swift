@@ -237,10 +237,16 @@ final class SyncCenterTests: XCTestCase {
     private func makeSyncedSettings() throws -> (world: World, settings: some View) {
         let world = try makeWorld()
         world.center.install(host: world.host, dataDirectory: world.dataDirectory)
+        // Until the first sync has ended. Sync is on, and not yet syncing, while its engine still opens: a test that began
+        // then stopped the sync inside `setUp`, which threw `folderMissing`.
+        let hasRun = expectation(description: "Sync was set up and has run")
         Task {
             do { try await world.center.setUp(in: world.parent) } catch { XCTFail("Sync wasn't set up: \(error)") }
+            await world.center.waitUntilIdle()
+            hasRun.fulfill()
         }
-        XCTAssertTrue(waitUntil(timeout: 10) { world.center.status.isOn && !world.center.status.isSyncing }, "Sync never came on")
+        wait(for: [hasRun], timeout: 10)
+        XCTAssertTrue(world.center.status.isOn, "Sync never came on")
         let settings = Form {
             SyncSettingsSection(center: world.center, model: SyncSettingsModel(stop: { world.center.stop() }))
         }
