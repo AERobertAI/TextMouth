@@ -9,8 +9,8 @@ extension LibraryViewModel {
     /// (`BookManifestEditSessions`): the book's row takes the edit's
     /// analysis (its duration, its counts, and its index version), which
     /// its list shows, and the moves of its places the record took, and is
-    /// saved; then its row takes the title and author the manifest gives,
-    /// and the manifest is written nothing (`setRowTitleAndAuthor`); then
+    /// saved; then its row takes the title, author and details the manifest
+    /// gives, and the manifest is written nothing (`setRowTitleAndAuthor`); then
     /// the book's open readers show the new arrangement as they play on
     /// (`LibraryBookEvent.tracksRearranged`). The row's changes reach the
     /// readers first, through the usual updates, so their copies of the book
@@ -26,7 +26,7 @@ extension LibraryViewModel {
     /// compares, or by the next retitle.
     func commitManifestEdit(_ edit: BookManifestEdit) {
         applyAnalysisSummaries([ContentAnalysisSummary(committed: edit.committed, movedPlaces: edit.movedPlaces)])
-        setRowTitleAndAuthor(of: edit.committed.id, title: edit.title, author: edit.author)
+        setRowTitleAndAuthor(of: edit.committed.id, title: edit.title, author: edit.author, details: edit.details)
         bookUpdates.tracksRearranged(bookID: edit.committed.id, by: edit)
     }
 
@@ -174,15 +174,16 @@ extension LibraryViewModel {
 
     // MARK: Title and Author, Kept in Step
 
-    /// The one write of the title and author of an audiobook of tracks
-    /// (FR17), so that its manifest and the book never say different things.
+    /// The one write of the title, author and details of an audiobook of
+    /// tracks (FR17, FU100), so that its manifest and the book never say different things.
     /// The user, October 13, 2026: "I kind of think hand edited meta data in
     /// TextMouth in this case should just be synced / stored in the
     /// MANIFEST since it's both user editable and them diverging might get
     /// someone confused."
     ///
-    /// The book's row, and so its record, takes `title` and `author` now,
-    /// nil leaving either (`setRowTitleAndAuthor`); then its manifest takes
+    /// The book's row, and so its record, takes `title`, `author` and
+    /// `details` now, nil or an absent detail leaving each
+    /// (`setRowTitleAndAuthor`); then its manifest takes
     /// them, as storage work on the manifest sessions' queue, in the order
     /// they were given (`BookManifestFile.keepTitleAndAuthor`). A metadata
     /// editor's save (`updateBookMetadata`) changes a manifest book's title
@@ -207,18 +208,19 @@ extension LibraryViewModel {
         ofManifestBook bookID: UUID,
         title: String?,
         author: String?,
+        details: Book.MetadataValues = [:],
         sessions: BookManifestEditSessions = .shared,
         written: (@MainActor @Sendable (Bool) -> Void)? = nil,
         isDataless: @escaping @Sendable (URL) -> Bool = { DatalessFiles.isDataless($0) }
     ) {
-        guard let book = setRowTitleAndAuthor(of: bookID, title: title, author: author),
+        guard let book = setRowTitleAndAuthor(of: bookID, title: title, author: author, details: details),
               BookManifestEditing.canEditManifest(of: book, isTrackFolder: true) else {
             written?(false)
             return
         }
         // The fields this call gives: the manifest is owed them from now on,
         // until a write puts them in (`ManifestOwedFields`).
-        var given: Set<Book.MetadataField> = []
+        var given = Set(details.keys)
         if title != nil { given.insert(.title) }
         if author != nil { given.insert(.author) }
         let owedByThisCall = given
@@ -230,21 +232,24 @@ extension LibraryViewModel {
         }
     }
 
-    /// The row's half of a manifest book's title and author: the row of the
-    /// book `bookID`, and so its record (`updateBook`), takes `title` and
-    /// `author`, nil leaving either, and is saved only when one differs.
+    /// The row's half of a manifest book's title, author and details: the
+    /// row of the book `bookID`, and so its record (`updateBook`), takes
+    /// `title`, `author` and `details`, nil or an absent detail leaving
+    /// each, and is saved only when one differs.
     /// Writes nothing into the manifest.
     /// - Returns: The row as it is now; nil, with nothing changed, for a
-    ///   book not in the library, or when neither is given.
+    ///   book not in the library, or when nothing is given.
     @discardableResult
-    private func setRowTitleAndAuthor(of bookID: UUID, title: String?, author: String?) -> Book? {
-        guard let row = bookByID(bookID), title != nil || author != nil else { return nil }
+    private func setRowTitleAndAuthor(of bookID: UUID, title: String?, author: String?, details: Book.MetadataValues = [:]) -> Book? {
+        guard let row = bookByID(bookID), title != nil || author != nil || !details.isEmpty else { return nil }
         let newTitle = title ?? row.title
         let newAuthor = author ?? row.author
-        if newTitle != row.title || newAuthor != row.author {
+        let newDetails = details.filter { $0.value != row.details[$0.key] ?? "" }
+        if newTitle != row.title || newAuthor != row.author || !newDetails.isEmpty {
             updateBook(id: bookID) { book in
                 book.title = newTitle
                 book.author = newAuthor
+                for (field, value) in newDetails { book.details[field] = value }
             }
         }
         return bookByID(bookID)

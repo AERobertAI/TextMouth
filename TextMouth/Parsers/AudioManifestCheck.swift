@@ -303,7 +303,7 @@ package enum AudioManifestCheck {
             guard let value = present(object[key.rawValue]) else { continue }
             let name = key.rawValue
             switch key {
-            case .title, .author:
+            case .title, .author, .series, .seriesNumber, .narrator:
                 try require(value, .text, at: name)
             case .pauseBetweenTracksMs:
                 try requirePause(value, at: name)

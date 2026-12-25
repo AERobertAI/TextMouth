@@ -16,6 +16,14 @@ package struct AudioManifest: Codable {
     package var title: String?
     /// Author/artist
     package var author: String?
+    /// The series the book belongs to (FU100); empty says it has none, and
+    /// nil leaves the book's as it is.
+    package var series: String?
+    /// The book's number in the series, as text such as "2" or "2.5"; empty
+    /// and nil as `series` has them.
+    package var seriesNumber: String?
+    /// Who reads the book aloud; empty and nil as `series` has them.
+    package var narrator: String?
     /// Map of filename -> chapter title
     package var chapters: [String: String]?
     /// Ordered list of filenames (overrides alphabetical)
@@ -40,6 +48,9 @@ package struct AudioManifest: Codable {
     package init(
         title: String? = nil,
         author: String? = nil,
+        series: String? = nil,
+        seriesNumber: String? = nil,
+        narrator: String? = nil,
         chapters: [String: String]? = nil,
         order: [String]? = nil,
         segments: [AudioSegment]? = nil,
@@ -48,6 +59,9 @@ package struct AudioManifest: Codable {
     ) {
         self.title = title
         self.author = author
+        self.series = series
+        self.seriesNumber = seriesNumber
+        self.narrator = narrator
         self.chapters = chapters
         self.order = order
         self.segments = segments
@@ -58,7 +72,7 @@ package struct AudioManifest: Codable {
     /// The keys of a manifest's object, as manifest.json spells them, in
     /// the order a problem lists them, the ones a person writes first.
     package enum CodingKeys: String, CodingKey, CaseIterable {
-        case title, author, tracks, pauseBetweenTracksMs, order, chapters, segments
+        case title, author, series, seriesNumber, narrator, tracks, pauseBetweenTracksMs, order, chapters, segments
     }
 
     /// The book's title as the manifest gives it, or nil when it gives none
@@ -76,6 +90,24 @@ package struct AudioManifest: Codable {
     /// keeps every byte.
     package var bookAuthor: String? {
         author?.nonBlank
+    }
+
+    /// The series, its number and the narrator the manifest gives, each on
+    /// one line as every file's are read (`NamedDetails`); nil for one whose
+    /// key is absent. A number is told whether or not the manifest names a
+    /// series, since the book may have one already.
+    package var givenDetails: (series: String?, seriesNumber: String?, narrator: String?) {
+        (series.map(NamedDetails.oneLine),
+         seriesNumber.map { NamedDetails.shortNumber(NamedDetails.oneLine($0)) },
+         narrator.map(NamedDetails.oneLine))
+    }
+
+    /// The details an import takes: the manifest's, each empty or absent one
+    /// taken from `tags`, the series and its number together.
+    package func details(filling tags: NamedDetails) -> NamedDetails {
+        let given = givenDetails
+        return NamedDetails(series: given.series, number: given.seriesNumber, narrators: given.narrator.map { [$0] } ?? [])
+            .filling(from: tags)
     }
 
     /// The pauses a manifest may give, in milliseconds: none at all, up to
@@ -118,8 +150,8 @@ extension AudioManifest {
     /// Read a manifest as manifest.json stores it. The keys every manifest
     /// has had are read as they always were, so a value of the wrong kind
     /// in one of them fails the whole manifest, which a read then takes for
-    /// none (`read(inAudioFolder:)`). `pauseBetweenTracksMs` and `tracks`
-    /// are read only when they hold what they should, and as absent
+    /// none (`read(inAudioFolder:)`). The details, `pauseBetweenTracksMs`
+    /// and `tracks` are read only when they hold what they should, and as absent
     /// otherwise, so that a manifest read before they existed reads exactly
     /// as it did then. Writing is synthesized, and leaves out every key
     /// whose value is nil, so the manifests the DAISY converter writes are
@@ -129,6 +161,9 @@ extension AudioManifest {
         let container = try decoder.container(keyedBy: CodingKeys.self)
         title = try container.decodeIfPresent(String.self, forKey: .title)
         author = try container.decodeIfPresent(String.self, forKey: .author)
+        series = try? container.decodeIfPresent(String.self, forKey: .series)
+        seriesNumber = try? container.decodeIfPresent(String.self, forKey: .seriesNumber)
+        narrator = try? container.decodeIfPresent(String.self, forKey: .narrator)
         chapters = try container.decodeIfPresent([String: String].self, forKey: .chapters)
         order = try container.decodeIfPresent([String].self, forKey: .order)
         segments = try container.decodeIfPresent([AudioSegment].self, forKey: .segments)

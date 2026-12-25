@@ -3940,19 +3940,23 @@ enum FileImportService {
         return try publishingWithoutSheetsOnMisfit(sheets) { sheetNotice in
             var title = title
             var author = Book.unknownAuthor
+            var manifestGiven: AudioManifest?
             if let location = AudioManifestLocation.find(in: audioDirectory) {
                 try run.begin(.readingManifest, in: staging.directory)
                 let manifest = try AudioManifestCheck.checkedManifest(at: location, audioFolder: audioDirectory, scan: .importing)
                 // A blank title or author falls back as a missing one does.
                 if let manifestTitle = manifest.bookTitle { title = manifestTitle }
                 if let manifestAuthor = manifest.bookAuthor { author = manifestAuthor }
+                manifestGiven = manifest
             }
+            // Read here, before the conversion, which keeps fewer tags. A
+            // manifest's details (FU100) stand before the tags'.
+            let tagged = ImportedFileMetadata.details(ofTracksIn: audioDirectory, scan: .importing)
             let staged = stagedAudioBook(
                 id: bookID,
                 title: title,
                 author: author,
-                // Read here, before the conversion, which keeps fewer tags.
-                details: ImportedFileMetadata.details(ofTracksIn: audioDirectory, scan: .importing),
+                details: manifestGiven?.details(filling: tagged) ?? tagged,
                 audioDirectory: audioDirectory,
                 md5Hash: hash,
                 folderPath: folderPath,

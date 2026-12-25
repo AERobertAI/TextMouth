@@ -149,7 +149,8 @@ enum BookManifestFile {
     /// The manifest a book without one is given before it is edited
     /// (FR17, item 3): its tracks, `names`, spelled as the manifest spells
     /// them, in the order they play now, each with the title its heading
-    /// shows now, in the tracks format; its present title and author; and
+    /// shows now, in the tracks format; its present title and author, and
+    /// the series, number and narrator it has (FU100); and
     /// no pause between tracks, since a book without a manifest plays
     /// straight on from track to track, and opening it for editing must not
     /// change that. A book without a manifest is arranged as `AudioTrackPlan`
@@ -160,6 +161,9 @@ enum BookManifestFile {
         var manifest = AudioManifest()
         manifest.title = book.title
         manifest.author = book.author
+        manifest.series = book.details[.series]?.nonBlank
+        manifest.seriesNumber = book.details[.seriesNumber]?.nonBlank
+        manifest.narrator = book.details[.narrator]?.nonBlank
         manifest.pauseBetweenTracksMs = 0
         manifest.tracks = plan.tracks.map { track in
             .track(AudioManifestTrack(file: track.name, title: track.title))
@@ -274,13 +278,14 @@ enum BookManifestFile {
         }
     }
 
-    /// Keeps `title` and `author` in the manifest of `book`'s folder of
-    /// tracks, nil leaving either as the manifest has it: the manifest's
-    /// side of the one write of a manifest book's title and author
-    /// (`LibraryViewModel.setTitleAndAuthor(ofManifestBook:title:author:)`).
+    /// Keeps `title`, `author` and `details` (the series, number and
+    /// narrator, FU100) in the manifest of `book`'s folder of tracks, nil or
+    /// an absent detail leaving each as the manifest has it: the manifest's
+    /// side of the one write of a manifest book's title, author and details
+    /// (`LibraryViewModel.setTitleAndAuthor(ofManifestBook:title:author:details:)`).
+    /// An empty detail empties its key, and adds none where there is none.
     /// A book without a manifest is given one first, from the book as it
-    /// is (`generated(for:names:)`), so its title and author are kept there
-    /// too. Nothing for a book whose audio is no folder of tracks, or is
+    /// is (`generated(for:names:)`), so they are kept there too. Nothing for a book whose audio is no folder of tracks, or is
     /// only in the cloud, or whose manifest is not one JSON object: the
     /// caller keeps the edit owed then (`ManifestOwedFields`,
     /// `BookManifestEditSessions.settleOwedFields(of:adding:isDataless:)`),
@@ -293,6 +298,7 @@ enum BookManifestFile {
         of book: Book,
         title: String?,
         author: String?,
+        details: Book.MetadataValues = [:],
         sessions: BookManifestEditSessions = .shared,
         isDataless: (URL) -> Bool = DatalessFiles.isDataless
     ) throws -> Bool {
@@ -305,6 +311,10 @@ enum BookManifestFile {
                 var manifest = generated(for: current, names: try AudioBookParser.trackPaths(in: folder, scan: .package).map(location.name(ofTrackAt:)))
                 manifest.title = title ?? manifest.title
                 manifest.author = author ?? manifest.author
+                // An emptied detail is left out, as `generated` leaves it.
+                if let value = details[.series] { manifest.series = value.nonBlank }
+                if let value = details[.seriesNumber] { manifest.seriesNumber = value.nonBlank }
+                if let value = details[.narrator] { manifest.narrator = value.nonBlank }
                 try write(manifest, at: location, of: current.id, sessions: sessions)
                 return true
             }
@@ -316,13 +326,17 @@ enum BookManifestFile {
                 if let author, object[keys.author.rawValue] as? String != author {
                     object[keys.author.rawValue] = author
                 }
+                for (field, value) in details where (object[field.rawValue] as? String ?? "") != value {
+                    object[field.rawValue] = value
+                }
             }
         }
     }
 
     /// Whether the manifest of `book`'s folder of tracks holds the row's
-    /// values of `fields` (only the title and the author are told): its
-    /// `title` and `author` strings equal the row's. Also true when the
+    /// values of `fields` (the ones `ManifestOwedFields.owable` names): its
+    /// strings equal the row's, a detail's absent key standing for an empty
+    /// value. Also true when the
     /// book's audio is no longer a folder of tracks whose manifest TextMouth
     /// keeps (it is a file, or its manifest gives sections), since nothing
     /// can be owed there. False when the folder or the manifest is only in
@@ -354,12 +368,13 @@ enum BookManifestFile {
               let object = (try? JSONSerialization.jsonObject(with: AudioManifest.withoutByteOrderMark(data))) as? [String: Any]
         else { return false }
         let keys = AudioManifest.CodingKeys.self
-        let held = [
-            (Book.MetadataField.title, keys.title.rawValue, book.title),
-            (Book.MetadataField.author, keys.author.rawValue, book.author)
-        ]
-        return held.allSatisfy { field, key, value in
-            !fields.contains(field) || object[key] as? String == value
+        return fields.allSatisfy { field in
+            switch field {
+            case .title: object[keys.title.rawValue] as? String == book.title
+            case .author: object[keys.author.rawValue] as? String == book.author
+            // A detail's key is the field's own name.
+            default: object[field.rawValue] as? String ?? "" == book.details[field] ?? ""
+            }
         }
     }
 
@@ -432,9 +447,30 @@ enum BookManifestFile {
     }
 }
 
+// MARK: - The Details a Manifest Changes (FU100)
+
+extension AudioManifest {
+    /// The series, number and narrator this manifest gives otherwise than
+    /// `book`'s row has them; a row without one has an empty one. A key the
+    /// manifest leaves out changes nothing, but a number counts in its own
+    /// series only, so another series given without one empties it.
+    func detailChanges(to book: Book) -> Book.MetadataValues {
+        let given = givenDetails
+        var values: Book.MetadataValues = [:]
+        values[.series] = given.series
+        values[.seriesNumber] = given.seriesNumber
+        values[.narrator] = given.narrator
+        if let series = given.series, series != book.details[.series] ?? "", given.seriesNumber == nil {
+            values[.seriesNumber] = ""
+        }
+        return values.filter { $0.value != book.details[$0.key] ?? "" }
+    }
+}
+
 // MARK: - Fields a Manifest Is Owed (FR17)
 
-/// The title and the author of the audiobooks of tracks that a write could
+/// The title, the author, and the series, number and narrator (FU100) of the
+/// audiobooks of tracks that a write could
 /// not put into the manifest yet (the manifest was only in the cloud, or the
 /// user was midway through an edit of it), kept on this Mac across a quit:
 /// per book, the fields whose row value the manifest is owed.
@@ -456,8 +492,8 @@ struct ManifestOwedFields: @unchecked Sendable {
     /// fields' raw values.
     static let key = "manifestOwedFields"
 
-    /// The fields that can be owed: the two a manifest keeps.
-    static let owable: Set<Book.MetadataField> = [.title, .author]
+    /// The fields that can be owed: the ones a manifest keeps.
+    static let owable: Set<Book.MetadataField> = [.title, .author, .series, .seriesNumber, .narrator]
 
     /// Where the record is kept.
     let preferences: UserDefaults
@@ -472,8 +508,8 @@ struct ManifestOwedFields: @unchecked Sendable {
         preferences.dictionary(forKey: Self.key) as? [String: [String]] ?? [:]
     }
 
-    /// The fields the manifest of the book `bookID` is owed. Only the title
-    /// and the author are ever read back; any other stored name is ignored.
+    /// The fields the manifest of the book `bookID` is owed. Only the ones
+    /// in `owable` are ever read back; any other stored name is ignored.
     func owed(by bookID: UUID) -> Set<Book.MetadataField> {
         let names = stored[bookID.uuidString] ?? []
         return Set(names.compactMap(Book.MetadataField.init(rawValue:))).intersection(Self.owable)
@@ -482,7 +518,7 @@ struct ManifestOwedFields: @unchecked Sendable {
     /// Records `fields` as the ones the manifest of the book `bookID` is
     /// owed, replacing what was recorded for it. An empty set removes the
     /// book's entry, and the whole record is removed when no book is left.
-    /// Fields other than the title and the author are not stored.
+    /// Fields outside `owable` are not stored.
     func setOwed(_ fields: Set<Book.MetadataField>, by bookID: UUID) {
         var record = stored
         let names = Book.MetadataField.ordered(fields.intersection(Self.owable)).map(\.rawValue)
@@ -520,6 +556,9 @@ struct BookManifestEdit: Sendable {
     let title: String?
     /// The author the edited manifest gives, likewise.
     let author: String?
+    /// The series, number and narrator the edited manifest changes
+    /// (`AudioManifest.detailChanges(to:)`), without those it is owed.
+    var details: Book.MetadataValues = [:]
 }
 
 /// What checking a book's manifest for an edit found.
@@ -812,7 +851,8 @@ final class BookManifestEditSessions: Sendable {
     /// the tracks in the same order, with the same titles, and the same group
     /// headings at the same levels, the manifest read as every load of the
     /// book reads it (`AudioTrackPlan`, `AudioBookParser.headings(of:chapterIndex:)`);
-    /// the title and the author the manifest gives, if any, the book's, each
+    /// the title, the author and the details the manifest gives, if any, the
+    /// book's, each
     /// left out that is in `owed` (the fields the manifest is owed, whose
     /// row value stands); and,
     /// given `pauses`, the pauses an open reader keeps, the ones the manifest
@@ -845,6 +885,9 @@ final class BookManifestEditSessions: Sendable {
             return false
         }
         if !owed.contains(.author), let author = manifest.author?.nonBlank, author != book.author {
+            return false
+        }
+        if manifest.detailChanges(to: book).keys.contains(where: { !owed.contains($0) }) {
             return false
         }
         if let pauses, pauses != ChapterPauses.betweenTracks(of: shown, inAudioFolder: book.bookFileURL) {
@@ -906,8 +949,8 @@ final class BookManifestEditSessions: Sendable {
 
     // MARK: Fields Owed to a Manifest (FR17)
 
-    /// Writes into `book`'s manifest the row's current title and author,
-    /// whichever the manifest is owed (`owed`) or is owed by this edit
+    /// Writes into `book`'s manifest the row's current title, author and
+    /// details, whichever the manifest is owed (`owed`) or is owed by this edit
     /// (`fields`), and records what it is still owed: nothing once the
     /// manifest holds the row's values (`BookManifestFile.holds(_:of:isDataless:)`),
     /// which is also so for a book whose audio is no folder of tracks. A
@@ -937,6 +980,8 @@ final class BookManifestEditSessions: Sendable {
                     of: current,
                     title: owedNow.contains(.title) ? current.title : nil,
                     author: owedNow.contains(.author) ? current.author : nil,
+                    details: Dictionary(uniqueKeysWithValues: Book.MetadataField.details.filter(owedNow.contains)
+                        .map { ($0, current.details[$0] ?? "") }),
                     sessions: self,
                     isDataless: isDataless
                 )
@@ -961,7 +1006,7 @@ final class BookManifestEditSessions: Sendable {
     /// parse, moves the book's places to their tracks, and commits all of it
     /// to the book's record, or refuses it, changing nothing, with the
     /// problem in the import's words (see `check(_:against:owed:hasher:isDataless:)`).
-    /// A title or author the manifest is owed (`owed`) is not adopted.
+    /// A title, author or detail the manifest is owed (`owed`) is not adopted.
     /// Reads every track: runs off the main thread, as storage work.
     private static func take(
         _ book: Book,
@@ -1034,7 +1079,8 @@ final class BookManifestEditSessions: Sendable {
             movedPlaces: moved?.taken(by: committed),
             // A field the manifest is owed keeps the row's value.
             title: owed.contains(.title) ? nil : manifest.title?.nonBlank,
-            author: owed.contains(.author) ? nil : manifest.author?.nonBlank
+            author: owed.contains(.author) ? nil : manifest.author?.nonBlank,
+            details: manifest.detailChanges(to: book).filter { !owed.contains($0.key) }
         ))
     }
 

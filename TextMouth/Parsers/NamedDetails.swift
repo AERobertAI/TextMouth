@@ -63,7 +63,7 @@ package struct NamedDetails: Codable, Equatable, Sendable {
 
     /// `written` without a decimal point that only zeros follow, as some
     /// programs write every number: "2.0" is "2", and "2.5" stays.
-    private static func shortNumber(_ written: String) -> String {
+    static func shortNumber(_ written: String) -> String {
         let parts = written.split(separator: ".", omittingEmptySubsequences: false)
         guard parts.count == 2, !parts[0].isEmpty, !parts[1].isEmpty,
               parts[0].allSatisfy(\.isNumber), parts[1].allSatisfy({ $0 == "0" }) else { return written }
@@ -72,7 +72,7 @@ package struct NamedDetails: Codable, Equatable, Sendable {
 
     /// `text` with every run of blanks and line breaks made one space, and
     /// none at its ends: a value in an XML file may be broken over lines.
-    private static func oneLine(_ text: String) -> String {
+    static func oneLine(_ text: String) -> String {
         text.split(whereSeparator: \.isWhitespace).joined(separator: " ")
     }
 }
