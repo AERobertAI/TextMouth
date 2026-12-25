@@ -148,7 +148,8 @@ extension ReaderViewModel {
         switch ending {
         case .ready(let notice):
             startConvertedBook()
-            // Never over the book, which on the iPhone it waits for.
+            // Sound that is missing is told as an import tells it: on the
+            // iPhone, once the book pauses.
             if let notice { libraryViewModel.tellOfImport(notice) }
         case .cancelled:
             stop()
