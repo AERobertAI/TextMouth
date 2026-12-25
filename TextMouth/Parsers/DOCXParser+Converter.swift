@@ -1247,9 +1247,10 @@ package class DOCXToMarkdownConverter: DOCXSAXParser {
     /// marked before it, and the words around it are kept apart from its own.
     private func appendPicture(_ words: String) {
         paragraph.dropsLeadingWhitespace = false
-        if !paragraph.isInHyperlink && pageTracker?.isPending == true { placePendingPage() }
-        let line = paragraph.isInHyperlink ? paragraph.linkLine : paragraph.line
-        if let last = line.last, !last.isWhitespace { appendStyled(" ", []) }
+        // Whether a word is right before it, asked before a page's marker, which may bring the space, stands between.
+        let touchesWord = (paragraph.isInHyperlink ? paragraph.linkLine : paragraph.line).last?.isWhitespace == false
+        let hasSpace = !paragraph.isInHyperlink && pageTracker?.isPending == true && placePendingPage()
+        if touchesWord && !hasSpace { appendStyled(" ", []) }
         appendFixed(PictureMarkdown.image(words, source: ""))
         paragraph.followsPicture = true
         paragraph.hasContent = true

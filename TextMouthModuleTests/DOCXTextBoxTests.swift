@@ -63,16 +63,21 @@ final class DOCXTextBoxTests: XCTestCase {
     }
 
     /// A page that begins at a picture in the middle of a paragraph begins with
-    /// its description, not with the words after it.
+    /// its description, not with the words after it, and one space parts it from
+    /// the words before: at a page break the author wrote, and at one that Word
+    /// recorded, after a word or a space.
     func testAPageBeginsAtThePictureThatStandsFirstOnIt() throws {
-        let markdown = try docxMarkdown(
-            body: docxParagraph(docxRun("One") + "<w:r><w:br w:type=\"page\"/></w:r>" + drawing("descr=\"A red boat\"") + docxRun(" sails.")),
-            includesPages: true
-        )
-        let chapter = try MarkdownDocParser.parseChapter(markdown: markdown)
-        XCTAssertEqual(chapter.text, "One A red boat sails.")
-        XCTAssertEqual(chapter.pages.map(\.label), ["1", "2"])
-        XCTAssertEqual(chapter.pages.map(\.characterOffset), [0, 4])
+        let written = "<w:br w:type=\"page\"/>", recorded = "<w:lastRenderedPageBreak/>"
+        for (words, pageBreak) in [("One", written), ("One ", written), ("One", recorded), ("One ", recorded)] {
+            let markdown = try docxMarkdown(
+                body: docxParagraph(docxRun(words) + "<w:r>\(pageBreak)</w:r>" + drawing("descr=\"A red boat\"") + docxRun(" sails.")),
+                includesPages: true
+            )
+            let chapter = try MarkdownDocParser.parseChapter(markdown: markdown, title: "", includeNavigationHeadings: true)
+            XCTAssertEqual(chapter.text, "One A red boat sails.", markdown)
+            XCTAssertEqual(chapter.pages.map(\.label), ["1", "2"], markdown)
+            XCTAssertEqual(chapter.pages.map(\.characterOffset), [0, 4], markdown)
+        }
     }
 
     /// The title stands for a missing description, the picture's own for a
