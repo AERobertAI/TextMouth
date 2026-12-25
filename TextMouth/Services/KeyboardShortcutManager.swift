@@ -54,6 +54,15 @@ final class KeyboardShortcutManager: ObservableObject {
     private let clock: ShortcutPressDispatcher.Clock
     /// Starts the timer a waiting single press waits on, for the dispatcher.
     private let startTimer: ShortcutPressDispatcher.StartTimer
+#if os(macOS)
+    /// What the key of a press gives with Command held, and Shift when the
+    /// press has it, in the keyboard layout in force: the Latin letter that
+    /// layouts of other scripts have there (B242). A test stands in a
+    /// layout of its own.
+    var commandCharacters: (NSEvent) -> String? = { event in
+        event.characters(byApplyingModifiers: event.modifierFlags.intersection(.shift).union(.command))
+    }
+#endif
     /// Decides what each key press does, from the bindings in force: made
     /// on first use, since its closures reach back to the manager, and
     /// rebuilt whenever the bindings change (`take(_:)`).
@@ -706,14 +715,17 @@ final class KeyboardShortcutManager: ObservableObject {
         if stroke == KeyBinding(key: "return"), FormattedTextView.takesReturn(firstResponder) {
             return false
         }
+        // Only the shortcuts whose scopes reach the key window's kind
+        // match; in a panel, an alert, or a sheet over an audio editor
+        // none do, so its own controls take every key.
+        let kind = Self.windowKind(ofKeyWindow: keyWindow)
         return dispatcher.handle(ShortcutPressDispatcher.Press(
-            stroke: stroke,
+            // In a layout of another script, a key no shortcut has is tried
+            // as the Latin key beneath it (B242).
+            stroke: stroke.map { dispatcher.index.stroke(matching: $0, latin: { commandCharacters(event) }, in: kind) },
             time: event.timestamp,
             window: keyWindow,
-            // Only the shortcuts whose scopes reach the key window's kind
-            // match; in a panel, an alert, or a sheet over an audio editor
-            // none do, so its own controls take every key.
-            kind: Self.windowKind(ofKeyWindow: keyWindow),
+            kind: kind,
             // A field being edited keeps its typing and the keys it edits
             // with (`shouldHandle`).
             textInputIsFocused: Self.isTextInput(firstResponder),

@@ -1338,6 +1338,36 @@ extension KeyBinding {
         key.count == 1 && key.first?.isLetter == true
             && !command && !option && !shift && !control
     }
+
+    /// Whether the key is written in a script other than Latin, such as a
+    /// Russian, Greek, Hebrew, or Arabic letter, or an Arabic digit: letters,
+    /// digits, and marks only, none of them ASCII or Latin. Such a key has a
+    /// Latin one beneath it (B242). A French "é" is Latin, and a named key,
+    /// its name or AppKit's private-use character, is not such a key.
+    var isWrittenInAnotherScript: Bool {
+        !key.isEmpty && key.unicodeScalars.allSatisfy { scalar in
+            guard !scalar.isASCII else { return false }
+            switch scalar.properties.generalCategory {
+            case .lowercaseLetter, .uppercaseLetter, .titlecaseLetter, .otherLetter,
+                 .nonspacingMark, .spacingMark, .decimalNumber:
+                return true
+            default:
+                return false
+            }
+        } && key.range(of: #"\p{Latin}"#, options: .regularExpression) == nil // l10n: no (a regular expression)
+    }
+
+    /// The binding with `latin` for its key, in lower case, as the key
+    /// beneath one written in another script; nil unless this key is such a
+    /// one (`isWrittenInAnotherScript`) and `latin` is one ASCII character
+    /// that can be seen.
+    func inLatin(_ latin: String?) -> KeyBinding? {
+        guard isWrittenInAnotherScript, let latin, latin.unicodeScalars.count == 1,
+              let scalar = latin.unicodeScalars.first, ("!"..."~").contains(scalar) else { return nil }
+        var binding = self
+        binding.key = latin.lowercased()
+        return binding
+    }
 }
 
 /// A keyboard binding: key + modifiers, pressed once or, for a double press,

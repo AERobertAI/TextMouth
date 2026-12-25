@@ -486,6 +486,30 @@ extension ShortcutPressDispatcher {
             }
         }
 
+        /// The stroke a press of `stroke` in a window of `kind` is matched
+        /// as (B242): `stroke` itself, the key in the listener's own layout,
+        /// wherever a shortcut has it there; otherwise, for a key written in
+        /// another script, the same press of the Latin key `latin` gives, so
+        /// that K works in a Russian layout too. One stroke is chosen before
+        /// matching, so one press never matches two commands. `latin` is
+        /// asked only for a key in another script.
+        func stroke(matching stroke: KeyBinding, latin: () -> String?, in kind: ShortcutWindowKind?) -> KeyBinding {
+            guard let kind, stroke.isWrittenInAnotherScript, !claims(stroke, in: kind),
+                  let other = stroke.inLatin(latin()) else { return stroke }
+            return other
+        }
+
+        /// Whether a shortcut has the key `stroke` in a window of `kind`, as
+        /// `match(_:)` would find it: its own, a key equivalent's, or, with
+        /// Shift, one that takes Shift along.
+        private func claims(_ stroke: KeyBinding, in kind: ShortcutWindowKind) -> Bool {
+            if actions(for: stroke, in: kind) != nil || isKeyEquivalent(stroke, in: kind) { return true }
+            guard stroke.shift else { return false }
+            var unshifted = stroke
+            unshifted.shift = false
+            return actions(for: unshifted, in: kind)?.takingShiftAlong() != nil
+        }
+
         /// The actions of the key `stroke`, pressed in a window of `kind`, or
         /// nil when it has none there.
         func actions(for stroke: KeyBinding, in kind: ShortcutWindowKind) -> Actions? {

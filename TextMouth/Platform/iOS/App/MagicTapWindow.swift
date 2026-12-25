@@ -191,7 +191,7 @@ final class MagicTapWindow: UIWindow {
             // The shortcut can present a different controller synchronously.
             let presenter = frontController
             if let binding = KeyBinding.phoneKey(key),
-               host.press(binding, at: press.timestamp) {
+               host.press(binding, latin: KeyBinding.latinKey(at: key.keyCode), at: press.timestamp) {
                 shortcutPresenter = presenter
                 strokes.handledShortcut(key.keyCode, flags: key.modifierFlags, openingSheet: host.openedSheet)
                 // A synchronous presentation may already have registered.

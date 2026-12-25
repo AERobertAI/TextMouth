@@ -197,10 +197,12 @@ final class PhoneShortcutHost: UIView {
 
     /// Build the index once per screen and edit, without installing a Mac
     /// event monitor or sending commands to other screens via notifications.
+    /// `latin` is the Latin key beneath `key` when the layout writes it in
+    /// another script (`KeyBinding.latinKey(at:)`, B242).
     @discardableResult
-    func press(_ key: KeyBinding, at time: TimeInterval) -> Bool {
+    func press(_ key: KeyBinding, latin: String? = nil, at time: TimeInterval) -> Bool {
         guard acceptsKeys, let shortcuts else { return false }
-        if key == PhoneShortcuts.help {
+        if key == PhoneShortcuts.help || key.inLatin(latin) == PhoneShortcuts.help {
             dispatcher = nil
             shortcuts.presentHelp(showList)
             return true
@@ -228,6 +230,7 @@ final class PhoneShortcutHost: UIView {
             }
         }
         guard let dispatcher else { return false }
+        let key = dispatcher.index.stroke(matching: key, latin: { latin }, in: shortcuts.kind)
         if dispatcher.index.isKeyEquivalent(key, in: shortcuts.kind) {
             guard let entry = shortcuts.entries(manager).first(where: { $0.1 == key && $0.0.isKeyEquivalent }),
                   let run = shortcuts.handler(entry.0) else { return false }
