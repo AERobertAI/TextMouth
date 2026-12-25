@@ -96,7 +96,9 @@ final class SyncStampTests: XCTestCase {
         }
         /// The stamp, at second 90, of a place left here at second 20.
         func stamp(over previous: SyncEntry?, wasHere: Bool) -> SyncStamp {
-            SyncMerge.checkpointStamp(for: key, value: place(20), previous: previous, wasHere: wasHere, recorded: recorded, now: date(90))
+            SyncMerge.checkpointStamp(
+                for: key, value: place(20), previous: previous, held: wasHere ? previous?.value : nil, recorded: recorded, now: date(90)
+            )
         }
         let itsOwn = SyncStamp(wall: 20_000, counter: 0, device: "a")
         XCTAssertEqual(stamp(over: nil, wasHere: false), itsOwn)
@@ -111,8 +113,35 @@ final class SyncStampTests: XCTestCase {
         XCTAssertEqual(stamp(over: stored(20, wall: 20_000), wasHere: true), SyncStamp(wall: 20_000, counter: 1, device: "a"))
         // A place that was cleared has no date of its own.
         XCTAssertEqual(
-            SyncMerge.checkpointStamp(for: key, value: .null, previous: nil, wasHere: true, recorded: recorded, now: date(90)), recorded
+            SyncMerge.checkpointStamp(for: key, value: .null, previous: nil, held: place(20), recorded: recorded, now: date(90)), recorded
         )
+    }
+
+    /// A bookmark that only moved comes right after the store's entry of it (B212), below all that came later. One with a
+    /// new name, a new one, and a removal are stamped as they are recorded.
+    func testAMovedBookmarkIsAsOldAsItsLastChange() {
+        let key = SyncKey.bookmark(book: UUID(), id: UUID())
+        let recorded = SyncStamp(wall: 90_000, counter: 0, device: "a")
+        /// The bookmark at `offset`, named `label`, made at second 10.
+        func bookmark(_ offset: Int, label: String = "Sluice") -> JSONValue {
+            SyncValueCoding.json(SyncBookmarkValue(Bookmark(number: 1, chapterIndex: 0, characterOffset: offset, label: label, dateCreated: date(10))))
+        }
+        /// The stamp, at second 90, of `value`, over the store's entry of `stored`, where this device held `held`.
+        func stamp(_ value: JSONValue, over stored: JSONValue, held: JSONValue?) -> SyncStamp {
+            SyncMerge.checkpointStamp(
+                for: key, value: value, previous: SyncTestFixtures.entry(key, stored, wall: 30_000, device: "b"), held: held,
+                recorded: recorded, now: date(90)
+            )
+        }
+        XCTAssertEqual(stamp(bookmark(450), over: bookmark(500), held: bookmark(500)), SyncStamp(wall: 30_000, counter: 1, device: "a"))
+        // The other device named or removed it, which has not come to this device's library yet.
+        let asOldAsItIs = SyncStamp(wall: 10_000, counter: 0, device: "a")
+        XCTAssertEqual(stamp(bookmark(450), over: bookmark(500, label: "Weir"), held: bookmark(500)), asOldAsItIs)
+        XCTAssertEqual(stamp(bookmark(450), over: .null, held: bookmark(500)), asOldAsItIs)
+
+        XCTAssertEqual(stamp(bookmark(450, label: "Weir"), over: bookmark(500), held: bookmark(500)), recorded)
+        XCTAssertEqual(stamp(bookmark(450), over: .null, held: nil), recorded)
+        XCTAssertEqual(stamp(.null, over: bookmark(500), held: bookmark(500)), recorded)
     }
 
     /// A hand edit outranks a later stamp; then the later stamp wins.

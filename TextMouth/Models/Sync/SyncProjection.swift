@@ -701,6 +701,12 @@ extension SyncValueCoding {
         return withoutNumbers(one) == withoutNumbers(other)
     }
 
+    /// Whether `value`, a reading position's or a bookmark's, is `held` with other numbers and nothing else changed.
+    static func isMovedAlone(_ value: JSONValue, from held: JSONValue, for key: SyncKey) -> Bool {
+        guard case .object = value, case .object = held else { return false }
+        return withoutNumbers(comparable(value, for: key)) == withoutNumbers(comparable(held, for: key))
+    }
+
     /// Whether `value` is a reading position or a bookmark that holds the words around it.
     private static func isPlaceWithWords(_ value: JSONValue, for key: SyncKey) -> Bool {
         switch key {
@@ -936,22 +942,33 @@ extension SyncMerge {
         return changes
     }
 
-    /// The stamp of a book's place: when the listener was there, not when it is recorded, which can be a day later
+    /// The stamp of a change that this device records. Most get the time of the record.
+    ///
+    /// A book's place is stamped with when the listener was there, not when it is recorded, which can be a day later
     /// (B109). So a place recorded late loses to where they went on since on another device.
     ///
     /// Where the store's place under the key has a later stamp already, that alone says little: an older TextMouth
     /// stamps a place as it records it, and two devices' clocks can differ. The new place then comes right after it,
     /// and wins, unless the listener left it for the store's: this device had not heard of the store's place, and
     /// that one's own date is the later.
+    ///
+    /// A bookmark that only moved, as an audiobook's does with its sound when the audio is edited, is as old as the
+    /// listener's last change to it (B212). It comes right after the store's entry of it, so a removal or a new name
+    /// from another device since wins over the move, and a store that this device had not heard of keeps its own.
     /// - Parameters:
     ///   - previous: the entry the store holds under the key.
-    ///   - wasHere: whether this device's library held that entry's value until this change.
-    ///   - recorded: the stamp of an entry made now, which every other value gets.
+    ///   - held: the value this device's library held until this change, nil for none.
+    ///   - recorded: the stamp of an entry made now.
     static func checkpointStamp(
-        for key: SyncKey, value: JSONValue, previous: SyncEntry?, wasHere: Bool, recorded: SyncStamp, now: Date
+        for key: SyncKey, value: JSONValue, previous: SyncEntry?, held: JSONValue?, recorded: SyncStamp, now: Date
     ) -> SyncStamp {
-        guard case .book(_, .position) = key, value != .null else { return recorded }
+        // Whether this device's library held the store's value until this change.
+        let wasHere = previous.flatMap { entry in held.map { SyncValueCoding.isSame($0, entry.value, for: key) } } ?? false
         let saved = joiningStamp(for: key, value: value, device: recorded.device, now: now)
+        if case .bookmark = key, let previous, let held, SyncValueCoding.isMovedAlone(value, from: held, for: key) {
+            return wasHere ? previous.stamp.next(by: recorded.device) : saved
+        }
+        guard case .book(_, .position) = key, value != .null else { return recorded }
         guard saved.wall > 0 else { return recorded }
         guard let previous, previous.stamp.wall >= saved.wall else { return saved }
         if !wasHere, let date = previous.value["lastUpdated"].flatMap({ SyncValueCoding.date(from: $0) }),

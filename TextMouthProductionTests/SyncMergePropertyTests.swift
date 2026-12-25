@@ -871,3 +871,64 @@ extension SyncMergePropertyTests {
         }
     }
 }
+
+// MARK: - An audiobook's bookmarks, moved with the sound
+
+extension SyncMergePropertyTests {
+    /// What the listener does with a bookmark on one device while the other's edit of the audio moves it.
+    private enum MeanwhileElsewhere: CaseIterable { case nothing, deleted, renamed }
+
+    /// A bookmark in an audiobook has no words, so an edit of the audio on the first device gives it other numbers. The
+    /// move reaches the second device. It never brings back a bookmark that was deleted there before the edit, nor takes
+    /// a name it was given there (B212), whichever device syncs first. A bookmark named there has the numbers of the audio
+    /// there, which is what B213 is about.
+    func testAMovedBookmarkNeverUndoesAnEarlierChangeElsewhere() async throws {
+        let kept = SyncTestFixtures.id(21), changed = SyncTestFixtures.id(22)
+        for meanwhile in MeanwhileElsewhere.allCases {
+            for first in 0...1 {
+                let what = "\(meanwhile), device \(first) first"
+                var book = SyncTestFixtures.book(id: SyncTestFixtures.id(3), title: "The Mill, read aloud")
+                book.bookmarks = [(kept, 500), (changed, 900)].enumerated().map { index, mark in
+                    Bookmark(
+                        id: mark.0, number: index + 1, chapterIndex: 0, characterOffset: mark.1, label: "Sluice",
+                        dateCreated: Date(timeIntervalSince1970: 100)
+                    )
+                }
+                let library = SyncTestFixtures.library(books: [book]), root = try makeSandboxDirectory("sync-moved-\(first)")
+                var devices = try [1, 2].map { try SyncHistory.Device($0, root: root, library: library, time: 1_000) }
+                /// The device `index` records its library at `time`, and takes what the other has sent.
+                func sync(_ index: Int, at time: TimeInterval) async throws {
+                    try devices[index].reopen(time)
+                    try await devices[index].record()
+                    try await devices[index].receive(devices[1 - index].entries, time: time)
+                }
+                for index in [0, 1, 0] { try await sync(index, at: 1_100) }
+
+                // The change on the second device comes first, and the edit on the first one after it, unheard of.
+                devices[1].library.edit(book.id) { row in
+                    switch meanwhile {
+                    case .nothing: break
+                    case .deleted: row.bookmarks.removeAll { $0.id == changed }
+                    case .renamed: row.bookmarks[1].label = "Weir"
+                    }
+                }
+                try devices[1].reopen(1_200)
+                try await devices[1].record()
+                devices[0].library.edit(book.id) { row in
+                    for index in row.bookmarks.indices { row.bookmarks[index].characterOffset -= 50 }
+                }
+                for index in [0, 1] { try await sync(first == 0 ? index : 1 - index, at: 1_300 + Double(index)) }
+                for index in [0, 1] { try await sync(index, at: 1_400 + Double(index)) }
+
+                let marks = devices.map { $0.library.books.first?.bookmarks ?? [] }
+                XCTAssertEqual(marks[0], marks[1], what)
+                XCTAssertEqual(marks[0].first { $0.id == kept }?.characterOffset, 450, what)
+                switch meanwhile {
+                case .nothing: XCTAssertEqual(marks[0].map(\.characterOffset), [450, 850], what)
+                case .deleted: XCTAssertEqual(marks[0].map(\.id), [kept], what)
+                case .renamed: XCTAssertEqual(marks[0].map(\.label), ["Sluice", "Weir"], what)
+                }
+            }
+        }
+    }
+}
