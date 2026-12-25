@@ -421,29 +421,22 @@ package struct IWorkCellRecord {
 package struct IWorkCellFormatter {
     /// The language to write in.
     package let locale: Locale
-    /// The formatters made so far, by what each is for.
-    private var numberFormatters: [String: NumberFormatter] = [:]
-    /// The spreadsheet reader's writer of dates, made at the first date.
-    private var dateFormatter: SheetCellFormatter?
-    /// The currency codes met so far, at most `currencyLimit` of them.
-    private var currencies: Set<String> = []
-    private var durationFormatter: DateComponentsFormatter?
+    /// The spreadsheet readers' writer of numbers, dates, and durations.
+    private let sheet: SheetCellFormatter
+    /// The format codes of the currencies met, by code, places, and grouping.
+    private var currencyFormats: [String: String] = [:]
+    /// Whether the language puts a currency's sign before the amount.
+    private let currencyLeads: Bool
 
     /// A writer in `locale`.
     package init(locale: Locale) {
         self.locale = locale
+        sheet = SheetCellFormatter(locale: locale)
+        let formatter = NumberFormatter()
+        formatter.locale = locale
+        formatter.numberStyle = .currency
+        currencyLeads = !(formatter.positiveFormat ?? "").hasSuffix("¤")
     }
-
-    /// The most currencies one document's numbers are written in; a number
-    /// in a currency past these is written plainly. A real document has a
-    /// few; a crafted one can name a different currency in every cell, and
-    /// a formatter for each is a costly thing to make and to keep. With
-    /// this limit the formatters are at most a few thousand (a kind, a
-    /// count of decimal places, and a currency each).
-    package static let currencyLimit = 32
-
-    /// How many number formatters are kept now.
-    package var formatterCount: Int { numberFormatters.count }
 
     /// `code` when it has the form of a currency's code (ISO 4217: three
     /// letters of the Latin alphabet), else nil. The code comes from the
@@ -455,57 +448,64 @@ package struct IWorkCellFormatter {
         return code
     }
 
+    /// The most decimal places a format may name (253 means automatic).
+    private static let mostPlaces: UInt64 = 30
+
     /// `value` in `format` (`TSK.FormatStructArchive`): `format_type` (1)
     /// 258 is a percentage and 257 a currency with its `currency_code`
     /// (3); `decimal_places` (2) is a count, or 253 for as many as the
-    /// number has. Any other format, and none, writes the number plainly,
-    /// to 15 significant digits and without grouping, so that a double's
-    /// last binary digits are not read out.
+    /// number has; `show_thousands_separator` (5) groups the digits. The
+    /// value is written by the spreadsheet readers' writer
+    /// (`SheetCellFormatter`), in the number format a workbook would name
+    /// it with, so that the same number is heard alike from any spreadsheet.
     package mutating func number(_ value: Decimal, format: IWorkMessage?) -> String {
         let type = format?.integer(1) ?? 0
-        let places = format?.integer(2).flatMap { $0 <= 30 ? Int($0) : nil }
-        var currency = type == 257 ? Self.currencyCode(format?.string(3)) : nil
-        // A currency past the limit on currencies is none.
-        if let code = currency, !currencies.contains(code) {
-            if currencies.count < Self.currencyLimit {
-                currencies.insert(code)
-            } else {
-                currency = nil
-            }
-        }
-        let isPercent = type == 258
-        // One formatter for each kind, count of places, and currency.
-        let key = "\(isPercent)|\(places.map(String.init) ?? "")|\(currency ?? "")"
-        let formatter: NumberFormatter
-        if let made = numberFormatters[key] {
-            formatter = made
+        let places = format?.integer(2).flatMap { $0 <= Self.mostPlaces ? Int($0) : nil }
+        let grouped = format?.flag(5) ?? false
+        let code: String
+        if type == 258 {
+            code = Self.picture(places: places, grouped: grouped) + "%"
+        } else if type == 257, let currency = Self.currencyCode(format?.string(3)) {
+            code = currencyFormat(currency.uppercased(), places: places, grouped: grouped)
+        } else if places != nil || grouped {
+            code = Self.picture(places: places, grouped: grouped)
         } else {
-            formatter = NumberFormatter()
-            formatter.locale = locale
-            formatter.usesGroupingSeparator = false
-            if isPercent {
-                formatter.numberStyle = .percent
-                // A percentage keeps the decimal places it has, as the plain form does.
-                formatter.maximumFractionDigits = 10
-            } else if let currency {
-                formatter.numberStyle = .currency
-                formatter.currencyCode = currency
-            } else {
-                formatter.numberStyle = .decimal
-                // Only without a count of places: naming a count of
-                // significant digits turns their use on.
-                if places == nil {
-                    formatter.usesSignificantDigits = true
-                    formatter.maximumSignificantDigits = 15
-                }
-            }
-            if let places {
-                formatter.minimumFractionDigits = places
-                formatter.maximumFractionDigits = places
-            }
-            numberFormatters[key] = formatter
+            code = "General" // l10n: no (a number format's own word)
         }
-        return formatter.string(from: value as NSDecimalNumber) ?? "\(value)"
+        return sheet.text(of: (value as NSDecimalNumber).doubleValue, formatCode: code)
+    }
+
+    /// The digit places of a number with `places` decimal places, or as many
+    /// as it has (up to ten), and with its thousands `grouped` or not.
+    private static func picture(places: Int?, grouped: Bool) -> String {
+        let whole = grouped ? "#,##0" : "0"
+        let decimals = places.map { String(repeating: "0", count: $0) } ?? String(repeating: "#", count: 10)
+        return decimals.isEmpty ? whole : whole + "." + decimals
+    }
+
+    /// The number format of an amount of the currency `code`: its sign as
+    /// the language writes it, or else the code itself, before or after the
+    /// amount as the language puts it, with the currency's own count of
+    /// decimal places when the cell names none.
+    private mutating func currencyFormat(_ code: String, places: Int?, grouped: Bool) -> String {
+        let key = "\(code)|\(places.map(String.init) ?? "")|\(grouped)"
+        if let made = currencyFormats[key] { return made }
+        let sign = (locale as NSLocale).displayName(forKey: .currencySymbol, value: code) ?? code
+        var digits: Int32 = 2
+        var rounding = 0.0
+        CFNumberFormatterGetDecimalInfoForCurrencyCode(code as CFString, &digits, &rounding)
+        let amount = Self.picture(places: places ?? Int(digits), grouped: grouped)
+        // A sign that is letters ("CHF") stands apart from the digits.
+        let format: String
+        if currencyLeads {
+            format = "\"\(sign)\(sign.last?.isLetter == true ? " " : "")\"" + amount
+        } else {
+            format = amount + "\" \(sign)\""
+        }
+        // A real document has a few currencies; one that names another in
+        // every cell costs no memory past this.
+        if currencyFormats.count < 256 { currencyFormats[key] = format }
+        return format
     }
 
     /// The date `seconds` after the start of 2001, as a long date (the year,
@@ -524,33 +524,14 @@ package struct IWorkCellFormatter {
         guard seconds.isFinite, abs(seconds) < 1e11 else { return "" }
         let hasTime = seconds.truncatingRemainder(dividingBy: 86_400) != 0
         let parts = SheetNumberFormat.DateParts(year: true, month: true, day: true, hour: hasTime, minute: hasTime)
-        let formatter: SheetCellFormatter
-        if let made = dateFormatter {
-            formatter = made
-        } else {
-            formatter = SheetCellFormatter(locale: locale)
-            dateFormatter = formatter
-        }
-        return formatter.dateText(Date(timeIntervalSinceReferenceDate: seconds), showing: parts)
+        return sheet.dateText(Date(timeIntervalSinceReferenceDate: seconds), showing: parts)
     }
 
-    /// A duration of `seconds`, as Numbers itself shows one ("1h 30m"): the
-    /// short form has no comma, which in a row stands between two cells.
-    package mutating func duration(seconds: Double) -> String {
+    /// A duration of `seconds`, as the other spreadsheet readers say a time
+    /// or an elapsed time: "1:30", or "1:30:15" when it has seconds.
+    package func duration(seconds: Double) -> String {
         guard seconds.isFinite, abs(seconds) < 1e11 else { return "" }
-        let formatter: DateComponentsFormatter
-        if let made = durationFormatter {
-            formatter = made
-        } else {
-            formatter = DateComponentsFormatter()
-            var calendar = Calendar(identifier: .gregorian)
-            calendar.locale = locale
-            formatter.calendar = calendar
-            formatter.unitsStyle = .abbreviated
-            formatter.allowedUnits = [.day, .hour, .minute, .second]
-            formatter.zeroFormattingBehavior = .dropAll
-            durationFormatter = formatter
-        }
-        return formatter.string(from: seconds) ?? ""
+        let code = Int64(seconds.rounded()) % 60 == 0 ? "[h]:mm" : "[h]:mm:ss" // l10n: no (number formats)
+        return sheet.text(of: seconds / 86_400, formatCode: code)
     }
 }

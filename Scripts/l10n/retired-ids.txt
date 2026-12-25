@@ -49,3 +49,5 @@ textRecognitionStop.diskNearlyFull
 iWork.slide
 iWork.falseValue
 iWork.trueValue
+iWork.notes
+iWork.picture
