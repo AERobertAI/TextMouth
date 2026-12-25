@@ -402,15 +402,31 @@ final class PhoneSentFilesTests: XCTestCase {
         XCTAssertEqual(taken([files[2]]), ["Dune.part1.rar", "Dune.part3.rar"], "part2 is missing, and the import says so")
     }
 
-    /// Every volume stays in the Inbox while the archive fails, and all go only once its book is in the library.
+    /// The volumes stay in the Inbox while the archive fails, and go only once the library has its book and has said of
+    /// each that it was read.
     func testAllVolumesStayUntilTheBookIsInTheLibrary() throws {
         let files = try receive("Dune.part1.rar", "Dune.part2.rar")
         let copies = copies(of: files)
         for cameIn in [false, true] {
             var sent = PhoneSentFiles(inbox: inbox)
             sent.handOver(files, copiedTo: copies, books: [copies[0]], cancellation: ImportCancellation())
-            _ = sent.ended(copies[0], cameIn: cameIn)
+            for copy in copies { _ = sent.ended(copy, cameIn: cameIn) }
             XCTAssertEqual(gone(&sent), cameIn ? ["Dune.part1.rar", "Dune.part2.rar"] : [])
+        }
+    }
+
+    /// A volume that the archive did not read stays, though the archive's book is in the library: one past a gap, as
+    /// another archive of that name leaves behind, and one after the archive's own end. It is told of too.
+    func testAVolumeTheArchiveDidNotReadStays() throws {
+        for stray in ["Dune.part3.rar", "Dune.part5.rar"] {
+            let files = try receive("Dune.part1.rar", "Dune.part2.rar", stray, "Emma.epub")
+            let copies = copies(of: files)
+            var sent = PhoneSentFiles(inbox: inbox)
+            sent.handOver(files, copiedTo: copies, books: [copies[0], copies[3]], cancellation: ImportCancellation())
+            for read in [0, 1, 3] { _ = sent.ended(copies[read], cameIn: true) }
+            let settled = try XCTUnwrap(sent.settle { true })
+            XCTAssertEqual(names(settled.whole), ["Dune.part1.rar", "Dune.part2.rar", "Emma.epub"], stray)
+            XCTAssertEqual(names(settled.untold), [stray])
         }
     }
 
