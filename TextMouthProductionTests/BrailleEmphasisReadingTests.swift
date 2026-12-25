@@ -469,7 +469,9 @@ final class BrailleEmphasisReadingTests: XCTestCase {
 /// "by". The tokens are those liblouis reads back exactly on main: a period
 /// stands only before a word beginning a to j (before other letters liblouis
 /// drops it), and numbers never stand beside a dash (liblouis reads "10 --"
-/// as an en dash). Seeded, so the sentences are the same on every run.
+/// as an en dash). No compound's words begin alike: "more-milk" is a stammered
+/// "m-milk", which has no letter sign (Rule II.13.a). Seeded, so the sentences
+/// are the same on every run.
 private struct SymbolSentenceGenerator {
     private var random: SeededRandom
 
@@ -510,7 +512,8 @@ private struct SymbolSentenceGenerator {
             let number = String(random.element(of: Self.numbers))
             return dashes ? word : number
         case 4:
-            return word + "-" + random.element(of: Self.words)
+            let second = random.element(of: Self.words)
+            return word.prefix(1) == second.prefix(1) ? word : word + "-" + second
         case 5:
             return attached(symbol, word)
         case 6:
