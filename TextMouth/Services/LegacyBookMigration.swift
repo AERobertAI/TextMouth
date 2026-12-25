@@ -491,7 +491,7 @@ extension FileImportService {
     /// copy, under the name the move gave it, has the hash the library
     /// recorded for the original. Nil otherwise.
     private static func finishedMigration(of book: Book) -> LegacyBookMigration? {
-        let name = packageName(for: book, identifier: book.id)
+        let name = usualPackageName(for: book)
         let package = TextMouthPaths.tmbPath(folderPath: book.folderPath, tmbName: name)
         guard !book.md5Hash.isEmpty, let info = try? BookInfo.load(from: package),
               info.metadata.bookID == book.id else { return nil }
@@ -580,7 +580,7 @@ extension FileImportService {
         // The name an import stages the original under, so the text cache
         // the migration builds beside the copy never replaces it.
         let contentName = stagedFileName(for: original)
-        let usualName = packageName(for: book, identifier: book.id)
+        let usualName = usualPackageName(for: book)
         let usualPackage = TextMouthPaths.tmbPath(folderPath: book.folderPath, tmbName: usualName)
 
         switch stateOfUsualPackage(usualPackage, contentName: contentName, originalName: original.lastPathComponent,
@@ -718,8 +718,16 @@ extension FileImportService {
         }
     }
 
+    /// The name of `book`'s usual package, under which an earlier run may
+    /// have left it (`TextMouthPaths.ownTMBName(of:in:)`).
+    private static func usualPackageName(for book: Book) -> String {
+        TextMouthPaths.ownTMBName(
+            of: book, in: TextMouthPaths.libraryDir.appendingPathComponent(book.folderPath, isDirectory: true)
+        )
+    }
+
     /// The package name the usual scheme gives `book`, with `identifier` as
-    /// its unique part: the book's own ID for its usual package.
+    /// its unique part: a fresh one beside a usual package that is taken.
     private static func packageName(for book: Book, identifier: UUID) -> String {
         TextMouthPaths.tmbName(
             title: book.title,

@@ -492,6 +492,34 @@ final class LegacyBookMigrationTests: XCTestCase {
         XCTAssertEqual(migration.warnings, [])
     }
 
+    /// A move that an older TextMouth finished, or only began, is found under
+    /// the longer name it gave the package of a long title and author (B84).
+    func testAMoveIsFoundUnderTheNameAnOlderVersionGaveThePackage() throws {
+        for hasOriginal in [false, true] {
+            let sandbox = makeSandbox()
+            let original = try sandbox.makeFile("book.txt", contents: "Moved before the upgrade.")
+            var book = try sandbox.legacyBook(String(repeating: "Дневник ", count: 7), original: original)
+            book.author = String(repeating: "Составитель", count: 5)
+            let usual = try sandbox.stageUsualPackage(for: book, holding: "Moved before the upgrade.")
+            let earlier = usual.deletingLastPathComponent().appendingPathComponent(
+                "\(book.title)-\(book.author)-1600000000-\(book.id.uuidString.lowercased()).tmb"
+                    .replacingOccurrences(of: " ", with: "_"),
+                isDirectory: true
+            )
+            XCTAssertNotEqual(earlier.lastPathComponent, usual.lastPathComponent, "the name is cut now")
+            try FileManager.default.moveItem(at: usual, to: earlier)
+            try sandbox.saveBookInfo(for: book, in: earlier)
+            if !hasOriginal { try FileManager.default.removeItem(at: original) }
+
+            let migration = try FileImportService.migrateBookToTMB(book)
+
+            XCTAssertEqual(migration.book.tmbDirectoryName, earlier.lastPathComponent)
+            XCTAssertEqual(try text(of: migration.book.bookFileURL), "Moved before the upgrade.")
+            XCTAssertEqual(migration.warnings, [])
+            XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: sandbox.libraryFolder.path), [earlier.lastPathComponent])
+        }
+    }
+
     /// Names that an older TextMouth left a moved file, each with the one that it gets now (B141, FU94).
     private static let namesOnceKept = [(name: "content.md.notes.txt", now: "book.txt"), (name: ".notes.txt", now: "notes.txt")]
 

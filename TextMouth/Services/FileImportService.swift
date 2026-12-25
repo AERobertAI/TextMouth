@@ -4101,6 +4101,14 @@ enum FileImportService {
         skips: CloudSkips? = nil
     ) -> Int {
         let fm = FileManager.default
+        /// Forgets what was made from `book`'s file, so that startup analysis makes it again.
+        func forgetDerivedContent(of book: inout Book) {
+            book.cacheFormatVersion = nil
+            book.contentIndexVersion = nil
+            book.totalWordCount = nil
+            book.totalCharacterCount = nil
+            book.audioDuration = nil
+        }
         var packageReferences: [String: [Int]] = [:]
         for index in library.books.indices {
             let book = library.books[index]
@@ -4139,21 +4147,26 @@ enum FileImportService {
 
             for index in indices where index != keeper {
                 let book = library.books[index]
-                let packageName = TextMouthPaths.tmbName(
-                    title: book.title,
-                    author: book.author,
-                    dateAdded: book.dateAdded,
-                    bookID: book.id
-                )
                 let parent = libraryDirectory.appendingPathComponent(
                     book.folderPath,
                     isDirectory: true
                 )
+                let packageName = TextMouthPaths.ownTMBName(of: book, in: parent)
                 let destination = parent.appendingPathComponent(packageName, isDirectory: true)
                 switch access.presence(of: destination) {
                 case .absent:
                     break
                 case .present:
+                    // A run that stopped before the index was saved made this
+                    // book's package whole, and moved it here last. Its row
+                    // takes it, when the record in it names the book.
+                    if let made = try? orphanedBook(in: destination, libraryDirectory: libraryDirectory, access: access)?.book,
+                       made.id == book.id {
+                        library.books[index].filePath = made.filePath
+                        library.books[index].tmbDirectoryName = packageName
+                        forgetDerivedContent(of: &library.books[index])
+                        separated += 1
+                    }
                     continue
                 case .inCloud:
                     skips?.record(book)
@@ -4182,11 +4195,7 @@ enum FileImportService {
                         }
                         repaired.filePath = copiedSource.path
                     }
-                    repaired.cacheFormatVersion = nil
-                    repaired.contentIndexVersion = nil
-                    repaired.totalWordCount = nil
-                    repaired.totalCharacterCount = nil
-                    repaired.audioDuration = nil
+                    forgetDerivedContent(of: &repaired)
 
                     let copiedCache = TextMouthPaths.contentMarkdownPath(in: staging)
                     if fm.fileExists(atPath: copiedCache.path) {
@@ -4221,11 +4230,7 @@ enum FileImportService {
             // force the selected keeper through the same normal cache rebuild.
             if storedBookID == nil || !indices.contains(where: { library.books[$0].id == storedBookID }) {
                 var repaired = library.books[keeper]
-                repaired.cacheFormatVersion = nil
-                repaired.contentIndexVersion = nil
-                repaired.totalWordCount = nil
-                repaired.totalCharacterCount = nil
-                repaired.audioDuration = nil
+                forgetDerivedContent(of: &repaired)
                 var info = repaired.makeBookInfo()
                 info.contentIndex = nil
                 do {

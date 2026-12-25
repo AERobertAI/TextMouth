@@ -87,6 +87,26 @@ final class SharedPackageMigrationTests: XCTestCase {
         let retainedInfo = try BookInfo.load(from: package)
         XCTAssertEqual(retainedInfo.metadata.bookID, owner.id)
         XCTAssertEqual(retainedInfo.contentIndex, ownerIndex)
+
+        // The app stopped before the index was saved: the row takes the
+        // package made for it, also under an older version's name (B84),
+        // but none whose record names another book.
+        let shelf = package.deletingLastPathComponent()
+        let ending = "-\(other.id.uuidString.lowercased()).tmb"
+        let earlier = shelf.appendingPathComponent("A Name Cut Elsewhere" + ending, isDirectory: true)
+        try FileManager.default.moveItem(at: repairedPackage, to: earlier)
+        var stopped = Library(books: [other, owner])
+        XCTAssertEqual(FileImportService.separateSharedTMBPackages(library: &stopped, libraryDirectory: libraryDirectory), 1)
+        let found = try XCTUnwrap(stopped.books.first { $0.id == other.id })
+        XCTAssertEqual(found.tmbDirectoryName, earlier.lastPathComponent)
+        XCTAssertEqual(try String(contentsOfFile: found.filePath, encoding: .utf8), "other content")
+        XCTAssertNil(found.cacheFormatVersion)
+
+        try ownerInfo.save(to: earlier)
+        var foreign = Library(books: [other, owner])
+        XCTAssertEqual(FileImportService.separateSharedTMBPackages(library: &foreign, libraryDirectory: libraryDirectory), 0)
+        XCTAssertEqual(foreign.books, [other, owner])
+        XCTAssertEqual(Set(try FileManager.default.contentsOfDirectory(atPath: shelf.path)), [packageName, earlier.lastPathComponent])
     }
 
     func testUniquePackagesAreLeftUntouched() throws {
