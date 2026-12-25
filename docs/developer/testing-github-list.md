@@ -39,6 +39,7 @@ A list's Macs build from nothing once and keep what they built.
 6. **Read each result as it comes**, in the folder `part-PART…` in `build/lists/NAME/run-1/PART/`; a second run's are in `run-2`.
    `part.json` has the verdict, what ran before it on that Mac (`after`), and what couldn't be put back (`ready`), and `part.log` what its commands said.
    `FAILED: ran no test` means that everything ended well, but no test ran or all were skipped.
+   `FAILED: gave up after N windows` is the VoiceOver bench's: 5 windows in a row told nothing, and `run.log` says what they lacked.
    Beside them are the files of its kind, such as `run-summary.txt` or `ios-ui-summary.txt`.
 
 **When Macs are scarce,** GitHub gives up a job after 15 to 20 minutes without one, and the Macs that came do the whole list.

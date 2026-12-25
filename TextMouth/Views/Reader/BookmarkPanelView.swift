@@ -748,6 +748,11 @@ private struct BookmarkPanelFocusRequest: Equatable {
     /// Numbers the requests, so that asking again for the control already
     /// asked for is still a new request.
     var serial = 0
+    /// Whether VoiceOver is asked for the control, and the keyboard follows
+    /// it: after each delete, add, or edit, though not on opening. What
+    /// VoiceOver was on, such as a Delete button or the note field, has just
+    /// gone then, and led by the keyboard it said the bookmark twice (B240).
+    var keyboardFollows: Bool { serial > 1 }
 }
 
 /// Points the panel's latest focus request at one control for VoiceOver.
@@ -768,7 +773,9 @@ private struct RequestedVoiceOverFocus: ViewModifier {
 
     func body(content: Content) -> some View {
         content
-            .modifier(InitialVoiceOverFocusModifier(isTarget: isTarget, takesKeyboard: takesKeyboard))
+            .modifier(InitialVoiceOverFocusModifier(
+                isTarget: isTarget, takesKeyboard: takesKeyboard, keyboardFollows: request.keyboardFollows
+            ))
             .id(isTarget ? request.serial : 0)
     }
 }

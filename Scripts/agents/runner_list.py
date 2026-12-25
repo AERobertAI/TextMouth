@@ -28,6 +28,7 @@ Usage, by the steps of the round alone: python3 -I -B Scripts/agents/runner_list
 import contextlib
 import json
 import os
+import re
 import shutil
 import signal
 import subprocess
@@ -77,6 +78,8 @@ LEFT_RUNNING = ("TextMouth", "xcodebuild", "Simulator", "log", "VoiceOver")
 SUMMARIES = {"voiceover": "run-summary.txt", "mac-tests": "run-summary.txt", "iphone-tests": "ios-ui-summary.txt"}
 # The verdict on a part of such a kind whose commands all ended well without a test.
 RAN_NOTHING = "FAILED: ran no test"
+# What the VoiceOver bench writes to its log when its tests stop early, since window after window told nothing (runner_voiceover_focus.py, measure).
+GAVE_UP = re.compile(r"FAILED: the tests (gave up after \d+ windows)")
 # Where the VoiceOver bench works: its builds are folders there, and everything else is one measurement's.
 BENCH_FOLDER = "build/focus"
 
@@ -161,6 +164,13 @@ def ran_a_test(part, folder):
     summary = folder / SUMMARIES[part.kind]
     text = summary.read_text(encoding="utf-8", errors="replace") if summary.exists() else ""
     return any(int(counted[1]) > int(counted[2] or 0) for counted in test_bundles.EXECUTED.finditer(text))
+
+
+def failure_of(folder):
+    """The verdict on a part one of whose commands failed: FAILED, and that the VoiceOver bench gave up, if its log in `folder` says so."""
+    log = folder / "run.log"
+    gave_up = GAVE_UP.search(log.read_text(encoding="utf-8", errors="replace")) if log.exists() else None
+    return f"FAILED: {gave_up[1]}" if gave_up else "FAILED"
 
 
 class Job:
@@ -315,7 +325,7 @@ class Job:
         return 0
 
     def run_part(self, part, folder):
-        """Runs the commands of `part` within its minutes, and returns its verdict: PASSED, FAILED, RAN_NOTHING, or STOPPED."""
+        """Runs the commands of `part` within its minutes, and returns its verdict: PASSED, failure_of its folder, RAN_NOTHING, or STOPPED."""
         log, request_file = folder / "part.log", folder / "part-request.json"
         request_file.write_text(json.dumps(part.request, indent=1), encoding="utf-8")
         end, status = self.clock() + 60 * part.minutes, 0
@@ -328,7 +338,7 @@ class Job:
         if status is None:
             return "STOPPED"
         if status != 0:
-            return "FAILED"
+            return failure_of(folder)
         if part.kind in SUMMARIES and not ran_a_test(part, folder):
             return RAN_NOTHING
         # The result bundle is large, and only a failure is looked into.
