@@ -1769,6 +1769,34 @@ final class StoreFetchTests: XCTestCase {
         }
     }
 
+    /// A narrated EPUB that an older TextMouth read as a text was replaced by itself, and is a recording now. Its files are the
+    /// very same, and it is a new version all the same, or the other devices would go on reading the text (B250).
+    func testABookThatTurnsIntoARecordingIsANewVersionWithTheSameFiles() async throws {
+        let file = "minutes.epub"
+        let (package, backup, asText, _) = try makeBook(of: [file])
+        let peer = package.deletingLastPathComponent().appendingPathComponent("B.tmb", isDirectory: true)
+        try FileManager.default.copyItem(at: package, to: peer)
+        /// What the backup's scan finds of the book, whose row says that it is a recording.
+        func look() -> StoreBackupLook {
+            StoreBackup.look(
+                at: package, bookID: bookID, storeID: backup.storeID, recorded: asText.manifestName, held: asText.manifestName,
+                source: file, rowIsAudio: true
+            )
+        }
+        XCTAssertEqual(look(), .holdsAnotherVersion, "the package was read as a text, so the row is behind")
+        try writeRecord(naming: file, playing: [file], in: package)
+        XCTAssertEqual(look(), .changed)
+
+        let asRecording = try backup.back(up: package, bookID: bookID, source: file, changesKind: true)
+        XCTAssertNotEqual(asRecording.manifestName, asText.manifestName)
+        XCTAssertEqual(asRecording.manifest.files.filter(\.travels), asText.manifest.files.filter(\.travels))
+        let outcome = try await StoreFetch(folder: backup.folder, storeID: backup.storeID, staging: backup.staging).update(
+            package: peer, to: asRecording.manifestName, takesDerivedText: true, changesKind: true, source: file
+        )
+        XCTAssertTrue(outcome.changedContent, "the other device reads the file again")
+        XCTAssertEqual(outcome.contentPath, file)
+    }
+
     /// Replace Existing on TextMouth 0.6.10 left out a transcript that didn't fit the new audio, so it doesn't come back
     /// beside it (B235). Beside one edited track of several it would fit, and one that is gone is away. A download then
     /// brings only the transcript, even though the row takes the name that the version still gives the book.

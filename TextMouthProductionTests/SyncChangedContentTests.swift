@@ -1,5 +1,6 @@
 import XCTest
 @testable import TextMouth
+@testable import TextMouthBase
 @testable import TextMouthFeeds
 import TextMouthParsers
 
@@ -86,7 +87,20 @@ import TextMouthParsers
 
     func syncDidUpdateContent(bookID: UUID, content: SyncContent, outcome: StoreUpdateOutcome) {
         updates.append(outcome)
-        if outcome.changedContent { nameFile(of: bookID, outcome.contentPath) }
+        guard outcome.changedContent else { return }
+        library.edit(bookID) { $0.takeFiles(of: content) }
+        nameFile(of: bookID, outcome.contentPath)
+    }
+
+    /// Finds each place as a recording that takes ten tenths of a second for a letter would have it.
+    func syncPlacesInRecording(_ places: [SyncKey: JSONValue], of id: UUID) async -> [SyncKey: JSONValue] {
+        guard let row = library.books.first(where: { $0.id == id }), !StoreFetch.isMissingFiles(syncPackage(of: row).url) else { return [:] }
+        return places.compactMapValues { value in
+            guard case .object(var place) = value, case .integer(let letters)? = place["characterOffset"] else { return nil }
+            place["characterOffset"] = .integer(letters * 10)
+            place["anchor"] = nil
+            return .object(place)
+        }
     }
 
     /// Has the row of the book `id` name `path` in its package. The sync reports a row that names none of the book's
@@ -595,6 +609,39 @@ final class SyncChangedContentTests: XCTestCase {
         XCTAssertNil(text(of: Name.book, in: world.phonePackage))
         XCTAssertEqual(text(of: edition, in: world.phonePackage), "Another edition.")
         XCTAssertEqual(world.phone.host.updates.last?.contentPath, edition)
+    }
+
+    /// Replace Existing on another Mac, which has the book only as a placeholder, while its sync is off. The new file reaches
+    /// the Mac with the next syncs, and the Mac's descriptions stay in the book on both. While the sync folder's own list
+    /// of its files can't be read, the status names the book instead (B255).
+    func testABookReplacedBeforeItsDownloadReachesTheOtherDevice() async throws {
+        let world = try await makeWorld(), id = world.bookID, edition = "Another Edition.txt"
+        let later = try makeDevice(
+            "Another Mac", in: world.mac.dataDirectory.deletingLastPathComponent(), drive: world.folder.deletingLastPathComponent()
+        )
+        try await later.center.join(world.folder)
+        await later.center.waitUntilIdle()
+        XCTAssertTrue(StoreFetch.isMissingFiles(try package(of: id, on: later)))
+        try commitReplacement(of: id, by: edition, at: makeReplacement(of: id, by: edition, on: later), on: later)
+
+        let list = world.folder.appendingPathComponent("Books", isDirectory: true)
+            .appendingPathComponent(id.uuidString.lowercased(), isDirectory: true)
+            .appendingPathComponent(try XCTUnwrap(manifests(world).first))
+        let whole = try Data(contentsOf: list)
+        try FileManager.default.removeItem(at: list)
+        await sync(later)
+        XCTAssertEqual(later.center.status.booksNotCopied, ["A Book"])
+        try whole.write(to: list)
+        for device in [later, world.mac, later] { await sync(device) }
+
+        XCTAssertEqual(later.center.status.booksNotCopied, [])
+        XCTAssertEqual(world.mac.host.bookByID(id)?.bookFileURL.lastPathComponent, edition)
+        XCTAssertEqual(text(of: edition, in: world.macPackage), "Another edition.")
+        XCTAssertNil(text(of: Name.book, in: world.macPackage))
+        XCTAssertEqual(text(of: Name.descriptions, in: world.macPackage), "{\"pictures\":1}")
+        let new = try package(of: id, on: later)
+        XCTAssertEqual(text(of: edition, in: new), "Another edition.")
+        XCTAssertEqual(StoreFetch.pointer(in: new)?.files.filter { !$0.onThisDevice }.map(\.path), [Name.descriptions], "a download brings it")
     }
 
     /// Replace Existing at the very moment the old files' copy is recorded. The new package named the version before that
@@ -1205,6 +1252,156 @@ final class SyncChangedContentTests: XCTestCase {
         await sync(world.mac)
         XCTAssertEqual(text(of: Name.descriptions, in: world.macPackage), described, "the restored library's old descriptions never went up")
         XCTAssertEqual(manifests(world).count, 2, "no version of the book was made from the backup")
+    }
+
+    // MARK: - A text replaced by its recording (B250)
+
+    /// A bookmark at the letter `offset` of a text, whose words it holds, or, as a recording's holds none, at a time.
+    private func bookmark(_ number: Int, at offset: Int, inText: Bool = true) -> Bookmark {
+        Bookmark(
+            id: Fixtures.id(number), number: number, chapterIndex: 0, characterOffset: offset, label: "Mark \(number)",
+            dateCreated: Date(timeIntervalSince1970: 1_699_000_000 + TimeInterval(number)),
+            anchor: inText ? TextAnchor(before: "the ferry", after: "at \(offset)", fraction: 0.5) : nil
+        )
+    }
+
+    /// A reading position in the same way, left `minute` minutes after the first.
+    private func position(at offset: Int, inText: Bool = true, minute: TimeInterval) -> ReadingPosition {
+        var place = ReadingPosition(chapterIndex: 0, characterOffset: offset, anchor: bookmark(0, at: offset, inText: inText).anchor)
+        place.lastUpdated = Date(timeIntervalSince1970: 1_699_000_000 + minute * 60)
+        return place
+    }
+
+    /// Puts a recording in the place of the book's text on `device`, as Replace Existing does (FU83): its places are times
+    /// then, and its text's voice and speed go.
+    private func replaceByRecording(_ device: Device, _ world: World, in package: URL) throws {
+        try write("The book, read aloud.", as: "Harbour.m4b", in: package)
+        try deleteInTextMouth([Name.book], replacedBy: "Harbour.m4b", in: package)
+        device.host.library.edit(world.bookID) { row in
+            row.format = .audio
+            row.md5Hash = "harbour-read-aloud"
+            row.filePath = package.appendingPathComponent("Harbour.m4b").path
+            row.localWPM = nil
+            row.bookmarks = row.bookmarks.map { bookmark($0.number, at: $0.characterOffset * 10, inText: false) }
+            row.readingPosition = row.readingPosition.map { saved in
+                var moved = position(at: saved.characterOffset * 10, inText: false, minute: 0)
+                moved.lastUpdated = saved.lastUpdated.addingTimeInterval(0.001)
+                return moved
+            }
+        }
+    }
+
+    /// A narrated EPUB takes the place of its text on the Mac. The places, now times, reach the iPhone only with the file,
+    /// for the text there would open at a wrong word. What the listener reads and marks on the iPhone meanwhile is found in
+    /// the recording by its words, and both devices end with every bookmark, at the later reading.
+    func testPlacesWaitForTheRecordingThatTookTheirTextsPlace() async throws {
+        let world = try await makeWorld()
+        world.mac.host.library.edit(world.bookID) { row in
+            row.readingPosition = position(at: 100, minute: 1)
+            row.bookmarks = [bookmark(1, at: 40)]
+            row.localWPM = 250
+        }
+        await sync(world.mac)
+        await sync(world.phone)
+        func row(_ device: Device) throws -> Book { try XCTUnwrap(device.host.library.books.first { $0.id == world.bookID }) }
+        func offsets(_ device: Device) throws -> [Int] {
+            try [row(device).readingPosition?.characterOffset ?? -1] + row(device).bookmarks.map(\.characterOffset)
+        }
+        XCTAssertEqual(try offsets(world.phone), [100, 40])
+
+        // The Mac sends its changes, but not yet the file.
+        try replaceByRecording(world.mac, world, in: world.macPackage)
+        world.mac.center.moment(.background)
+        await world.mac.center.waitUntilIdle()
+        XCTAssertEqual(world.mac.center.status.booksAwaitingUpload, ["A Book"], "the status says what waits")
+        await sync(world.phone)
+        XCTAssertEqual(try offsets(world.phone), [100, 40], "no time counts as letters")
+        XCTAssertEqual(try row(world.phone).localWPM, 250)
+
+        // The iPhone reads on in the text, marks a place, and names the first bookmark.
+        world.phone.host.library.edit(world.bookID) { row in
+            row.readingPosition = position(at: 150, minute: 5)
+            row.bookmarks[0].label = "The quay"
+            row.bookmarks.append(bookmark(2, at: 120))
+            row.localWPM = 300
+        }
+        await sync(world.phone)
+        for _ in 0..<2 {
+            await sync(world.mac)
+            await sync(world.phone)
+        }
+        for device in [world.mac, world.phone] {
+            XCTAssertEqual(try row(device).format, .audio)
+            XCTAssertEqual(try offsets(device), [1_500, 400, 1_200])
+            XCTAssertEqual(try row(device).bookmarks.map(\.label), ["The quay", "Mark 2"])
+            XCTAssertNil(try row(device).localWPM, "words a minute are no speed of a recording")
+            XCTAssertEqual(device.center.status.booksAwaitingUpload, [])
+        }
+        XCTAssertEqual(text(of: "Harbour.m4b", in: world.phonePackage), "The book, read aloud.")
+    }
+
+    /// The other device holds the book open for days: its reading goes on in the text, and reaches the recording each time.
+    func testReadingOnInTheTextReachesTheRecording() async throws {
+        let world = try await makeWorld()
+        world.phone.host.busy = [world.bookID]
+        try replaceByRecording(world.mac, world, in: world.macPackage)
+        await sync(world.mac)
+        for minute in 1...3 {
+            world.phone.host.library.edit(world.bookID) { $0.readingPosition = position(at: minute * 100, minute: TimeInterval(minute)) }
+            await sync(world.phone)
+            await sync(world.mac)
+            XCTAssertEqual(world.mac.host.library.books.first?.readingPosition?.characterOffset, minute * 1_000)
+            XCTAssertEqual(world.phone.host.library.books.first?.readingPosition?.characterOffset, minute * 100)
+        }
+        world.phone.host.busy = []
+        await sync(world.phone)
+        XCTAssertEqual(world.phone.host.library.books.first?.format, .audio)
+        XCTAssertEqual(world.phone.host.library.books.first?.readingPosition?.characterOffset, 3_000)
+        // Neither answers the other's places for ever.
+        let settled = [world.mac.host.library, world.phone.host.library]
+        await sync(world.mac)
+        await sync(world.phone)
+        XCTAssertEqual([world.mac.host.library, world.phone.host.library], settled)
+        XCTAssertEqual(world.mac.center.status.pendingChanges, 0)
+    }
+
+    /// A recording replaced by a text that says other words lets its places go. The iPhone keeps its own until that text is
+    /// there, and none of its times then counts as letters.
+    func testATextInPlaceOfARecordingTakesNoTimes() async throws {
+        let world = try await makeWorld()
+        try replaceByRecording(world.mac, world, in: world.macPackage)
+        world.mac.host.library.edit(world.bookID) { row in
+            row.readingPosition = position(at: 9_000, inText: false, minute: 1)
+            row.bookmarks = [bookmark(1, at: 4_000, inText: false)]
+            row.localWPM = 1.5
+        }
+        for device in [world.mac, world.phone, world.mac, world.phone] { await sync(device) }
+        XCTAssertEqual(world.phone.host.library.books.first?.readingPosition?.characterOffset, 9_000)
+        XCTAssertEqual(world.phone.host.library.books.first?.localWPM, 1.5)
+
+        try write("Another text.", as: "Other.txt", in: world.macPackage)
+        try deleteInTextMouth(["Harbour.m4b"], replacedBy: "Other.txt", in: world.macPackage)
+        world.mac.host.library.edit(world.bookID) { row in
+            row.format = .txt
+            row.md5Hash = "another-text"
+            row.filePath = world.macPackage.appendingPathComponent("Other.txt").path
+            row.readingPosition = nil
+            row.bookmarks = []
+            row.localWPM = nil
+        }
+        world.mac.center.moment(.background)
+        await world.mac.center.waitUntilIdle()
+        await sync(world.phone)
+        XCTAssertEqual(world.phone.host.library.books.first?.bookmarks.count, 1, "kept until the text is there")
+        world.phone.host.library.edit(world.bookID) { $0.readingPosition = position(at: 9_500, inText: false, minute: 5) }
+        for device in [world.phone, world.mac, world.phone, world.mac, world.phone] { await sync(device) }
+        for device in [world.mac, world.phone] {
+            let row = try XCTUnwrap(device.host.library.books.first)
+            XCTAssertEqual(row.format, .txt)
+            XCTAssertNil(row.readingPosition)
+            XCTAssertNil(row.localWPM)
+            XCTAssertEqual(row.bookmarks, [])
+        }
     }
 
     // MARK: - What the merge lists

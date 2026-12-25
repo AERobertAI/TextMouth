@@ -42,6 +42,9 @@ struct SyncRecordResult: Equatable, Sendable {
     var returnsBooks = false
     /// What of the library this version can't read, so that it was not recorded (B134).
     var unreadable = SyncUnreadableParts()
+    /// The books whose new file here is of the other kind, text or audio, than the one the other devices have. Their
+    /// places wait until it has gone up (B250).
+    var booksWithoutPlaces: Set<UUID> = []
 }
 
 /// What names this device in the store.
@@ -235,9 +238,11 @@ actor SyncEngine {
             } else if joining || pair.recovering || pair.staysHere || (joinsSharedValues && pair.key.isSharedValue) {
                 stamp = SyncMerge.joiningStamp(for: pair.key, value: pair.value, device: deviceID, now: time)
             } else {
+                // Keep on All Devices is in no baseline: a person changes what the store says of it.
+                let previous = registers.entries[pair.key]
                 stamp = SyncMerge.checkpointStamp(
-                    for: pair.key, value: pair.value, previous: registers.entries[pair.key], held: baseline.values[pair.key],
-                    recorded: clock.next(at: time), now: time
+                    for: pair.key, value: pair.value, previous: previous,
+                    held: updatingBaseline ? baseline.values[pair.key] : previous?.value, recorded: clock.next(at: time), now: time
                 )
             }
             let entry = SyncEntry(key: pair.key, value: pair.value, stamp: stamp, byHand: pair.byHand)
@@ -286,7 +291,9 @@ actor SyncEngine {
     ) throws -> SyncRecordResult {
         // A book's content is what this device holds of it, never the registers' winner: another device's
         // version is no change of this device's, and stays out of the baseline until its files are here (B37).
-        let projection = SyncProjection.of(library, contents: heldContents(), feeds: feeds, rules: rules.lists)
+        var projection = SyncProjection.of(library, contents: heldContents(), feeds: feeds, rules: rules.lists)
+        let otherKind = booksOfOtherKind(in: library)
+        projection.leaveOut(placesOf: otherKind.replaced, settingsOf: otherKind.awaited)
         if readAgain { launchHold = SyncLaunchHold() }
         // A backup can write a content key into an otherwise lost
         // baseline. Only a full library record can vouch for removals.
@@ -350,7 +357,7 @@ actor SyncEngine {
                 requested[key] = max(requested[key] ?? request.stamp, request.stamp)
                 changes[key] = .null
             }
-            requested = followingOwnEdits(requested, atLaunch: opening)
+            requested = followingWhatWasHere(requested, atLaunch: opening)
         }
 
         // A mass removal is not a person's: index recovery or a wrong folder empties the library, or the
@@ -403,14 +410,17 @@ actor SyncEngine {
             return key != presence || newRows.contains(presence)
         }
         let ordered = changes.sorted(byKey: \.key)
+        // A removal is dated when the person asked for it. One that was held is asked for now, with Sync Now: what
+        // another device did to the book while it waited is no later word than that. So is one without a receipt.
+        let askedNow = Set(ordered.map(\.key).filter { $0 == $0.rowPresence && changes[$0] == .null })
+            .subtracting(requested.keys.filter { !confirmedKeys.contains($0) })
+        requested.merge(followingItsRow(askedNow), uniquingKeysWith: { _, now in now })
         let recorded = try append(ordered.map { key, value in
-            // A removal is dated when the person asked for it. One that was held is asked for now, with Sync Now: what
-            // another device did to the book while it waited is no later word than that.
             PendingChange(
                 key: key, value: value, byHand: projection.byHand.contains(key),
                 recovering: joining || (joiningFeeds && key.feedID != nil) || (opening && isNewRow(key)) || isOfReturned(key)
                     || key.ruleList.map(joiningRules.contains) ?? false,
-                staysHere: staying.contains(key), reserved: confirmedKeys.contains(key) ? nil : requested[key]
+                staysHere: staying.contains(key), reserved: requested[key]
             )
         }, updatingBaseline: true)
         if outbox.device.hasRecordedLibrary != true {
@@ -433,8 +443,26 @@ actor SyncEngine {
         try stopAfter?(.record)
         return SyncRecordResult(
             recorded: recorded, heldRemovals: heldBooks.count, heldFeedRemovals: heldFeeds.count, returnsBooks: !returned.isEmpty,
-            unreadable: SyncUnreadableParts(of: library, feeds: feeds)
+            unreadable: SyncUnreadableParts(of: library, feeds: feeds), booksWithoutPlaces: otherKind.replaced
         )
+    }
+
+    /// The books of `library` whose files here are of the other kind, text or audio, than the version this device recorded
+    /// last (`replaced`), and those whose winning version, another device's, is (`awaited`): what each has saved in them
+    /// says nothing of those other files (`SyncProjection.leaveOut(placesOf:settingsOf:)`, B250).
+    private func booksOfOtherKind(in library: Library) -> (replaced: Set<UUID>, awaited: Set<UUID>) {
+        var replaced = Set<UUID>(), awaited = Set<UUID>()
+        for book in library.books where !book.isFeedItem {
+            let key = SyncKey.book(book.id, .content)
+            guard let winner = registers.entries[key]?.value else { continue }
+            let isOther = { (content: JSONValue) in SyncValueCoding.isAudio(content: content).map { $0 != book.format.isAudio } ?? false }
+            if isOther(baseline.values[key] ?? winner) {
+                replaced.insert(book.id)
+            } else if isOther(winner) {
+                awaited.insert(book.id)
+            }
+        }
+        return (replaced, awaited)
     }
 
     /// Match SyncFolderPlan's nearest surviving ancestor against the old hierarchy,
@@ -462,22 +490,40 @@ actor SyncEngine {
         return landings
     }
 
-    /// The stamps of the removals `requested`, each put after all that this device has recorded of its book. A record
-    /// that was under way as the person removed a book stamps its edits later than the receipt, and such an edit would
-    /// bring the book back on every device. Another device's later change still does, unless its time is more than a day
-    /// past the request: that is a clock far ahead, whose every value would undo the removal for as long.
+    /// The stamps of the removals `requested`, each put after all that this device had of its book. A record that was
+    /// under way as the person removed a book stamps its edits later than the receipt, and such an edit would bring the
+    /// book back on every device. So would a value from a device whose clock is far ahead, which this one's doesn't
+    /// follow: the baseline tells what the person had before them. Another device's later change still brings the book
+    /// back, unless its time is more than a day past the request, which is such a clock too.
     ///
     /// A receipt found at launch may be one that a stop left behind, older than the recovery of its book. It keeps its
-    /// time then, so it never outranks the later word that the book is here.
-    private func followingOwnEdits(_ requested: [SyncKey: SyncStamp], atLaunch: Bool) -> [SyncKey: SyncStamp] {
+    /// time then, so it never outranks the later word that the book is here. A clock far ahead gave no such word.
+    private func followingWhatWasHere(_ requested: [SyncKey: SyncStamp], atLaunch: Bool) -> [SyncKey: SyncStamp] {
         guard !requested.isEmpty else { return requested }
-        let deviceID = outbox.device.deviceID
+        let isOwn = { [deviceID = outbox.device.deviceID] (stamp: SyncStamp) in stamp.device == deviceID }
+        let isFarAhead = { (stamp: SyncStamp, asked: SyncStamp) in stamp.wall > asked.wall + SyncClock.maximumAhead }
         var stamps = requested
         for (key, entry) in registers.entries {
             guard let presence = key.rowPresence, let stamp = stamps[presence], entry.stamp >= stamp, let asked = requested[presence],
-                  entry.stamp.device == deviceID || entry.stamp.wall > asked.wall + SyncClock.maximumAhead else { continue }
-            if atLaunch, let here = registers.entries[presence], here.value != .null, here.stamp > asked { continue }
-            stamps[presence] = entry.stamp.next(by: deviceID)
+                  isOwn(entry.stamp) || isFarAhead(entry.stamp, asked)
+                    || baseline.values[key].map({ SyncValueCoding.isSame($0, entry.value, for: key) }) ?? false else { continue }
+            if atLaunch, let here = registers.entries[presence], here.value != .null, here.stamp > asked,
+               isOwn(here.stamp) || !isFarAhead(here.stamp, asked) { continue }
+            stamps[presence] = entry.stamp.next(by: outbox.device.deviceID)
+        }
+        return stamps
+    }
+
+    /// The stamps of the removals of `rows`, by their presence, that a person asks for now: each comes after every word
+    /// the store has on its row, also one from a clock far ahead, which would bring the row back.
+    private func followingItsRow(_ rows: Set<SyncKey>) -> [SyncKey: SyncStamp] {
+        guard !rows.isEmpty else { return [:] }
+        let time = now()
+        var stamps: [SyncKey: SyncStamp] = [:]
+        for row in rows.sorted(byKey: { $0 }) { stamps[row] = clock.next(at: time) }
+        for (key, entry) in registers.entries {
+            guard let row = key.rowPresence, let stamp = stamps[row], entry.stamp >= stamp else { continue }
+            stamps[row] = entry.stamp.next(by: outbox.device.deviceID)
         }
         return stamps
     }
@@ -798,6 +844,26 @@ actor SyncEngine {
         try append(marks.map { key, value in
             PendingChange(key: key, value: value, byHand: false, answers: latestStamp(answeredBy: key))
         }, updatingBaseline: true)
+    }
+
+    /// Takes into the baseline what no person changed in `row`, whose files a sync has just turned from a text into a
+    /// recording or back (`SyncProjection.absorbTurned`).
+    func didTurn(_ row: Book) throws {
+        baseline.absorbTurned(row) { registers.entries[$0] != nil }
+        try local.saveBaseline(baseline)
+    }
+
+    /// Records `moved`: some of `places`, which the store has in the words of a book's text, as the recording here has them
+    /// (B250). Each answers the word it was made from, so whatever a person did later wins over it, also on a device this
+    /// one hasn't heard from. One whose word is no longer the last is left out.
+    /// - Returns: Whether any was recorded.
+    func recordPlaces(_ moved: [SyncKey: JSONValue], madeFrom places: [SyncKey: JSONValue]) throws -> Bool {
+        let answers = moved.sorted(byKey: \.key).compactMap { key, value -> PendingChange? in
+            guard let entry = registers.entries[key], entry.value == places[key],
+                  !SyncValueCoding.isPlaceInText(value, for: key) else { return nil }
+            return PendingChange(key: key, value: value, byHand: false, answers: entry.stamp)
+        }
+        return try append(answers, updatingBaseline: false) > 0
     }
 
     /// The stamp of what a merge's mark under `key` answers: the latest word on a folder that was folded into

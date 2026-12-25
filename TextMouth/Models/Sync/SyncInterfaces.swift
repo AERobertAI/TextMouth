@@ -485,6 +485,13 @@ struct SyncApplication: Sendable {
     /// this device lacks the one chosen; the top level, until the book's folder has arrived). The baseline takes
     /// these values (`SyncProjection.absorbApplied`), so none is ever sent as a change made here.
     var ownValues: [SyncKey: JSONValue] = [:]
+    /// The books whose saved places, voice, speed, and pitch wait, since the winning version of their files is of the other
+    /// kind, text or audio, than the files here (B250): another device's new file hasn't come yet, or this device's own
+    /// hasn't gone up. None of those keys is in `appliedKeys`.
+    var booksAwaitingFiles: Set<UUID> = []
+    /// Places that a listener saved in the text of a book which is a recording here, by book (B250). Their numbers count
+    /// letters, so the host finds them by their words (`SyncLibraryHost.syncPlacesInRecording`). No key is in `appliedKeys`.
+    var placesInWords: [UUID: [SyncKey: JSONValue]] = [:]
 }
 
 /// What applying a merge does to the feeds (FR56), for the feed store to
@@ -613,8 +620,18 @@ struct StorePointer: Codable, Equatable, Sendable {
     var arriving: Arrival?
     /// The files of the version `manifest` names that this volume can't hold, since it ignores capitals and has another file
     /// by that name (B176, `StoreManifest.split`). They stay in the book: the next version made here lists them as they are.
-    /// TextMouth 0.6.11 and earlier pass over this key and drop it.
+    /// TextMouth 0.6.11 and earlier pass over this key and drop it. In a pointer of the `replacementVersion`, also those
+    /// that a replacement found away, whatever their names.
     var unheld: [StoreManifest.File]?
+
+    /// The `formatVersion` of the pointer that Replace Existing hands on where files of the old copy were only in the sync
+    /// folder, and sync was off, so that nothing could bring them (B255). The new copy stands in for the book's own. The
+    /// others wait in `unheld` for the book's next version, or are still to be learned from the version the pointer names,
+    /// for a book never downloaded here, whose pointer lists none (`StoreFetch.learningFiles`).
+    ///
+    /// TextMouth 0.6.12 and earlier would drop those files from the book on every device. To them this is no pointer, so
+    /// they send nothing of such a book.
+    static let replacementVersion = 2
 
     /// The version made from this package's files that is about to become the book's newest. What the package holds is
     /// that version, or was changed since, even while `manifest` names the one before it.

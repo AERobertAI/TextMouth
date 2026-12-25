@@ -193,6 +193,36 @@ final class NarratedPlacesTests: XCTestCase {
         }
     }
 
+    /// Another device's places, saved in the text after the recording took its place here, go to the seconds at which their
+    /// words are read, and keep their notes (B250). While the recording's files are away, none is guessed.
+    func testPlacesFromAnotherDeviceAreFoundInTheRecording() throws {
+        let (book, copy) = try copies()
+        let elsewhere = try reading(book, at: "follow the wake", marks: ["A bell rings", "The far shore"])
+        let recording = copy.withID(book.id)
+        var sent = Library()
+        sent.books = [elsewhere]
+        let places = SyncProjection.of(sent, contents: [:]).values.filter { SyncValueCoding.isPlaceInText($0.value, for: $0.key) }
+        XCTAssertEqual(places.count, 3)
+
+        let found = NarratedPlaces.found(places, in: recording)
+
+        XCTAssertEqual(Set(found.keys), Set(places.keys))
+        XCTAssertFalse(found.contains { SyncValueCoding.isPlaceInText($0.value, for: $0.key) })
+        var read = recording
+        XCTAssertTrue(SyncBookValues.set(.position, to: try XCTUnwrap(found[.book(book.id, .position)]), in: &read))
+        read.bookmarks = try elsewhere.bookmarks.map { mark in
+            let value = try XCTUnwrap(found[.bookmark(book: book.id, id: mark.id)])
+            return try XCTUnwrap(SyncValueCoding.decode(SyncBookmarkValue.self, from: value)).bookmark(id: mark.id, number: mark.number)
+        }
+        XCTAssertEqual(try timeOfPosition(in: read), 6)
+        XCTAssertEqual(try times(ofBookmarksIn: read), [3, 7.5])
+        XCTAssertEqual(read.bookmarks.map(\.label), elsewhere.bookmarks.map(\.label))
+
+        var away = recording
+        away.tmbDirectoryName = "Not Here"
+        XCTAssertEqual(NarratedPlaces.found(places, in: away), [:])
+    }
+
     /// Places saved before TextMouth kept their words, which only the old text tells, go to the same seconds.
     func testPlacesWithoutWordsAreReadInTheOldText() throws {
         let (book, copy) = try copies()

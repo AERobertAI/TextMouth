@@ -1446,6 +1446,104 @@ final class StoreUpdateTests: XCTestCase {
         XCTAssertNil(StoreFetch.pointer(in: untracked))
     }
 
+    /// Replace Existing with sync off, on a book that this device never downloaded, or of which it lacks the transcript that
+    /// another device made. The new copy goes up as the book's next version. The transcript stays with it on the other
+    /// device, where the replacement would have deleted it, and comes here with the next download (B255).
+    func testACopyThatReplacedABookNotHereGoesUpAndTakesNothingFromIt() async throws {
+        for (isKnown, isReplacedTwice) in [(true, false), (false, false), (true, true), (false, true)] {
+            let world = try await makeWorld(), edition = "edition.txt", words = "{\"segments\":[\"a harbour\"]}"
+            let prior = try nextVersion(world) { package in try self.write(words, as: Name.transcript, in: package) }
+            _ = try await world.fetch.update(package: world.second, to: prior.manifestName, takesDerivedText: false)
+
+            // A third device has the book as a placeholder, whose pointer lists no file until a download has begun.
+            var pointer = StoreFetch.placeholderPointer(storeID: world.storeID, manifestName: prior.manifestName, manifest: prior.manifest)
+            if !isKnown {
+                pointer.files = []
+                pointer.madeFrom = nil
+            }
+            var new = try makeSandboxDirectory("replace-unseen")
+            try write("{\"title\":\"Third\"}", as: Name.record, in: new)
+            try write("Another edition.", as: edition, in: new)
+            try handOn(pointer, to: new)
+            if isReplacedTwice {
+                let last = try makeSandboxDirectory("replace-unseen-again")
+                for name in [Name.record, edition] {
+                    try FileManager.default.copyItem(at: new.appendingPathComponent(name), to: last.appendingPathComponent(name))
+                }
+                try handOn(StoreFetch.pointer(in: new), to: last)
+                new = last
+            }
+            let stored = try XCTUnwrap(StoreFetch.storedPointer(in: new))
+            XCTAssertGreaterThan(stored.formatVersion, SyncFormats.currentVersion, "an older TextMouth would delete the transcript")
+            XCTAssertFalse(StoreFetch.isMissingFiles(new), "it opens without a download")
+            XCTAssertEqual(look(new, world, recorded: prior.manifestName, held: prior.manifestName, source: edition), .changed)
+
+            let staging = try makeSandboxDirectory("staging-third")
+            let fetch = StoreFetch(folder: world.backup.folder, storeID: world.storeID, staging: staging)
+            let backup = StoreBackup(folder: world.backup.folder, storeID: world.storeID, staging: staging)
+            // Offline, a book it knows nothing of waits, and stays as it is.
+            if !isKnown {
+                world.drive.setOffline(true)
+                do {
+                    try await fetch.restoreRemnants(in: new, mayFetch: { _ in true }, mayReplace: { true })
+                    XCTFail("it can't know what else the book has")
+                } catch { XCTAssertTrue(error is StoreFetch.UpdateDeferred) }
+                world.drive.setOffline(false)
+                XCTAssertEqual(StoreFetch.storedPointer(in: new), stored)
+            }
+            try await fetch.restoreRemnants(in: new, mayFetch: { _ in true }, mayReplace: { true })
+            let next = try backup.back(up: new, bookID: bookID, source: edition)
+            try backup.markUploaded(package: new, bookID: bookID, result: next)
+
+            let outcome = try await world.fetch.update(package: world.second, to: next.manifestName, takesDerivedText: false)
+            XCTAssertEqual(outcome.contentPath, edition)
+            XCTAssertFalse(outcome.keptBothFiles, "it was replaced on purpose")
+            XCTAssertEqual(text(of: edition, in: world.second), "Another edition.")
+            XCTAssertNil(text(of: Name.book, in: world.second))
+            XCTAssertEqual(text(of: Name.transcript, in: world.second), words)
+
+            XCTAssertTrue(StoreFetch.isMissingFiles(new))
+            try await fetch.fetch(package: new)
+            XCTAssertEqual(text(of: Name.transcript, in: new), words)
+            XCTAssertNil(text(of: Name.book, in: new))
+            XCTAssertEqual(text(of: edition, in: new), "Another edition.")
+            XCTAssertEqual(StoreFetch.storedPointer(in: new)?.formatVersion, SyncFormats.currentVersion)
+            XCTAssertEqual(look(new, world, recorded: next.manifestName, held: next.manifestName, source: edition), .unchanged)
+        }
+    }
+
+    /// Before such a copy goes up, another device's version comes in: its transcript is newer, and its file is the one that
+    /// was replaced. The new copy stays the book here, and brings that transcript with it (B255).
+    func testAnotherDevicesVersionMeetsACopyThatReplacedABookNotHere() async throws {
+        for isKnown in [true, false] {
+            let world = try await makeWorld(), edition = "edition.txt"
+            var pointer = StoreFetch.placeholderPointer(
+                storeID: world.storeID, manifestName: world.manifest, manifest: try await world.fetch.storedManifest(named: world.manifest, of: bookID)
+            )
+            if !isKnown {
+                pointer.files = []
+                pointer.madeFrom = nil
+            }
+            let new = try makeSandboxDirectory("replace-unseen")
+            try write("{\"title\":\"Third\"}", as: Name.record, in: new)
+            try write("Another edition.", as: edition, in: new)
+            try handOn(pointer, to: new)
+            let newer = try nextVersion(world) { package in try self.write("{\"segments\":[]}", as: Name.transcript, in: package) }
+
+            let staging = try makeSandboxDirectory("staging-third")
+            let fetch = StoreFetch(folder: world.backup.folder, storeID: world.storeID, staging: staging)
+            _ = try await fetch.update(package: new, to: newer.manifestName, takesDerivedText: false, source: edition)
+            XCTAssertEqual(text(of: edition, in: new), "Another edition.")
+            XCTAssertNil(text(of: Name.book, in: new), "the replaced file came back")
+            XCTAssertEqual(text(of: Name.transcript, in: new), "{\"segments\":[]}")
+            let backup = StoreBackup(folder: world.backup.folder, storeID: world.storeID, staging: staging)
+            let next = try backup.back(up: new, bookID: bookID, source: edition)
+            XCTAssertEqual(
+                Set(next.manifest.files.filter(\.travels).map(\.path)), [edition, Name.transcript, Name.descriptions]
+            )
+        }
+    }
+
     /// A partial download has just the first file of two. The replacement
     /// also has just that file, with new bytes at the same size and date.
     /// Both the change and the omission must travel (FU76).
