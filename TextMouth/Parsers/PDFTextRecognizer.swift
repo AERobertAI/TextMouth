@@ -75,8 +75,9 @@ package struct TextRecognitionStop: Equatable, Sendable {
     /// Whether the disk had little room when recognition stopped.
     package var spaceIsShort: Bool
     /// Whether words were read on a later page of the book all the same, so
-    /// that the fault may be the page's own (`TextRecognitionStops`).
-    package var laterPageWasRead = false
+    /// that the fault may be the page's own (`TextRecognitionStops`), and
+    /// starting TextMouth again is no advice to give.
+    package var worksAgain = false
 
     /// A stop with `freeBytes` free on the disk, nil when that is not known.
     package init(freeBytes: Int64?, isPhone: Bool = ThisDevice.isPhone) {
@@ -91,6 +92,9 @@ package struct TextRecognitionStop: Equatable, Sendable {
 
     /// What a listener is told.
     package var message: String { message() }
+
+    /// `message`, while it is true: nil once recognition works again.
+    package var advice: String? { worksAgain ? nil : message }
 
     /// What stopped, what helps, and, when the disk has little room, that
     /// this can be why. An iPhone's app has no Quit, and going Home leaves it
@@ -137,6 +141,7 @@ package struct TextRecognitionStops: Sendable {
     /// Recognition stopped on a page.
     package mutating func pageFailed() {
         stop = stop ?? .now()
+        stop?.worksAgain = false
         failedInARow += 1
     }
 
@@ -144,7 +149,7 @@ package struct TextRecognitionStops: Sendable {
     /// is no sign that recognition works.
     package mutating func wordsWereRead() {
         failedInARow = 0
-        stop?.laterPageWasRead = true
+        stop?.worksAgain = true
     }
 }
 

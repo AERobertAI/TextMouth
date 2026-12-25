@@ -213,7 +213,7 @@ enum PictureWording {
         guard described > 0 || left > 0 else { return nothingToDescribe }
         var said = [self.described(count: described)]
         if left > 0 { said.append(leftForAnotherRun(count: left)) }
-        if let stop { said.append(stop.message) }
+        if let advice = stop?.advice { said.append(advice) }
         return SentenceWording.joined(said)
     }
 

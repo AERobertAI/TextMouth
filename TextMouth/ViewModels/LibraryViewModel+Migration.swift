@@ -1441,7 +1441,7 @@ extension LibraryViewModel {
         return TextCacheUpdate(
             summary: ContentAnalysisSummary(committed: committed, movedPlaces: generated.movedPlaces),
             textForOpenReader: textForOpenReader,
-            recognitionStopped: generated.report.pdf?.recognitionStop != nil
+            recognitionStopped: generated.report.pdf?.recognitionStop?.worksAgain == false
         )
     }
 

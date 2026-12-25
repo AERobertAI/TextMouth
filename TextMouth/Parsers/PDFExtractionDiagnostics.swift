@@ -147,15 +147,16 @@ package struct PDFExtractionDiagnostics: Equatable, Sendable {
     /// in images: "Text recognition could not read 1 of 3 pages: page 2
     /// (its picture could not be decoded)." (`PageImageWording.pagesNotRead`).
     /// Recognition that stopped is told first, what helps with it before the
-    /// pages, and that they are read when the app next starts after them.
+    /// pages, unless it works again, and that they are read when the app next
+    /// starts after them.
     /// Each case is a whole sentence of its own (FR34): "its" or "their"
     /// agrees with how many pages it names, and a page's reason inside the
     /// parentheses is a parser's English.
     package var problem: String? {
         guard let recognitionStop else { return unreadPagesProblem }
-        return SentenceWording.joined(
-            [recognitionStop.message] + (unreadPagesProblem.map { [$0, TextRecognitionStop.readsPagesLater] } ?? [])
-        )
+        let pages = unreadPagesProblem.map { [$0, TextRecognitionStop.readsPagesLater] } ?? []
+        let said = [recognitionStop.advice].compactMap { $0 } + pages
+        return said.isEmpty ? nil : SentenceWording.joined(said)
     }
 
     /// `problem`'s sentence for the pages OCR could not run on.

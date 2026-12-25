@@ -641,9 +641,9 @@ enum MarkdownCacheService {
     }
 
     /// Whether `error`, from a reading of a book, says that text recognition
-    /// stopped (B252).
+    /// stopped (B252) and didn't work again.
     static func saysRecognitionStopped(_ error: any Error) -> Bool {
-        error is TextRecognitionStopped || (error as? PagesNotReadAgain)?.report.pdf?.recognitionStop != nil
+        error is TextRecognitionStopped || (error as? PagesNotReadAgain)?.report.pdf?.recognitionStop?.worksAgain == false
     }
 
     /// Makes sure that a reading of `book` takes no page's words away. Text

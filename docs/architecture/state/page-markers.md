@@ -124,7 +124,7 @@ The page reader's version (PG09): which page reader wrote a book's content.md.
   `PageImageText.lettersMissed(by:of:)` is the one rule, and a page read in another script than the Latin for the first time has fewer letters and stands (B224).
   When such a page failed, or lacks 20 letters or more, the generation notes a failed run, as for textutil's: "1.1.0+failed-once", then "1.1.0+failed".
   Where text recognition stopped (B252, `TextRecognitionStops`), every page it left unread keeps what content.md has of it, and "1.1.0+pages-unread" notes a text that lacks pages, which the reader says (`MissingBookFiles.pageTexts`).
-  Such a book is read again at every launch until its pages are read; one of which a later page was read is tried once more only, since the fault may be a page's own.
+  Such a book is read again at every launch until its pages are read; one in which words were read after that (`TextRecognitionStop.worksAgain`) is tried once more only, since the fault may be a page's own.
   A content.md that isn't this reader's text of the file as it is now, an edited one for instance, lends a page nothing: when recognition fails on a page with words there, nothing is written, and a package opened with its text keeps that text.
   Redo Text Extraction takes all of a book or nothing: when a page would keep its text, it writes nothing and names the book among those that couldn't be read again.
   A fix that lets a reader take a file it refused must raise that reader's version.

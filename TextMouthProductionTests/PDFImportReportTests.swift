@@ -352,6 +352,9 @@ final class PDFImportReportTests: XCTestCase {
         let imported = try importWithReport(pdf)
 
         XCTAssertEqual(imported.report.pdf?.pagesWhereOCRCouldNotRun, [2])
+        let warning = try XCTUnwrap(imported.warning)
+        XCTAssertTrue(warning.contains("page 2"), warning)
+        XCTAssertFalse(warning.contains("Quit TextMouth"), "recognition works again: \(warning)")
         var book = imported.book
         XCTAssertTrue(PageReaderVersions.isDueForPages(book), book.pageReaderVersion ?? "no stamp")
         _ = try XCTUnwrap(MarkdownCacheService.generateCacheAnalyzeAndStamp(for: &book))
