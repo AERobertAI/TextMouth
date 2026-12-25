@@ -4746,21 +4746,33 @@ enum FileImportService {
                     continue
                 }
 
-                // addBook guards against duplicate hashes — only truly new books get added
-                let countBefore = library.books.count
-                library.addBook(orphan.book)
-                if library.books.count > countBefore {
-                    adopted += 1
-                    adoptedHere[orphan.book.id] = (
-                        package: url.lastPathComponent,
-                        recordWritten: recordWrittenTime(inPackageAt: url)
+                // A copy of a book that the library listed before the walk
+                // stays out, as an import a crash cut short leaves one: its
+                // index knows of no second copy. Two copies that this walk
+                // both finds, as an index rebuilt from the packages does, are
+                // both listed. Nothing says there which was a book, and one
+                // kept with Keep Both would be lost to the listener with its
+                // place and bookmarks, though its package is still here.
+                guard !library.books.contains(where: {
+                    !$0.isFeedItem && $0.md5Hash == orphan.book.md5Hash && adoptedHere[$0.id] == nil
+                }) else {
+                    DiagnosticLog.event(
+                        .storage,
+                        "ORPHAN_COPY_LISTED: \(url.lastPathComponent): the library lists a book with its checksum, so it was left as it is"
                     )
+                    continue
+                }
+                library.books.append(orphan.book)
+                adopted += 1
+                adoptedHere[orphan.book.id] = (
+                    package: url.lastPathComponent,
+                    recordWritten: recordWrittenTime(inPackageAt: url)
+                )
 
-                    // Update the bookInfo.json folderPath if it was empty but the .tmb
-                    // lives inside a subfolder (common with orphans from zip imports)
-                    if orphan.recordedFolderPath != orphan.book.folderPath {
-                        folderPathFixes[orphan.book.id] = orphan.book
-                    }
+                // Update the bookInfo.json folderPath if it was empty but the .tmb
+                // lives inside a subfolder (common with orphans from zip imports)
+                if orphan.recordedFolderPath != orphan.book.folderPath {
+                    folderPathFixes[orphan.book.id] = orphan.book
                 }
             }
             for (row, candidate) in moved where isAstray(library.books[row]) {
