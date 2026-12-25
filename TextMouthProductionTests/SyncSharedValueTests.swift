@@ -59,6 +59,86 @@ final class SyncSharedValueTests: XCTestCase {
         }
     }
 
+    // MARK: - How much of the formatted text shows at once (FR95)
+
+    /// The key of how much of a book's formatted text shows at once.
+    private func scopeKey(_ id: UUID) -> SyncKey { .bookValue(id, name: "formattedTextScope") }
+
+    /// The choice is the person's once made: a book nobody chose for sends nothing, and one gone back to
+    /// a chapter says so, or the other devices would keep the page.
+    func testHowMuchTextShowsIsSentOnceChosen() {
+        var paged = Fixtures.book()
+        paged.formattedTextScope = "page"
+        var goneBack = Fixtures.book()
+        goneBack.formattedTextScope = "chapter"
+        let plain = Fixtures.book()
+        let values = SyncProjection.of(Fixtures.library(books: [paged, goneBack, plain]), contents: [:]).values
+
+        XCTAssertEqual(values[scopeKey(paged.id)], .string("page"))
+        XCTAssertEqual(values[scopeKey(goneBack.id)], .string("chapter"))
+        XCTAssertNil(values[scopeKey(plain.id)])
+    }
+
+    /// Another device's choice goes into the row at once, in a book held here and in one new here, with
+    /// nothing read again. One only a later TextMouth knows goes in too, shows a chapter, and is sent on
+    /// as it came. One that is no text changes nothing.
+    func testAnotherDevicesChoiceOfHowMuchTextShowsIsWrittenToTheRow() throws {
+        let sent = Fixtures.book()
+        let held = Fixtures.library(books: [Fixtures.book(id: sent.id)])
+        for scope in ["page", "aLaterScope"] {
+            let winners = Fixtures.registers(Fixtures.presence(of: sent, wall: 1) + [
+                Fixtures.entry(scopeKey(sent.id), .string(scope), wall: 5),
+            ])
+            for library in [held, Fixtures.library()] {
+                let application = SyncMerge.apply(winners, to: library, voices: nil)
+                let row = try XCTUnwrap(application.library.books.first ?? application.booksToAdd.first?.book)
+                XCTAssertEqual(row.formattedTextScope, scope)
+                XCTAssertTrue(application.appliedKeys.contains(scopeKey(sent.id)))
+                XCTAssertTrue(application.sharedValueUpdates.isEmpty)
+                XCTAssertEqual(SyncProjection.of(Fixtures.library(books: [row]), contents: [:]).values[scopeKey(sent.id)], .string(scope))
+            }
+            // The row the library holds by now takes it from the merge.
+            let application = SyncMerge.apply(winners, to: held, voices: nil)
+            let merge = SyncRowMerge.make(applying: application, start: held, current: held, added: [])
+            XCTAssertEqual(merge.library.books.first?.formattedTextScope, scope)
+        }
+        XCTAssertEqual(FormattedTextScope(kept: "page"), .page)
+        XCTAssertEqual(FormattedTextScope(kept: "aLaterScope"), .chapter)
+        XCTAssertEqual(FormattedTextScope(kept: nil), .chapter)
+
+        let noText = Fixtures.registers(Fixtures.presence(of: sent, wall: 1) + [Fixtures.entry(scopeKey(sent.id), .null, wall: 5)])
+        var mine = Fixtures.book(id: sent.id)
+        mine.formattedTextScope = "page"
+        let kept = SyncMerge.apply(noText, to: Fixtures.library(books: [mine]), voices: nil)
+        XCTAssertEqual(kept.library.books.first?.formattedTextScope, "page")
+    }
+
+    /// A row whose choice is no text at all, as a later TextMouth's may be, still opens with its library.
+    /// The choice reads as none, is written back as it was, and is neither sent nor written over, until
+    /// the listener chooses.
+    func testAChoiceThatCannotBeReadIsLeftAlone() throws {
+        let plain = Fixtures.book()
+        var stored = try XCTUnwrap(JSONSerialization.jsonObject(with: JSONEncoder().encode(plain)) as? [String: Any])
+        stored["formattedTextScope"] = ["headings": 2]
+        var later = try JSONDecoder().decode(Book.self, from: JSONSerialization.data(withJSONObject: stored))
+        XCTAssertNil(later.formattedTextScope)
+        let written = try XCTUnwrap(JSONSerialization.jsonObject(with: JSONEncoder().encode(later)) as? [String: Any])
+        XCTAssertEqual(written["formattedTextScope"] as? [String: Int], ["headings": 2])
+        XCTAssertNil(SyncProjection.of(Fixtures.library(books: [later]), contents: [:]).values[scopeKey(plain.id)])
+
+        let winners = Fixtures.registers(Fixtures.presence(of: plain, wall: 1) + [
+            Fixtures.entry(scopeKey(plain.id), .string("page"), wall: 5),
+        ])
+        let application = SyncMerge.apply(winners, to: Fixtures.library(books: [later]), voices: nil)
+        XCTAssertNil(application.library.books.first?.formattedTextScope)
+        XCTAssertFalse(application.appliedKeys.contains(scopeKey(plain.id)))
+
+        later.formattedTextScope = "page"
+        let chosen = try JSONDecoder().decode(Book.self, from: JSONEncoder().encode(later))
+        XCTAssertEqual(chosen.formattedTextScope, "page")
+        XCTAssertTrue(chosen.unreadableFields.isEmpty)
+    }
+
     // MARK: - Projecting
 
     /// A book that made a choice projects its key; a book that made none projects no key at all,

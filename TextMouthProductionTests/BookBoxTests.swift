@@ -217,6 +217,7 @@ final class BookBoxTests: XCTestCase {
             ("localEndOfBookBehavior", { $0.localEndOfBookBehavior = $1.localEndOfBookBehavior }),
             ("localSkipForwardUnit", { $0.localSkipForwardUnit = $1.localSkipForwardUnit }),
             ("localSkipBackwardUnit", { $0.localSkipBackwardUnit = $1.localSkipBackwardUnit }),
+            ("formattedTextScope", { $0.formattedTextScope = $1.formattedTextScope }),
             ("manualSortOrder", { $0.manualSortOrder = $1.manualSortOrder }),
             ("audioDuration", { $0.audioDuration = $1.audioDuration }),
             ("audioAlbum", { $0.audioAlbum = $1.audioAlbum }),

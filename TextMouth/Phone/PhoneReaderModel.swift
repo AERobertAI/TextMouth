@@ -259,6 +259,7 @@ final class PhoneReaderModel {
             goToPage: reader.hasSeveralPages ? reader.currentPagePosition.label : "",
             goToTime: reader.goToTimeStartingText,
             textShownAs: reader.settingsViewModel.bookContentMode.shown(forAudiobook: reader.isAudioBook),
+            textShownBy: reader.formattedTextScope ?? .chapter,
             readingListPlace: reader.readingListPlace,
             hasReadOnlyBookInfo: PhoneBookInfoKind(of: reader.book) == .readOnly,
             liesInAPlace: !reader.playbackLayers.isEmpty,
@@ -768,6 +769,16 @@ final class PhoneReaderModel {
         invalidate()
         let shown = settings.bookContentMode.shown(forAudiobook: reader.isAudioBook)
         announceLater([VoiceOverAnnouncement(message: BookContentWording.value(for: shown), priority: .high)])
+    }
+
+    /// Show text by was activated (FR95): this book's formatted text shows
+    /// the other amount at once (`FormattedTextScope.next`), and its name is
+    /// said a moment later, as Show text as's is.
+    func showTextByTheNextScope() {
+        guard let reader, let scope = reader.formattedTextScope?.next else { return }
+        reader.showFormattedText(by: scope)
+        invalidate()
+        announceLater([VoiceOverAnnouncement(message: BookContentWording.name(of: scope), priority: .high)])
     }
 
     /// Go to Spoken Passage, from the Book Actions menu (FR78): the Mac's
