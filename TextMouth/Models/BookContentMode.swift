@@ -99,8 +99,8 @@ enum BookContentMode: String, CaseIterable, Sendable {
 /// is kept with the book as its other choices are, so it goes to their other
 /// devices too (`Book.formattedTextScope`, `BookSharedValues.formattedTextScope`).
 ///
-/// The whole book is no choice: `docs/architecture/formatted-text.md` says
-/// what was measured.
+/// The whole book is no choice: `docs/architecture/formatted-text.md`, "One
+/// page at a time", says why.
 enum FormattedTextScope: String, CaseIterable, Sendable {
     /// The chapter speech is in, or a part of one too long to show at once:
     /// how every book shows until its listener chooses.
