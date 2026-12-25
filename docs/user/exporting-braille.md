@@ -13,7 +13,10 @@ In American (EBAE) and British braille, TextMouth mends what liblouis writes aga
 Letters after a number have their letter sign, so that "5a" isn't read as "51".
 In American braille the pound sign, and the marks inside a word such as "a.m.", have their own cells.
 Web addresses and file names are in each code's own computer braille, and "æ" and "œ" are two letters each.
-A book exported before version 0.6.13 keeps its old braille, so export it again to get this.
+Raised and lowered figures, as in "m²" and "H₂O", have their signs in Unified English Braille and British braille, and are in parentheses in American braille: "H(2)O".
+A note's number stands after an asterisk in American and British braille, as their rules say.
+American braille writes "times", "by", and "minus" for × and −, and British braille has a sign for each sign of arithmetic, with a space before it.
+A book exported before version 0.6.13 keeps its old braille, and one before 0.6.14 has codes in place of most raised and lowered figures, so export it again to get this.
 A PEF is XML that holds the same pages as Unicode braille, for embossers; its head names the book's title, its author when the library has one, its language (English when the book names none), a unique identifier, and the date it was made.
 
 ## The braille options

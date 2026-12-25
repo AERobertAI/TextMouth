@@ -220,6 +220,8 @@ These are read in a BRF, a PEF, and a BARD book; an eBraille book says itself wh
 - A micro sign before a unit stays µ: "5 µm", "10 µmol", and units written with it, as µg, µs, µL, and µHz.
   An italic word of two or more letters that begins with m, and does not follow a number, is read as italic: "mama", and not "µama".
   A micro unit with no number before it cannot be told from such a word, so it reads as italic.
+- Longer words that hold the sign of a shorter one are read whole, "aftermath" and "roundabout", and letters that only look like such a sign are letters: "armchair" and "Lloyd", where the table read "armuchair" and "Littleoyd".
+- A word between two asterisks or underscores is read as the word: "*good*", where the table read "*gd*".
 - Computer braille, in which American books write web and mail addresses and file names, is read sign by sign: "info@aph.org", where the table read "infoàphorg".
 
 ### Contracted Unified English Braille words
@@ -243,7 +245,8 @@ Uncontracted British braille is read the same way, with the uncontracted America
 
 - Two numbers that stand together read as a time where they can be one, "10:30", and else with a space between them, "8 9 36" for a date, since the braille leaves out what stood there.
 - Web and mail addresses and file names, for which British braille has a computer code of its own, are read sign by sign: "www.bbc.co.uk", where "+wwwddbbcddcodduk" was read.
-- Some words still read wrongly: a few such as "hereafter", and accented letters.
+- Raised and lowered numbers are read as such, "m²", "H₂O", and "10⁸", and so are the signs × ÷ + = and −.
+- Accented letters still read wrongly.
 - The book keeps no liblouis version, so no macOS update stops it from being read again, and an iPhone reads it as the Mac does.
 - Exports in this code are written with the British table.
 
