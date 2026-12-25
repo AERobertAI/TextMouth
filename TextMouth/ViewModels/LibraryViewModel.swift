@@ -704,8 +704,9 @@ final class LibraryViewModel: ObservableObject {
         lookForProtectedBooks()
         setupDataDirectoryChangeHandler()
         // Delete the originals of recordings and edited audiobooks whose
-        // time is up, off the main thread, downloading nothing (FR04).
-        sweepAudioOriginalsInBackground()
+        // time is up, off the main thread, downloading nothing (FR04), and
+        // finish the saves of edited audio that a stop cut short (FU119).
+        sweepAudioOriginalsAtLaunch()
         // Clear what the audio editor left in this Mac's caches when
         // TextMouth last ended with editors open, off the main thread.
         removeStaleAudioEditCachesInBackground()

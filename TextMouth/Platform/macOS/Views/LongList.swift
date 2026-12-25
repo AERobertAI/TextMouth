@@ -1,28 +1,23 @@
 import AppKit
 import SwiftUI
 
-// A list of hundreds or thousands of rows in a sheet of the Mac app (B221).
+// The lists of a book's reader in the Mac app: Headings, Bookmarks and the results of Search in Book (B221, FU105).
 //
-// Where a list keeps every row alive, SwiftUI makes an accessibility element for each row at VoiceOver's first question, and
-// for each control that can take the keyboard's focus it searches the whole window. So the time grows with the square of the
-// rows: the Headings of a book with 2,912 of them stood still for over a minute. The two obvious cures are no cures here. A
-// `LazyVStack` lets rows go as they leave the view, and VoiceOver loses its place with them; a `List` is a table to VoiceOver.
+// SwiftUI's own list of buttons served VoiceOver badly, however long it was. It makes an accessibility element for each row at
+// VoiceOver's first question, and for each control that can take the keyboard's focus it searches the whole window. So the time
+// grows with the square of the rows: 60 bookmarks took 3 seconds to open, and the Headings of a book with 2,912 of them stood
+// still for over a minute. It also makes its rows anew after a Delete, and VoiceOver then began the next bookmark twice in 25
+// of 25 (B240). A `LazyVStack` lets rows go as they leave the view, and VoiceOver loses its place with them; a `List` is a table.
 //
 // A `LongList` draws only the rows in view and has one light element for every row, drawn or not. An element lives as long as
 // its row is listed, and makes its words only when it is asked for them. VoiceOver is given the elements around the row it is
 // on, and more as it goes on (`LongListRule.rowsGiven`).
+//
+// Each row is as high as its words need, and nobody knows how high before it is drawn. So a row is measured as it comes into
+// view, and the height of one that never did is guessed from the first ones (`LongListElementsView.settle(_:at:)`).
 
-/// Which lists are drawn as a `LongList`.
+/// How much of a `LongList` VoiceOver has.
 enum LongListRule {
-    /// The most controls the rows of a list hold together for all of them to be made at once, as a short list's are. At 250
-    /// VoiceOver waits about 0.4 seconds for them, and at 500 about 1.5 (measured on macOS 27.2 with made-up rows).
-    static let controlLimit = 250
-
-    /// Whether a list of `rows` rows, each holding `controlsInEach` controls, is drawn as a `LongList`.
-    static func applies(rows: Int, controlsInEach: Int) -> Bool {
-        rows * controlsInEach > controlLimit
-    }
-
     /// How many rows VoiceOver has to each side of the one it is on.
     static let reach = 100
     /// VoiceOver gets the next rows once it has fewer than this many before it in one direction.
@@ -62,11 +57,8 @@ struct LongListRow {
     struct SideButton {
         /// What VoiceOver calls the button.
         let label: String
-        /// Its picture, a system symbol, and what the pointer shows for it.
-        let systemImage: String
-        let help: String
-        /// What pressing it does.
-        let perform: () -> Void
+        /// The command the button carries out: its picture, and its name, which the pointer shows.
+        let command: VoiceOverAction
     }
 
     /// What VoiceOver reads for the row.
@@ -102,16 +94,17 @@ struct LongListLanding<ID: Hashable> {
     var returnsVoiceOverOnClose = false
 }
 
-/// A list in a scroll view that draws only the rows in view, all of one height, while VoiceOver and the keyboard know the
-/// whole list. The keyboard has it as one stop: Up and Down Arrow, Page Up and Page Down, Home, and End move through the rows,
-/// Return or Space presses the one it is on, and Control-Return opens its menu.
+/// A list in a scroll view that draws only the rows in view, each as high as its words need, while VoiceOver and the keyboard
+/// know the whole list. Up and Down Arrow, Page Up and Page Down, Home, and End move the keyboard through the rows, Return or
+/// Space presses what it is on, and Control-Return opens the row's menu. With Keyboard Navigation on, Tab goes from a row to
+/// the buttons beside it and then out of the list.
 struct LongList<Item, ID: Hashable & Sendable, Row: View>: View {
     /// What the list shows, in order.
     let items: [Item]
     /// What tells an item from the others for as long as it is listed.
     let id: KeyPath<Item, ID>
-    /// The height of a row, with the line under it.
-    let rowHeight: CGFloat
+    /// What VoiceOver calls the list, if it has a name.
+    var name: String?
     /// Where VoiceOver lands.
     let landing: LongListLanding<ID>
     /// The name of the rotor that lists the rows, and what it calls an item.
@@ -119,26 +112,17 @@ struct LongList<Item, ID: Hashable & Sendable, Row: View>: View {
     let rotorLabel: (Item) -> String
     /// What an item's row says and does.
     let describe: (Item) -> LongListRow
-    /// An item's row as it is drawn, but for its side buttons.
+    /// An item's row as it is drawn, but for its side buttons and the space around it.
     @ViewBuilder let row: (Item) -> Row
 
-    /// The row the keyboard is on, while the list has the keyboard.
-    @State private var keyboardRow: ID?
-    /// Reaches the view that holds the elements.
+    /// Reaches the view that holds the rows and their elements.
     @State private var elements = LongListElements()
     /// The window's keys in force, which an action whose command has one names after its own name (FR22).
     @Environment(\.shortcutKeys) private var keys
 
     var body: some View {
-        ScrollView {
-            LazyVStack(spacing: 0) {
-                ForEach(items, id: id) { item in drawnRow(item) }
-            }
-            // VoiceOver has the elements behind the rows instead.
-            .accessibilityHidden(true)
-            .background(LongListElementsHost(elements: elements, contents: contents))
-        }
-        .background { if landing.row != nil { arrival.id(landing.request) } }
+        LongListHost(elements: elements, contents: contents)
+            .background { if landing.row != nil { arrival.id(landing.request) } }
     }
 
     /// Brings VoiceOver, and the keyboard where it is to come too, to the marked element once the list is in a window.
@@ -148,63 +132,84 @@ struct LongList<Item, ID: Hashable & Sendable, Row: View>: View {
         return arrival
     }
 
-    /// An item's row for the eye and the pointer, tinted while the keyboard is on it. Nothing in it takes the keyboard, whose
-    /// stop is the list.
-    private func drawnRow(_ item: Item) -> some View {
-        let content = describe(item)
-        return VStack(spacing: 0) {
-            HStack(spacing: 0) {
-                row(item)
-                    .lineLimit(1)
-                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
-                    .contentShape(Rectangle())
-                    .onTapGesture { content.press?() } // lint-ok: for the pointer; the row's element is the button
-                ForEach(Array(content.sideButtons.enumerated()), id: \.offset) { _, button in
-                    Image(systemName: button.systemImage) // lint-ok: hidden with all the rows; its element has the name
-                        .frame(width: LongListElement.sideButtonWidth)
-                        .frame(maxHeight: .infinity)
-                        .contentShape(Rectangle())
-                        .onTapGesture(perform: button.perform) // lint-ok: for the pointer; its element is the button
-                        .help(button.help)
-                }
-            }
-            Divider()
-        }
-        .frame(height: rowHeight)
-        .background(Color.accentColor.opacity(item[keyPath: id] == keyboardRow ? 0.25 : 0))
-        .contextMenu {
-            ForEach(Array(content.actions.enumerated()), id: \.offset) { _, action in
-                Button(action.name, action: action.perform)
-            }
-        }
-    }
-
-    /// What the elements stand for, as the list is now.
+    /// What the list's view shows, as the list is now.
     private var contents: LongListContents {
         LongListContents(
             ids: items.map { AnyHashable($0[keyPath: id]) },
+            name: name,
             sideButtonCount: items.first.map { describe($0).sideButtons.count } ?? 0,
-            rowHeight: rowHeight,
             landingIndex: landing.row.flatMap { row in items.firstIndex { $0[keyPath: id] == row } },
             landingRequest: landing.request,
             landingScrollsEachTime: landing.scrollsEachTime,
             rotorName: rotorName,
             rotorLabel: { rotorLabel(items[$0]) },
             describe: { describe(items[$0]) },
-            actionName: { keys.title($0.name, naming: $0.shortcut) },
-            keyboardMoved: { keyboardRow = $0?.base as? ID }
+            draw: { index, described, stop in AnyView(LongListDrawnRow(row: described, keyboardStop: stop) { row(items[index]) }) },
+            actionName: { keys.title($0.name, naming: $0.shortcut) }
         )
     }
 }
 
-/// What a `LongList` tells the view that holds its elements.
+/// A row as the eye and the pointer have it: its own button, those beside it, and a line under them. The keyboard and VoiceOver
+/// have the list's elements instead, so nothing here is a stop of theirs.
+private struct LongListDrawnRow<Content: View>: View {
+    /// What the row does.
+    let row: LongListRow
+    /// Which of the row's buttons the keyboard is on (`LongListElementsView.keyboardStop`), or nil when it isn't in the row.
+    let keyboardStop: Int?
+    /// What the row shows.
+    @ViewBuilder let content: () -> Content
+
+    var body: some View {
+        VStack(spacing: 0) {
+            HStack(spacing: 0) {
+                Button { row.press?() } label: {
+                    content()
+                        .padding(.horizontal)
+                        .padding(.vertical, 6)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .focusable(false)
+                .overlay { ring(atStop: 0) }
+                ForEach(Array(row.sideButtons.enumerated()), id: \.offset) { number, button in
+                    Button(action: button.command.perform) {
+                        Label(button.command.name, systemImage: button.command.systemImage ?? "")
+                            .labelStyle(.iconOnly)
+                            .frame(width: LongListElement.sideButtonWidth)
+                            .frame(maxHeight: .infinity)
+                            .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.borderless)
+                    .focusable(false)
+                    .help(button.command.name)
+                    .overlay { ring(atStop: number + 1) }
+                }
+            }
+            .padding(.trailing, row.sideButtons.isEmpty ? 0 : LongListElement.spaceAfterButtons)
+            .background(Color.accentColor.opacity(keyboardStop == nil ? 0 : 0.25))
+            Divider()
+        }
+        .fixedSize(horizontal: false, vertical: true)
+    }
+
+    /// The ring around the button the keyboard is on, in the system's colour for it, which follows Increase Contrast.
+    @ViewBuilder private func ring(atStop stop: Int) -> some View {
+        if stop == keyboardStop {
+            RoundedRectangle(cornerRadius: 4).strokeBorder(Color(nsColor: .keyboardFocusIndicatorColor), lineWidth: 3).padding(1)
+        }
+    }
+}
+
+/// What a `LongList` tells the view that holds its rows and their elements.
 struct LongListContents {
     /// Each row's identity, in order.
     let ids: [AnyHashable]
+    /// What VoiceOver calls the list.
+    let name: String?
     /// How many buttons each row has beside its own.
     let sideButtonCount: Int
-    /// The height of each row.
-    let rowHeight: CGFloat
     /// The index of the row VoiceOver lands on, if it is listed, and the number of the request for it.
     let landingIndex: Int?
     let landingRequest: Int
@@ -217,10 +222,10 @@ struct LongListContents {
     let rotorLabel: (Int) -> String
     /// What the row at an index says and does.
     let describe: (Int) -> LongListRow
+    /// The row at an index as it is drawn, given what it says and does, and which of its buttons the keyboard is on.
+    let draw: (Int, LongListRow, Int?) -> AnyView
     /// What VoiceOver calls an action.
     let actionName: (VoiceOverAction) -> String
-    /// Told which row the keyboard is on, or nil once it has left the list.
-    let keyboardMoved: (AnyHashable?) -> Void
 
     /// One request for VoiceOver to land.
     struct Landing: Equatable {
@@ -229,38 +234,93 @@ struct LongListContents {
     }
 }
 
-/// Reaches a `LongList`'s elements from its other parts.
+/// Reaches a `LongList`'s view from its other parts.
 @MainActor
 final class LongListElements {
-    /// The view that holds them, while there is one.
+    /// The view that holds the rows and their elements, while there is one.
     weak var view: LongListElementsView?
 }
 
-/// Puts the view that holds a `LongList`'s elements behind its rows, as large as all of them together.
-private struct LongListElementsHost: NSViewRepresentable {
+/// Puts a `LongList`'s scroll view among SwiftUI's views.
+private struct LongListHost: NSViewRepresentable {
     let elements: LongListElements
     let contents: LongListContents
 
-    func makeNSView(context: Context) -> LongListElementsView {
-        let view = LongListElementsView()
-        elements.view = view
-        return view
+    func makeNSView(context: Context) -> LongListScrollView {
+        let scrollView = LongListScrollView()
+        elements.view = scrollView.list
+        return scrollView
     }
 
-    func updateNSView(_ view: LongListElementsView, context: Context) {
-        view.show(contents)
+    func updateNSView(_ scrollView: LongListScrollView, context: Context) {
+        scrollView.list.show(contents, in: context.environment)
     }
 }
 
-// MARK: - The Elements' View
+/// The scroll view of a `LongList`.
+///
+/// It is AppKit's and not SwiftUI's, since every place in it must be known at once: where VoiceOver finds a row, where a click
+/// falls and how far to scroll. SwiftUI's lazy stack guesses the places of the rows it has not drawn, and tells nobody.
+final class LongListScrollView: NSScrollView {
+    /// The view with the rows and their elements.
+    let list = LongListElementsView()
 
-/// Holds a `LongList`'s elements and takes the keyboard for it. It draws nothing, and the pointer goes past it to the rows.
+    /// A list that shows nothing yet.
+    init() {
+        super.init(frame: .zero)
+        verticalScroller = LongListScroller()
+        hasVerticalScroller = true
+        autohidesScrollers = true
+        drawsBackground = false
+        automaticallyAdjustsContentInsets = false
+        list.autoresizingMask = [.width]
+        documentView = list
+    }
+
+    @available(*, unavailable) required init?(coder: NSCoder) { fatalError("Never made from a file") }
+
+    /// The element under a point of the screen, such as one VoiceOver's cursor follows the pointer to. AppKit asks on the main thread only, but
+    /// doesn't declare it.
+    nonisolated override func accessibilityHitTest(_ point: NSPoint) -> Any? {
+        let found = MainActor.assumeIsolated { MainThreadBound(value: element(under: point)) }.value
+        return found ?? super.accessibilityHitTest(point)
+    }
+
+    /// What lies under a point of the screen: a row's element, or the list itself where no row is; nil outside the rows' place.
+    private func element(under point: NSPoint) -> Any? {
+        guard let window, contentView.bounds.contains(contentView.convert(window.convertPoint(fromScreen: point), from: nil)) else { return nil }
+        return list.element(atScreenPoint: point) ?? self
+    }
+}
+
+/// The scroll bar of a `LongList`. With Keyboard Navigation on, AppKit's own is a stop of Tab's, between the list and the control after it.
+private final class LongListScroller: NSScroller {
+    override class var isCompatibleWithOverlayScrollers: Bool { true }
+    override var acceptsFirstResponder: Bool { false }
+}
+
+/// A row of a `LongList` as it is drawn. The list has the keyboard for it, and its menu.
+private final class LongListRowView: NSHostingView<AnyView> {
+    /// The row's element, which outlives its drawing.
+    weak var element: LongListElement?
+    /// Whether it shows the row as it is now.
+    var isCurrent = false
+
+    override var acceptsFirstResponder: Bool { false }
+    override var canBecomeKeyView: Bool { false }
+    override func menu(for event: NSEvent) -> NSMenu? { element?.menu }
+}
+
+// MARK: - The Rows' View
+
+/// Holds a `LongList`'s rows and their elements, and takes the keyboard for them.
 ///
 /// The elements are given to the scroll view around it. As children of a view inside SwiftUI's, macOS sorted them all by their
 /// places at every question, which took 0.4 seconds at 2,912 rows and a second at 6,000.
 final class LongListElementsView: NSView, @preconcurrency NSAccessibilityCustomRotorItemSearchDelegate {
-    /// What the list shows now.
+    /// What the list shows now, and what its rows inherit from the views around it, such as the language's direction.
     private(set) var contents: LongListContents?
+    private var environment = EnvironmentValues()
     /// The rows' elements, in order. Each stays with its row while others come and go, so VoiceOver keeps its place.
     private(set) var elements: [LongListElement] = []
     /// The rows whose elements VoiceOver has now.
@@ -272,19 +332,20 @@ final class LongListElementsView: NSView, @preconcurrency NSAccessibilityCustomR
     /// What the rows asked about say and do, until the list shows something else. VoiceOver asks for each row's words five
     /// times as a list opens, and making them took most of the time the list took to answer.
     private var describedRows: [Int: LongListRow] = [:]
-    /// The row the keyboard is on, or was on last.
-    private(set) var keyboardIndex: Int?
     /// The latest request the rows have had their places for.
     private var shownRequest: Int?
 
     override var isFlipped: Bool { true }
-    override func hitTest(_ point: NSPoint) -> NSView? { nil }
 
-    /// Shows `contents` from now on.
-    func show(_ contents: LongListContents) {
+    /// Shows `contents` from now on, in the `environment` of the views around the list.
+    func show(_ contents: LongListContents, in environment: EnvironmentValues = EnvironmentValues()) {
         let previous = self.contents
-        self.contents = contents
+        (self.contents, self.environment) = (contents, environment)
         describedRows = [:]
+        userInterfaceLayoutDirection = environment.layoutDirection == .rightToLeft ? .rightToLeft : .leftToRight
+        enclosingScrollView?.userInterfaceLayoutDirection = userInterfaceLayoutDirection
+        enclosingScrollView?.setAccessibilityLabel(contents.name)
+        for element in drawnElements { element.drawing?.isCurrent = false }
         let isRenewed = previous?.ids != contents.ids
         if isRenewed { renewElements(from: previous?.ids ?? []) }
         let bringsVoiceOver = contents.landing != nil && contents.landing != previous?.landing
@@ -294,10 +355,13 @@ final class LongListElementsView: NSView, @preconcurrency NSAccessibilityCustomR
     }
 
     /// Makes elements for the rows that are new, and keeps those of the rows that were listed, whose identities were
-    /// `previous`. VoiceOver and the keyboard stay on their rows, or near them once those rows have gone; where every row is
-    /// new, as after another search, they begin anew.
+    /// `previous`. VoiceOver, the keyboard and the row at the top of the view stay on their rows, or near them once those rows
+    /// have gone; where every row is new, as after another search, they begin anew.
     private func renewElements(from previous: [AnyHashable]) {
         let before = elements
+        // Found while the places are still those of the rows before. A change that comes before the last one was laid out keeps the row
+        // that one holds: the places are the new rows' by then, and the view still stands where the old ones were.
+        let top = heldRow ?? topRow
         var kept = Dictionary(zip(previous, before)) { first, _ in first }
         // An element that isn't kept stands for no row any more.
         for element in before { element.index = nil }
@@ -317,13 +381,12 @@ final class LongListElementsView: NSView, @preconcurrency NSAccessibilityCustomR
             let later = before[index...].lazy.compactMap(\.index).first
             return kept.count == 1 ? later ?? earlier : earlier ?? later
         }
+        // Once a row has gone the keyboard is on the next one's own button, or Return on Delete would delete that one too.
+        if let keyboardIndex, before.indices.contains(keyboardIndex), before[keyboardIndex].index == nil { keyboardStop = 0 }
         keyboardIndex = keyboardIndex.flatMap(moved)
         place = place.flatMap(moved)
-        // Where the keyboard's row has gone, the one it is on now must be drawn so, or Return would press a row nobody can tell.
-        // SwiftUI takes no such word amid its update, so it comes a turn later.
-        DispatchQueue.main.async { [weak self] in
-            if let self, let index = self.keyboardIndex, self.window?.firstResponder === self { self.keyboardIsOn(index) }
-        }
+        heldRow = top.flatMap { top in moved(top.index).map { ($0, top.distance) } } ?? (elements.isEmpty ? nil : (0, 0))
+        placeRows()
     }
 
     /// What the row at `index` says and does; nil when there is no such row.
@@ -337,60 +400,215 @@ final class LongListElementsView: NSView, @preconcurrency NSAccessibilityCustomR
 
     // MARK: Places
 
+    /// How high a row is taken to be before any has been measured.
+    private static let firstGuess: CGFloat = 32
+
+    /// Where each row begins, from the top of the list, and, last, where the list ends.
+    private var tops: [CGFloat] = [0]
+    /// The mean height of the rows measured first, which every row that never came into view is taken to have.
+    private var usualHeight: CGFloat?
+    /// The elements whose rows are drawn now.
+    private var drawnElements: [LongListElement] = []
+    /// The width the rows are drawn for.
+    private var drawnWidth: CGFloat = 0
+    /// A row that stays where it is, `distance` below the top of the view, as the list is next laid out.
+    private var heldRow: (index: Int, distance: CGFloat)?
+    /// Whether the rows are being placed just now, and any scrolling is the list's own.
+    private var isSettling = false
+
+    /// What the scroll view shows of the list, in this view's places.
+    private var shown: NSRect { enclosingScrollView?.contentView.bounds ?? bounds }
+
+    /// Works out where each row begins from the heights known so far.
+    private func placeRows() {
+        if usualHeight == nil {
+            let known = elements.compactMap(\.height)
+            if !known.isEmpty { usualHeight = known.reduce(0, +) / CGFloat(known.count) }
+        }
+        let guess = usualHeight ?? Self.firstGuess
+        tops = elements.reduce(into: [0]) { tops, element in tops.append(tops[tops.count - 1] + (element.height ?? guess)) }
+    }
+
     /// Where the row at `index` is in this view.
     private func frame(ofRow index: Int) -> NSRect {
-        let height = contents?.rowHeight ?? 0
-        return NSRect(x: 0, y: CGFloat(index) * height, width: bounds.width, height: height)
+        NSRect(x: 0, y: tops[index], width: bounds.width, height: tops[index + 1] - tops[index])
     }
 
     /// Where the row at `index` is on the screen.
     func screenFrame(ofRow index: Int?) -> NSRect {
-        guard let index, let window else { return .zero }
+        guard let index, elements.indices.contains(index), let window else { return .zero }
         return window.convertToScreen(convert(frame(ofRow: index), to: nil))
+    }
+
+    /// The rows between two heights, also those of which only a part is.
+    private func rows(from top: CGFloat, to bottom: CGFloat) -> Range<Int> {
+        guard !elements.isEmpty, bottom > top else { return 0..<0 }
+        let first = max(0, firstRow(from: top.nextUp) - 1)
+        return first..<max(first + 1, firstRow(from: bottom))
+    }
+
+    /// The first row that begins at a height or below it, or the number of rows when none does.
+    private func firstRow(from height: CGFloat) -> Int {
+        var (low, high) = (0, elements.count)
+        while low < high {
+            let middle = (low + high) / 2
+            if tops[middle] < height { low = middle + 1 } else { high = middle }
+        }
+        return low
+    }
+
+    /// The first row in view whose height is known, and how far below the top of the view it begins, which is less than nothing for
+    /// a row that begins above it.
+    private var topRow: (index: Int, distance: CGFloat)? {
+        let inView = rows(from: shown.minY, to: shown.maxY)
+        guard let index = inView.first(where: { elements[$0].height != nil }) ?? inView.first else { return nil }
+        return (index, tops[index] - shown.minY)
+    }
+
+    /// Draws the row at `index`, unless it is drawn as it is now, and measures it.
+    private func draw(_ index: Int) {
+        let element = elements[index]
+        guard element.drawing?.isCurrent != true, let contents, let row = row(at: index) else { return }
+        let stop = isKeyboardHere && index == keyboardIndex ? keyboardStop : nil
+        let content = AnyView(contents.draw(index, row, stop).frame(width: drawnWidth).environment(\.self, environment))
+        let drawing: LongListRowView
+        if let old = element.drawing {
+            drawing = old
+            drawing.rootView = content
+        } else {
+            drawing = LongListRowView(rootView: content)
+            drawing.element = element
+            element.drawing = drawing
+            drawnElements.append(element)
+            addSubview(drawing)
+        }
+        drawing.isCurrent = true
+        element.height = drawing.fittingSize.height
+    }
+
+    /// Draws and measures the rows in view, with the row at `index` `distance` below the top of the view, as far as the list's ends
+    /// let it be there.
+    ///
+    /// A row's height is known only once it is drawn, and then others may come into view, or go: so it goes on until all that are
+    /// in view are drawn. The row that is held stays in its place meanwhile, and nothing jumps under the pointer.
+    private func settle(_ index: Int, at distance: CGFloat) {
+        guard let clipView = enclosingScrollView?.contentView, drawnWidth > 0, elements.indices.contains(index) else { return }
+        isSettling = true
+        defer { isSettling = false }
+        heldRow = nil
+        let height = clipView.bounds.height
+        var top = clipView.bounds.minY
+        // Pulled past an end with two fingers, the list springs back by itself.
+        let isPulled = top < 0 || top > max(0, frame.height - height)
+        var drawn = IndexSet()
+        while true {
+            let wanted = tops[index] - distance
+            if !isPulled || abs(wanted - top) > 0.5 { top = min(max(wanted, 0), max(0, tops[elements.count] - height)) }
+            // A few rows more to each side, so that scrolling finds them drawn.
+            let missing = IndexSet(rows(from: top - height / 4, to: top + height * 5 / 4)).subtracting(drawn)
+            guard !missing.isEmpty else { break }
+            missing.forEach(draw)
+            drawn.formUnion(missing)
+            placeRows()
+        }
+        keepDrawings(ofRows: rows(from: top - height / 2, to: top + height * 3 / 2))
+        guard abs(clipView.bounds.minY - top) > 0.01 else { return }
+        clipView.scroll(to: NSPoint(x: clipView.bounds.minX, y: top))
+        enclosingScrollView?.reflectScrolledClipView(clipView)
+    }
+
+    /// Draws what is in view now, and holds the row at the top of the view.
+    private func settle() {
+        if let held = heldRow ?? topRow {
+            settle(held.index, at: held.distance)
+        } else {
+            keepDrawings(ofRows: 0..<0)
+        }
+    }
+
+    /// Puts the drawings of `rows` in their places and does without the others, and makes this view as high as the list.
+    private func keepDrawings(ofRows rows: Range<Int>) {
+        drawnElements.removeAll { element in
+            if let index = element.index, rows.contains(index) {
+                element.drawing?.frame = frame(ofRow: index)
+                return false
+            }
+            element.drawing?.removeFromSuperview()
+            element.drawing = nil
+            return true
+        }
+        setFrameSize(NSSize(width: drawnWidth, height: tops[elements.count]))
     }
 
     /// Scrolls just far enough to show the row at `index`, or, when `centered`, to the middle of the list.
     func scrollToRow(_ index: Int?, centered: Bool = false) {
-        guard let index, elements.indices.contains(index) else { return }
-        var place = frame(ofRow: index)
-        if centered, let shown = enclosingScrollView?.documentVisibleRect.height, shown > place.height {
-            place = place.insetBy(dx: 0, dy: (place.height - shown) / 2)
+        guard let index, elements.indices.contains(index), drawnWidth > 0 else { return }
+        let (view, before) = (shown, frame(ofRow: index))
+        // Drawn first, since its height says where it must begin to end at the bottom of the view.
+        draw(index)
+        placeRows()
+        let height = tops[index + 1] - tops[index]
+        if centered, height < view.height {
+            settle(index, at: (view.height - height) / 2)
+        } else if before.minY < view.minY || height > view.height {
+            settle(index, at: 0)
+        } else if before.minY + height > view.maxY {
+            settle(index, at: view.height - height)
+        } else {
+            settle()
         }
-        scrollToVisible(place)
     }
 
     /// The rows in view, once the row VoiceOver lands on has been brought there.
     private var rowsInView: Range<Int> {
-        guard let contents, shownRequest == contents.landingRequest, contents.rowHeight > 0, !visibleRect.isEmpty else { return 0..<0 }
-        return Int(visibleRect.minY / contents.rowHeight)..<Int((visibleRect.maxY / contents.rowHeight).rounded(.up))
+        guard let contents, shownRequest == contents.landingRequest else { return 0..<0 }
+        return rows(from: shown.minY, to: shown.maxY)
     }
 
-    /// Watches the scroll view the list is in, since a client such as Voice Control asks about the rows in view.
+    /// Watches the scroll view the list is in: other rows are to be drawn as it scrolls, and a client such as Voice Control asks
+    /// about the rows in view.
     override func viewDidMoveToWindow() {
         super.viewDidMoveToWindow()
         NotificationCenter.default.removeObserver(self, name: NSView.boundsDidChangeNotification, object: nil)
-        if window != nil, let shown = enclosingScrollView?.contentView {
-            NotificationCenter.default.addObserver(self, selector: #selector(scrolled), name: NSView.boundsDidChangeNotification, object: shown)
+        if window != nil, let clipView = enclosingScrollView?.contentView {
+            NotificationCenter.default.addObserver(self, selector: #selector(scrolled), name: NSView.boundsDidChangeNotification, object: clipView)
         }
         giveRows(anew: true)
     }
 
     /// Other rows are in view.
-    @objc private func scrolled(_ notification: Notification) { giveRows() }
+    @objc private func scrolled(_ notification: Notification) {
+        guard !isSettling, shownRequest != nil else { return }
+        settle()
+        giveRows()
+    }
 
-    /// Once the rows of a list that comes have their places, brings the one VoiceOver lands on to the middle of the view.
+    /// Lays the rows out, once the list has a size and after each change. As a list comes, the row VoiceOver lands on is in the
+    /// middle of the view.
     ///
-    /// So does a later request that `scrollsEachTime`, as Current Heading's does. For any other the list stays where it is until
+    /// So it is at a later request that `scrollsEachTime`, as Current Heading's does. For any other the list stays where it is until
     /// VoiceOver or the keyboard comes to the row (`bringRow`). Such a request follows a Delete: the next bookmark takes the
-    /// place of the deleted one, under the pointer, as in a short list, and a second click on Delete deletes that one, not one
-    /// that was scrolled there.
+    /// place of the deleted one, under the pointer, and a second click on Delete deletes that one, not one that was scrolled there.
     override func layout() {
         super.layout()
-        guard let contents, shownRequest != contents.landingRequest, window != nil, bounds.height > 0 else { return }
-        let hasJustCome = shownRequest == nil
+        guard let contents, window != nil, shown.width > 0, shown.height > 0 else { return }
+        let hasJustCome = shownRequest == nil, isNew = shownRequest != contents.landingRequest
         shownRequest = contents.landingRequest
-        if hasJustCome || contents.landingScrollsEachTime { scrollToRow(contents.landingIndex, centered: true) }
+        let landing = isNew && (hasJustCome || contents.landingScrollsEachTime) ? contents.landingIndex : nil
+        drawRows(landingOn: landing)
+        // A scroll bar that stands beside the rows comes once they are higher than the view, and goes once they aren't. The width changes
+        // at once then, but from within this layout AppKit asks for no other, and the ends of the rows would stay under the bar.
+        if drawnWidth != shown.width { drawRows(landingOn: landing) }
         giveRows()
+    }
+
+    /// Draws the rows in view as wide as the view is now, with the row at `landing`, if there is one, in its middle.
+    private func drawRows(landingOn landing: Int?) {
+        if drawnWidth != shown.width {
+            drawnWidth = shown.width
+            for element in drawnElements { element.drawing?.isCurrent = false }
+        }
+        if let landing { scrollToRow(landing, centered: true) } else { settle() }
     }
 
     // MARK: Accessibility
@@ -398,10 +616,18 @@ final class LongListElementsView: NSView, @preconcurrency NSAccessibilityCustomR
     /// What holds the elements for VoiceOver: the scroll view, or this view when it is in none.
     var accessibilityContainer: NSView { enclosingScrollView ?? self }
 
-    /// VoiceOver has come to the row at `index`. The keyboard, while the list has it, goes on from there.
-    fileprivate func voiceOverCame(toRow index: Int) {
-        bringRow(index)
-        if window?.firstResponder === self { keyboardIsOn(index) }
+    /// VoiceOver has come to `element`. The keyboard, while the list has it, goes on from there.
+    ///
+    /// Not so where VoiceOver only follows it: while Down Arrow is held, VoiceOver comes to rows that the keyboard has left again,
+    /// and would call it back.
+    fileprivate func voiceOverCame(to element: LongListElement) {
+        guard let index = element.index else { return }
+        let isFollowing = followed.contains(element)
+        if !isFollowing || element === keyboardElement { followed = [] }
+        if isFollowing { giveRows() } else {
+            bringRow(index)
+            if window?.firstResponder === self { keyboardIsOn(index, stop: element.keyboardStop) }
+        }
         if isArriving, let landing = contents?.landing {
             DispatchQueue.main.asyncAfter(deadline: .now() + LongListRule.arrivalTime) { [weak self] in
                 guard let self, self.contents?.landing == landing else { return }
@@ -444,6 +670,14 @@ final class LongListElementsView: NSView, @preconcurrency NSAccessibilityCustomR
     override func isAccessibilityElement() -> Bool { false }
     override func accessibilityChildren() -> [Any]? { givenRows.map { elements[$0] } }
 
+    /// The button at a point of the screen, or the row where it has none there.
+    fileprivate func element(atScreenPoint point: NSPoint) -> LongListElement? {
+        guard let window else { return nil }
+        let height = convert(window.convertPoint(fromScreen: point), from: nil).y
+        guard let index = rows(from: height, to: height.nextUp).first, height < tops[index + 1] else { return nil }
+        return elements[index].element(at: point)
+    }
+
     /// The next row in the direction the rotor goes whose name holds what the listener has typed, if anything.
     func rotor(
         _ rotor: NSAccessibilityCustomRotor, resultFor parameters: NSAccessibilityCustomRotor.SearchParameters
@@ -466,11 +700,24 @@ final class LongListElementsView: NSView, @preconcurrency NSAccessibilityCustomR
 
     // MARK: The Keyboard
 
+    /// The row the keyboard is on, or was on last.
+    private(set) var keyboardIndex: Int?
+    /// Which of the row's buttons the keyboard is on: 0 for the row's own, then those beside it from 1.
+    private(set) var keyboardStop = 0
+    /// Whether the list has the keyboard, for its drawing. The window says so only after it has asked.
+    private var isKeyboardHere = false
+    /// The elements the keyboard has gone to since VoiceOver last came to where it is: VoiceOver is still on its way to them.
+    private var followed: Set<LongListElement> = []
+    /// Whether an assistive tool is setting the keyboard to a row just now.
+    private var isSetByTool = false
+    /// Whether Tab goes to every button, as the Mac's Keyboard Navigation has it. A test says so itself.
+    static var tabGoesToButtons: @MainActor () -> Bool = { NSApp.isFullKeyboardAccessEnabled }
+
     override var acceptsFirstResponder: Bool { !elements.isEmpty }
 
     /// A window that opens gives the keyboard to its first control, by its place, and a list scrolled far down lies far above
     /// the others. VoiceOver would then begin in the list, before the app brings it to its row, and say only half of it. So the
-    /// list is one of Tab's stops only in a window that is open, and the sheet opens as it does with a short list.
+    /// list is one of Tab's stops only in a window that is open.
     override var canBecomeKeyView: Bool { super.canBecomeKeyView && window?.isVisible == true }
 
     /// Takes the keyboard, at the row VoiceOver lands on.
@@ -479,103 +726,122 @@ final class LongListElementsView: NSView, @preconcurrency NSAccessibilityCustomR
         if window?.firstResponder === self { moveKeyboard(to: place ?? 0) } else { window?.makeFirstResponder(self) }
     }
 
-    /// Takes the keyboard at the row at `index`, which an assistive tool has set it to. VoiceOver does so on its way to every row
-    /// it goes to, in a short list too, so the keys act on the row it is on.
+    /// Takes the keyboard at `element`, a button that an assistive tool has set it to. VoiceOver does so on its way to every button
+    /// it goes to, so the keys act on the one it is on.
     ///
     /// It is told so before it lands there, as SwiftUI tells it of every control of its own (1,088 of 1,088 moves), since it doesn't
-    /// follow to the row that it was told of last. Not told of its own moves, it came back to the heading that the keyboard had come
-    /// to as the sheet opened only by a second request, 1.8 seconds after Current Heading; told, after 0.1 to 0.3, 27 of 27.
-    fileprivate func takeKeyboard(atRow index: Int) {
+    /// follow to the element that it was told of last. Not told of its own moves, it came back to the heading that the keyboard had
+    /// come to as the sheet opened only by a second request, 1.8 seconds after Current Heading; told, after 0.1 to 0.3, 27 of 27.
+    ///
+    /// So it is with the buttons beside a row (B248). From a bookmark, of which it was told, the listener steps back to the Delete of
+    /// the bookmark before it and presses it: the next bookmark is then the very one that VoiceOver was told of last, unless it was
+    /// told of that Delete since.
+    fileprivate func takeKeyboard(at element: LongListElement) {
+        guard let index = element.index else { return }
         bringRow(index)
         isSetByTool = true
         if window?.firstResponder !== self { window?.makeFirstResponder(self) }
         isSetByTool = false
-        keyboardIsOn(index)
-        if elements.indices.contains(index) { VoiceOverLanding.shared.keyboardCame(to: elements[index].mainButton) }
+        followed = [element]
+        keyboardIsOn(index, stop: element.keyboardStop)
+        VoiceOverLanding.shared.keyboardCame(to: element)
     }
 
-    /// Whether an assistive tool is setting the keyboard to a row just now.
-    private var isSetByTool = false
-
+    /// Coming back by Shift-Tab, the keyboard begins at the last of the row's buttons, as it does in any window.
     override func becomeFirstResponder() -> Bool {
-        if !isSetByTool { moveKeyboard(to: keyboardStart) }
+        isKeyboardHere = true
+        if !isSetByTool {
+            let comesBack = window?.keyViewSelectionDirection == .selectingPrevious
+            moveKeyboard(to: keyboardStart, stop: comesBack ? lastStop : 0)
+        }
         return true
     }
 
     /// Where the keyboard begins: at the row that VoiceOver or the keyboard was on last, or that VoiceOver lands on, else at the
     /// first in view.
-    private var keyboardStart: Int {
-        place ?? contents.map { Int((visibleRect.minY / max($0.rowHeight, 1)).rounded(.up)) } ?? 0
-    }
+    private var keyboardStart: Int { place ?? firstRow(from: shown.minY) }
+
+    /// The last of a row's buttons that Tab goes to.
+    private var lastStop: Int { Self.tabGoesToButtons() ? contents?.sideButtonCount ?? 0 : 0 }
 
     override func resignFirstResponder() -> Bool {
-        contents?.keyboardMoved(nil)
+        isKeyboardHere = false
+        drawAnew(keyboardIndex)
         return true
     }
 
-    /// Moves the keyboard `rows` rows on. Where it is on none, as when another search has brought all other rows, it begins.
-    private func moveKeyboard(by rows: Int) {
-        moveKeyboard(to: keyboardIndex.map { $0 + rows } ?? keyboardStart)
-    }
-
-    /// Moves the keyboard to the row at `index`, or as far as the list goes. VoiceOver's cursor follows the keyboard.
-    private func moveKeyboard(to index: Int) {
+    /// Moves the keyboard to a button of the row at `index`, its own unless `stop` names another, or of the last row that way.
+    /// VoiceOver's cursor follows the keyboard.
+    private func moveKeyboard(to index: Int, stop: Int = 0) {
         guard !elements.isEmpty else { return }
         let index = min(max(index, 0), elements.count - 1)
         bringRow(index)
-        keyboardIsOn(index)
-        VoiceOverLanding.shared.keyboardCame(to: elements[index].mainButton)
+        keyboardIsOn(index, stop: stop)
+        guard let element = elements[index].button(atStop: stop) else { return }
+        followed.insert(element)
+        VoiceOverLanding.shared.keyboardCame(to: element)
     }
 
-    /// The keyboard is on the row at `index` now, which is drawn so.
-    private func keyboardIsOn(_ index: Int) {
-        guard let contents, contents.ids.indices.contains(index) else { return }
-        keyboardIndex = index
-        contents.keyboardMoved(contents.ids[index])
+    /// The keyboard is on a button of the row at `index` now, which is drawn so.
+    private func keyboardIsOn(_ index: Int, stop: Int) {
+        guard elements.indices.contains(index) else { return }
+        let left = keyboardIndex
+        (keyboardIndex, keyboardStop) = (index, stop)
+        drawAnew(left)
+        if left != index { drawAnew(index) }
     }
 
+    /// Draws the row at `index` as it is now, if it is drawn at all.
+    private func drawAnew(_ index: Int?) {
+        guard let index, elements.indices.contains(index), let drawing = elements[index].drawing else { return }
+        drawing.isCurrent = false
+        draw(index)
+    }
+
+    /// The arrows and the keys for a page and an end go to a row's own button, wherever in its row the keyboard was: so Return never
+    /// deletes a bookmark that somebody only came to. Tab goes through the row's buttons first, and leaves the list after the last.
     override func keyDown(with event: NSEvent) {
-        guard let contents, event.modifierFlags.isDisjoint(with: [.command, .option, .control, .shift]) else {
-            return super.keyDown(with: event)
+        let modifiers = event.modifierFlags.intersection([.command, .option, .control, .shift])
+        if let step = [.tab: 1, .backTab: -1][event.specialKey], modifiers.isSubset(of: .shift), let keyboardIndex,
+           (0...lastStop).contains(keyboardStop + step) {
+            return moveKeyboard(to: keyboardIndex, stop: keyboardStop + step)
         }
-        let page = max(1, Int(visibleRect.height / max(contents.rowHeight, 1)) - 1)
+        guard modifiers.isEmpty else { return super.keyDown(with: event) }
+        // Where the keyboard is on no row, as when another search has brought all other rows, a key begins at one.
+        let start = keyboardStart, row = keyboardIndex
         switch event.specialKey {
-        case .upArrow?: moveKeyboard(by: -1)
-        case .downArrow?: moveKeyboard(by: 1)
-        case .pageUp?: moveKeyboard(by: -page)
-        case .pageDown?: moveKeyboard(by: page)
+        case .upArrow?: moveKeyboard(to: row.map { $0 - 1 } ?? start)
+        case .downArrow?: moveKeyboard(to: row.map { $0 + 1 } ?? start)
+        case .pageUp?: moveKeyboard(to: row.map { min($0 - 1, firstRow(from: tops[$0 + 1] - shown.height)) } ?? start)
+        case .pageDown?: moveKeyboard(to: row.map { max($0 + 1, firstRow(from: (tops[$0] + shown.height).nextUp) - 2) } ?? start)
         case .home?: moveKeyboard(to: 0)
         case .end?: moveKeyboard(to: elements.count - 1)
-        case .carriageReturn?, .enter?: pressRow(with: event)
-        default: event.charactersIgnoringModifiers == " " ? pressRow(with: event) : super.keyDown(with: event)
+        case .carriageReturn?, .enter?: press(with: event)
+        default: event.charactersIgnoringModifiers == " " ? press(with: event) : super.keyDown(with: event)
         }
     }
 
-    /// Presses the row the keyboard is on, or the button beside it that VoiceOver is on. A key held down presses it once.
-    private func pressRow(with event: NSEvent) {
-        guard !event.isARepeat, let keyboardIndex else { return }
-        let element = VoiceOverLanding.shared.voiceOverElement as? LongListElement
-        let button = element.flatMap { $0.isBeside(row: keyboardIndex, of: self) ? $0 : nil }
-        if let button { button.press?() } else { row(at: keyboardIndex)?.press?() }
+    /// Presses the button the keyboard is on. A key held down presses it once.
+    ///
+    /// Where VoiceOver was on a button beside a row and has gone on to something that takes no keyboard, such as a text, the listener
+    /// no longer has that button in mind. The key presses the row's own then, and deletes nothing.
+    private func press(with event: NSEvent) {
+        guard !event.isARepeat, let element = keyboardElement else { return }
+        let hasLeft = !followed.contains(element) && VoiceOverLanding.shared.voiceOverElement.map { $0 !== element } == true
+        if hasLeft { row(at: element.index)?.press?() } else { element.press?() }
     }
 
-    /// The Mac's key for a context menu, Control-Return, opens the one of the row the keyboard is on. Tab never comes to the
-    /// buttons beside a row here, so without VoiceOver or the pointer this is the way to what they do.
+    /// The Mac's key for a context menu, Control-Return, opens the one of the row the keyboard is on.
     @available(macOS 15, *)
     override func showContextMenuForSelection(_ sender: Any?) { keyboardElement?.openMenu() }
 
-    /// Whether the keyboard is on the row at `index`.
-    func hasKeyboard(atRow index: Int?) -> Bool {
-        index != nil && index == keyboardIndex && window?.firstResponder === self
+    /// The button the keyboard is on, while the list has the keyboard.
+    fileprivate var keyboardElement: LongListElement? {
+        guard let keyboardIndex, elements.indices.contains(keyboardIndex), window?.firstResponder === self else { return nil }
+        return elements[keyboardIndex].button(atStop: keyboardStop)
     }
 
-    /// The element of the row the keyboard is on, while the list has the keyboard.
-    private var keyboardElement: LongListElement? {
-        guard let keyboardIndex, elements.indices.contains(keyboardIndex), hasKeyboard(atRow: keyboardIndex) else { return nil }
-        return elements[keyboardIndex].mainButton
-    }
-
-    /// That element, for VoiceOver to follow. AppKit asks on the main thread, but doesn't declare it.
+    /// That button's element, for VoiceOver to follow. AppKit asks on the main thread, but doesn't declare it.
     nonisolated override var accessibilityFocusedUIElement: Any? {
         MainActor.assumeIsolated { MainThreadBound(value: keyboardElement) }.value
     }
@@ -597,8 +863,10 @@ final class LongListElement: NSAccessibilityElement, NSAccessibilityElementProto
         case sideButton(Int)
     }
 
-    /// How wide a button beside the row's own is drawn.
-    static let sideButtonWidth: CGFloat = 32
+    /// How wide a button beside the row's own is drawn, and the space between the last one and the row's end, where a scroll bar that is
+    /// laid over the list would cover it.
+    static let sideButtonWidth: CGFloat = 28
+    static let spaceAfterButtons: CGFloat = 8
 
     /// The list's view.
     private weak var list: LongListElementsView?
@@ -606,6 +874,11 @@ final class LongListElement: NSAccessibilityElement, NSAccessibilityElementProto
     let part: Part
     /// The row's place in the list; nil once the row has gone.
     fileprivate(set) var index: Int? { didSet { for button in madeButtons { button.index = index } } }
+    /// How high the row was when it was last drawn, or nil if it never was.
+    fileprivate var height: CGFloat?
+    /// The row as it is drawn, while it is. The list's view keeps it: VoiceOver can hold an element long after the list has closed, and
+    /// the drawing's buttons hold the reader.
+    fileprivate weak var drawing: LongListRowView?
     /// The group a button is in.
     private weak var group: LongListElement?
     /// A group's buttons, made when they are first asked for.
@@ -628,10 +901,9 @@ final class LongListElement: NSAccessibilityElement, NSAccessibilityElementProto
     private var sideButtonCount: Int { list?.contents?.sideButtonCount ?? 0 }
     /// Whether the element is what a press of the row presses, where VoiceOver lands and the keyboard is.
     private var isMainButton: Bool { part == .ownButton || (part == .row && !isGroup) }
-    /// Whether the element is a button beside the row at `index` of `list`.
-    fileprivate func isBeside(row index: Int, of list: LongListElementsView) -> Bool {
-        self.list === list && self.index == index && part != .row && part != .ownButton
-    }
+    /// Which of its row's buttons the element is, as the keyboard counts them (`LongListElementsView.keyboardStop`). A group stands
+    /// for the row's own.
+    fileprivate var keyboardStop: Int { if case .sideButton(let number) = part { number + 1 } else { 0 } }
 
     /// A group's buttons: the row's own, then those beside it.
     private var buttons: [LongListElement] {
@@ -646,9 +918,18 @@ final class LongListElement: NSAccessibilityElement, NSAccessibilityElementProto
     /// The row's own button: the row itself, unless it is a group.
     var mainButton: LongListElement { buttons.first ?? self }
 
+    /// The row's button at a `keyboardStop`; nil when it has none there.
+    fileprivate func button(atStop stop: Int) -> LongListElement? {
+        guard isGroup else { return stop == 0 ? self : nil }
+        return buttons.indices.contains(stop) ? buttons[stop] : nil
+    }
+
+    /// The row's button at a point of the screen, or the row itself where none is.
+    fileprivate func element(at point: NSPoint) -> LongListElement { buttons.first { $0.place.contains(point) } ?? self }
+
     /// VoiceOver has landed on the element.
     func voiceOverLanded() {
-        if let index { list?.voiceOverCame(toRow: index) }
+        list?.voiceOverCame(to: self)
     }
 
     /// The button beside the row's own that the element is, if it is one.
@@ -663,19 +944,19 @@ final class LongListElement: NSAccessibilityElement, NSAccessibilityElementProto
     /// What pressing the element does: the row's own for a group too, where VoiceOver goes from row to row. Nil once the row
     /// has gone.
     fileprivate var press: (() -> Void)? {
-        if case .sideButton = part { sideButton?.perform } else { row?.press }
+        if case .sideButton = part { sideButton?.command.perform } else { row?.press }
     }
 
     /// Where the element is on the screen.
     private var place: NSRect {
         let wholeRow = list?.screenFrame(ofRow: index) ?? .zero
         var place = wholeRow
-        let width = Self.sideButtonWidth
+        let width = Self.sideButtonWidth, widthOfAll = sideButtonCount == 0 ? 0 : CGFloat(sideButtonCount) * width + Self.spaceAfterButtons
         switch part {
         case .row: break
-        case .ownButton: place.size.width -= CGFloat(sideButtonCount) * width
+        case .ownButton: place.size.width -= widthOfAll
         case .sideButton(let number):
-            place.origin.x = place.maxX - CGFloat(sideButtonCount - number) * width
+            place.origin.x = place.maxX - widthOfAll + CGFloat(number) * width
             place.size.width = width
         }
         // In a language written from right to left the row is drawn the other way round.
@@ -697,18 +978,17 @@ final class LongListElement: NSAccessibilityElement, NSAccessibilityElementProto
     nonisolated override func accessibilityWindow() -> Any? { answer { $0.list?.window } }
     nonisolated override func accessibilityTopLevelUIElement() -> Any? { answer { $0.list?.window } }
     nonisolated override func accessibilityChildren() -> [Any]? { answer { $0.buttons } }
+    nonisolated override func accessibilityChildrenInNavigationOrder() -> [any NSAccessibilityElementProtocol]? { answer { $0.buttons } }
     nonisolated override func accessibilityRole() -> NSAccessibility.Role? { answer { $0.isGroup ? .group : .button } }
     nonisolated override func accessibilityLabel() -> String? { answer { $0.sideButton?.label ?? $0.row?.label } }
-    nonisolated override func accessibilityHelp() -> String? { answer { $0.isMainButton ? $0.row?.hint : $0.sideButton?.help } }
+    nonisolated override func accessibilityHelp() -> String? { answer { $0.isMainButton ? $0.row?.hint : $0.sideButton?.command.name } }
     nonisolated override func accessibilityFrame() -> NSRect { answer { $0.place } }
     nonisolated override func isAccessibilitySelected() -> Bool { answer { $0.isMainButton && $0.row?.isSelected == true } }
-    nonisolated override func isAccessibilityFocused() -> Bool { answer { $0.isMainButton && $0.list?.hasKeyboard(atRow: $0.index) == true } }
+    nonisolated override func isAccessibilityFocused() -> Bool { answer { $0.list?.keyboardElement === $0 } }
 
-    /// Takes the keyboard for the row (`LongListElementsView.takeKeyboard(atRow:)`).
+    /// Takes the keyboard for the button (`LongListElementsView.takeKeyboard(at:)`).
     nonisolated override func setAccessibilityFocused(_ isFocused: Bool) {
-        answer { element in
-            if isFocused, element.isMainButton, let index = element.index { element.list?.takeKeyboard(atRow: index) }
-        }
+        answer { if isFocused, !$0.isGroup { $0.list?.takeKeyboard(at: $0) } }
     }
 
     /// The mark `VoiceOverLanding` finds its target by.
@@ -725,13 +1005,12 @@ final class LongListElement: NSAccessibilityElement, NSAccessibilityElementProto
         }
     }
 
-    /// Only what does something is offered: a group doesn't take the keyboard, nor a button beside the row's own, which has no
-    /// menu either.
+    /// Only what does something is offered: a group doesn't take the keyboard, and a button beside the row's own has no menu.
     nonisolated override func isAccessibilitySelectorAllowed(_ selector: Selector) -> Bool {
         switch selector {
         case #selector(accessibilityPerformPress): answer { $0.press != nil }
         case #selector(accessibilityPerformShowMenu): answer { !$0.actions.isEmpty }
-        case #selector(setAccessibilityFocused(_:)): answer { $0.isMainButton && $0.index != nil }
+        case #selector(setAccessibilityFocused(_:)): answer { !$0.isGroup && $0.index != nil }
         default: super.isAccessibilitySelectorAllowed(selector)
         }
     }
@@ -743,6 +1022,14 @@ final class LongListElement: NSAccessibilityElement, NSAccessibilityElementProto
             DispatchQueue.main.async { [weak element] in element?.press?() }
             return true
         }
+    }
+
+    /// Brings the row into view for an assistive tool that asks for that (`AXScrollToVisible`), as Voice Control may; VoiceOver never did (FU101).
+    /// AppKit has no method of its own for this action and hands it to this old one. All others go their usual way.
+    @available(macOS, deprecated: 10.14)
+    nonisolated override func accessibilityPerformAction(_ action: NSAccessibility.Action) {
+        guard action.rawValue == "AXScrollToVisible" else { return super.accessibilityPerformAction(action) }
+        answer { $0.list?.scrollToRow($0.index) }
     }
 
     /// Opens the row's context menu once VoiceOver has its answer, since the menu waits for a choice. The run loop opens it: in a
@@ -758,12 +1045,18 @@ final class LongListElement: NSAccessibilityElement, NSAccessibilityElementProto
     /// Shows a menu at a point of a view, and returns once it has closed. A test shows none.
     static var showMenu: @MainActor (NSMenu, NSPoint, NSView) -> Void = { $0.popUp(positioning: nil, at: $1, in: $2) }
 
-    /// Opens the row's context menu at the row.
-    @objc fileprivate func openMenu() {
-        guard let list, let window = list.window else { return }
-        list.scrollToRow(index)
+    /// The row's context menu, for the pointer, the keyboard and VoiceOver alike; nil for a row without commands.
+    var menu: NSMenu? {
+        guard let actions = row?.actions, !actions.isEmpty else { return nil }
         let menu = NSMenu()
         for action in actions { menu.addItem(LongListMenuChoice(action).item) }
+        return menu
+    }
+
+    /// Opens the row's context menu at the row.
+    @objc fileprivate func openMenu() {
+        guard let list, let window = list.window, let menu else { return }
+        list.scrollToRow(index)
         let place = window.convertFromScreen(place)
         Self.showMenu(menu, list.convert(NSPoint(x: place.minX + 20, y: place.midY), from: nil), list)
     }
@@ -777,11 +1070,18 @@ private final class LongListMenuChoice: NSObject {
 
     init(_ action: VoiceOverAction) { self.action = action }
 
-    /// The menu item for the action.
+    /// The menu item for the action, with its picture; one that deletes is red.
     var item: NSMenuItem {
         let item = NSMenuItem(title: action.name, action: #selector(choose), keyEquivalent: "")
         item.target = self
         item.representedObject = self
+        item.image = action.systemImage.flatMap { NSImage(systemSymbolName: $0, accessibilityDescription: nil) }
+        if action.isDestructive {
+            item.attributedTitle = NSAttributedString(
+                string: action.name, attributes: [.foregroundColor: NSColor.systemRed, .font: NSFont.menuFont(ofSize: 0)]
+            )
+            item.image = item.image?.withSymbolConfiguration(.init(hierarchicalColor: .systemRed))
+        }
         return item
     }
 

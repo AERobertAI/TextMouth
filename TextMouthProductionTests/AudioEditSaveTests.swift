@@ -1,6 +1,7 @@
 import AVFoundation
 import XCTest
 @testable import TextMouth
+@testable import TextMouthBase
 @testable import TextMouthParsers
 
 /// Saving edited audio into a book (FR04), through an edit session and the
@@ -9,8 +10,9 @@ import XCTest
 /// the book's audio back exactly; the library publishes the new length and
 /// fingerprint; a transcript of the old audio no longer matches it and the
 /// reading text kept of the book is dropped; a book open in a reader is
-/// refused; and a file whose format TextMouth can't write again is saved
-/// under a new name, the old file going only once the record names the new.
+/// refused; a file whose format TextMouth can't write again is saved
+/// under a new name, the old file going only once the record names the new;
+/// and a save stopped or refused at any step makes no edit twice (B260).
 @MainActor
 final class AudioEditSaveTests: XCTestCase {
 
@@ -77,11 +79,7 @@ final class AudioEditSaveTests: XCTestCase {
             { AudioEditBookRender.removeLeftovers(beside: ["Lock Keeper.wav"], inPackage: package, writtenBefore: .distantFuture) == 1 }
         ]
         for spoil in spoilers {
-            let request = AudioEditBookRender.Request(
-                package: package, bookFile: "Lock Keeper.wav", audioFile: "Lock Keeper.wav", globalPolicy: .delete,
-                metadata: AudioRenderMetadata(title: book.title, author: book.author), scratch: try AudioEditScratch.folder(for: book.id),
-                makeProcessor: model.audioEditProcessorFactory(), ffmpeg: nil, mayReplace: spoil
-            )
+            let request = try renderRequest(for: book, of: model, policy: .delete, mayReplace: spoil)
             do {
                 _ = try await AudioEditBookRender.run(request)
                 XCTFail("a render that isn't on the disk took the book's place")
@@ -240,7 +238,294 @@ final class AudioEditSaveTests: XCTestCase {
         )
     }
 
+    // MARK: - A Save That Is Stopped or Refused (B260)
+
+    /// What can befall a save between two of its steps: TextMouth stops, or
+    /// the disk refuses a write.
+    private enum Trouble: CaseIterable {
+        /// It stops with the save noted and the book's file as it was.
+        case stopBeforeTheMove
+        /// It stops with the edited file in place, the library not knowing.
+        case stopAfterTheMove
+        /// It stops with the library written and the note still there.
+        case stopAfterTheRecord
+        /// The note can't be written.
+        case noteRefused
+        /// The edited file can't take the book's place.
+        case moveRefused
+        /// Nor can the note be taken back.
+        case noteStays
+        /// The edited file is in place, and the note can't be ended.
+        case lastNoteRefused
+    }
+
+    /// Whatever befalls a save, the next one gives, to the sample, the audio
+    /// that saves nothing befell give: no edit is made twice, and none is
+    /// lost, with an original kept and without. With one, every edit can
+    /// still be undone and the audio as it was put back.
+    func testAStoppedOrRefusedSaveMakesNoEditTwice() async throws {
+        for policy in [AudioOriginalPolicy.keep, .delete] {
+            let undisturbed = try await samplesAfterThreeCuts(under: policy, trouble: nil)
+            XCTAssertEqual(undisturbed.count, 56_000)
+            for trouble in Trouble.allCases {
+                let samples = try await samplesAfterThreeCuts(under: policy, trouble: trouble)
+                XCTAssertTrue(samples == undisturbed, "\(trouble) under \(policy): \(samples.count) samples")
+            }
+        }
+    }
+
+    /// The samples of a book of ten seconds after three cuts of a second,
+    /// each saved, `trouble` befalling the second save. On the way it checks
+    /// what each trouble leaves, and, under keep, that undoing every cut puts
+    /// the audio back.
+    private func samplesAfterThreeCuts(under policy: AudioOriginalPolicy, trouble: Trouble?) async throws -> [Float] {
+        let (model, book, package) = try makeLibraryBook(named: "Canal Survey.wav", frames: 80_000)
+        let untouched = try AudioTestFixtures.floatSamples(of: book.bookFileURL)
+        let context = "\(String(describing: trouble)) under \(policy)"
+        try await withSession(of: book, in: model) { session in
+            try await session.setPolicyOverride(policy)
+            try await session.perform(.cut(AudioTimeRange(start: 8, end: 9)))
+            try await session.save()
+            try await session.perform(.cut(AudioTimeRange(start: 1, end: 2)))
+            if trouble == nil { try await session.save() }
+        }
+
+        if let trouble {
+            try await befall(trouble, theSaveOf: book, of: model)
+            // What the troubled save left is one whole file or the other.
+            let isEdited = [Trouble.stopAfterTheMove, .stopAfterTheRecord, .lastNoteRefused].contains(trouble)
+            XCTAssertEqual(try AudioTestFixtures.floatSamples(of: book.bookFileURL).count, isEdited ? 64_000 : 72_000, context)
+            let isNoted = ![Trouble.noteRefused, .moveRefused].contains(trouble)
+            let layout = isNoted ? AudioEditHistory.unfinishedSaveVersion : AudioEditHistory.currentVersion
+            XCTAssertEqual(try history(in: package).version, layout, context)
+
+            try await withSession(of: book, in: model) { session in
+                // An edited file found in place is made known as it is opened.
+                XCTAssertEqual(session.hasUnsavedEdits, !isEdited, context)
+                try await session.save()
+            }
+        }
+
+        try await withSession(of: book, in: model) { session in
+            XCTAssertEqual(session.duration, 8, context)
+            XCTAssertEqual(try XCTUnwrap(model.bookByID(book.id)?.audioDuration), 8, accuracy: 0.01, context)
+            try await session.perform(.cut(AudioTimeRange(start: 3, end: 4)))
+            try await session.save()
+            XCTAssertFalse(session.hasUnsavedEdits, context)
+        }
+        XCTAssertEqual(try history(in: package).version, AudioEditHistory.currentVersion, context)
+        let samples = try AudioTestFixtures.floatSamples(of: book.bookFileURL)
+
+        if policy == .keep {
+            try await withSession(of: book, in: model) { session in
+                while try await session.undo() != nil {}
+                try await session.save()
+            }
+            XCTAssertTrue(try AudioTestFixtures.floatSamples(of: book.bookFileURL) == untouched, "\(context): the original isn't back")
+        }
+        return samples
+    }
+
+    /// Has `trouble` befall the save of the edits waiting in `book`, and
+    /// leaves the package as it is then found at the next launch.
+    private func befall(_ trouble: Trouble, theSaveOf book: Book, of model: LibraryViewModel) async throws {
+        let package = book.tmbDirectory, notes = AudioEditPackage.folder(in: package)
+        defer { [package, notes].forEach { chmod($0.path, 0o755) } }
+        /// Runs the render, `event` happening right before the edited file
+        /// takes the book's place, which its answer allows.
+        func render(_ event: @escaping @Sendable () -> Bool) async throws {
+            _ = try await AudioEditBookRender.run(try renderRequest(for: book, of: model, mayReplace: event))
+        }
+        /// Runs the render, which must fail.
+        func renderRefused(_ event: @escaping @Sendable () -> Bool) async throws {
+            do {
+                try await render(event)
+                XCTFail("a save went through: \(trouble)")
+            } catch {}
+        }
+
+        switch trouble {
+        case .stopBeforeTheMove:
+            let stopped = package.deletingLastPathComponent().appendingPathComponent("stopped", isDirectory: true)
+            try await render { (try? FileManager.default.copyItem(at: package, to: stopped)) != nil }
+            try FileManager.default.removeItem(at: package)
+            try FileManager.default.moveItem(at: stopped, to: package)
+        case .stopAfterTheMove:
+            try await render { true }
+        case .stopAfterTheRecord:
+            try await render { true }
+            let noted = try Data(contentsOf: AudioEditPackage.historyURL(in: package))
+            try await withSession(of: book, in: model) { XCTAssertFalse($0.hasUnsavedEdits) }
+            XCTAssertEqual(try history(in: package).version, AudioEditHistory.currentVersion)
+            try noted.write(to: AudioEditPackage.historyURL(in: package))
+        case .noteRefused:
+            chmod(notes.path, 0o555)
+            try await renderRefused {
+                XCTFail("the file was to move without its note")
+                return true
+            }
+        case .moveRefused:
+            try await renderRefused { chmod(package.path, 0o555) == 0 }
+        case .noteStays:
+            try await renderRefused { chmod(notes.path, 0o555) != 0 }
+        case .lastNoteRefused:
+            try await render { chmod(notes.path, 0o555) == 0 }
+            // The editor tries to end the save as it opens, and can't.
+            try await withSession(of: book, in: model) { XCTAssertTrue($0.hasUnsavedEdits) }
+        }
+    }
+
+    /// A save under a new name, stopped once the new file is there, before
+    /// or after the library names it, ends with that one file, for a book of
+    /// one file and for a track of several: the edits are in it once, a
+    /// bookmark in it has followed them, and neither the old file nor a
+    /// second copy stays beside it.
+    func testAStoppedSaveUnderANewNameLeavesOneFile() async throws {
+        for (isTrack, libraryKnows) in [(false, false), (false, true), (true, false), (true, true)] {
+            let context = "track: \(isTrack), the library knows: \(libraryKnows)"
+            let (model, book, package) = isTrack
+                ? try makeLibraryBookOfTracks(withManifest: true)
+                : try makeLibraryBook(named: "Lock Keeper's Log.aac", frames: 16_000, writer: .adts)
+            let old = isTrack ? "audio/2.flac" : "Lock Keeper's Log.aac", new = isTrack ? "audio/2.m4a" : "Lock Keeper's Log.m4a"
+            model.library.addBookmark(bookID: book.id, chapterIndex: isTrack ? 1 : 0, characterOffset: 18)
+            var route: AudioEditorTimeMap.Route?
+            try await withSession(of: book, audioFile: old, in: model) { session in
+                try await session.perform(.trimEnd(at: 1.5))
+                route = session.savedFileRoute
+            }
+
+            var request = try renderRequest(for: book, of: model, audioFile: old)
+            request.move = AudioEditPlaces.Move(of: try XCTUnwrap(model.bookByID(book.id)), along: try XCTUnwrap(route))
+            let stopped = try await AudioEditBookRender.run(request)
+            XCTAssertEqual([stopped.audioFile, stopped.replacedFile], [new, old], context)
+            if libraryKnows, !isTrack {
+                model.updateBook(id: book.id) { $0.filePath = package.appendingPathComponent(new).path }
+            }
+
+            // The name the library gives says which file the edits are told of.
+            let known = try XCTUnwrap(model.bookByID(book.id))
+            try await withSession(of: known, audioFile: libraryKnows ? new : old, in: model) { session in
+                XCTAssertEqual(session.hasUnsavedEdits, !libraryKnows, context)
+                XCTAssertEqual(session.duration, 1.5, accuracy: 0.03, context)
+                try await session.save()
+                XCTAssertEqual(session.audioFile, new, context)
+                // The last tenth of a second of the 1.5 there are now.
+                XCTAssertEqual(model.bookByID(book.id)?.bookmarks.map(\.characterOffset), [14], context)
+                try await session.perform(.trimEnd(at: 1))
+                try await session.save()
+                XCTAssertEqual(session.audioFile, new, context)
+            }
+
+            let duration = try await AVURLAsset(url: package.appendingPathComponent(new)).load(.duration).seconds
+            XCTAssertEqual(duration, 1, accuracy: 0.03, context)
+            let folder = package.appendingPathComponent(old).deletingLastPathComponent()
+            let audio = try FileManager.default.contentsOfDirectory(atPath: folder.path)
+                .filter { ["wav", "flac", "aac", "m4a"].contains(($0 as NSString).pathExtension) }
+            XCTAssertEqual(audio.sorted(), isTrack ? ["1.wav", "2.m4a", "3.wav"] : ["Lock Keeper's Log.m4a"], context)
+            XCTAssertEqual(try history(in: package).version, AudioEditHistory.currentVersion, context)
+            if isTrack {
+                let loaded = try BookContentAnalysisService.load(book: try XCTUnwrap(model.bookByID(book.id)))
+                XCTAssertEqual(loaded.audioFilePaths?.map { ($0 as NSString).lastPathComponent }, ["1.wav", "2.m4a", "3.wav"], context)
+            }
+        }
+    }
+
+    /// Without an original, edits are made only in the file they were made
+    /// for: with another in its place, as when a sync has brought the edits
+    /// of the other device and not yet its audio, neither the editor nor a
+    /// save touches it, and once the right one is there the edits go on.
+    func testEditsAreNotMadeInAnotherFile() async throws {
+        let (model, book, _) = try makeLibraryBook(named: "Canal Survey.wav", frames: 80_000)
+        let earlier = try Data(contentsOf: book.bookFileURL)
+        try await withSession(of: book, in: model) { session in
+            try await session.setPolicyOverride(.delete)
+            try await session.perform(.cut(AudioTimeRange(start: 8, end: 9)))
+            try await session.save()
+            try await session.perform(.cut(AudioTimeRange(start: 1, end: 2)))
+        }
+        let saved = try Data(contentsOf: book.bookFileURL)
+
+        try earlier.write(to: book.bookFileURL)
+        do {
+            try await withSession(of: book, in: model) { _ in XCTFail("the edits were taken for this file's") }
+        } catch {
+            XCTAssertEqual(error as? AudioEditError, .anotherFile)
+        }
+        do {
+            _ = try await AudioEditBookRender.run(try renderRequest(for: book, of: model))
+            XCTFail("the edits were made in another file")
+        } catch {
+            XCTAssertEqual(error as? AudioEditError, .anotherFile)
+        }
+        XCTAssertEqual(try Data(contentsOf: book.bookFileURL), earlier)
+
+        try saved.write(to: book.bookFileURL)
+        try await withSession(of: book, in: model) { _ = try await $0.save() }
+        XCTAssertEqual(try AudioTestFixtures.floatSamples(of: book.bookFileURL).count, 64_000)
+    }
+
+    /// A file that changes while its edits are rendered, as when a sync
+    /// brings another version, is not replaced by the edits of the earlier.
+    func testAFileThatChangesDuringASaveIsNotReplaced() async throws {
+        let (model, book, package) = try makeLibraryBook(named: "Canal Survey.wav", frames: 80_000)
+        try await withSession(of: book, in: model) { try await $0.perform(.cut(AudioTimeRange(start: 1, end: 2))) }
+        let other = Data("another version".utf8), file = book.bookFileURL
+
+        do {
+            // Told of its progress, a render still has its file to put in
+            // place. It reads the original kept, not the file that changes.
+            _ = try await AudioEditBookRender.run(try renderRequest(for: book, of: model, policy: .keep)) { _ in try? other.write(to: file) }
+            XCTFail("a file that had changed was replaced")
+        } catch {
+            XCTAssertEqual(error as? AudioEditError, .fileChanged)
+        }
+
+        XCTAssertEqual(try Data(contentsOf: file), other)
+        XCTAssertNil(try history(in: package).list(for: "Canal Survey.wav")?.unfinishedSave)
+    }
+
     // MARK: - Helpers
+
+    /// Opens an editing session of the file `audioFile` of `book`, the
+    /// book's own when nil, has `work` use it, and closes it.
+    private func withSession(
+        of book: Book,
+        audioFile: String? = nil,
+        in model: LibraryViewModel,
+        _ work: (AudioEditSession) async throws -> Void
+    ) async throws {
+        let session = try await AudioEditSession.open(bookID: book.id, audioFile: audioFile, in: model)
+        defer { session.close() }
+        try await work(session)
+    }
+
+    /// A render of the edits of `audioFile` in `book`, the book's own file
+    /// when nil, by itself: the library is told nothing, as when TextMouth
+    /// stops right after it. `policy` is the global one, `model`'s when nil;
+    /// `mayReplace` is asked once the rendered file is whole and the save is
+    /// noted, right before the file takes its place.
+    private func renderRequest(
+        for book: Book,
+        of model: LibraryViewModel,
+        audioFile: String? = nil,
+        policy: AudioOriginalPolicy? = nil,
+        mayReplace: @escaping @Sendable () -> Bool = { true }
+    ) throws -> AudioEditBookRender.Request {
+        AudioEditBookRender.Request(
+            package: book.tmbDirectory, bookFile: book.fileInPackage, audioFile: audioFile ?? book.fileInPackage,
+            globalPolicy: policy ?? .global(in: TextMouthRuntime.current.preferences),
+            metadata: AudioRenderMetadata(title: book.title, author: book.author), scratch: try AudioEditScratch.folder(for: book.id),
+            makeProcessor: model.audioEditProcessorFactory(), ffmpeg: nil, mayReplace: mayReplace
+        )
+    }
+
+    /// The edit history in `package`, as edits.json holds it.
+    private func history(in package: URL) throws -> AudioEditHistory {
+        guard case .found(let history, .editsFile) = AudioEditHistoryStore.read(fromPackage: package, bookFile: "") else {
+            throw AudioEditError.historyUnusable("unreadable in the test")
+        }
+        return history
+    }
 
     /// How a book's file is written.
     private enum Writer {
