@@ -97,7 +97,7 @@ extension LibraryViewModel {
     ///
     /// It reads whole files, so it is called on the import queue, never on the main thread.
     @discardableResult
-    func lookForFile(withChecksum checksum: String) -> LibraryChecksumMatch {
+    nonisolated func lookForFile(withChecksum checksum: String) -> LibraryChecksumMatch {
         let books = DispatchQueue.main.sync { library.libraryBooks.filter { $0.md5Hash == checksum } }
         var match = LibraryChecksumMatch.none
         for book in books {
