@@ -1669,14 +1669,19 @@ extension Book {
     /// end, the units of its skips forward and back, and how much of its
     /// formatted text shows at once. Skipped headings
     /// are places, which move with the text (`setSkippedHeadings(_:)`).
+    ///
+    /// They are set through `readingState`, which leaves alone a setting that
+    /// `other`'s row holds and this TextMouth can't read.
     fileprivate mutating func takeOwnSettings(of other: Book) {
-        localVoiceID = other.localVoiceID
-        localWPM = other.localWPM
-        localPitch = other.localPitch
-        localEndOfBookBehavior = other.localEndOfBookBehavior
-        localSkipForwardUnit = other.localSkipForwardUnit
-        localSkipBackwardUnit = other.localSkipBackwardUnit
-        formattedTextScope = other.formattedTextScope
+        var state = readingState
+        state.localVoiceID = other.localVoiceID
+        state.localWPM = other.localWPM
+        state.localPitch = other.localPitch
+        state.localEndOfBookBehavior = other.localEndOfBookBehavior
+        state.localSkipForwardUnit = other.localSkipForwardUnit
+        state.localSkipBackwardUnit = other.localSkipBackwardUnit
+        state.formattedTextScope = other.formattedTextScope
+        readingState = state
         // How often the book reloads from the web is the listener's setting too: a new copy
         // of the same address, added again and chosen to replace it, keeps it (FU24).
         if webSource != nil, let hours = other.webSource?.reloadHours {
