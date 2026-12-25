@@ -296,17 +296,14 @@ extension XCTestCase {
         return false
     }
 
-    /// Gives `field` the keyboard, as a Tab or a click does: the run loop
-    /// turns before the next key. SwiftUI hears only then which of its views
-    /// has the keyboard. Before that it gives Escape's command to none of them,
-    /// and the window has it (B256,
-    /// `SheetEscapeTests.testEscapeSoonAfterTheKeyboardCameIsTheViewsOwn`).
-    /// Returns whether the field is being edited.
+    /// The app's shortcuts with the keys they have by default, which nobody
+    /// hears: for keys that a test hands to them first, as their event
+    /// monitor does with a listener's. `label` names their preferences.
     @MainActor
-    func giveKeyboard(to field: NSTextField, in hostingView: NSView) -> Bool {
-        guard let window = hostingView.window, window.makeFirstResponder(field) else { return false }
-        settleHostedView(hostingView)
-        return isEditing(field, in: window)
+    func quietShortcuts(_ label: String) -> KeyboardShortcutManager {
+        KeyboardShortcutManager(
+            userDefaults: makeSandboxedPreferences(label), installsEventMonitor: false, notificationCenter: NotificationCenter()
+        )
     }
 
     /// Presses `key` in `hostingView`'s window as the keyboard does in a
@@ -314,14 +311,21 @@ extension XCTestCase {
     /// buttons with that shortcut only what it leaves them. Returns whether
     /// the sheet still stands. From a text field Escape closes the whole
     /// sheet, and no button is asked, unless the view sees to it (B256).
+    /// With `shortcuts` (`quietShortcuts(_:)`) the key passes them first, as a
+    /// listener's does. A key pressed in the turn of the run loop that gave a
+    /// field the keyboard needs that.
     @MainActor
     func pressKeyAsInASheet(
-        _ key: KeyEquivalent, in hostingView: NSView, file: StaticString = #filePath, line: UInt = #line
+        _ key: KeyEquivalent, in hostingView: NSView, passing shortcuts: KeyboardShortcutManager? = nil,
+        file: StaticString = #filePath, line: UInt = #line
     ) throws -> Bool {
         let window = try XCTUnwrap(hostingView.window as? SilentTestWindow, "No window hosts the view", file: file, line: line)
         window.closesOnCancel = true
         let cancels = window.cancelsTaken
-        window.sendEvent(try queuedKeyDown(key, in: window, file: file, line: line))
+        let event = try queuedKeyDown(key, in: window, file: file, line: line)
+        let isTaken = shortcuts?.handleKeyEvent(event, before: nil, in: window) == true
+        XCTAssertFalse(isTaken, "A shortcut took the key", file: file, line: line)
+        window.sendEvent(event)
         return window.cancelsTaken == cancels
     }
 

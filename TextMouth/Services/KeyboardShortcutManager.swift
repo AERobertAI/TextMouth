@@ -655,12 +655,22 @@ final class KeyboardShortcutManager: ObservableObject {
     /// changed or removed, or one of a window no longer in front, must run
     /// nothing from an item that still holds it (FR22). Typing asks nothing
     /// of the menus.
+    ///
+    /// Escape goes to a field only once SwiftUI knows that the field has the
+    /// keyboard, which it hears as its views are laid out. A sheet's field can
+    /// take the keyboard with this very key, while it waits for VoiceOver
+    /// (B104), or just before a key that waited. The view's exit command was
+    /// passed over then, and the sheet closed without its Cancel (B256).
     func handleKeyEvent(_ event: NSEvent, before mainMenu: NSMenu?, in keyWindow: NSWindow? = NSApp.keyWindow) -> Bool {
         if handleKeyEvent(event, keyWindow: keyWindow, firstResponder: keyWindow?.firstResponder) {
             return true
         }
         if let keyWindow { VoiceOverLanding.shared.keyGoesOn(in: keyWindow) }
-        if KeyBinding.from(event: event)?.canBeKeyEquivalent == true {
+        let stroke = KeyBinding.from(event: event)
+        if stroke == KeyBinding(key: "escape"), let keyWindow, Self.isTypedIn(keyWindow.firstResponder) {
+            keyWindow.contentView?.layoutSubtreeIfNeeded()
+        }
+        if stroke?.canBeKeyEquivalent == true {
             MenuVisibilityManager.bringItemsUpToDate(in: mainMenu)
         }
         return false
