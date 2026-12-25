@@ -120,6 +120,7 @@ An old track whose accented name was misread before B188 first gets its right na
 
 A copy of the other kind keeps only the ID, the place in the library, and the hand-edited metadata, since a text's places and speed mean nothing to a recording.
 A narrated EPUB in place of the same book read from its text keeps the places too (NarratedPlaces, FU83): each goes to the time where the recording reads its words, and one whose words it doesn't read goes to the nearest place it does, so none is dropped.
+The listener is told which could only be put near (`NarratedPlaces.PutNear`), and when the places can't be worked out (`NarratedPlaces.NotMoved`), nothing is replaced.
 Everything else is the new copy's: its file and text, what reading them measured, its title and author where the user edited neither, and where it came from.
 The new copy's package record keeps the import's own ID until the library commits the new row, so a stop before then never leaves two records naming one book.
 

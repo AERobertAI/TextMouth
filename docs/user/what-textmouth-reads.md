@@ -15,7 +15,8 @@ Every format TextMouth reads, with how well each is tested, is in [the list of f
 
 - An EPUB with its publisher's recorded narration (Media Overlays, as in a read-along book) imports as an audiobook, on the Mac and the iPhone.
   It has the book's own headings, and the book's text follows the recording as a transcript does, without speech recognition.
-- A pause of up to 2 seconds between two phrases is heard, and a longer one is skipped.
+- A pause of up to 5 seconds between two phrases is heard, and a longer one is skipped, since it may be a part of the recording that the book leaves out on purpose.
+- A narration that plays its recording out of order is played in the book's order.
 - A recording that reads less than half of the book, and leaves out more than 5,000 letters, isn't used, and the book imports as text.
   An alert says "“Harbour Pilots” was imported as text, because its recorded narration reads less than half of it."
 - A recording that is missing, or can't be used, leaves the book as text too.
@@ -24,7 +25,7 @@ Every format TextMouth reads, with how well each is tested, is in [the list of f
 - The audiobook has no pictures, no page numbers, and nothing that the recording doesn't read.
   They stay in the EPUB file, which is [always kept](adding-books.md#the-original-file-after-an-import).
 - A narrated book already in your library as text stays text until you import it again and choose Replace Existing.
-  That keeps its folder and its place on the reading list, but not your place in it or your bookmarks.
+  Your place and your bookmarks then [move into the recording](duplicate-books.md#places-moved-from-a-text-into-its-recording).
 - Reload from Web never turns a text book into an audiobook, or the reverse.
 
 ## FictionBook files
@@ -42,6 +43,8 @@ Every format TextMouth reads, with how well each is tested, is in [the list of f
   The cover and the book's blurb aren't read.
 - A book whose letters are valid UTF-8 is read as UTF-8, whatever encoding its first line names.
 - It has no page numbers.
+- A wrong or missing closing tag is put right when it is clear what it was meant to end, and no word is lost.
+  When it isn't, the book is [refused](import-errors-formats.md#xml-parts-textmouth-cant-safely-read), with what is wrong.
 - FictionBook 3, an .fbz file, and a FictionBook named .xml aren't read.
 
 ## Word documents and Word templates

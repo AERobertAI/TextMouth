@@ -10,8 +10,9 @@ Part of [Import progress and errors](import-progress-and-errors.md).
 - Before TextMouth reads a part, it checks the part's raw bytes, which no real file in its collection fails.
 - For an EPUB, the parts checked are its XML files, such as its container, package document, and navigation files.
   Its chapters are read as web pages.
-- A FictionBook is one XML file, so it is refused in an EPUB's words, naming the book's own file: "The file “Book.fb2” in this book is damaged or incomplete: ..."
-  One wrong closing tag is enough, and nothing of the book is then read.
+- A FictionBook is one XML file.
+  Damaged, it is refused with "This FictionBook is damaged or incomplete: ...", what is wrong, and "Get a fresh copy, then import it again."
+  A wrong closing tag alone is put right where it is clear what it was meant to end, but a stray "&" or "<" in the text is not.
 - The three sentences are:
   - A part with a tag of more than 1,024 attributes is damaged, as in "The file “word/document.xml” in this document is damaged or incomplete: it has a tag with too many attributes for TextMouth to read safely.
     Get a fresh copy of the document, then import it again."

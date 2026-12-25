@@ -38,7 +38,7 @@ So every file-level check reads a placeholder as a book not downloaded, and the 
 - `BookCloudStates.showsCloudNotes` holds while sync is on.
 - Orphan adoption keeps a placeholder (`orphanedBook`), and the path repair names its file in its package, as any book's.
 - A book another device reloads from the web on a schedule has no copy in the store, so its placeholder holds only a web marker (`SyncPlaceholder.makeWebPackage`, `awaitsWebLoad`).
-  Where `StoreFetch` would fetch files, the host fetches the book's address (`loadWebBookForSync`); the row's `awaitsFirstLoad` says it is yet to be fetched (FR69).
+  Where `StoreFetch` would fetch files, the host fetches the book's address (`loadWebBookForSync`), with sync off too (B196); the row's `awaitsFirstLoad` says it is yet to be fetched (FR69).
 
 A pointer is read only while sync is on (R1): `SyncActivity.isOn` is readable from any thread.
 After each sync the host records every book whose files are away (`SyncPlaceholder.filesAreAway`) as In Cloud, and stops that once they are back (`LibraryViewModel.syncDidApply`), since the cloud refresher runs only while a Mac Library window is open.
