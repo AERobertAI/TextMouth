@@ -757,6 +757,39 @@ final class GoToPageTests: XCTestCase {
         }
     }
 
+    /// Go to Page… asked for from inside formatted text takes VoiceOver back
+    /// into it after the jump (FR95), also when it was asked for again from
+    /// the open field; asked for from anywhere else, it doesn't.
+    func testAJumpAskedForFromTheTextGoesBackIntoIt() throws {
+        for isInText in [true, false] {
+            // Two pages labelled 2, so that Jump goes on from the first one's label.
+            let reader = makePagedReader(pages: [0, 100].map { PageBreak(label: "2", chapterIndex: 0, characterOffset: $0) })
+            defer { reader.close() }
+            let text = FormattedTextHost(chapters: reader.content?.chapters ?? [])
+            defer { text.takeDown() }
+            reader.formattedText = text.coordinator
+            text.focusIsInView = isInText
+            /// The panel's Jump, once it shows.
+            func jump(in view: NSView) -> AccessibleControl? {
+                accessibleControls(in: view).first { $0.role == .button && $0.label == JumpInputValidator.jumpTitle }
+            }
+            withHostedView(
+                BookInfoBar(viewModel: reader).frame(width: 640, height: 160), size: NSSize(width: 640, height: 160),
+                until: { !accessibleControls(in: $0).isEmpty }
+            ) { view in
+                reader.requestGoToPage()
+                XCTAssertTrue(waitUntil(timeout: 5) { view.layoutSubtreeIfNeeded(); return jump(in: view) != nil }, "no panel")
+                // The field has the keyboard now, and is asked for again.
+                text.focusIsInView = false
+                reader.requestGoToPage()
+                view.layoutSubtreeIfNeeded()
+                _ = jump(in: view)?.element.accessibilityPerformPress()
+                XCTAssertTrue(waitUntil(timeout: 5) { pagedPlace(of: reader) == "0:100" }, "Jump moved nothing")
+            }
+            XCTAssertEqual(text.coordinator.owesFocus, isInText, "asked for from inside the text: \(isInText)")
+        }
+    }
+
     /// The labels of the buttons the status row of `reader` exposes,
     /// hosted in a frame of fixed size, which fails the test where the row's
     /// buttons are drawn as none (the percent button, always drawn, is the

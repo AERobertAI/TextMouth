@@ -1696,6 +1696,10 @@ struct BookInfoBar: View {
         case time
     }
 
+    /// Whether Go to Page… was asked for from inside formatted text, where a
+    /// jump then takes VoiceOver back (`ReaderViewModel.returnIntoText()`).
+    @State private var pageAskedFromText = false
+
     var body: some View {
         let _ = ViewBodyCounter.record("BookInfoBar")
         VStack(spacing: 0) {
@@ -1713,7 +1717,10 @@ struct BookInfoBar: View {
                 JumpToPagePanel(
                     viewModel: viewModel,
                     focusRequests: viewModel.goToPageRequests,
-                    onJump: { expandedPanel = nil },
+                    onJump: {
+                        expandedPanel = nil
+                        if pageAskedFromText { viewModel.returnIntoText() }
+                    },
                     onCancel: { expandedPanel = nil }
                 )
                 .transition(.opacity.combined(with: .move(edge: .top)))
@@ -1731,6 +1738,8 @@ struct BookInfoBar: View {
         // Go to Page… (PG03): opens the page panel, and never closes it; a
         // request made while it is open puts the keyboard back in its field.
         .onChange(of: viewModel.goToPageRequests) { _, _ in
+            // Asked again from the open panel, it still came from the text.
+            if expandedPanel != .page { pageAskedFromText = viewModel.formattedText?.holdsListener == true }
             withAnimation(.easeInOut(duration: 0.15)) { expandedPanel = .page }
         }
         // A book that no longer has pages to move by has no page panel to
@@ -1845,6 +1854,7 @@ struct BookInfoBar: View {
     /// Mutual-exclusion expand/collapse with a small animation. Tapping
     /// the same panel that's already open collapses it.
     private func togglePanel(_ panel: ExpandedPanel) {
+        pageAskedFromText = false
         withAnimation(.easeInOut(duration: 0.15)) {
             if expandedPanel == panel {
                 expandedPanel = nil
