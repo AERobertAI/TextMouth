@@ -280,6 +280,15 @@ class StatusTests(MacListCase):
         name = re.sub(r"\$\{\{.*?\}\}", "2", list_world.steps_of_the_files()[0]["name"])
         self.assertEqual(mac_list.JOB_NAME.search(f"tests / {name}")[1], "2")
 
+    def test_status_reads_a_list_with_more_than_twenty_parts_across_runs(self):
+        self.results.mkdir()
+        listed = [practice(f"p{number:02}") for number in range(1, 23)]
+        github_run.write_list(self.results, github_run.request_key(self.repo, self.head, {"list": listed}))
+        for number in range(1, 10):
+            self.result(f"p{number:02}", "PASSED")
+        said = mac_list.lines(self.results)
+        self.assertEqual(said[0], "9 of 22 parts are done, 0 at work, 13 left.")
+
 
 if __name__ == "__main__":
     unittest.main()

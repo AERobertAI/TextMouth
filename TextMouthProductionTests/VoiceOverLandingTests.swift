@@ -110,15 +110,22 @@ final class VoiceOverLandingTests: XCTestCase {
     }
 
     /// The marked control goes while VoiceOver is on it, and another gets the mark, as when a bookmark is deleted from VoiceOver's Actions menu.
-    /// The old one, still marked, isn't taken for the new one: VoiceOver is asked at once, and comes there wherever it lands meanwhile.
+    /// The old one, still marked, isn't taken for the new one: VoiceOver is brought there at once, and comes there wherever it lands meanwhile.
+    /// The keyboard brings it to a control that takes the keyboard, as the next bookmark does. For any other it is asked.
     func testAMarkedControlThatWentIsNotTakenForTheNewOne() {
-        let place = Place(takesKeyboard: false)
-        defer { place.window.close() }
-        VoiceOverLanding.shared.voiceOverLanded(on: place.marked)
-        place.marked.removeFromSuperview()
-        place.other.setAccessibilityIdentifier(voiceOverFocusID)
-        VoiceOverLanding.shared.markedElementAppeared(in: place.window, takesKeyboard: {}, keyboardFollows: true)
-        XCTAssertEqual(moves, [place.other], "VoiceOver was taken to be on the new control")
+        for takesKeyboard in [true, false] {
+            (moves, keyboardMoves) = ([], [])
+            let place = Place(takesKeyboard: false)
+            defer { place.window.close() }
+            VoiceOverLanding.shared.voiceOverLanded(on: place.marked)
+            place.marked.removeFromSuperview()
+            place.other.refusesFirstResponder = !takesKeyboard
+            place.other.setAccessibilityIdentifier(voiceOverFocusID)
+            VoiceOverLanding.shared.markedElementAppeared(in: place.window)
+            let way = takesKeyboard ? "The new control takes the keyboard" : "The new control can't have the keyboard"
+            XCTAssertEqual(keyboardMoves, takesKeyboard ? [place.other] : [], way)
+            XCTAssertEqual(moves, takesKeyboard ? [] : [place.other], way)
+        }
     }
 
     /// The keyboard goes to Play first, and VoiceOver follows it there, so that the window remembers Play. After a request it
@@ -230,21 +237,24 @@ final class VoiceOverLandingTests: XCTestCase {
     }
 
     /// Out of the book's text, the keyboard goes to Play half a second after the text lost it, wherever VoiceOver may land by itself
-    /// meanwhile. A click in that time leaves VoiceOver where it is.
+    /// meanwhile. A click in that time leaves VoiceOver where it is. So it is out of Plain Text too, which never had the keyboard: Play says
+    /// that it has it still, and VoiceOver isn't asked for it in the turn in which the window takes it, which it didn't follow (B249).
     func testOutOfTheTextTheKeyboardWaitsBeforeItGoesToPlay() {
-        for clicks in [false, true] {
+        for (clicks, playHasKeyboard) in [(false, false), (true, false), (false, true), (true, true)] {
             let place = placeLedToPlay()
             defer { place.window.close() }
             VoiceOverLanding.shared.voiceOverLanded(on: place.marked)
+            place.marked.hasKeyboard = playHasKeyboard
             moves = []
             keyboardMoves = []
             XCTAssertTrue(VoiceOverLanding.shared.moveToMarkedElement(in: place.window, leavesText: true))
+            XCTAssertEqual(moves, [], "VoiceOver was asked at once, Play had the keyboard: \(playHasKeyboard)")
             VoiceOverLanding.shared.voiceOverLanded(on: place.other)
             letTheMainQueueRun(for: VoiceOverLanding.keyboardDelay - 0.2)
             XCTAssertEqual(keyboardMoves, [], "The keyboard did not wait")
             if clicks { VoiceOverLanding.shared.listenerActed(in: place.window) }
             letTheMainQueueRun(for: 0.4)
-            XCTAssertEqual(keyboardMoves, clicks ? [] : [place.marked], "The listener clicked: \(clicks)")
+            XCTAssertEqual(keyboardMoves, clicks ? [] : [place.marked], "The listener clicked: \(clicks), Play had the keyboard: \(playHasKeyboard)")
             XCTAssertFalse(VoiceOverLanding.shared.isLeavingText(in: place.window), "Control-Tab would go back into the text")
             VoiceOverLanding.shared.voiceOverLanded(on: place.marked)
             letTheMainQueueRun(for: VoiceOverArrival.macRetryDelay + 0.3)
@@ -696,61 +706,6 @@ final class VoiceOverLandingTests: XCTestCase {
         letTheMainQueueRun(for: VoiceOverArrival.macRetryDelay + 0.3)
         XCTAssertEqual(moves, [], "VoiceOver was asked as well")
         XCTAssertEqual(keyboardMoves, [place.marked], "The keyboard was moved again")
-    }
-
-    /// Where the keyboard is to follow, as after a Delete in SwiftUI's list of bookmarks, VoiceOver is asked at once and the keyboard
-    /// comes half a second after its landing, also in a sheet that VoiceOver entered from beneath, whose window it isn't told. Right
-    /// before the keyboard VoiceOver is told of the control again, or it would follow and begin the words anew (B240).
-    func testVoiceOverIsAskedWhereTheKeyboardFollows() {
-        let (sheet, beneath) = sheetEnteredFromBeneath()
-        defer {
-            sheet.window.close()
-            beneath.close()
-        }
-        VoiceOverLanding.shared.voiceOverLanded(on: sheet.marked)
-        VoiceOverLanding.shared.voiceOverLanded(on: sheet.other)
-        (moves, keyboardMoves, told) = ([], [], [])
-        var movesBeforeKeyboard: [Int] = []
-        let takesKeyboard: @MainActor () -> Void = { movesBeforeKeyboard.append(self.moves.count) }
-        VoiceOverLanding.shared.markedElementAppeared(in: sheet.window, takesKeyboard: takesKeyboard, keyboardFollows: true)
-        XCTAssertEqual(moves, [sheet.marked], "VoiceOver was not asked at once")
-        XCTAssertEqual(told, [], "VoiceOver was told its window")
-        VoiceOverLanding.shared.voiceOverLanded(on: sheet.marked)
-        XCTAssertEqual(moves, [sheet.marked], "VoiceOver was told again as it landed")
-        XCTAssertEqual(movesBeforeKeyboard, [], "The keyboard came with VoiceOver's landing")
-        letTheMainQueueRun(for: VoiceOverLanding.keyboardDelay + 0.2)
-        XCTAssertEqual(moves, [sheet.marked, sheet.marked], "VoiceOver was not told of the control again, once")
-        XCTAssertEqual(movesBeforeKeyboard, [2], "The keyboard did not come once, after VoiceOver was told")
-        XCTAssertEqual(keyboardMoves, [], "The keyboard led VoiceOver")
-
-        // A request that says nothing of it is led by the keyboard again.
-        VoiceOverLanding.shared.voiceOverLanded(on: sheet.other)
-        moves = []
-        VoiceOverLanding.shared.markedElementAppeared(in: sheet.window, takesKeyboard: {})
-        XCTAssertEqual(keyboardMoves, [sheet.marked], "The keyboard did not lead")
-        XCTAssertEqual(moves, [], "VoiceOver was asked as well")
-    }
-
-    /// Where the keyboard is to follow, VoiceOver is not brought back: not to the control that the listener has left before the
-    /// keyboard came, and not into a window that another has come in front of meanwhile (B240).
-    func testVoiceOverIsNotToldAgainOnceTheListenerHasGone() {
-        let ways: [(name: String, leave: (Place) -> Void)] = [
-            ("another control", { VoiceOverLanding.shared.voiceOverLanded(on: $0.other) }),
-            ("another window", { _ in VoiceOverLanding.isFront = { _ in false } }),
-        ]
-        for way in ways {
-            let place = Place()
-            defer { place.window.close() }
-            moves = []
-            VoiceOverLanding.isFront = { _ in true }
-            VoiceOverLanding.shared.voiceOverLanded(on: place.other)
-            VoiceOverLanding.shared.markedElementAppeared(in: place.window, takesKeyboard: {}, keyboardFollows: true)
-            XCTAssertEqual(moves, [place.marked], "VoiceOver was not asked")
-            VoiceOverLanding.shared.voiceOverLanded(on: place.marked)
-            way.leave(place)
-            letTheMainQueueRun(for: VoiceOverLanding.keyboardDelay + 0.2)
-            XCTAssertEqual(moves, [place.marked], "VoiceOver was told again after it had left for \(way.name)")
-        }
     }
 
     /// VoiceOver has come to the control by itself: the keyboard comes when it has begun to speak.

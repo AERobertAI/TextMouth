@@ -965,7 +965,7 @@ def run_remotely(cwd, parent, request, destination, message, limit_minutes=None,
 def unknown_classes(cwd, commit, request):
     """The test classes that `request`, or a part of its list, names and that no test source of `commit`, or of the part's own version,
     has. A run with such a name would run nothing for it, or fail after its build, so a sender asks before it sends."""
-    asked = [(commit, request), *((part.version or commit, part.request) for part in shared_list.parts(request))]
+    asked = [(commit, request), *((part.version or commit, part.request) for part in shared_list.parts(request, most=None))]
     names = sorted({(str(name).split("/")[0], version) for version, each in asked
                     for name in [*each.get("classes", []), *each.get("ios_ui_classes", [])]})
     return [name for name, version in names
@@ -1074,6 +1074,18 @@ def check_dealt(cwd, source, listed):
         raise RemoteFailure(f"{'; '.join(empty_refused)}. The whole suite, also in pieces, is \"areas\": [\"all\"] in every version")
 
 
+def held_parts(destination, listed):
+    """The names of the parts in `listed` that still hold a place in the current run (or the next one when none is pending):
+    every part that has not ended, plus every part the pending run was asked for or mailed, since a letter to it must keep them."""
+    done = shared_list.results(destination)
+    pending = read_record(Path(destination) / PENDING_FILE)
+    in_run = set()
+    if pending:
+        in_run = {entry["name"] for entry in pending.get("request", {}).get(shared_list.LIST_KEY, [])}
+        in_run.update(pending.get("mailed", []))
+    return [entry["name"] for entry in listed if entry["name"] in in_run or entry["name"] not in done]
+
+
 def add_parts(cwd, destination, entries, version=None, before=None):
     """Adds the parts `entries` to the list that the folder `destination` belongs to: in front of the part named `before`, or at the end.
     With `version`, a commit, they are done with that one, and without it with the list's own. Refuses, by a RemoteFailure or a ValueError,
@@ -1093,9 +1105,18 @@ def add_parts(cwd, destination, entries, version=None, before=None):
         names = [entry["name"] for entry in listed]
         if before is not None and before not in names:
             raise RemoteFailure(f"the list has no part {before}")
+        if not isinstance(entries, list) or not entries:
+            raise ValueError(f"{shared_list.LIST_KEY} must hold 1 to {shared_list.MOST_PARTS} parts")
+        held = held_parts(destination, listed)
+        if len(held) + len(entries) > shared_list.MOST_PARTS:
+            free = max(0, shared_list.MOST_PARTS - len(held))
+            places = "1 place is" if free == 1 else f"{free} places are"
+            by = f" ({len(held)} held by {', '.join(held)})" if held else ""
+            raise ValueError(f"{shared_list.LIST_KEY} must hold 1 to {shared_list.MOST_PARTS} parts: "
+                             f"{len(entries)} added, {places} free{by}")
         place = len(names) if before is None else names.index(before)
         request = {**content["request"], shared_list.LIST_KEY: [*listed[:place], *entries, *listed[place:]]}
-        added = [part for part in shared_list.parts(request) if part.name not in names]
+        added = [part for part in shared_list.parts(request, most=None) if part.name not in names]
         check_bench(cwd, content["tree"], added)
         # Only the added parts can lack a class now, but the list's own commit isn't known here, only its tree.
         unknown = unknown_classes(cwd, content["tree"], request)
@@ -1155,6 +1176,10 @@ class Collector:
                 self.seen = listed
                 if new:
                     self.mailed += new
+                    pending = read_record(self.destination / PENDING_FILE)
+                    if pending and pending.get("run_id") == run["databaseId"]:
+                        mailed = list(dict.fromkeys([*pending.get("mailed", []), *self.mailed]))
+                        write_record(self.destination / PENDING_FILE, {**pending, "mailed": mailed})
                     self.progress(f"mailed to the run: {', '.join(new)}")
         except (RemoteFailure, ValueError) as trouble:
             if not going:

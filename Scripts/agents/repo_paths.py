@@ -44,7 +44,7 @@ class MainCheckoutNotFound(RuntimeError):
     """The folder is not inside a git repository, so no main checkout can be named."""
 
 
-def _git_environment():
+def git_environment():
     """The environment git is run in: this process's, less the variables that redirect git."""
     return {name: value for name, value in os.environ.items() if name not in GIT_LOCATION_VARIABLES}
 
@@ -64,7 +64,7 @@ def main_checkout(start=None):
     try:
         result = subprocess.run(["git", "rev-parse", "--path-format=absolute", "--git-common-dir"],
                                 cwd=folder, capture_output=True, text=True, timeout=GIT_TIMEOUT_SECONDS,
-                                env=_git_environment())
+                                env=git_environment())
     except (OSError, subprocess.SubprocessError) as error:
         raise MainCheckoutNotFound(f"git could not be run in {folder}: {error}") from error
     common = result.stdout.strip()

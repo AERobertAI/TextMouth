@@ -160,6 +160,27 @@ final class KindlePageFileTests: XCTestCase {
         XCTAssertNil(KindlePageFile.companion(of: other))
     }
 
+    /// On a disk that tells case apart, a page file renamed by hand to "Harbour.Apnx" is found too (B91).
+    func testAMixedCasePageFileIsFoundOnADiskThatTellsCaseApart() {
+        let book = URL(fileURLWithPath: "/Users/reader/Books/Harbour.azw3")
+        for name in ["Harbour.apnx", "Harbour.APNX", "Harbour.Apnx", "Harbour.aPNx"] {
+            // Only that very spelling is there.
+            let found = CompanionFiles.file(beside: book, withExtension: KindlePageFile.fileExtension) { $0.lastPathComponent == name }
+            XCTAssertEqual(found?.lastPathComponent, name)
+        }
+        // Where a usual spelling is there too, it is the one taken, as before, and a disk that
+        // ignores case answers the first, which it has looked for all along.
+        let two = CompanionFiles.file(beside: book, withExtension: KindlePageFile.fileExtension) {
+            ["Harbour.APNX", "Harbour.aPnx"].contains($0.lastPathComponent)
+        }
+        XCTAssertEqual(two?.lastPathComponent, "Harbour.APNX")
+        let folded = CompanionFiles.file(beside: book, withExtension: KindlePageFile.fileExtension) {
+            CompanionFiles.caseFolded($0.lastPathComponent) == "harbour.apnx"
+        }
+        XCTAssertEqual(folded?.lastPathComponent, "Harbour.apnx")
+        XCTAssertNil(CompanionFiles.file(beside: book, withExtension: KindlePageFile.fileExtension) { _ in false })
+    }
+
     /// A page file that is a link to a pipe is no page file, and the pipe is never opened: a plain
     /// read of a pipe waits for a writer forever, and a link's own size says nothing of its target.
     func testAPageFileThatIsALinkToAPipeIsRefusedAtOnce() throws {
@@ -360,6 +381,102 @@ final class KindlePageFileTests: XCTestCase {
             let two = MOBIMarkup.anchors(for: [try start(of: first) + 4, try start(of: second) + 4], in: text, atWordStarts: true)
             XCTAssertEqual(two.map(\.position), [try start(of: first), try start(of: second)], "\(first) and \(second)")
         }
+    }
+
+    /// A page just after a no-break space written as a character reference, or as Windows-1252's byte, begins at
+    /// its own word, not at the one before the space; one inside a reference begins at the reference (B82).
+    func testAPageAfterANoBreakSpaceBeginsAtItsOwnWord() throws {
+        let references = ["&nbsp;", "&#160;", "&#xA0;", "&ensp;", "&#8195;"]
+        let texts = references.map { ($0, Array("<p>Mr.\($0)Smith</p>".utf8)) }
+            + [("byte A0", Array("<p>Mr.".utf8) + [0xA0] + Array("Smith</p>".utf8))]
+        /// Where a page at `offset` of `text` begins; the text with the byte is Windows-1252.
+        func place(of offset: Int, in text: [UInt8]) -> [Int] {
+            MOBIMarkup.anchors(for: [offset], in: text, atWordStarts: true, encoding: text.contains(0xA0) ? 1252 : 65001).map(\.position)
+        }
+        for (space, text) in texts {
+            let spaceStart = "<p>Mr.".utf8.count
+            let smith = try XCTUnwrap(text.indices.first { text[$0] == UInt8(ascii: "S") }, space)
+            XCTAssertEqual(place(of: smith + 2, in: text), [smith], space)
+            for offset in spaceStart..<smith {
+                XCTAssertEqual(place(of: offset, in: text), [spaceStart], "byte \(offset - spaceStart) of \(space)")
+            }
+        }
+        // A reference that is no space stays inside its word.
+        let joined = "<p>AT&amp;T Mr&#46;Smith</p>"
+        for (inside, start) in [("T M", "AT"), ("Smith", "Mr")] {
+            let wanted = try offset(of: inside, in: joined)
+            XCTAssertEqual(MOBIMarkup.anchors(for: [wanted], in: Array(joined.utf8), atWordStarts: true).map(\.position),
+                           [try offset(of: start, in: joined)], inside)
+        }
+    }
+
+    /// Two pages inside one long run without spaces, such as a web address, keep two places: the first at the run's
+    /// start and the second just after its end, so neither is lost from Go to Page, in both kinds of book (B82).
+    func testTwoPagesInOneRunWithoutSpacesAreBothKept() throws {
+        let address = "https://example.org/harbour/tides/berths/two/summer/timetable"
+        let paragraphs = "<p>Read \(address) before sailing.</p>"
+        var mobi = MOBIFixture()
+        mobi.html = "<html><body>\(paragraphs)</body></html>"
+        let kf8 = KF8Fixture(body: paragraphs)
+        let joined = try XCTUnwrap(kf8.documents.first).html
+        for (format, bytes, html) in [("MOBI_7", mobi.data(), mobi.html), ("MOBI_8", kf8.data(), joined)] {
+            let start = try offset(of: address, in: html)
+            let alone = try XCTUnwrap(chapters(of: bytes, format: format).first)
+            let two = try XCTUnwrap(chapters(of: bytes, format: format, pagesAt: [start + 8, start + 30]).first)
+            XCTAssertEqual(two.pages.map(\.label), ["7", "8"], format)
+            XCTAssertTrue(words(from: 0, of: two).hasPrefix(address), words(from: 0, of: two))
+            XCTAssertTrue(words(from: 1, of: two).hasPrefix("before"), words(from: 1, of: two))
+            XCTAssertEqual(two.text, alone.text, format)
+        }
+    }
+
+    /// A second page in a word takes the word's end only where no other page begins (B82): a page in the next
+    /// Chinese word, in the tag after the word, or on the space after it keeps the place it had, and the second
+    /// page is dropped as before. A page never goes to the end of the text, where no anchor does.
+    func testASecondPageInAWordTakesNoOtherPagesPlace() throws {
+        for (html, inside, next) in [
+            ("<p>他终于明白了。</p>", "终于", "明白"), ("<p>友達とコンピューターを使う</p>", "友達", "と"), ("<p>harbour</p>", "harbour", "</p>"),
+            ("<p>harbour tides</p>", "harbour", " tides"), ("<p>harbour&nbsp;tides</p>", "harbour", "&nbsp;"),
+        ] {
+            let text = Array(html.utf8)
+            let start = try offset(of: inside, in: html), end = try offset(of: next, in: html)
+            let pages = [start, start + 3, end]
+            let alone = pages.flatMap { MOBIMarkup.anchors(for: [$0], in: text, atWordStarts: true).map(\.position) }
+            XCTAssertEqual(alone.first, start, html)
+            XCTAssertEqual(MOBIMarkup.anchors(for: pages, in: text, atWordStarts: true).map(\.position), alone, html)
+            // Without that page, the word's end is free.
+            XCTAssertEqual(MOBIMarkup.anchors(for: Array(pages.prefix(2)), in: text, atWordStarts: true).map(\.position), [start, end], html)
+        }
+        let last = Array("<p>harbour".utf8)
+        XCTAssertEqual(MOBIMarkup.anchors(for: [3, 6], in: last, atWordStarts: true).map(\.position), [3, 3])
+    }
+
+    /// A space written as a reference only cuts the word it lies in (B82): the dictionary, which looks at more than
+    /// one phrase, finds the same words after it as after a reference to a sign, which is no space.
+    func testASpaceReferenceLeavesTheWordsAfterItAlone() {
+        let phrases = ["harbour第二页从这里开始，", "第二页从这里开始，他终于明白了。", "我用iPhone读", "昨日、友達とコンピューターを使いました。",
+                       "ภาษาไทยเขียนติดกัน อาหารอร่อยมาก"]
+        for before in phrases + ["naïve", "3.14 "] {
+            for phrase in phrases {
+                let texts = ["&#160;", "&#161;"].map { Array("<p>\(before)\($0)\(phrase) \(before)</p>".utf8) }
+                let start = "<p>\(before)&#160;".utf8.count
+                let offsets = Array(start..<(start + phrase.utf8.count))
+                let places = texts.map { text in
+                    offsets.flatMap { MOBIMarkup.anchors(for: [$0], in: text, atWordStarts: true).map(\.position) }
+                }
+                XCTAssertEqual(places.first, places.last?.map { max($0, start) }, "\(phrase) after \(before)")
+            }
+        }
+    }
+
+    /// One damaged byte in a UTF-8 text does not end a word at an "à", whose second byte is Windows-1252's
+    /// no-break space; a page in that word begins at its start, as it did before B82.
+    func testADamagedByteDoesNotMakeALetterASpace() throws {
+        let text = Array("<p>voil\u{E0}ment b\u{E9}".utf8) + [0xE9] + Array("</p>".utf8)
+        let inside = try XCTUnwrap(text.firstIndex(of: 0xA0)) + 2
+        XCTAssertEqual(MOBIMarkup.anchors(for: [inside], in: text, atWordStarts: true).map(\.position), [3])
+        // In a Windows-1252 text that byte is a no-break space.
+        XCTAssertEqual(MOBIMarkup.anchors(for: [inside], in: text, atWordStarts: true, encoding: 1252).map(\.position), [inside - 1])
     }
 
     /// Two pages in one Chinese paragraph, which has no space between its words, keep two anchors, so neither is

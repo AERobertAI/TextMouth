@@ -833,6 +833,9 @@ final class OnDiskContractTests: XCTestCase {
         XCTAssertEqual(FeedRecord.currentFormatVersion, 1, Self.because("the feed record's layout version", forces))
         XCTAssertEqual(TextAnchor.currentVersion, 1, Self.because("the text anchor's version", forces))
         XCTAssertEqual(AudioEditHistory.currentVersion, 1, Self.because("the audio edit list's layout version", forces))
+        // Only while a save isn't finished, so that an older TextMouth makes
+        // no edit twice in the audio that has it (B260).
+        XCTAssertEqual(AudioEditHistory.unfinishedSaveVersion, 2, Self.because("the layout version of an unfinished save", forces))
         XCTAssertEqual(
             TranscriptCleanupRuleSet.currentFormat,
             1,
