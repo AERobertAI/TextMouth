@@ -222,6 +222,11 @@ final class FeedItemUIRowsTests: XCTestCase {
             XCTAssertTrue(FeedItemPackage.holdsListenerState(book, package: package), setting.name)
             XCTAssertEqual(FeedWording.KeptParts.of(book, package: package), [.settings], setting.name)
         }
+
+        // Gone back to a chapter at a time, as every book shows (FR95).
+        var goneBack = plain
+        goneBack.formattedTextScope = "chapter"
+        XCTAssertFalse(goneBack.hasOwnSettings)
     }
 
     /// Delete Download's words name only what the kept package holds, each
