@@ -406,8 +406,8 @@ final class SyncSharedValueTests: XCTestCase {
         XCTAssertEqual(world.library.bookByID(arrived.id)?.textEncodingRecord, TextEncodingRecord(identifier: "koi8-r", source: nil))
     }
 
-    /// A re-read that fails for a reason that may pass, as a file that can't be opened just now, waits for the next sync,
-    /// which takes the choice (B93). An encoding that the file's bytes are not valid in is refused for good.
+    /// A re-read that fails for a reason that may pass, as a file that can't be opened just now, is tried again by a later
+    /// sync, which takes the choice (B93). An encoding that the file's bytes are not valid in is refused for good.
     @MainActor
     func testAChoiceWaitsOutAFailureThatMayPass() async throws {
         let world = try makeIntegrationWorld("Shared Value Refused")
@@ -426,7 +426,7 @@ final class SyncSharedValueTests: XCTestCase {
         XCTAssertEqual(chmod(book.bookFileURL.path, 0o000), 0)
         let whileUnreadable = await outcome(choosing: "koi8-r")
         XCTAssertEqual(chmod(book.bookFileURL.path, 0o600), 0)
-        XCTAssertEqual(whileUnreadable, .waits)
+        XCTAssertEqual(whileUnreadable, .failed)
         XCTAssertNil(world.library.bookByID(book.id)?.textEncodingSource, "the row took a choice its text was not read in")
 
         let invalid = await outcome(choosing: "utf-8")

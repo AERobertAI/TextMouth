@@ -671,10 +671,10 @@ extension LibraryViewModel: SyncLibraryHost {
     ///   does: marking only the row's text outdated would let the record, which still describes that
     ///   text, bring the old reading back at the next launch.
     /// - An import's guess is no choice to read again for: a book read here keeps its own reading.
-    /// - A book in use or being edited, or one whose text can't be rewritten now, waits for the next sync. So does one
-    ///   whose re-read failed for a reason that may pass, as a full disk or a file that couldn't be opened (B93). Only a
-    ///   refusal of the file as it is (`readTextAgain`'s `notingLastingRefusal`), and a value for another kind of book,
-    ///   leave the book its own reading.
+    /// - A book in use or being edited, or one whose text can't be rewritten now, waits for the next sync. One whose
+    ///   re-read failed for a reason that may pass, as a full disk or a file that couldn't be opened (B93), is tried again
+    ///   after a while. Only a refusal of the file as it is (`readTextAgain`'s `notingLastingRefusal`), and a value for
+    ///   another kind of book, leave the book its own reading.
     func syncApplySharedValue(_ update: SyncSharedValueUpdate) async -> SyncSharedValueOutcome {
         guard let shared = BookSharedValues.named(update.name), let book = bookByID(update.bookID), !book.isFeedItem else { return .left }
         if book.recordsNoReadingHere {
@@ -701,8 +701,8 @@ extension LibraryViewModel: SyncLibraryHost {
             return .landed
         case .failure(let reason):
             // The title only, never text: the reason is the listener's own sentence of the refusal.
-            DiagnosticLog.event(.storage, "SYNC_RUN: \(book.title) keeps its own reading\(lasts ? "" : " until the next sync"); another device's \(update.name) was not taken (\(reason))") // l10n: no (debug log text)
-            return lasts ? .left : .waits
+            DiagnosticLog.event(.storage, "SYNC_RUN: \(book.title) keeps its own reading\(lasts ? "" : " for now"); another device's \(update.name) was not taken (\(reason))") // l10n: no (debug log text)
+            return lasts ? .left : .failed
         }
     }
 

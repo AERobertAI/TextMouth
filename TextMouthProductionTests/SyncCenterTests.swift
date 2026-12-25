@@ -42,6 +42,13 @@ import XCTest
     func returnLostPackages(of contents: [UUID: SyncContent], storeID: UUID, staging: URL, deletedInFinder: Bool) async {
         lostPackageLooks.append((Set(contents.keys), deletedInFinder, appliedCount))
     }
+    /// What another device's reading choice for a book comes to here, and how often the center gave the host one.
+    var sharedValueOutcome = SyncSharedValueOutcome.landed
+    var sharedValueTries = 0
+    func syncApplySharedValue(_ update: SyncSharedValueUpdate) async -> SyncSharedValueOutcome {
+        sharedValueTries += 1
+        return sharedValueOutcome
+    }
     func applySync(_ application: SyncApplication, from start: Library) async -> Set<SyncKey> {
         appliedCount += 1
         lastStart = start
@@ -90,6 +97,8 @@ final class SyncCenterTests: XCTestCase {
         private var asked: [TimeInterval] = []
         /// The time now.
         var now: Date { lock.withLock { time } }
+        /// Moves the time on by `seconds`, with no sleep.
+        func pass(_ seconds: TimeInterval) { lock.withLock { time += seconds } }
         /// How long each sleep asked for since `run(sleeps:)` was to last, in order.
         var sleeps: [TimeInterval] { lock.withLock { asked } }
         /// Lets the next `count` sleeps be over at once.
@@ -561,6 +570,38 @@ final class SyncCenterTests: XCTestCase {
         world.center.moment(.active)
         await world.center.waitUntilIdle()
         XCTAssertEqual(world.host.appliedCount, settled)
+    }
+
+    /// A book that could not be read again with another device's choice is tried again after ten minutes, then after
+    /// twenty, however many syncs come between, since each try reads its whole file (B93). Sync Now tries it at once.
+    func testABookThatCannotBeReadAgainIsTriedLessAndLess() async throws {
+        let clock = TimerClock()
+        let world = try makeWorld(clock: clock)
+        var book = SyncTestFixtures.book()
+        world.host.library = library([book])
+        world.host.sharedValueOutcome = .failed
+        world.center.install(host: world.host, dataDirectory: world.dataDirectory)
+        try await world.center.setUp(in: world.parent)
+        await world.center.waitUntilIdle()
+        book.textEncodingRecord = TextEncodingRecord(identifier: "koi8-r", source: .chosen)
+        let (other, folder) = try anotherDevice(in: world)
+        try await other.record(library: library([book]))
+        _ = try await other.exchange(in: folder)
+
+        /// How often the host is asked in a sync `minutes` after the last one.
+        func tries(after minutes: TimeInterval, _ reason: SyncReason = .active) async -> Int {
+            let before = world.host.sharedValueTries
+            clock.pass(minutes * 60)
+            world.center.moment(reason)
+            await world.center.waitUntilIdle()
+            return world.host.sharedValueTries - before
+        }
+        // Due at once, then 10 minutes after minute 1, then 20 after minute 12.
+        var made: [Int] = []
+        for minutes: TimeInterval in [1, 3, 8, 3, 18] { made.append(await tries(after: minutes)) }
+        XCTAssertEqual(made, [1, 0, 1, 0, 1])
+        let asked = await tries(after: 1, .syncNow)
+        XCTAssertEqual(asked, 1)
     }
 
     /// Removals held back are reported in the status, and Sync Now, chosen while they are held, sends them.

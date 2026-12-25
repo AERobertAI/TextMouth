@@ -162,6 +162,9 @@ struct SyncCenterEnvironment {
     private var lastPath: NetworkPathReport?
     /// The shared values the host left alone in this run of the app, by key (`applySharedValues`).
     private var sharedValuesLeft: [SyncKey: JSONValue] = [:]
+    /// The shared values whose book could not be read again for now, by key: the value, how often it was tried, and when
+    /// the next try is due (`applySharedValues`).
+    private var sharedValuesFailed: [SyncKey: (value: JSONValue, tries: Int, due: Date)] = [:]
     /// Books whose copy is made and whose upload is awaited, with what they hold.
     private var awaitingUpload: [UUID: AwaitingBook] = [:]
     /// Books refused by the backup (a symbolic link, an error), not tried again this launch.
@@ -270,6 +273,7 @@ struct SyncCenterEnvironment {
         writers = [:]
         deviceNames = [:]
         sharedValuesLeft = [:]
+        sharedValuesFailed = [:]
         scheduler.turnOff()
         SyncActivity.set(false)
         status = SyncStatus()
@@ -887,7 +891,7 @@ struct SyncCenterEnvironment {
             try requireCurrent(engine)
             // The choices another device made of how a book is read (FU25): each key lands once its book
             // follows it, and a book that is busy is asked again at the next sync.
-            let values = await applySharedValues(application.sharedValueUpdates, host: host)
+            let values = await applySharedValues(application.sharedValueUpdates, host: host, asked: reason == .syncNow)
             applied.formUnion(values.landed)
             try requireCurrent(engine)
             // Keys the host left alone are applied again at the next sync, and so are feeds' keys
@@ -1332,11 +1336,15 @@ struct SyncCenterEnvironment {
     // MARK: Another device's choice of how a book is read (FU25)
 
     /// Has the host carry out each of `updates` (`SyncLibraryHost.syncApplySharedValue`), one at a time.
-    /// Returns the keys that landed, and whether any book was busy and waits for the next sync. A value
+    /// Returns the keys that landed, and whether any book waits for a later sync. A value
     /// the host left alone (an import's guess for a book already read here, a file the value does not
     /// read) is not offered again in this run of the app, so no sync reads a book again for nothing.
+    ///
+    /// A sync comes every few minutes while a person reads, and each try reads the book's whole file. So a book that
+    /// failed (B93) is due after ten minutes, then twenty, and so on up to a day, and at once with Sync Now, which `asked`
+    /// says this is.
     private func applySharedValues(
-        _ updates: [SyncSharedValueUpdate], host: any SyncLibraryHost
+        _ updates: [SyncSharedValueUpdate], host: any SyncLibraryHost, asked: Bool
     ) async -> (landed: Set<SyncKey>, waiting: Bool) {
         var landed = Set<SyncKey>()
         var waiting = false
@@ -1345,9 +1353,21 @@ struct SyncCenterEnvironment {
                 waiting = true
                 break
             }
+            let failed = sharedValuesFailed[update.key].flatMap { $0.value == update.value ? $0 : nil }
+            if let failed, !asked, environment.now() < failed.due {
+                waiting = true
+                continue
+            }
             switch await host.syncApplySharedValue(update) {
-            case .landed: landed.insert(update.key)
+            case .landed:
+                landed.insert(update.key)
+                sharedValuesFailed[update.key] = nil
             case .waits: waiting = true
+            case .failed:
+                let tries = (failed?.tries ?? 0) + 1
+                let pause = min(TimeInterval(600 << min(tries - 1, 8)), 24 * 60 * 60)
+                sharedValuesFailed[update.key] = (update.value, tries, environment.now().addingTimeInterval(pause))
+                waiting = true
             case .left: sharedValuesLeft[update.key] = update.value
             }
         }
