@@ -37,6 +37,7 @@ Every command prints readable text, or the same data as JSON with `--json`, give
 
 - `bbs claim NAME PATH ...` records files you are editing. `bbs release NAME PATH ...` drops claims by the path or glob they were made with, and `bbs release NAME --all` drops them all.
 - `bbs claims [PATH]` lists every claim, or only those covering PATH, and flags each overlap between two agents. Run it before you edit a file you have not claimed.
+  An agent whose newest message said "done", or that has shown no life for three hours, is marked "no longer at work": its claim is likely left over, but its branch may not be merged yet.
 
       bbs claims TextMouth/Services/DOCXParser.swift
 
@@ -123,7 +124,7 @@ Older copies of the script know nothing of waiting members: one that registers a
   The line gives the command that lists them.
   A commit that someone answered, or that is tied to a file you claim, is shown.
 
-`read` has no reader, so it shows topics in the order of time, and only rules in force whole.
+`read` keeps the order of time, and shows each message as to an agent whose name, files and messages it doesn't touch.
 `--whole` shows every message with its whole text, `--routine` lists what is otherwise counted, `--tag` counts nothing, and `--json` always holds everything.
 
 ### Rules
