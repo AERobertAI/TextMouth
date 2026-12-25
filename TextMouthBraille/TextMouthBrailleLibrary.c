@@ -3409,14 +3409,17 @@ letter_beside_apostrophe(const widechar *cells, int start, int lead, int end, in
 }
 
 /*
- * Where the last letter of the word `cells[start..end)` is, when only an apostrophe parts it from the others and only
- * marks follow it, "capt'n" and "gen'l'm'n", which is no word sign either (Rule XI.36.b): liblouis read "capt'not".
+ * Where the last letter of the word `cells[start..end)`, or of its part before a dash, is, when only an apostrophe parts it
+ * from the others and only marks follow it, "capt'n" and "gen'l'm'n--he", which is no word sign either (Rule XI.36.b): liblouis read "capt'not".
  * -1 for any other word, for "'s", "'d", "'m", and "'t", which it reads right, for "o'c", "o'clock", for "d'you" and
  * "cur'us" as TextMouth 0.6.12 wrote them, ⠙⠄⠽ and ⠉⠥⠗⠄⠥, and for a word in capitals, which ⠰ would end.
  */
 static int
 letter_after_apostrophe(const widechar *cells, int start, int end) {
-	int at = end - 1;
+	static const widechar dash[] = {CELL_36, CELL_36};
+	int at = start;
+	while (at < end && !has_cells(cells, at, end, dash, 2)) at++;
+	at--;
 	while (at > start && is_closing_mark(cells[at])) at--;
 	if (at < start + 2 || !is_letter_cell(cells[at]) || cells[at - 1] != CELL_3 || !is_upper_sign(cells[at - 2]) ||
 			is_one_of(cells[at], "sdmtu") || (cells[start] == CELL_6 && cells[start + 1] == CELL_6)) return -1;
