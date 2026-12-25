@@ -687,7 +687,8 @@ final class PagesUpgradeTests: XCTestCase {
     /// An OpenDocument text and a slide deck from before their pictures were
     /// marked (B257) are read again at the next launch. The words, and so every
     /// place and page, are what they were, but for a description that is only the
-    /// name of a picture's file, which is gone: a position within a description,
+    /// name of a picture's file, which is gone, or in the document a note that
+    /// the picture has none (FR62): a position within a description,
     /// a bookmark after the file's name, and a skipped heading stay on their
     /// words. A text the user edited stays as it is.
     func testBooksWhosePicturesAreMarkedNowKeepTheirPlaces() async throws {
@@ -727,11 +728,12 @@ final class PagesUpgradeTests: XCTestCase {
                 if isEdited {
                     XCTAssertEqual(try Data(contentsOf: MarkdownCacheService.cacheURL(for: row)), fixture.bytes, what)
                 } else {
+                    let note = format == .odt ? PictureWording.noDescription + "\n\n" : ""
                     XCTAssertEqual(
                         content.chapters.map(\.text),
-                        fixture.oldText.chapters.map { $0.text.replacingOccurrences(of: "mole.png\n\n", with: "") }, what
+                        fixture.oldText.chapters.map { $0.text.replacingOccurrences(of: "mole.png\n\n", with: note) }, what
                     )
-                    XCTAssertEqual(content.chapters.flatMap(\.pictures).count, 1, what)
+                    XCTAssertEqual(content.chapters.flatMap(\.pictures).count, format == .odt ? 2 : 1, what)
                     XCTAssertEqual(row.pageReaderVersion, PageReaderVersions.current(for: format), what)
                 }
             }

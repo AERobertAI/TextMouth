@@ -44,7 +44,10 @@ final class FlatODTImportTests: XCTestCase {
         let direct = try TableExtraction.$current.withValue(TableExtraction()) { try BookParser.parse(url: copy, format: .odt) }
         XCTAssertEqual(direct.title, "Harbour Notes")
         XCTAssertEqual(direct.author, "A. Sample")
-        XCTAssertEqual(direct.chapters.map(\.text), cached.chapters.map(\.text))
+        // The stored text alone says that the picture the sample ends with has no description (FR62).
+        var expected = direct.chapters.map(\.text)
+        expected[expected.count - 1] += "\n\n" + PictureWording.noDescription
+        XCTAssertEqual(cached.chapters.map(\.text), expected)
     }
 
     /// A flat document among an archive's files is a book of the batch, as a
