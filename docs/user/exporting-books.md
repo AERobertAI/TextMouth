@@ -80,7 +80,7 @@ The file being made is not kept."
 A progress bar says how far it has got, as in "Exporting 3 of 40 items…"; while one book's text is converted, it names the chapter it has reached, as in "Exporting chapter 3 of 12…".
 With several books it counts the items, and the bar still moves inside a long one.
 Nothing is announced as it goes; VoiceOver and a braille display read the progress when you move to it.
-The bar stands still while the file is written, which for braille includes its translation.
+After the last chapter it says "Writing the file…", and the bar stands still meanwhile, which for braille includes its translation.
 At the end VoiceOver says how it went, as in "Exported 3 items to Documents.", and the dialog closes, unless the export was stopped or left something out: then it stays open, saying what couldn't be exported and why, and Cancel becomes Close.
 [Pictures left out of an EPUB](#pictures-in-an-epub) count too, as in "Left 2 pictures out of Moby-Dick - Text.epub: map.tif and chart.bmp."
 

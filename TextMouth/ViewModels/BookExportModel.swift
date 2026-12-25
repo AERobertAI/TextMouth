@@ -665,8 +665,8 @@ final class BookExportModel: ObservableObject, Identifiable {
     /// The export's progress as the dialog shows and speaks it, while one
     /// is under way: which chapter is being spoken, or that the audio file is
     /// being encoded, while a speech export works; while one book's text is
-    /// converted, which chapter it has reached (DR23); otherwise how many items
-    /// are done.
+    /// converted, which chapter it has reached (DR23), then that the file is
+    /// being written; otherwise how many items are done.
     var progressText: String? {
         guard case .exporting(let done, let total) = phase else { return nil }
         if let speechProgress, let words = SpeechExportWording.progress(speechProgress) {
@@ -674,9 +674,8 @@ final class BookExportModel: ObservableObject, Identifiable {
         }
         // Several books are counted by their items, which a chapter would hide.
         if let chapterReached, books.count == 1 {
-            return BookExportWording.chapterProgress(
-                number: min(chapterReached.done + 1, chapterReached.total), of: chapterReached.total
-            )
+            guard chapterReached.done < chapterReached.total else { return BookExportWording.writingFile }
+            return BookExportWording.chapterProgress(number: chapterReached.done + 1, of: chapterReached.total)
         }
         return BookExportWording.progress(done: done, total: total)
     }
@@ -1215,10 +1214,14 @@ final class BookExportModel: ObservableObject, Identifiable {
     /// Shows how far the export is, while it is still under way: a report
     /// arriving after it ended changes nothing. (Not private so that a test can
     /// show a chapter while it holds an export at a chosen place.)
+    ///
+    /// Only what changed is published: a text of thousands of short chapters
+    /// reports faster than it is shown, so many reports show the same latest.
     func showProgress(_ progress: BookExportProgress) {
         guard isExporting else { return }
-        chapterReached = progress.chapter
-        phase = .exporting(done: progress.done, total: progress.total)
+        if chapterReached != progress.chapter { chapterReached = progress.chapter }
+        let reached = Phase.exporting(done: progress.done, total: progress.total)
+        if phase != reached { phase = reached }
     }
 
     /// Shows how far the speech export has come, while the export is still
