@@ -209,6 +209,13 @@ final class PageImageReaderTests: XCTestCase {
         ], keeping: earlier.markdown)
 
         XCTAssertEqual(again.markdown, earlier.markdown.replacingOccurrences(of: "Notice", with: "Notice of works"))
+        // This reading's own text of every page stands beside it (B225).
+        XCTAssertEqual(again.wholeMarkdown, try read(url, with: Script([
+            .lines(PageImageFixtures.paragraph(["Notice of works"])), .lines(PageImageFixtures.paragraph(["on Monday, the third of May."])),
+            .failure(failure), .lines(PageImageFixtures.paragraph(["The"])),
+        ])).markdown)
+        XCTAssertEqual(again.report.pdf?.pagesWithLessText, [2, 4])
+        XCTAssertEqual(again.report.pdf?.leavesTextsToChoose, false, "recognition failed on the third page")
         XCTAssertTrue(again.report.isComplete, again.report.message)
         XCTAssertEqual(again.report.pdf?.pagesKeepingEarlierText, [2, 3])
         XCTAssertEqual(

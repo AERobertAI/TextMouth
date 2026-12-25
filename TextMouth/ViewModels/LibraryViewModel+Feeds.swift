@@ -261,6 +261,7 @@ extension LibraryViewModel: FeedLibraryHost {
                 LibraryPersistenceService.forgetDeletedBook(removal.row)
             }
             ReadingTextCache.shared.remove(bookID: id)
+            HeldTextReadings.remove(id)
         }
         if changed {
             library = afterwards

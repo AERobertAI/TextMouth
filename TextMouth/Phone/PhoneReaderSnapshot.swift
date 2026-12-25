@@ -31,6 +31,8 @@ struct PhoneReaderSnapshot: Equatable, Sendable {
     /// reader's screen redraws as an error comes or goes, never as the place
     /// moves.
     let errorAlert: ReaderViewModel.ErrorAlert?
+    /// What the screen asks about the book's scanned pages (`ReaderViewModel.scanQuestion`).
+    let scanQuestion: ScanQuestion?
     /// Whether the reader keeps a report of a speech refusal, which the
     /// Speech Stopped sheet shows. Only whether, not the report: a report
     /// holds a chapter's text, and the snapshot is compared at every change
@@ -66,6 +68,7 @@ struct PhoneReaderSnapshot: Equatable, Sendable {
         isHeard = isPlaying || reader.whereAmIWillPlayBook
         isLoading = reader.isLoading
         errorAlert = reader.errorAlert
+        scanQuestion = reader.scanQuestion
         hasSpeechRefusalReport = reader.speechRefusalAlert.report != nil
         isReadFromReadingList = reader.isOpenedFromReadingList
         missingFiles = reader.missingFiles

@@ -838,9 +838,10 @@ extension LibraryViewModel {
                     // old text that a quit left, for a book with nothing
                     // saved since, is no use, except one whose book's
                     // content.md is only in the cloud, which a later launch
-                    // still checks with. `completion` hears of it only once
-                    // the others are gone.
-                    Self.sweepLeftoverEditTexts(of: books, access: access) {
+                    // still checks with. A new reading of a book that has left
+                    // the library is no use either. `completion` hears of it
+                    // only once the others are gone.
+                    Self.sweepLeftoverTexts(of: books, access: access) {
                         completion?()
                     }
                 }
@@ -943,6 +944,8 @@ extension LibraryViewModel {
 
     /// Re-extract content.md caches for all non-audio books.
     /// Called from the "Redo Text Extraction" button in Storage Settings.
+    /// A scan some of whose pages come back with less text is left as it was,
+    /// for the listener to decide about (`poorerPagesQuestion(about:access:)`, B225).
     /// - Parameters:
     ///   - access: How the pass reaches the books' files (FR02).
     ///   - completion: Told on the main actor, once every book is done, what
@@ -960,7 +963,9 @@ extension LibraryViewModel {
         let booksToExtract = library.books.filter { book in
             !book.format.isAudio && !book.tmbDirectoryName.isEmpty
         }
-        rebuildTextCaches(books: booksToExtract, force: true, adoptingTableCommas: true, access: access) { left in
+        rebuildTextCaches(
+            books: booksToExtract, force: true, from: .fileAskingFirst, adoptingTableCommas: true, access: access
+        ) { left in
             completion?(Self.textReextractionOutcome(
                 skippedInCloud: left.inCloud, heldByEdits: left.heldByEdits, unread: left.unread,
                 recognitionStop: left.recognitionStop
@@ -1006,7 +1011,7 @@ extension LibraryViewModel {
     ) -> Bool {
         guard !isExtracting, readingAgainRefusal() == nil else { return false }
         rebuildTextCaches(books: [book], force: true, access: access) { left in
-            completion(left.inCloud + left.heldByEdits + left.unread.count > 0)
+            completion(!left.isEmpty)
         }
         return true
     }
@@ -1027,8 +1032,10 @@ extension LibraryViewModel {
     /// and a listener can't skim a long list, while the debug log has a line
     /// for every book. When text recognition stopped (B252), what helps with
     /// it is said after the books.
+    /// - Parameter done: What was done, said in place of "Done." whether or
+    ///   not books were left.
     nonisolated static func textReextractionOutcome(
-        skippedInCloud: Int, heldByEdits: Int = 0, unread: [String] = [], recognitionStop: TextRecognitionStop? = nil
+        done: String? = nil, skippedInCloud: Int, heldByEdits: Int = 0, unread: [String] = [], recognitionStop: TextRecognitionStop? = nil
     ) -> OperationOutcome {
         var sentences: [String] = []
         if skippedInCloud > 0 {
@@ -1046,11 +1053,10 @@ extension LibraryViewModel {
         if let recognitionStop {
             sentences.append(recognitionStop.message)
         }
-        guard !sentences.isEmpty else { return .success(nil) }
-        return .success(SentenceWording.joined([
-            // Translators: First sentence of the message after Redo Text Extraction finished with some books skipped.
-            InterfaceText.line("common.doneSentence", "Done."),
-        ] + sentences))
+        guard !sentences.isEmpty else { return .success(done) }
+        // Translators: First sentence of the message after Redo Text Extraction finished with some books skipped.
+        let first = done ?? InterfaceText.line("common.doneSentence", "Done.")
+        return .success(SentenceWording.joined([first] + sentences))
     }
 
     /// Share automatic and manual extraction, releasing large parser results per
@@ -1072,6 +1078,7 @@ extension LibraryViewModel {
     private func rebuildTextCaches(
         books: [Book],
         force: Bool,
+        from source: MarkdownCacheService.TextSource = .file,
         adoptingTableCommas: Bool = false,
         access: MaintenanceFileAccess,
         completion: (@MainActor @Sendable (TextCachesLeft) -> Void)? = nil
@@ -1118,7 +1125,7 @@ extension LibraryViewModel {
         TextCacheUpdateQueue.run(books: Self.openBooksFirst(books, open: openBookIDsNow), update: { book in
             let update = autoreleasepool {
                 Self.updateTextCache(
-                    of: book, force: force, adoptingTableCommas: adoptingTableCommas,
+                    of: book, force: force, from: source, adoptingTableCommas: adoptingTableCommas,
                     reading: files, access: access, skips: skips, held: held, unread: unread, pages: pages,
                     isOpenInReader: isOpenInReader
                 )
@@ -1228,20 +1235,24 @@ extension LibraryViewModel {
     /// never reaches the book's record. A book whose content.md holds an
     /// edit not taken, which the rebuild refused to replace (FR05), is left
     /// the same way and counted in `held`; its TEXT_EDIT_HELD line says why.
+    /// A scan whose new reading the listener is to decide about is left too,
+    /// and the reading kept (`HeldTextReadings`, B225), which goes once the
+    /// book has another text.
     /// Any other failure is a book that couldn't be read, or whose new text
     /// couldn't be saved, counted in `unread` (`leftUnread`, B79, B80).
     /// What became of a book chosen for its pages is counted in `pages`,
     /// the launch batch's tally (nil for Redo Text Extraction).
-    nonisolated private static func updateTextCache(
+    nonisolated static func updateTextCache(
         of book: Book,
         force: Bool,
-        adoptingTableCommas: Bool,
+        from source: MarkdownCacheService.TextSource = .file,
+        adoptingTableCommas: Bool = false,
         reading files: MaintainedFiles,
         access: MaintenanceFileAccess,
         skips: CloudSkips,
         held: BookTally,
         unread: BookTally,
-        pages: PageUpgradeTally?,
+        pages: PageUpgradeTally? = nil,
         isOpenInReader: @Sendable (UUID) -> Bool
     ) -> TextCacheUpdate {
         // Only a book chosen for its pages counts toward their summary.
@@ -1259,7 +1270,7 @@ extension LibraryViewModel {
             stamp = FileStamp(of: book.bookFileURL)
             return try access.read(book.bookFileURL) {
                 try committedTextCache(
-                    of: book, force: force, adoptingTableCommas: adoptingTableCommas,
+                    of: book, force: force, from: source, adoptingTableCommas: adoptingTableCommas,
                     reading: needed, access: access, pages: pages, isOpenInReader: isOpenInReader
                 )
             }
@@ -1277,6 +1288,17 @@ extension LibraryViewModel {
             pages?.record(.keptChanged)
             return .summaryOnly(nil)
         } catch {
+            var error = error
+            if let poorer = error as? MarkdownCacheService.PagesCameBackWithLess {
+                do {
+                    try HeldTextReadings.keep(poorer.reading)
+                    return .summaryOnly(nil)
+                } catch let unkept {
+                    error = unkept
+                }
+            } else if error is HeldTextReading.Outdated {
+                HeldTextReadings.remove(book.id)
+            }
             let failure = RereadFailure(error, reading: book, stampedBefore: stamp, access: access)
             guard failure != .inCloud else {
                 skips.record(book)
@@ -1350,6 +1372,7 @@ extension LibraryViewModel {
     nonisolated private static func committedTextCache(
         of book: Book,
         force: Bool,
+        from source: MarkdownCacheService.TextSource,
         adoptingTableCommas: Bool,
         reading files: MaintainedFiles,
         access: MaintenanceFileAccess,
@@ -1442,7 +1465,7 @@ extension LibraryViewModel {
         // Redo Text Extraction reads the book's file over an edit too (B12);
         // no automatic pass does.
         guard let generated = try MarkdownCacheService.generateReportedCacheAnalyzeAndStamp(
-            for: &updatedBook, replacingEditedText: force, adoptingTableCommas: adoptingTableCommas, batch: batch
+            for: &updatedBook, from: source, replacingEditedText: force, adoptingTableCommas: adoptingTableCommas, batch: batch
         ) else {
             return .summaryOnly(nil)
         }
@@ -1469,6 +1492,8 @@ extension LibraryViewModel {
             return .summaryOnly(nil)
         }
         saved = true
+        // A reading that waited was made beside the text just replaced.
+        HeldTextReadings.remove(book.id)
         if let replacedTextCopy {
             // The text read over is beside the new one, under this name.
             DiagnosticLog.event(.storage, "PAGES_REPLACED_TEXT: \(book.title); kept as \(replacedTextCopy.lastPathComponent)")
@@ -1550,33 +1575,22 @@ extension LibraryViewModel {
         // costs one lock.
         let book = StorageBoundary.shared.rebasedToCurrent(book)
         let cacheURL = MarkdownCacheService.cacheURL(for: book)
-        let sourceURL = book.bookFileURL
         guard FileStamp(of: cacheURL) != nil else { return .readAgain }
-        let sourceStamp = FileStamp(of: sourceURL)
+        let sourceStamp = FileStamp(of: book.bookFileURL)
         // Whether content.md holds other bytes than its record describes.
         var contentChanged = false
         // Whether the record's fingerprints say content.md and the book's
         // file are both as TextMouth last wrote or took them.
         var contentAsRecorded = false
-        if let recorded = BookTextEditSessions.recordedTextCacheFingerprint(of: book, access: access) {
-            let hasher = access.hasher
-            let verification = try recorded.verify(
-                sourceURL: sourceURL,
-                sourceStamp: sourceStamp,
-                cacheStamp: FileStamp(of: cacheURL),
-                cacheDigest: { try hasher.digestOfFile(cacheURL) },
-                hasher: hasher,
-                sourceIsDataless: access.isDataless(sourceURL),
-                cacheIsDataless: access.isDataless(cacheURL)
-            )
-            switch verification {
-            case .current:
-                contentAsRecorded = true
-            case .stale(.sourceChanged):
-                return .stale
-            case .stale(.cacheChanged):
-                contentChanged = true
-            }
+        switch try BookTextEditSessions.textCacheVerification(of: book, access: access) {
+        case .current:
+            contentAsRecorded = true
+        case .stale(.sourceChanged):
+            return .stale
+        case .stale(.cacheChanged):
+            contentChanged = true
+        case nil:
+            break
         }
         // Text whose page reader has since changed only its pictures, their
         // rows, and its numbered lists (FR62, B195, FU113) tells by itself
@@ -1697,7 +1711,7 @@ extension LibraryViewModel {
     /// an edit with `recordingEdit`
     /// (`BookTextEditSessions.settleKeptText(of:pageReaderVersion:recordingEdit:access:)`),
     /// or nil when nothing was committed.
-    nonisolated private static func settledText(
+    nonisolated static func settledText(
         of book: Book,
         pageReaderVersion: String??,
         recordingEdit: Bool = false,
@@ -1710,7 +1724,8 @@ extension LibraryViewModel {
         .map { ContentAnalysisSummary(committed: $0) }
     }
 
-    /// Deletes the copies of an edit's old text that no session of this run
+    /// Deletes the new readings that wait for books no longer among `books`
+    /// (`HeldTextReadings`), and the copies of an edit's old text that no session of this run
     /// uses (`PlaceSnapshot.leftovers(in:)` over `editTextSnapshots`), the
     /// ones a quit left, on a utility queue, then calls `completion` on the
     /// main actor, so a caller that waits for the cache pass finds them
@@ -1727,12 +1742,13 @@ extension LibraryViewModel {
     /// - Parameters:
     ///   - books: The rows the pass began with.
     ///   - access: How the pass reaches the books' files.
-    nonisolated private static func sweepLeftoverEditTexts(
+    nonisolated private static func sweepLeftoverTexts(
         of books: [Book],
         access: MaintenanceFileAccess,
         then completion: @escaping @MainActor @Sendable () -> Void
     ) {
         DispatchQueue.global(qos: .utility).async {
+            HeldTextReadings.removeAll(but: books)
             let boundary = StorageBoundary.shared
             let rows = Dictionary(books.map { ($0.id, $0) }) { first, _ in first }
             for copy in PlaceSnapshot.leftovers(in: MachineLocalPaths.editTextSnapshots) {
@@ -2678,6 +2694,9 @@ struct TextCachesLeft: Sendable {
     /// How text recognition stopped on one of them, or on a book written
     /// without some of its pages (B252); nil when it didn't.
     var recognitionStop: TextRecognitionStop?
+
+    /// Whether every book was written.
+    var isEmpty: Bool { inCloud + heldByEdits + unread.count == 0 }
 }
 
 // MARK: - The Launch Re-read for Pages (PG09, PG16)
@@ -2713,7 +2732,7 @@ enum PageUpgradeCheck: Equatable {
 /// PG16), counted from the batch's workers, each book once, for the one
 /// line the batch writes to the debug log at its end (`log()`), which no
 /// listener hears.
-private final class PageUpgradeTally: Sendable {
+final class PageUpgradeTally: Sendable {
     /// What became of a book chosen for its pages.
     enum Outcome {
         /// Read again with its pages, or found written with them already.

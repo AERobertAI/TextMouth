@@ -357,6 +357,7 @@ MachineLocalPaths (Base/MachineLocalPaths.swift): this Mac's own folders, which 
 - the feeds' downloads waiting to be imported (MachineLocalPaths.feedDownloads, in Services/Feeds/FeedStore.swift);
 - the Reread Journals (MachineLocalPaths.rereadJournals): a book's files kept until a re-read's record is written;
 - the notes of a running conversion (`MachineLocalPaths.conversionJournals`);
+- the new readings of scans that wait for the listener's choice (`MachineLocalPaths.heldTextReadings`);
 - and, in its Caches folder:
   - the kept reading text;
   - the feeds' fetch details and resume data;

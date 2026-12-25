@@ -761,6 +761,25 @@ final class BookTextEditSessions: Sendable {
         return record.info.state.textCacheFingerprint
     }
 
+    /// Whether `book`'s own file and content.md are, on the disk now, what
+    /// that record says TextMouth last read and wrote or took
+    /// (`TextCacheFingerprint.verify`). Files only in the cloud are left
+    /// there and taken for unchanged. Nil when the record keeps no fingerprints.
+    /// - Throws: why content.md could not be read, when its date has moved.
+    static func textCacheVerification(of book: Book, access: MaintenanceFileAccess) throws -> TextCacheVerification? {
+        guard let recorded = recordedTextCacheFingerprint(of: book, access: access) else { return nil }
+        let source = book.bookFileURL, cache = MarkdownCacheService.cacheURL(for: book), hasher = access.hasher
+        return try recorded.verify(
+            sourceURL: source,
+            sourceStamp: FileStamp(of: source),
+            cacheStamp: FileStamp(of: cache),
+            cacheDigest: { try hasher.digestOfFile(cache) },
+            hasher: hasher,
+            sourceIsDataless: access.isDataless(source),
+            cacheIsDataless: access.isDataless(cache)
+        )
+    }
+
     // MARK: The Record of an Edit Taken (B12)
 
     /// The record of the last edit taken (B12) that `book` holds: the newer,

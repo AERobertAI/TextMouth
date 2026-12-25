@@ -98,14 +98,14 @@ The page reader's version (PG09): which page reader wrote a book's content.md.
   EPUB is at "1.0.5" and HTML at "1.0.7".
   HTML was split from EPUB at 1.0.4: the text decoder then began to read unmarked UTF-16 and UTF-32 in every script, and an HTML file that declares ISO-2022-JP, unless the book recorded its encoding (TextFileDecoder.unmarkedUnicode(in:latinOnly:) and Evidence).
   That changes the text of HTML books and of no EPUB.
-  DOCX is at "1.5.0", braille, DOC and WordML at "1.4.0", RTF and RTFD at "1.3.0", ODT at "1.2.0", pictures, comics, slide decks, Keynote, and plain text at "1.1.0", DAISY at "1.0.3", and PDF and KFX at "1.0.0".
+  DOCX is at "1.5.0", braille, DOC and WordML at "1.4.0", RTF and RTFD at "1.3.0", ODT at "1.2.0", pictures, comics, slide decks, Keynote, plain text, and PDF at "1.1.0", DAISY at "1.0.3", and KFX at "1.0.0".
   DOCX's newest version reads pictures by their descriptions (DR35) and table styles' symbol fonts (DR20), so every DOCX book is read again once.
   MOBI is at "1.1.4": a book from before "1.1.2" is read again (B73, B81), and a later one only with a page file in its package (B82) or tables read with commas, by the rules below; the others are stamped (`changeToldByText(of:)`).
   EPUB's "1.0.4", HTML's "1.0.6" and MOBI's "1.1.3" only keep a picture alone in its table cell (B171), so a book that records no table read with commas counts as current with the version before (`cellPictureReaders`).
   The version after each, and DAISY's "1.0.3", leave a row whole at a picture above its caption (B195), say that a picture has no description (FR62, FU116), and give a numbered list its own numbers (FU113).
   A book one version behind those is read again only where its stored text has such a row, such a picture, or a numbered list (`toldByText`, `changeToldByText(of:)`); the others are stamped.
   A PDF's changed labels leave its reading text alone, so a PDF already in the library keeps its old labels until Redo Text Extraction.
-  A scanned one gains the lines `LostRows` finds in the same way, since raising PDF's version would read every PDF again.
+  PDF's "1.1.0" is for better text recognition (B56, B224): the launch takes "1.0.0" for it (`offeredReaders`), since a scan takes minutes to read, and [the listener is asked](text-caches-rereads-edits.md#a-scan-read-beside-its-text) as one opens (FU98).
   Markdown has no page reader and no version, so its books read the new way whenever their text is built again.
   A format without pages has nil, and its books are never read again for them, unless a change of its reader gives it a version, as Pages, Numbers and the spreadsheets have ("1.1.0").
   A format that gains pages later adds a case of its own, which reads again only its own books (V07), as braille did (PG12) and plain text did for its form feeds (PG13).
@@ -126,7 +126,7 @@ The page reader's version (PG09): which page reader wrote a book's content.md.
   Where text recognition stopped (B252, `TextRecognitionStops`), every page it left unread keeps what content.md has of it, and "1.1.0+pages-unread" notes a text that lacks pages, which the reader says (`MissingBookFiles.pageTexts`).
   Such a book is read again at every launch until its pages are read; one in which words were read after that (`TextRecognitionStop.worksAgain`) is tried once more only, since the fault may be a page's own.
   A content.md that isn't this reader's text of the file as it is now, an edited one for instance, lends a page nothing: when recognition fails on a page with words there, nothing is written, and a package opened with its text keeps that text.
-  Redo Text Extraction takes all of a book or nothing: when a page would keep its text, it writes nothing and names the book among those that couldn't be read again.
+  Redo Text Extraction writes nothing when a page would keep its text: the listener chooses the text where every page was read (B225), and otherwise the book is named among those that couldn't be read again.
   A fix that lets a reader take a file it refused must raise that reader's version.
   An analysis that carries none leaves the record's own (Book.applyContentAnalysis): an analysis says nothing about which page reader wrote content.md.
 

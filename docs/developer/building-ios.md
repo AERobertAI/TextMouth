@@ -326,6 +326,8 @@ This is how the iPhone team builds and runs the app there.
     - In the sandbox, `TEXTMOUTH_UI_INBOX` names the folder that stands for the app's Inbox, whose files TextMouth removes once the library has them.
     - In the sandbox, `TEXTMOUTH_UI_LARGE_ARCHIVE` gives a file name, and the question about a large archive asks about it, with no archive opened.
     - In the sandbox, `TEXTMOUTH_UI_CONVERSION` gives a book's title, and the Library shows that book's audio being converted, with nothing converted.
+    - In the sandbox, `TEXTMOUTH_UI_SCAN` gives the text that each page of a scanned PDF is read as, with no text recognition.
+      The book counts as one that an older TextMouth read, and read again its pages have only the first word.
     - In the simulator's test sandbox, `TEXTMOUTH_UI_KEYS` names an empty temporary folder by its absolute path; each key going down leaves a file there that says whether it counted as free, and what each screen that takes shortcuts answered before and after.
     - In the simulator's test sandbox, `TEXTMOUTH_UI_LOG` names an empty temporary folder by its absolute path, which gets a file for each line of the app's log, the seconds since 1970 in front.
       With `TEXTMOUTH_TRACE_LOG=1` the trace lines come too.

@@ -1,6 +1,7 @@
 import XCTest
 @testable import TextMouth
 @testable import TextMouthBase
+@testable import TextMouthParsers
 
 // `PhoneLaunchRequest` exists in debug builds only, and so do these tests of it.
 #if DEBUG
@@ -117,6 +118,33 @@ final class PhoneLaunchRequestTests: XCTestCase {
         let policy = try Self.source("Services/FormattedText/FormattedTextFollowPolicy.swift")
         let debug = try Self.text(from: "#if os(iOS)\n        #if DEBUG", upTo: "#endif", in: policy)
         XCTAssertTrue(debug.contains("PhoneLaunchRequest.formattedWindow(ProcessInfo.processInfo.environment)"))
+    }
+
+    /// A scan's pages are read as a text only for a launch that asked for a sandbox and gave one (FU98), and only by the
+    /// iPhone's debug build. A page read again has less of it, which the second question asks about (B225).
+    func testOnlyASandboxedLaunchReadsAScanAsAText() throws {
+        let key = "TEXTMOUTH_UI_SCAN"
+        XCTAssertEqual(PhoneLaunchRequest.scanText(["TEXTMOUTH_UI_TEST": "1", key: "The ferry is late."]), "The ferry is late.")
+        XCTAssertNil(PhoneLaunchRequest.scanText([key: "The ferry is late."]), "no sandbox")
+        XCTAssertNil(PhoneLaunchRequest.scanText(["TEXTMOUTH_UI_TEST": "1", key: ""]))
+        for (file, start) in [("Phone/PhoneAppModel.swift", "#if os(iOS) && DEBUG"), ("Models/PageReaderVersions.swift", "#if os(iOS)\n        #if DEBUG")] {
+            let debug = try Self.text(from: start, upTo: "#endif", in: Self.source(file))
+            XCTAssertTrue(debug.contains("PhoneLaunchRequest.scanText(ProcessInfo.processInfo.environment)"), file)
+        }
+
+        // Two empty pages, drawn here: the iPhone's tests, which have this class too, are without `PDFFixtures`.
+        let scan = FileManager.default.temporaryDirectory.appendingPathComponent("\(UUID().uuidString).pdf")
+        addTeardownBlock { try FileManager.default.removeItem(at: scan) }
+        var page = CGRect(x: 0, y: 0, width: 300, height: 400)
+        let drawing = try XCTUnwrap(CGContext(scan as CFURL, mediaBox: &page, nil))
+        for _ in 1...2 {
+            drawing.beginPDFPage(nil)
+            drawing.endPDFPage()
+        }
+        drawing.closePDF()
+        let recognizer = PhoneUITestRecognizer(words: "The ferry is late.")
+        let texts = try (1...2).map { _ in PageImageText.pageTexts(in: try PDFTextParser.extract(from: scan, recognizer: recognizer).markdown) }
+        XCTAssertEqual(texts, [["The ferry is late.", "The ferry is late."], ["The", "The"]])
     }
 
     /// A text is left behind only for a launch that asked for a sandbox (B106), so none is ever offered to a person, and

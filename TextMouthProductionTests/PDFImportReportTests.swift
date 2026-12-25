@@ -188,8 +188,9 @@ final class PDFImportReportTests: XCTestCase {
 
     /// A scan of which a page is read clearly worse this time keeps that page's
     /// words when a rebuild reads it again, takes the new text of the other,
-    /// and is tried once more. Redo Text Extraction leaves all of it as it is
-    /// and names the book, until every page reads as well as before (B225).
+    /// and is tried once more, without a question. Redo Text Extraction leaves
+    /// all of it as it is and asks about it (`HeldTextReadingTests`), until
+    /// every page reads as well as before (B225).
     @MainActor
     func testAScanReadWorseThanBeforeKeepsItsWords() async throws {
         let previous = PDFTextParser.defaultRecognizer
@@ -213,6 +214,7 @@ final class PDFImportReportTests: XCTestCase {
         let index = try XCTUnwrap(MarkdownCacheService.generateCacheAnalyzeAndStamp(for: &book))
         try book.saveBookInfoThrowing(contentIndex: index)
         XCTAssertEqual(try String(contentsOf: cache, encoding: .utf8), text("Notice of works", timetable))
+        XCTAssertNil(HeldTextReadings.reading(of: book.id))
         XCTAssertTrue(PageReaderVersions.notesFailure(book.pageReaderVersion), book.pageReaderVersion ?? "no stamp")
         // The next launch reads the book again without comparing the texts first, which would read every page twice more.
         XCTAssertTrue(PageReaderVersions.isDueForPages(book))
@@ -225,9 +227,11 @@ final class PDFImportReportTests: XCTestCase {
         let library = Self.emptyLibrary()
         library.library = Library(books: [book])
         recognize("Notice of the works", "The ferry")
-        let refused = await library.redoAllTextExtractionReturningOutcome()
-        XCTAssertEqual(refused, LibraryViewModel.textReextractionOutcome(skippedInCloud: 0, unread: [book.title]))
+        let poorer = await library.redoAllTextExtractionReturningOutcome()
+        XCTAssertEqual(poorer, .success(nil))
         XCTAssertEqual(try String(contentsOf: cache, encoding: .utf8), text("Notice of works", timetable))
+        let question = await library.poorerPagesQuestion()
+        XCTAssertEqual(question?.scans.map(\.title), [book.title])
 
         recognize("Notice of the works", "\(timetable), the third of May")
         let redone = await library.redoAllTextExtractionReturningOutcome()

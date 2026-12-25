@@ -707473,6 +707473,3930 @@
         }
       }
     },
+    "scanReading.lessText.asksLater" : {
+      "comment" : "Said after Redo Text Extraction finished, when the listener has left Settings: some scanned books came back with less text on some pages, and keep their text until the listener chooses. %lld is how many books.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : {
+          "variations" : {
+            "plural" : {
+              "few" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld كتب عادت بنص أقل في بعض الصفحات، وتحتفظ بنصها حتى تختار. يسألك TextMouth عند فتح أحدها."
+                }
+              },
+              "many" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld كتابًا عادت بنص أقل في بعض الصفحات، وتحتفظ بنصها حتى تختار. يسألك TextMouth عند فتح أحدها."
+                }
+              },
+              "one" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld كتاب عاد بنص أقل في بعض الصفحات، ويحتفظ بنصه حتى تختار. يسألك TextMouth عند فتحه."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld كتاب عادت بنص أقل في بعض الصفحات، وتحتفظ بنصها حتى تختار. يسألك TextMouth عند فتح أحدها."
+                }
+              },
+              "two" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld كتابان عادا بنص أقل في بعض الصفحات، ويحتفظان بنصهما حتى تختار. يسألك TextMouth عند فتح أحدهما."
+                }
+              },
+              "zero" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld كتاب عاد بنص أقل في بعض الصفحات، ويحتفظ بنصه حتى تختار. يسألك TextMouth عند فتحه."
+                }
+              }
+            }
+          }
+        },
+        "bn" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lldটি বইয়ের কিছু পৃষ্ঠায় আগের চেয়ে কম পাঠ্য পাওয়া গেছে, আর আপনি না বাছা পর্যন্ত বইটির পাঠ্য আগের মতোই থাকবে। আপনি বইটি খুললে TextMouth জিজ্ঞাসা করবে।"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lldটি বইয়ের কিছু পৃষ্ঠায় আগের চেয়ে কম পাঠ্য পাওয়া গেছে, আর আপনি না বাছা পর্যন্ত বইগুলির পাঠ্য আগের মতোই থাকবে। আপনি কোনো একটি খুললে TextMouth জিজ্ঞাসা করবে।"
+                }
+              }
+            }
+          }
+        },
+        "de" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld Buch kam auf einigen Seiten mit weniger Text zurück und behält seinen Text, bis du dich entscheidest. TextMouth fragt, wenn du es öffnest."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld Bücher kamen auf einigen Seiten mit weniger Text zurück und behalten ihren Text, bis du dich entscheidest. TextMouth fragt, wenn du eins davon öffnest."
+                }
+              }
+            }
+          }
+        },
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld book came back with less text on some pages, and keeps its text until you choose. TextMouth asks when you open it."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld books came back with less text on some pages, and keep their text until you choose. TextMouth asks when you open one."
+                }
+              }
+            }
+          }
+        },
+        "es" : {
+          "variations" : {
+            "plural" : {
+              "many" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld de libros volvieron con menos texto en algunas páginas y conservan su texto hasta que elijas. TextMouth te pregunta cuando abres uno."
+                }
+              },
+              "one" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld libro volvió con menos texto en algunas páginas y conserva su texto hasta que elijas. TextMouth te pregunta cuando lo abres."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld libros volvieron con menos texto en algunas páginas y conservan su texto hasta que elijas. TextMouth te pregunta cuando abres uno."
+                }
+              }
+            }
+          }
+        },
+        "fa" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld کتاب در بعضی صفحه‌ها با متن کمتری برگشت و تا وقتی انتخاب کنید متن خود را نگه می‌دارد. وقتی آن را باز کنید، TextMouth می‌پرسد."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld کتاب در بعضی صفحه‌ها با متن کمتری برگشتند و تا وقتی انتخاب کنید متن خود را نگه می‌دارند. وقتی یکی از آن‌ها را باز کنید، TextMouth می‌پرسد."
+                }
+              }
+            }
+          }
+        },
+        "fr" : {
+          "variations" : {
+            "plural" : {
+              "many" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld de livres sont revenus avec moins de texte sur certaines pages et gardent leur texte jusqu’à ce que vous choisissiez. TextMouth pose la question quand vous en ouvrez un."
+                }
+              },
+              "one" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld livre est revenu avec moins de texte sur certaines pages et garde son texte jusqu’à ce que vous choisissiez. TextMouth pose la question quand vous l’ouvrez."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld livres sont revenus avec moins de texte sur certaines pages et gardent leur texte jusqu’à ce que vous choisissiez. TextMouth pose la question quand vous en ouvrez un."
+                }
+              }
+            }
+          }
+        },
+        "he" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld ספר חזר עם פחות טקסט בחלק מהעמודים, ושומר על הטקסט שלו עד לבחירתך. TextMouth ישאל כשהספר ייפתח."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld ספרים חזרו עם פחות טקסט בחלק מהעמודים, ושומרים על הטקסט שלהם עד לבחירתך. TextMouth ישאל כשאחד מהם ייפתח."
+                }
+              },
+              "two" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld ספרים חזרו עם פחות טקסט בחלק מהעמודים, ושומרים על הטקסט שלהם עד לבחירתך. TextMouth ישאל כשאחד מהם ייפתח."
+                }
+              }
+            }
+          }
+        },
+        "hi" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld पुस्तक के कुछ पृष्ठों पर पहले से कम पाठ मिला, और आपके चुनने तक उसका पाठ वैसा ही रहेगा। जब आप उसे खोलेंगे, TextMouth पूछेगा।"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld पुस्तकों के कुछ पृष्ठों पर पहले से कम पाठ मिला, और आपके चुनने तक उनका पाठ वैसा ही रहेगा। जब आप उनमें से कोई खोलेंगे, TextMouth पूछेगा।"
+                }
+              }
+            }
+          }
+        },
+        "id" : {
+          "variations" : {
+            "plural" : {
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld buku kembali dengan teks yang lebih sedikit di beberapa halaman, dan mempertahankan teksnya sampai Anda memilih. TextMouth bertanya saat Anda membukanya."
+                }
+              }
+            }
+          }
+        },
+        "it" : {
+          "variations" : {
+            "plural" : {
+              "many" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld di libri sono tornati con meno testo in alcune pagine e mantengono il loro testo finché non scegli. TextMouth te lo chiede quando ne apri uno."
+                }
+              },
+              "one" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld libro è tornato con meno testo in alcune pagine e mantiene il suo testo finché non scegli. TextMouth te lo chiede quando lo apri."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld libri sono tornati con meno testo in alcune pagine e mantengono il loro testo finché non scegli. TextMouth te lo chiede quando ne apri uno."
+                }
+              }
+            }
+          }
+        },
+        "ja" : {
+          "variations" : {
+            "plural" : {
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld 冊のブックで一部のページのテキストが前より少なくなったため、選択するまで元のテキストを残しています。ブックを開くと TextMouth が確認します。"
+                }
+              }
+            }
+          }
+        },
+        "ko" : {
+          "variations" : {
+            "plural" : {
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "책 %lld권의 일부 페이지에서 텍스트가 이전보다 줄어, 선택할 때까지 기존 텍스트를 유지합니다. 책을 열면 TextMouth가 묻습니다."
+                }
+              }
+            }
+          }
+        },
+        "nl" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld boek kwam op sommige pagina’s terug met minder tekst en houdt zijn tekst tot je kiest. TextMouth vraagt het als je het opent."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld boeken kwamen op sommige pagina’s terug met minder tekst en houden hun tekst tot je kiest. TextMouth vraagt het als je er een opent."
+                }
+              }
+            }
+          }
+        },
+        "pl" : {
+          "variations" : {
+            "plural" : {
+              "few" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld książki wróciły z mniejszą ilością tekstu na niektórych stronach i zachowują swój tekst, dopóki nie wybierzesz. TextMouth zapyta, gdy otworzysz jedną z nich."
+                }
+              },
+              "many" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld książek wróciło z mniejszą ilością tekstu na niektórych stronach i zachowuje swój tekst, dopóki nie wybierzesz. TextMouth zapyta, gdy otworzysz jedną z nich."
+                }
+              },
+              "one" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld książka wróciła z mniejszą ilością tekstu na niektórych stronach i zachowuje swój tekst, dopóki nie wybierzesz. TextMouth zapyta, gdy ją otworzysz."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld książki wróciło z mniejszą ilością tekstu na niektórych stronach i zachowuje swój tekst, dopóki nie wybierzesz. TextMouth zapyta, gdy otworzysz jedną z nich."
+                }
+              }
+            }
+          }
+        },
+        "pt-BR" : {
+          "variations" : {
+            "plural" : {
+              "many" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld de livros voltaram com menos texto em algumas páginas e mantêm o texto deles até você escolher. O TextMouth pergunta quando você abrir um deles."
+                }
+              },
+              "one" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld livro voltou com menos texto em algumas páginas e mantém o texto dele até você escolher. O TextMouth pergunta quando você o abrir."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld livros voltaram com menos texto em algumas páginas e mantêm o texto deles até você escolher. O TextMouth pergunta quando você abrir um deles."
+                }
+              }
+            }
+          }
+        },
+        "ru" : {
+          "variations" : {
+            "plural" : {
+              "few" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld книги прочитаны заново, но на некоторых страницах текста меньше; пока вы не выберете, они сохраняют свой текст. TextMouth спросит, когда вы откроете одну из них."
+                }
+              },
+              "many" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld книг прочитано заново, но на некоторых страницах текста меньше; пока вы не выберете, они сохраняют свой текст. TextMouth спросит, когда вы откроете одну из них."
+                }
+              },
+              "one" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld книга прочитана заново, но на некоторых страницах текста меньше; пока вы не выберете, она сохраняет свой текст. TextMouth спросит, когда вы её откроете."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld книги прочитано заново, но на некоторых страницах текста меньше; пока вы не выберете, они сохраняют свой текст. TextMouth спросит, когда вы откроете одну из них."
+                }
+              }
+            }
+          }
+        },
+        "sv" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld bok kom tillbaka med mindre text på vissa sidor och behåller sin text tills du väljer. TextMouth frågar när du öppnar den."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld böcker kom tillbaka med mindre text på vissa sidor och behåller sin text tills du väljer. TextMouth frågar när du öppnar en av dem."
+                }
+              }
+            }
+          }
+        },
+        "th" : {
+          "variations" : {
+            "plural" : {
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "หนังสือ %lld เล่มได้ข้อความน้อยลงในบางหน้า และจะคงข้อความเดิมไว้จนกว่าคุณจะเลือก TextMouth จะถามเมื่อคุณเปิดหนังสือ"
+                }
+              }
+            }
+          }
+        },
+        "tr" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld kitap bazı sayfalarında daha az metinle geri geldi ve siz seçene kadar metnini koruyor. Kitabı açtığınızda TextMouth sorar."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld kitap bazı sayfalarında daha az metinle geri geldi ve siz seçene kadar metnini koruyor. Birini açtığınızda TextMouth sorar."
+                }
+              }
+            }
+          }
+        },
+        "uk" : {
+          "variations" : {
+            "plural" : {
+              "few" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld книги прочитано знову, але на деяких сторінках тексту менше; доки ви не виберете, вони зберігають свій текст. TextMouth запитає, коли ви відкриєте одну з них."
+                }
+              },
+              "many" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld книг прочитано знову, але на деяких сторінках тексту менше; доки ви не виберете, вони зберігають свій текст. TextMouth запитає, коли ви відкриєте одну з них."
+                }
+              },
+              "one" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld книгу прочитано знову, але на деяких сторінках тексту менше; доки ви не виберете, вона зберігає свій текст. TextMouth запитає, коли ви її відкриєте."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld книги прочитано знову, але на деяких сторінках тексту менше; доки ви не виберете, вони зберігають свій текст. TextMouth запитає, коли ви відкриєте одну з них."
+                }
+              }
+            }
+          }
+        },
+        "ur" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld کتاب کے کچھ صفحات پر پہلے سے کم متن ملا، اور آپ کے منتخب کرنے تک اس کا متن ویسا ہی رہے گا۔ جب آپ اسے کھولیں گے تو TextMouth پوچھے گا۔"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld کتابوں کے کچھ صفحات پر پہلے سے کم متن ملا، اور آپ کے منتخب کرنے تک ان کا متن ویسا ہی رہے گا۔ جب آپ ان میں سے کوئی کھولیں گے تو TextMouth پوچھے گا۔"
+                }
+              }
+            }
+          }
+        },
+        "vi" : {
+          "variations" : {
+            "plural" : {
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld sách trả về ít văn bản hơn ở một số trang và giữ nguyên văn bản cho đến khi bạn chọn. TextMouth sẽ hỏi khi bạn mở sách."
+                }
+              }
+            }
+          }
+        },
+        "zh-Hans" : {
+          "variations" : {
+            "plural" : {
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld 本图书的部分页面重新读取后文本变少，在你选择之前保留原有文本。打开图书时，TextMouth 会询问你。"
+                }
+              }
+            }
+          }
+        },
+        "zh-Hant" : {
+          "variations" : {
+            "plural" : {
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld 本書籍的部分頁面重新讀取後文字變少，在你選擇之前會保留原有文字。打開書籍時，TextMouth 會詢問你。"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "scanReading.lessText.betterPages" : {
+      "comment" : "Button of the question titled \"Some Pages Came Back With Less Text\": the book takes the new text, but the pages that have less of it keep their old text.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "استخدام الصفحات الأفضل"
+          }
+        },
+        "bn" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "ভালো পৃষ্ঠাগুলি নিন"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Bessere Seiten nehmen"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Use Better Pages"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Usar las páginas mejores"
+          }
+        },
+        "fa" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "استفاده از صفحه‌های بهتر"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Utiliser les meilleures pages"
+          }
+        },
+        "he" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "השתמש בעמודים הטובים יותר"
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "बेहतर पृष्ठ लें"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Gunakan Halaman yang Lebih Baik"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Usa le pagine migliori"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "良いほうのページを使う"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "더 나은 페이지 사용"
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Gebruik betere pagina’s"
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Użyj lepszych stron"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Usar as páginas melhores"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Взять лучшие страницы"
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Använd bättre sidor"
+          }
+        },
+        "th" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "ใช้หน้าที่ดีกว่า"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Daha İyi Sayfaları Kullan"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Узяти кращі сторінки"
+          }
+        },
+        "ur" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "بہتر صفحات استعمال کریں"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Dùng các trang tốt hơn"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "使用较好的页面"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "使用較好的頁面"
+          }
+        }
+      }
+    },
+    "scanReading.lessText.books" : {
+      "comment" : "Second sentence of the question titled \"Some Pages Came Back With Less Text\". \"They\" are the pages. %1$lld is how many books, and %2$@ their titles in quotes, such as “A”, “B”, “C”, and 2 more.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : {
+          "variations" : {
+            "plural" : {
+              "few" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "وهي في %lld كتب: %@."
+                }
+              },
+              "many" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "وهي في %lld كتابًا: %@."
+                }
+              },
+              "one" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "وهي في %lld كتاب: %@."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "وهي في %lld كتاب: %@."
+                }
+              },
+              "two" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "وهي في %lld كتابين: %@."
+                }
+              },
+              "zero" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "وهي في %lld كتاب: %@."
+                }
+              }
+            }
+          }
+        },
+        "bn" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "সেগুলি %lldটি বইয়ে আছে: %@।"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "সেগুলি %lldটি বইয়ে আছে: %@।"
+                }
+              }
+            }
+          }
+        },
+        "de" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "Sie sind in %lld Buch: %@."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "Sie sind in %lld Büchern: %@."
+                }
+              }
+            }
+          }
+        },
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "They are in %lld book: %@."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "They are in %lld books: %@."
+                }
+              }
+            }
+          }
+        },
+        "es" : {
+          "variations" : {
+            "plural" : {
+              "many" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "Están en %lld de libros: %@."
+                }
+              },
+              "one" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "Están en %lld libro: %@."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "Están en %lld libros: %@."
+                }
+              }
+            }
+          }
+        },
+        "fa" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "آن‌ها در %lld کتاب هستند: %@."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "آن‌ها در %lld کتاب هستند: %@."
+                }
+              }
+            }
+          }
+        },
+        "fr" : {
+          "variations" : {
+            "plural" : {
+              "many" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "Elles sont dans %lld de livres : %@."
+                }
+              },
+              "one" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "Elles sont dans %lld livre : %@."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "Elles sont dans %lld livres : %@."
+                }
+              }
+            }
+          }
+        },
+        "he" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "הם נמצאים ב-%lld ספר: %@."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "הם נמצאים ב-%lld ספרים: %@."
+                }
+              },
+              "two" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "הם נמצאים ב-%lld ספרים: %@."
+                }
+              }
+            }
+          }
+        },
+        "hi" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "वे %lld पुस्तक में हैं: %@।"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "वे %lld पुस्तकों में हैं: %@।"
+                }
+              }
+            }
+          }
+        },
+        "id" : {
+          "variations" : {
+            "plural" : {
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "Semuanya ada di %lld buku: %@."
+                }
+              }
+            }
+          }
+        },
+        "it" : {
+          "variations" : {
+            "plural" : {
+              "many" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "Sono in %lld di libri: %@."
+                }
+              },
+              "one" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "Sono in %lld libro: %@."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "Sono in %lld libri: %@."
+                }
+              }
+            }
+          }
+        },
+        "ja" : {
+          "variations" : {
+            "plural" : {
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld 冊のブックにあります：%@。"
+                }
+              }
+            }
+          }
+        },
+        "ko" : {
+          "variations" : {
+            "plural" : {
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "책 %lld권에 있습니다: %@."
+                }
+              }
+            }
+          }
+        },
+        "nl" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "Ze staan in %lld boek: %@."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "Ze staan in %lld boeken: %@."
+                }
+              }
+            }
+          }
+        },
+        "pl" : {
+          "variations" : {
+            "plural" : {
+              "few" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "Są w %lld książkach: %@."
+                }
+              },
+              "many" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "Są w %lld książkach: %@."
+                }
+              },
+              "one" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "Są w %lld książce: %@."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "Są w %lld książki: %@."
+                }
+              }
+            }
+          }
+        },
+        "pt-BR" : {
+          "variations" : {
+            "plural" : {
+              "many" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "Elas estão em %lld de livros: %@."
+                }
+              },
+              "one" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "Elas estão em %lld livro: %@."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "Elas estão em %lld livros: %@."
+                }
+              }
+            }
+          }
+        },
+        "ru" : {
+          "variations" : {
+            "plural" : {
+              "few" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "Они в %lld книгах: %@."
+                }
+              },
+              "many" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "Они в %lld книгах: %@."
+                }
+              },
+              "one" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "Они в %lld книге: %@."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "Они в %lld книги: %@."
+                }
+              }
+            }
+          }
+        },
+        "sv" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "De finns i %lld bok: %@."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "De finns i %lld böcker: %@."
+                }
+              }
+            }
+          }
+        },
+        "th" : {
+          "variations" : {
+            "plural" : {
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "หน้าเหล่านี้อยู่ในหนังสือ %lld เล่ม: %@"
+                }
+              }
+            }
+          }
+        },
+        "tr" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "Bunlar %lld kitapta: %@."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "Bunlar %lld kitapta: %@."
+                }
+              }
+            }
+          }
+        },
+        "uk" : {
+          "variations" : {
+            "plural" : {
+              "few" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "Вони в %lld книгах: %@."
+                }
+              },
+              "many" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "Вони в %lld книгах: %@."
+                }
+              },
+              "one" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "Вони в %lld книзі: %@."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "Вони в %lld книги: %@."
+                }
+              }
+            }
+          }
+        },
+        "ur" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "وہ %lld کتاب میں ہیں: %@۔"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "وہ %lld کتابوں میں ہیں: %@۔"
+                }
+              }
+            }
+          }
+        },
+        "vi" : {
+          "variations" : {
+            "plural" : {
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "Các trang này nằm trong %lld sách: %@."
+                }
+              }
+            }
+          }
+        },
+        "zh-Hans" : {
+          "variations" : {
+            "plural" : {
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "这些页面在 %lld 本图书中：%@。"
+                }
+              }
+            }
+          }
+        },
+        "zh-Hant" : {
+          "variations" : {
+            "plural" : {
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "這些頁面在 %lld 本書籍中：%@。"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "scanReading.lessText.choices" : {
+      "comment" : "Last sentences of the question titled \"Some Pages Came Back With Less Text\". They explain its three buttons, in their order: Use Better Pages, Use All New Text, and Change Nothing. \"Where there was more\" are the pages that came back with less text.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "لم يتغير شيء بعد. يمكنك أخذ النص الجديد مع الاحتفاظ بالنص القديم حيث كان أكثر، أو أخذ النص الجديد كله، أو عدم تغيير أي شيء."
+          }
+        },
+        "bn" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "এখনও কিছু বদলায়নি। আপনি নতুন পাঠ্য নিয়ে যেখানে আগে বেশি ছিল সেখানে পুরানো পাঠ্য রাখতে পারেন, পুরো নতুন পাঠ্য নিতে পারেন, অথবা কিছুই না বদলাতে পারেন।"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Noch ist nichts geändert. Du kannst den neuen Text nehmen, aber den alten behalten, wo er mehr enthielt, den ganzen neuen Text nehmen oder nichts ändern."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nothing has changed yet. You can take the new text but keep the old text where there was more, take all of the new text, or change nothing."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Todavía no ha cambiado nada. Puedes usar el texto nuevo pero conservar el anterior donde había más, usar todo el texto nuevo o no cambiar nada."
+          }
+        },
+        "fa" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "هنوز چیزی تغییر نکرده است. می‌توانید متن جدید را بردارید ولی متن قبلی را هرجا بیشتر بود نگه دارید، همهٔ متن جدید را بردارید، یا هیچ تغییری ندهید."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Rien n’a encore changé. Vous pouvez prendre le nouveau texte mais garder l’ancien là où il y en avait plus, prendre tout le nouveau texte, ou ne rien changer."
+          }
+        },
+        "he" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "עדיין לא השתנה דבר. אפשר לקחת את הטקסט החדש אבל לשמור את הישן היכן שהיה בו יותר, לקחת את כל הטקסט החדש, או לא לשנות דבר."
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "अभी कुछ नहीं बदला है। आप नया पाठ ले सकते हैं पर जहाँ पहले ज़्यादा था वहाँ पुराना पाठ रख सकते हैं, पूरा नया पाठ ले सकते हैं, या कुछ न बदलें।"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Belum ada yang berubah. Anda dapat mengambil teks baru tetapi mempertahankan teks lama di tempat yang tadinya lebih banyak, mengambil semua teks baru, atau tidak mengubah apa pun."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Non è ancora cambiato nulla. Puoi usare il nuovo testo ma mantenere il vecchio dove ce n’era di più, usare tutto il nuovo testo oppure non cambiare nulla."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "まだ何も変更されていません。新しいテキストを使い、前のほうが多かったページは元のテキストを残す、新しいテキストをすべて使う、または何も変更しない、のいずれかを選べます。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "아직 아무것도 변경되지 않았습니다. 새 텍스트를 사용하되 이전에 더 많았던 곳은 기존 텍스트를 유지하거나, 새 텍스트를 모두 사용하거나, 아무것도 변경하지 않을 수 있습니다."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Er is nog niets veranderd. Je kunt de nieuwe tekst nemen maar de oude houden waar die meer bevatte, alle nieuwe tekst nemen of niets wijzigen."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Nic się jeszcze nie zmieniło. Możesz wziąć nowy tekst, ale zachować stary tam, gdzie było go więcej, wziąć cały nowy tekst albo nic nie zmieniać."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Nada mudou ainda. Você pode usar o texto novo, mas manter o antigo onde havia mais, usar todo o texto novo ou não mudar nada."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Пока ничего не изменено. Можно взять новый текст, но оставить старый там, где его было больше, взять весь новый текст или ничего не менять."
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Inget har ändrats än. Du kan ta den nya texten men behålla den gamla där det fanns mer, ta all ny text eller inte ändra något."
+          }
+        },
+        "th" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "ยังไม่มีอะไรเปลี่ยนแปลง คุณสามารถใช้ข้อความใหม่แต่คงข้อความเดิมไว้ในหน้าที่เคยมีมากกว่า ใช้ข้อความใหม่ทั้งหมด หรือไม่เปลี่ยนอะไรเลย"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Henüz hiçbir şey değişmedi. Yeni metni alıp daha fazla metin olan yerlerde eskisini koruyabilir, yeni metnin tamamını alabilir veya hiçbir şeyi değiştirmeyebilirsiniz."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Поки що нічого не змінено. Можна взяти новий текст, але залишити старий там, де його було більше, узяти весь новий текст або нічого не змінювати."
+          }
+        },
+        "ur" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "ابھی کچھ تبدیل نہیں ہوا۔ آپ نیا متن لے سکتے ہیں مگر جہاں پہلے زیادہ تھا وہاں پرانا متن رکھ سکتے ہیں، پورا نیا متن لے سکتے ہیں، یا کچھ تبدیل نہ کریں۔"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Chưa có gì thay đổi. Bạn có thể lấy văn bản mới nhưng giữ văn bản cũ ở những trang trước đây có nhiều hơn, lấy toàn bộ văn bản mới hoặc không thay đổi gì."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "目前尚未更改任何内容。你可以采用新文本，但在原来文本较多的页面保留旧文本；也可以全部采用新文本，或不做任何更改。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "目前尚未更改任何內容。你可以採用新文字，但在原本文字較多的頁面保留舊文字；也可以全部採用新文字，或不做任何更改。"
+          }
+        }
+      }
+    },
+    "scanReading.lessText.done" : {
+      "comment" : "Said after the question titled \"Some Pages Came Back With Less Text\", once the books have the text chosen. %lld is how many books.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : {
+          "variations" : {
+            "plural" : {
+              "few" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld كتب لديها الآن النص الجديد."
+                }
+              },
+              "many" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld كتابًا لديها الآن النص الجديد."
+                }
+              },
+              "one" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld كتاب لديه الآن النص الجديد."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld كتاب لديها الآن النص الجديد."
+                }
+              },
+              "two" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld كتابان لديهما الآن النص الجديد."
+                }
+              },
+              "zero" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld كتاب لديه الآن النص الجديد."
+                }
+              }
+            }
+          }
+        },
+        "bn" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lldটি বইয়ে এখন নতুন পাঠ্য আছে।"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lldটি বইয়ে এখন নতুন পাঠ্য আছে।"
+                }
+              }
+            }
+          }
+        },
+        "de" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld Buch hat jetzt den neuen Text."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld Bücher haben jetzt den neuen Text."
+                }
+              }
+            }
+          }
+        },
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld book now has the new text."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld books now have the new text."
+                }
+              }
+            }
+          }
+        },
+        "es" : {
+          "variations" : {
+            "plural" : {
+              "many" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld de libros tienen ahora el texto nuevo."
+                }
+              },
+              "one" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld libro tiene ahora el texto nuevo."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld libros tienen ahora el texto nuevo."
+                }
+              }
+            }
+          }
+        },
+        "fa" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld کتاب اکنون متن جدید را دارد."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld کتاب اکنون متن جدید را دارند."
+                }
+              }
+            }
+          }
+        },
+        "fr" : {
+          "variations" : {
+            "plural" : {
+              "many" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld de livres ont maintenant le nouveau texte."
+                }
+              },
+              "one" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld livre a maintenant le nouveau texte."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld livres ont maintenant le nouveau texte."
+                }
+              }
+            }
+          }
+        },
+        "he" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "ל-%lld ספר יש עכשיו הטקסט החדש."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "ל-%lld ספרים יש עכשיו הטקסט החדש."
+                }
+              },
+              "two" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "ל-%lld ספרים יש עכשיו הטקסט החדש."
+                }
+              }
+            }
+          }
+        },
+        "hi" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld पुस्तक में अब नया पाठ है।"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld पुस्तकों में अब नया पाठ है।"
+                }
+              }
+            }
+          }
+        },
+        "id" : {
+          "variations" : {
+            "plural" : {
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld buku sekarang memiliki teks baru."
+                }
+              }
+            }
+          }
+        },
+        "it" : {
+          "variations" : {
+            "plural" : {
+              "many" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld di libri hanno ora il nuovo testo."
+                }
+              },
+              "one" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld libro ha ora il nuovo testo."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld libri hanno ora il nuovo testo."
+                }
+              }
+            }
+          }
+        },
+        "ja" : {
+          "variations" : {
+            "plural" : {
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld 冊のブックが新しいテキストになりました。"
+                }
+              }
+            }
+          }
+        },
+        "ko" : {
+          "variations" : {
+            "plural" : {
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "이제 책 %lld권에 새 텍스트가 적용되었습니다."
+                }
+              }
+            }
+          }
+        },
+        "nl" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld boek heeft nu de nieuwe tekst."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld boeken hebben nu de nieuwe tekst."
+                }
+              }
+            }
+          }
+        },
+        "pl" : {
+          "variations" : {
+            "plural" : {
+              "few" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld książki mają teraz nowy tekst."
+                }
+              },
+              "many" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld książek ma teraz nowy tekst."
+                }
+              },
+              "one" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld książka ma teraz nowy tekst."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld książki ma teraz nowy tekst."
+                }
+              }
+            }
+          }
+        },
+        "pt-BR" : {
+          "variations" : {
+            "plural" : {
+              "many" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld de livros agora têm o texto novo."
+                }
+              },
+              "one" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld livro agora tem o texto novo."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld livros agora têm o texto novo."
+                }
+              }
+            }
+          }
+        },
+        "ru" : {
+          "variations" : {
+            "plural" : {
+              "few" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld книги теперь с новым текстом."
+                }
+              },
+              "many" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld книг теперь с новым текстом."
+                }
+              },
+              "one" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld книга теперь с новым текстом."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld книги теперь с новым текстом."
+                }
+              }
+            }
+          }
+        },
+        "sv" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld bok har nu den nya texten."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld böcker har nu den nya texten."
+                }
+              }
+            }
+          }
+        },
+        "th" : {
+          "variations" : {
+            "plural" : {
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "ตอนนี้หนังสือ %lld เล่มมีข้อความใหม่แล้ว"
+                }
+              }
+            }
+          }
+        },
+        "tr" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld kitapta artık yeni metin var."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld kitapta artık yeni metin var."
+                }
+              }
+            }
+          }
+        },
+        "uk" : {
+          "variations" : {
+            "plural" : {
+              "few" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld книги тепер із новим текстом."
+                }
+              },
+              "many" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld книг тепер із новим текстом."
+                }
+              },
+              "one" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld книга тепер із новим текстом."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld книги тепер із новим текстом."
+                }
+              }
+            }
+          }
+        },
+        "ur" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld کتاب میں اب نیا متن ہے۔"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld کتابوں میں اب نیا متن ہے۔"
+                }
+              }
+            }
+          }
+        },
+        "vi" : {
+          "variations" : {
+            "plural" : {
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld sách hiện đã có văn bản mới."
+                }
+              }
+            }
+          }
+        },
+        "zh-Hans" : {
+          "variations" : {
+            "plural" : {
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld 本图书现在已使用新文本。"
+                }
+              }
+            }
+          }
+        },
+        "zh-Hant" : {
+          "variations" : {
+            "plural" : {
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld 本書籍現在已使用新文字。"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "scanReading.lessText.nothing" : {
+      "comment" : "Button of the question titled \"Some Pages Came Back With Less Text\": the book keeps all of its old text.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "عدم تغيير أي شيء"
+          }
+        },
+        "bn" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "কিছু বদলাবেন না"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Nichts ändern"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Change Nothing"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "No cambiar nada"
+          }
+        },
+        "fa" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "بدون تغییر"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Ne rien changer"
+          }
+        },
+        "he" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "אל תשנה דבר"
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "कुछ न बदलें"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Jangan Ubah Apa Pun"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Non cambiare nulla"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "何も変更しない"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "아무것도 변경 안 함"
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Wijzig niets"
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Nic nie zmieniaj"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Não mudar nada"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Ничего не менять"
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Ändra inget"
+          }
+        },
+        "th" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "ไม่เปลี่ยนอะไร"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Hiçbir Şeyi Değiştirme"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Нічого не змінювати"
+          }
+        },
+        "ur" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "کچھ تبدیل نہ کریں"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Không thay đổi gì"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "不做更改"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "不做更改"
+          }
+        }
+      }
+    },
+    "scanReading.lessText.pages" : {
+      "comment" : "First sentence of the question titled \"Some Pages Came Back With Less Text\", about several books. %lld is how many pages. A sentence follows that says in which books.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : {
+          "variations" : {
+            "plural" : {
+              "few" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld صفحات عادت بنص أقل من السابق."
+                }
+              },
+              "many" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld صفحة عادت بنص أقل من السابق."
+                }
+              },
+              "one" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld صفحة عادت بنص أقل من السابق."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld صفحة عادت بنص أقل من السابق."
+                }
+              },
+              "two" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld صفحتان عادتا بنص أقل من السابق."
+                }
+              },
+              "zero" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld صفحة عادت بنص أقل من السابق."
+                }
+              }
+            }
+          }
+        },
+        "bn" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lldটি পৃষ্ঠায় আগের চেয়ে কম পাঠ্য পাওয়া গেছে।"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lldটি পৃষ্ঠায় আগের চেয়ে কম পাঠ্য পাওয়া গেছে।"
+                }
+              }
+            }
+          }
+        },
+        "de" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld Seite kam mit weniger Text zurück als zuvor."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld Seiten kamen mit weniger Text zurück als zuvor."
+                }
+              }
+            }
+          }
+        },
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld page came back with less text than before."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld pages came back with less text than before."
+                }
+              }
+            }
+          }
+        },
+        "es" : {
+          "variations" : {
+            "plural" : {
+              "many" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld de páginas volvieron con menos texto que antes."
+                }
+              },
+              "one" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld página volvió con menos texto que antes."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld páginas volvieron con menos texto que antes."
+                }
+              }
+            }
+          }
+        },
+        "fa" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld صفحه با متن کمتری از قبل برگشت."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld صفحه با متن کمتری از قبل برگشتند."
+                }
+              }
+            }
+          }
+        },
+        "fr" : {
+          "variations" : {
+            "plural" : {
+              "many" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld de pages sont revenues avec moins de texte qu’avant."
+                }
+              },
+              "one" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld page est revenue avec moins de texte qu’avant."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld pages sont revenues avec moins de texte qu’avant."
+                }
+              }
+            }
+          }
+        },
+        "he" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld עמוד חזר עם פחות טקסט מקודם."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld עמודים חזרו עם פחות טקסט מקודם."
+                }
+              },
+              "two" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld עמודים חזרו עם פחות טקסט מקודם."
+                }
+              }
+            }
+          }
+        },
+        "hi" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld पृष्ठ पर पहले से कम पाठ मिला।"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld पृष्ठों पर पहले से कम पाठ मिला।"
+                }
+              }
+            }
+          }
+        },
+        "id" : {
+          "variations" : {
+            "plural" : {
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld halaman kembali dengan teks yang lebih sedikit daripada sebelumnya."
+                }
+              }
+            }
+          }
+        },
+        "it" : {
+          "variations" : {
+            "plural" : {
+              "many" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld di pagine sono tornate con meno testo di prima."
+                }
+              },
+              "one" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld pagina è tornata con meno testo di prima."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld pagine sono tornate con meno testo di prima."
+                }
+              }
+            }
+          }
+        },
+        "ja" : {
+          "variations" : {
+            "plural" : {
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld ページのテキストが前より少なくなりました。"
+                }
+              }
+            }
+          }
+        },
+        "ko" : {
+          "variations" : {
+            "plural" : {
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld페이지의 텍스트가 이전보다 줄었습니다."
+                }
+              }
+            }
+          }
+        },
+        "nl" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld pagina kwam terug met minder tekst dan voorheen."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld pagina’s kwamen terug met minder tekst dan voorheen."
+                }
+              }
+            }
+          }
+        },
+        "pl" : {
+          "variations" : {
+            "plural" : {
+              "few" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld strony wróciły z mniejszą ilością tekstu niż przedtem."
+                }
+              },
+              "many" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld stron wróciło z mniejszą ilością tekstu niż przedtem."
+                }
+              },
+              "one" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld strona wróciła z mniejszą ilością tekstu niż przedtem."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld strony wróciło z mniejszą ilością tekstu niż przedtem."
+                }
+              }
+            }
+          }
+        },
+        "pt-BR" : {
+          "variations" : {
+            "plural" : {
+              "many" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld de páginas voltaram com menos texto do que antes."
+                }
+              },
+              "one" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld página voltou com menos texto do que antes."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld páginas voltaram com menos texto do que antes."
+                }
+              }
+            }
+          }
+        },
+        "ru" : {
+          "variations" : {
+            "plural" : {
+              "few" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "На %lld страницах текста стало меньше, чем было."
+                }
+              },
+              "many" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "На %lld страницах текста стало меньше, чем было."
+                }
+              },
+              "one" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "На %lld странице текста стало меньше, чем было."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "На %lld страницы текста стало меньше, чем было."
+                }
+              }
+            }
+          }
+        },
+        "sv" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld sida kom tillbaka med mindre text än förut."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld sidor kom tillbaka med mindre text än förut."
+                }
+              }
+            }
+          }
+        },
+        "th" : {
+          "variations" : {
+            "plural" : {
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld หน้าได้ข้อความน้อยกว่าเดิม"
+                }
+              }
+            }
+          }
+        },
+        "tr" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld sayfa öncekinden daha az metinle geri geldi."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld sayfa öncekinden daha az metinle geri geldi."
+                }
+              }
+            }
+          }
+        },
+        "uk" : {
+          "variations" : {
+            "plural" : {
+              "few" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "На %lld сторінках тексту стало менше, ніж було."
+                }
+              },
+              "many" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "На %lld сторінках тексту стало менше, ніж було."
+                }
+              },
+              "one" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "На %lld сторінці тексту стало менше, ніж було."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "На %lld сторінки тексту стало менше, ніж було."
+                }
+              }
+            }
+          }
+        },
+        "ur" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld صفحہ پر پہلے سے کم متن ملا۔"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld صفحات پر پہلے سے کم متن ملا۔"
+                }
+              }
+            }
+          }
+        },
+        "vi" : {
+          "variations" : {
+            "plural" : {
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld trang trả về ít văn bản hơn trước."
+                }
+              }
+            }
+          }
+        },
+        "zh-Hans" : {
+          "variations" : {
+            "plural" : {
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld 个页面的文本比之前少。"
+                }
+              }
+            }
+          }
+        },
+        "zh-Hant" : {
+          "variations" : {
+            "plural" : {
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld 頁的文字比之前少。"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "scanReading.lessText.pagesOfBook" : {
+      "comment" : "First sentence of the question titled \"Some Pages Came Back With Less Text\", about one book. %1$lld is how many pages; %2$@ is the book's title.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : {
+          "variations" : {
+            "plural" : {
+              "few" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld صفحات من “%@” عادت بنص أقل من السابق."
+                }
+              },
+              "many" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld صفحة من “%@” عادت بنص أقل من السابق."
+                }
+              },
+              "one" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld صفحة من “%@” عادت بنص أقل من السابق."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld صفحة من “%@” عادت بنص أقل من السابق."
+                }
+              },
+              "two" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld صفحتان من “%@” عادتا بنص أقل من السابق."
+                }
+              },
+              "zero" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld صفحة من “%@” عادت بنص أقل من السابق."
+                }
+              }
+            }
+          }
+        },
+        "bn" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "“%2$@”-এর %1$lldটি পৃষ্ঠায় আগের চেয়ে কম পাঠ্য পাওয়া গেছে।"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "“%2$@”-এর %1$lldটি পৃষ্ঠায় আগের চেয়ে কম পাঠ্য পাওয়া গেছে।"
+                }
+              }
+            }
+          }
+        },
+        "de" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld Seite von „%@“ kam mit weniger Text zurück als zuvor."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld Seiten von „%@“ kamen mit weniger Text zurück als zuvor."
+                }
+              }
+            }
+          }
+        },
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld page of “%@” came back with less text than before."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld pages of “%@” came back with less text than before."
+                }
+              }
+            }
+          }
+        },
+        "es" : {
+          "variations" : {
+            "plural" : {
+              "many" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld de páginas de “%@” volvieron con menos texto que antes."
+                }
+              },
+              "one" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld página de “%@” volvió con menos texto que antes."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld páginas de “%@” volvieron con menos texto que antes."
+                }
+              }
+            }
+          }
+        },
+        "fa" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld صفحه از «%@» با متن کمتری از قبل برگشت."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld صفحه از «%@» با متن کمتری از قبل برگشتند."
+                }
+              }
+            }
+          }
+        },
+        "fr" : {
+          "variations" : {
+            "plural" : {
+              "many" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld de pages de « %@ » sont revenues avec moins de texte qu’avant."
+                }
+              },
+              "one" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld page de « %@ » est revenue avec moins de texte qu’avant."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld pages de « %@ » sont revenues avec moins de texte qu’avant."
+                }
+              }
+            }
+          }
+        },
+        "he" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld עמוד של “%@” חזר עם פחות טקסט מקודם."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld עמודים של “%@” חזרו עם פחות טקסט מקודם."
+                }
+              },
+              "two" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld עמודים של “%@” חזרו עם פחות טקסט מקודם."
+                }
+              }
+            }
+          }
+        },
+        "hi" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "“%2$@” के %1$lld पृष्ठ पर पहले से कम पाठ मिला।"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "“%2$@” के %1$lld पृष्ठों पर पहले से कम पाठ मिला।"
+                }
+              }
+            }
+          }
+        },
+        "id" : {
+          "variations" : {
+            "plural" : {
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld halaman dari “%@” kembali dengan teks yang lebih sedikit daripada sebelumnya."
+                }
+              }
+            }
+          }
+        },
+        "it" : {
+          "variations" : {
+            "plural" : {
+              "many" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld di pagine di “%@” sono tornate con meno testo di prima."
+                }
+              },
+              "one" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld pagina di “%@” è tornata con meno testo di prima."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld pagine di “%@” sono tornate con meno testo di prima."
+                }
+              }
+            }
+          }
+        },
+        "ja" : {
+          "variations" : {
+            "plural" : {
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "「%2$@」の %1$lld ページのテキストが前より少なくなりました。"
+                }
+              }
+            }
+          }
+        },
+        "ko" : {
+          "variations" : {
+            "plural" : {
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "“%2$@”의 페이지 %1$lld개에서 텍스트가 이전보다 줄었습니다."
+                }
+              }
+            }
+          }
+        },
+        "nl" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld pagina van “%@” kwam terug met minder tekst dan voorheen."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld pagina’s van “%@” kwamen terug met minder tekst dan voorheen."
+                }
+              }
+            }
+          }
+        },
+        "pl" : {
+          "variations" : {
+            "plural" : {
+              "few" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld strony książki „%@” wróciły z mniejszą ilością tekstu niż przedtem."
+                }
+              },
+              "many" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld stron książki „%@” wróciło z mniejszą ilością tekstu niż przedtem."
+                }
+              },
+              "one" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld strona książki „%@” wróciła z mniejszą ilością tekstu niż przedtem."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld strony książki „%@” wróciło z mniejszą ilością tekstu niż przedtem."
+                }
+              }
+            }
+          }
+        },
+        "pt-BR" : {
+          "variations" : {
+            "plural" : {
+              "many" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld de páginas de “%@” voltaram com menos texto do que antes."
+                }
+              },
+              "one" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld página de “%@” voltou com menos texto do que antes."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld páginas de “%@” voltaram com menos texto do que antes."
+                }
+              }
+            }
+          }
+        },
+        "ru" : {
+          "variations" : {
+            "plural" : {
+              "few" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "На %1$lld страницах книги «%2$@» текста стало меньше, чем было."
+                }
+              },
+              "many" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "На %1$lld страницах книги «%2$@» текста стало меньше, чем было."
+                }
+              },
+              "one" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "На %1$lld странице книги «%2$@» текста стало меньше, чем было."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "На %1$lld страницы книги «%2$@» текста стало меньше, чем было."
+                }
+              }
+            }
+          }
+        },
+        "sv" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld sida i ”%@” kom tillbaka med mindre text än förut."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld sidor i ”%@” kom tillbaka med mindre text än förut."
+                }
+              }
+            }
+          }
+        },
+        "th" : {
+          "variations" : {
+            "plural" : {
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld หน้าของ “%@” ได้ข้อความน้อยกว่าเดิม"
+                }
+              }
+            }
+          }
+        },
+        "tr" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "“%2$@” kitabının %1$lld sayfası öncekinden daha az metinle geri geldi."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "“%2$@” kitabının %1$lld sayfası öncekinden daha az metinle geri geldi."
+                }
+              }
+            }
+          }
+        },
+        "uk" : {
+          "variations" : {
+            "plural" : {
+              "few" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "На %1$lld сторінках книги «%2$@» тексту стало менше, ніж було."
+                }
+              },
+              "many" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "На %1$lld сторінках книги «%2$@» тексту стало менше, ніж було."
+                }
+              },
+              "one" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "На %1$lld сторінці книги «%2$@» тексту стало менше, ніж було."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "На %1$lld сторінки книги «%2$@» тексту стало менше, ніж було."
+                }
+              }
+            }
+          }
+        },
+        "ur" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "“%2$@” کے %1$lld صفحہ پر پہلے سے کم متن ملا۔"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "“%2$@” کے %1$lld صفحات پر پہلے سے کم متن ملا۔"
+                }
+              }
+            }
+          }
+        },
+        "vi" : {
+          "variations" : {
+            "plural" : {
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld trang của “%@” trả về ít văn bản hơn trước."
+                }
+              }
+            }
+          }
+        },
+        "zh-Hans" : {
+          "variations" : {
+            "plural" : {
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "“%2$@”有 %1$lld 个页面的文本比之前少。"
+                }
+              }
+            }
+          }
+        },
+        "zh-Hant" : {
+          "variations" : {
+            "plural" : {
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "「%2$@」有 %1$lld 頁的文字比之前少。"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "scanReading.lessText.title" : {
+      "comment" : "Title of a question: scanned books were read again by text recognition, and some of their pages have less text than before.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "بعض الصفحات عادت بنص أقل"
+          }
+        },
+        "bn" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "কিছু পৃষ্ঠায় কম পাঠ্য পাওয়া গেছে"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Einige Seiten kamen mit weniger Text zurück"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Some Pages Came Back With Less Text"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Algunas páginas volvieron con menos texto"
+          }
+        },
+        "fa" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "بعضی صفحه‌ها با متن کمتری برگشتند"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Certaines pages sont revenues avec moins de texte"
+          }
+        },
+        "he" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "חלק מהעמודים חזרו עם פחות טקסט"
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "कुछ पृष्ठों पर कम पाठ मिला"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Beberapa Halaman Kembali dengan Teks Lebih Sedikit"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Alcune pagine sono tornate con meno testo"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "一部のページのテキストが少なくなりました"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "일부 페이지의 텍스트가 줄었음"
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Sommige pagina’s kwamen terug met minder tekst"
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Niektóre strony wróciły z mniejszą ilością tekstu"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Algumas páginas voltaram com menos texto"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "На некоторых страницах текста стало меньше"
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Vissa sidor kom tillbaka med mindre text"
+          }
+        },
+        "th" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "บางหน้าได้ข้อความน้อยลง"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Bazı Sayfalar Daha Az Metinle Geri Geldi"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "На деяких сторінках тексту стало менше"
+          }
+        },
+        "ur" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "کچھ صفحات پر کم متن ملا"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Một số trang trả về ít văn bản hơn"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "部分页面的文本变少"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "部分頁面的文字變少"
+          }
+        }
+      }
+    },
+    "scanReading.lessText.whole" : {
+      "comment" : "Button of the question titled \"Some Pages Came Back With Less Text\": the book takes the new text of every page, also of those that have less of it.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "استخدام النص الجديد كله"
+          }
+        },
+        "bn" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "পুরো নতুন পাঠ্য নিন"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Ganzen neuen Text nehmen"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Use All New Text"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Usar todo el texto nuevo"
+          }
+        },
+        "fa" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "استفاده از همهٔ متن جدید"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Utiliser tout le nouveau texte"
+          }
+        },
+        "he" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "השתמש בכל הטקסט החדש"
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "पूरा नया पाठ लें"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Gunakan Semua Teks Baru"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Usa tutto il nuovo testo"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "新しいテキストをすべて使う"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "새 텍스트 모두 사용"
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Gebruik alle nieuwe tekst"
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Użyj całego nowego tekstu"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Usar todo o texto novo"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Взять весь новый текст"
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Använd all ny text"
+          }
+        },
+        "th" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "ใช้ข้อความใหม่ทั้งหมด"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Yeni Metnin Tamamını Kullan"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Узяти весь новий текст"
+          }
+        },
+        "ur" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "پورا نیا متن استعمال کریں"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Dùng toàn bộ văn bản mới"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "全部使用新文本"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "全部使用新文字"
+          }
+        }
+      }
+    },
+    "scanReading.readAgain.leave" : {
+      "comment" : "Button of the question titled \"Read This Book's Pages Again?\": the book keeps the text it has, and the question isn't asked again.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "تركه كما هو"
+          }
+        },
+        "bn" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "যেমন আছে তেমন রাখুন"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "So lassen"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Leave As It Is"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Dejarlo como está"
+          }
+        },
+        "fa" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "همان‌طور که هست بماند"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Laisser tel quel"
+          }
+        },
+        "he" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "השאר כפי שהוא"
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "जैसा है वैसा छोड़ें"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Biarkan Seperti Semula"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Lascia com’è"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "そのままにする"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "그대로 두기"
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Laat zoals het is"
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Zostaw bez zmian"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Deixar como está"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Оставить как есть"
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Lämna som den är"
+          }
+        },
+        "th" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "ปล่อยไว้ตามเดิม"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Olduğu Gibi Bırak"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Залишити як є"
+          }
+        },
+        "ur" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "جیسا ہے ویسا رہنے دیں"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Giữ nguyên"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "保持原样"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "維持原樣"
+          }
+        }
+      }
+    },
+    "scanReading.readAgain.message" : {
+      "comment" : "Message of the question titled \"Read This Book's Pages Again?\". %@ is the book's title. Its buttons are Read Again and Leave As It Is. \"Play\" is the reader's Play button.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "سيعيد TextMouth قراءة الصفحات الممسوحة ضوئيًا من “%@” في الخلفية، وقد يستغرق ذلك عدة دقائق. أصبح يقرأ الصفحات الممسوحة ضوئيًا أفضل مما كان عند إنشاء نص هذا الكتاب. يمكنك الضغط على “تشغيل” فورًا. سيتم الاحتفاظ بموضعك وإشاراتك المرجعية. إغلاق الكتاب يوقف القراءة ويترك النص كما هو."
+          }
+        },
+        "bn" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth “%@”-এর স্ক্যান করা পৃষ্ঠাগুলি ব্যাকগ্রাউন্ডে আবার পড়বে, এতে কয়েক মিনিট লাগতে পারে। এই বইয়ের পাঠ্য তৈরির সময়ের চেয়ে এখন এটি স্ক্যান ভালো পড়ে। আপনি সঙ্গে সঙ্গে “চালান” টিপতে পারেন। আপনার অবস্থান ও বুকমার্ক রাখা হয়। বইটি বন্ধ করলে পড়া থেমে যায় এবং পাঠ্য যেমন আছে তেমনই থাকে।"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth liest die gescannten Seiten von „%@“ im Hintergrund erneut, was mehrere Minuten dauern kann. Es liest Scans jetzt besser als damals, als es den Text dieses Buchs erstellt hat. Du kannst sofort „Wiedergeben“ drücken. Deine Stelle und deine Lesezeichen bleiben erhalten. Wenn du das Buch schließt, endet das Lesen und der Text bleibt, wie er ist."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "TextMouth will read the scanned pages of “%@” again in the background, which can take several minutes. It reads scans better now than when it made this book's text. You can press Play at once. Your place and bookmarks are kept. Closing the book stops the reading and leaves the text as it is."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth volverá a leer las páginas escaneadas de “%@” en segundo plano, lo que puede tardar varios minutos. Ahora lee los escaneos mejor que cuando creó el texto de este libro. Puedes pulsar Reproducir de inmediato. Se conservan tu posición y tus marcadores. Si cierras el libro, la lectura se detiene y el texto queda como está."
+          }
+        },
+        "fa" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth صفحه‌های اسکن‌شدهٔ «%@» را در پس‌زمینه دوباره می‌خواند که ممکن است چند دقیقه طول بکشد. اکنون اسکن‌ها را بهتر از زمانی می‌خواند که متن این کتاب را ساخت. می‌توانید همین حالا «پخش» را فشار دهید. جای شما و نشانک‌هایتان حفظ می‌شوند. بستن کتاب، خواندن را متوقف می‌کند و متن را همان‌طور که هست می‌گذارد."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth va relire les pages numérisées de « %@ » en arrière-plan, ce qui peut prendre plusieurs minutes. Il lit maintenant mieux les pages numérisées que lorsqu’il a créé le texte de ce livre. Vous pouvez appuyer tout de suite sur Lire. Votre position et vos signets sont conservés. Si vous fermez le livre, cette relecture s’arrête et le texte reste tel quel."
+          }
+        },
+        "he" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth יקרא שוב ברקע את העמודים הסרוקים של “%@”, וזה עשוי לקחת כמה דקות. עכשיו הוא קורא סריקות טוב יותר מאשר כשיצר את הטקסט של הספר הזה. אפשר ללחוץ מיד על “נגן”. המיקום והסימניות שלך נשמרים. סגירת הספר עוצרת את הקריאה ומשאירה את הטקסט כפי שהוא."
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth “%@” के स्कैन किए गए पृष्ठों को बैकग्राउंड में फिर से पढ़ेगा, जिसमें कई मिनट लग सकते हैं। यह अब स्कैन को उस समय से बेहतर पढ़ता है जब इसने इस पुस्तक का पाठ बनाया था। आप तुरंत “चलाएँ” दबा सकते हैं। आपका स्थान और बुकमार्क बने रहेंगे। पुस्तक बंद करने पर पढ़ना रुक जाता है और पाठ जैसा है वैसा ही रहता है।"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth akan membaca ulang halaman pindaian “%@” di latar belakang, yang dapat memakan waktu beberapa menit. TextMouth kini membaca pindaian lebih baik daripada saat membuat teks buku ini. Anda dapat langsung menekan Putar. Posisi dan markah Anda dipertahankan. Menutup buku menghentikan pembacaan dan membiarkan teks seperti semula."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth rileggerà in background le pagine scansionate di “%@”, operazione che può richiedere diversi minuti. Ora legge le scansioni meglio di quando ha creato il testo di questo libro. Puoi premere subito Riproduci. La tua posizione e i tuoi segnalibri vengono mantenuti. Se chiudi il libro, la lettura si interrompe e il testo resta com’è."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth は「%@」のスキャンされたページをバックグラウンドで読み込み直します。数分かかることがあります。このブックのテキストを作成したときより、スキャンをうまく読み取れるようになりました。すぐに「再生」を押せます。現在の位置とブックマークは保持されます。ブックを閉じると読み込みは停止し、テキストはそのまま残ります。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth가 “%@”의 스캔한 페이지를 백그라운드에서 다시 읽습니다. 몇 분 정도 걸릴 수 있습니다. 이 책의 텍스트를 만들 때보다 이제 스캔을 더 잘 읽습니다. 바로 재생을 누를 수 있습니다. 현재 위치와 북마크는 유지됩니다. 책을 닫으면 읽기가 중단되고 텍스트는 그대로 남습니다."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth leest de gescande pagina’s van “%@” op de achtergrond opnieuw, wat enkele minuten kan duren. Het leest scans nu beter dan toen het de tekst van dit boek maakte. Je kunt meteen op Speel af drukken. Je plaats en bladwijzers blijven behouden. Als je het boek sluit, stopt het lezen en blijft de tekst zoals die is."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth ponownie odczyta w tle zeskanowane strony książki „%@”, co może potrwać kilka minut. Teraz odczytuje skany lepiej niż wtedy, gdy tworzył tekst tej książki. Możesz od razu nacisnąć Odtwórz. Twoje miejsce i zakładki zostaną zachowane. Zamknięcie książki przerywa odczytywanie i pozostawia tekst bez zmian."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "O TextMouth vai ler novamente as páginas digitalizadas de “%@” em segundo plano, o que pode levar vários minutos. Ele agora lê digitalizações melhor do que quando criou o texto deste livro. Você pode pressionar Reproduzir imediatamente. Sua posição e seus marcadores são mantidos. Se você fechar o livro, a leitura para e o texto fica como está."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth прочитает отсканированные страницы книги «%@» заново в фоновом режиме; это может занять несколько минут. Сейчас сканы читаются лучше, чем когда создавался текст этой книги. Можно сразу нажать «Воспроизвести». Ваше место и закладки сохранятся. Если закрыть книгу, чтение прекратится, а текст останется как есть."
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth läser de skannade sidorna i ”%@” igen i bakgrunden, vilket kan ta flera minuter. Skannade sidor läses bättre nu än när bokens text skapades. Du kan trycka på Spela upp direkt. Din plats och dina bokmärken behålls. Om du stänger boken avbryts läsningen och texten lämnas som den är."
+          }
+        },
+        "th" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth จะอ่านหน้าที่สแกนของ “%@” ใหม่ในเบื้องหลัง ซึ่งอาจใช้เวลาหลายนาที ตอนนี้ TextMouth อ่านหน้าที่สแกนได้ดีกว่าตอนที่สร้างข้อความของหนังสือเล่มนี้ คุณกดเล่นได้ทันที ตำแหน่งและที่คั่นหน้าของคุณจะยังอยู่ การปิดหนังสือจะหยุดการอ่านและปล่อยข้อความไว้ตามเดิม"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth “%@” kitabının taranmış sayfalarını arka planda yeniden okuyacak; bu birkaç dakika sürebilir. Taranmış sayfaları şimdi, bu kitabın metnini oluşturduğu zamankinden daha iyi okuyor. Oynat düğmesine hemen basabilirsiniz. Yeriniz ve yer imleriniz korunur. Kitabı kapatırsanız okuma durur ve metin olduğu gibi kalır."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth знову прочитає відскановані сторінки книги «%@» у фоновому режимі; це може тривати кілька хвилин. Тепер скани читаються краще, ніж коли створювався текст цієї книги. Можна відразу натиснути «Відтворити». Ваше місце й закладки збережуться. Якщо закрити книгу, читання припиниться, а текст залишиться без змін."
+          }
+        },
+        "ur" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth “%@” کے اسکین شدہ صفحات کو پس منظر میں دوبارہ پڑھے گا، جس میں کئی منٹ لگ سکتے ہیں۔ یہ اب اسکین کو اس وقت سے بہتر پڑھتا ہے جب اس نے اس کتاب کا متن بنایا تھا۔ آپ فوراً “چلائیں” دبا سکتے ہیں۔ آپ کی جگہ اور بک مارک برقرار رہتے ہیں۔ کتاب بند کرنے سے پڑھنا رک جاتا ہے اور متن جیسا ہے ویسا ہی رہتا ہے۔"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth sẽ đọc lại các trang quét của “%@” trong nền, việc này có thể mất vài phút. Hiện TextMouth đọc bản quét tốt hơn so với khi tạo văn bản của sách này. Bạn có thể nhấn Phát ngay. Vị trí và dấu trang của bạn được giữ lại. Đóng sách sẽ dừng việc đọc lại và giữ nguyên văn bản."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth 将在后台重新读取“%@”的扫描页面，可能需要几分钟。与当初生成这本图书的文本时相比，它现在读取扫描件的效果更好。你可以立即按“播放”。你的位置和书签会保留。关闭图书会停止读取，文本保持原样。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth 將在背景重新讀取「%@」的掃描頁面，可能需要幾分鐘。與當初產生這本書籍的文字時相比，它現在讀取掃描頁面的效果更好。你可以立即按「播放」。你的位置和書籤會保留。關閉書籍會停止讀取，文字維持原樣。"
+          }
+        }
+      }
+    },
+    "scanReading.readAgain.read" : {
+      "comment" : "Button of the question titled \"Read This Book's Pages Again?\": text recognition reads the scanned pages again.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "إعادة القراءة"
+          }
+        },
+        "bn" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "আবার পড়ুন"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Erneut lesen"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Read Again"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Volver a leer"
+          }
+        },
+        "fa" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "خواندن دوباره"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Relire"
+          }
+        },
+        "he" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "קרא שוב"
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "फिर से पढ़ें"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Baca Ulang"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Rileggi"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "もう一度読み込む"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "다시 읽기"
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Lees opnieuw"
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Odczytaj ponownie"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Ler novamente"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Прочитать заново"
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Läs igen"
+          }
+        },
+        "th" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "อ่านอีกครั้ง"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Yeniden Oku"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Прочитати знову"
+          }
+        },
+        "ur" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "دوبارہ پڑھیں"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Đọc lại"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "重新读取"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "重新讀取"
+          }
+        }
+      }
+    },
+    "scanReading.readAgain.title" : {
+      "comment" : "Title of the question asked as a scanned book opens whose text an older TextMouth recognized.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "إعادة قراءة صفحات هذا الكتاب؟"
+          }
+        },
+        "bn" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "এই বইয়ের পৃষ্ঠাগুলি আবার পড়া হবে?"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Seiten dieses Buchs erneut lesen?"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Read This Book's Pages Again?"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "¿Volver a leer las páginas de este libro?"
+          }
+        },
+        "fa" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "صفحه‌های این کتاب دوباره خوانده شوند؟"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Relire les pages de ce livre ?"
+          }
+        },
+        "he" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "לקרוא שוב את העמודים של הספר הזה?"
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "इस पुस्तक के पृष्ठ फिर से पढ़ें?"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Baca Ulang Halaman Buku Ini?"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Rileggere le pagine di questo libro?"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "このブックのページをもう一度読み込みますか？"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "이 책의 페이지를 다시 읽겠습니까?"
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Pagina’s van dit boek opnieuw lezen?"
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Odczytać ponownie strony tej książki?"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Ler novamente as páginas deste livro?"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Прочитать страницы этой книги заново?"
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Läsa bokens sidor igen?"
+          }
+        },
+        "th" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "อ่านหน้าของหนังสือเล่มนี้อีกครั้งหรือไม่"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Bu Kitabın Sayfaları Yeniden Okunsun mu?"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Прочитати сторінки цієї книги знову?"
+          }
+        },
+        "ur" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "اس کتاب کے صفحات دوبارہ پڑھیں؟"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Đọc lại các trang của sách này?"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "要重新读取这本图书的页面吗？"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "要重新讀取這本書籍的頁面嗎？"
+          }
+        }
+      }
+    },
     "scene.bookReaderTitle" : {
       "comment" : "Title of a window in which a book is read, before the window shows its own book's title. Also the name of the window group.",
       "extractionState" : "manual",
