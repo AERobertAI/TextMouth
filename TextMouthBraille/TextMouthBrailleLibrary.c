@@ -2159,11 +2159,13 @@ is_misread_at_end(const widechar *cells, int start, int i, int end, int n, int c
  * two words with no space between, "yes:no" and "yes?no", which liblouis read as "yesccno" and
  * "yes8no": "cc" comes after a vowel alone, and ⠦ is no contraction. Nothing but letters, "ea",
  * "bb", "cc", and "dd" is on either side, and marks around the whole, but no ⠴ that would end a
- * quotation which ⠦ began.
+ * quotation which ⠦ began. The ⠒ of "¾" in Nemeth code, ⠹⠒⠌⠲⠼, is a digit; TextMouth 0.6.12 wrote it so.
  */
 static int
 is_mark_between_words(const widechar *cells, int start, int i, int end) {
+	static const widechar three_quarters[] = {CELL_1456, CELL_25, CELL_34, CELL_256, CELL_3456};
 	int k = i - 1;
+	if (has_cells(cells, k, end, three_quarters, sizeof three_quarters / sizeof three_quarters[0])) return 0;
 	if (cells[i] != CELL_236 && (cells[i] != CELL_25 || is_one_of(cells[k], "aeiou"))) return 0;
 	while (k >= start && (is_upper_sign(cells[k]) || cells[k] == CELL_6)) k--;
 	while (k >= start && is_leading_mark(cells[k])) k--;

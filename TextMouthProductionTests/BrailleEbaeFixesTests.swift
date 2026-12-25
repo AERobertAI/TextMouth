@@ -146,6 +146,13 @@ final class BrailleEbaeFixesTests: BrailleReadingTestCase {
         try assertUnchanged([("#BA;/4--! S", "21st. -- the so"), (";,U@+,,F6D1", "U+FFFD,")])
     }
 
+    /// "¾" in Nemeth code, as liblouis writes it and TextMouth 0.6.12 did: its ⠒ and ⠲ are digits, not a colon
+    /// and a full stop, "th:st.".
+    func testNemethFractionsAreNoMarks() throws {
+        let fractions = [("A ?3/4# MILE", "a ¾ mile"), ("#C?3/4#", "3¾"), ("7?3/4#7", "(¾)"), ("?1/4#4", "¼."), ("#B?1/2#1 S", "2½, so")]
+        XCTAssertEqual(try readings(fractions.map(\.0), contracted).map(\.text), fractions.map(\.1))
+    }
+
     /// Uncontracted EBAE has no "ea" or "gg", and every number has its sign, so
     /// a mark between letters is always the mark (EBAE, Rule I). liblouis read
     /// the lowered digit there: "a4m.", "word7s)", "yes1no".
