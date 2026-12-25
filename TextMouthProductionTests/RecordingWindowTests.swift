@@ -618,7 +618,8 @@ final class RecordingWindowTests: XCTestCase {
     // MARK: - Shortcuts and Menus
 
     /// A synthetic take must go through the ordinary window close
-    /// question on Escape. Nothing is saved or discarded by this key.
+    /// question on Escape, with the keyboard in the title or out of it
+    /// (B256). Nothing is saved or discarded by this key.
     func testEscapeAsksBeforeClosingARecording() async throws {
         try TestMachine.skipUnlessGitHubRunner("Exercise closing a hosted recording window")
         let harness = try RecordingWindowHarness(test: self)
@@ -636,14 +637,19 @@ final class RecordingWindowTests: XCTestCase {
         let size = NSSize(width: 520, height: 640)
         let view = RecordingWindowView(model: harness.model).frame(width: size.width, height: size.height)
         try await withHostedView(view, size: size, awaiting: {
-            !self.descendants(of: $0, as: SilentKeyEquivalentView.self).isEmpty
+            !self.descendants(of: $0, as: SilentKeyEquivalentView.self).isEmpty && !self.editableTextFields(in: $0).isEmpty
         }) { hosting in
             let window = try XCTUnwrap(hosting.window as? SilentTestWindow)
+            let title = try XCTUnwrap(editableTextFields(in: hosting).first)
             window.styleMask.insert(.closable)
             controller.present(harness.model, in: window)
             defer { window.delegate = nil }
-            XCTAssertTrue(pressKeyEquivalent(.escape, in: hosting))
-            XCTAssertEqual(questions, [CloseQuestion(need: .stopOrDiscard)])
+            for (place, holder) in [("in the title", title), ("out of it", nil)] as [(String, NSView?)] {
+                questions = []
+                window.makeFirstResponder(holder)
+                _ = try pressKeyAsInASheet(.escape, in: hosting)
+                XCTAssertEqual(questions, [CloseQuestion(need: .stopOrDiscard)], "the keyboard \(place)")
+            }
             XCTAssertEqual(harness.model.closeNeed, .stopOrDiscard)
             XCTAssertTrue(harness.saver.calls.isEmpty)
         }
