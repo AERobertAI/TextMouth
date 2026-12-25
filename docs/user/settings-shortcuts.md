@@ -228,11 +228,11 @@ Every other shortcut with Command or Control works from a field, such as Command
 Leave the field, with Tab, to use those keys as shortcuts.
 
 ## On the iPhone
-<!-- id: shortcuts-iphone; keys: hardware keyboard, Command-Slash, help sheet, Try a Double Press, reserved keys, Quick Nav, Full Keyboard Access, FR92; status: incomplete; issues: FU89; src: TextMouth/Platform/iOS/App/PhoneShortcuts.swift, TextMouth/Platform/iOS/App/MagicTapWindow.swift, TextMouth/Platform/iOS/Views/Settings/PhoneShortcutSettings.swift, TextMouth/Models/KeyboardShortcut.swift -->
+<!-- id: shortcuts-iphone; keys: hardware keyboard, Command-Slash, help sheet, Try a Double Press, reserved keys, Quick Nav, Full Keyboard Access, FR92; src: TextMouth/Platform/iOS/App/PhoneShortcuts.swift, TextMouth/Platform/iOS/App/MagicTapWindow.swift, TextMouth/Platform/iOS/Views/Settings/PhoneShortcutSettings.swift, TextMouth/Models/KeyboardShortcut.swift -->
 
 - With a hardware keyboard, the shortcuts of the Mac work on the iPhone's screens that have the command: the reader, the Library, a recording, and the audio editor.
   A key that does what a button on the screen does works only while that button is there and not dimmed.
-  Add to Library and an empty Bookmarks list also take the keys they name; no other sheet takes those of the screen under it.
+  A sheet over the reader or the Library takes the keys a Mac sheet takes (never playback or navigation keys, and no key while typing in a field); a sheet's own key closes it, and another sheet's replaces it, except while Book Info or Export is open.
   In Headings, Control-C is Current Heading.
   A command pressed twice, for the double-press shortcuts, uses the same wait as the Mac.
 - A key for a row of the Library, such as Command-Delete, acts on the row VoiceOver is on, and on none while VoiceOver is on Back, the title, or a heading.
