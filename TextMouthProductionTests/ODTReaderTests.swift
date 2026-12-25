@@ -344,6 +344,35 @@ final class ODTReaderTests: XCTestCase {
         try assertPicturesSettingApplies(to: ODTDocumentReader.html(of: url, includesPages: false), words: "A crane")
     }
 
+    /// The mark of a picture (B257) leaves every word where it was: a document
+    /// reads as if its descriptions were typed there, in a paragraph, a list, a
+    /// table's cell beside words or alone, and a note, its tables read with
+    /// commas or as the books from before them. So no place moves as a book is
+    /// read again, or between a device that has read it again and one that hasn't.
+    func testAMarkedPictureLeavesEveryWordWhereItWas() throws {
+        func picture(_ words: String) -> String { "<draw:frame><draw:image/><svg:desc>\(words)</svg:desc></draw:frame>" }
+        func cell(_ content: String) -> String { "<table:table-cell><text:p>\(content)</text:p></table:table-cell>" }
+        let body = "<text:p>Low water.\(picture("A crane"))</text:p>"
+            + "<text:list><text:list-item><text:p>Steps\(picture("A ladder"))</text:p></text:list-item></text:list>"
+            + "<table:table><table:table-row>\(cell("Berth" + picture("A tug")))\(cell("Nine"))</table:table-row>"
+            + "<table:table-row>\(cell(picture("A pilot boat")))\(cell("Ten"))</table:table-row></table:table>"
+            + "<text:p>Mole<text:note text:note-class=\"footnote\"><text:note-citation>1</text:note-citation>"
+            + "<text:note-body><text:p>Rebuilt.\(picture("The old mole"))</text:p></text:note-body></text:note> end.</text:p>"
+        let marked = try ODTDocumentReader.html(of: makeODT(body: body), includesPages: false)
+        let typed = marked.replacingOccurrences(of: "<img alt=\"([^\"]*)\">", with: "$1", options: .regularExpression)
+        for extraction in [nil, TableExtraction()] {
+            let texts = try TableExtraction.$current.withValue(extraction) {
+                try [marked, typed].map { html in
+                    try MarkdownDocParser.parseChapter(
+                        markdown: HTMLToMarkdownConverter.convert(html), title: "", includeNavigationHeadings: true
+                    )
+                }
+            }
+            XCTAssertEqual(texts.map(\.pictures.count), [5, 0])
+            XCTAssertEqual(texts[0].text, texts[1].text, extraction == nil ? "cells on their own lines" : "commas")
+        }
+    }
+
     /// A phonetic guide is not read, only the word it guides; the fields
     /// are read for their results; the source an index is made from is not
     /// read, even where its words lie in a paragraph (an index in a text box
