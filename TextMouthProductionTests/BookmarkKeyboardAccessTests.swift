@@ -997,13 +997,6 @@ final class BookmarkKeyboardAccessTests: XCTestCase {
         XCTAssertTrue(isDrawn, "The note editor never came", file: file, line: line)
     }
 
-    /// Presses the button called `name` as VoiceOver does.
-    private func pressButton(named name: String, in hostingView: NSView, file: StaticString = #filePath, line: UInt = #line) throws {
-        let named = accessibilityElements(labelled: name, in: hostingView).first { $0.accessibilityRole() == .button }
-        let button = try XCTUnwrap(named, "No button is called \(name)", file: file, line: line)
-        XCTAssertTrue(button.accessibilityPerformPress(), "\(name) can't be pressed", file: file, line: line)
-    }
-
     /// Waits until the panel's one request for VoiceOver focus lies on row
     /// `row` (nil: outside the list), and checks that the keyboard follows
     /// VoiceOver there (`VoiceOverLanding.keyboardFollows`).
