@@ -67,6 +67,17 @@ final class BrailleExportSignsTests: XCTestCase {
         #endif
     }
 
+    /// The ID of the table `name`, which is VoiceOver's on the Mac and the pack's on the iPhone. Skips a test on a Mac without it.
+    private func tableOfThisDevice(_ name: String) throws -> String {
+        #if os(macOS)
+        let table = "mac:" + name
+        try XCTSkipIf(BrailleTableCatalog.table(withID: table) == nil, "This Mac has no VoiceOver braille tables")
+        return table
+        #else
+        return name
+        #endif
+    }
+
     // MARK: - The Mac and the iPhone
 
     /// The same words in the English codes and in Arabic, whose cells a rule settles: whichever platform runs this, with its
@@ -239,14 +250,18 @@ final class BrailleExportSignsTests: XCTestCase {
     /// A braille cell in the print is written as itself, with a table too that has no rules for them: Akkadian's wrote "'\x280f'",
     /// cell for cell (B283).
     func testABrailleCellIsWrittenAsItselfWithEveryTable() throws {
-        #if os(macOS)
-        let akkadian = "mac:akk.utb"
-        try XCTSkipIf(BrailleTableCatalog.table(withID: akkadian) == nil, "This Mac has no VoiceOver braille tables")
-        #else
-        let akkadian = "akk.utb"
-        #endif
+        let akkadian = try tableOfThisDevice("akk.utb")
         let cells = (0x2801...0x283F).compactMap(Unicode.Scalar.init).map(String.init)
         XCTAssertEqual(try BrailleTranslator.translate(cells, table: akkadian, direction: .printToBraille, workingIn: work), cells)
+    }
+
+    /// The rules that write such cells are for writing alone. While a table that is read had them too, liblouis took each cell
+    /// for a sign, and read the Welsh "llyfr" as "£ly6r".
+    func testABrailleBookIsReadWithoutTheRulesForWriting() throws {
+        let welsh = try tableOfThisDevice("cy-cy-g1.utb")
+        let print = ["llyfr", "ty mawr"]
+        let braille = try BrailleTranslator.translate(print, table: welsh, direction: .printToBraille, workingIn: work)
+        XCTAssertEqual(try BrailleTranslator.translate(braille, table: welsh, direction: .brailleToPrint, workingIn: work), print)
     }
 
     // MARK: - Raised and Lowered Figures

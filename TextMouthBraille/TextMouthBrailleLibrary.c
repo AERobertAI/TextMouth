@@ -6306,12 +6306,16 @@ put_signs(settled_print *out, const char *signs, int at) {
 	for (; *signs != '\0'; signs++) put_print(out, letter_cell(*signs), at);
 }
 
+/* The most characters looked through for the term in brackets, or the line of arithmetic, that a sign belongs to: a piece
+   of text without spaces would take each of its signs through all the others. */
+#define LONGEST_TERM 80
+
 /* Whether the bracket that `print[close]` closes holds a term of arithmetic, "(a+b)" and "(2)", and no words, "(in 1945)":
    a digit or a sign of arithmetic, and no two letters together. */
 static int
 closes_term(const widechar *print, int close) {
 	int is_term = 0;
-	for (int k = close - 1; k >= 0 && print[k] != '('; k--) {
+	for (int k = close - 1; k >= 0 && k > close - LONGEST_TERM && print[k] != '('; k--) {
 		if (is_print_letter(print[k]) && is_print_letter(print[k + 1])) return 0;
 		is_term = is_term || is_print_digit(print[k]) || print[k] == '+' || print[k] == '=' || print[k] == 0xD7 || print[k] == 0xF7 || print[k] == 0x2212;
 	}
@@ -6438,7 +6442,7 @@ is_multiplication(const widechar *print, int i, int count) {
 	while (next < count && is_print_blank(print[next])) next++;
 	if (next == count || !is_print_digit(print[next])) return i > 0 && is_print_digit(print[i - 1]);
 	for (int step = -1; step <= 1; step += 2)
-		for (int k = i + step; k >= 0 && k < count; k += step) {
+		for (int k = i + step; k >= 0 && k < count && abs(k - i) < LONGEST_TERM; k += step) {
 			int is_raised;
 			if (print[k] == '=' || print[k] == 0xF7 || level_base(print[k], &is_raised) != 0) return 1;
 			if (!is_print_digit(print[k]) && !is_print_blank(print[k]) && (print[k] > 0xD7 || strchr("+-.,()\xD7", (int)print[k]) == NULL)) break;
@@ -7662,8 +7666,9 @@ name_dots(widechar cell, char names[7]) {
 }
 
 /*
- * Gives `table` our own rules, before its first use, after which liblouis takes none. Returns 1, or 0 when it can't be
- * loaded or doesn't take one.
+ * Gives `table` our own rules for writing, before its first use, after which liblouis takes none. Returns 1, or 0 when it
+ * can't be loaded or doesn't take one. A table that is read has none of them: "noback" keeps a rule itself from the reading,
+ * but liblouis still notes each cell as a sign, and then read Welsh ⠇⠄, "l'", as "£'".
  * - Every table writes a braille cell in the print as itself, as most do by liblouis's braille-patterns.cti, whose rules
  *   these are. Some sixty, Akkadian's among them, have none, and wrote the code of a character they lack (B283).
  * - Contracted British and American braille have rules of their own, above.
@@ -7699,10 +7704,11 @@ add_rules(const char *table) {
  * Loads `table` with liblouis's errors alone logged, as the header says.
  */
 int
-tmb_load_table(const char *table) {
+tmb_load_table(const char *table, tmb_mode mode) {
+	int is_read = mode == TMB_MODE_BACK || mode == TMB_MODE_BACK_LIBLOUIS;
 	/* liblouis's warnings would only slow a long book down; errors stay. */
 	lou_setLogLevel(LOU_LOG_ERROR);
-	return add_rules(table) && lou_checkTable(table) != 0;
+	return (is_read || add_rules(table)) && lou_checkTable(table) != 0;
 }
 
 /* Frees every table liblouis loaded, as the header says. */
@@ -7865,7 +7871,7 @@ void
 tmb_translate(const tmb_request *request, tmb_response *response) {
 	char *path = table_path(request->tables_folder, request->table);
 	memset(response, 0, sizeof *response);
-	if (path == NULL || !tmb_load_table(path))
+	if (path == NULL || !tmb_load_table(path, request->mode))
 		response->status = TMB_EXIT_TABLE;
 	else if (request->mode == TMB_MODE_CHECK)
 		response->status = TMB_EXIT_DONE;
