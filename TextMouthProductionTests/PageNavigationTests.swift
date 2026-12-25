@@ -360,6 +360,24 @@ final class PageNavigationTests: XCTestCase {
         XCTAssertEqual(pagedPlace(of: reader), "0:100")
     }
 
+    /// An audiobook has no words to find a sentence or paragraph in: a skip by either says so and moves nothing, in both
+    /// directions (B160). It once did nothing forward, silently, and went to the chapter's start backward.
+    func testASkipBySentenceOrParagraphInAnAudiobookSaysItCannot() {
+        let reader = makePagedReader(pages: [], format: .mp3)
+        defer { reader.close() }
+        reader.currentChapterIndex = 1
+        reader.currentCharacterOffset = 50
+
+        for unit in [SkipUnit.sentence, .paragraph] {
+            for forward in [true, false] {
+                reader.lastAnnouncement = nil
+                reader.performSkip(unit: unit, forward: forward)
+                XCTAssertEqual(reader.lastAnnouncement, ReaderViewModel.noTextUnitsInAudiobookAnnouncement)
+                XCTAssertEqual(pagedPlace(of: reader), "1:50", "\(unit) forward \(forward)")
+            }
+        }
+    }
+
     /// In a book without pages every page command says so and moves nothing.
     func testABookWithoutPagesSaysSoAndMovesNothing() {
         let reader = makePagedReader(pages: [])
@@ -535,11 +553,12 @@ extension XCTestCase {
         chapterZeroHeadings: [Heading] = [],
         settings: SettingsViewModel? = nil,
         chapterZeroText: String = String(repeating: "word ", count: 40),
-        substitutions: [SubstitutionRule]? = nil
+        substitutions: [SubstitutionRule]? = nil,
+        format: BookFormat = .txt
     ) -> ReaderViewModel {
         let book = Book(
             title: "Paged Book",
-            format: .txt,
+            format: format,
             filePath: "/tmp/\(UUID().uuidString)-paged-book.txt",
             md5Hash: UUID().uuidString
         )

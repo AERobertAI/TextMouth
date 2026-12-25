@@ -235,6 +235,12 @@ extension ReaderViewModel {
             DiagnosticLog.trace(.playback, "performSkip: the book rests at its end; a forward skip stays there")
             return
         }
+        // An audiobook has no words to find a sentence or a paragraph in, so
+        // the skip says that and moves nothing, never silence (B160).
+        guard !(isAudioBook && (unit == .sentence || unit == .paragraph)) else {
+            announceToVoiceOver(Self.noTextUnitsInAudiobookAnnouncement)
+            return
+        }
         // Taken before the skip: a structural skip jumps (`navigateTo`),
         // which itself leaves the finished state, and a replay, behind.
         let wasFinished = hasFinishedBook
@@ -337,6 +343,13 @@ extension ReaderViewModel {
         let shown = words.isEmpty ? heading.text : words.joined(separator: ", ")
         // Translators: Announcement on arriving at a heading while reading. %@ is the heading's text; where several headings begin at the same place, their texts joined with commas.
         return InterfaceText.line("readerViewModel.headingAnnouncement", "Heading: \(shown)")
+    }
+
+    /// What VoiceOver hears on a skip by sentence or paragraph in an
+    /// audiobook, which has no words to find either in.
+    nonisolated static var noTextUnitsInAudiobookAnnouncement: String {
+        // Translators: Announcement when the listener skips by sentence or by paragraph in an audiobook, which cannot be done. Nothing moves.
+        InterfaceText.line("readerViewModel.noTextUnitsInAudiobook", "Sentence and paragraph skips aren't available in audiobooks.")
     }
 
     /// What VoiceOver hears after a move to the next sentence.
