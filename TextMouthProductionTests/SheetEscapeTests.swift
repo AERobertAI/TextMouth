@@ -2,8 +2,9 @@ import AppKit
 import SwiftUI
 import XCTest
 @testable import TextMouth
+@testable import TextMouthSearch
 
-/// Escape and Return in the text fields of the app's own sheets, pressed as a keyboard presses them (B256): real sheets on the
+/// Escape and Return in the text fields of the app's own sheets and windows, pressed as a keyboard presses them (B256): on the
 /// screen, and key events that the application hands on. From a bookmark's note Escape had closed the whole Bookmarks window.
 /// A window that is never shown can't tell: only SwiftUI's own sheet closes itself that way. So these run on GitHub's Mac alone.
 @MainActor
@@ -195,6 +196,40 @@ final class SheetEscapeTests: XCTestCase {
                 try press(.escape, in: sheet)
                 XCTAssertEqual(waitUntil { !stage.stands }, !refuses, "the sheet that \(refuses ? "refuses" : "allows it")")
             }
+        }
+    }
+
+    // MARK: - A Field in an Ordinary Window
+
+    /// Escape closes Search Library from its field, where the keyboard is as the window opens. What an ordinary window does with the key
+    /// where nothing sees to it is printed, not asserted (`ESCAPE_ORDINARY_WINDOW`): it is macOS's own.
+    func testEscapeInTheLibrarySearchFieldClosesTheWindow() throws {
+        try TestMachine.skipUnlessGitHubRunner(Self.reason)
+        let closings = CallLog<String>()
+        let search = LibrarySearchModel(
+            books: { [] },
+            runner: { _, _, _, _, _, _ in .finished(LibrarySearchTally()) },
+            sweep: { _ in },
+            opener: { _, _, _ in },
+            announce: { _ in }
+        )
+        try withWindowOnScreen(LibrarySearchWindowView(model: search, close: { closings.record("Close") })) { window in
+            try type("harbour", inTheFieldOf: try XCTUnwrap(window.contentView))
+            try press(.escape, in: window)
+            XCTAssertTrue(waitUntil { !closings.calls.isEmpty }, "Escape closed nothing")
+            XCTAssertEqual(closings.calls, ["Close"])
+        }
+
+        let plain = HStack {
+            TextField("Title", text: .constant("Words"))
+            Button("Cancel") { closings.record("Cancel") }.keyboardShortcut(.cancelAction)
+        }
+        try withWindowOnScreen(plain.frame(width: 300, height: 100)) { window in
+            let content = try XCTUnwrap(window.contentView)
+            XCTAssertTrue(waitUntil { !self.editableTextFields(in: content).isEmpty })
+            XCTAssertTrue(window.makeFirstResponder(editableTextFields(in: content).first))
+            try press(.escape, in: window)
+            print("ESCAPE_ORDINARY_WINDOW cancel_pressed=\(waitUntil { closings.calls.contains("Cancel") })")
         }
     }
 
