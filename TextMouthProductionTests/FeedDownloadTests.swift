@@ -2,6 +2,7 @@ import Combine
 import UniformTypeIdentifiers
 import XCTest
 @testable import TextMouth
+@testable import TextMouthBase
 @testable import TextMouthFeeds
 @testable import TextMouthParsers
 
