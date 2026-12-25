@@ -985,7 +985,7 @@ struct BookCommands: Commands {
             // The password off the key reader's book, once it is unlocked
             // (FU09): a remembered password opens a book without the panel
             // that offers it.
-            Button(ProtectionWording.removeCommand) {
+            Button(ProtectionWording.removeCommandTitle) {
                 NotificationCenter.default.post(name: .removeBookPassword, object: nil)
             }
             .disabled(canRemoveBookPassword != true)

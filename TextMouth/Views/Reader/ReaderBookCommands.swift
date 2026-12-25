@@ -88,6 +88,7 @@ struct ReaderBookCommandsSupport: ViewModifier {
                 say: { [weak viewModel] message in VoiceOverAnnouncer.announce(message, from: viewModel?.hostWindow) }
             ))
             .modifier(TranscriptionPresentation(presenter: transcription))
+            .modifier(ReaderPasswordCommand(viewModel: viewModel))
     }
 
     /// `view` taking the File and Book menus' commands for this reader, each
@@ -149,10 +150,6 @@ struct ReaderBookCommandsSupport: ViewModifier {
                 guard takesCommand(notification) else { return }
                 reloadFromWeb()
             }
-            .onReceive(NotificationCenter.default.publisher(for: .removeBookPassword)) { notification in
-                guard takesCommand(notification) else { return }
-                viewModel.removePassword()
-            }
             .onReceive(NotificationCenter.default.publisher(for: .closeReaderForAudioEditing)) { notification in
                 // The audio editor is opening on this reader's book.
                 guard notification.object as? UUID == viewModel.book.id else { return }
@@ -196,7 +193,6 @@ struct ReaderBookCommandsSupport: ViewModifier {
             .focusedSceneValue(\.canMoveBookToLibrary, viewModel.book.isFeedItem)
             // A book added from a web address reloads from it, here in place (FR69).
             .focusedSceneValue(\.canReloadBookFromWeb, viewModel.book.offersWebReload)
-            .focusedSceneValue(\.canRemoveBookPassword, viewModel.canRemovePassword)
     }
 
     /// Reloads the reader's book from the web address it was added from
@@ -335,6 +331,26 @@ struct ReaderBookCommandsSupport: ViewModifier {
             hostWindow: viewModel.hostWindow,
             keyWindow: PlatformApplication.keyWindow
         )
+    }
+}
+
+/// The Book menu's Remove Password… for the reader's book (FU09): it asks
+/// first. The reader is observed here, since a book is unlocked, and loses
+/// its password, while its window is open, and the menu item is dimmed when
+/// there is none to remove.
+private struct ReaderPasswordCommand: ViewModifier {
+    @ObservedObject var viewModel: ReaderViewModel
+    /// Whether the question is up.
+    @State private var isAsking = false
+
+    func body(content: Content) -> some View {
+        content
+            .removePasswordQuestion(of: viewModel, isAsked: $isAsking)
+            .onReceive(NotificationCenter.default.publisher(for: .removeBookPassword)) { notification in
+                guard viewModel.acceptsCommand(notification), viewModel.canRemovePassword else { return }
+                isAsking = true
+            }
+            .focusedSceneValue(\.canRemoveBookPassword, viewModel.canRemovePassword)
     }
 }
 

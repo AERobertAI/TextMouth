@@ -368,14 +368,16 @@ private extension EnvironmentValues {
     @Entry var bookInfoReader: ReaderViewModel?
 }
 
-/// Remove Password, for an open book that was protected when the sheet opened
-/// (FU09). It acts at once, as the unlock panel's choice does, not on Save.
-/// Once used it stays, dimmed, so that VoiceOver keeps its place.
+/// Remove Password…, for an open book that was protected when the sheet
+/// opened (FU09). It asks first, and then acts at once, not on Save. Once
+/// used it stays, dimmed, so that VoiceOver keeps its place.
 private struct PhoneRemovePasswordSection: View {
     /// The book's reader, which removes the password and says what came of it.
     @ObservedObject private var reader: ReaderViewModel
     /// Whether the button was offered when the sheet opened.
     @State private var isOffered: Bool
+    /// Whether the question is up.
+    @State private var isAsking = false
 
     init(reader: ReaderViewModel) {
         self.reader = reader
@@ -385,10 +387,11 @@ private struct PhoneRemovePasswordSection: View {
     var body: some View {
         if isOffered {
             Section {
-                Button(ProtectionWording.removeCommand) { reader.removePassword() }
+                Button(ProtectionWording.removeCommandTitle) { isAsking = true }
                     .disabled(!reader.canRemovePassword)
                     .accessibilityHint(ProtectionWording.removePasswordHint)
                     .accessibilityIdentifier("bookInfo.removePassword")
+                    .removePasswordQuestion(of: reader, isAsked: $isAsking)
             }
         }
     }
