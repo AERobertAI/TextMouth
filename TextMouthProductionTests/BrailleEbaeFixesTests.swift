@@ -532,6 +532,38 @@ final class BrailleEbaeFixesTests: BrailleReadingTestCase {
         XCTAssertEqual(try read(",S4,AFR4", contracted).text, "S.Afr.")
     }
 
+    /// A longer word with a shortform is read whole (the manual, 11.3 to 11.5), and its letters stay letters where other
+    /// words begin or end with them (B282).
+    func testLongerWordsWithAShortform() throws {
+        try assertFixed([
+            ("AF?\"\\", "afterthought"), (",AFMA?", "Aftermath"), (",,AFMA?", "AFTERMATH"), ("AFLIFE1", "afterlife,"),
+            ("AF%OCKS", "aftershocks"), ("AFTA/E", "aftertaste"), ("R.DABS4", "roundabouts."), ("\"H9AF", "hereinafter"), ("2HH&", "behindhand"), ("R.DAB'S", "roundabout's"),
+        ])
+        try assertUnchanged([
+            ("AFT]E6ECTS", "aftereffects"), (",AF<AN", "Afghan"), ("AFT", "aft"), ("AFLAME", "aflame"), ("SCAB", "scab"), (",,AFL", "AFL"),
+        ])
+    }
+
+    /// Letters inside a longer word that a shortform has too are letters: "armchair" read "armuchair", "Lloyd" "Littleoyd",
+    /// and "broadcloth" "broadeclareoth" (B277).
+    func testLettersThatLookLikeAShortform() throws {
+        try assertFixed([
+            (">M*AIR", "armchair"), (",LLOYD", "Lloyd"), (",LLEWELLYN", "Llewellyn"), ("LLAMAS", "llamas"), ("BROADCLO?", "broadcloth"),
+            ("COPP]H1D", "copperhead"), ("KNOTGRASS", "knotgrass"), ("RETURNABIL;Y", "returnability"),
+            ("L1F/ALK", "leafstalk"), ("TRA99'", "trainin'"), (",*4 #E", "Ch. 5"),
+        ])
+        try assertUnchanged([
+            ("9SOM*", "insomuch"), ("LLR", "littler"), (",LLOV]", "Littleover"), ("LL/", "littlest"), ("P]H4", "perhaps."), ("P]H1", "perhaps,"), ("DCLD", "declared"), ("TGR", "together"),
+        ])
+    }
+
+    /// A word between two asterisks or underscores, plain text's italics, is read as if it stood alone, a shortform too: "*gd*" and
+    /// "manych_" (B277).
+    func testAWordBetweenAsterisksOrUnderscores() throws {
+        try assertFixed([("99GD99", "*good*"), ("_M*_", "_much_"), ("_CD_1", "_could_,"), ("99,XS994", "*Its*.")])
+        try assertUnchanged([("99#A", "*1"), ("_C", "cannot"), ("GD 99", "good *")])
+    }
+
     /// "be" and its shortforms after a parenthesis, in one that a hyphen follows: "(before)-man" read "(bef)-man" (FU99).
     func testAShortformInParenthesesBeforeAHyphen() throws {
         try assertFixed([("72F7-MAN", "(before)-man"), ("72C7-MAN", "(because)-man"), ("72H7-MAN", "(behind)-man")])

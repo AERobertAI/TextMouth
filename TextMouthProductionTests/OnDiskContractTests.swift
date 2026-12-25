@@ -812,8 +812,12 @@ final class OnDiskContractTests: XCTestCase {
                     // contents pages, and paragraphs set in are whole (FU88),
                     // and more of UEB's and EBAE's signs are read right
                     // (B219, B226, FU99). 1.3.0 shipped in 0.6.11 and 0.6.12,
-                    // so 0.6.13 reads each braille book again once.
-                    "braille": "1.4.0",
+                    // so 0.6.13 reads each braille book again once. At 1.5.0
+                    // (December 25, 2026) raised and lowered numbers, British
+                    // signs of arithmetic, and more words are read right
+                    // (B276, B277, B282); 1.4.0 shipped in 0.6.13, so 0.6.14
+                    // reads each braille book again once more.
+                    "braille": "1.5.0",
                     // B73 rebuilds Kindle text changed by a page file. At 1.1.2 such a
                     // page begins at its word in Chinese, Japanese, and Thai too (B81).
                     "mobi": "1.1.4",

@@ -268,8 +268,18 @@ enum PageReaderVersions {
             // braille is read as contracted is, and British web addresses
             // by their own computer code. 1.3.0 shipped
             // in 0.6.11, so every braille book is read again once more; one
-            // with none of these reads byte for byte as before.
-            return "1.4.0"
+            // with none of these reads byte for byte as before. At "1.5.0"
+            // raised and lowered numbers are read in British braille, "m²"
+            // and "H₂O", and those of several signs in UEB, "s⁻¹" (B276);
+            // British braille's signs of arithmetic, which came as the
+            // names of their dots, its words beside a slash, "in/out", and
+            // in contracted American and British braille longer words with
+            // a shortform, "armchair" and "aftermath", a word between
+            // asterisks or underscores, "a and/or b", and "Ch. 5" (B277,
+            // B282). 1.4.0 shipped in 0.6.13, so every braille book is read
+            // again once more; one with none of these reads byte for byte
+            // as before.
+            return "1.5.0"
         case .txt:
             // Plain text's form feeds begin pages (PG13), and its own case
             // reads again only plain text books (V07). Most hold no form

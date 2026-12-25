@@ -87,6 +87,8 @@ So "can" in "can't", which contracted EBAE reads as one rule from ⠉⠄⠞, is 
     `is_before_compound` keeps "beforehand" and "beforetime".
     `spell_before_apostrophe` spells a contraction before an English ending: "friend's" was "fr's".
     Each "ing" ⠬ after a word's first cell and before a hyphen or dash ⠤ is spelled out, since the table read ⠬⠤ as "±", so "moving-in" read "mov±in".
+    `spell_compound` spells the shortform of a longer word, "aftermath" and "roundabout", and `part_letters` parts letters that only look like one: "armchair" was "armuchair".
+  - fix_word_between_marks: a word between two asterisks or underscores is read as if it stood alone; "*good*" was "*gd*" (B277).
   - spell_be_after_bracket: a "be" ⠆ after an opening parenthesis is spelled out, a shortform such as "because" whole.
     The table read the two cells as "}", so "(because it" came back "}can it".
   - The micro sign (the emphasis pass, is_sign_before_m_word): liblouis reads EBAE's italic sign before ⠍ as "µ", which made an italic "mama" "µama".
@@ -128,8 +130,11 @@ The code shares its contractions, punctuation, and letter sign with EBAE, so `Br
 - Computer code between ⠠⠬ and ⠠⠬, whose digits and marks are its own (*British Braille* 2.7 and 5.3), becomes EBAE's computer braille (`writeComputerBraille`).
   TextMouth 0.6.12 wrote braille ASCII there, which "://" ⠱⠌⠌ gives away.
 - Uncontracted British braille (`en-gb-g1.utb`) goes the same way, with EBAE's uncontracted table (`BrailleTable.ebaeTableID`), since liblouis read "it," as "it1" and "Miss" as "Miß": of 8,113 paragraphs of a novel, 229 came back right before, and 8,086 so.
+- Raised and lowered figures, ⠬ or ⠡ with lowered digits, and the signs × ÷ + = − (⠰ and a lowered sign) become cells the helper knows (`APP_CELLS`, B276).
+  "Going.)" and "Bach," are the same cells, so `isIndexSign` takes ⠬ and ⠡ for an index only after a number, a unit, a formula's capitals, or letters with a letter sign, and before + or −.
+- A gap on either side of a slash keeps word signs words: "in/out" read "in/ou".
 - It is for reading alone, and for a book whose table is British: print is written with the British table, and a British book that was guessed as EBAE is read as EBAE, since the guess can't tell the two apart.
-- Still misread: accented letters, "hereafter", and at times "1;" as "1/2".
+- Still misread: accented letters, and at times "1;" as "1/2".
 
 ## Measurements and limits of the passes
 <!-- id: braille-passes-measurements; keys: measurements, fuzzing, sanitizer, random sentences, limits, accuracy; src: TextMouthProductionTests/BrailleEmphasisReadingTests.swift, TextMouthProductionTests/BrailleEmphasisRoundTripTests.swift, TextMouthBraille/TextMouthBrailleLibrary.c -->

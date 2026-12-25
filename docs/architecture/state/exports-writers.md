@@ -172,6 +172,18 @@ UEB's have cures of their own for "ing" and the closing single quotation mark (`
   A mark that begins a word, after a dash, a hyphen or a slash too, stays as liblouis writes it: its own cell would read as "dis" there.
 - A web address or a file name keeps EBAE's computer braille, without the marks beside it, and has British computer code in British braille, whose digits and marks are its own (`mend_addresses`).
 - What print must be before liblouis has it is put right first (`settle_print`): ellipses, fractions, dashes, "æ" and "œ", and which ’ is an apostrophe (`settle_quotes`).
+  A braille cell put into the print passes through liblouis unchanged, and so the signs that it lacks are written:
+  - `put_sign`: § and ¶ in American braille, whose × is "times" or "by" and whose − is "minus"; and the British signs × ÷ + = −, with a space before them and none after.
+  - `put_level`, for UEB too: raised and lowered characters (B276).
+    UEB has its own signs, British braille ⠬ and ⠡ with lowered digits, and American braille parentheses.
+  - `put_note_number`: in American and British braille raised figures after a word or a mark are a note's number, ⠔⠔⠼⠁, and after one letter, a unit, or a number an index (`is_note_number`).
+  - A number that is a year, the end of a range, or an amount of money is no base of a power (`is_year_or_amount`), so a note follows it.
+- `add_rules` gives a table rules of our own as it loads for writing, so that the vendored tables and macOS's stay as they are.
+  A table that is read has none: liblouis would take each cell for a sign, and read Welsh "llyfr" as "£ly6r".
+  - Every table: a braille cell in the print is written as itself (B283).
+  - Contracted British: the 33 shortforms keep their cells inside longer words, "greatest" and "afterwards", but where rule 8.7.3 spells them (B282).
+    The two platforms' tables differed there.
+  - Contracted American: "hafnium", and "Ch 5" without a period (B277).
 
 ### Braille layout and options
 <!-- id: braille-layout-options; keys: BrailleLayout, BraillePageFormat, cells per line, BrailleLineEnd, BrailleFileCode, replacedTable, BrailleTablePicker; src: TextMouth/Services/BrailleLayout.swift, TextMouth/Services/BrailleDocumentWriter.swift, TextMouth/Views/Export/BrailleExportOptionsView.swift, TextMouth/ViewModels/BookExportModel.swift, TextMouth/Views/Export/BookExportSheet.swift -->
