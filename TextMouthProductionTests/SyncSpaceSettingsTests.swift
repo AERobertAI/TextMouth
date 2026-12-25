@@ -284,4 +284,16 @@ final class SyncSpaceSettingsTests: XCTestCase {
             "There isn't room on this iPhone to download 2 books. The books already here stay."
         )
     }
+
+    /// A book that could not be copied is named, and so are those whose places wait for their new file (B250, B255).
+    func testTheStatusNamesTheBooksThatHaveYetToGoUp() {
+        var status = SyncStatus()
+        status.booksNotCopied = ["Tides"]
+        status.booksAwaitingUpload = ["Harbour", "Quay"]
+        XCTAssertEqual(SyncStatusLine.detailLines(for: status, time: { _ in "9:41 AM" }, isPhone: true), [
+            "Not copied to iCloud Drive yet, because a file couldn't be read or copied: “Tides”. TextMouth will try again.",
+            "Staying on this iPhone for now, until the book's new file is in iCloud Drive: "
+                + "the reading position, bookmarks, and skipped headings of “Harbour” and “Quay”.",
+        ])
+    }
 }

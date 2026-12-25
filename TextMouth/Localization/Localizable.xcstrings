@@ -819553,6 +819553,162 @@
         }
       }
     },
+    "sync.status.notCopied" : {
+      "comment" : "A line of the sync status: some books' newest files are only on this device, since copying them to iCloud Drive failed. %@ is one or more book titles in quotation marks, such as \"“Emma” and “Persuasion”\".",
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "لم تُنسخ إلى iCloud Drive بعد، لتعذّر قراءة ملف أو نسخه: %@. سيحاول TextMouth مرة أخرى."
+          }
+        },
+        "bn" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "এখনও iCloud Drive-এ কপি হয়নি, কারণ একটি ফাইল পড়া বা কপি করা যায়নি: %@। TextMouth আবার চেষ্টা করবে।"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Noch nicht in iCloud Drive kopiert, weil eine Datei nicht gelesen oder kopiert werden konnte: %@. TextMouth versucht es erneut."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Not copied to iCloud Drive yet, because a file couldn't be read or copied: %@. TextMouth will try again."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Aún sin copiar en iCloud Drive, porque no se pudo leer o copiar un archivo: %@. TextMouth lo intentará de nuevo."
+          }
+        },
+        "fa" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "هنوز در iCloud Drive کپی نشده است، چون فایلی خوانده یا کپی نشد: %@. TextMouth دوباره تلاش می‌کند."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Pas encore copié dans iCloud Drive, car un fichier n’a pas pu être lu ou copié : %@. TextMouth réessaiera."
+          }
+        },
+        "he" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "עדיין לא הועתק ל-iCloud Drive, כי לא ניתן היה לקרוא או להעתיק קובץ: %@. TextMouth ינסה שוב."
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "अभी iCloud Drive में कॉपी नहीं हुई, क्योंकि कोई फ़ाइल पढ़ी या कॉपी नहीं की जा सकी: %@। TextMouth फिर से प्रयास करेगा।"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Belum disalin ke iCloud Drive, karena ada file yang tidak dapat dibaca atau disalin: %@. TextMouth akan mencoba lagi."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Non ancora copiato in iCloud Drive, perché non è stato possibile leggere o copiare un file: %@. TextMouth riproverà."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "ファイルを読み取れないかコピーできなかったため、iCloud Drive にまだコピーされていません: %@。TextMouth はもう一度試します。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "파일을 읽거나 복사할 수 없어 아직 iCloud Drive에 복사되지 않음: %@. TextMouth가 다시 시도합니다."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Nog niet gekopieerd naar iCloud Drive, omdat een bestand niet kon worden gelezen of gekopieerd: %@. TextMouth probeert het opnieuw."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Jeszcze nie skopiowano do iCloud Drive, bo nie udało się odczytać lub skopiować pliku: %@. TextMouth spróbuje ponownie."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Ainda não copiado para o iCloud Drive, porque um arquivo não pôde ser lido ou copiado: %@. O TextMouth tentará novamente."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Ещё не скопировано в iCloud Drive, так как не удалось прочитать или скопировать файл: %@. TextMouth повторит попытку."
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Ännu inte kopierat till iCloud Drive, eftersom en fil inte kunde läsas eller kopieras: %@. TextMouth försöker igen."
+          }
+        },
+        "th" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "ยังไม่ได้คัดลอกไปยัง iCloud Drive เพราะอ่านหรือคัดลอกไฟล์ไม่ได้: %@ TextMouth จะลองอีกครั้ง"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Bir dosya okunamadığı veya kopyalanamadığı için henüz iCloud Drive'a kopyalanmadı: %@. TextMouth yeniden deneyecek."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Ще не скопійовано в iCloud Drive, бо не вдалося прочитати або скопіювати файл: %@. TextMouth повторить спробу."
+          }
+        },
+        "ur" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "ابھی iCloud Drive میں کاپی نہیں ہوئی، کیونکہ ایک فائل پڑھی یا کاپی نہیں کی جا سکی: %@۔ TextMouth دوبارہ کوشش کرے گا۔"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Chưa được sao chép vào iCloud Drive vì không đọc hoặc sao chép được một tệp: %@. TextMouth sẽ thử lại."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "尚未拷贝到 iCloud Drive，因为有文件无法读取或拷贝：%@。TextMouth 会重试。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "尚未拷貝到 iCloud Drive，因為有檔案無法讀取或拷貝：%@。TextMouth 會再試一次。"
+          }
+        }
+      }
+    },
     "sync.status.notDownloaded" : {
       "comment" : "The Sync status when changes another device made have not yet downloaded from iCloud Drive.",
       "extractionState" : "manual",
@@ -820521,6 +820677,162 @@
           "stringUnit" : {
             "state" : "machine_translated",
             "value" : "iCloud Drive 已滿，因此 %@ 和 %@ 未上傳。你在 %@ 上的書庫維持原樣。"
+          }
+        }
+      }
+    },
+    "sync.status.placesWaiting" : {
+      "comment" : "A line of the sync status: a book's file was replaced by its recording, or a recording by a text, and what the listener saved in it goes to the other devices only once the new file is in iCloud Drive. %1$@ is \"this Mac\" or \"this iPhone\"; %2$@ is one or more book titles in quotation marks, such as \"“Emma” and “Persuasion”\".",
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "تبقى الآن على %1$@ إلى أن يصبح ملف الكتاب الجديد في iCloud Drive: موضع القراءة والإشارات المرجعية والعناوين الرئيسية التي تم تخطيها في %2$@."
+          }
+        },
+        "bn" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "বইয়ের নতুন ফাইল iCloud Drive-এ না পৌঁছানো পর্যন্ত আপাতত %1$@-এ থাকছে: %2$@-এর পড়ার অবস্থান, বুকমার্ক ও বাদ দেওয়া হেডিং।"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Bleiben vorerst (%1$@), bis die neue Datei des Buchs in iCloud Drive ist: Leseposition, Lesezeichen und übersprungene Überschriften von %2$@."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Staying on %@ for now, until the book's new file is in iCloud Drive: the reading position, bookmarks, and skipped headings of %@."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Se quedan en %1$@ por ahora, hasta que el archivo nuevo del libro esté en iCloud Drive: la posición de lectura, los marcadores y los encabezados omitidos de %2$@."
+          }
+        },
+        "fa" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "تا رسیدن فایل جدید کتاب به iCloud Drive، فعلاً در %1$@ می‌مانند: موقعیت مطالعه، نشانک‌ها و سرفصل‌های ردشده‌ی %2$@."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Restent sur %1$@ pour l’instant, jusqu’à ce que le nouveau fichier du livre soit dans iCloud Drive : la position de lecture, les signets et les en-têtes ignorés de %2$@."
+          }
+        },
+        "he" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "נשארים לעת עתה ב-%1$@, עד שהקובץ החדש של הספר יהיה ב-iCloud Drive: מיקום הקריאה, הסימניות והכותרות שדולגו של %2$@."
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "पुस्तक की नई फ़ाइल iCloud Drive में आने तक फ़िलहाल %1$@ पर बने रहते हैं: %2$@ की पठन स्थिति, बुकमार्क और छोड़े गए हेडिंग।"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Tetap ada di %1$@ untuk sementara, sampai file baru buku ada di iCloud Drive: posisi baca, markah, dan tajuk yang dilewati dari %2$@."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Restano su %1$@ per ora, finché il nuovo file del libro non è in iCloud Drive: la posizione di lettura, i segnalibri e le intestazioni saltate di %2$@."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "ブックの新しいファイルが iCloud Drive に入るまで、%1$@に当面残ります: %2$@の読み上げ位置、ブックマーク、スキップした見出し。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "책의 새 파일이 iCloud Drive에 저장될 때까지 당분간 남아 있는 항목(%1$@): %2$@의 읽기 위치, 북마크, 건너뛴 표제."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Blijven voorlopig (%1$@), tot het nieuwe bestand van het boek in iCloud Drive staat: de leespositie, bladwijzers en overgeslagen koppen van %2$@."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Na razie pozostają (%1$@), dopóki nowy plik książki nie znajdzie się w iCloud Drive: pozycja czytania, zakładki i pominięte nagłówki: %2$@."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Continuam por enquanto (%1$@), até o novo arquivo do livro estar no iCloud Drive: a posição de leitura, os marcadores e os cabeçalhos ignorados de %2$@."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Пока остаются (%1$@), пока новый файл книги не окажется в iCloud Drive: позиция чтения, закладки и пропущенные заголовки: %2$@."
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Finns kvar tills vidare (%1$@), tills bokens nya fil är i iCloud Drive: läsposition, bokmärken och överhoppade rubriker i %2$@."
+          }
+        },
+        "th" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "ยังอยู่บน %1$@ ไปก่อน จนกว่าไฟล์ใหม่ของหนังสือจะอยู่ใน iCloud Drive: ตำแหน่งการอ่าน ที่คั่นหน้า และหัวข้อที่ข้ามของ %2$@"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Kitabın yeni dosyası iCloud Drive'a ulaşana kadar şimdilik kalıyor (%1$@): okuma konumu, yer imleri ve atlanan başlıklar (%2$@)."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Поки залишаються (%1$@), доки новий файл книги не опиниться в iCloud Drive: позиція читання, закладки та пропущені заголовки: %2$@."
+          }
+        },
+        "ur" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "کتاب کی نئی فائل iCloud Drive میں آنے تک فی الحال %1$@ پر رہتے ہیں: %2$@ کی مطالعے کی پوزیشن، بک مارکس اور چھوڑی گئی سرخیاں۔"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Tạm thời vẫn ở trên %1$@, cho đến khi tệp mới của sách có trong iCloud Drive: vị trí đọc, dấu trang và các đề mục đã bỏ qua của %2$@."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "暂时保留在 %1$@ 上，直到图书的新文件进入 iCloud Drive：%2$@的阅读位置、书签和已跳过的章节标题。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "暫時保留在 %1$@ 上，直到書籍的新檔案進入 iCloud Drive：%2$@的閱讀位置、書籤和已略過的標題。"
           }
         }
       }
