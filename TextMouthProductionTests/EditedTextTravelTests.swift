@@ -315,9 +315,22 @@ final class EditedTextTravelTests: XCTestCase {
     /// waited for the download waits for the edited text too, and then holds the edit as its first text.
     @MainActor
     func testABookThatArrivesWithAnEditTakesItBeforeItsFirstReading() async throws {
+        try await takeEditBeforeFirstReading(named: "Pilot Notes Eleven", fetchedText: Self.original)
+    }
+
+    /// So it does where the text that came with the book holds the edit already, as a TextMouth before 0.6.10 sent it.
+    @MainActor
+    func testABookWhoseTextArrivesEditedKeepsTheEditAtItsFirstReading() async throws {
+        try await takeEditBeforeFirstReading(named: "Pilot Notes Thirteen", fetchedText: Self.edited)
+    }
+
+    /// Has a book named `name` arrive with `fetchedText` as its text and with an edit that travels, and checks that the edit
+    /// is its first text.
+    @MainActor
+    private func takeEditBeforeFirstReading(named name: String, fetchedText: String) async throws {
         let world = try makeIntegrationWorld("Edited Text Arrives")
         world.library.textRereads = TextRereads()
-        let book = try world.bookFromAnotherDevice(named: "Pilot Notes Eleven", fileText: Self.original, fetchedText: Self.original)
+        let book = try world.bookFromAnotherDevice(named: name, fileText: Self.original, fetchedText: fetchedText)
         let envelope = EditedTextEnvelope(takenAt: Date(timeIntervalSince1970: 1_800_000_000), digest: "f", text: Self.edited)
         try EditedTextTravel.write(envelope, in: book.tmbDirectory)
         let wasOn = SyncActivity.isOn

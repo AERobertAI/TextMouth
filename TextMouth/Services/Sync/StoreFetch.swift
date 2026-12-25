@@ -737,23 +737,47 @@ struct StoreFetch: Sendable {
         return manifest.nameToOpen(in: package).flatMap { Self.isGone($0, in: package) ? nil : $0 }
     }
 
-    /// Whether the book at `package`, which `fetch` has just brought, came without its text (B275), and that text held
-    /// changes a person made with Edit Text that nothing else of the version brings. Since 0.6.10 they travel in a file of
-    /// their own (`EditedTextTravel`), and an audiobook's are in its transcript.
+    /// What is known of changes a person made with Edit Text that a version of a book brings in its text alone.
+    private enum EditInTextAlone { case none, made(EditedText), unknown }
+
+    /// The changes that the version `pointer` names, of the book at `package`, brings in its text and in nothing else.
+    /// Since 0.6.10 they travel in a file of their own (`EditedTextTravel`), and an audiobook's are in its transcript.
     ///
-    /// The record that went up with the text tells. One that can't be read may have told of changes, so it counts as one
-    /// that does.
-    func missesEditedText(in package: URL) async throws -> Bool {
-        let text = PackageFileNames.contentMarkdownFileName
-        guard let pointer = Self.pointer(in: package), !pointer.files.contains(where: { $0.path == text }) else { return false }
+    /// The record that went up with the text tells. Of one that can't be read, nothing is known.
+    private func editInTextAlone(of pointer: StorePointer, in package: URL) async throws -> EditInTextAlone {
         let files = try await readManifest(named: pointer.manifest, for: pointer, in: package).manifest.files
         let bringing = [EditedTextTravel.fileName, PackageFileNames.transcriptFileName]
-        guard files.contains(where: { $0.path == text }), !files.contains(where: { bringing.contains($0.path) }),
-              let record = files.first(where: { $0.path == TextMouthPaths.bookInfoFileName }) else { return false }
-        guard let staged = try? await stage(record, from: folder.bookFolder(pointer.bookID)) else { return true }
+        guard files.contains(where: { $0.path == PackageFileNames.contentMarkdownFileName }),
+              !files.contains(where: { bringing.contains($0.path) }),
+              let record = files.first(where: { $0.path == TextMouthPaths.bookInfoFileName }) else { return .none }
+        guard let staged = try? await stage(record, from: folder.bookFolder(pointer.bookID)) else { return .unknown }
         defer { try? FileManager.default.removeItem(at: staged) }
-        guard let info = try? BookInfo.decodeRecordFile(Data(contentsOf: staged)) else { return true }
-        return info.state.editedText != nil
+        guard let info = try? BookInfo.decodeRecordFile(Data(contentsOf: staged)) else { return .unknown }
+        return info.state.editedText.map(EditInTextAlone.made) ?? .none
+    }
+
+    /// Whether the book at `package`, which `fetch` has just brought, came without its text (B275), and that text held, or
+    /// may have held, changes a person made that nothing else of the version brings.
+    func missesEditedText(in package: URL) async throws -> Bool {
+        guard let pointer = Self.pointer(in: package),
+              !pointer.files.contains(where: { $0.path == PackageFileNames.contentMarkdownFileName }) else { return false }
+        if case .none = try await editInTextAlone(of: pointer, in: package) { return false }
+        return true
+    }
+
+    /// Has the changes a person made to the text of the book at `package`, which `fetch` has just brought, travel in their
+    /// own file from here on, where a TextMouth before 0.6.10 sent them in the text alone. This device's first reading of
+    /// the book would otherwise put the text of the book's own file in their place, and send that with its next version.
+    /// Only for a book that this device has never read: the text of one it has may be its own.
+    func bringEditInTextAlone(in package: URL) async throws {
+        guard let pointer = Self.pointer(in: package),
+              pointer.files.contains(where: { $0.path == PackageFileNames.contentMarkdownFileName && $0.onThisDevice }),
+              case .made(let edit) = try await editInTextAlone(of: pointer, in: package) else { return }
+        let bytes = try Data(contentsOf: package.appendingPathComponent(PackageFileNames.contentMarkdownFileName))
+        // The other devices write the text as it is, so it must give the bytes of the digest it travels with.
+        guard FingerprintHasher.md5.digestOfData(bytes) == edit.cacheDigest, let text = ContentMarkdown.exactText(of: bytes) else { return }
+        try Self.requirePackage(package, holding: pointer)
+        try EditedTextTravel.write(EditedTextEnvelope(takenAt: edit.takenAt, digest: edit.cacheDigest, text: text), in: package)
     }
 
     // MARK: The steps a fetch and an update share

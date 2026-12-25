@@ -1238,17 +1238,50 @@ final class StoreFetchTests: XCTestCase {
         )
     }
 
+    /// The record of a book whose text was changed with Edit Text, and has the digest `digest` since; nil for no change.
+    private func record(ofEdit digest: String?) throws -> String {
+        let folder = try makeSandboxDirectory("store-fetch-record")
+        let edit = digest.map { EditedText(cacheDigest: $0, takenAt: Date(timeIntervalSince1970: 1_700_000_000)) }
+        try BookInfo(state: BookState(editedText: edit)).save(to: folder)
+        return try String(contentsOf: TextMouthPaths.bookInfoPath(in: folder), encoding: .utf8)
+    }
+
+    /// Before 0.6.10 a text that a person had changed went up as the book's text alone, which a device reads for itself: its
+    /// first reading put the book's own text in its place, and sent that. Now the change travels on in a file of its own,
+    /// with its time, and goes up with it. A text without a change, or read again since the change, brings none, and what
+    /// a version brings already stays as it came.
+    func testAnEditSentInTheTextAloneTravelsOn() async throws {
+        let text = "What a person made of the book."
+        let digest = FingerprintHasher.md5.digestOfData(Data(text.utf8)), name = TextMouthPaths.bookInfoFileName
+        let brought = EditedTextEnvelope(takenAt: Date(timeIntervalSince1970: 1_700_000_000), digest: digest, text: text)
+        let cases: [(beside: [String: String], isDamaged: Bool, brings: EditedTextEnvelope?)] = [
+            ([name: try record(ofEdit: digest)], false, brought),
+            ([name: try record(ofEdit: digest)], true, nil),
+            ([name: try record(ofEdit: "another text")], false, nil),
+            ([name: try record(ofEdit: nil)], false, nil),
+            ([name: "no record"], false, nil),
+            ([name: try record(ofEdit: digest), EditedTextTravel.fileName: "{}"], false, nil),
+            ([name: try record(ofEdit: digest), TextMouthPaths.transcriptFileName: "{}"], false, nil)
+        ]
+        for (number, item) in cases.enumerated() {
+            let world = try makeWorld(beside: item.beside.merging([readings[0]: text]) { given, _ in given })
+            if item.isDamaged { try damage(readings[0], in: world) }
+            try await world.fetch.fetch(package: world.placeholder)
+            try await world.fetch.bringEditInTextAlone(in: world.placeholder)
+            XCTAssertEqual(EditedTextTravel.read(in: world.placeholder), item.brings, "case \(number)")
+            let look = StoreBackup.look(
+                at: world.placeholder, bookID: bookID, storeID: world.fetch.storeID, recorded: world.backup.manifestName,
+                held: world.backup.manifestName, source: "book.txt"
+            )
+            XCTAssertEqual(look == .unchanged, item.brings == nil, "case \(number): what goes up")
+            XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: world.fetch.staging.path), [], "case \(number)")
+        }
+    }
+
     /// A damaged text that a person had changed on the other device isn't left out without a word, unless the change
     /// travels in a file of its own or in the transcript. Its record tells, and one that is damaged too counts as a change.
     func testALostEditIsNotLeftOutSilently() async throws {
-        /// The record of a book whose text was changed with Edit Text, or wasn't.
-        func record(isEdited: Bool) throws -> String {
-            let folder = try makeSandboxDirectory("store-fetch-record")
-            let edit = EditedText(cacheDigest: "edited", takenAt: Date(timeIntervalSince1970: 1_700_000_000))
-            try BookInfo(state: BookState(editedText: isEdited ? edit : nil)).save(to: folder)
-            return try String(contentsOf: TextMouthPaths.bookInfoPath(in: folder), encoding: .utf8)
-        }
-        let edited = try record(isEdited: true), untouched = try record(isEdited: false)
+        let edited = try record(ofEdit: "edited"), untouched = try record(ofEdit: nil)
         let name = TextMouthPaths.bookInfoFileName
         let cases: [(beside: [String: String], damaged: [String], misses: Bool)] = [
             ([name: edited], [readings[0]], true),
