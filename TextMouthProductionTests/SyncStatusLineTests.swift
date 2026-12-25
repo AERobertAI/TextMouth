@@ -119,4 +119,20 @@ final class SyncStatusLineTests: XCTestCase {
         status.booksBackedUp = 750
         XCTAssertEqual(SyncStatusLine.detailLines(for: status, time: time).count, 1, "a finished backup says nothing")
     }
+
+    /// What this version can't read, and so leaves out of the sync, is said in lines of its own (B134), while the
+    /// status line says how the rest stands.
+    func testWhatCantBeReadIsSaid() {
+        var status = upToDate
+        status.unreadable = SyncUnreadableParts(readingList: true, others: true)
+        XCTAssertEqual(SyncStatusLine.detailLines(for: status, time: time), [
+            "The reading list isn't syncing, since this version of TextMouth can't read all of it. "
+                + "Update TextMouth if there is a newer version.",
+            "Some choices or bookmarks aren't syncing, since this version of TextMouth can't read them. "
+                + "Update TextMouth if there is a newer version.",
+        ])
+        status.unreadable.readingList = false
+        XCTAssertEqual(SyncStatusLine.detailLines(for: status, time: time), [SyncWording.unreadableChoices])
+        XCTAssertEqual(line(status), line(upToDate), "the rest is up to date")
+    }
 }

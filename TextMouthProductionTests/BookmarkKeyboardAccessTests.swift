@@ -810,6 +810,43 @@ final class BookmarkKeyboardAccessTests: XCTestCase {
         }
     }
 
+    /// Bookmarks that a sync adds and deletes while the panel is open come and
+    /// go around the others (B214): VoiceOver's row stays the same element, as
+    /// do the buttons beside it, and nothing asks for focus.
+    func testASyncedBookmarkLeavesTheOtherRowsAsTheyWere() throws {
+        let bookmarks = makeBookmarks(count: 3)
+        let reader = makeReader(bookmarks: bookmarks)
+        defer { reader.close() }
+        // A reader takes what a sync brings once its text is here.
+        reader.content = MillBook.loaded(MillBook.chapters)
+
+        try withRenderedPanel(for: reader) { hostingView in
+            let opening = focusTriggers(in: hostingView).map(ObjectIdentifier.init)
+            let list = try XCTUnwrap(self.list(in: hostingView))
+            let row = try XCTUnwrap(list.elements.dropFirst().first)
+            let editNote = try button(.editNote, row: 1, in: hostingView)
+
+            // Listed last, by its number, and then the first is gone.
+            let added = Bookmark(number: 4, chapterIndex: 0, characterOffset: 40)
+            for (marks, place) in [(bookmarks + [added], 1), (Array(bookmarks.dropFirst()) + [added], 0)] {
+                reader.libraryViewModel.updateBook(id: reader.book.id) { $0.bookmarks = marks }
+                let state = try XCTUnwrap(reader.libraryViewModel.bookByID(reader.book.id)).readingState
+                reader.libraryViewModel.syncedReadingStates.send(
+                    SyncedReadingState(bookID: reader.book.id, state: state, device: "iPhone")
+                )
+                let listed = waitUntil {
+                    hostingView.layoutSubtreeIfNeeded()
+                    return self.list(in: hostingView)?.elements.count == marks.count
+                }
+                XCTAssertTrue(listed, "\(list.elements.count) rows of \(marks.count)")
+                XCTAssertTrue(self.list(in: hostingView) === list, "The panel has another list")
+                XCTAssertTrue(list.elements.dropFirst(place).first === row, "Bookmark 2 has a new element")
+                XCTAssertTrue(try button(.editNote, row: place, in: hostingView) === editNote, "Its Edit Note button has a new element")
+            }
+            XCTAssertTrue(focusTriggers(in: hostingView).allSatisfy { opening.contains(ObjectIdentifier($0)) }, "The list asked for focus")
+        }
+    }
+
     // MARK: - Hosted test windows
 
     /// The panel asks for VoiceOver focus, so the window hosting it in a
@@ -885,14 +922,20 @@ final class BookmarkKeyboardAccessTests: XCTestCase {
         descendants(of: hostingView, as: LongListElementsView.self).first
     }
 
-    /// Presses the button for `command` beside row `row` (counted from zero
-    /// at the top), as VoiceOver does. The press comes a turn later.
-    private func press(_ command: BookmarkCommand, row: Int, in hostingView: NSView) throws {
+    /// The button for `command` beside row `row` (counted from zero at the
+    /// top), as VoiceOver has it.
+    private func button(_ command: BookmarkCommand, row: Int, in hostingView: NSView) throws -> LongListElement {
         let list = try XCTUnwrap(self.list(in: hostingView), "The panel shows no list")
         let buttons = try XCTUnwrap(list.elements.dropFirst(row).first?.accessibilityChildren() as? [LongListElement], "There is no row \(row)")
         let number = try XCTUnwrap(BookmarkCommand.rowButtons.firstIndex(of: command))
         // The row's own button is the first.
-        let button = try XCTUnwrap(buttons.dropFirst(1 + number).first)
+        return try XCTUnwrap(buttons.dropFirst(1 + number).first)
+    }
+
+    /// Presses the button for `command` beside row `row`, as VoiceOver does.
+    /// The press comes a turn later.
+    private func press(_ command: BookmarkCommand, row: Int, in hostingView: NSView) throws {
+        let button = try self.button(command, row: row, in: hostingView)
         XCTAssertEqual(button.accessibilityLabel(), command.buttonLabel(forBookmarkNumber: row + 1))
         XCTAssertTrue(button.accessibilityPerformPress())
     }

@@ -255,8 +255,11 @@ struct SyncSharedValueUpdate: Equatable, Sendable {
 enum SyncSharedValueOutcome: Equatable, Sendable {
     /// The book follows the value now: its key is applied.
     case landed
-    /// The book is busy, or its files can't be read now: the next sync tries again.
+    /// The book is busy, or its file isn't here yet: nothing was read, and the next sync asks again.
     case waits
+    /// The book's file was read again and refused, for a reason that may pass, as a full disk (B93): a later sync tries
+    /// again, each time after a longer wait, since that reads the whole file.
+    case failed
     /// The value is not for this book on this device (an import's guess for a book already read
     /// here, a book that left the library, a file the value does not read): nothing is tried again
     /// in this run of the app, and the book keeps its own.

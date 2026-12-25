@@ -240,8 +240,7 @@ private struct SyncApplier {
     private mutating func noteSharedValueUpdates(of book: Book) {
         for shared in BookSharedValues.choices {
             let key = SyncKey.bookValue(book.id, name: shared.name)
-            guard let entry = entries[key], entry.value != .null,
-                  !shared.rowKeys.contains(where: { book.unreadableFields[$0] != nil }) else { continue }
+            guard let entry = entries[key], entry.value != .null, SyncBookValues.canSync(shared, in: book) else { continue }
             if let own = shared.value(book), SyncValueCoding.isSame(own, entry.value, for: key) {
                 appliedKeys.insert(key)
             } else if shared.isUsableHere(entry.value) {
@@ -366,9 +365,7 @@ private struct SyncApplier {
         }
         guard changed else { return }
         book.bookmarks.removeAll { removedIDs.contains($0.id) }
-        // Numbered by date, then ID, so every device numbers them alike.
-        book.bookmarks.sort { ($0.dateCreated, $0.id.uuidString) < ($1.dateCreated, $1.id.uuidString) }
-        for number in book.bookmarks.indices { book.bookmarks[number].number = number + 1 }
+        book.bookmarks.numberByDate()
     }
 
     // MARK: - New books

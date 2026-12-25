@@ -40,6 +40,8 @@ struct SyncRecordResult: Equatable, Sendable {
     /// Whether a book removed here is back from Recently Deleted (FR103): the store may hold newer values for its
     /// row, which only an apply puts there.
     var returnsBooks = false
+    /// What of the library this version can't read, so that it was not recorded (B134).
+    var unreadable = SyncUnreadableParts()
 }
 
 /// What names this device in the store.
@@ -233,10 +235,8 @@ actor SyncEngine {
             } else if joining || pair.recovering || pair.staysHere || (joinsSharedValues && pair.key.isSharedValue) {
                 stamp = SyncMerge.joiningStamp(for: pair.key, value: pair.value, device: deviceID, now: time)
             } else {
-                let previous = registers.entries[pair.key], held = baseline.values[pair.key]
-                let wasHere = previous.flatMap { entry in held.map { SyncValueCoding.isSame($0, entry.value, for: pair.key) } } ?? false
                 stamp = SyncMerge.checkpointStamp(
-                    for: pair.key, value: pair.value, previous: previous, wasHere: wasHere,
+                    for: pair.key, value: pair.value, previous: registers.entries[pair.key], held: baseline.values[pair.key],
                     recorded: clock.next(at: time), now: time
                 )
             }
@@ -402,7 +402,7 @@ actor SyncEngine {
             guard let presence = key.rowPresence, returned.contains(presence) else { return false }
             return key != presence || newRows.contains(presence)
         }
-        let ordered = changes.sorted { "\($0.key)" < "\($1.key)" }
+        let ordered = changes.sorted(byKey: \.key)
         let recorded = try append(ordered.map { key, value in
             // A removal is dated when the person asked for it. One that was held is asked for now, with Sync Now: what
             // another device did to the book while it waited is no later word than that.
@@ -432,7 +432,8 @@ actor SyncEngine {
         }
         try stopAfter?(.record)
         return SyncRecordResult(
-            recorded: recorded, heldRemovals: heldBooks.count, heldFeedRemovals: heldFeeds.count, returnsBooks: !returned.isEmpty
+            recorded: recorded, heldRemovals: heldBooks.count, heldFeedRemovals: heldFeeds.count, returnsBooks: !returned.isEmpty,
+            unreadable: SyncUnreadableParts(of: library, feeds: feeds)
         )
     }
 
@@ -655,7 +656,7 @@ actor SyncEngine {
     /// Writes a snapshot of every value this device knows into the outbox when one is due.
     private func appendSnapshotIfDue() throws {
         guard isSnapshotDue() else { return }
-        let seq = try outbox.append(registers.entries.values.sorted { $0.stamp < $1.stamp }, kind: .snapshot)
+        let seq = try outbox.append(registers.inOrder, kind: .snapshot)
         registers.throughSeq = seq
         try local.saveRegisters(registers)
         try outbox.updateDevice { $0.lastSnapshotSeq = seq; $0.lastSnapshotAt = now() }
@@ -793,7 +794,7 @@ actor SyncEngine {
         // row. Publishing the fold now would forget it in the baseline.
         let marks = application.entriesToRecord.filter { key, _ in
             key.folderID == nil || keys.contains(key)
-        }.sorted { "\($0.key)" < "\($1.key)" }
+        }.sorted(byKey: \.key)
         try append(marks.map { key, value in
             PendingChange(key: key, value: value, byHand: false, answers: latestStamp(answeredBy: key))
         }, updatingBaseline: true)
