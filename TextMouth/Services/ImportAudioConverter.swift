@@ -73,11 +73,11 @@ enum ImportAudioConverter {
     static let lengthTolerance: TimeInterval = 1
 
     /// How much shorter than its source a converted file may be and still
-    /// hold all of its sound (B266). What a sound conversion lacks is a part
-    /// of one packet, whatever the file's length: measured on December 25,
-    /// 2026, with recordings of 10 seconds to half an hour in 26 formats, 46
-    /// milliseconds at most, of WMA, and nothing of most, Ogg among them. The
-    /// longest packets, AAC's at 8 kHz, last 128. An Ogg file of half an hour
+    /// hold all of its sound (B266). What a sound conversion lacks is a
+    /// packet or two, whatever the file's length: measured on December 25,
+    /// 2026, with recordings of 10 seconds to half an hour in 39 forms, 158
+    /// milliseconds at most, of an MP3 at 8 kHz cut out of a longer Matroska
+    /// file, and nothing of most, Ogg among them. An Ogg file of half an hour
     /// without 0.4 percent of its pages came out 7 seconds short, which
     /// `allowedLengthError(for:)` lets pass.
     static let soundLengthError: TimeInterval = 0.2
@@ -995,10 +995,10 @@ enum ImportAudioConverter {
         let bytesBefore = fileSize(of: source)
         let target = target(for: info, bytes: bytesBefore)
         let staged = temporaryURL(beside: source)
-        let lacksSound: Bool
+        let isShort: Bool
         do {
             try await write(source, to: staged, info: info, target: target, using: tool)
-            lacksSound = try await check(staged, against: info.duration, from: name)
+            isShort = try await check(staged, against: info.duration, from: name)
             if keepingChapters, !info.chapters.isEmpty {
                 try await keepChapters(info.chapters, in: staged, lasting: info.duration, from: name)
             }
@@ -1006,6 +1006,9 @@ enum ImportAudioConverter {
             try? FileManager.default.removeItem(at: staged)
             throw namingTheForm(in: error, of: info, fileName: name)
         }
+        // The length of a raw stream is worked out from its size, so with a few
+        // kilobytes of something else behind it, a whole one passes for short.
+        let lacksSound = isShort && FFmpegContainer.of(fileAt: source)?.statesItsLength != false
         var conversion = Conversion(
             source: source,
             converted: staged,
@@ -1209,9 +1212,10 @@ enum ImportAudioConverter {
     /// audio (`AudioMediaProbe`), and last as long to within
     /// `allowedLengthError(for:)`. The FFmpeg import checks its files with it
     /// too (`FFmpegAudioConverter`, FMT31).
-    /// - Returns: Whether the file lacks some of the source's sound, being
-    ///   shorter by more than `soundLengthError` (B266), which the debug log
-    ///   then says (`AUDIO_CONVERTED_SHORT`).
+    /// - Returns: Whether the file is shorter by more than
+    ///   `soundLengthError`, and so lacks some of the sound of a source that
+    ///   states its length (B266). The debug log then gives both lengths
+    ///   (`AUDIO_CONVERTED_SHORT`).
     /// - Throws: `Failure.checkFailed`.
     static func check(_ url: URL, against duration: TimeInterval, from sourceName: String) async throws -> Bool {
         switch await AudioMediaProbe.duration(of: url) {
