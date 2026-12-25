@@ -94,7 +94,7 @@ Before installing a change under the same name, both an update and a full fetch 
 A book's files are copied into `Books/<book id>/` as blobs named by their SHA-256 (`StoreBackup.back(up:)`):
 - each file is cloned into the device's `Staging/` first and hashed there, so the digest is of exactly the bytes copied, even if the book changes meanwhile; the clone is unlocked, since that of a file locked in Finder could be neither renamed nor deleted (B205);
 - the locked copies that earlier versions left in `Staging/` and in the book's folder go at the book's next backup (`removeLockedCopies`): only a locked one, under such a copy's name, whose SHA-256 is that of a blob the package or the folder holds whole; any other stays;
-- a blob already in the folder isn't copied again, and nothing is written over a file (R4);
+- a blob already in the folder isn't copied again, and nothing is written over a file (R4), except a [damaged blob](library-sync.md#damaged-copies-in-the-sync-folder);
 - the manifest, named by the SHA-256 of its own bytes, lists every file with its path, digest, blob, size, and role (content, record, other), and is written only when the traveling files' digests differ from the existing one's (`StoreBackup.travels`, below);
 - the pointer lists every file before the first fetch, and marks one present only by its digest;
 - a package holding a symbolic link isn't backed up;
@@ -328,7 +328,7 @@ Each rule has a test in the branch that first needed it.
   Tested by `SyncCenterTests.testInertUntilSetUp`.
 - R2, the library never waits: `SyncEngine` is an actor opened off the main actor; every coordinated call has a limit (`SyncFolderIO.coordinationLimit`, the reader's `SyncReadLimits`, `waitUntilHere`); offline is an ordinary state.
 - R3, the outbox first: `SyncEngine.append` writes the outbox file before the registers or the baseline, and nothing is copied that isn't in the outbox.
-- R4, one writer per file: `stagedPlace` never goes over a file; `store.json` is made only by `SyncFolder.create`; `device.json` alone is written with `replacing: true`; blobs, manifests, change files, and snapshots are written once.
+- R4, one writer per file: `stagedPlace` never goes over a file; `store.json` is made only by `SyncFolder.create`; only `device.json` and a damaged blob are written with `replacing: true`; other blobs, manifests, change files, and snapshots are written once.
 - R5, no new key in library.json, config.json, bookInfo.json, or a feed's record: `OnDiskContractTests` key sets pass unchanged; Keep on All Devices, a book's content, and a feed's synced fields live in the registers.
 - R6, a local library and an iCloud Drive folder: `SyncCenter.requireLocalLibrary` and `requireICloudDrive` refuse otherwise, and `SyncSettingsModel.refusal` says so before anything is made.
   Both judge with `SyncCenterEnvironment.liveLocate` (a folder under `Library/Mobile Documents/` is iCloud Drive by its path, else the file system's word), on the Mac and the iPhone, never through `CloudServices.itemStatus`, which stays the placeholder on an iPhone (B40).

@@ -38,11 +38,14 @@ final class SyncTestDrive: SyncFolderAccess, @unchecked Sendable {
     private var uploadPolicy: Upload = .uploaded
     private var uploadByName: [String: Upload] = [:]
     private var notDownloaded: Set<String> = []
+    private var arrivesWhenRead = false
+    private var listedSizes: [String: Int64?] = [:]
     private var busy: Set<String> = []
     private var copies: [String] = []
     private var copiedFromRoot: [String] = []
     private var failCopiesAfter: Int?
     private var limits: [Duration] = []
+    private var reads: [String] = []
     private var listingHooks: [String: @Sendable () -> Void] = [:]
     private var sweeps: [String: TimeInterval] = [:]
 
@@ -66,6 +69,10 @@ final class SyncTestDrive: SyncFolderAccess, @unchecked Sendable {
     func setNotDownloaded(_ name: String, _ value: Bool = true) {
         locked { if value { notDownloaded.insert(name) } else { notDownloaded.remove(name) } }
     }
+    /// Whether a file in the cloud arrives as it is read, as with a network it does, or its download stalls.
+    func setArrivesWhenRead(_ value: Bool) { locked { arrivesWhenRead = value } }
+    /// Has a listing give the file named `name` the size `size`: one behind the file's, or none, as for a file's stand-in.
+    func setListedSize(_ size: Int64?, of name: String) { locked { listedSizes[name] = .some(size) } }
     /// Marks the file named `name` as held busy: a read of it is `.folderBusy`, as a coordination that runs out of
     /// time is (B54).
     func setBusy(_ name: String, _ value: Bool = true) {
@@ -78,6 +85,8 @@ final class SyncTestDrive: SyncFolderAccess, @unchecked Sendable {
     func atNextListing(of name: String, _ body: @escaping @Sendable () -> Void) { locked { listingHooks[name] = body } }
     /// The limit of every read made, so a test shows every wait was bounded.
     var readLimits: [Duration] { locked { limits } }
+    /// The name of the file of every read tried, in order.
+    var readNames: [String] { locked { reads } }
     /// The paths of the files copied in, from the drive's folder (`Devices/<id>/<name>`): two devices write files of
     /// the same name (each numbers its own seqs), so only a path tells a file sent twice from two devices' files.
     var copiedPaths: [String] { locked { copiedFromRoot } }
@@ -107,14 +116,15 @@ final class SyncTestDrive: SyncFolderAccess, @unchecked Sendable {
         return locked {
             names.sorted().map { name in
                 let size = (try? FileManager.default.attributesOfItem(atPath: folder.appendingPathComponent(name).path)[.size] as? Int64) ?? nil
-                return SyncFolderItem(name: name, size: size, isOnThisDevice: !notDownloaded.contains(name))
+                return SyncFolderItem(name: name, size: listedSizes[name] ?? size, isOnThisDevice: !notDownloaded.contains(name))
             }
         }
     }
 
     func read(_ file: URL, within limit: Duration) async throws -> Data {
-        locked { limits.append(limit) }
+        locked { limits.append(limit); reads.append(file.lastPathComponent) }
         if locked({ busy.contains(file.lastPathComponent) }) { throw SyncProblem.folderBusy }
+        locked { if arrivesWhenRead { notDownloaded.remove(file.lastPathComponent) } }
         let state = locked { (offline: offline, away: notDownloaded.contains(file.lastPathComponent)) }
         if state.away {
             throw state.offline ? SyncProblem.offline : SyncProblem.notDownloaded(device: file.deletingLastPathComponent().lastPathComponent)
@@ -128,8 +138,9 @@ final class SyncTestDrive: SyncFolderAccess, @unchecked Sendable {
         try data.write(to: file, options: .atomic)
     }
 
-    func copyIn(_ local: URL, to file: URL) throws {
-        if FileManager.default.fileExists(atPath: file.path) { throw SyncProblem.exists }
+    func copyIn(_ local: URL, to file: URL, replacing: Bool) throws {
+        let isThere = FileManager.default.fileExists(atPath: file.path)
+        if isThere, !replacing { throw SyncProblem.exists }
         let refused = locked { () -> Bool in
             if let left = failCopiesAfter {
                 if left == 0 { return true }
@@ -139,6 +150,7 @@ final class SyncTestDrive: SyncFolderAccess, @unchecked Sendable {
         }
         if refused { throw SyncProblem.outOfSpace }
         try FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
+        if isThere { try FileManager.default.removeItem(at: file) }
         try FileManager.default.copyItem(at: local, to: file)
         let relative = file.path.hasPrefix(root.path + "/") ? String(file.path.dropFirst(root.path.count + 1)) : file.path
         locked {

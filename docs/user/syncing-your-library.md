@@ -208,6 +208,7 @@ If another of your devices has the book, it may still open there."
 If a file hasn't arrived there, it says "Its copy in iCloud Drive isn't complete.
 A file is missing, or hasn't arrived there yet."
 A stalled download says "iCloud Drive stopped sending this book's files.", and on a cellular or hotspot connection adds "If iCloud Drive can't use cellular data, connect to Wi-Fi."
+If a copy in iCloud Drive was cut short, a device that has the book whole sends it again, soon after TextMouth opens there or when you choose Sync Now.
 
 Your Mac copies its books into the TextMouth Sync folder in the background: text books first, smaller ones first.
 A book reaches other devices once its copy has uploaded.

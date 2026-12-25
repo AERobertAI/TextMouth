@@ -751,7 +751,7 @@ enum LibraryPersistenceService {
         guard !analyzed.isPasswordProtected else { return nil }
 
         return try bookInfoSaveQueue.sync { () throws -> Book? in
-            guard let state = latestDurableState(of: analyzed) else {
+            guard let state = try latestDurableState(of: analyzed) else {
                 logDroppedAnalysis(of: analyzed, because: "its record is only in the cloud")
                 return nil
             }
@@ -853,7 +853,7 @@ enum LibraryPersistenceService {
         }
 
         return try bookInfoSaveQueue.sync { () throws -> Book? in
-            guard let state = latestDurableState(of: book) else { return nil }
+            guard let state = try latestDurableState(of: book) else { return nil }
             guard state.latest.id == book.id else {
                 movedPlaces.discardSnapshot()
                 return nil
@@ -891,11 +891,11 @@ enum LibraryPersistenceService {
 
     /// The latest durable state of `book`: the snapshot still waiting in the
     /// debounce if there is one, otherwise the bookInfo.json on disk, and
-    /// `book` itself only when neither exists (a record that cannot be read
-    /// counts as none, as it does for every save). Nil when the merge would
-    /// have to go into a record only in the cloud (FR02), which is never
-    /// read. Must run on bookInfoSaveQueue.
-    private static func latestDurableState(of book: Book) -> LatestDurableState? {
+    /// `book` itself only when neither exists (a damaged record counts as
+    /// none, as it does for every save). Nil when the merge would have to go
+    /// into a record only in the cloud (FR02), which is never read. Throws
+    /// what `storedRecord(of:)` does. Must run on bookInfoSaveQueue.
+    private static func latestDurableState(of book: Book) throws -> LatestDurableState? {
         // A book captured before a data-directory move published names its
         // file under the old root: both copies get their place under the
         // current one, where a write resolves the package (TODO S04).
@@ -906,7 +906,7 @@ enum LibraryPersistenceService {
         // downloaded: one only in the cloud leaves nothing to merge into.
         let stored: StoredBookRecord?
         if pending == nil {
-            switch storedRecord(of: book) {
+            switch try storedRecord(of: book) {
             case .inCloud:
                 return nil
             case .readable(let record):
@@ -1183,7 +1183,7 @@ enum LibraryPersistenceService {
         if let stored {
             replaced = stored
         } else {
-            switch storedRecord(of: book) {
+            switch try storedRecord(of: book) {
             case .inCloud(let item):
                 noteRecordInCloud(of: book, at: item)
                 // library.json is the save's only home now, so it takes the
@@ -1218,8 +1218,8 @@ enum LibraryPersistenceService {
 
     /// What a record write finds of the record already in a package.
     private enum RecordLookup {
-        /// The record, or nil when there is none or it cannot be read, which
-        /// counts as none for every save.
+        /// The record, or nil when there is none, or it was damaged and has
+        /// been set aside.
         case readable(StoredBookRecord?)
         /// The record, the package holding it, or the package's removal
         /// marker (the item named) is only in the cloud: reading any of them
@@ -1233,7 +1233,10 @@ enum LibraryPersistenceService {
     /// them, and a read refused because the record went to the cloud
     /// meanwhile also leaves it there. The package's content index is never
     /// read here (`StoredBookRecord`). Must run on bookInfoSaveQueue.
-    private static func storedRecord(of book: Book) -> RecordLookup {
+    /// - Throws: Why a record that is there can't be read or set aside now
+    ///   (`StoredBookRecord.toReplace(in:)`): the save fails, and is told
+    ///   and tried again like any other.
+    private static func storedRecord(of book: Book) throws -> RecordLookup {
         let package = book.tmbDirectory
         let record = TextMouthPaths.bookInfoPath(in: package)
         let marker = TextMouthPaths.removedFromLibraryMarkerPath(in: package)
@@ -1241,11 +1244,9 @@ enum LibraryPersistenceService {
             return .inCloud(inCloud)
         }
         do {
-            return .readable(try recordAccess.read(record) { try StoredBookRecord.read(from: package) })
+            return .readable(try recordAccess.read(record) { try StoredBookRecord.toReplace(in: package) })
         } catch where DatalessFiles.isDownloadRefusal(error) {
             return .inCloud(record)
-        } catch {
-            return .readable(nil)
         }
     }
 

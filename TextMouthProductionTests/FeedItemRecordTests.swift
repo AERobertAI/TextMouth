@@ -831,6 +831,33 @@ final class FeedItemRecordTests: XCTestCase {
         XCTAssertEqual(try Data(contentsOf: TextMouthPaths.transcriptPath(in: restored.tmbDirectory)), transcript)
     }
 
+    /// A kept package's damaged record goes along into the new download's package, as a kept copy of the book (B262). One
+    /// that is there and can't be read now fails the download, and the kept package stays as it is.
+    func testADamagedKeptRecordGoesAlongWithTheNewDownload() async throws {
+        let world = try FeedTestWorld(self, label: "FeedRecordDamaged")
+        let (feed, book, transcript) = try await transcribedEpisodeWhoseDownloadWasDeleted(in: world)
+        let record = TextMouthPaths.bookInfoPath(in: book.tmbDirectory)
+        let whole = try Data(contentsOf: record), cutShort = whole.prefix(60)
+        XCTAssertEqual(chmod(record.path, 0o000), 0)
+
+        world.center.download("guid:ep-1", of: feed.id)
+        await waitFor("the download fails") {
+            world.center.store.record(of: feed.id)?.item("guid:ep-1")?.state.failureReason != nil
+                && !world.center.downloads.isDownloading("guid:ep-1", of: feed.id)
+        }
+        XCTAssertEqual(chmod(record.path, 0o644), 0)
+        XCTAssertEqual(try Data(contentsOf: record), whole, "the kept record changed")
+
+        try cutShort.write(to: record)
+        world.center.download("guid:ep-1", of: feed.id)
+        let restored = try await downloadedBook(world, feed: feed, item: "guid:ep-1")
+        XCTAssertEqual(restored.id, book.id)
+        let kept = try FileManager.default.contentsOfDirectory(atPath: restored.tmbDirectory.path).filter(PackageFileNames.isKeptMetadataCopy)
+        XCTAssertEqual(try kept.map { try Data(contentsOf: restored.tmbDirectory.appendingPathComponent($0)) }, [cutShort])
+        XCTAssertNoThrow(try recordedBook(in: restored.tmbDirectory))
+        XCTAssertEqual(try Data(contentsOf: TextMouthPaths.transcriptPath(in: restored.tmbDirectory)), transcript)
+    }
+
     // MARK: - A Kept Package Set Aside
 
     /// A crash while the kept package stood aside, on a volume that cannot

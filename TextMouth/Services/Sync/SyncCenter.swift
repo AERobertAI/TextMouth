@@ -181,6 +181,11 @@ struct SyncCenterEnvironment {
     /// their files were (`StorePointer.replacementVersion`), while what else the sync folder has of them can't be read
     /// (B255), or here with a file that can't be compared with its good copy yet (FU94).
     private var waitingBooks: Set<UUID> = []
+    /// When a backup next looks for damaged copies of the books' files (B259), nil once one has: the first
+    /// after launch, each after Sync Now, and one after a look that couldn't end, `damageLooksFailed` of them in a row. Every
+    /// look lists each book's folder, and waits for each doubtful copy.
+    private var damageLookDue: Date? = .distantPast
+    private var damageLooksFailed = 0
     /// Books the backup has scanned and not finished with: from the scan to the book's copy being recorded (or
     /// the book refused). A book here has no copy in the registers yet, so its files must stay (FR46).
     private var backupQueued: Set<UUID> = []
@@ -960,6 +965,7 @@ struct SyncCenterEnvironment {
         SyncActivity.setWasAsked(reason == .syncNow)
         host.syncDidApply(keptBookIDs: keptBookIDs, mayDownload: mayDownload(asked: reason == .syncNow))
         if status.problem == nil { status.lastSynced = environment.now() }
+        if reason == .syncNow { damageLookDue = .distantPast }
         // A feed check is not time granted for a book backup.
         if reason != .feedRefresh { startBackup() }
 
@@ -1131,6 +1137,18 @@ struct SyncCenterEnvironment {
                         await self.noteBackupDone(next.bookID)
                     }
                 }
+                if let packages = await self.packagesToLookAtForDamage() {
+                    var couldEnd = true
+                    for (bookID, package) in packages {
+                        do {
+                            try Task.checkCancellation()
+                            guard try await backup.sendDamagedFilesAgain(of: package, bookID: bookID, mayFetch: {
+                                mayDownload && $0 <= free - StoreBackupBudget.reserve
+                            }) else { break }
+                        } catch { couldEnd = false }
+                    }
+                    await self.noteLookForDamage(couldEnd: couldEnd)
+                }
                 return filesWereAway
             }
         } catch let problem as SyncProblem {
@@ -1168,6 +1186,31 @@ struct SyncCenterEnvironment {
     /// Remembers a copied book while its upload is awaited.
     private func noteCopied(_ id: UUID, _ waiting: AwaitingBook) {
         awaitingUpload[id] = waiting
+    }
+
+    /// The packages of the books to look for damaged copies of now, or nil when no look is due (`damageLookDue`). Every book
+    /// that the backup copies is among them: one that is open too, whose own files a look only reads, and one with something
+    /// new, whose copy leaves out each file that the sync folder has by name.
+    private func packagesToLookAtForDamage() -> [(bookID: UUID, package: URL)]? {
+        guard let host, let due = damageLookDue, environment.now() >= due else { return nil }
+        damageLookDue = nil
+        return host.library.libraryBooks.filter { !$0.staysOffSyncBackup }.compactMap { book in
+            let package = host.syncPackage(of: book)
+            return package.isPackage ? (book.id, package.url) : nil
+        }
+    }
+
+    /// Notes a look for damaged copies that ended, or that met one it couldn't read or replace: the next is then due after a
+    /// while, unless Sync Now has asked for one meanwhile.
+    private func noteLookForDamage(couldEnd: Bool) {
+        damageLooksFailed = couldEnd ? 0 : damageLooksFailed + 1
+        if !couldEnd, damageLookDue == nil { damageLookDue = environment.now().addingTimeInterval(Self.pause(afterFailures: damageLooksFailed)) }
+    }
+
+    /// How long something that failed `failures` times in a row waits for its next try: ten minutes, then twenty, and so on
+    /// up to a day. A sync comes every few minutes while a person reads.
+    private static func pause(afterFailures failures: Int) -> TimeInterval {
+        min(TimeInterval(600 << min(failures - 1, 8)), 24 * 60 * 60)
     }
 
     /// Passes a book by for this launch.
@@ -1228,10 +1271,9 @@ struct SyncCenterEnvironment {
                 changesKind: contents[book.id].map { $0.format.isAudio != book.format.isAudio } ?? false
             )
         }
-        let looked = await Task.detached { () -> (found: [(BackupRow, Int64, Bool)], otherVersions: [SyncContentUpdate], emptied: Set<UUID>) in
+        let looked = await Task.detached { () -> (found: [(BackupRow, Int64, Bool)], rest: BackupScan) in
             var found: [(BackupRow, Int64, Bool)] = []
-            var otherVersions: [SyncContentUpdate] = []
-            var emptied: Set<UUID> = []
+            var rest = BackupScan()
             for row in rows {
                 guard FileManager.default.fileExists(atPath: row.package.path) else { continue }
                 // Whether a first copy's package names this store's version of the book already.
@@ -1245,7 +1287,7 @@ struct SyncCenterEnvironment {
                         continue
                     case .holdsAnotherVersion:
                         if let content = contents[row.bookID] {
-                            otherVersions.append(SyncContentUpdate(bookID: row.bookID, content: content))
+                            rest.otherVersions.append(SyncContentUpdate(bookID: row.bookID, content: content))
                         }
                         continue
                     case .changed:
@@ -1257,34 +1299,35 @@ struct SyncCenterEnvironment {
                         // Even before this device has the register, its
                         // older pointer can name a revision it missed.
                         if pointer.needsSourceCheck(in: row.package, source: row.source) {
-                            otherVersions.append(SyncContentUpdate(bookID: row.bookID, content: SyncContent(manifest: pointer.manifest, of: row.book)))
+                            rest.otherVersions.append(SyncContentUpdate(bookID: row.bookID, content: SyncContent(manifest: pointer.manifest, of: row.book)))
                             continue
                         }
                         tracked = true
                     } else if StoreBackup.isEmptiedBook(row.package) {
                         // A power cut emptied it before its first copy. Recorded as the book's copy, it would keep
                         // another device's good one from ever going up (B174). The status names it (FU94).
-                        emptied.insert(row.bookID)
+                        rest.emptied.insert(row.bookID)
                         continue
                     }
                 }
                 found.append((row, StoreBackup.bytes(of: row.package, source: row.source), tracked))
             }
-            return (found, otherVersions, emptied)
+            return (found, rest)
         }.value
         let found = looked.found
+        var scan = looked.rest
         // The status counts books: a changed book's next version adds none.
         status.booksToBackUp = contents.count + found.filter { $0.0.recorded == nil }.count
         status.booksBackedUp = contents.count
         let ordered = StoreBackup.order(found.map { StoreBackupCandidate(bookID: $0.0.bookID, isText: !$0.0.book.format.isAudio, bytes: $0.1) })
         let byID = Dictionary(found.map { ($0.0.bookID, $0) }, uniquingKeysWith: { first, _ in first })
-        let candidates = ordered.compactMap { candidate -> BackupCandidate? in
+        scan.candidates = ordered.compactMap { candidate -> BackupCandidate? in
             guard let (row, bytes, tracked) = byID[candidate.bookID] else { return nil }
             return BackupCandidate(
                 bookID: row.bookID, package: row.package, bytes: bytes, recorded: row.recorded, tracked: tracked, changesKind: row.changesKind
             )
         }
-        return BackupScan(candidates: candidates, otherVersions: looked.otherVersions, emptied: looked.emptied)
+        return scan
     }
 
     /// Once the drive reports a book's blobs uploaded (or reports nothing), stamps its content, notes the
@@ -1479,8 +1522,7 @@ struct SyncCenterEnvironment {
             case .waits: waiting = true
             case .failed:
                 let tries = (failed?.tries ?? 0) + 1
-                let pause = min(TimeInterval(600 << min(tries - 1, 8)), 24 * 60 * 60)
-                sharedValuesFailed[update.key] = (update.value, tries, environment.now().addingTimeInterval(pause))
+                sharedValuesFailed[update.key] = (update.value, tries, environment.now().addingTimeInterval(Self.pause(afterFailures: tries)))
                 waiting = true
             case .left: sharedValuesLeft[update.key] = update.value
             }
