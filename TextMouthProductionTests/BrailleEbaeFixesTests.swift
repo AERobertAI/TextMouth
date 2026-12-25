@@ -394,6 +394,7 @@ final class BrailleEbaeFixesTests: BrailleReadingTestCase {
             ("D'Y \"K", "d'you know"), ("CUR'U", "cur'us"),
         ])
         XCTAssertEqual(try read(",8LET ME HAVE X' HE SD", contracted).text, "'let me have it' he said")
+        XCTAssertEqual(try read("F.D ,8X' ADVISABLE", contracted).text, "found 'it' advisable")
         // ⠠⠦ opens a word as ⠦ does: an initial, and a numeral.
         try assertFixed([(",8,J4 ,SMI? SD", "'J. Smith said"), (",8,MR4 ,J4 ,SMI?1 SIR", "'Mr. J. Smith, sir")])
         try assertUnchanged([(",84 ,!", "His. The")])

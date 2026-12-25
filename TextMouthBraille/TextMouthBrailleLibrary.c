@@ -3361,7 +3361,7 @@ spell_stammers(const widechar *cells, int start, int end, int n, int has_letter_
 }
 
 /*
- * Whether the apostrophe after the word that begins at `cells[start]`, of `cells[0..n)`, may be the mark that ends a
+ * Whether the apostrophe after the word that begins at `cells[start]`, after the marks that open it, of `cells[0..n)`, may be the mark that ends a
  * quotation: ⠠⠦ is before it, or an apostrophe and a capitalized word, with no ⠴⠄ since, nor after it before the next
  * ⠠⠦. TextMouth 0.6.12 wrote closing single quotation marks and typed ones as apostrophes in American braille.
  */
@@ -3404,7 +3404,7 @@ letter_beside_apostrophe(const widechar *cells, int start, int lead, int end, in
 	else if (has_before)
 		is_letter = letter == sign || cells[letter] == letter_cell('e');
 	else
-		is_letter = has_after && (is_one_of(cells[letter], "aio") || !may_be_quoted(cells, start, n));
+		is_letter = has_after && (is_one_of(cells[letter], "aio") || !may_be_quoted(cells, lead, n));
 	return is_letter ? sign : -1;
 }
 
