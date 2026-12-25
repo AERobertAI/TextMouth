@@ -67,9 +67,9 @@ What the person sees is in [Reader windows](../user/reader-windows.md#formatted-
   A cell is the block, so the sentence highlight stops at the cell's edge, and the one space the walk writes between two cells stands between two blocks.
   A paragraph that is one picture is a `figure`, and a paragraph that a heading of the chapter names, whole, is that heading, as in the plain route.
 - A numbered list shows its own numbers.
-  Markdown gives a list its first number alone, so `HTMLToMarkdownConverter` writes a list that counts backwards or jumps in parts, each a list straight after the last one, its numbers followed by ")" where the last one's had ".".
-  `NumberedListParts` says which lists are parts of one, and the writer makes them one `ol`, so that VoiceOver should not name a list before each item of a countdown (not yet heard).
-  An item says its number (`value`) only where the page would give it another: the list starts elsewhere than 1 or jumps, or items before it were left out, as a window that cuts the list leaves them out, or an item with nothing to show, as in `2.` alone, which once made every later number one short.
+  Markdown gives a list its first number alone, so one that counts backwards or jumps is stored in parts.
+  The writer joins them (`NumberedListParts`), so that VoiceOver should not name a list before each item (not yet heard).
+  An item says its number (`value`) only where the page would give it another: after a start other than 1, a jump, or an item left out.
 - A task item gets a disabled checkbox, checked or not, which nobody can change and which has no name, so VoiceOver should say its state and then the item's words once, as their paragraph; that is not yet heard (FU45).
   Named by the words, the box made VoiceOver say them twice.
   By the check's reading of the style sheet, the box stands on its own line above the words and the bullet stays, which is visual only (FU45).
