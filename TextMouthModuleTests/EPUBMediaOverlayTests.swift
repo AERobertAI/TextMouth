@@ -288,6 +288,21 @@ final class EPUBMediaOverlayTests: XCTestCase {
         ])
     }
 
+    /// Overlays may play a recording's end before its beginning. Each section
+    /// that starts earlier in its file than the one before it there is marked,
+    /// so that the audiobook's import takes it as the book's own order.
+    func testSectionsThatGoBackInTheirFileAreMarked() throws {
+        var fixture = NarratedEPUBFixture(documents: [
+            Document("one", "<p id=\"a\">One</p>", pars: [Par("one.xhtml#a", 20, 21)]),
+            Document("two", "<p id=\"a\">Two</p>", pars: [Par("two.xhtml#a", 0, 1)]),
+            Document("three", "<p id=\"a\">Three</p>", pars: [Par("three.xhtml#a", 5, 6, audio: "audio/two.wav")]),
+            Document("four", "<p id=\"a\">Four</p>", pars: [Par("four.xhtml#a", 1, 2)]),
+        ])
+        fixture.audio["audio/two.wav"] = Data("x".utf8)
+        fixture.contents = ["one", "two", "three", "four"].map { "<li><a href=\"\($0).xhtml\">\($0)</a></li>" }.joined()
+        XCTAssertEqual(try narration(of: fixture).sections.map(\.goesBack), [false, true, false, false])
+    }
+
     /// Two phrases that share a moment of the recording, as hand-made
     /// overlays do, are heard as one, with that moment once. A phrase that
     /// reads words again, or that begins before what was heard, is played as

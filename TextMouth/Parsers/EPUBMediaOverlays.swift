@@ -280,6 +280,10 @@ package struct EPUBNarration {
     /// after the first in its words: the narration doesn't say when it
     /// reaches them. Phrases before the first heading make a section named
     /// after the book, so everything the overlays play is heard.
+    ///
+    /// The overlays may play a file's end before its beginning, so a section
+    /// that starts earlier in its file than the one before it there is marked
+    /// (`AudioSegment.goesBack`).
     private static func sections(of phrases: [Phrase], headings: [Heading], bookTitle: String) -> [AudioSegment] {
         // The phrases in the order of the text, and the headings beside
         // them: each heading takes the first phrase not before it.
@@ -299,6 +303,7 @@ package struct EPUBNarration {
 
         let starts = Set(headingsAt.keys).union(phrases.isEmpty ? [] : [0]).sortedStably()
         let clips = clipsHearingPauses(of: phrases)
+        var lastStartInFile: [String: TimeInterval] = [:]
         return zip(starts, starts.dropFirst() + [phrases.count]).compactMap { start, end in
             let headings = headingsAt[start] ?? []
             // The headings the section's own lies under, found from the
@@ -308,7 +313,7 @@ package struct EPUBNarration {
                 opening.insert(heading, at: 0)
             }
             let own = opening.popLast()
-            return AudioSegment(
+            var section = AudioSegment(
                 title: own?.title ?? bookTitle,
                 clips: DAISYAudioConverter
                     .joiningContinuousClips(Array(clips[start..<end]), overlappingUpTo: longestOverlap)
@@ -316,6 +321,10 @@ package struct EPUBNarration {
                 level: own?.level ?? AudioSegment.headingLevels.lowerBound,
                 headingsBefore: opening.map { AudioSectionHeading(title: $0.title, level: $0.level) }
             )
+            let first = clips[start]
+            section?.goesBack = first.startTime < lastStartInFile[first.audioPath, default: 0]
+            lastStartInFile[first.audioPath] = first.startTime
+            return section
         }
     }
 
