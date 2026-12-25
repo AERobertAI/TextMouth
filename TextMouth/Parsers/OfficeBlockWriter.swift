@@ -156,6 +156,33 @@ package final class OfficeBlockWriter {
         flow.paragraphs[last].addExplicit(text)
     }
 
+    /// A picture read as `words` where it stands in the paragraph open.
+    /// - Throws: `DocumentTooLargeError`.
+    package func addPicture(_ words: String) throws {
+        guard let last = flow.paragraphs.indices.last else { return }
+        try charge(words.utf8.count)
+        flow.paragraphs[last].addPicture(words)
+    }
+
+    /// How many blocks wait for the paragraph open to be written.
+    package var waitingCount: Int { flow.paragraphs.last?.deferred.count ?? 0 }
+
+    /// Floating pictures read as `words`, each a paragraph of its own after
+    /// the paragraph open, ahead of what began to wait at `index` (the words
+    /// of the boxes drawn with them).
+    /// - Throws: `DocumentTooLargeError`.
+    package func addFloatingPictures(_ words: [String], at index: Int) throws {
+        guard let last = flow.paragraphs.indices.last else { return }
+        let paragraphs = try words.map { words -> OfficeDeferred in
+            try charge(words.utf8.count)
+            var paragraph = OfficeOpenParagraph(kind: .body, run: OfficeRun())
+            paragraph.addPicture(words)
+            return .paragraph(paragraph)
+        }
+        let position = min(index, flow.paragraphs[last].deferred.count)
+        flow.paragraphs[last].deferred.insert(contentsOf: paragraphs, at: position)
+    }
+
     /// A line break inside the paragraph open.
     package func addLineBreak() {
         if let last = flow.paragraphs.indices.last { flow.paragraphs[last].addLineBreak() }
@@ -266,14 +293,19 @@ package final class OfficeBlockWriter {
         try record(paragraph)
         for piece in paragraph.pieces {
             switch piece {
-            case .text(let words, let run):
+            case .text(let words, _), .picture(let words):
                 let isCounted = words.unicodeScalars.contains(where: TextutilPageBreaks.isCounted)
-                // The pages that wait begin at the first letter or digit.
+                // The pages that wait begin at the first letter or digit, a
+                // picture's words among them.
                 if isCounted, pendingBreaks > 0, flow === main {
                     for _ in 0..<pendingBreaks { flow.builder.addPageBreak() }
                     pendingBreaks = 0
                 }
-                try flow.builder.appendText(words, bold: run.bold, italic: run.italic, size: run.size)
+                if case .text(_, let run) = piece {
+                    try flow.builder.appendText(words, bold: run.bold, italic: run.italic, size: run.size)
+                } else {
+                    try flow.builder.appendPicture(words)
+                }
                 if isCounted, flow === main, anchoredDepth == 0, flow.listsOutsideTextBoxes.isEmpty { hasCountedText = true }
             case .lineBreak:
                 flow.builder.appendLineBreak()

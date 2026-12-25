@@ -1,4 +1,5 @@
 import Foundation
+import TextMouthBase
 
 /// Finds the pictures in the Markdown TextMouth writes for a book, and
 /// writes a book's picture descriptions into it.
@@ -249,6 +250,71 @@ package enum PictureMarkdown {
                 range: start - 1..<link.end, markdown: "[" + picture + String(decoding: bytes[end..<link.end], as: UTF8.self)
             )
         }
+    }
+
+    // MARK: Word and Rich Text Pictures
+
+    /// What a picture in a Word or rich text document is read as: its
+    /// description, or else its title, as OpenDocument text reads one; empty
+    /// for a picture with neither, which is silent. What Office writes there by
+    /// itself is left out: its note on a description a machine wrote, as in a
+    /// slide deck, the labels "Title:" and "Description:", and the name of the
+    /// picture's file.
+    package static func words(description: String?, title: String? = nil) -> String {
+        let parts = unlabelled(SlideBookWriter.tidied(description ?? ""))
+        for candidate in [parts.description, parts.title, SlideBookWriter.tidied(title ?? "")] {
+            let words = SlideBookWriter.withoutMachineNote(candidate)
+            if !words.isEmpty, !isPictureFileName(words) { return words }
+        }
+        return ""
+    }
+
+    /// The description and the title that `text` holds. Where a format has one
+    /// place for both (.doc, rich text, VML), Office writes "Title: A ball -
+    /// Description: A red ball on a lawn", or the half there is, and writes
+    /// the label again each time such a document is saved anew.
+    private static func unlabelled(_ text: String) -> (description: String, title: String) {
+        let titleLabel = "Title:", label = "Description:" // l10n: no (text Office writes into a file, matched to leave it out)
+        var (description, title) = (text, "")
+        if text.hasPrefix(titleLabel) {
+            let both = text.dropFirst(titleLabel.count)
+            let divider = both.range(of: " - " + label)
+            title = SlideBookWriter.tidied(String(both[..<(divider?.lowerBound ?? both.endIndex)]))
+            description = divider.map { String(both[$0.upperBound...]) } ?? ""
+        }
+        while description.hasPrefix(label) {
+            description = SlideBookWriter.tidied(String(description.dropFirst(label.count)))
+        }
+        return (SlideBookWriter.tidied(description), title)
+    }
+
+    /// Whether `words` are only a picture file's name or path, which Word 2007
+    /// to 2013 wrote as the description of each picture put in from a file.
+    private static func isPictureFileName(_ words: String) -> Bool {
+        guard let dot = words.lastIndex(of: "."), dot > words.startIndex else { return false }
+        return pictureFileExtensions.contains(words[words.index(after: dot)...].lowercased())
+    }
+
+    /// The extensions of the picture files that Office puts into a document.
+    private static let pictureFileExtensions: Set<String> = [
+        "bmp", "cgm", "dib", "emf", "emz", "eps", "gif", "heic", "ico", "jfif", "jpe", "jpeg", "jpg",
+        "pcx", "pct", "pict", "png", "svg", "tga", "tif", "tiff", "webp", "wmf", "wmz", "wpg",
+    ]
+
+    /// `words`, what the shapes of a drawing are read as, in order, without
+    /// the empty ones and without one that only repeats the one before it (a
+    /// group and its only picture, say).
+    package static func unrepeated(_ words: [String]) -> [String] {
+        words.reduce(into: []) { said, words in
+            if !words.isEmpty && said.last != words { said.append(words) }
+        }
+    }
+
+    /// The HTML element of a picture read as `words`, for a reader that writes
+    /// HTML: the shared converter makes of it what it makes of a web page's
+    /// picture (`image(_:source:)`), so the Pictures setting applies.
+    package static func element(_ words: String) -> String {
+        "<img alt=\"\(XMLEscaping.markup(words))\">" // l10n: no (generated markup, not interface text)
     }
 
     // MARK: Writing

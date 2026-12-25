@@ -35,11 +35,11 @@ final class PagesUpgradeTests: XCTestCase {
     /// HTML at 1.0.7 (the same; at 1.0.5 reader mode's choice, FR67; at 1.0.4 the text decoder's unmarked Unicode and
     /// ISO-2022-JP declarations), plain text at 1.1.0 (no heading at a line without capitals, B198; at 1.0.1 the same
     /// decoder), rich text (.rtf and .rtfd), read by TextMouth's own reader
-    /// since FMT47 and with its follow-ups since, at 1.2.0, Word (.doc: 97-2003
-    /// since FMT47, and Word 6 and Word 95 with it since) at 1.3.0, Word (.docx,
+    /// since FMT47 and with its follow-ups since, and pictures by their descriptions, DR35, at 1.3.0, Word (.doc: 97-2003
+    /// since FMT47, and Word 6 and Word 95 with it since, and pictures by their descriptions, DR35) at 1.4.0, Word (.docx,
     /// with its table styles and document defaults, its symbols by font, and its
-    /// line breaks as lines, B159, since) at 1.4.0, Word 2003 XML (.wordml, read by its own
-    /// reader since FMT53, with hidden row marks and symbols by font since) at 1.3.0, OpenDocument
+    /// line breaks as lines, B159, and pictures by their descriptions, DR35, and table styles' symbol fonts, DR20, since) at 1.5.0, Word 2003 XML (.wordml, read by its own
+    /// reader since FMT53, with hidden row marks and symbols by font, and pictures by their descriptions and table styles' symbol fonts, since) at 1.4.0, OpenDocument
     /// text (.odt) at 1.1.0, Kindle books (.mobi, .azw3) at 1.1.4 (a page file's pages preserve words, B73, and
     /// begin at theirs in Chinese, Japanese, and Thai too, B81, and pictures in table cells, B171 and B195),
     /// DAISY at 1.0.3 (empty pages numbered through all of a book's files, the same pictures too, and DAISY 3's pictures, links, and text by their words, and its producer's notes, B194, B201, and B207, and DAISY 2.02's line breaks and numbers of sentences), braille at 1.3.0 (divided words, DR07, lists, DR08, EBAE's numbers, B147, and British books, B155; before it page numbers read where each layout puts them, B25, running heads, Roman change lines, Chapter rows that run into text, and stray long lines),
@@ -51,9 +51,9 @@ final class PagesUpgradeTests: XCTestCase {
         case .epub: return "1.0.5"
         case .html: return "1.0.7"
         case .txt: return "1.1.0"
-        case .rtf, .rtfd: return "1.2.0"
-        case .doc, .wordml: return "1.3.0"
-        case .docx: return "1.4.0"
+        case .rtf, .rtfd: return "1.3.0"
+        case .doc, .wordml: return "1.4.0"
+        case .docx: return "1.5.0"
         case .odt: return "1.1.0"
         case .mobi: return "1.1.4"
         case .braille: return "1.3.0"
@@ -649,32 +649,38 @@ final class PagesUpgradeTests: XCTestCase {
         XCTAssertEqual(keptCopies(of: row), [])
     }
 
-    /// A Word document whose lines stay apart as they are stored reads as it
-    /// did, so it is not read again: only its stamp is raised, and content.md
-    /// is not touched. So it is with one in English, and with one of Japanese lines too
-    /// short to be a page's. One an older page reader wrote is read again.
-    func testAWordDocumentWhoseLinesStayApartIsOnlyStamped() async throws {
-        for (language, lines) in [
-            ("English", ["The ferry is late again,", "the lamps are lit along the quay,", "and nobody has gone home."]),
-            ("Japanese", ["海は遠く", "山は近く", "風は歌う"]),
-        ] {
-            let world = try makeIntegrationWorld("Pages Upgrade Word \(language)")
-            let places = FixturePlaces(position: lines[1], bookmark: lines[2], skippedHeading: nil)
+    /// A Word document whose pictures page reader 1.4.0 left out is read again
+    /// at the next launch with their descriptions (DR35). Its places stay on
+    /// their words: one in a paragraph that got a description, a bookmark at the
+    /// very start, before which the cover's words now stand, and a skipped
+    /// heading. The cover's page counts now, as Word counts it. A text the user
+    /// edited stays as it is.
+    func testAWordDocumentWhosePicturesAreReadNowKeepsItsPlaces() async throws {
+        let withoutPictures: @Sendable (String) -> String = {
+            $0.replacingOccurrences(of: "!\\[[^\\]]*\\]\\(<>\\)", with: "", options: .regularExpression)
+        }
+        for isEdited in [false, true] {
+            let world = try makeIntegrationWorld("Pages Upgrade Word Pictures \(isEdited)")
+            let places = FixturePlaces(position: "with a level", bookmark: "The Mill Report", skippedHeading: "The Stones")
             let fixture = try makeBookBeforePages(
-                file: wordDocument(of: [lines]), places: places, withPages: true, changingText: Self.withPlainLineEnds, stamp: "1.3.0", in: world
+                file: makeDOCXPackage(document: docxDocumentXML(MillReport.body())), places: places, withPages: true,
+                changingText: withoutPictures, recordingEdit: isEdited, stamp: "1.4.0", in: world
             )
-            XCTAssertEqual(try LibraryViewModel.pageUpgradeCheck(of: fixture.book, access: .live), .writtenWithPages, language)
-            var older = fixture.book
-            older.pageReaderVersion = "1.2.0"
-            XCTAssertEqual(try LibraryViewModel.pageUpgradeCheck(of: older, access: .live), .readAgain, language)
+            XCTAssertEqual(fixture.book.bookmarks.map(\.characterOffset), [0])
 
             await runBatch(in: world)
 
             let row = try XCTUnwrap(world.library.bookByID(fixture.book.id))
-            XCTAssertEqual(try Data(contentsOf: MarkdownCacheService.cacheURL(for: row)), fixture.bytes, language)
-            XCTAssertEqual(row.pageReaderVersion, PageReaderVersions.current(for: .docx), language)
-            assertPlaces(of: row, areAt: places, in: try MarkdownCacheService.loadFromCache(for: row))
-            XCTAssertEqual(LibraryViewModel.booksNeedingCacheUpdate([row], access: .live), [], language)
+            let content = try MarkdownCacheService.loadFromCache(for: row)
+            XCTAssertEqual(content.chapters.map { $0.text.hasPrefix(isEdited ? "The Mill Report" : "Cover\n\nThe Mill Report") }, [true])
+            assertPlaces(of: row, areAt: places, in: content)
+            XCTAssertEqual(keptCopies(of: row), [])
+            if isEdited {
+                XCTAssertEqual(try Data(contentsOf: MarkdownCacheService.cacheURL(for: row)), fixture.bytes)
+            } else {
+                XCTAssertEqual(content.pages.breaks.map(\.label), ["1", "2"])
+                XCTAssertEqual(row.pageReaderVersion, PageReaderVersions.current(for: .docx))
+            }
         }
     }
 

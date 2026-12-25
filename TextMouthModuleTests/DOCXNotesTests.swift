@@ -249,7 +249,7 @@ final class DOCXNotesTests: XCTestCase {
     /// A notes part larger than a part may be loses its notes and is reported
     /// by name; the book is read. The same for the endnotes.
     func testANotesPartPastTheLimitIsReportedAndTheBookIsRead() throws {
-        let limit: Int64 = 1_000
+        let limit: Int64 = 2_000
         let big = footnotesPart(docxNote("footnote", id: 1, text: String(repeating: "word ", count: 400)))
         let reason = ArchiveEntryOverflow.pastLimit(path: DOCXParser.Part.footnotes, limit: limit).reason
         try ArchiveEntryLimits.$current.withValue(ArchiveEntryLimits(audio: limit, text: limit)) {

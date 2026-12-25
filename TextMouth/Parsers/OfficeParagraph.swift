@@ -42,6 +42,8 @@ package enum OfficePiece {
     case text(String, OfficeRun)
     /// `text:line-break`.
     case lineBreak
+    /// A picture in the line, with the words it is read as (DR35).
+    case picture(String)
     /// A page begins here (a hard break, or a break before the paragraph),
     /// and, if no letter or digit has been read, no page begins yet.
     case pageStart
@@ -104,11 +106,15 @@ package struct OfficeOpenParagraph {
     /// not at all if it is hidden.
     package var deferred: [OfficeDeferred] = []
 
-    /// Whether the pieces hold a character other than white space.
+    /// Whether the pieces hold a character other than white space, or a
+    /// picture that is read.
     package var hasWords: Bool {
         pieces.contains { piece in
-            if case .text(let words, _) = piece { return words.unicodeScalars.contains { !$0.properties.isWhitespace } }
-            return false
+            switch piece {
+            case .text(let words, _): return words.unicodeScalars.contains { !$0.properties.isWhitespace }
+            case .picture: return true
+            case .lineBreak, .pageStart, .softPageStart: return false
+            }
         }
     }
     /// The look of the text now, and the looks of the spans around it.
@@ -200,6 +206,13 @@ package struct OfficeOpenParagraph {
         guard !run.hidden else { return }
         pieces.append(.lineBreak)
         followsSpace = true
+    }
+
+    /// Adds a picture read as `words` where it stands.
+    package mutating func addPicture(_ words: String) {
+        guard !run.hidden else { return }
+        pieces.append(.picture(words))
+        followsSpace = false
     }
 
     /// Marks that a page begins here. A hard break between words that touch
