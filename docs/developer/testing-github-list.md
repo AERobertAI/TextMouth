@@ -217,6 +217,8 @@ Each with what it costs, and when it can go.
 
 - **Permissions aren't all put back** after a VoiceOver part (`not all permissions were put back` in the next part's `ready`).
   An iPhone part after six VoiceOver parts, and a VoiceOver part after that, went well all the same.
+- **A Mac whose simulator cannot boot** ends its iPhone part as `NO SIMULATOR` and takes no more `iphone-tests` parts in that run.
+  The sender puts a `NO SIMULATOR` part into the next run once, and keeps the verdict if it meets `NO SIMULATOR` a second time.
 
 Not seen on a Mac yet, only in the tests or on Linux: a lost Mac's part taken over by another.
 

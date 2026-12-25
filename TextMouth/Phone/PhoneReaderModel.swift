@@ -359,6 +359,9 @@ final class PhoneReaderModel {
             placeDidMove?()
         }
         announceLater(feedback.announcements)
+        if let sentence = feedback.ifVoiceOverStays {
+            reader.formattedText?.sayIfVoiceOverStays = { [weak self] in self?.announceLater([sentence]) }
+        }
         return before != after
     }
 

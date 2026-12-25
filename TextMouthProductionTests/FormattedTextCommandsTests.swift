@@ -323,46 +323,10 @@ final class FormattedTextCommandsTests: XCTestCase {
         _ = await host.coordinator.scriptState()
     }
 
-    /// Where VoiceOver's cursor is told by a point of the view, as on the
-    /// iPhone, the page names the paragraph there and the coordinator
-    /// remembers it; a point on no paragraph forgets it, and nothing takes
-    /// keyboard focus for any of it.
-    func testAPointOfTheViewNamesItsParagraph() async throws {
-        let sample = Fixtures.sample()
-        let host = FormattedTextHost(chapters: [sample.chapter])
-        defer { host.takeDown() }
-        guard await host.load(place(0)) else { return }
-        // The middle of the first paragraph, in the page's own coordinates.
-        let middle = try? await host.coordinator.webView.callAsyncJavaScript(
-            "const box = document.getElementById('b1').getBoundingClientRect(); return [box.left + box.width / 2, box.top + box.height / 2]",
-            arguments: [:], in: nil, contentWorld: FormattedTextLockdown.world
-        )
-        let point = try XCTUnwrap(middle as? [Double], "the page gave no place for its first paragraph")
-        XCTAssertEqual(point.count, 2)
-        guard point.count == 2 else { return }
-
-        host.coordinator.noteVoiceOverFocus(atViewPoint: CGPoint(x: point[0], y: point[1]))
-        var state = await host.coordinator.scriptState()
-        XCTAssertEqual(host.coordinator.focusedBlock, 1)
-        XCTAssertEqual(state["active"] as? String, "", "telling where VoiceOver is moved keyboard focus")
-        XCTAssertEqual(host.focusRequests, 0)
-
-        // A point outside the page's blocks: no paragraph.
-        host.coordinator.noteVoiceOverFocus(atViewPoint: CGPoint(x: -20, y: -20))
-        state = await host.coordinator.scriptState()
-        XCTAssertNil(host.coordinator.focusedBlock)
-
-        // VoiceOver left the view: the page stays, and nothing fails.
-        host.coordinator.noteVoiceOverFocus(atViewPoint: nil)
-        state = await host.coordinator.scriptState()
-        XCTAssertEqual(state["blocks"] as? Int, host.coordinator.chapter?.blocks.count)
-        XCTAssertNil(host.coordinator.problem)
-    }
-
     /// Each focus the page reports is told to `pageTookFocus`, which is how
-    /// the iPhone learns of VoiceOver's moves inside web content; a point the
-    /// iPhone read from the frame of VoiceOver's element is not, since it is
-    /// that news already. Nothing takes keyboard focus for either.
+    /// the iPhone learns where VoiceOver was taken in web content; VoiceOver's
+    /// own landing in the text is not, since the iPhone told of it. Nothing
+    /// takes keyboard focus for either.
     func testThePagesOwnFocusIsTold() async throws {
         let sample = Fixtures.sample()
         let host = FormattedTextHost(chapters: [sample.chapter])
@@ -378,9 +342,9 @@ final class FormattedTextCommandsTests: XCTestCase {
         XCTAssertEqual(told, 1, "the page's focus was not told")
         XCTAssertEqual(host.coordinator.focusedBlock, 2)
 
-        host.coordinator.noteVoiceOverFocus(atViewPoint: CGPoint(x: 1, y: 1))
+        host.coordinator.voiceOverMovedInText()
         _ = await host.coordinator.scriptState()
-        XCTAssertEqual(told, 1, "a point read from frames was told as the page's focus")
+        XCTAssertEqual(told, 1, "VoiceOver's landing was told as the page's focus")
         XCTAssertEqual(host.focusRequests, 0)
     }
 

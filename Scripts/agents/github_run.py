@@ -1160,8 +1160,8 @@ class Collector:
         """The list's folder is `destination`, and this run's results go to `folder`. Without `mails` nothing is mailed."""
         self.cwd, self.destination, self.folder, self.message, self.progress = cwd, destination, folder, message, progress
         self.mails, self.mailed, self.seen, self.troubles, self.refusals = mails, [], None, set(), set()
-        # What an earlier run brought isn't downloaded again.
-        self.here = set(shared_list.results(destination))
+        # What an earlier run brought isn't downloaded again, except a NO SIMULATOR part being tried a second time (TL103).
+        self.here = set(shared_list.results(destination)) - shared_list.no_simulator_retries(destination)
 
     def _check_mail_refusals(self, run_id, collected):
         """Records and logs any mail refusal seen in `collected` parts, and clears refused parts once they end."""
@@ -1243,7 +1243,7 @@ def run_list(cwd, parent, request, destination, message, progress=print):
     """Has the parts of the request's list done by `parent`'s version on GitHub, and again those that are missing, until each has its
     results in `destination`, one folder for each run. Returns {"done": {part's name: its PART_FILE's content}, "missing": [names],
     "runs": [their urls]}. A part is done once it ran to its end, whatever its verdict: one that failed is not repeated, since a pass
-    on the second try would hide the failure (TL39).
+    on the second try would hide the failure (TL39), except that a NO SIMULATOR part (which tested nothing) is sent again once (TL103).
 
     The results come while the run goes on (Collector). So can new parts: add_parts puts them into the folder's list, from another
     process, and they are mailed to the run, or are part of the next one if it ended first.
@@ -1276,7 +1276,9 @@ def _send_until_done(cwd, parent, request, destination, message, progress):
     while True:
         request = read_list(destination)["request"]
         done = shared_list.results(destination)
-        missing = [entry["name"] for entry in request[shared_list.LIST_KEY] if entry["name"] not in done]
+        retry = shared_list.no_simulator_retries(destination)
+        missing = [entry["name"] for entry in request[shared_list.LIST_KEY]
+                   if entry["name"] not in done or entry["name"] in retry]
         if not missing or stopped or len(runs) == LIST_ROUNDS or fruitless == MOST_FRUITLESS:
             return {"done": done, "missing": missing, "runs": runs}
         rest = {**request, shared_list.LIST_KEY: [entry for entry in request[shared_list.LIST_KEY] if entry["name"] in missing]}
