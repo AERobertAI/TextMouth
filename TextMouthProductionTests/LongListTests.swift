@@ -490,8 +490,9 @@ final class LongListTests: XCTestCase {
         try withLongList(BookmarkPanelView(viewModel: reader)) { hostingView, view in
             XCTAssertTrue(waitUntil(timeout: 10) { hostingView.window?.firstResponder === view }, "The keyboard never came")
             told = []
-            let next = view.elements[3].mainButton
-            let delete = try XCTUnwrap(view.elements[2].accessibilityChildren()?.last as? LongListElement)
+            let rows = view.elements
+            guard rows.count == 5 else { return XCTFail("\(rows.count) bookmarks are listed") }
+            let next = rows[3].mainButton, delete = try XCTUnwrap(rows[2].accessibilityChildren()?.last as? LongListElement)
             for element in [next, delete] {
                 element.setAccessibilityFocused(true)
                 VoiceOverLanding.shared.voiceOverLanded(on: element)
