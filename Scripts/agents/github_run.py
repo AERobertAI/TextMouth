@@ -1075,15 +1075,9 @@ def check_dealt(cwd, source, listed):
 
 
 def held_parts(destination, listed):
-    """The names of the parts in `listed` that still hold a place in the current run (or the next one when none is pending):
-    every part that has not ended, plus every part the pending run was asked for or mailed, since a letter to it must keep them."""
+    """The names of the parts in `listed` that have not ended yet, and so still hold a place against MOST_PARTS."""
     done = shared_list.results(destination)
-    pending = read_record(Path(destination) / PENDING_FILE)
-    in_run = set()
-    if pending:
-        in_run = {entry["name"] for entry in pending.get("request", {}).get(shared_list.LIST_KEY, [])}
-        in_run.update(pending.get("mailed", []))
-    return [entry["name"] for entry in listed if entry["name"] in in_run or entry["name"] not in done]
+    return [entry["name"] for entry in listed if entry["name"] not in done]
 
 
 def add_parts(cwd, destination, entries, version=None, before=None):
