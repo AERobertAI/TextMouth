@@ -6100,7 +6100,7 @@ is_leading_point(const widechar *print, int i, int count) {
 	return print[i] == '.' && i + 1 < count && is_print_digit(print[i + 1]) && (i == 0 || !(is_word_character(print[i - 1]) || print[i - 1] == '.'));
 }
 
-/* MARK: - Web addresses and file names in American braille */
+/* MARK: - Web addresses and file names in American and British braille */
 
 /*
  * "For punctuation which is adjacent to, but is not part of, the electronic address or file
@@ -6108,6 +6108,10 @@ is_leading_point(const widechar *print, int i, int count) {
  * Code indicators": "www.a.org." is ⠸⠬ and the address and ⠸⠱⠲ (Appendix C, section 3.j).
  * liblouis's tables write all between two blanks in computer braille, the full stop as ⠨, and
  * typeset quotation marks as ⠦ and ⠴, its 8 and 0 (B219).
+ *
+ * British braille has computer code of its own between ⠠⠬ and ⠠⠬, "www.a.org/1" ⠠⠬⠺⠺⠺⠲⠁⠲⠕⠗⠛⠌⠡⠠⠬
+ * (British Braille, 2.7 and 5.3), where liblouis's tables write the digits and most marks of
+ * braille ASCII, whose "1" ⠂ is a comma there.
  */
 
 /* The cells, in braille ASCII, of `mark` beside an address: before it (`opens`), or after it; NULL for what is no such mark. */
@@ -6146,14 +6150,70 @@ is_mark_after_address(const widechar *print, int start, int end) {
 }
 
 /*
- * Moves the marks beside each address in `t`, which liblouis wrote from the American print
- * `print[0..count)`, out of its computer braille, as the comment above says; `t->input_pos`
- * goes along. Returns 1, or 0 when memory runs out, leaving `t` empty.
+ * Writes `c` of print to `out` in British computer code: a letter after ⠠ where capitals begin and after ⠰ where they end
+ * (5.3.4), which `*is_capital` keeps, and a digit or a mark by the list in 2.7. Returns 0, with nothing written, for a
+ * character that the code lacks.
  */
 static int
-mend_addresses(const widechar *print, int count, translation *t) {
-	static const widechar begin[] = {CELL_456, CELL_346};
-	static const widechar finish[] = {CELL_456, CELL_156};
+put_computer_sign(widechar c, int *is_capital, cell_list *out) {
+	static const char characters[] = "1234567890,;:.?!'-\"&[@]+=<>*/)_($%";
+	static const char signs[] = "*<%?:$]\\[=12345#'-@&(!)67809/>+^_.";
+	/* Those with ⠐ before their sign. */
+	static const char others[] = "|{}\\~#";
+	static const char second_signs[] = "l()/-;";
+	const char *place;
+	if (c == OPENING_QUOTE || c == CLOSING_QUOTE) c = '\'';
+	if (c == 0x201C || c == CLOSING_DOUBLE_QUOTE) c = '"';
+	if (c <= ' ' || c > '~') return 0;
+	if (is_print_letter(c)) {
+		int capital = is_print_capital(c);
+		if (capital != *is_capital) put_cell(out, capital ? CELL_6 : CELL_56);
+		*is_capital = capital;
+		put_cell(out, letter_cell((char)(c | 0x20)));
+	} else if ((place = strchr(characters, (int)c)) != NULL) {
+		put_cell(out, letter_cell(signs[place - characters]));
+	} else if ((place = strchr(others, (int)c)) != NULL) {
+		put_cell(out, CELL_5);
+		put_cell(out, letter_cell(second_signs[place - others]));
+	} else {
+		return 0;
+	}
+	return 1;
+}
+
+/*
+ * Writes the address `print[start..end)` to `out` between ⠠⠬ and ⠠⠬ in British computer code, each cell with dot 8, by
+ * which `mend_cells` knows and keeps it, and then takes it away. Returns 0, with nothing written, where the code lacks a character.
+ */
+static int
+put_british_address(const widechar *print, int start, int end, cell_list *out) {
+	int first = out->count;
+	int is_capital = 0;
+	out->at = start;
+	put_cell(out, CELL_6);
+	put_cell(out, CELL_346);
+	for (int i = start; i < end; i++) {
+		out->at = i;
+		if (!put_computer_sign(print[i], &is_capital, out)) {
+			out->count = first;
+			return 0;
+		}
+	}
+	put_cell(out, CELL_6);
+	put_cell(out, CELL_346);
+	for (int k = first; k < out->count; k++) out->cells[k] |= D8;
+	return 1;
+}
+
+/*
+ * Mends each address in `t`, which liblouis wrote from the print `print[0..count)` by American or British `rules`: moves the
+ * marks beside an American one out of its computer braille, and writes a British one in its own code, as the comment above
+ * says; `t->input_pos` goes along. Returns 1, or 0 when memory runs out, leaving `t` empty.
+ */
+static int
+mend_addresses(int rules, const widechar *print, int count, translation *t) {
+	const widechar begin[] = {rules == RULES_BRITISH ? CELL_6 : CELL_456, CELL_346};
+	const widechar finish[] = {begin[0], rules == RULES_BRITISH ? CELL_346 : CELL_156};
 	/* Two cells at most for a mark, and the indicators' own. */
 	size_t room = (size_t)t->length + 2 * (size_t)count + 1;
 	cell_list out = {malloc(room * sizeof(widechar)), 0, malloc(room * sizeof(int)), 0};
@@ -6176,6 +6236,14 @@ mend_addresses(const widechar *print, int count, translation *t) {
 		}
 		while (end < t->length && !has_cells(t->chars, end, t->length, finish, 2)) end++;
 		while (last < count && !is_print_blank(print[last])) last++;
+		if (rules == RULES_BRITISH) {
+			int is_whole = end < t->length && t->input_pos[end] < last && (first == 0 || is_print_blank(print[first - 1]));
+			if (is_whole && put_british_address(print, first, last, &out))
+				k = end + 2;
+			else
+				put_cell(&out, t->chars[k++]);
+			continue;
+		}
 		while (start + 1 < last && literary_mark(print[start], 1) != NULL) start++;
 		int stop = last;
 		while (stop - 1 > start && is_mark_after_address(print, start, stop)) stop--;
@@ -6238,7 +6306,7 @@ static int
 mend_cells(const table_emphasis *emphasis, const widechar *print, int count, translation *t) {
 	int is_american = emphasis->rules == RULES_AMERICAN;
 	/* Whether a letter or a digit of the present word (`begins_word`) is written, and whether the cells are in
-	   EBAE's computer braille, where nothing is mended. */
+	   computer braille, where nothing is mended. */
 	int is_inside = 0;
 	int in_computer = 0;
 	/* Room for two cells in place of each of liblouis's, as `put_pound` may
@@ -6253,6 +6321,7 @@ mend_cells(const table_emphasis *emphasis, const widechar *print, int count, tra
 		int written = out.count;
 		piece.next = is_word ? word_end(print, piece.i, count) : piece.i + 1;
 		while (piece.end < t->length && t->input_pos[piece.end] < piece.next) piece.end++;
+		if (piece.start < piece.end && !is_american) in_computer = (t->chars[piece.start] & OWN_DOTS) == D8;
 		if (piece.start < piece.end && !in_computer) {
 			if (is_american && t->chars[piece.start] != CELL_3456 && begins_second_number(print, piece.i, count)) put_cell(&out, CELL_3456);
 			if (!is_american && needs_separation(print, piece.i, count, t->chars[piece.start])) put_cell(&out, CELL_6);
@@ -6279,10 +6348,13 @@ mend_cells(const table_emphasis *emphasis, const widechar *print, int count, tra
 		else
 			put_mark(print, count, emphasis->contracted, is_inside, t, piece, &out);
 		/* A sign of computer braille has two cells, which two characters may have brought. */
-		touches_computer_braille(out.cells, written > 0 ? written - 1 : 0, out.count, &in_computer);
+		if (is_american) touches_computer_braille(out.cells, written > 0 ? written - 1 : 0, out.count, &in_computer);
 		is_inside = !begins_word(print[piece.i]) && (is_inside || is_word || is_print_digit(print[piece.i]));
 	}
 	put_cells(&out, t->chars, piece.start, t->length);
+	/* The mark of `put_british_address`. */
+	for (int k = 0; k < out.count && !is_american; k++)
+		if ((out.cells[k] & OWN_DOTS) == D8) out.cells[k] &= (widechar)~D8;
 	end_mending(&out, t);
 	return 1;
 }
@@ -6654,10 +6726,9 @@ mend(const char *table, const table_emphasis *emphasis, const widechar *print, i
 	switch (emphasis->rules) {
 	case RULES_OTHER: return 1;
 	case RULES_UEB: return mend_ueb_cells(print, count, t);
-	case RULES_AMERICAN:
-		if (!mend_addresses(print, count, t)) return 0;
-		/* fall through */
-	default: return mend_stammers(table, emphasis->is_written_contracted, print, count, t) && mend_cells(emphasis, print, count, t);
+	default:
+		if (!mend_addresses(emphasis->rules, print, count, t)) return 0;
+		return mend_stammers(table, emphasis->is_written_contracted, print, count, t) && mend_cells(emphasis, print, count, t);
 	}
 }
 

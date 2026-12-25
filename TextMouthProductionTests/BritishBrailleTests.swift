@@ -220,6 +220,36 @@ final class BritishBrailleTests: XCTestCase {
         }
     }
 
+    // MARK: - Computer Code
+
+    /// Web addresses and file names stand in computer code between ⠠⠬ and ⠠⠬ (5.3), whose digits and marks are its own (2.7). They read
+    /// "www.bbc.co.uk" as "+wwwddbbcddcodduk", and an export wrote the 1 of "trade123" as ⠂, a comma there. The braille is the rule
+    /// book's own (5.3.2, 5.3.4, 5.3.5, and 5.3.7), but for the last ones.
+    func testComputerCode() throws {
+        try assertReads([
+            (",+99*<%\"/\"/?:,+", "**123\\\\45"), (",+#+.%:,+", "!_%35"), (",+,C3\"/DOCS\"/TEST4TXT,+", "C:\\DOCS\\TEST.TXT"),
+            (",+PATRICK!UUSAVE4ORG4UK,+", "patrick@uusave.org.uk"), (",+,ATLAS!;TRADE*<%4CO4UK,+", "ATLAS@trade123.co.uk"),
+            (",REF] TO ,+BAUK4ORG4UK,+", "Refer to bauk.org.uk"),
+            // A line ends with ⠐, and capitals end with it.
+            (",+HTTP3//WWW4W%4ORG/PUB/,WWW/TR/WD-\" XML-LANG-[]=%%*4HTML,+", "http://www.w3.org/pub/WWW/TR/WD-xml-lang-970331.html"),
+            ("7,+A4B/C\";(D),+71 &", "(a.b/c#[d]), and"), (",+A\"(B\")\"L\"-+1,,+ IS", "a{b}|~_,, is"),
+            // As TextMouth 0.6.12 wrote it, in braille ASCII.
+            (",+HTTP://WWW4BBC4CO4UK/NEWS-2_A,,+ %E", "http://www.bbc.co.uk/news-2_a, she"),
+        ])
+        // Nothing ends it, a blank is at its edge, and ⠐⠁ is no sign.
+        for cells in [",+A/B", ",+ AB ,+", ",+A\"AB,+"].map({ Array(brailleCells($0).unicodeScalars) }) {
+            XCTAssertEqual(BritishBraille.inEBAE(cells), cells)
+        }
+        let addresses = ["ATLAS@trade123.co.uk", "http://www.w3.org/pub/WWW/TR/WD-xml-lang-970331.html", "See www.a.org/x_y?z=1&b={c}|~#[d]\\!, or (www.b.org)."]
+        let braille = [
+            ",+,ATLAS!;TRADE*<%4CO4UK,+", ",+HTTP3//WWW4W%4ORG/PUB/,WWW/TR/WD-;XML-LANG-[]=%%*4HTML,+",
+            ",SEE ,+WWW4A4ORG/X+Y5Z7*&B7\"(C\")\"L\"-\";(D)\"/#1,+ OR ,+^WWW4B4ORG>4,+",
+        ]
+        let written = try BrailleTranslator.translate(addresses, table: british, direction: .printToBraille, workingIn: work)
+        XCTAssertEqual(written, braille.map { brailleCells($0) })
+        try assertComeBack(addresses)
+    }
+
     // MARK: - Other Cells
 
     /// Cells of eight dots, which six-dot British braille has not, are kept, and

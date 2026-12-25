@@ -30,15 +30,21 @@ import Foundation
 ///   (5.5.17). They become the braille helper's own two signs, since
 ///   liblouis reads ⠨ before a word of a to j as a full stop.
 ///
-/// Not rewritten, being rare in books: computer code, small raised and
-/// lowered figures, and the signs of mathematics.
+/// - **Computer code.** Web addresses and file names stand between ⠠⠬ and
+///   ⠠⠬, with the digits and marks of a code of its own (2.7 and 5.3),
+///   where EBAE has ⠸⠬, braille ASCII, and ⠸⠱.
+///
+/// Not rewritten, being rare in books: small raised and lowered figures, and
+/// the signs of mathematics.
 package struct BritishBraille {
     /// The signs that are rewritten or looked for, each cell the byte of its
     /// dots, as a Unicode braille pattern's low byte is.
     private enum Cell {
         static let blank: UInt8 = 0x00
         static let numberSign: UInt8 = 0x3C, letterSign: UInt8 = 0x30, capital: UInt8 = 0x20, italic: UInt8 = 0x28
-        static let dot2: UInt8 = 0x02, dot3: UInt8 = 0x04, dot4: UInt8 = 0x08
+        static let dot2: UInt8 = 0x02, dot3: UInt8 = 0x04, dot4: UInt8 = 0x08, dot5: UInt8 = 0x10
+        /// "ing" ⠬, after ⠠ or ⠸ the sign of computer braille, and "wh" ⠱, after ⠸ the sign that ends EBAE's.
+        static let ing: UInt8 = 0x2C, wh: UInt8 = 0x31
         static let hyphen: UInt8 = 0x24, dots34: UInt8 = 0x0C, dots456: UInt8 = 0x38
         /// The brackets, both ⠶, and the outer quotation marks, ⠴ also "by".
         static let bracket: UInt8 = 0x36, openingQuote: UInt8 = 0x26, closingQuote: UInt8 = 0x34
@@ -137,8 +143,7 @@ package struct BritishBraille {
                 index += 1
             } else {
                 let end = cells[index...].firstIndex(of: Cell.blank) ?? cells.count
-                rewriteWord(index..<end)
-                index = end
+                index = rewriteWord(index..<end)
             }
         }
     }
@@ -153,8 +158,9 @@ package struct BritishBraille {
         signs.indices.allSatisfy { cell(index + $0) == signs[$0] }
     }
 
-    /// Writes the word `word`, all that is between two blanks.
-    private mutating func rewriteWord(_ word: Range<Int>) {
+    /// Writes the word `word`, all that is between two blanks. Returns the index after it, or after the computer braille that
+    /// began in it.
+    private mutating func rewriteWord(_ word: Range<Int>) -> Int {
         var index = word.lowerBound
         // Per cent is spaced in braille, and not in print: "34%" ⠼⠉⠙ ⠒⠏.
         if numberEnd > 0, numberEnd == written.count - 1, isPerCent(at: index) {
@@ -163,7 +169,10 @@ package struct BritishBraille {
         }
         startLetters()
         while index < word.upperBound {
-            if has(Cell.capital, Cell.capital, Cell.capital, at: index) {
+            if isAtLetters, let end = writeComputerBraille(at: index) {
+                isAtLetters = false
+                index = end
+            } else if has(Cell.capital, Cell.capital, Cell.capital, at: index) {
                 isInCapitals = true
                 index += 3
             } else if isInCapitals, has(Cell.capital, Cell.dot3, at: index) {
@@ -190,6 +199,7 @@ package struct BritishBraille {
             }
         }
         if italics == .word { endItalics() }
+        return index
     }
 
     /// Begins a word, or the next word of a compound.
@@ -273,6 +283,73 @@ package struct BritishBraille {
         // "to", "into", and "by" join the next word, which has its own signs (8.4.5).
         if [Cell.to, Cell.closingQuote].contains(cells[next - 1]), cell(next) != Cell.blank, !Cell.isLower(cell(next)) { startLetters() }
         return next
+    }
+
+    // MARK: - Computer braille
+
+    /// The characters of the cells ⠀ to ⠿ in British computer braille (2.7), with a blank for the three that say how to take the next
+    /// cell, ⠐, ⠠, and ⠰.
+    private static let computerCharacters = Array(#" a,b'k;l"cif/msp e:h*o+r(djg)ntq 1?2-u<v%396_x@& 5.8>z=[$4w7!y]0"#.utf8)
+    /// Those of braille ASCII, whose cells EBAE's computer braille has.
+    private static let asciiCharacters = Array(#" a1b'k2l@cif/msp"e3h9o6r^djg>ntq,*5<-u8v.%[$+x!&;:4\0z7(_?w]#y)="#.utf8)
+    /// The characters of the cells after ⠐, by those they have without it (2.7).
+    private static let charactersAfterDot5 = Dictionary(uniqueKeysWithValues: zip("l[]/-".utf8, #"|{}\~"#.utf8))
+
+    /// Writes the computer braille that ⠠⠬ begins at `index` and the next ⠠⠬ ends, "including over line breaks" (5.3.5), in EBAE's.
+    /// ⠠ makes all letters after it capitals, up to ⠰ or a new line (5.3.4). Returns the index after it, or nil, with nothing written,
+    /// where there is none, or it has a sign that EBAE's lacks.
+    private mutating func writeComputerBraille(at index: Int) -> Int? {
+        let start = index + 2
+        guard has(Cell.capital, Cell.ing, at: index), let end = (start..<max(start, cells.count)).first(where: { has(Cell.capital, Cell.ing, at: $0) }),
+            end > start, cells[start] != Cell.blank, cells[end - 1] != Cell.blank
+        else { return nil }
+        // TextMouth 0.6.12 wrote such an address in braille ASCII: "://" ⠱⠌⠌, which are "5//" here.
+        let isASCII = (start..<end).contains { has(Cell.wh, Cell.dots34, Cell.dots34, at: $0) }
+        var code: [UInt8] = []
+        var isCapital = false
+        var at = start
+        while at < end {
+            let sign = cells[at], next = at + 1 < end ? cells[at + 1] : Cell.blank
+            guard max(sign, next) < Self.asciiCharacters.count else { return nil }
+            var character = (isASCII ? Self.asciiCharacters : Self.computerCharacters)[Int(sign)]
+            // It wrote both "." and "4" as ⠲, and every address has the first.
+            if isASCII, sign == Cell.stop { character = UInt8(ascii: ".") }
+            at += 1
+            if !isASCII, sign == Cell.letterSign || (sign == Cell.capital && Self.isLetter(Self.computerCharacters[Int(next)])) {
+                isCapital = sign == Cell.capital
+                continue
+            } else if !isASCII, sign == Cell.dot5 {
+                at += 1
+                if next == Cell.blank {
+                    // The sign that the next line goes on (5.3.5), and the blank that joined it.
+                    isCapital = false
+                    continue
+                }
+                let second = Self.computerCharacters[Int(next)]
+                guard let special = next == Cell.letterSign ? UInt8(ascii: "#") : Self.charactersAfterDot5[second] else { return nil }
+                character = special
+            } else if !isASCII, sign == Cell.capital {
+                character = UInt8(ascii: ",")
+            }
+            guard let cells = Self.computerCells(of: character, isCapital: isCapital) else { return nil }
+            code += cells
+        }
+        written += [Cell.dots456, Cell.ing] + code + [Cell.dots456, Cell.wh]
+        return end + 2
+    }
+
+    /// Whether `character` is a letter, a to z.
+    private static func isLetter(_ character: UInt8) -> Bool {
+        (UInt8(ascii: "a")...UInt8(ascii: "z")).contains(character)
+    }
+
+    /// The cells of `character` in EBAE's computer braille: ⠸ stands before a capital, and before "{", "|", "}", "~", and "_", which
+    /// share the cells of "[", "\\", "]", "^", and "_".
+    private static func computerCells(of character: UInt8, isCapital: Bool) -> [UInt8]? {
+        let isSecond = character > UInt8(ascii: "z") || character == UInt8(ascii: "_")
+        let sign = character > UInt8(ascii: "z") ? character - 0x20 : character
+        guard let cell = asciiCharacters.firstIndex(of: sign) else { return nil }
+        return isSecond || (isCapital && isLetter(character)) ? [Cell.dots456, UInt8(cell)] : [UInt8(cell)]
     }
 
     // MARK: - Numbers
