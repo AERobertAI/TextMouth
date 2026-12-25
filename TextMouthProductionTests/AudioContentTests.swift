@@ -481,8 +481,9 @@ final class AudioContentTests: XCTestCase {
 
     /// An MPEG-4 file that names MP3 or MP2 sound by MPEG-4's number, under
     /// which Apple's readers find none, is added (B233): MP3 keeps its frames
-    /// under QuickTime's name, MP2 is converted, the title and a Nero chapter
-    /// list stay, and the file imported from is left as it was.
+    /// under QuickTime's name, MP2 is converted, the book has the title and
+    /// the chapters of the file's Nero list (which a converted file keeps as a
+    /// chapter track), and the file imported from is left as it was.
     func testAnMPEG4FileNamingMPEGAudioByNumberIsAdded() throws {
         typealias File = MPEG4TestFile
         let samples: [(sample: String, start: Int, length: Int, lasting: UInt32, object: UInt8, mp3: Bool)] = [
@@ -514,7 +515,8 @@ final class AudioContentTests: XCTestCase {
                 let book = URL(fileURLWithPath: imported.book.filePath)
                 XCTAssertEqual(imported.book.title, "Slipway", name)
                 XCTAssertEqual(try Data(contentsOf: source), Data(bytes), name)
-                XCTAssertEqual(NeroChapterReader.read(at: book).map(\.title), ["Ebb", "Flood"], name)
+                let chapters = try BookContentAnalysisService.load(book: imported.book).content.chapters
+                XCTAssertEqual(chapters.map(\.title), ["Ebb", "Flood"], name)
                 let written = try XCTUnwrap(OwnAudioBytes(path: book.path))
                 XCTAssertEqual(MPEG4SoundTracks(written)?.tracks.first?.first?.formatID, sample.mp3 ? ".mp3" : "aac", name)
                 let length = try AsyncBridge.waitForResult { await AudioMediaProbe.duration(of: book) }.get()
