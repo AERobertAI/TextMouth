@@ -95,6 +95,40 @@ final class RecordingEndToEndTests: XCTestCase {
         XCTAssertTrue(stillPlayable)
     }
 
+    /// A take whose audiobook came out shorter than it is stays in the book
+    /// for good, though Settings deletes originals at once: it is the only
+    /// whole copy of the recording (B270). The encoder here writes one second
+    /// of a three-second take.
+    @MainActor
+    func testATakeStaysWithAnAudiobookThatLacksSomeOfIt() async throws {
+        let takes = try RecordingAudioFixtures.makeTakesFolder(for: self)
+        let url = takes.appendingPathComponent("Ridge Survey.caf")
+        try RecordingAudioFixtures.writeTake(to: url, duration: 3)
+        let recorded = try Data(contentsOf: url)
+        let part = takes.appendingPathComponent("Part.caf")
+        try RecordingAudioFixtures.writeTake(to: part, duration: 1)
+        let library = LibraryViewModel(initializeServices: false)
+        library.library = Library()
+        let save = RecordingWindowModel.librarySaver(library, encodingWith: { _, file, title in
+            try await RecordingEncoder.encode(take: part, to: file, title: title)
+        })
+        let take = RecordedTake(url: url, startedAt: Date(), duration: 3, deviceName: "MacBook Air Microphone")
+
+        let saved = try await save(take, "Ridge Survey", folderPath, .delete) { _ in }
+
+        XCTAssertTrue(saved.lacksSound, "nobody was told that two seconds are missing")
+        let package = saved.book.tmbDirectory
+        let kept = package.appendingPathComponent(BookOrigin.originalTakeFileName)
+        XCTAssertEqual(try Data(contentsOf: kept), recorded, "the only whole copy of the recording is gone")
+
+        // Nor does any later sweep take it.
+        let swept = expectation(description: "the sweep finished")
+        swept.assertForOverFulfill = false
+        library.sweepAudioOriginalsInBackground(now: Date().addingTimeInterval(400 * 24 * 60 * 60)) { _ in swept.fulfill() }
+        await fulfillment(of: [swept], timeout: 20)
+        XCTAssertEqual(try Data(contentsOf: kept), recorded, "a sweep deleted the only whole copy of the recording")
+    }
+
     // MARK: - A Take Cut Off
 
     /// A take cut off before its file was finished, as a crash or a power

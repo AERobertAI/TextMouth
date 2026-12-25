@@ -35,6 +35,15 @@ final class RecordingWindowModel: ObservableObject {
         case saveFailed(RecordedTake, String)
     }
 
+    /// What saving a take gave.
+    struct SavedRecording: Sendable {
+        /// The audiobook.
+        let book: Book
+        /// Whether some of the recording is missing from it (B270). Its take
+        /// then stays with it, whatever Settings says of originals.
+        var lacksSound = false
+    }
+
     /// Saves a take as an audiobook titled `title` in the library folder
     /// `folderPath`, under `policy`, and returns the book: the library's
     /// save in the app (`librarySaver`), a fake in tests.
@@ -44,7 +53,7 @@ final class RecordingWindowModel: ObservableObject {
         _ folderPath: String,
         _ policy: AudioOriginalPolicy,
         _ waiting: @escaping @MainActor @Sendable (LibraryViewModel) -> Void
-    ) async throws -> Book
+    ) async throws -> SavedRecording
 
     // MARK: Published State
 
@@ -882,14 +891,20 @@ final class RecordingWindowModel: ObservableObject {
         do {
             // Notify this save's model, never a later window that opened
             // while the import waited on another book.
-            let book = try await saver(take, bookTitle, folderPath, policy) { [weak self] library in
+            let saved = try await saver(take, bookTitle, folderPath, policy) { [weak self] library in
                 self?.waitingForDuplicate(in: library)
             }
+            let book = saved.book
             recoveredTitles[take.url] = nil
             phase = .saved(book)
             let savedTitle = book.title
-            setStatus { RecordingWording.saved(title: savedTitle) }
-            announceResult(RecordingWording.savedAnnouncement(title: book.title))
+            if saved.lacksSound {
+                setStatus { RecordingWording.savedInPart(title: savedTitle) }
+                announceResult(status)
+            } else {
+                setStatus { RecordingWording.saved(title: savedTitle) }
+                announceResult(RecordingWording.savedAnnouncement(title: book.title))
+            }
             service.reset()
             elapsed = 0
             levels = nil
@@ -1130,15 +1145,22 @@ final class RecordingWindowModel: ObservableObject {
     /// The library's save: encodes the take as an M4A beside it, saves both
     /// through the library's import (`LibraryViewModel.saveRecording`), and
     /// removes the take and its encoding from the Recordings folder once
-    /// the book is in the library. A failure keeps the take.
+    /// the book is in the library. A failure keeps the take. An encoding
+    /// shorter than the take never replaces it (B270): the take goes into the
+    /// book's package to stay, until a save in the audio editor has made the
+    /// book's file from it.
+    /// - Parameter encode: Encodes a take into a file, tagged with a title; a
+    ///   test passes one that loses some of the sound.
     static func librarySaver(
         _ library: LibraryViewModel,
-        waitingForAnswer: @escaping @MainActor @Sendable () -> Void = {}
+        waitingForAnswer: @escaping @MainActor @Sendable () -> Void = {},
+        encodingWith encode: @escaping @Sendable (_ take: URL, _ file: URL, _ title: String) async throws -> Void
+            = { try await RecordingEncoder.encode(take: $0, to: $1, title: $2) }
     ) -> Saver {
         { take, title, folderPath, policy, waiting in
             let encoded = RecordingTakeFiles.encodingURL(for: take.url)
             defer { RecordingTakeFiles.remove(encoded) }
-            try await RecordingEncoder.encode(take: take.url, to: encoded, title: title)
+            try await encode(take.url, encoded, title)
             // The take's markers become the audiobook's chapters (Add Marker).
             await RecordingEncoder.addChapters(
                 for: take.markers,
@@ -1147,19 +1169,20 @@ final class RecordingWindowModel: ObservableObject {
                 lasting: take.duration,
                 title: title
             )
+            let lacksSound = try await RecordingEncoder.lacksSound(encoded, of: take.url)
             let book = try await library.saveRecording(
                 take,
                 encodedAudio: encoded,
                 title: title,
                 toFolder: folderPath,
-                policy: policy,
+                policy: lacksSound ? .keep : policy,
                 waitingForAnswer: {
                     waiting(library)
                     waitingForAnswer()
                 }
             )
             RecordingTakeFiles.remove(take.url)
-            return book
+            return SavedRecording(book: book, lacksSound: lacksSound)
         }
     }
 

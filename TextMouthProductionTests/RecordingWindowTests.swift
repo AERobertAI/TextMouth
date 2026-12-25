@@ -336,6 +336,27 @@ final class RecordingWindowTests: XCTestCase {
         XCTAssertEqual(harness.openedBooks, [book.id])
     }
 
+    /// A recording whose audiobook lacks some of it is saved, and the
+    /// listener hears that part is missing and that the original stays, with
+    /// the news of the save, not in place of it (B270).
+    func testARecordingSavedInPartSaysSo() async throws {
+        let harness = try RecordingWindowHarness(test: self)
+        harness.model.title = "Kitchen Notes"
+        harness.saver.lacksSound = true
+
+        await harness.model.record()
+        await harness.backend.record(seconds: 1)
+        await harness.model.stop()
+
+        guard case .saved = harness.model.phase else {
+            return XCTFail("not saved: \(harness.model.phase)")
+        }
+        let words = "Saved Recording as Kitchen Notes. Part of the recording is missing from the audiobook. "
+            + "The original audio is kept with the book, and Export offers it."
+        XCTAssertEqual(harness.model.status, words)
+        XCTAssertEqual(harness.announcements.sentences.last, words)
+    }
+
     /// An empty title is saved as "Untitled", as New from Text names one.
     func testAnEmptyTitleIsSavedAsUntitled() async throws {
         let harness = try RecordingWindowHarness(test: self)

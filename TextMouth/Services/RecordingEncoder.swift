@@ -77,6 +77,28 @@ enum RecordingEncoder {
         }
     }
 
+    // MARK: Whether All of It Is There
+
+    /// Whether the encoding at `encoded` is shorter than the take at `take`
+    /// by more than a conversion of sound ever is
+    /// (`ImportAudioConverter.soundLengthError`), and so lacks some of the
+    /// recording (B270): its take, the only whole copy, must then stay. So it
+    /// must when the take's own length can't be read, as nobody can tell. The
+    /// debug log gives both lengths (`RECORDING_ENCODED_SHORT`).
+    /// - Throws: `RecordingEncodingError.encodingFailed` for an encoding that
+    ///   doesn't open or decode.
+    static func lacksSound(_ encoded: URL, of take: URL) async throws -> Bool {
+        switch await AudioMediaProbe.duration(of: encoded) {
+        case .failure(let problem):
+            throw RecordingEncodingError.encodingFailed(problem.reason)
+        case .success(let seconds):
+            let recorded = RecordingTakeFiles.duration(of: take)
+            if let recorded, recorded - seconds <= ImportAudioConverter.soundLengthError { return false }
+            DiagnosticLog.event(.import, "RECORDING_ENCODED_SHORT: \(seconds) of \(recorded.map { "\($0)" } ?? "unknown") seconds")
+            return true
+        }
+    }
+
     // MARK: Chapters
 
     /// The chapters a take's `markers` make, each titled "Marker 1", "Marker
