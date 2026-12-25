@@ -625,12 +625,14 @@ final class EPUBPackageEditorTests: XCTestCase {
             <meta refines="#old" property="collection-type" id="kind">series</meta>
             <meta refines="#old" property="belongs-to-collection" id="all">Old World</meta>
             <link refines="#all" rel="dcterms:source" href="https://example.org/old"/>
+            <meta property="belongs-to-collection">Old Room</meta>
+            <link refines="" rel="record" href="whole.xml" media-type="application/xml"/>
             <link rel="record" href="book.xml" media-type="application/marc"/>
         """)
         for (writer, package) in try saved(EPUBSeries(name: "", number: ""), in: source, reads: NamedDetails()) {
             XCTAssertFalse(package.contains("Old "), writer)
-            XCTAssertEqual(count("<link", in: package), 1, writer)
-            XCTAssertTrue(package.contains("href=\"book.xml\""), writer)
+            XCTAssertEqual(count("<link", in: package), 2, writer)
+            for kept in ["whole.xml", "book.xml"] { XCTAssertTrue(package.contains(kept), "\(writer): \(kept)") }
             XCTAssertTrue(package.contains("Lindqvist, Oskar"), writer)
         }
     }

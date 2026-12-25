@@ -84,7 +84,8 @@ extension EPUBParser {
             }
         }
         var found: Set<ElementPlace> = []
-        var open = ids
+        // "" is a collection without an ID, which nothing refines.
+        var open = ids.filter { !$0.isEmpty }
         while let id = open.popLast() {
             // Each ID is looked at once, so a ring of refinements ends.
             for (place, element) in refining.removeValue(forKey: id) ?? [] {
