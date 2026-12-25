@@ -843,13 +843,17 @@ final class AudioContentTests: XCTestCase {
 extension AudioFileInfo.Tool {
     /// An afinfo stand-in: a child process (`/bin/cat`) that prints the XML
     /// afinfo prints for a file whose first track holds `codec` in a
-    /// `container` ("ac-3" in 'm4af'), written to a file in `folder`, or
-    /// fails when `codec` is nil. It opens no sound file.
-    static func standIn(codec: String?, container: String = "m4af", in folder: URL) throws -> AudioFileInfo.Tool {
+    /// `container` ("ac-3" in 'm4af') and has the other facts given, written
+    /// to a file in `folder`, or fails when `codec` is nil. It opens no sound
+    /// file.
+    static func standIn(
+        codec: String?, container: String = "m4af", channels: Int = 2, sampleRate: Int = 44_100, duration: TimeInterval = 1,
+        in folder: URL
+    ) throws -> AudioFileInfo.Tool {
         let xml = codec.map { """
             <audio_info><audio_file><file_type>'\(container)'</file_type><tracks><track>\
-            <num_channels>2</num_channels><sample_rate>44100</sample_rate>\
-            <format_type>\($0)</format_type><duration>1.0</duration></track></tracks></audio_file></audio_info>
+            <num_channels>\(channels)</num_channels><sample_rate>\(sampleRate)</sample_rate>\
+            <format_type>\($0)</format_type><duration>\(duration)</duration></track></tracks></audio_file></audio_info>
             """ } ?? ""
         let output = folder.appendingPathComponent("afinfo-\(UUID().uuidString).xml")
         try Data(xml.utf8).write(to: output)

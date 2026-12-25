@@ -315,23 +315,23 @@ final class ImportAudioFormatsTests: XCTestCase {
         }
     }
 
-    /// Nobody knows how long a raw stream should last: afinfo works it out
-    /// from the file's size, which counts what is no sound. So a whole one
-    /// with something behind its sound is not told of as lacking any.
+    /// Nobody knows how long a raw stream should last: afinfo may work it out
+    /// from the file's size, which counts what is no sound. So a whole one of
+    /// three seconds, said to last 3.6, is not told of as lacking any, where a
+    /// file whose container states that length is. A stand-in says it, since
+    /// how afinfo measures a raw stream differs from one macOS to the next.
     func testARawStreamIsNotTakenForShort() async throws {
-        let source = try copySample("ac3/tones.ac3")
-        let sound = try Data(contentsOf: source)
-        try (sound + Data(count: sound.count / 10)).write(to: source)
-        let read = try await ImportAudioConverter.inspect(source)
-        let stated = try XCTUnwrap(read).duration
+        var tool = ImportAudioConverter.Tool.afconvert
+        for (path, codec, sampleRate, lacksSound) in [
+            ("ac3/tones.ac3", "ac-3", 32_000, false), ("3gp/tones-aac.3gp", "aac ", 22_050, true),
+        ] {
+            tool.info = try .standIn(codec: codec, channels: 1, sampleRate: sampleRate, duration: 3.6, in: folder)
 
-        let conversion = try await ImportAudioConverter.convert(source)
+            let conversion = try await ImportAudioConverter.convert(copySample(path), using: tool)
 
-        guard case let .success(lasts) = await AudioMediaProbe.duration(of: conversion.converted) else {
-            return XCTFail("The converted file must play")
+            XCTAssertEqual(conversion.duration, 3.6, path)
+            XCTAssertEqual(conversion.partlyDecoded, lacksSound, path)
         }
-        XCTAssertGreaterThan(stated - lasts, ImportAudioConverter.soundLengthError, "the case this is about")
-        XCTAssertFalse(conversion.partlyDecoded)
     }
 
     // MARK: - Importing
