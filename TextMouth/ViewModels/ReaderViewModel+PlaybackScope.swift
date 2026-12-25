@@ -91,8 +91,9 @@ extension ReaderViewModel {
         let kind = PlaybackKind(of: book)
         let scopes = libraryViewModel.playbackScopes
         // A book that already keeps settings of its own waits for nothing,
-        // unless they are an earlier change still waiting.
-        let waits = scopes.pending[book.id] != nil
+        // unless they are exactly an earlier change still waiting.
+        let saved = (libraryViewModel.bookByID(book.id) ?? book).localVoiceSettings
+        let waits = scopes.pending[book.id]?.choices == saved
             || !book.keepsOwnPlayback && scopes.mustWaitForRecords(for: book, nearest: playbackLayers.first)
         let keeper: PlaybackLayer?
         if !waits, let owner = playbackOwner, var scope = libraryViewModel.playbackScope(of: owner.place),
