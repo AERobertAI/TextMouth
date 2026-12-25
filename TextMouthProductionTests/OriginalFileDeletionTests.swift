@@ -83,6 +83,128 @@ final class OriginalFileDeletionTests: XCTestCase {
         XCTAssertFalse(model.showError, "the failure goes to the banner, not the modal alert")
     }
 
+    // MARK: - Another File at the Original's Path (B265)
+
+    /// The question about the original may be answered hours after the
+    /// import. A new edition saved at the same path by then, of another size
+    /// or only of a later date, isn't what the library has, and Move to Trash
+    /// took it. It stays now, and the banner says why, with no Retry, which
+    /// could never succeed. A file nobody touched goes, as before.
+    func testAFileSavedOverTheOriginalSinceItsImportStays() throws {
+        let center = cleanSharedFailureCenter()
+        useAfterImportingBehavior(.askEachTime)
+        let library = makeIntegrationLibraryFolder("Changed Original")
+        let model = LibraryViewModel(initializeServices: false)
+        model.library = Library()
+        /// What happens to the file before the answer, and whether the file is kept then.
+        let changes: [(name: String, change: (URL) throws -> Void, isKept: Bool)] = [
+            ("Another size", { try Data("Low water at seven, not at six.".utf8).write(to: $0) }, true),
+            ("Same size", { url in
+                try Data("Low water at ten. Same size".utf8).write(to: url)
+                try FileManager.default.setAttributes([.modificationDate: Date().addingTimeInterval(60)], ofItemAtPath: url.path)
+            }, true),
+            ("Untouched", { _ in }, false),
+        ]
+        for (name, change, isKept) in changes {
+            center.reset()
+            let original = try makeSandboxDirectory("ChangedOriginal").appendingPathComponent("\(name).txt")
+            // The name in the text makes each a book of its own, not a duplicate of the one before.
+            try Data("Low water at six. \(name)".utf8).write(to: original)
+            model.importSingleFileAsync(from: original, toFolder: library.path)
+            waitForQueuedImports(in: model)
+            XCTAssertEqual(model.importDecisions.current?.originalFile?.url, original, name)
+
+            try change(original)
+            let changed = try Data(contentsOf: original)
+            withTrashPreference(movesToTrash: false) {
+                XCTAssertTrue(model.answerCurrentImportDecision(.deleteOriginal).succeeded, name)
+            }
+
+            XCTAssertEqual(try? Data(contentsOf: original), isKept ? changed : nil, name)
+            XCTAssertTrue(model.importDecisions.isEmpty, name)
+            XCTAssertEqual(
+                center.outstandingFailures().map(\.sentence),
+                isKept ? ["The original file “\(name).txt” could not be deleted: It changed after TextMouth began to import it."] : [],
+                name
+            )
+            XCTAssertTrue(center.outstandingFailures().allSatisfy { $0.retry == nil }, name)
+        }
+    }
+
+    /// The same for a ZIP archive, which its import reads in another way.
+    func testAnArchiveSavedOverTheOriginalSinceItsImportStays() throws {
+        let center = cleanSharedFailureCenter()
+        useAfterImportingBehavior(.askEachTime)
+        let archive = try makeTemporaryZip(prefix: "ChangedArchive", entries: ["Tides.txt": Data("Low water at six.".utf8)])
+        addTeardownBlock { try? FileManager.default.removeItem(at: archive) }
+        let model = LibraryViewModel(initializeServices: false)
+        model.library = Library()
+        model.importZipAsync(from: archive, toFolder: makeIntegrationLibraryFolder("Changed Archive").path)
+        waitForQueuedImports(in: model)
+        XCTAssertEqual(model.importDecisions.current?.originalFile?.url, archive)
+
+        try Data("the second half of a download".utf8).write(to: archive)
+        withTrashPreference(movesToTrash: false) {
+            model.answerCurrentImportDecision(.deleteOriginal)
+        }
+
+        XCTAssertTrue(FileManager.default.fileExists(atPath: archive.path), "the new archive went")
+        XCTAssertEqual(center.outstandingFailures().map(\.key), [.originalFile(archive.path)])
+    }
+
+    /// A deletion that failed can be retried from the banner a day later. By
+    /// then the path may hold another file too, which the retry leaves alone.
+    func testARetryLeavesAFileSavedOverTheOriginalAlone() throws {
+        let center = cleanSharedFailureCenter()
+        let (original, unlock) = try lockedOriginal("Retried Edition.epub")
+        let model = LibraryViewModel(initializeServices: false)
+        let imported = try XCTUnwrap(ImportRequest().importing(original).originalStamp)
+        withTrashPreference(movesToTrash: false) {
+            model.deleteOriginalFile(at: original, unchangedSince: imported)
+        }
+        XCTAssertNotNil(center.outstandingFailures().first?.retry, "a deletion that failed can be tried again")
+
+        unlock()
+        try Data("the second edition".utf8).write(to: original)
+        withTrashPreference(movesToTrash: false) {
+            center.retry(.originalFileCleanup)
+        }
+
+        XCTAssertEqual(try String(contentsOf: original, encoding: .utf8), "the second edition")
+        XCTAssertEqual(center.outstandingFailures().map(\.key), [.originalFile(original.path)])
+        XCTAssertNil(center.outstandingFailures().first?.retry)
+    }
+
+    /// In a folder that can't be looked into, as on a share that lost its
+    /// connection, nothing tells whether the file is still the one imported.
+    /// It stays, the banner says why, and Retry deletes it once it can be
+    /// looked at. An import that begins while it can't be marks it as one to
+    /// keep, since no later look could say what was read.
+    func testAnOriginalThatCannotBeExaminedStays() throws {
+        let center = cleanSharedFailureCenter()
+        let folder = try makeSandboxDirectory("UnseenOriginal")
+        let original = try writeOriginal(named: "Unseen.epub", in: folder)
+        let request = ImportRequest().importing(original)
+        XCTAssertTrue(request.appliesAfterImportingBehavior)
+        XCTAssertTrue(ImportRequest().importing(folder).appliesAfterImportingBehavior, "a folder is kept in its own way")
+        let model = LibraryViewModel(initializeServices: false)
+        let deleted = CallLog<URL>()
+        XCTAssertEqual(chmod(folder.path, 0), 0)
+        addTeardownBlock { _ = chmod(folder.path, 0o755) }
+
+        XCTAssertFalse(ImportRequest().importing(original).appliesAfterImportingBehavior)
+        model.deleteOriginalFile(at: original, unchangedSince: request.originalStamp) { deleted.record($0) }
+        XCTAssertEqual(deleted.calls, [])
+        let failure = try XCTUnwrap(center.outstandingFailures().first)
+        XCTAssertNotNil(failure.retry)
+        XCTAssertFalse(failure.sentence.contains("It changed after"), failure.sentence)
+
+        XCTAssertEqual(chmod(folder.path, 0o755), 0)
+        center.retry(.originalFileCleanup)
+        XCTAssertEqual(deleted.calls, [original])
+        XCTAssertTrue(center.outstandingFailures().isEmpty)
+    }
+
     // MARK: - The Trash
 
     /// With the Trash preference on, the original goes through the Trash

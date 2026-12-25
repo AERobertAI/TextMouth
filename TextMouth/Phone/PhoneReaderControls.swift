@@ -148,6 +148,14 @@ enum PhoneReaderControls {
                 hint: BookContentWording.showTextAsHint,
                 traits: .button
             )
+        case .showTextBy:
+            // "Show text by, Page, button" (FR95).
+            return PhoneControlDescription(
+                label: BookContentWording.showTextByLabel,
+                value: BookContentWording.name(of: state.textShownBy),
+                hint: BookContentWording.showTextByHint,
+                traits: .button
+            )
         case .previousInFolder, .nextInFolder, .previousInReadingList, .nextInReadingList:
             return bookMove(control, in: state)
         }

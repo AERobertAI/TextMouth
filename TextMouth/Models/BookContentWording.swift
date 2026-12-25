@@ -107,6 +107,55 @@ enum BookContentWording {
         }
     }
 
+    // MARK: - Show Text By
+
+    /// The title of the Mac's View > Show Text By submenu.
+    static var showTextByMenu: String {
+        // Translators: Title of a submenu in the Mac's View menu, after "Show Text As". Its two items choose how much of the book's formatted text the reader window shows at once: Chapter or Page.
+        InterfaceText.line("bookContent.showTextBy.menu", "Show Text By")
+    }
+
+    /// The label of the iPhone reader's button that changes how much of the
+    /// formatted text shows at once.
+    static var showTextByLabel: String {
+        // Translators: Label of a button on the iPhone's reader screen, after "Show text as". VoiceOver reads it followed by its value: "Chapter" or "Page". Each press changes how much of the book's formatted text is shown at once.
+        InterfaceText.line("bookContent.showTextBy.label", "Show text by")
+    }
+
+    /// The hint of the iPhone reader's Show text by button.
+    static var showTextByHint: String {
+        // Translators: VoiceOver hint of the iPhone reader's "Show text by" button. It says what the button does, without naming a gesture. "Formatted text" is the book's text shown with its formatting.
+        InterfaceText.line("bookContent.showTextBy.hint", "Changes how much of this book's formatted text is shown at once: a chapter or a page.")
+    }
+
+    /// `scope`'s name: an item of the Mac's Show Text By menu, the iPhone's
+    /// Show text by button's value, and what VoiceOver says after a press
+    /// of the button.
+    static func name(of scope: FormattedTextScope) -> String {
+        switch scope {
+        case .chapter:
+            // Translators: One of two choices for how much of a book's formatted text is shown at once: a whole chapter. An item of the Mac's Show Text By menu, and the value VoiceOver reads for the iPhone reader's "Show text by" button.
+            return InterfaceText.line("bookContent.showTextBy.chapter", "Chapter")
+        case .page:
+            // Translators: One of two choices for how much of a book's formatted text is shown at once: one page, as the book numbers its pages. An item of the Mac's Show Text By menu, and the value VoiceOver reads for the iPhone reader's "Show text by" button.
+            return InterfaceText.line("bookContent.showTextBy.page", "Page")
+        }
+    }
+
+    /// The button before the page shown, with one page at a time: it shows
+    /// the page before.
+    static var previousPage: String {
+        // Translators: Button at the top of the book's formatted text while one page of the book is shown at a time. It shows the page before; the book goes on being read aloud where it was.
+        InterfaceText.line("bookContent.previousPage", "Previous page")
+    }
+
+    /// The button after the page shown, with one page at a time: it shows
+    /// the page after.
+    static var nextPage: String {
+        // Translators: Button at the bottom of the book's formatted text while one page of the book is shown at a time. It shows the page after; the book goes on being read aloud where it was.
+        InterfaceText.line("bookContent.nextPage", "Next page")
+    }
+
     // MARK: - Long Chapters
 
     /// The button before the part shown of a chapter too long to show at

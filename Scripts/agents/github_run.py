@@ -965,7 +965,7 @@ def run_remotely(cwd, parent, request, destination, message, limit_minutes=None,
 def unknown_classes(cwd, commit, request):
     """The test classes that `request`, or a part of its list, names and that no test source of `commit`, or of the part's own version,
     has. A run with such a name would run nothing for it, or fail after its build, so a sender asks before it sends."""
-    asked = [(commit, request), *((part.version or commit, part.request) for part in shared_list.parts(request))]
+    asked = [(commit, request), *((part.version or commit, part.request) for part in shared_list.parts(request, most=None))]
     names = sorted({(str(name).split("/")[0], version) for version, each in asked
                     for name in [*each.get("classes", []), *each.get("ios_ui_classes", [])]})
     return [name for name, version in names
@@ -1074,6 +1074,12 @@ def check_dealt(cwd, source, listed):
         raise RemoteFailure(f"{'; '.join(empty_refused)}. The whole suite, also in pieces, is \"areas\": [\"all\"] in every version")
 
 
+def held_parts(destination, listed):
+    """The names of the parts in `listed` that have not ended yet, and so still hold a place against MOST_PARTS."""
+    done = shared_list.results(destination)
+    return [entry["name"] for entry in listed if entry["name"] not in done]
+
+
 def add_parts(cwd, destination, entries, version=None, before=None):
     """Adds the parts `entries` to the list that the folder `destination` belongs to: in front of the part named `before`, or at the end.
     With `version`, a commit, they are done with that one, and without it with the list's own. Refuses, by a RemoteFailure or a ValueError,
@@ -1093,9 +1099,18 @@ def add_parts(cwd, destination, entries, version=None, before=None):
         names = [entry["name"] for entry in listed]
         if before is not None and before not in names:
             raise RemoteFailure(f"the list has no part {before}")
+        if not isinstance(entries, list) or not entries:
+            raise ValueError(f"{shared_list.LIST_KEY} must hold 1 to {shared_list.MOST_PARTS} parts")
+        held = held_parts(destination, listed)
+        if len(held) + len(entries) > shared_list.MOST_PARTS:
+            free = max(0, shared_list.MOST_PARTS - len(held))
+            places = "1 place is" if free == 1 else f"{free} places are"
+            by = f" ({len(held)} held by {', '.join(held)})" if held else ""
+            raise ValueError(f"{shared_list.LIST_KEY} must hold 1 to {shared_list.MOST_PARTS} parts: "
+                             f"{len(entries)} added, {places} free{by}")
         place = len(names) if before is None else names.index(before)
         request = {**content["request"], shared_list.LIST_KEY: [*listed[:place], *entries, *listed[place:]]}
-        added = [part for part in shared_list.parts(request) if part.name not in names]
+        added = [part for part in shared_list.parts(request, most=None) if part.name not in names]
         check_bench(cwd, content["tree"], added)
         # Only the added parts can lack a class now, but the list's own commit isn't known here, only its tree.
         unknown = unknown_classes(cwd, content["tree"], request)
@@ -1137,9 +1152,40 @@ class Collector:
     def __init__(self, cwd, destination, folder, message, mails, progress):
         """The list's folder is `destination`, and this run's results go to `folder`. Without `mails` nothing is mailed."""
         self.cwd, self.destination, self.folder, self.message, self.progress = cwd, destination, folder, message, progress
-        self.mails, self.mailed, self.seen, self.troubles = mails, [], None, set()
+        self.mails, self.mailed, self.seen, self.troubles, self.refusals = mails, [], None, set(), set()
         # What an earlier run brought isn't downloaded again.
         self.here = set(shared_list.results(destination))
+
+    def _check_mail_refusals(self, run_id, collected):
+        """Records and logs any mail refusal seen in `collected` parts, and clears refused parts once they end."""
+        done = shared_list.results(self.destination)
+        pending = read_record(self.destination / PENDING_FILE)
+        same_run = pending is not None and pending.get("run_id") == run_id
+        mailed = list(dict.fromkeys([*(pending.get("mailed", []) if same_run else []), *self.mailed]))
+        if same_run and isinstance(pending.get("mail_refused"), dict):
+            kept = [name for name in pending["mail_refused"].get("parts", []) if name not in done]
+            if kept != pending["mail_refused"].get("parts", []):
+                updated = {**pending}
+                if kept:
+                    updated["mail_refused"] = {**pending["mail_refused"], "parts": kept}
+                else:
+                    updated.pop("mail_refused", None)
+                write_record(self.destination / PENDING_FILE, updated)
+                pending = updated
+        for content in collected:
+            if not content.get("mail"):
+                continue
+            refused = [name for name in mailed if name not in done]
+            if not refused:
+                continue
+            reason = str(content["mail"]).removeprefix("mail not taken: ").rstrip(".")
+            key = (tuple(refused), reason)
+            if key not in self.refusals:
+                self.refusals.add(key)
+                self.progress(f"mail refused by Mac {content.get('job')} for {', '.join(refused)}: {reason}")
+            if same_run:
+                pending = {**pending, "mail_refused": {"parts": refused, "reason": reason, "job": content.get("job")}}
+                write_record(self.destination / PENDING_FILE, pending)
 
     def __call__(self, run, commit, going):
         """Collects what `run` has by now. While it is `going`, trouble is told and tried again at the next call; at the end it is
@@ -1147,14 +1193,22 @@ class Collector:
         try:
             listed = read_list(self.destination)["request"][shared_list.LIST_KEY]
             wanted = {entry["name"] for entry in listed} - self.here
+            collected = []
             for folder in download_parts(run["databaseId"], self.folder, wanted):
                 for content in shared_list.results(folder).values():
                     self.progress(shared_list.result_line(content))
+                    collected.append(content)
+            if collected:
+                self._check_mail_refusals(run["databaseId"], collected)
             if going and self.mails and listed != self.seen:
                 new = mail(self.cwd, run["databaseId"], commit, listed, shared_list.results(self.destination), self.message)
                 self.seen = listed
                 if new:
                     self.mailed += new
+                    pending = read_record(self.destination / PENDING_FILE)
+                    if pending and pending.get("run_id") == run["databaseId"]:
+                        mailed = list(dict.fromkeys([*pending.get("mailed", []), *self.mailed]))
+                        write_record(self.destination / PENDING_FILE, {**pending, "mailed": mailed})
                     self.progress(f"mailed to the run: {', '.join(new)}")
         except (RemoteFailure, ValueError) as trouble:
             if not going:

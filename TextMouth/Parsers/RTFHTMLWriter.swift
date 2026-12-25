@@ -86,8 +86,8 @@ package enum RTFHTMLWriter {
         /// item has when it counts on, and whether its numbers end in ")".
         private struct OpenList {
             let numbered: Bool
-            var next = 1
-            var usesParenthesis = false
+            var next: Int
+            let usesParenthesis: Bool
 
             /// The tags that close the list and the item open in it.
             var closing: String { numbered ? "</li>\n</ol>\n" : "</li>\n</ul>\n" }
@@ -153,21 +153,19 @@ package enum RTFHTMLWriter {
             while openLists.count > depth + 1 {
                 output += openLists.removeLast().closing
             }
-            var follows: OpenList?
-            if openLists.count == depth + 1 {
-                let open = openLists[depth]
-                if open.numbered == numbered, !numbered || (paragraph.listNumber ?? open.next) == open.next {
-                    // The next item of the same list.
-                    output += "</li>\n"
-                    openLists[depth].next += 1
-                } else {
-                    // The kind of list or its count changed: a new list begins.
-                    follows = openLists.removeLast()
-                    output += open.closing
-                    openList(paragraph, numbered: numbered, after: follows, to: &output)
-                }
+            let open = openLists.count > depth ? openLists[depth] : nil
+            if let open, open.numbered == numbered, !numbered || (paragraph.listNumber ?? open.next) == open.next {
+                // The next item of the same list.
+                output += "</li>\n"
+                openLists[depth].next += 1
             } else {
-                openList(paragraph, numbered: numbered, after: nil, to: &output)
+                // The first list at this depth, or another in place of one
+                // of the other kind or with another count.
+                if let open {
+                    openLists.removeLast()
+                    output += open.closing
+                }
+                openList(paragraph, numbered: numbered, after: open, to: &output)
             }
             output += "<li>\(inline(paragraph, emphasis: true))"
         }
@@ -179,20 +177,17 @@ package enum RTFHTMLWriter {
         /// count on from 1, or take the two for one list, which only another
         /// delimiter ("1)" after "1.") keeps apart.
         private mutating func openList(_ paragraph: RTFParagraph, numbered: Bool, after previous: OpenList?, to output: inout String) {
-            guard numbered else {
-                output += "<ul>\n"
-                openLists.append(OpenList(numbered: false))
-                return
-            }
             let number = paragraph.listNumber ?? 1
-            let usesParenthesis = previous.map { $0.numbered && !$0.usesParenthesis } ?? false
-            if number != 1 || previous?.numbered == true {
-                let delimiter = usesParenthesis ? ")" : "."
-                output += "<ol \(HTMLToMarkdownConverter.listStartAttribute)=\"\(number)\(delimiter)\">\n"
-            } else {
+            let followsNumbers = numbered && previous?.numbered == true
+            let list = OpenList(numbered: numbered, next: number + 1, usesParenthesis: followsNumbers && previous?.usesParenthesis == false)
+            openLists.append(list)
+            if !numbered {
+                output += "<ul>\n"
+            } else if number == 1, !followsNumbers {
                 output += "<ol>\n"
+            } else {
+                output += "<ol \(HTMLToMarkdownConverter.listStartAttribute)=\"\(number)\(list.usesParenthesis ? ")" : ".")\">\n"
             }
-            openLists.append(OpenList(numbered: true, next: number + 1, usesParenthesis: usesParenthesis))
         }
 
         /// Closes every list open, and writes the pictures that stand after it.

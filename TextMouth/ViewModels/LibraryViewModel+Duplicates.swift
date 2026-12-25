@@ -101,18 +101,53 @@ extension LibraryViewModel {
         let books = DispatchQueue.main.sync { library.libraryBooks.filter { $0.md5Hash == checksum } }
         var match = LibraryChecksumMatch.none
         for book in books {
-            let outcome = try? BookFileReading.read(book, check: ImportCancellation.throwIfCancelled)
-            guard case .read(let reading) = outcome else {
-                if match == .none { match = .unproven }
-                continue
-            }
-            switch reading.verdict(on: book) {
+            switch checkChecksum(of: book) {
             case .isTheFiles: match = .held
-            case .isUnproven: if match == .none { match = .unproven }
-            case .isAnothers: DispatchQueue.main.sync { correctChecksum(of: book, to: reading.checksum) }
+            case .isUnproven, nil: if match == .none { match = .unproven }
+            case .isAnothers: break
             }
         }
         return match
+    }
+
+    /// Reads the files of `book`, and gives its row their checksum when the row certainly has another file's.
+    /// - Parameter countsAudioEdits: As `BookFileReading.verdict(on:countsAudioEdits:isHeldElsewhere:)` has it.
+    /// - Returns: What the files say of the row's checksum, or nil when they can't be read now.
+    private nonisolated func checkChecksum(of book: Book, countsAudioEdits: Bool = false) -> BookFileReading.Verdict? {
+        autoreleasepool {
+            let outcome = try? BookFileReading.read(book, check: ImportCancellation.throwIfCancelled)
+            guard case .read(let reading) = outcome else { return nil }
+            let verdict = reading.verdict(on: book, countsAudioEdits: countsAudioEdits)
+            if verdict == .isAnothers {
+                DispatchQueue.main.sync { correctChecksum(of: book, to: reading.checksum) }
+            }
+            return verdict
+        }
+    }
+
+    /// Looks at the files of the books whose rows have one of `checksums`, by which a sync left another device's new book
+    /// out (B269). A row that certainly has another file's checksum gets its own file's, and the next sync adds the book.
+    ///
+    /// Every sync leaves the same books out again, and one comes every few minutes. So each checksum is looked at once in a
+    /// launch, off the main thread, and only the files are read that can show it to be wrong. None is downloaded.
+    func lookAtFiles(withChecksums checksums: Set<String>) {
+        let unseen = checksums.subtracting(checksumsLookedAt)
+        guard !unseen.isEmpty else { return }
+        checksumsLookedAt.formUnion(unseen)
+        let books = library.libraryBooks.filter { unseen.contains($0.md5Hash) }
+        let earlier = checksumLook
+        checksumLook = Task {
+            // One look at a time, however many books a first sync leaves out.
+            await earlier?.value
+            let hasCorrected = await OffMainWork.run(on: .global(qos: .utility)) {
+                var hasCorrected = false
+                for book in books where BookFileReading.canShowAnothersChecksum(of: book) {
+                    if self.checkChecksum(of: book, countsAudioEdits: true) == .isAnothers { hasCorrected = true }
+                }
+                return hasCorrected
+            }
+            if hasCorrected { SyncCenter.shared.applyAtNextSync() }
+        }
     }
 
     /// Gives the row of `book` the checksum of the file it holds, which a reading found to be another than the row's
@@ -284,7 +319,7 @@ extension LibraryViewModel {
         case .keepOriginal:
             return nil
         case .deleteAfterImport:
-            deleteOriginalFile(at: url)
+            deleteOriginalFile(at: url, unchangedSince: request.originalStamp)
             return nil
         case .askEachTime:
             return ImportDecision(kind: .originalFile(.init(url: url, bookID: bookID)), request: request)
@@ -1087,7 +1122,7 @@ extension LibraryViewModel {
         with answer: ImportDecisionAnswer
     ) -> OperationOutcome {
         if answer == .deleteOriginal {
-            deleteOriginalFile(at: original.url)
+            deleteOriginalFile(at: original.url, unchangedSince: decision.request.originalStamp)
         }
         importDecisions.settleCurrent()
         openAfterImport(original.bookID, request: decision.request)
@@ -1323,28 +1358,49 @@ extension LibraryViewModel {
     /// settles an earlier failure for the file. Leaving a file behind loses
     /// nothing, so such a failure never holds up quitting.
     ///
+    /// A file that changed since its import read it isn't the one the library
+    /// has, whether the listener is asked hours later or a retry comes a day
+    /// after. It stays, and is reported with that reason and without a retry
+    /// (B265). One that can't be examined now stays too, and can be tried again.
+    ///
     /// - Parameters:
     ///   - url: The original file.
+    ///   - imported: The file's stamp from before its import
+    ///     (`ImportRequest.originalStamp`); nil when it isn't known.
     ///   - delete: Removes the file; tests replace it, so nothing they do
     ///     reaches the real Trash. Its retry removes the same way.
     func deleteOriginalFile(
         at url: URL,
+        unchangedSince imported: FileStamp? = nil,
         using delete: @escaping @MainActor @Sendable (URL) throws -> Void = { url in
             try FileImportService.deleteOriginalFile(at: url)
         }
     ) {
-        let movesToTrash = removalPreferences.movesToTrash
+        let subject = PersistenceFailure.Subject.originalFile(path: url.path, movesToTrash: removalPreferences.movesToTrash)
         do {
+            if let imported { try Self.checkOriginal(at: url, isStill: imported) }
             try delete(url)
             failureCenter.recordSuccess(.originalFile(url.path))
+        } catch let changed as OriginalFileChanged {
+            failureCenter.recordFailure(subject, path: url.path, error: changed)
         } catch {
-            failureCenter.recordFailure(
-                .originalFile(path: url.path, movesToTrash: movesToTrash),
-                path: url.path,
-                error: error
-            ) { [weak self] _ in
-                self?.deleteOriginalFile(at: url, using: delete)
+            failureCenter.recordFailure(subject, path: url.path, error: error) { [weak self] _ in
+                self?.deleteOriginalFile(at: url, unchangedSince: imported, using: delete)
             }
         }
+    }
+
+    /// Checks that the file at `url` is the one its import read, which had the
+    /// stamp `imported`. A file that is gone passes, since it counts as
+    /// removed, and so does a folder, which the deletion itself refuses.
+    /// - Throws: `OriginalFileChanged` when another file lies there, or the
+    ///   system's reason when the file can't be examined.
+    private static func checkOriginal(at url: URL, isStill imported: FileStamp) throws {
+        guard !MaintenanceFileAccess.live.isGone(url), !FolderContents.isFolder(url) else { return }
+        guard let now = FileStamp(of: url) else {
+            _ = try FileManager.default.attributesOfItem(atPath: url.path)
+            throw CocoaError(.fileReadUnknown)
+        }
+        guard now.byteCount == imported.byteCount, now.hasSameModificationTime(as: imported) else { throw OriginalFileChanged() }
     }
 }

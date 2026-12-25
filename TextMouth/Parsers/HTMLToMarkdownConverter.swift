@@ -774,7 +774,9 @@ package enum HTMLToMarkdownConverter {
         var itemCount = 0
         // Where the writer says the list begins, and its delimiter.
         let written = (try? listElement.attr(Self.listStartAttribute)) ?? ""
-        let start = ordered ? Int(written.dropLast()) : nil
+        // A list's number has nine digits at most in Markdown, and a page may
+        // write anything in the attribute.
+        let start = ordered ? Int(written.dropLast()).flatMap { (0...99_999_999).contains($0) ? $0 : nil } : nil
         let delimiter = start != nil && written.hasSuffix(")") ? ")" : "."
         // A list that begins past 1 cannot interrupt a paragraph, and one
         // after another list must not join it.

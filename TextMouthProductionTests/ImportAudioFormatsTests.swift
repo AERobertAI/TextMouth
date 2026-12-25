@@ -276,6 +276,7 @@ final class ImportAudioFormatsTests: XCTestCase {
             let conversion = try await ImportAudioConverter.convert(source)
 
             XCTAssertEqual(conversion.converted.pathExtension, "m4a", sample.path)
+            XCTAssertFalse(conversion.partlyDecoded, "\(sample.path): a whole file is not told of as lacking sound")
             let convertedRead = try await AudioFileInfo.read(conversion.converted)
             let converted = try XCTUnwrap(convertedRead, sample.path)
             XCTAssertEqual(converted.formatID, sample.codec, sample.path)
@@ -290,6 +291,46 @@ final class ImportAudioFormatsTests: XCTestCase {
                 XCTAssertEqual(converted.bitsPerSample, 16, sample.path)
             }
             print("FMT09 conversion time \(sample.path): \(String(format: "%.2f", conversion.secondsTaken)) s")
+        }
+    }
+
+    /// The limit is a time, the same for a file of any length (B266): an hour
+    /// that lacks four seconds passed as whole while the limit was half of a
+    /// percent. A file longer than its source lacks nothing.
+    func testAConversionLacksSoundOnceItIsShortByMoreThanTheLimit() async throws {
+        let file = folder.appendingPathComponent("three.m4a")
+        try AudioTestFixtures.writeAACSilence(to: file, duration: 3)
+        let limit = ImportAudioConverter.soundLengthError
+        for (stated, lacksSound) in [(3, false), (3 + limit * 0.8, false), (3 + limit * 1.2, true), (2.5, false)] {
+            let found = try await ImportAudioConverter.check(file, against: stated, from: "three.wav")
+            XCTAssertEqual(found, lacksSound, "\(stated) seconds stated")
+        }
+        do {
+            _ = try await ImportAudioConverter.check(file, against: 6, from: "three.wav")
+            XCTFail("Half of a file must not be taken for it")
+        } catch let failure as ImportAudioConverter.Failure {
+            XCTAssertEqual(
+                failure, .checkFailed(fileName: "three.wav", reason: FFmpegImportWording.convertedFileLasts(3, not: 6))
+            )
+        }
+    }
+
+    /// Nobody knows how long a raw stream should last: afinfo may work it out
+    /// from the file's size, which counts what is no sound. So a whole one of
+    /// three seconds, said to last 3.6, is not told of as lacking any, where a
+    /// file whose container states that length is. A stand-in says it, since
+    /// how afinfo measures a raw stream differs from one macOS to the next.
+    func testARawStreamIsNotTakenForShort() async throws {
+        var tool = ImportAudioConverter.Tool.afconvert
+        for (path, codec, sampleRate, lacksSound) in [
+            ("ac3/tones.ac3", "ac-3", 32_000, false), ("3gp/tones-aac.3gp", "aac ", 22_050, true),
+        ] {
+            tool.info = try .standIn(codec: codec, channels: 1, sampleRate: sampleRate, duration: 3.6, in: folder)
+
+            let conversion = try await ImportAudioConverter.convert(copySample(path), using: tool)
+
+            XCTAssertEqual(conversion.duration, 3.6, path)
+            XCTAssertEqual(conversion.partlyDecoded, lacksSound, path)
         }
     }
 

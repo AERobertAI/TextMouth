@@ -81,6 +81,25 @@ class RequestTests(unittest.TestCase):
         mixed = shared_list.parts({"list": [practice("a"), {"name": "speed", "kind": "speed"}]})
         self.assertEqual(shared_list.runner_for(mixed), "xcode-27")
 
+    def test_a_letter_may_hold_more_than_twenty_parts_in_all_when_at_most_twenty_are_unfinished(self):
+        old = [practice(name) for name in names(15)]
+        more = [practice(f"b{number:02}") for number in range(1, 11)]
+        done = set(names(10))
+        letter = {shared_list.MAIL_KEY: "7001", shared_list.LIST_KEY: [*old, *more]}
+        # With 10 done, 15 of the 25 parts are unfinished: accepted.
+        self.assertEqual(shared_list.from_letter(letter, 7001, old, done=done), [*old, *more])
+        # A second letter on top of a known list that already holds 25 parts works too.
+        third = [*old, *more, practice("c01")]
+        self.assertEqual(shared_list.from_letter({shared_list.MAIL_KEY: "7001", shared_list.LIST_KEY: third}, 7001, [*old, *more], done=done),
+                         third)
+        # With 21 unfinished, refused.
+        too_many = [*old, *[practice(f"b{number:02}") for number in range(1, 17)]]
+        with self.assertRaisesRegex(ValueError, "at most 20 unfinished parts"):
+            shared_list.from_letter({shared_list.MAIL_KEY: "7001", shared_list.LIST_KEY: too_many}, 7001, old, done=done)
+        # Finished parts still cannot be left out of the letter.
+        with self.assertRaisesRegex(ValueError, "leaves out or changes a01"):
+            shared_list.from_letter({shared_list.MAIL_KEY: "7001", shared_list.LIST_KEY: [*old[1:], *more]}, 7001, old, done=done)
+
 
 class VoiceOverPartTests(unittest.TestCase):
     """The plan's look at the VoiceOver parts, whose bench is not in every commit."""

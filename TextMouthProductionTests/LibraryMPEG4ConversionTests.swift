@@ -233,7 +233,8 @@ final class LibraryMPEG4ConversionTests: OpusConversionTestCase {
 
     /// When part of a file's sound can't be decoded, the listener is told so
     /// with the news that the book is ready, and that file's original, which
-    /// may be its only copy, stays in the package though Settings keeps none.
+    /// may be its only copy, stays in the package though Settings keeps none:
+    /// the news says that too, or it would sound like a loss (B266).
     func testAFileDecodedInPartIsToldOfAndItsOriginalKept() async throws {
         let (world, aac) = try makeWorld("MPEG-4 Damaged")
         world.library.oggConversion.tool.ffmpeg = ffmpegTool(helper: try standInOfTwoSeconds(refusedPackets: 3))
@@ -246,13 +247,37 @@ final class LibraryMPEG4ConversionTests: OpusConversionTestCase {
         XCTAssertEqual(world.library.errorTitle, "Harbor Dramas")
         XCTAssertEqual(
             world.library.errorMessage,
-            "“Harbor Dramas” is ready to play. Part of “03.mp3” could not be decoded and is kept as silence."
+            "“Harbor Dramas” is ready to play. Part of “03.mp3” could not be decoded and is kept as silence. "
+                + "The original audio is kept with the book, and Export offers it."
         )
         XCTAssertEqual(OggTestFixtures.names(in: tracks), ["01.wav", "02.m4a", "03.m4a", "manifest.json"])
         XCTAssertEqual(try Data(contentsOf: tracks.appendingPathComponent("02.m4a")), aac)
         let kept = ImportAudioConverter.keptOriginals(inPackage: book.tmbDirectory)
         XCTAssertEqual(kept.map(\.lastPathComponent), ["03.mp3"])
         XCTAssertEqual(try kept.map { try Data(contentsOf: $0) }, [matroska])
+    }
+
+    /// Converted files that come out short of what they were made from lack
+    /// sound (B266): the listener is told of each, and its original stays in
+    /// the package though Settings keeps none, whether the converted file took
+    /// its place or stands beside it.
+    func testAShortConversionIsToldOfAndItsOriginalKept() async throws {
+        let (world, _) = try makeWorld("MPEG-4 Short")
+        let short = try makeSandboxDirectory("MPEG-4 Short Copy").appendingPathComponent("half.m4a")
+        try AudioTestFixtures.writeAACSilence(to: short, duration: 0.5)
+        world.library.oggConversion.tool.command = { _, output, _, _ in (URL(fileURLWithPath: "/bin/cp"), [short.path, output.path]) }
+        let (book, tracks) = try makeBookOfTracks(endingWith: "03.ogg", holding: Self.ogg, in: world)
+
+        let result = await convert(book, in: world)
+
+        XCTAssertEqual(result, .converted(
+            tracks: 2,
+            notice: "Part of “03.ogg” and “02.m4a” could not be decoded. The original audio is kept with the book, and Export offers it."
+        ))
+        XCTAssertEqual(OggTestFixtures.names(in: tracks), ["01.wav", "02.m4a", "03.m4a", "manifest.json"])
+        let kept = ImportAudioConverter.keptOriginals(inPackage: book.tmbDirectory)
+        XCTAssertEqual(kept.map(\.lastPathComponent), ["02.m4a", "03.ogg"])
+        XCTAssertEqual(try kept.map { try Data(contentsOf: $0) }, [Self.opus, Self.ogg])
     }
 
     /// The converted file keeps the chapters the file's own list names, so
@@ -635,27 +660,49 @@ final class LibraryMPEG4ConversionTests: OpusConversionTestCase {
 
     /// TextMouth ends once the record names the converted track, before its
     /// source went: the next launch moves the source among the kept originals,
-    /// so nothing converts it into the book a second time (FU107). A WavPack
-    /// correction file goes along, and sync hears of both.
+    /// so nothing converts it into the book a second time (FU107), and sync
+    /// hears that it went.
     func testASourceThatAStopLeftIsKeptAsAnOriginal() async throws {
         let (world, _) = try makeWorld("MPEG-4 Stopped Late")
-        let (book, tracks) = try makeBookOfTracks(endingWith: "03.wv", holding: Self.ogg, in: world)
-        try Data("correction".utf8).write(to: tracks.appendingPathComponent("03.wvc"))
+        let (book, tracks) = try makeBookOfTracks(endingWith: "03.ogg", holding: Self.ogg, in: world)
         let inPackage = tracks.lastPathComponent
-        try book.writeSyncPointer(away: [], here: ["\(inPackage)/03.wv", "\(inPackage)/03.wvc"])
-        let hidden = try writeConverted(from: tracks.appendingPathComponent("03.wv"))
+        try book.writeSyncPointer(away: [], here: ["\(inPackage)/03.ogg"])
+        let hidden = try writeConverted(from: tracks.appendingPathComponent("03.ogg"))
         _ = AudioConversionJournal.begin(for: book.id, [hidden], in: tracks)
         XCTAssertNotNil(try LibraryViewModel.commitTracks([hidden], of: book, folder: tracks))
 
         world.library.settleStoppedConversions()
 
         XCTAssertEqual(OggTestFixtures.names(in: tracks), ["01.wav", "02.m4a", "03.m4a", "manifest.json"])
-        let kept = ImportAudioConverter.keptOriginals(inPackage: book.tmbDirectory)
-        XCTAssertEqual(try kept.map { try Data(contentsOf: $0) }, [Self.ogg, Data("correction".utf8)])
-        XCTAssertEqual(
-            StoreFetch.pointer(in: book.tmbDirectory)?.deleted,
-            ["\(inPackage)/03.wv": "\(inPackage)/03.m4a", "\(inPackage)/03.wvc": "\(inPackage)/03.m4a"]
-        )
+        XCTAssertEqual(try keptOriginals(of: book), [Self.ogg])
+        XCTAssertEqual(StoreFetch.pointer(in: book.tmbDirectory)?.deleted, ["\(inPackage)/03.ogg": "\(inPackage)/03.m4a"])
+        XCTAssertFalse(isNoted(book))
+    }
+
+    /// A WavPack file's correction file goes along with it, and sync hears of
+    /// both (FU107). The book is of one file: a package's list of tracks
+    /// leaves WavPack files out (`BookFormat.packageTrackExtensions`), so no
+    /// book of tracks has one for a conversion to take the place of.
+    func testACorrectionFileThatAStopLeftIsKeptWithItsOriginal() async throws {
+        let (world, _) = try makeWorld("MPEG-4 Stopped Correction")
+        let (lossy, correction) = (Data("lossy".utf8), Data("correction".utf8))
+        let (book, file) = try makeElegy(named: "Elegy.wv", holding: lossy, in: world)
+        let package = book.tmbDirectory
+        try correction.write(to: package.appendingPathComponent("Elegy.wvc"))
+        try book.writeSyncPointer(away: [], here: ["Elegy.wv", "Elegy.wvc"])
+        let named = try stopConversion(of: file, in: package, of: book)
+        // The record and the library named the converted file before the stop.
+        var renamed = book
+        renamed.filePath = named.converted.path
+        try renamed.saveBookInfoThrowing()
+        let row = try XCTUnwrap(world.library.library.books.firstIndex { $0.id == book.id })
+        world.library.library.books[row] = renamed
+
+        world.library.settleStoppedConversions()
+
+        XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: package.path).filter { $0.hasPrefix("Elegy") }, ["Elegy.m4a"])
+        XCTAssertEqual(try keptOriginals(of: book), [lossy, correction])
+        XCTAssertEqual(StoreFetch.pointer(in: package)?.deleted, ["Elegy.wv": "Elegy.m4a", "Elegy.wvc": "Elegy.m4a"])
         XCTAssertFalse(isNoted(book))
     }
 
@@ -688,13 +735,22 @@ final class LibraryMPEG4ConversionTests: OpusConversionTestCase {
         }
     }
 
-    /// "Elegy", a book of one Ogg file, which takes a new name when it is
-    /// converted, and that file.
-    private func makeElegy(in world: IntegrationWorld) throws -> (book: Book, file: URL) {
+    /// What the originals kept in the package of `book` hold, in their names'
+    /// order.
+    private func keptOriginals(of book: Book) throws -> [Data] {
+        try ImportAudioConverter.keptOriginals(inPackage: book.tmbDirectory).map { try Data(contentsOf: $0) }
+    }
+
+    /// "Elegy", a book of one file, `name`, which holds `sound` and takes a
+    /// new name when it is converted, and that file: an Ogg file, unless the
+    /// test names another.
+    private func makeElegy(
+        named name: String = "Elegy.ogg", holding sound: Data = OpusConversionTestCase.ogg, in world: IntegrationWorld
+    ) throws -> (book: Book, file: URL) {
         let packageName = "\(UUID().uuidString).tmb"
-        let file = TextMouthPaths.tmbPath(folderPath: world.folder.path, tmbName: packageName).appendingPathComponent("Elegy.ogg")
+        let file = TextMouthPaths.tmbPath(folderPath: world.folder.path, tmbName: packageName).appendingPathComponent(name)
         try FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
-        try Self.ogg.write(to: file)
+        try sound.write(to: file)
         let book = try world.indexAndList(Book(
             title: "Elegy", format: .audio, filePath: file.path, md5Hash: UUID().uuidString,
             folderPath: world.folder.path, tmbDirectoryName: packageName

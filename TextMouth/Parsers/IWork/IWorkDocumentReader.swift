@@ -74,7 +74,7 @@ package enum IWorkDocumentReader {
         case .previewPDF(let data):
             return try withPreviewFile(holding: data) { file in
                 let pdf = try PDFTextParser.extract(from: file, includesPages: includesPages)
-                // No later launch reads such a document again, so none is added in part (B252).
+                // No launch reads such a document again for its pages, so none is added in part (B252).
                 if let stop = pdf.report.pdf?.recognitionStop { throw TextRecognitionStopped(stop) }
                 return Extraction(markdown: pdf.markdown, report: pdf.report)
             }

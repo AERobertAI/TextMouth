@@ -136,7 +136,7 @@ struct SyncRowMerge: Equatable {
             merge({ SyncBookValues.value(of: field, in: $0) }, set: { SyncBookValues.set(field, to: $0, in: &$1) },
                   detail: SyncBookValues.metadataField(of: field))
         }
-        for shared in BookSharedValues.details {
+        for shared in BookSharedValues.rowValues {
             merge({ shared.value($0) ?? .null }, set: shared.set, detail: shared.detail)
         }
         // The folder, so a rename that moved the merged row still moves this one.
@@ -475,6 +475,9 @@ extension LibraryViewModel: SyncLibraryHost {
 
         // 7. The rules (FR117), which need nothing of the library.
         let waitingRules = SyncRuleHost().apply(application.rules)
+
+        // 8. The files behind the checksums that left a new book out, now that every package is where it stays.
+        lookAtFiles(withChecksums: application.checksumsHeldHere)
         return applied.filter { key in
             key.feedID.map { !waitingFeeds.contains($0) } ?? key.ruleList.map { !waitingRules.contains($0) } ?? true
         }

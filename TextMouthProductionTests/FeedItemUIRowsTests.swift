@@ -213,6 +213,7 @@ final class FeedItemUIRowsTests: XCTestCase {
             ("an end of its own", { $0.localEndOfBookBehavior = "stop" }),
             ("a skip forward", { $0.localSkipForwardUnit = "30s" }),
             ("a skip back", { $0.localSkipBackwardUnit = "15s" }),
+            ("text shown by the page", { $0.formattedTextScope = "page" }),
         ]
         for setting in settings {
             var book = plain
@@ -221,6 +222,11 @@ final class FeedItemUIRowsTests: XCTestCase {
             XCTAssertTrue(FeedItemPackage.holdsListenerState(book, package: package), setting.name)
             XCTAssertEqual(FeedWording.KeptParts.of(book, package: package), [.settings], setting.name)
         }
+
+        // Gone back to a chapter at a time, as every book shows (FR95).
+        var goneBack = plain
+        goneBack.formattedTextScope = "chapter"
+        XCTAssertFalse(goneBack.hasOwnSettings)
     }
 
     /// Delete Download's words name only what the kept package holds, each

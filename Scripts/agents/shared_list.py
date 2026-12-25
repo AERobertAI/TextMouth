@@ -138,14 +138,15 @@ def read_part(entry):
     return Part(name, kind, minutes, request, tuple(share), version)
 
 
-def parts(request):
+def parts(request, most=MOST_PARTS):
     """The parts of the request's list, the most important first; none when it has no list. A list that can't be used raises
-    ValueError, so that a mistyped one stops at the sender or the plan, and not on a Mac."""
+    ValueError, so that a mistyped one stops at the sender or the plan, and not on a Mac. `most` is the upper bound for one
+    run (MOST_PARTS), or None when reading a folder's whole history across runs."""
     if not isinstance(request, dict) or LIST_KEY not in request:
         return ()
     entries = request[LIST_KEY]
-    if not isinstance(entries, list) or not 1 <= len(entries) <= MOST_PARTS:
-        raise ValueError(f"{LIST_KEY} must hold 1 to {MOST_PARTS} parts")
+    if not isinstance(entries, list) or not entries or (most is not None and len(entries) > most):
+        raise ValueError(f"{LIST_KEY} must hold 1 to {most} parts" if most is not None else f"{LIST_KEY} must hold at least 1 part")
     others = set(request) - {LIST_KEY, JOBS_KEY}
     if others:
         raise ValueError(f"a request with a {LIST_KEY} runs nothing else, so it can't have {', '.join(sorted(others))}")
@@ -155,18 +156,22 @@ def parts(request):
     return found
 
 
-def from_letter(letter, run, known):
+def from_letter(letter, run, known, done=()):
     """The list that `letter`, the request file at the mailbox's tip, has for the run with the number `run`, whose jobs have the list
-    `known`; None when it is no letter to that run. ValueError when it can't be used: the list goes on as it is then."""
+    `known` and know the parts in `done` to be finished; None when it is no letter to that run. ValueError when it can't be used:
+    the list goes on as it is then. The letter keeps every part the run has had so jobs agree, and at most MOST_PARTS may remain
+    unfinished."""
     if not isinstance(letter, dict) or letter.get(MAIL_KEY) != str(run):
         return None
     listed = letter.get(LIST_KEY)
-    found = parts({LIST_KEY: listed})
+    found = parts({LIST_KEY: listed}, most=None)
     changed = [entry["name"] for entry in known if entry not in listed]
     if changed:
         raise ValueError(f"it leaves out or changes {', '.join(changed)}")
-    if runner_for(found) != runner_for(parts({LIST_KEY: known})):
+    if runner_for(found) != runner_for(parts({LIST_KEY: known}, most=None)):
         raise ValueError("it has a part that needs a Mac, which only the next run gets")
+    if sum(part.name not in done for part in found) > MOST_PARTS:
+        raise ValueError(f"{LIST_KEY} must hold at most {MOST_PARTS} unfinished parts")
     return listed
 
 
