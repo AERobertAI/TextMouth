@@ -81,15 +81,22 @@ extension ReaderViewModel {
 
     /// Keeps `value`, a voice, speed, or pitch just chosen and applied, where
     /// it belongs (`playbackOwner`), and says `words`, naming the place when
-    /// one around the book has settings of its own. A place that can keep
-    /// nothing now leaves it to the book: a feed whose record isn't read yet,
-    /// when TextMouth has just opened.
+    /// one around the book has settings of its own. While the record of a
+    /// feed around the book isn't read yet, as when TextMouth has just
+    /// opened, the book holds the value until it can go there
+    /// (`PlaybackScopes.awaitRecords`).
     func keepPlaybackChoice<Value>(
         _ value: Value, as choice: WritableKeyPath<PlaybackChoices, Value?>, saying words: String
     ) {
         let kind = PlaybackKind(of: book)
+        let scopes = libraryViewModel.playbackScopes
+        // A book that already keeps settings of its own waits for nothing,
+        // unless they are an earlier change still waiting.
+        let waits = scopes.pending[book.id] != nil
+            || !book.keepsOwnPlayback && scopes.mustWaitForRecords(for: book, nearest: playbackLayers.first)
         let keeper: PlaybackLayer?
-        if let owner = playbackOwner, var scope = libraryViewModel.playbackScope(of: owner.place), scope[kind] != nil {
+        if !waits, let owner = playbackOwner, var scope = libraryViewModel.playbackScope(of: owner.place),
+           scope[kind] != nil {
             scope[kind]?[keyPath: choice] = value
             // Every reader in that place follows it, this one among them.
             libraryViewModel.setPlaybackScope(scope, of: owner.place)
@@ -97,7 +104,16 @@ extension ReaderViewModel {
         } else {
             book.localVoiceSettings[keyPath: choice] = value
             saveLocalVoiceSettings()
-            keeper = nil
+            if waits {
+                // As the library saved it, which the note is compared with.
+                scopes.awaitRecords(
+                    bookID: book.id,
+                    choices: (libraryViewModel.bookByID(book.id) ?? book).localVoiceSettings,
+                    fromReadingList: isOpenedFromReadingList
+                )
+            }
+            // What the device remembers of the places says where it will go.
+            keeper = waits ? playbackLayers.first : nil
         }
         announceToVoiceOver(playbackLayers.isEmpty ? words : PlaybackScopeWording.said(words, for: keeper))
     }

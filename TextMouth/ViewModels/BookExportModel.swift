@@ -355,6 +355,9 @@ final class BookExportModel: ObservableObject, Identifiable {
     ///   - books: The books chosen.
     ///   - library: The library, whose rows give the books as they are when
     ///     Export is pressed; nil exports the books as chosen.
+    ///   - fromReadingList: Whether the books were chosen in the Reading List,
+    ///     or in a reader reading from it, whose own voice, speed, and pitch
+    ///     then come first, as they do in the reader (FR23).
     ///   - destination: The folder to start in; nil starts in
     ///     `defaultDestination`.
     ///   - access: How files are checked and read; tests pass a cloud of
@@ -389,6 +392,7 @@ final class BookExportModel: ObservableObject, Identifiable {
     init(
         books: [Book],
         library: LibraryViewModel? = nil,
+        fromReadingList: Bool = false,
         destination: URL? = nil,
         access: MaintenanceFileAccess = .live,
         writers: [any TextExportWriter] = TextExportWriters.all,
@@ -451,7 +455,11 @@ final class BookExportModel: ObservableObject, Identifiable {
             chosen.map { library?.bookByID($0.id) ?? $0 }
         }
         playbackLayers = { [weak library] book in
-            library?.playbackScopes.places.layers(around: book) ?? []
+            guard let library else { return [] }
+            // The places a reader of the book takes its settings from.
+            return library.playbackScopes.places.layers(
+                around: book, fromReadingList: fromReadingList && library.isInReadingList(book.id)
+            )
         }
         waitWhileFreeing = { [weak library] bookIDs in
             await library?.booksBeingFreed.waitUntilFreed(bookIDs)

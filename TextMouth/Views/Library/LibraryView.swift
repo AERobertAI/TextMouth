@@ -704,6 +704,7 @@ struct LibraryView: View {
             library: libraryViewModel,
             takesCommand: takesCommand,
             selectedBooks: { selectedBooks },
+            fromReadingList: showsReadingList,
             hostWindow: hostWindow
         ))
         // The Transcribe Audio sheet the rows' commands and the offers after
@@ -1627,7 +1628,9 @@ struct LibraryView: View {
             },
             export: { books in
                 if exportModel == nil {
-                    exportModel = BookExportModel(books: books, library: libraryViewModel)
+                    exportModel = BookExportModel(
+                        books: books, library: libraryViewModel, fromReadingList: showsReadingList
+                    )
                 }
             },
             editText: { book, choosingApp in

@@ -105,6 +105,38 @@ final class SpeechExportDialogTests: XCTestCase {
         XCTAssertEqual(options.pitch, 0.8, accuracy: 0.000_1)
     }
 
+    /// Chosen in the Reading List, a book in it starts at the list's voice
+    /// settings, as its reader does there; chosen anywhere else, the same book
+    /// starts at the global ones, and so does a book not in the list (FU82).
+    func testAnExportFromTheReadingListUsesTheListsSettings() async throws {
+        func speed(fromReadingList: Bool, listed: Bool) async throws -> Double? {
+            let defaults = makeSandboxedPreferences("Speech Dialog List Settings")
+            defaults.set(275.0, forKey: SettingsPolicy.wordsPerMinute.key)
+            let dialog = try await makeDialog(
+                "Speech Dialog Reading List",
+                bookVoice: nil, bookSpeed: nil, bookPitch: nil,
+                defaults: defaults,
+                fromReadingList: fromReadingList,
+                makesSpeechOptions: false
+            )
+            if listed { dialog.world.library.addToReadingList([dialog.book.id]) }
+            dialog.world.library.setPlaybackScope(
+                PlaybackScope(speech: PlaybackChoices(speed: 220)), of: .readingList
+            )
+            dialog.model.setChecked(true, for: .spokenAudio)
+            let made = await eventually { dialog.model.speechOptions != nil }
+            XCTAssertTrue(made, "the spoken audio options were not made")
+            return dialog.model.speechOptions?.wordsPerMinute
+        }
+
+        let fromList = try await speed(fromReadingList: true, listed: true)
+        XCTAssertEqual(fromList, 220)
+        let fromLibrary = try await speed(fromReadingList: false, listed: true)
+        XCTAssertEqual(fromLibrary, 275)
+        let notListed = try await speed(fromReadingList: true, listed: false)
+        XCTAssertEqual(notListed, 275)
+    }
+
     /// A text cache only in the cloud lists the kind unavailable, saying so,
     /// and is never read for its headings: there are no options.
     func testATextCacheInTheCloudHasNoOptionsAndIsNotRead() async throws {
@@ -1373,6 +1405,7 @@ final class SpeechExportDialogTests: XCTestCase {
         bookPitch: Double? = SpeechExportDialogTests.bookPitch,
         knownVoices: Set<String> = [SpeechExportDialogTests.ordinaryVoice, SpeechExportDialogTests.personalVoice],
         defaults: UserDefaults? = nil,
+        fromReadingList: Bool = false,
         substitutions: TextSubstitutionService = TextSubstitutionService(rules: []),
         speechExportsUnderWay: SpeechExportsUnderWay = SpeechExportsUnderWay(),
         makesSpeechOptions: Bool = true,
@@ -1387,6 +1420,7 @@ final class SpeechExportDialogTests: XCTestCase {
             bookPitch: bookPitch,
             knownVoices: knownVoices,
             defaults: defaults,
+            fromReadingList: fromReadingList,
             substitutions: substitutions,
             speechExportsUnderWay: speechExportsUnderWay,
             sharing: sharing
@@ -1414,6 +1448,7 @@ final class SpeechExportDialogTests: XCTestCase {
         bookPitch: Double? = SpeechExportDialogTests.bookPitch,
         knownVoices: Set<String> = [SpeechExportDialogTests.ordinaryVoice, SpeechExportDialogTests.personalVoice],
         defaults: UserDefaults? = nil,
+        fromReadingList: Bool = false,
         substitutions: TextSubstitutionService = TextSubstitutionService(rules: []),
         speechExportsUnderWay: SpeechExportsUnderWay = SpeechExportsUnderWay(),
         sharing: BookExportSharing? = nil
@@ -1426,6 +1461,7 @@ final class SpeechExportDialogTests: XCTestCase {
         let model = BookExportModel(
             books: [chosen],
             library: world.library,
+            fromReadingList: fromReadingList,
             destination: folder,
             speechEnvironment: environment,
             speechDefaults: defaults ?? makeSandboxedPreferences(label),

@@ -233,3 +233,29 @@ struct PlaybackFeedPlaces: Codable, Equatable, Sendable {
         }
     )
 }
+
+/// A voice, speed, or pitch the listener chose while the record of the feed
+/// it may belong to wasn't read yet: just after TextMouth opened, or while
+/// the record is only in the cloud. The book keeps the value meanwhile, so it
+/// is saved and heard, and the device keeps this note. Once the record is
+/// read, the value goes where it belongs (`PlaybackScopes.settlePending()`).
+struct PendingPlaybackChoice: Codable, Equatable, Sendable {
+    /// Everything the book kept of its own right after the change. A book
+    /// that keeps anything else by then was changed since, and is left alone.
+    var choices: PlaybackChoices
+    /// Whether the book was being read from the Reading List.
+    var fromReadingList: Bool
+
+    /// Where the device keeps the notes, by book ID; none takes the key away.
+    static let preference = StoredPreference<[UUID: PendingPlaybackChoice]>(
+        key: "pendingPlaybackChoices",
+        read: { store, key in
+            store.data(forKey: key)
+                .flatMap { try? JSONDecoder().decode([UUID: PendingPlaybackChoice].self, from: $0) } ?? [:]
+        },
+        write: { notes, store, key in
+            let data: Data? = notes.isEmpty ? nil : try? JSONEncoder().encode(notes)
+            store.set(data, forKey: key)
+        }
+    )
+}
