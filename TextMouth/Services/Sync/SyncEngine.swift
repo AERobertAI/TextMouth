@@ -449,7 +449,8 @@ actor SyncEngine {
 
     /// The stamps of the removals `requested`, each put after all that this device has recorded of its book. A record
     /// that was under way as the person removed a book stamps its edits later than the receipt, and such an edit would
-    /// bring the book back on every device. Another device's later change still does.
+    /// bring the book back on every device. Another device's later change still does, unless its time is more than a day
+    /// past the request: that is a clock far ahead, whose every value would undo the removal for as long.
     ///
     /// A receipt found at launch may be one that a stop left behind, older than the recovery of its book. It keeps its
     /// time then, so it never outranks the later word that the book is here.
@@ -457,9 +458,10 @@ actor SyncEngine {
         guard !requested.isEmpty else { return requested }
         let deviceID = outbox.device.deviceID
         var stamps = requested
-        for (key, entry) in registers.entries where entry.stamp.device == deviceID {
-            guard let presence = key.rowPresence, let stamp = stamps[presence], entry.stamp >= stamp else { continue }
-            if atLaunch, let here = registers.entries[presence], here.value != .null, let asked = requested[presence], here.stamp > asked { continue }
+        for (key, entry) in registers.entries {
+            guard let presence = key.rowPresence, let stamp = stamps[presence], entry.stamp >= stamp, let asked = requested[presence],
+                  entry.stamp.device == deviceID || entry.stamp.wall > asked.wall + SyncClock.maximumAhead else { continue }
+            if atLaunch, let here = registers.entries[presence], here.value != .null, here.stamp > asked { continue }
             stamps[presence] = entry.stamp.next(by: deviceID)
         }
         return stamps
@@ -559,8 +561,12 @@ actor SyncEngine {
         } else if registers.entries[key] != nil {
             return false
         }
+        // The version this one was made from may have a time that this device's clock doesn't follow (`maximumAhead`). By
+        // the scan's time alone it would win over what was made from it, and the older file come back.
+        let after = manifest == nil ? nil : registers.entries[key]?.stamp.next(by: deviceID)
+        let stamp = joining ? nil : scanned.map { max($0, after ?? $0) }
         try append(
-            [PendingChange(key: key, value: SyncValueCoding.json(content), byHand: false, reserved: joining ? nil : scanned)],
+            [PendingChange(key: key, value: SyncValueCoding.json(content), byHand: false, reserved: stamp)],
             updatingBaseline: true, joining: joining
         )
         return true

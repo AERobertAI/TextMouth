@@ -537,6 +537,35 @@ extension SyncMergePropertyTests {
         }
     }
 
+    /// The Mac's clock is ten days ahead, which the iPhone's doesn't follow. What the iPhone makes of a book's file that
+    /// the Mac recorded stands on both, and so does its removal of a book the Mac added.
+    func testAFileAndARemovalStandAfterADeviceWhoseClockIsFarAhead() async throws {
+        let root = try makeSandboxDirectory("sync-clock-far-ahead"), day: TimeInterval = 24 * 60 * 60
+        let changed = SyncTestFixtures.book(), gone = SyncTestFixtures.book()
+        var mac = try SyncHistory.Device(1, root: root, library: Library(books: [changed, gone]), time: 11 * day)
+        var phone = try SyncHistory.Device(2, root: root, library: Library(), time: day)
+        try await mac.record()
+        for row in [changed, gone] { try await mac.engine.recordContent(SyncTestFixtures.content(of: row), for: row.id) }
+        try await phone.receive(mac.entries, time: day)
+
+        let scan = await phone.engine.beginBackup()
+        let content = SyncTestFixtures.content(of: changed, manifest: "m2")
+        let sent = try await phone.engine.recordContent(content, for: changed.id, replacing: "m1", scanned: scan)
+        XCTAssertTrue(sent)
+        try phone.files.removing(gone.id, at: Date(timeIntervalSince1970: day)) {}
+        phone.library.removeBook(id: gone.id)
+        try await phone.engine.record(library: phone.library, removalIDs: phone.files.removalIDs())
+        // Each device merges what the other has, the Mac first.
+        try await mac.receive(phone.entries, time: 11 * day)
+        try await phone.receive(mac.entries, time: day)
+
+        for device in [mac, phone] {
+            let winner = await device.engine.entry(for: .book(changed.id, .content))
+            XCTAssertEqual(winner?.value["manifest"], .string("m2"), "the older file came back")
+            XCTAssertEqual(device.library.books.map(\.id), [changed.id], "the removed book came back")
+        }
+    }
+
     /// Each probe is already a single event, so it needs no shrinking.
     func testPartialDeliveryAndRecoveryHistories() async throws {
         for seed in UInt64(98111)..<98115 {
