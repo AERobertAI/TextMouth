@@ -31,12 +31,16 @@ class ScanReadingTestCase: CloudMaintenanceTestCase {
 
     /// Has every scan's pages read as `pages` from now on; recognition fails
     /// on a page given as nil. `asked` hears each page's number as it is read.
-    func recognize(_ pages: [String?], asked: @escaping (Int) -> Void = { _ in }) {
-        PDFTextParser.defaultRecognizer = ScriptedTextRecognizer { request in
+    /// - Returns: The recognizer, which knows the pages it was asked for.
+    @discardableResult
+    func recognize(_ pages: [String?], asked: @escaping (Int) -> Void = { _ in }) -> ScriptedTextRecognizer {
+        let recognizer = ScriptedTextRecognizer { request in
             asked(request.pageNumber)
             guard let words = pages[request.pageNumber - 1] else { throw PDFTextRecognitionError.failed("the model gave up") }
             return [PDFFixtures.line(words, at: request.region)]
         }
+        PDFTextParser.defaultRecognizer = recognizer
+        return recognizer
     }
 
     /// content.md of the scan whose pages read as `pages`: its outline puts a heading on the last two.
@@ -54,8 +58,9 @@ class ScanReadingTestCase: CloudMaintenanceTestCase {
 
     /// Adds the scan to a library folder, read as `words`, and gives it a
     /// place of every kind: the reading position at "quay", bookmarks at
-    /// "Monday" and "crane", and its last heading, Gates, skipped.
-    func makeScan(_ title: String = "Harbour Notice") throws -> Book {
+    /// "Monday" and "crane", and its last heading, Gates, skipped. Its record
+    /// names the page reader `stamp`, or the one of now.
+    func makeScan(_ title: String = "Harbour Notice", stamped stamp: String? = PageReaderVersions.current(for: .pdf)) throws -> Book {
         let outline = PDFFixtures.outline([("Fares", 2), ("Gates", 3)])
         let pdf = try PDFFixtures.makePDF(
             for: self, pages: 4, named: "\(title) \(UUID().uuidString.prefix(8)).pdf", outline: outline
@@ -68,6 +73,7 @@ class ScanReadingTestCase: CloudMaintenanceTestCase {
             HeldTextReadings.remove(id)
         }
         XCTAssertEqual(try text(of: book), markdown(Self.words))
+        book.pageReaderVersion = stamp
         let content = try MarkdownCacheService.loadFromCache(for: book)
         let offset = { try self.offset(of: $0, in: content) }
         book.readingPosition = ReadingPosition(characterOffset: try offset("quay"), globalCharacterOffset: try offset("quay"))
