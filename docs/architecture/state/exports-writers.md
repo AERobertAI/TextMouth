@@ -27,7 +27,7 @@ What each format keeps and leaves out is in [Exporting books](../../user/exporti
   ExportContentsItem is one entry of the contents, a heading or a target.
   All three are read where the reader reads them.
 - ExportDocumentWalker, the one walk of content.md, which reads cmark-gfm's own tree (MarkdownTree), since Markdown stays the base.
-  It joins the parts of a numbered list that counts backwards or jumps (NumberedListParts) into one ExportList, whose items keep their numbers (ExportListItem.number): HTML and EPUB write them as `value`, and Markdown writes the parts again.
+  It joins the parts of a numbered list that counts backwards or jumps (NumberedListParts) into one ExportList, whose items keep their numbers (ExportListItem.number): HTML and EPUB write them as `value`, RTF and braille as words (`ExportList.numbers`), and Markdown writes the parts again.
   It splits the text into chapters at the markers exactly as the reader does, so text before the first marker is left out, as the reader leaves it out.
   ExportWalkOptions says what the walk keeps besides the words: keepsChapters, keepsPageMarkers, and keepsPictures, off in .plain (HTML, RTF, Word, and braille get the document they always did) and on in .bookStructure, which a writer asks for in TextExportWriter.walkOptions.
   The decoding of a marker line is MarkdownMarker (Parsers/MarkdownMarker.swift), shared with the reader and the exporters; the walk keeps the words that follow a marker on the same line.

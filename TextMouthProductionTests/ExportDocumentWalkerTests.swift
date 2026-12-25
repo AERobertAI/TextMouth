@@ -309,8 +309,14 @@ final class ExportDocumentWalkerTests: XCTestCase {
         XCTAssertEqual(try walk(exported).blocks, document.blocks)
 
         let rtf = try RTFExportWriter.rtf(of: document)
-        let marks = rtf.matches(of: /([0-9]+)\.\\tab /).map { String($0.1) }
-        XCTAssertEqual(marks, ["3", "2", "1", "4", "1", "7", "5", "1", "2", "1"])
+        let marks = rtf.matches(of: #/([0-9]+)\.\\tab /#).map { String($0.1) }
+        let numbers = ["3", "2", "1", "4", "1", "7", "5", "1", "2", "1"]
+        XCTAssertEqual(marks, numbers)
+        let braille = BrailleExportBlocks.blocks(of: document).compactMap { block -> String? in
+            guard case .listItem(_, let words) = block else { return nil }
+            return String(words.prefix { $0 != "." })
+        }
+        XCTAssertEqual(braille, numbers)
     }
 
     /// A list of twenty thousand items that runs backwards, in twenty thousand
