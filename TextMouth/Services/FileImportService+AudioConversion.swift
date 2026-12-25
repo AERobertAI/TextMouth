@@ -123,10 +123,11 @@ extension FileImportService {
             // Never open with Apple's readers a file that no reader may decode
             // (Ogg, and Opus or Vorbis in MPEG-4, B06, B88).
             guard !ImportAudioConverter.isNeverDecodedInApp(file), let bytes = OwnAudioBytes(path: file.path) else { continue }
-            var named = MPEG4SoundTracks.mpegAudioNamedByNumber(in: bytes)
             #if os(iOS)
             // The iPhone's FFmpeg converts MP1 and MP2 as they are (B204).
-            named = named.filter { $0.code == ".mp3" }
+            let named = MPEG4SoundTracks.mpegAudioNamedByNumber(in: bytes).filter { $0.code == ".mp3" }
+            #else
+            let named = MPEG4SoundTracks.mpegAudioNamedByNumber(in: bytes)
             #endif
             guard !named.isEmpty else { continue }
             do {
