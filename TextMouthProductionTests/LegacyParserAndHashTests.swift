@@ -276,6 +276,8 @@ final class LegacyHTMLToMarkdownTests: XCTestCase {
             ("<ol><li>A</li><ol><li>a</li><li>b</li></ol><li>B</li><li>C</li></ol>", "1 1 2 2 3"),
             ("<ol><li>A</li><ol><li>a</li></ol></ol><ol><li>B</li></ol>", "1 1 1"),
             ("<ol><li>A</li></ol><ol><ol><li>a</li></ol><li>B</li></ol>", "1 1 1"),
+            ("<ol><ol><li>a</li></ol><li>B</li></ol>", "1 1"),
+            ("<ol><li>A</li><ol><li>a</li></ol><ol><li>b</li><li>c</li></ol><li>B</li></ol>", "1 1 1 2 2"),
             ("<ol><li>A</li><p>Rest</p><ol><li>a</li></ol><p>Rest</p><li>B</li></ol>", "1 1 2"),
             ("<table><tr><td><ol><li>A</li><li>B</li></ol></td><td><ol><li>C</li></ol></td></tr><tr><td><ol><li>D</li></ol></td></tr></table>", "1 2 1 1"),
         ]
