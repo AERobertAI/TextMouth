@@ -107,7 +107,9 @@ enum AudioEditHistoryStore {
         case .missing:
             // A new history started now would count as this device's change,
             // and take the place of the one still to come on every device.
-            guard !isStillToBeFetched(in: package) else { return .inCloud }
+            // Without a sync nothing would bring that one, so the audio can
+            // be edited all the same.
+            guard !SyncActivity.isOn || !isStillToBeFetched(in: package) else { return .inCloud }
             let origin: BookOrigin?
             do {
                 origin = try loadOrigin(package)
@@ -124,10 +126,11 @@ enum AudioEditHistoryStore {
 
     /// Whether the sync has a history of the package at `package` that it has
     /// not brought to this device, as while the book downloads, or once that
-    /// stopped part way. Without a sync nothing would bring it, so the audio
-    /// can be edited all the same.
-    private static func isStillToBeFetched(in package: URL) -> Bool {
-        guard SyncActivity.isOn, let pointer = StoreFetch.storedPointer(in: package) else { return false }
+    /// stopped part way. It says so whether or not the sync is on.
+    static func isStillToBeFetched(in package: URL) -> Bool {
+        let file = AudioEditPackage.historyURL(in: package)
+        guard !DatalessFiles.withoutDownloading({ FileManager.default.fileExists(atPath: file.path) }),
+              let pointer = StoreFetch.storedPointer(in: package) else { return false }
         let history = "\(AudioEditPackage.folderName)/\(AudioEditPackage.historyFileName)"
         return pointer.files.contains { $0.path == history && !$0.onThisDevice }
     }

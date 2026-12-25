@@ -489,6 +489,29 @@ final class AudioEditListTests: XCTestCase {
         XCTAssertEqual(AudioEditHistoryStore.read(fromPackage: package, bookFile: "Ferry.m4b"), .found(AudioEditHistory(), .noRecord))
     }
 
+    /// A launch sweeps before the sync is on. A recording whose edits have yet
+    /// to arrive keeps its original even so: its older origin record says that
+    /// the time is up, and only the edits say what was decided since.
+    func testALaunchKeepsTheOriginalWhileTheHistoryIsStillToBeFetched() throws {
+        let package = try makePackage(recording: true, takePolicy: .delete), wasOn = SyncActivity.isOn
+        try writeStorePointer(away: ["audioEdits/edits.json"], here: ["Ferry.m4a", BookOrigin.originalTakeFileName], in: package)
+        defer { SyncActivity.set(wasOn) }
+        SyncActivity.set(false)
+        let swept = { AudioOriginalSweep.sweep(
+            packages: [AudioOriginalSweep.Package(bookID: UUID(), url: package, bookFile: "Ferry.m4a")], global: .keep, now: self.moment(1)
+        ) }
+
+        XCTAssertEqual(swept(), AudioOriginalSweep.Result(leftInCloud: 1))
+        let take = package.appendingPathComponent(BookOrigin.originalTakeFileName)
+        XCTAssertTrue(FileManager.default.fileExists(atPath: take.path))
+        XCTAssertFalse(FileManager.default.fileExists(atPath: AudioEditPackage.historyURL(in: package).path))
+
+        // With nothing on its way, the record is all there is, and is followed.
+        try FileManager.default.removeItem(at: package.appendingPathComponent(StorePointer.fileName))
+        XCTAssertEqual(swept().removed, 1)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: take.path))
+    }
+
     /// A change that changes nothing writes nothing.
     func testAnUnchangedHistoryIsNotWritten() throws {
         let package = try makePackage()
