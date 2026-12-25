@@ -120,6 +120,16 @@ def verdict_of(lines, prefix):
     return lines[0].removeprefix(prefix).strip() if lines else "NOT RUN"
 
 
+def reasons_of(lines, number, expected, prefix):
+    """The joined summary's Reason lines of job `number`, whose own summary is `lines`. A job that says NOT RUN and gives no
+    reason gets one here: the joined summary must name every job that didn't run, or folding in another job's results later
+    (fold_build, fold_tests) would call the run passed."""
+    reasons = [line.removeprefix("Reason: ") for line in lines if line.startswith("Reason: ")]
+    if not reasons and verdict_of(lines, prefix) == "NOT RUN":
+        reasons = ["did not run, and gave no reason"]
+    return [f"Reason: job {number} of {expected}: {reason}" for reason in reasons]
+
+
 def join_build(summaries, errors_by_shard, expected):
     """The text of the joined ios-summary.txt and the joined errors. `summaries` is {job: lines or None}."""
     errors = list(dict.fromkeys(error for number in sorted(errors_by_shard) for error in errors_by_shard[number]))
@@ -143,7 +153,7 @@ def join_build(summaries, errors_by_shard, expected):
         if lines is None:
             out.append(f"Reason: iPhone job {number} of {expected} reported nothing (it failed before the build, or was cancelled)")
             continue
-        out += [f"Reason: job {number} of {expected}: {line.removeprefix('Reason: ')}" for line in lines if line.startswith("Reason: ")]
+        out += reasons_of(lines, number, expected, "iOS build: ")
     return out, errors
 
 
@@ -200,7 +210,7 @@ def join_tests(summaries, expected):
             out.append(f"Reason: iPhone job {number} of {expected} reported nothing (it failed before the tests, or was cancelled)")
             continue
         out += [line for line in lines if line.startswith(("FAILED ", "RETRIED ", "ITERATIONS ", "Skipped "))]
-        out += [f"Reason: job {number} of {expected}: {line.removeprefix('Reason: ')}" for line in lines if line.startswith("Reason: ")]
+        out += reasons_of(lines, number, expected, "iOS UI tests: ")
     return out
 
 
@@ -264,21 +274,25 @@ def _is_recovered_missing_reason(line, recovered_numbers, expected):
     return expected == 1 and 1 in recovered_numbers and bool(MISSING_SINGLE_REASON.match(line))
 
 
+def folded_verdict(existing, recovered, kept_reasons, otherwise):
+    """The verdict of a joined summary (`existing`) once the jobs read from their logs (`recovered`, their verdicts) are folded
+    in. A failure stays one. NOT RUN gives way to `otherwise` only when no reason is left in `kept_reasons`: each one left names
+    another job that reported nothing or says itself that it didn't run."""
+    if "FAILED" in {existing, *recovered}:
+        return "FAILED"
+    if "NOT RUN" in recovered or (existing == "NOT RUN" and kept_reasons):
+        return "NOT RUN"
+    return otherwise
+
+
 def fold_build(existing_lines, recovered_by_job, expected):
     """Folds `recovered_by_job` ({job_number: build summary lines}) read from job logs into the joined
     ios-summary.txt `existing_lines`, removing those jobs' 'reported nothing' reasons (TL45)."""
     recovered_numbers = set(recovered_by_job)
     kept_reasons = [line for line in existing_lines if line.startswith("Reason: ")
                     and not _is_recovered_missing_reason(line, recovered_numbers, expected)]
-    still_missing = any(MISSING_SHARD_REASON.match(r) or MISSING_SINGLE_REASON.match(r) for r in kept_reasons)
-    existing_verdict = verdict_of(existing_lines, "iOS build: ")
-    recovered_verdicts = {verdict_of(lines, "iOS build: ") for lines in recovered_by_job.values()}
-    if existing_verdict == "FAILED" or "FAILED" in recovered_verdicts:
-        verdict = "FAILED"
-    elif still_missing or "NOT RUN" in recovered_verdicts:
-        verdict = "NOT RUN"
-    else:
-        verdict = "PASSED"
+    recovered = {verdict_of(lines, "iOS build: ") for lines in recovered_by_job.values()}
+    verdict = folded_verdict(verdict_of(existing_lines, "iOS build: "), recovered, kept_reasons, "PASSED")
     all_groups = [existing_lines, *recovered_by_job.values()]
     minutes = max([float(m.group(1)) for lines in all_groups for line in lines if (m := MINUTES.match(line))] or [0.0])
     errors_line = next((line for lines in all_groups for line in lines if BUILD_ERRORS.match(line)),
@@ -303,18 +317,10 @@ def fold_tests(existing_lines, recovered_by_job, expected):
     recovered_numbers = set(recovered_by_job)
     kept_reasons = [line for line in existing_lines if line.startswith("Reason: ")
                     and not _is_recovered_missing_reason(line, recovered_numbers, expected)]
-    still_missing = any(MISSING_SHARD_REASON.match(r) or MISSING_SINGLE_REASON.match(r) for r in kept_reasons)
-    existing_verdict = verdict_of(existing_lines, "iOS UI tests: ")
-    recovered_verdicts = {verdict_of(lines, "iOS UI tests: ") for lines in recovered_by_job.values()}
+    recovered = {verdict_of(lines, "iOS UI tests: ") for lines in recovered_by_job.values()}
     tests, skipped, failed, seconds, minutes, bundles = _sum_test_counts([existing_lines, *recovered_by_job.values()])
-    if existing_verdict == "FAILED" or "FAILED" in recovered_verdicts:
-        verdict = "FAILED"
-    elif still_missing or "NOT RUN" in recovered_verdicts:
-        verdict = "NOT RUN"
-    elif "PASSED" in recovered_verdicts or tests:
-        verdict = "PASSED"
-    else:
-        verdict = "NOT ASKED"
+    verdict = folded_verdict(verdict_of(existing_lines, "iOS UI tests: "), recovered, kept_reasons,
+                             "PASSED" if "PASSED" in recovered or tests else "NOT ASKED")
     out = [f"iOS UI tests: {verdict}"]
     if verdict not in ("NOT ASKED", "NOT RUN") or tests:
         out.append(f"Executed {tests} tests, with {skipped} tests skipped and {failed} failures (0 unexpected) in {seconds:.3f} ({seconds:.3f}) seconds")
