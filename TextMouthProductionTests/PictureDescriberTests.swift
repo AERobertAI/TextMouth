@@ -1,3 +1,4 @@
+import os
 import XCTest
 @testable import TextMouth
 @testable import TextMouthParsers
@@ -310,6 +311,35 @@ final class PictureDescriberTests: XCTestCase {
         XCTAssertEqual(PictureWording.finished(described: 1, left: 0), "Pictures described: 1.")
         XCTAssertEqual(PictureWording.finished(described: 0, left: 3), "Pictures described: 0. Pictures left for another run: 3.")
         XCTAssertEqual(PictureWording.finished(described: 0, left: 0), "This book has no pictures without a description.")
+    }
+
+    /// A run ends once the system's text recognition has stopped working
+    /// (B252): the pictures it failed on and those after them are left for
+    /// another run, not passed over as read, what was described is kept,
+    /// and the user hears what stopped it.
+    func testARunEndsWhereTextRecognitionStops() async throws {
+        let read = OSAllocatedUnfairLock(initialState: 0)
+        let describer = PictureFixtures.describer(reader: ScriptedEvidenceReader { _, _ in
+            let count = read.withLock { count in
+                count += 1
+                return count
+            }
+            guard count == 1 else { throw PDFTextRecognitionError.stopped("the models are gone") }
+            return PictureFixtures.chart
+        })
+        let pictures = try (1...6).map { try picture(gray: CGFloat($0) / 10) }
+
+        let outcome = try await value { try await describer.describing(pictures, beside: nil) }
+
+        XCTAssertEqual([outcome.describedCount, outcome.leftCount], [1, 5])
+        XCTAssertEqual(outcome.record.pictures.map(\.digest), [pictures[0].digest])
+        XCTAssertFalse(outcome.wasCancelled, "nobody cancelled it")
+        XCTAssertEqual(read.withLock { $0 }, 4, "no picture is tried after three in a row failed")
+        let stop = try XCTUnwrap(outcome.recognitionStop)
+        XCTAssertEqual(
+            PictureWording.finished(described: outcome.describedCount, left: outcome.leftCount, stop: stop),
+            "Pictures described: 1. Pictures left for another run: 5. " + stop.message
+        )
     }
 
     /// A long run says how far it is once a minute, counted from its
