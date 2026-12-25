@@ -220,6 +220,8 @@ The checksum of a BARD braille ZIP is still made from the former names (`formerP
   `ZipDecryptor.writePlainArchive` refuses a protected collection that holds one.
 - `ZipCentralDirectory` looks for the end record in the last 65,557 bytes, and then back to the file's start a megabyte at a time.
   `hasEndRecord(inFileAt:)`, which a rewrite of the file asks, looks only in the last 65,557.
+  So a book with more bytes after its end record than a comment can hold is read, but a save of its Book Information is refused (B77).
+  A rewrite keeps nothing after the record, and those bytes may be the rest of a file cut off while files were being added to it.
   A short listing throws `ArchiveBudgetError.tooManyEntries` when a 16-bit count wraps, `EncryptedArchiveError` when the first left-out entry is encrypted, `FileImportError.unreadableArchive` for a broken directory, or the reader's damage error.
   Pass `wholeArchive: false` where a damaged archive opens as far as it goes: an EPUB, and a library book's formatted text.
   `ArchiveListing.isEnforced` is false only while a library book with no `content.md` here is opened (`BookContentAnalysisService.load`).
