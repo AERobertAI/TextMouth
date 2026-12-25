@@ -78,8 +78,8 @@ final class PPTXDeckReaderTests: XCTestCase {
             ]),
             Slide(number: 5, blocks: [
                 slideParagraph("Questions for the harbour master"),
-                slideParagraph("Radio channel", list: .numbered),
-                slideParagraph("Pilot ladder side", list: .numbered),
+                slideParagraph("Radio channel", list: .numbered, number: 1),
+                slideParagraph("Pilot ladder side", list: .numbered, number: 2),
             ]),
         ])
         XCTAssertEqual(deck(at: try copyOfFormatSample("pptx/harbour.pptx")), expected)
@@ -200,35 +200,124 @@ final class PPTXDeckReaderTests: XCTestCase {
 
     // MARK: - Text
 
-    /// A paragraph says itself whether it is a list item; one that says
-    /// nothing is an item only in a body or content placeholder that holds
-    /// two or more paragraphs or an indented one.
-    func testListItemsAreDecidedByTheParagraphAndThenThePlaceholder() throws {
+    /// A paragraph says itself whether it is a list item; with no layout or
+    /// master, one that says nothing is no item, however many stand beside
+    /// it (FU17: the file decides, not a guess).
+    func testAParagraphsOwnBulletDecidesAndNothingIsGuessed() throws {
         let explicit = pptxShape(
             pptxParagraph("Plain") + pptxParagraph("Dot", properties: "<a:buChar char=\"•\"/>")
                 + pptxParagraph("Step", level: 2, properties: "<a:buAutoNum type=\"arabicPeriod\"/>")
         )
         XCTAssertEqual(try blocks(ofSlideHolding: explicit), [
-            slideParagraph("Plain"), slideParagraph("Dot", list: .bulleted), slideParagraph("Step", level: 2, list: .numbered),
+            slideParagraph("Plain"), slideParagraph("Dot", list: .bulleted),
+            slideParagraph("Step", level: 2, list: .numbered, number: 1),
         ])
+        let body = pptxShape(pptxParagraph("One") + pptxParagraph("Two", level: 1), placeholder: "idx=\"1\"")
+        XCTAssertEqual(try blocks(ofSlideHolding: body), [slideParagraph("One"), slideParagraph("Two", level: 1)])
+    }
 
-        let body = pptxShape(
-            pptxParagraph("First") + pptxParagraph("Prose", properties: "<a:buNone/>") + pptxParagraph("Third"),
-            placeholder: "type=\"body\" idx=\"1\""
+    // MARK: - What a Paragraph Inherits
+
+    /// The bullet elements the tests of inheritance write.
+    private let dot = "<a:buChar char=\"•\"/>"
+    private let noBullet = "<a:buNone/>"
+    private let count = "<a:buAutoNum type=\"arabicPeriod\"/>"
+
+    /// The blocks of slide 1, holding `shapes`, over the parts `overrides`.
+    private func blocks(of shapes: String, over overrides: [String: String?]) throws -> [SlideBlock]? {
+        try deck(slides: [pptxSlideXML(shapes)], overrides: overrides)?.slides.first?.blocks
+    }
+
+    /// A body placeholder of one paragraph takes its master's body style, at
+    /// the paragraph's level; a title style and another style are not its own.
+    func testAPlaceholderTakesItsBulletFromTheMastersTextStyles() throws {
+        let styles = "<p:titleStyle>\(pptxListStyle([0: noBullet]))</p:titleStyle>"
+            + "<p:bodyStyle>\(pptxListStyle([0: dot, 1: count]))</p:bodyStyle>"
+            + "<p:otherStyle>\(pptxListStyle([0: count]))</p:otherStyle>"
+        let shapes = pptxShape(pptxParagraph("Sole"), placeholder: "idx=\"1\"")
+            + pptxShape(pptxParagraph("Deeper", level: 1), placeholder: "type=\"body\" idx=\"2\"")
+            + pptxShape(pptxParagraph("In a box"))
+        XCTAssertEqual(try blocks(of: shapes, over: pptxInheritance(textStyles: styles)), [
+            slideParagraph("Sole", list: .bulleted),
+            slideParagraph("Deeper", level: 1, list: .numbered, number: 1),
+            slideParagraph("In a box", list: .numbered, number: 1),
+        ])
+    }
+
+    /// The order: the paragraph, the shape's own list style, the layout's
+    /// placeholder, the master's placeholder, the master's text style. "No
+    /// bullet" at any of them ends the search.
+    func testEachStepOverridesTheOnesAfterIt() throws {
+        let textStyles = "<p:bodyStyle>\(pptxListStyle([0: dot, 1: dot, 2: dot, 3: dot, 4: dot]))</p:bodyStyle>"
+        // Each level is decided one step earlier than the level before.
+        let master = pptxShape("", placeholder: "type=\"body\" idx=\"1\"", listStyle: pptxListStyle(
+            [1: noBullet, 2: count, 3: count]
+        ))
+        let layout = pptxShape("", placeholder: "idx=\"1\"", listStyle: pptxListStyle([2: noBullet, 3: noBullet]))
+        let slide = pptxShape(
+            pptxParagraph("Style") + pptxParagraph("Master", level: 1) + pptxParagraph("Layout", level: 2)
+                + pptxParagraph("Shape", level: 3) + pptxParagraph("Own", level: 4, properties: noBullet),
+            placeholder: "idx=\"1\"", listStyle: pptxListStyle([3: dot, 4: dot])
         )
-        XCTAssertEqual(try blocks(ofSlideHolding: body), [
-            slideParagraph("First", list: .bulleted), slideParagraph("Prose"), slideParagraph("Third", list: .bulleted),
+        XCTAssertEqual(try blocks(of: slide, over: pptxInheritance(layout: layout, master: master, textStyles: textStyles)), [
+            slideParagraph("Style", list: .bulleted),
+            slideParagraph("Master", level: 1),
+            slideParagraph("Layout", level: 2),
+            slideParagraph("Shape", level: 3, list: .bulleted),
+            slideParagraph("Own", level: 4),
         ])
+    }
 
-        // One paragraph in a body placeholder is a paragraph, unless it is indented.
-        let single = pptxShape(pptxParagraph("A sentence on its own."), placeholder: "idx=\"1\"")
-        XCTAssertEqual(try blocks(ofSlideHolding: single), [slideParagraph("A sentence on its own.")])
-        let indented = pptxShape(pptxParagraph("Indented", level: 1), placeholder: "idx=\"1\"")
-        XCTAssertEqual(try blocks(ofSlideHolding: indented), [slideParagraph("Indented", level: 1, list: .bulleted)])
+    /// A slide's placeholder takes after the layout's of its index, not the
+    /// first of its type; `a:defPPr` speaks for every level.
+    func testALayoutsPlaceholderIsFoundByItsIndex() throws {
+        let layout = pptxShape("", placeholder: "idx=\"1\"", listStyle: "<a:defPPr>\(noBullet)</a:defPPr>")
+            + pptxShape("", placeholder: "idx=\"2\"", listStyle: "<a:defPPr>\(count)</a:defPPr>")
+        let shapes = pptxShape(pptxParagraph("Right", level: 3), placeholder: "idx=\"2\"")
+        XCTAssertEqual(try blocks(of: shapes, over: pptxInheritance(layout: layout)), [
+            slideParagraph("Right", level: 3, list: .numbered, number: 1),
+        ])
+    }
 
-        // A subtitle's paragraphs have no bullets.
-        let subtitle = pptxShape(pptxParagraph("One") + pptxParagraph("Two"), placeholder: "type=\"subTitle\" idx=\"1\"")
-        XCTAssertEqual(try blocks(ofSlideHolding: subtitle), [slideParagraph("One"), slideParagraph("Two")])
+    /// Numbers count as PowerPoint counts them: from `startAt`, on past a
+    /// deeper level, anew under each item, after a paragraph of the same
+    /// level that has none, at another `startAt`, and in another shape.
+    func testNumbersCountAsPowerPointCounts() throws {
+        /// A paragraph numbered from `start`.
+        func item(_ text: String, level: Int? = nil, start: Int? = nil) -> String {
+            let startAt = start.map { " startAt=\"\($0)\"" } ?? ""
+            return pptxParagraph(text, level: level, properties: "<a:buAutoNum type=\"arabicPeriod\"\(startAt)/>")
+        }
+        let first = pptxShape(
+            item("Five", start: 5) + item("Deep", level: 1) + item("Deeper still", level: 1) + item("Six", start: 5)
+                + item("Again", level: 1) + pptxParagraph("A plain line", properties: noBullet) + item("Anew", start: 5)
+                + item("Restart", start: 9)
+        )
+        let second = pptxShape(item("One"))
+        let numbers = try XCTUnwrap(blocks(of: first + second, over: [:])).map { block -> Int? in
+            guard case .paragraph(let paragraph) = block else { return -1 }
+            return paragraph.number
+        }
+        XCTAssertEqual(numbers, [5, 1, 2, 6, 1, nil, 5, 9, 1])
+    }
+
+    /// Notes take their bullets from the notes master.
+    func testNotesTakeTheirBulletsFromTheNotesMaster() throws {
+        let overrides = pptxInheritance(notesMaster: "", notesStyle: pptxListStyle([0: dot]))
+        let slide = try deck(
+            slides: [pptxSlideXML(pptxTitle("Tides"))], notes: [1: pptxNotesXML(pptxParagraph("Say this"))],
+            overrides: overrides
+        )?.slides.first
+        XCTAssertEqual(slide?.notes, [slideParagraph("Say this", list: .bulleted)])
+    }
+
+    /// A damaged layout or master costs the paragraphs what they would
+    /// inherit, and nothing else.
+    func testADamagedLayoutLosesOnlyWhatItGave() throws {
+        var overrides = pptxInheritance(textStyles: "<p:bodyStyle>\(pptxListStyle([0: dot]))</p:bodyStyle>")
+        overrides["ppt/slideLayouts/slideLayout1.xml"] = "<p:sldLayout"
+        let shapes = pptxShape(pptxParagraph("Still here"), placeholder: "idx=\"1\"")
+        XCTAssertEqual(try blocks(of: shapes, over: overrides), [slideParagraph("Still here")])
     }
 
     /// Runs join without a space of their own, a line break is a space, a

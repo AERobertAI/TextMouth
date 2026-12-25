@@ -20,6 +20,9 @@ import TextMouthBase
 /// - a slide's notes are the notes slide its own relationships name: the
 ///   paragraphs of that slide's body placeholder, and nothing of its slide
 ///   picture, header, footer, date, or number;
+/// - a paragraph's bullet or number is its own, or else what its slide's
+///   layout and master give it (`PPTXTextInheritance`), as is a note's from
+///   the notes master;
 /// - what a slide's own part holds is read by `PPTXSlideReader`.
 ///
 /// The specification is ECMA-376 (Office Open XML), parts 1 and 2. The
@@ -47,6 +50,9 @@ package enum PPTXDeckReader {
     private enum RelationshipKind {
         static let officeDocument = "/officeDocument"
         static let notesSlide = "/notesSlide"
+        static let notesMaster = "/notesMaster"
+        static let slideLayout = "/slideLayout"
+        static let slideMaster = "/slideMaster"
     }
 
     // MARK: The Deck
@@ -71,6 +77,7 @@ package enum PPTXDeckReader {
         let relationships = try self.relationships(ofPartAt: mainPath, in: package, budget: budget)
 
         var deck = SlideDeck()
+        var styles = StyleParts(package: package, budget: budget)
         for (index, relationshipID) in presentation.slideRelationshipIDs.enumerated() {
             // Cancel is heard between the slides of a long deck.
             try ImportCancellation.throwIfCancelled()
@@ -79,7 +86,8 @@ package enum PPTXDeckReader {
             guard let path = relationships.part(for: relationshipID), let data = try package.part(path) else { continue }
             try budget.spend(part: data)
             deck.slides.append(try slide(
-                number: index + presentation.firstSlideNumber, at: path, data: data, in: package, budget: budget
+                number: index + presentation.firstSlideNumber, at: path, data: data, in: package, budget: budget,
+                styles: &styles
             ))
         }
         if let names = try self.names(in: package) {
@@ -100,14 +108,16 @@ package enum PPTXDeckReader {
     /// The slide at `path`, numbered `number`, with its diagrams' words,
     /// its charts' titles, and its notes.
     private static func slide(
-        number: Int, at path: String, data: Data, in package: ODTDocumentReader.Package, budget: SlideReadingBudget
+        number: Int, at path: String, data: Data, in package: ODTDocumentReader.Package, budget: SlideReadingBudget,
+        styles: inout StyleParts
     ) throws -> Slide {
-        let reader = PPTXSlideReader(data: data, file: path, mode: .slide, budget: budget)
+        // A damaged list of a slide's relationships refuses the deck: it
+        // names the layout, the linked parts, and the notes.
+        let relationships = try self.relationships(ofPartAt: path, in: package, budget: budget)
+        let inheritance = try styles.inheritance(ofLayoutAt: relationships.firstPart(ofKind: RelationshipKind.slideLayout))
+        let reader = PPTXSlideReader(data: data, file: path, mode: .slide, budget: budget, inheritance: inheritance)
         try reader.read()
         var slide = Slide(number: number, isHidden: reader.isHidden, title: reader.title)
-        // The relationships are read only for a slide that needs them or may
-        // have notes; they are damaged only with their slide.
-        let relationships = try self.relationships(ofPartAt: path, in: package, budget: budget)
 
         // A hidden slide is not read aloud, so its other parts are not opened.
         guard !slide.isHidden else { return slide }
@@ -130,7 +140,11 @@ package enum PPTXDeckReader {
             slide.blocks += try optionalBlocks(at: linkedPath, mode: linked.mode, in: package, budget: budget)
         }
         if let notesPath = relationships.firstPart(ofKind: RelationshipKind.notesSlide) {
-            slide.notes = try optionalBlocks(at: notesPath, mode: .notes, in: package, budget: budget)
+            let master = try styles.notesMaster(ofNotesAt: notesPath)
+            slide.notes = try optionalBlocks(
+                at: notesPath, mode: .notes, in: package, budget: budget,
+                inheritance: PPTXTextInheritance(master: master)
+            )
         }
         return slide
     }
@@ -141,24 +155,95 @@ package enum PPTXDeckReader {
     /// - Throws: only what ends the whole reading: `DocumentTooLargeError`
     ///   past the deck's budget, and `ImportCancelled`.
     private static func optionalBlocks(
-        at path: String, mode: PPTXSlideReader.Mode, in package: ODTDocumentReader.Package, budget: SlideReadingBudget
+        at path: String, mode: PPTXSlideReader.Mode, in package: ODTDocumentReader.Package, budget: SlideReadingBudget,
+        inheritance: PPTXTextInheritance = PPTXTextInheritance()
     ) throws -> [SlideBlock] {
-        do {
-            guard let data = try package.part(path) else { return [] }
+        try optionalPart(path) {
+            guard let data = try package.part(path) else { return nil }
             try budget.spend(part: data)
-            let reader = PPTXSlideReader(data: data, file: path, mode: mode, budget: budget)
+            let reader = PPTXSlideReader(data: data, file: path, mode: mode, budget: budget, inheritance: inheritance)
             try reader.read()
             return reader.items.compactMap { item in
                 if case .block(let block) = item { return block }
                 return nil
             }
+        } ?? []
+    }
+
+    /// What `read` makes of the part at `path`, which the deck can be read
+    /// without: nil when it is missing or damaged, which is logged.
+    /// - Throws: only what ends the whole reading: `DocumentTooLargeError`
+    ///   past the deck's budget, and `ImportCancelled`.
+    private static func optionalPart<Value>(_ path: String, _ read: () throws -> Value?) throws -> Value? {
+        do {
+            return try read()
         } catch let tooLarge as DocumentTooLargeError {
             throw tooLarge
         } catch let cancelled as ImportCancelled {
             throw cancelled
         } catch {
             logDamagedPart(path, error: error)
-            return []
+            return nil
+        }
+    }
+
+    // MARK: Layouts and Masters
+
+    /// The layouts and masters of a deck, each read once however many slides
+    /// share it. One that is missing or damaged gives its paragraphs nothing
+    /// to inherit.
+    private struct StyleParts {
+        let package: ODTDocumentReader.Package
+        let budget: SlideReadingBudget
+        /// The parts read so far, by path, and the paths of their masters.
+        private var parts: [String: PPTXPartStyles?] = [:]
+        private var masterPaths: [String: String?] = [:]
+
+        init(package: ODTDocumentReader.Package, budget: SlideReadingBudget) {
+            self.package = package
+            self.budget = budget
+        }
+
+        /// What a slide whose layout is at `path` inherits.
+        mutating func inheritance(ofLayoutAt path: String?) throws -> PPTXTextInheritance {
+            guard let path else { return PPTXTextInheritance() }
+            let layout = try styles(at: path)
+            let master = try masterPath(of: path, kind: RelationshipKind.slideMaster).map { try styles(at: $0) }
+            return PPTXTextInheritance(layout: layout, master: master ?? nil)
+        }
+
+        /// The styles of the notes master of the notes slide at `path`.
+        mutating func notesMaster(ofNotesAt path: String) throws -> PPTXPartStyles? {
+            guard let master = try masterPath(of: path, kind: RelationshipKind.notesMaster) else { return nil }
+            return try styles(at: master)
+        }
+
+        /// The path of the master the part at `path` names.
+        private mutating func masterPath(of path: String, kind: String) throws -> String? {
+            if let known = masterPaths[path] { return known }
+            let budget = self.budget
+            let package = self.package
+            let master = try PPTXDeckReader.optionalPart(path) {
+                try PPTXDeckReader.relationships(ofPartAt: path, in: package, budget: budget).firstPart(ofKind: kind)
+            }
+            masterPaths[path] = master
+            return master
+        }
+
+        /// The styles of the layout or master at `path`.
+        private mutating func styles(at path: String) throws -> PPTXPartStyles? {
+            if let known = parts[path] { return known }
+            let budget = self.budget
+            let package = self.package
+            let read = try PPTXDeckReader.optionalPart(path) { () -> PPTXPartStyles? in
+                guard let data = try package.part(path) else { return nil }
+                try budget.spend(part: data)
+                let reader = PPTXStyleReader(data: data, file: path, budget: budget)
+                try reader.read()
+                return reader.styles
+            }
+            parts[path] = read
+            return read
         }
     }
 
@@ -305,12 +390,11 @@ package final class PPTXPresentationReader: PPTXXMLReader {
 /// - a shape's text (`p:txBody`), a paragraph at a time; a line break
 ///   within a paragraph is a space; a field (a date) is read by the text it
 ///   last showed, but a slide-number field is not read;
-/// - a paragraph is a list item when it names a bullet or a number of its
-///   own (`a:buChar`, `a:buAutoNum`), and is not one when it says so
-///   (`a:buNone`). One that says neither is a list item in a body or
-///   content placeholder that holds two or more paragraphs or an indented
-///   one, since those have bullets unless their layout says otherwise (the
-///   layouts and masters are not read), and a paragraph anywhere else;
+/// - a paragraph is a list item as it says itself (`a:buChar`,
+///   `a:buAutoNum`, `a:buBlip`, or `a:buNone`), or else as the list style of
+///   its shape, its layout's and master's placeholder, and the master's text
+///   style say (`PPTXTextInheritance`); numbers are counted as PowerPoint
+///   counts them (`PPTXListCounter`);
 /// - a table (`a:tbl`) by its rows and cells, a merged cell once;
 /// - a diagram (SmartArt) by the relationship of its data part, which the
 ///   deck reader opens: the words of its points, as bulleted items;
@@ -359,6 +443,10 @@ package final class PPTXSlideReader: PPTXXMLReader {
 
     private let mode: Mode
     private let budget: SlideReadingBudget
+    /// What the shapes inherit from the layout and master.
+    private let inheritance: PPTXTextInheritance
+    /// The open shape's list style being read.
+    private var listStyle: PPTXListStyleCollector?
 
     // MARK: State
 
@@ -368,7 +456,7 @@ package final class PPTXSlideReader: PPTXXMLReader {
         var text = ""
         var level = 0
         /// What the paragraph itself says of its bullet; nil when it says nothing.
-        var list: SlideParagraph.ListKind?
+        var bullet: PPTXBullet?
     }
 
     /// A shape that is open: a text shape, a picture, a frame (of a table
@@ -386,6 +474,10 @@ package final class PPTXSlideReader: PPTXXMLReader {
         /// The kind of placeholder it is ("obj" for one that names none);
         /// nil for a shape that is no placeholder.
         var placeholder: String?
+        /// The attributes of its `p:ph`, for what it inherits.
+        var placeholderKey: PPTXPlaceholderKey?
+        /// The bullets of its own list style (`a:lstStyle`).
+        var listStyle = PPTXListStyle()
         /// The paragraphs of its text.
         var paragraphs: [ReadParagraph] = []
         /// What it holds besides its text: its table or diagram, and a
@@ -403,8 +495,6 @@ package final class PPTXSlideReader: PPTXXMLReader {
     private static let furniturePlaceholders: Set<String> = ["dt", "ftr", "hdr", "sldNum"]
     /// The placeholders that hold a slide's title.
     private static let titlePlaceholders: Set<String> = ["title", "ctrTitle"]
-    /// The placeholders whose paragraphs have bullets unless told otherwise.
-    private static let bulletedPlaceholders: Set<String> = ["body", "obj"]
     /// How deep a chart's own title is: `c:chartSpace`, `c:chart`, `c:title`.
     /// The titles of its axes lie deeper and are not read.
     private static let chartTitleDepth = 3
@@ -425,9 +515,13 @@ package final class PPTXSlideReader: PPTXXMLReader {
     private var table = SlideTableAccumulator()
 
     /// Prepares to read `data`, the part at `file`, as `mode` says.
-    package init(data: Data, file: String, mode: Mode, budget: SlideReadingBudget) {
+    init(
+        data: Data, file: String, mode: Mode, budget: SlideReadingBudget,
+        inheritance: PPTXTextInheritance = PPTXTextInheritance()
+    ) {
         self.mode = mode
         self.budget = budget
+        self.inheritance = inheritance
         super.init(data: data, file: file)
     }
 
@@ -435,7 +529,13 @@ package final class PPTXSlideReader: PPTXXMLReader {
 
     /// An element starts.
     package override func startElement(_ name: String, attributes: [String: String]) {
+        if listStyle != nil {
+            listStyle?.start(name, attributes: attributes)
+            return
+        }
         switch name {
+        case "a:lstStyle" where !shapes.isEmpty:
+            listStyle = PPTXListStyleCollector()
         case "p:sld" where depth == 1:
             isHidden = Self.isOff(attributes["show"])
         case "mc:Fallback":
@@ -466,6 +566,7 @@ package final class PPTXSlideReader: PPTXXMLReader {
             shapes[shapes.count - 1].isHidden = Self.isOn(attributes["hidden"])
         case "p:ph" where inNonVisualProperties && !shapes.isEmpty:
             shapes[shapes.count - 1].placeholder = attributes["type"] ?? "obj"
+            shapes[shapes.count - 1].placeholderKey = PPTXPlaceholderKey(attributes)
         case "adec:decorative" where inNonVisualProperties && !shapes.isEmpty:
             shapes[shapes.count - 1].isDecorative = Self.isOn(attributes["val"])
         case "dgm:relIds" where shapes.last?.element == "p:graphicFrame":
@@ -489,12 +590,9 @@ package final class PPTXSlideReader: PPTXXMLReader {
         case "a:pPr" where paragraph != nil:
             let level = Int(attributes["lvl"] ?? "") ?? 0
             paragraph?.level = min(max(level, 0), Self.deepestLevel)
-        case "a:buNone" where paragraph != nil:
-            paragraph?.list = SlideParagraph.ListKind.none
-        case "a:buChar" where paragraph != nil, "a:buBlip" where paragraph != nil:
-            paragraph?.list = .bulleted
-        case "a:buAutoNum" where paragraph != nil:
-            paragraph?.list = .numbered
+        case "a:buNone" where paragraph != nil, "a:buChar" where paragraph != nil,
+             "a:buBlip" where paragraph != nil, "a:buAutoNum" where paragraph != nil:
+            paragraph?.bullet = PPTXBullet(element: name, attributes: attributes)
         case "a:br":
             // A line break within a paragraph keeps its words apart.
             addText(" ")
@@ -510,6 +608,17 @@ package final class PPTXSlideReader: PPTXXMLReader {
 
     /// An element ends.
     package override func endElement(_ name: String) {
+        if let collected = listStyle {
+            guard name == "a:lstStyle" else {
+                listStyle?.end(name)
+                return
+            }
+            // A table's cells have list styles of their own, which its rows
+            // do not use.
+            if !table.isOpen, !shapes.isEmpty { shapes[shapes.count - 1].listStyle = collected.style }
+            listStyle = nil
+            return
+        }
         switch name {
         case "a:t", "m:t":
             inText = false
@@ -583,7 +692,7 @@ package final class PPTXSlideReader: PPTXXMLReader {
     private func produced(by shape: Shape) -> [Item] {
         switch mode {
         case .diagram:
-            return paragraphs(of: shape, bulletedByDefault: true)
+            return paragraphs(of: shape) { _ in .bulleted }
         case .chart:
             // The title's lines are one paragraph. It is no picture's
             // description: the slide shows it, whatever the Pictures setting.
@@ -593,7 +702,7 @@ package final class PPTXSlideReader: PPTXXMLReader {
             // The notes are the body placeholder's text; a group only holds shapes.
             if shape.element == "p:grpSp" { return shape.items }
             guard shape.element == "p:sp", shape.placeholder == "body" else { return [] }
-            return paragraphs(of: shape, bulletedByDefault: false)
+            return inheritedParagraphs(of: shape)
         case .slide:
             return producedOnSlide(by: shape)
         }
@@ -620,18 +729,32 @@ package final class PPTXSlideReader: PPTXXMLReader {
                 return []
             }
         }
-        let bulleted = shape.placeholder.map(Self.bulletedPlaceholders.contains) ?? false
-        let text = paragraphs(of: shape, bulletedByDefault: bulleted && SlideParagraph.looksLikeList(levels: shape.paragraphs.lazy.map(\.level)))
+        let text = inheritedParagraphs(of: shape)
         // A shape with words is read by them; one without, by its description.
         return text.isEmpty ? picture : text
     }
 
+    /// The paragraphs of `shape` as blocks, each with the bullet it names, or
+    /// else the one it inherits.
+    private func inheritedParagraphs(of shape: Shape) -> [Item] {
+        paragraphs(of: shape) { level in
+            inheritance.bullet(
+                atLevel: level, own: shape.listStyle, placeholder: shape.placeholderKey, isNotes: mode == .notes
+            )
+        }
+    }
+
     /// The paragraphs of `shape` as blocks, each a list item as it says
-    /// itself, or else as `bulletedByDefault` says.
-    private func paragraphs(of shape: Shape, bulletedByDefault: Bool) -> [Item] {
-        shape.paragraphs.map { paragraph in
-            let list = paragraph.list ?? (bulletedByDefault ? .bulleted : SlideParagraph.ListKind.none)
-            return .block(.paragraph(SlideParagraph(text: paragraph.text, level: paragraph.level, list: list)))
+    /// itself, or else as `otherwise` says at its level, its number counted
+    /// within the shape.
+    private func paragraphs(of shape: Shape, otherwise: (_ level: Int) -> PPTXBullet) -> [Item] {
+        var counter = PPTXListCounter()
+        return shape.paragraphs.map { paragraph in
+            let bullet = paragraph.bullet ?? otherwise(paragraph.level)
+            return .block(.paragraph(SlideParagraph(
+                text: paragraph.text, level: paragraph.level, list: bullet.listKind,
+                number: counter.number(of: bullet, atLevel: paragraph.level)
+            )))
         }
     }
 }

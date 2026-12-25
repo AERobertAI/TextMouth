@@ -738,12 +738,25 @@ package enum HTMLToMarkdownConverter {
 
     // MARK: - List Conversion
 
+    /// The attribute by which TextMouth's own writer (`RTFHTMLWriter`) says
+    /// where an `ol` begins and what ends its numbers: "5." or "1)". It is
+    /// TextMouth's own, so a web page's or a book's `ol` is numbered as
+    /// before.
+    static let listStartAttribute = "data-textmouth-list" // l10n: no (generated markup, not interface text)
+
     /// Convert the children of a <ul> or <ol> to Markdown: each list item
     /// after its bullet, and anything else the list holds (text, or a list
     /// nested directly inside the list) where it stands between the items,
     /// as the direct reader reads it, so none of its words are lost.
     private static func convertListItems(_ listElement: Element, ordered: Bool, into result: inout String, context: Context) {
         var itemCount = 0
+        // Where the writer says the list begins, and its delimiter.
+        let written = (try? listElement.attr(Self.listStartAttribute)) ?? ""
+        let start = ordered ? Int(written.dropLast()) : nil
+        let delimiter = start != nil && written.hasSuffix(")") ? ")" : "."
+        // A list that begins past 1 cannot interrupt a paragraph, and one
+        // after another list must not join it.
+        if start != nil { MarkdownMarkerWriter.ensureBlankLine(&result) }
         // Content between two items, collected until the next item begins.
         var between = ""
         // Each buffer written apart has a memory of its own for its markers.
@@ -761,7 +774,7 @@ package enum HTMLToMarkdownConverter {
             between = ""
             betweenContext.trailing = TrailingMarkers()
             itemCount += 1
-            let bullet = ordered ? "\(itemCount). " : "- "
+            let bullet = ordered ? "\((start ?? 1) + itemCount - 1)\(delimiter) " : "- "
             var itemContent = ""
             var itemContext = context
             itemContext.trailing = TrailingMarkers()

@@ -451,7 +451,7 @@ final class IWorkHostileFileTests: XCTestCase {
         ]
         // About 2 MB of looking up: within the standard allowance.
         let pages = lines(show, expecting: .keynote, "one slide with notes, 500 times")
-        XCTAssertEqual(pages?.filter { $0.hasPrefix("P: Notes: ") }.count, 500)
+        XCTAssertEqual(pages?.filter { $0 == "notes" }.count, 500)
         // The same show with an allowance of about 130,000 bytes.
         var limits = IWorkLimits.standard
         limits.workFloor = 100_000

@@ -76,6 +76,41 @@ final class SlideBookWriterTests: XCTestCase {
         )
     }
 
+    /// A reader's own numbers reach the book: a list that starts past 1,
+    /// counts on around a nested one, and begins again after another, with
+    /// the numbers shown and never part of the words (FU17).
+    func testAReadersNumbersAreTheBooksNumbers() throws {
+        let numbered = SlideDeck(slides: [Slide(number: 1, blocks: [
+            slideParagraph("Five", list: .numbered, number: 5),
+            slideParagraph("Under", level: 1, list: .numbered, number: 1),
+            slideParagraph("Six", list: .numbered, number: 6),
+            // Another text box counts anew, and so does the one after it.
+            slideParagraph("One", list: .numbered, number: 1),
+            slideParagraph("Two", list: .numbered, number: 2),
+            slideParagraph("Nine", list: .numbered, number: 9),
+        ])])
+        let html = SlideBookWriter.html(of: numbered, includesPages: false)
+        XCTAssertEqual(
+            try body(of: html),
+            "<h1>Slide 1</h1>\n<ol data-textmouth-list=\"5.\">\n<li>Five<ol>\n<li>Under</li>\n</ol>\n</li>\n<li>Six</li>\n</ol>\n"
+                + "<ol data-textmouth-list=\"1)\">\n<li>One</li>\n<li>Two</li>\n</ol>\n"
+                + "<ol data-textmouth-list=\"9.\">\n<li>Nine</li>\n</ol>\n"
+        )
+        let markdown = try HTMLToMarkdownConverter.convert(html)
+        for marker in ["5. Five", "6. Six", "1) One", "2) Two", "9. Nine"] {
+            XCTAssertTrue(markdown.contains(marker), "\(marker) in \(markdown)")
+        }
+        // The formatted view shows each list's own start, and no number is a word.
+        let words = try MarkdownDocParser.parse(markdown: markdown, title: "Deck").chapters.map(\.text).joined(separator: " ")
+        for word in ["Five", "Under", "Six", "One", "Two", "Nine"] { XCTAssertTrue(words.contains(word), words) }
+        XCTAssertFalse(words.contains("5.") || words.contains("1)") || words.contains("9."), words)
+    }
+
+    /// A web page's own `start` is not TextMouth's: its list is numbered as before.
+    func testAPagesOwnStartIsNumberedAsBefore() throws {
+        XCTAssertEqual(try HTMLToMarkdownConverter.convert("<ol start=\"5\"><li>A</li></ol>").trimmingCharacters(in: .newlines), "1. A")
+    }
+
     /// Without pages the same words are written, and no page.
     func testWithoutPagesNoPageIsWritten() throws {
         let html = SlideBookWriter.html(of: deck, includesPages: false)
