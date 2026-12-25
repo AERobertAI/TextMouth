@@ -100,20 +100,6 @@ extension XCTestCase {
         "<p><img alt=\"\(words)\"></p>"
     }
 
-    /// Asserts each choice of the Pictures setting on the book made of `html`,
-    /// whose one picture is read as `words`, its author's: read with every
-    /// description and with the author's alone, silent with "Not at all".
-    func assertPicturesSettingApplies(to html: String, words: String) throws {
-        let markdown = try HTMLToMarkdownConverter.convert(html, includesPages: false)
-        let chapter = try MarkdownDocParser.parseChapter(markdown: markdown, title: "", includeNavigationHeadings: true)
-        let text = chapter.text as NSString
-        for reading in PictureReading.allCases {
-            let silent = PictureLineFilter.silentRanges(of: chapter.pictures, under: reading)
-                .map { text.substring(with: NSRange(location: $0.lowerBound, length: $0.count)) }
-            XCTAssertEqual(silent, reading == .none ? [words] : [], reading.rawValue)
-        }
-    }
-
     /// The body of the HTML the reader makes of a document with the given
     /// body and automatic styles, as lines.
     func odfLines(
