@@ -91,7 +91,8 @@ final class DuplicateReplacementTests: XCTestCase {
 
     /// A copy of the other kind, an audiobook for a text book, keeps the old
     /// copy's ID and place in the library, but none of its places, speed, or
-    /// settings, which mean nothing to it.
+    /// settings, which mean nothing to it. One that reads the same words
+    /// keeps its places (`NarratedPlacesTests`), but still not its settings.
     func testACopyOfTheOtherKindKeepsOnlyTheIDAndPlace() {
         let existing = Self.existingTextBook()
         var copy = Self.newTextCopy()
@@ -100,10 +101,20 @@ final class DuplicateReplacementTests: XCTestCase {
         let carried = DuplicateReplacement.carriedBook(
             replacing: existing,
             with: copy,
-            places: existing.relocatablePlaces,
+            places: nil,
+            location: copy.fileLocation
+        )
+        let narrated = DuplicateReplacement.carriedBook(
+            replacing: existing,
+            with: copy,
+            places: Self.movedPlaces(),
             location: copy.fileLocation
         )
 
+        XCTAssertEqual(narrated.relocatablePlaces, Self.movedPlaces())
+        XCTAssertEqual(narrated.lastPlaybackStopped, existing.lastPlaybackStopped)
+        XCTAssertFalse(narrated.hasOwnSettings)
+        XCTAssertNil(carried.lastPlaybackStopped)
         XCTAssertEqual(carried.id, existing.id)
         XCTAssertEqual(carried.manualSortOrder, existing.manualSortOrder)
         XCTAssertNil(carried.readingPosition)

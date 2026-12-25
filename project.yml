@@ -1805,6 +1805,7 @@ targets:
       - TextMouthProductionTests/MediaGestureDetectorTests.swift
       - TextMouthProductionTests/MediaOverlayImportTests.swift
       - TextMouthProductionTests/NarratedEPUBFixture.swift
+      - TextMouthProductionTests/NarratedPlacesTests.swift
       - TextMouthProductionTests/NarrationTranscriptTests.swift
       - TextMouthProductionTests/NetworkReachabilityTests.swift
       - TextMouthProductionTests/ObjCExceptionTests.swift

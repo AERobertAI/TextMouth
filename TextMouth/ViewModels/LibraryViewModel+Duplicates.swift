@@ -127,6 +127,7 @@ extension LibraryViewModel {
                 originalURL: originalURL,
                 warning: warning,
                 transcriptOutcome: DuplicateReplacement.transcriptOutcome(replacing: existing, with: book),
+                narratesExisting: NarratedPlaces.canFollow(from: existing, to: book),
                 finishedWords: finishedWords
             )
             // Before the question is queued: a quit or a crash before its
