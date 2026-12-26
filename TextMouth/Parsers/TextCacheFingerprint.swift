@@ -319,7 +319,7 @@ package struct FingerprintHasher: Sendable {
             return try ContentChecksum.md5Hash(of: url)
         },
         digestOfData: { data in
-            Insecure.MD5.hash(data: data).map { String(format: "%02hhx", $0) }.joined()
+            Insecure.MD5.hash(data: data).lowercaseHex
         }
     )
 }

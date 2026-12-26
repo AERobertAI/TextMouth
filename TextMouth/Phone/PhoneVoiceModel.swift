@@ -141,11 +141,11 @@ struct PhoneVoiceModel {
     // MARK: The sliders
 
     /// A text book's speed slider's limits and step, the Mac's.
-    static let speedRange: ClosedRange<Double> = 50...650
+    static let speedRange = SettingsPolicy.wordsPerMinute.range
     /// The step a text book's speed slider moves by, the reader's own.
     static let speedStep = ReaderViewModel.speechSpeedStep
     /// The pitch slider's limits and step, the Mac's.
-    static let pitchRange: ClosedRange<Double> = 0.5...2.0
+    static let pitchRange = SettingsPolicy.pitchMultiplier.range
     /// The step the pitch slider moves by, the reader's own.
     static let pitchStep = ReaderViewModel.speechPitchStep
 

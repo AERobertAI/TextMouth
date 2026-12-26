@@ -31,10 +31,6 @@ struct SpeechExportOptionsView: View {
     /// there, rather than widening the dialog to show each on one line.
     static let idealWidth: CGFloat = 396
 
-    /// How far the Pitch slider moves in one step, as the reader's and
-    /// Settings' pitch sliders move.
-    private static let pitchStep = 0.1
-
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             formatPicker
@@ -78,7 +74,7 @@ struct SpeechExportOptionsView: View {
                 SpeechExportWording.pitchLabel,
                 value: $state.pitch,
                 in: SettingsPolicy.pitchMultiplier.range,
-                step: Self.pitchStep,
+                step: SettingsPolicy.pitchStep,
                 spoken: SpeechExportWording.pitchValue(state.pitch),
                 hint: SpeechExportWording.pitchHint
             )

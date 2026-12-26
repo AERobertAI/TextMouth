@@ -149,11 +149,11 @@ A book's pages (PG01 to PG04): where each page of the book begins, and the reade
   The Page unit, SkipUnit.page, reaches nextPage() and previousPage() through performSkip(unit:forward:), and the unit cycle, which steps through navigationUnitChoices(keeping:), passes it over in a book without pages.
 
 ## Book pages: how others observe them
-<!-- id: book-pages-observers; keys: page button, Go to Page, Navigation unit, SkipUnit, Where Am I? page label, ReaderHasPagesKey; src: TextMouth/ViewModels/ReaderViewModel+Pages.swift, TextMouth/ViewModels/ReaderViewModel+Navigation.swift, TextMouth/ViewModels/ReaderViewModel+WhereAmI.swift, TextMouth/ViewModels/SettingsViewModel.swift, TextMouth/Models/KeyboardShortcut.swift, TextMouth/Views/Reader/ReaderView.swift, TextMouth/Views/Reader/PlaybackControlsView.swift, TextMouth/Views/Settings/SettingsView.swift, TextMouth/Views/Reader/BookReaderWindowView.swift, TextMouth/App/MenuCommands.swift -->
+<!-- id: book-pages-observers; keys: page button, Go to Page, Navigation unit, SkipUnit, Where Am I? page label, readerHasPages; src: TextMouth/ViewModels/ReaderViewModel+Pages.swift, TextMouth/ViewModels/ReaderViewModel+Navigation.swift, TextMouth/ViewModels/ReaderViewModel+WhereAmI.swift, TextMouth/ViewModels/SettingsViewModel.swift, TextMouth/Models/KeyboardShortcut.swift, TextMouth/Views/Reader/ReaderView.swift, TextMouth/Views/Reader/PlaybackControlsView.swift, TextMouth/Views/Settings/SettingsView.swift, TextMouth/Views/Reader/BookReaderWindowView.swift, TextMouth/App/MenuCommands.swift -->
 
 - How others observe it: BookInfoBar draws the page button from displayPagePosition, the throttled mirror of the cursor, while SettingsViewModel.showsPageInReader is on and the book has pages.
   Where Am I? puts currentPagePosition.label after the heading number while saysPageInWhereAmI is on (whereAmIPageLabel).
-  And the Navigate menu's Go to Page… is enabled by the scene value ReaderHasPagesKey (readerHasPages), which BookReaderWindowView publishes.
+  And the Navigate menu's Go to Page… is enabled by the scene value FocusedValues.readerHasPages, which BookReaderWindowView publishes.
   Its default is ShortcutAction's (Option-Command-G).
   Moving from page to page is the Page unit's, through nextPage() and previousPage(); there are no separate Next Page and Previous Page commands.
   The playback bar's three unit pickers (PlaybackControlsView: the shared Navigation unit, or the separate Forward navigation unit and Backward navigation unit) list ReaderViewModel.navigationUnitChoices(keeping:) for the unit each shows.
