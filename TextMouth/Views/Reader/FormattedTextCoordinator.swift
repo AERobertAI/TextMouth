@@ -659,16 +659,22 @@ final class FormattedTextCoordinator: NSObject, ObservableObject, WKNavigationDe
 
     /// The presses have ended. A listener who has left the text is not
     /// fetched back, and VoiceOver that is on the paragraph already stays.
+    ///
+    /// The iPhone doesn't tell of every swipe, so VoiceOver may have left the
+    /// paragraph that it is taken to be on (B286). While the book plays it is
+    /// asked there all the same: if it never left, it says nothing. Paused, it
+    /// isn't, since the sentence the skip came to would wait for its answer.
     private func land() {
         landing = nil
         guard holdsListener else { return }
         showSpokenPlace()
         // VoiceOver reads the paragraph as it comes to the page that loads now.
         if !isReady { sayIfVoiceOverStays = nil }
-        if isReady, let spokenBlock, focusedBlock == spokenBlock {
+        let asksAnyway = landingsAreTold && reader?.isPaused() == false
+        if isReady, !asksAnyway, let spokenBlock, focusedBlock == spokenBlock {
             voiceOverStayed()
         } else {
-            focusSpokenBlock()
+            focus(.spoken, anew: asksAnyway)
         }
     }
 
@@ -700,8 +706,9 @@ final class FormattedTextCoordinator: NSObject, ObservableObject, WKNavigationDe
     /// Gives the view keyboard focus, on `target`'s block where the page
     /// shown has it; asked while a page loads, it waits for the page, in
     /// place of any focus that waited already, and of a skip's landing: the
-    /// latest command decides.
-    private func focus(_ target: FocusTarget, asASheetCloses: Bool = false) {
+    /// latest command decides. The block gets the focus `anew`, as it does
+    /// for a listener who comes from outside the text (`focusBlock(_:anew:)`).
+    private func focus(_ target: FocusTarget, asASheetCloses: Bool = false, anew: Bool = false) {
         endLanding()
         guard isReady || problem != nil else {
             focusWhenReady = (
@@ -710,6 +717,8 @@ final class FormattedTextCoordinator: NSObject, ObservableObject, WKNavigationDe
             return
         }
         focusWhenReady = nil
+        // Asked before the keyboard moves: with it the text holds every listener.
+        let anew = anew || !holdsListener
         takeKeyboardFocus()
         guard isReady, let chapter else { return }
         let block: Int?
@@ -738,13 +747,13 @@ final class FormattedTextCoordinator: NSObject, ObservableObject, WKNavigationDe
                 call("return textmouth.focusLink(link)", ["link": link]) { [weak self] result in // l10n: no (script)
                     // A link on the paragraph's other page can't take focus.
                     guard let self, generation == self.generation, let block, (try? result.get()) as? Bool == false else { return }
-                    self.focusBlock(block)
+                    self.focusBlock(block, anew: anew)
                 }
                 return
             }
         }
         guard let block else { return }
-        focusBlock(block)
+        focusBlock(block, anew: anew)
     }
 
     /// The block of the page shown that holds the place speech is at; nil
@@ -758,10 +767,13 @@ final class FormattedTextCoordinator: NSObject, ObservableObject, WKNavigationDe
     /// Gives `block` of the page the page's focus, which VoiceOver's cursor
     /// follows. A block that has it already, and that the app doesn't know
     /// VoiceOver to be on, loses it first: a focus that doesn't change would
-    /// leave VoiceOver where the listener has taken it since.
-    private func focusBlock(_ block: Int) {
+    /// leave VoiceOver where the listener has taken it since. So does any
+    /// block with `anew`, for a listener who comes from outside the text: the
+    /// page kept its focus as they left, and told of none as they came back
+    /// (B290).
+    private func focusBlock(_ block: Int, anew: Bool = false) {
         voiceOverFocusLog("FORMATTED_FOCUS asked=\(block)")
-        call("return textmouth.focusBlock(block, anew)", ["block": block, "anew": focusedBlock != block]) // l10n: no (script)
+        call("return textmouth.focusBlock(block, anew)", ["block": block, "anew": anew || focusedBlock != block]) // l10n: no (script)
     }
 
     /// VoiceOver landed on an element of the text, on the iPhone, which tells
