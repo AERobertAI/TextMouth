@@ -42,6 +42,8 @@ final class FLACEncoder {
     private var frameSizes: ClosedRange<Int>?
     /// Whether `finish()` completed.
     private var isFinished = false
+    /// How many frames of sound each FLAC frame holds but the last.
+    private var framesInAFLACFrame: Int { Int(output.format.streamDescription.pointee.mFramesPerPacket) }
 
     /// An encoder writing a new FLAC file at `url`, replacing any there, of
     /// sound at `sampleRate` in `channels` channels, each sample an integer of
@@ -92,6 +94,8 @@ final class FLACEncoder {
             try? FileManager.default.removeItem(at: url)
             throw AudioEditRenderer.failure(error)
         }
+        // Each channel goes to its own: without this, Core Audio writes silence for more than two (measured on macOS 27).
+        converter.channelMap = (0..<channels).map { NSNumber(value: $0) }
         self.url = url
         self.input = input
         self.converter = converter
@@ -123,9 +127,17 @@ final class FLACEncoder {
 
     /// Encodes what Core Audio still holds, writes the first block again with
     /// the length and the checksum, and closes the file, which is complete.
+    /// Core Audio gives nothing at all for a sound shorter than one FLAC frame,
+    /// 4,608 samples (measured on macOS 27), so silence fills that frame: a
+    /// tenth of a second at 44,100 Hz.
     /// - Throws: `AudioEditError.renderFailed`; the file is removed when the
     ///   encoder goes.
     func finish() throws {
+        let missing = framesInAFLACFrame - Int(framesEncoded)
+        if missing > 0 {
+            let silence = [UInt8](repeating: 0, count: missing * Int(input.streamDescription.pointee.mBytesPerFrame))
+            try silence.withUnsafeBytes { try encode(interleaved: $0) }
+        }
         try convert(nil)
         do {
             try file.seek(toOffset: UInt64("fLaC".utf8.count + 4))
@@ -184,7 +196,7 @@ final class FLACEncoder {
     /// a sample less one in 5, and the length in frames in 36; the checksum.
     private func streamInfo() -> Data {
         let stream = input.streamDescription.pointee
-        let block = UInt64(output.format.streamDescription.pointee.mFramesPerPacket)
+        let block = UInt64(framesInAFLACFrame)
         let sound = UInt64(stream.mSampleRate.rounded()) << 44 | UInt64(stream.mChannelsPerFrame - 1) << 41
             | UInt64(stream.mBitsPerChannel - 1) << 36 | UInt64(framesEncoded) & (1 << 36 - 1)
         return Self.bigEndian(block, bytes: 2) + Self.bigEndian(block, bytes: 2)

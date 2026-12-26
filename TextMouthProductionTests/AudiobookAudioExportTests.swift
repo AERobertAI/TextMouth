@@ -39,7 +39,7 @@ final class AudiobookAudioExportTests: XCTestCase {
             let read = try await AudioEditBase.load(file, name: name)
             XCTAssertEqual(Double(read.frames) / read.sampleRate, 4.5, accuracy: Self.tolerance, format.title)
             XCTAssertEqual(read.chapters.map(\.title), titles, format.title)
-            for (chapter, start) in zip(read.chapters, [0, 1, 3]) {
+            for (chapter, start) in zip(read.chapters, [0.0, 1, 3]) {
                 XCTAssertEqual(Double(chapter.frame) / read.sampleRate, start, accuracy: 0.02, "\(format.title): \(chapter.title)")
             }
         }
