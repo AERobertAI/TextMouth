@@ -87,12 +87,18 @@ extension LibraryViewModel {
     /// Runs `remove`, the listener's removal of `books`, once it can go ahead
     /// (`readyForRemoval(_:)`): at once when nothing has to be asked or
     /// stopped first, and never when the listener keeps the books.
-    func whenReadyForRemoval(of books: [Book], _ remove: @escaping @MainActor () -> Void) {
+    /// - Parameter checking: Refuses a stale request before asking about edits
+    ///   or stopping work, and again if anything could change during the wait.
+    func whenReadyForRemoval(
+        of books: [Book], checking: @escaping @MainActor () -> Bool = { true }, _ remove: @escaping @MainActor () -> Void
+    ) {
         guard unsavedEditsReview(Set(books.map(\.id))) != nil || books.contains(where: { oggConversion.holds($0.id) }) else {
-            return remove()
+            if checking() { remove() }
+            return
         }
         Task {
-            if await readyForRemoval(books) { remove() }
+            guard checking(), await readyForRemoval(books), checking() else { return }
+            remove()
         }
     }
 

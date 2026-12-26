@@ -571,6 +571,39 @@ final class RemovalOutcomeTests: XCTestCase {
         }
     }
 
+    /// The answer is still only for this device while the editor asks about
+    /// saving. Turning sync on there must not take copies on other devices.
+    func testTheFinderChecksSyncAgainAfterReviewingEdits() async throws {
+        keepDeletionsOutOfTheTrash()
+        let copies = try identicalBooks(2, titled: "Edition")
+        let checked = try XCTUnwrap(copies.last)
+        let library = LibraryViewModel(initializeServices: false)
+        library.library = Library(books: copies)
+        var sync = false
+        var said: [String] = []
+        let finder = DuplicateFinderModel(library: library, sayOutcome: { said.append($0) }, syncIsOn: { sync })
+        _ = await recordingAnnouncementsWhileAwaiting {
+            finder.performScan()
+            let finished = await eventually(timeout: 10) { !finder.isScanning }
+            XCTAssertTrue(finished)
+        }
+        finder.selectedForRemoval = [checked.id]
+        finder.requestRemoval(preferences: DuplicateRemoval.phonePreferences)
+        let question = try XCTUnwrap(finder.pendingRemoval)
+        library.unsavedEditsReview = { _ in
+            { sync = true; return true }
+        }
+
+        finder.confirm(question)
+
+        let finished = await eventually(timeout: 10) { finder.removalOutcome != nil }
+        XCTAssertTrue(finished)
+        XCTAssertTrue(sync)
+        XCTAssertEqual(said, [RemovalText.libraryChanged])
+        XCTAssertEqual(library.library.books, copies)
+        XCTAssertTrue(FileManager.default.fileExists(atPath: checked.filePath))
+    }
+
     /// On the iPhone, which closes the readers of the books it deletes, the
     /// question says last that a book checked stops playing (B192), and
     /// nothing of the copy that stays.
