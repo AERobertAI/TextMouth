@@ -2201,14 +2201,13 @@ final class SyncChangedContentTests: XCTestCase {
         let other = try await addSharingBook(to: world)
         let (mac, folder) = try restartMac(of: world)
         await sync(mac)
-        let packages = try [world.bookID, other].map { id in
-            mac.host.syncPackage(of: try XCTUnwrap(mac.host.library.books.first { $0.id == id }))
-        }
-        try await mac.center.removeBookDownload(packages[0], mayDownload: true)
+        let asked = try mac.host.syncPackage(of: XCTUnwrap(mac.host.library.books.first { $0.id == world.bookID }))
+        let named = try mac.host.syncPackage(of: XCTUnwrap(mac.host.library.books.first { $0.id == other }))
+        try await mac.center.removeBookDownload(asked, mayDownload: true)
         XCTAssertNil(text(of: Name.book, in: world.macPackage))
         XCTAssertEqual(StoreFetch.pointer(in: world.macPackage)?.bookID, other)
         XCTAssertTrue(StoreFetch.isMissingFiles(world.macPackage))
-        for package in packages {
+        for package in [asked, named] {
             do {
                 try await mac.center.removeBookDownload(package, mayDownload: true)
                 XCTFail("nothing was left to remove")
@@ -2218,7 +2217,7 @@ final class SyncChangedContentTests: XCTestCase {
         }
 
         folder.setArrivesWhenRead(true)
-        try await mac.center.fetchBook(packages[0]) { _ in }
+        try await mac.center.fetchBook(asked) { _ in }
         XCTAssertEqual(text(of: Name.book, in: world.macPackage), "The book, as it was first imported.")
         XCTAssertFalse(StoreFetch.isMissingFiles(world.macPackage))
     }
