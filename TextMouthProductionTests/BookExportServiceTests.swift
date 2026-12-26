@@ -194,7 +194,9 @@ final class BookExportServiceTests: XCTestCase {
         let empty = BookExportModel(books: [book], destination: folder)
         await empty.load()
         let notice = try XCTUnwrap(empty.notice)
-        XCTAssertTrue(notice.contains("01.wav") && notice.contains("02.wav"), notice)
+        XCTAssertEqual(
+            notice, SentenceWording.joined([SavedTextWording.fileIsNotHere(), BookExportWording.tracksMissing(["01.wav", "02.wav"])])
+        )
         XCTAssertFalse(empty.choices.contains { $0.kind == .audio || $0.kind == .headings })
 
         try FileManager.default.removeItem(at: tracks)
