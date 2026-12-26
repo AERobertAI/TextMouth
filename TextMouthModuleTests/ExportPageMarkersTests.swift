@@ -33,7 +33,7 @@ final class ExportPageMarkersTests: XCTestCase {
     }
 
     /// The braille blocks of `document`, one line each: the pages before it in brackets, "+" for one that goes on with the
-    /// block before, its kind, and its text.
+    /// block before, its kind, and its text without the spaces at its ends, which the layout drops.
     private func lines(_ document: ExportDocument, includesPages: Bool = true) -> [String] {
         BrailleExportBlocks.printBlocks(of: document, includesPages: includesPages).map { block in
             let kind = switch block.block {
@@ -41,7 +41,8 @@ final class ExportPageMarkersTests: XCTestCase {
             case .paragraph: "P"
             case .listItem(let depth, _): "L\(depth)"
             }
-            return block.pagesBefore.map { "[\($0)] " }.joined() + (block.isContinuation ? "+" : "") + kind + " " + block.block.text
+            return block.pagesBefore.map { "[\($0)] " }.joined() + (block.isContinuation ? "+" : "") + kind + " "
+                + block.block.text.trimmingCharacters(in: .whitespaces)
         }
     }
 
@@ -95,8 +96,11 @@ final class ExportPageMarkersTests: XCTestCase {
             "[iv] H1 Harbours", "P First paragraph.", "[1] P Second paragraph", "[2] +P goes on here.",
             "[3] [4] L1 1. One", "L1 2. Two", "[5] +L1 and more",
         ])
-        // A title of its own stands on the page the book begins with.
-        XCTAssertEqual(lines(try document(Self.book, title: "Tide Tables")).prefix(2), ["[iv] H1 Tide Tables", "H1 Harbours"])
+        // The title of a book whose text has none stands on the page the book begins with.
+        XCTAssertEqual(
+            lines(try document("<!-- page: iv -->\n\nText.\n\n<!-- page: v -->\n\nMore.", title: "Tide Tables")),
+            ["[iv] H1 Tide Tables", "P Text.", "[v] P More."]
+        )
     }
 
     /// Without the pages the blocks are the ones a book with no page markers makes.

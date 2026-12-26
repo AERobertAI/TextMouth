@@ -193,11 +193,15 @@ final class BrailleLayoutPrintPageTests: XCTestCase {
 
     /// TextMouth's own reader takes the numbers and the lines of dots 3-6 for page numbers and not for text: the paragraphs
     /// read back as they were, and each numbered page is found where it begins, the front matter's Roman numerals and a
-    /// number of two pages among them.
+    /// number of two pages among them. No two paragraphs are the same: words that stand on line 1 of page after page beside a
+    /// number are a running head to the reader.
     func testTheNumbersReadBackAsPages() throws {
         let starts = [["iv"], ["v"], ["1"], ["2", "3"], ["Plate"], ["5"]]
-        let blocks = starts.flatMap { labels in
-            [paragraph("ALPHA BETA GAMMA", pages: labels)] + (1...12).map { _ in paragraph("DELTA EPSILON") }
+        let letters = Array("BFGHJKNPQRSTW")
+        let blocks = zip(letters, starts).flatMap { section, labels in
+            letters.enumerated().map { place, letter in
+                paragraph("DELTA \(section)\(letter) EPSILON", pages: place == 0 ? labels : [])
+            }
         }
         let format = BraillePageFormat(cellsPerLine: 30, linesPerPage: 10, numbersPages: true)
         let read = BraillePageAnalyzer.structure(of: BrailleLayout.pages(of: blocks, format: format), formatted: true, code: .unified)
