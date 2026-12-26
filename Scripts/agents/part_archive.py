@@ -64,6 +64,9 @@ def _members(archive, recordings):
     # zipfile has already read the central directory. It can hold thousands of Xcode file names.
     wanted, stop, has_recording = [], archive.start_dir, False
     for member in sorted(archive.infolist(), key=lambda entry: entry.header_offset, reverse=True):
+        # zipfile truncates a name at NUL. Some versions read the last character unconditionally in is_dir().
+        if not member.filename:
+            raise ValueError("empty ZIP path")
         if member.is_dir():
             continue
         path = PurePosixPath(member.filename)

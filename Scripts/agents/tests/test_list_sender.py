@@ -147,6 +147,7 @@ class ListSenderTests(remote_case.RemoteTestCase):
     def test_a_broken_zip_or_another_parts_verdict_does_not_publish_a_folder(self):
         """A subsequent send must try again, even if part.json arrived before the damage."""
         for index, files in enumerate(({"part.json": "{"}, {"part.json": '{"name":"b","verdict":"PASSED"}'},
+                                       {"part.json": '{"name":"a","verdict":" "}'},
                                        {"part.log": "ran nothing"}, {"part.json": "{}", "../outside.log": "wrong"})):
             with self.subTest(files=files):
                 self.results = f"broken-{index}"
@@ -187,6 +188,22 @@ class ListSenderTests(remote_case.RemoteTestCase):
         self.assertEqual(sum("branch unavailable" in line for line in said), 1)
         with self.assertRaisesRegex(github_run.RemoteFailure, "listing unavailable"):
             collect(remote_case.STARTED, self.head, False)
+
+    def test_an_invalid_artifact_or_damaged_file_name_cannot_stop_the_queue(self):
+        """Even if the server loses a name or a ZIP's name starts with a NUL, the next result must get through."""
+        damaged = remote_case.zip_bytes({"part.json": '{"name":"b","verdict":"FAILED"}', "b.log": "broken"})
+        archives = {2: damaged.replace(b"b.log", b"\0.log"), 3: remote_case.zip_bytes(next(iter(part("c").values())))}
+        index = [{}, {"name": "part-a.1.1.1.1", "id": 1, "size_in_bytes": 0}]
+        index += [{"name": f"part-{name}.1.1.1.1", "id": number, "size_in_bytes": len(archives[number])}
+                  for number, name in ((2, "b"), (3, "c"))]
+        self.patch_github(artifacts_of=lambda run: index,
+                          part_range=lambda number, start, stop, retry: archives[number][start:stop])
+        errors = []
+        folders = list(github_run.download_parts(7001, self.folder, {"a", "b", "c"}, errors.append))
+        self.assertEqual([folder.name for folder in folders], ["part-c.1.1.1.1"])
+        self.assertEqual(len(errors), 3, errors)
+        self.assertIn("part-a", errors[1])
+        self.assertIn("part-b", errors[2])
 
     def test_a_final_download_failure_keeps_the_record_and_saves_every_other_result(self):
         """The last poll must finish the queue before reporting all the artifacts still missing."""

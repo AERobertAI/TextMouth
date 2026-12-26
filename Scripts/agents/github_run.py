@@ -878,7 +878,8 @@ def _part_logs(artifact, part, folder, *, retry):
     if not verdict.is_file():
         raise ValueError(f"expected one {shared_list.PART_FILE} at the top of the ZIP")
     content = json.loads(verdict.read_text(encoding="utf-8"))
-    if not (isinstance(content, dict) and content.get("name") == part and isinstance(content.get("verdict"), str)):
+    if not (isinstance(content, dict) and content.get("name") == part
+            and isinstance(content.get("verdict"), str) and content["verdict"].strip()):
         raise ValueError(f"no verdict for {part} in {shared_list.PART_FILE}")
     # A malformed history must not stop the progress report halfway through the remaining parts.
     try:
@@ -926,14 +927,16 @@ def download_parts(run_id, destination, names, on_error=None, *, before_publish=
     # A concurrent add or status reads part.json anywhere below the list. Stage beside it until every log is whole.
     staging = destination.parent.parent if (destination.parent / LIST_FILE).is_file() else destination
     for each in artifacts_of(run_id):
-        artifact = each["name"]
-        part = shared_list.part_of(artifact)
-        if part not in names or Path(artifact).name != artifact:
-            continue
-        folder = destination / part / artifact
-        if folder.exists():
-            continue
+        artifact = each.get("name") if isinstance(each, dict) else None
         try:
+            if not isinstance(artifact, str) or not artifact or Path(artifact).name != artifact:
+                raise ValueError("missing or invalid artifact name")
+            part = shared_list.part_of(artifact)
+            if part not in names:
+                continue
+            folder = destination / part / artifact
+            if folder.exists():
+                continue
             folder.parent.mkdir(parents=True, exist_ok=True)
             with tempfile.TemporaryDirectory(dir=staging) as scratch:
                 ready = Path(scratch) / artifact
@@ -944,8 +947,8 @@ def download_parts(run_id, destination, names, on_error=None, *, before_publish=
                     # Another collector finished this artifact in the meantime.
                     continue
                 ready.rename(folder)
-        except (RemoteFailure, ValueError, OSError) as error:
-            reason = f"{artifact}: {error}"
+        except (RemoteFailure, ValueError, OSError, RecursionError) as error:
+            reason = f"{artifact or 'artifact'}: {error}"
             if on_error is None:
                 failures.append(reason)
             else:
