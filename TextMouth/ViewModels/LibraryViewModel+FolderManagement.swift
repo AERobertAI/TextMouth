@@ -278,7 +278,8 @@ extension LibraryViewModel {
         }
         var pending: [UUID] = []
         var failures: [String] = []
-        let shared = sharedPackages()
+        let shared = RemovalPackages(library)
+        var removed = Set<UUID>()
         for original in booksToRemove {
             if countedIDs?.contains(original.id) == false {
                 failures.append("\(original.title): \(RemovalText.libraryChanged)")
@@ -292,7 +293,8 @@ extension LibraryViewModel {
             // Closing the reader can advance the place we are keeping.
             guard let book = bookByID(original.id) else { continue }
             do {
-                _ = try removeWithFiles(book, shared: shared, pending: &pending)
+                _ = try removeWithFiles(book, shared: shared, removed: removed, pending: &pending)
+                removed.insert(book.id)
             } catch {
                 failures.append("\(book.title): \(error.localizedDescription)")
             }
@@ -300,6 +302,9 @@ extension LibraryViewModel {
 
         let folderDiskURL = TextMouthPaths.libraryDir
             .appendingPathComponent(path, isDirectory: true)
+        if failures.isEmpty, shared.containsBook(in: folderDiskURL, remaining: library.books) {
+            failures.append("\(folder.name): \(RemovalText.libraryChanged)")
+        }
         if failures.isEmpty {
             do {
                 // The folder goes as one item unless it holds a kept row's
@@ -319,7 +324,7 @@ extension LibraryViewModel {
                 failures.append("\(folder.name): \(reason)")
             }
         }
-        saveRemoval(pending, handedOver: !shared.isEmpty)
+        saveRemoval(pending, handedOver: !shared.sharedKeys.isEmpty)
         if !failures.isEmpty {
             let wording = FolderRemovalWording(
                 mode: removalFailureMode,

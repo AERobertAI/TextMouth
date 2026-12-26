@@ -590,7 +590,7 @@ final class SyncCenterTests: XCTestCase {
         try await world.center.setUp(in: world.parent)
         await world.center.waitUntilIdle()
         let files = SyncLocalFiles(dataDirectory: world.dataDirectory, storeID: try XCTUnwrap(world.center.storeID))
-        let shared = model.sharedPackages()
+        let shared = RemovalPackages(model.library)
         for row in [book, other, separate] {
             try world.center.removing(row, from: world.host, shared: shared) {
                 world.host.library.removeBook(id: row.id)

@@ -117,6 +117,76 @@ final class RecentlyDeletedBooks: ObservableObject {
     }
 }
 
+/// Package ownership at the start of one command. Include unreadable rows
+/// and damaged paths even when they could never be deletion targets. Only
+/// inspect directory metadata, never open a book or fetch its contents.
+struct RemovalPackages {
+    private var keys: [UUID: String] = [:]
+    private var owners: [String: [UUID]] = [:]
+    private var protected = Set<String>()
+    private(set) var sharedKeys = Set<String>()
+
+    /// Resolve the parent once per folder. Only a symbolic link or a
+    /// malformed component needs a second resolution for the package.
+    init(_ library: Library) {
+        let root = TextMouthPaths.libraryDir.resolvingSymlinksInPath()
+        var folders = ["": root]
+        let kept = library.keptRowPackages
+        // Preserve the volume's distinctions between two real packages.
+        let equivalence = FolderPathEquivalence.library
+        /// One location for alternate spellings, including a link in a parent.
+        func key(_ folder: String, _ name: String) -> String {
+            let parent = folders[folder] ?? root.appendingPathComponent(folder, isDirectory: true).resolvingSymlinksInPath()
+            folders[folder] = parent
+            var path = parent.appendingPathComponent(name, isDirectory: true)
+            var info = stat()
+            if name.contains("/") || (lstat(path.path, &info) == 0 && info.st_mode & S_IFMT == S_IFLNK) {
+                path = path.standardizedFileURL.resolvingSymlinksInPath()
+            }
+            return equivalence.comparisonKey(for: path.path)
+        }
+        for book in library.books where !book.isFeedItem && !book.tmbDirectoryName.isEmpty {
+            let path = key(book.folderPath, book.tmbDirectoryName)
+            keys[book.id] = path
+            owners[path, default: []].append(book.id)
+            if kept.owns(folderPath: book.folderPath, tmbDirectoryName: book.tmbDirectoryName) { protected.insert(path) }
+        }
+        for row in library.unreadableRows {
+            guard let folder = row.folderPath, let name = row.tmbDirectoryName, !name.isEmpty else { continue }
+            protected.insert(key(folder, name))
+        }
+        // A nested book is not an heir to its parent's record. Keep the
+        // parent in place rather than deleting the book inside it.
+        for path in Set(owners.keys).union(protected) where path.lowercased().contains(".tmb/") {
+            var parent = (path as NSString).deletingLastPathComponent
+            while parent.count > 1 {
+                if owners[parent] != nil { protected.insert(parent) }
+                parent = (parent as NSString).deletingLastPathComponent
+            }
+        }
+        sharedKeys = Set(owners.compactMap { path, ids in ids.count > 1 || protected.contains(path) ? path : nil })
+    }
+
+    /// Key for a row present at the start of the command.
+    func key(_ book: Book) -> String? { keys[book.id] }
+
+    /// Sync must use the original ownership, even after a row has gone.
+    func wasShared(_ book: Book) -> Bool { key(book).map(sharedKeys.contains) ?? false }
+
+    /// Remaining owners, excluding the rows this action is taking.
+    func needsFiles(of book: Book, excluding ids: Set<UUID>) -> Bool {
+        guard let key = key(book), sharedKeys.contains(key) else { return false }
+        return protected.contains(key) || owners[key]?.contains(where: { $0 != book.id && !ids.contains($0) }) == true
+    }
+
+    /// A directory with a surviving owner must not be swept up when its
+    /// containing folder goes to the Trash, even through a different path.
+    func containsBook(in folder: URL, remaining: [Book]) -> Bool {
+        let prefix = FolderPathEquivalence.library.comparisonKey(for: folder.resolvingSymlinksInPath().path) + "/"
+        return remaining.contains { key($0)?.hasPrefix(prefix) == true }
+    }
+}
+
 extension SyncCenter {
     /// A Mac on 0.6.12 deletes the whole package for a synced removal.
     /// Withhold the receipt for every owner in the original batch, even the
@@ -124,48 +194,23 @@ extension SyncCenter {
     /// without a receipt (SyncEngine.record). Incoming removals already have
     /// a stamp, so never issue them again.
     func removing<T>(
-        _ book: Book, from source: any SyncLibraryHost, shared: Set<String>, fromSync: Bool = false,
+        _ book: Book, from source: any SyncLibraryHost, shared: RemovalPackages, fromSync: Bool = false,
         perform: () throws -> T
     ) throws -> T {
-        if fromSync || shared.contains(RecentlyDeleted.Recovery.key(book)) { return try perform() }
+        if fromSync || shared.wasShared(book) { return try perform() }
         return try removing(book.id, from: source, perform: perform)
     }
 }
 
 extension LibraryViewModel {
-    /// A legacy package can still have two owners if launch could not
-    /// separate it. Taking it with either book would take the other's only
-    /// file, so it stays until the last of them goes (`removeWithFiles`).
-    /// Check once per batch, including packages belonging to an unreadable
-    /// row. A row that names no package of its own shares none: its deletion
-    /// is refused for that (`managedPackageURLForDeletion`).
-    func sharedPackages() -> Set<String> {
-        let kept = library.keptRowPackages
-        var seen = Set<String>()
-        var shared = Set<String>()
-        for book in library.books where !book.isFeedItem && FileImportService.namesManagedPackage(book) {
-            let key = RecentlyDeleted.Recovery.key(book)
-            if !seen.insert(key).inserted || kept.owns(folderPath: book.folderPath, tmbDirectoryName: book.tmbDirectoryName) {
-                shared.insert(key)
-            }
-        }
-        return shared
-    }
-
-    /// The books of `books` whose files stay when all of `books` are removed,
-    /// since a book that isn't among them uses the files too: what a question
-    /// says before a removal, and a report after it.
+    /// Plan the question against all the rows, including owners that
+    /// could not themselves be selected.
     func booksLeavingTheirFiles(among books: some Collection<Book>) -> [Book] {
         let own = books.compactMap { bookByID($0.id) }.filter { !$0.isFeedItem }
-        let shared = own.isEmpty ? [] : sharedPackages()
-        guard !shared.isEmpty else { return [] }
-        let going = Set(own.map(\.id)), unreadable = library.keptRowPackages
-        let needed = Set(library.books.lazy.filter { !$0.isFeedItem && !going.contains($0.id) }.map(RecentlyDeleted.Recovery.key))
-        return own.filter { book in
-            let key = RecentlyDeleted.Recovery.key(book)
-            return shared.contains(key)
-                && (needed.contains(key) || unreadable.owns(folderPath: book.folderPath, tmbDirectoryName: book.tmbDirectoryName))
-        }
+        guard !own.isEmpty else { return [] }
+        let packages = RemovalPackages(library)
+        let going = Set(own.map(\.id))
+        return own.filter { packages.needsFiles(of: $0, excluding: going) }
     }
 
     /// Whether the files of every one of `books` stay when they are removed.
@@ -174,20 +219,13 @@ extension LibraryViewModel {
         !books.isEmpty && booksLeavingTheirFiles(among: books).count == books.count
     }
 
-    /// Whether a row of the library, or one this TextMouth can't read, names
-    /// the package `former` had: a row that has since been given another
-    /// package, so that every row still naming the old one is another
-    /// book's (`removeReplacedPackage(of:)`).
-    /// - Parameter id: A row to pass over: that of `former` while it is listed.
-    func isPackageNamed(like former: Book, besides id: UUID? = nil) -> Bool {
-        library.keptRowPackages.owns(folderPath: former.folderPath, tmbDirectoryName: former.tmbDirectoryName)
-            || bookNamingPackage(of: former, besides: id) != nil
-    }
-
-    /// The first book but `id` whose row names the package of `former`.
-    private func bookNamingPackage(of former: Book, besides id: UUID? = nil) -> Book? {
-        let key = RecentlyDeleted.Recovery.key(former)
-        return library.books.first { $0.id != id && !$0.isFeedItem && RecentlyDeleted.Recovery.key($0) == key }
+    /// Replacement has already taken the old row out. Include it in the
+    /// comparison so its former package gets the same protection as Remove.
+    func isPackageNamed(like former: Book) -> Bool {
+        var snapshot = library
+        let probe = former.withID(UUID())
+        snapshot.books.append(probe)
+        return RemovalPackages(snapshot).wasShared(probe)
     }
 
     /// Makes the package that `former` shared, and has left, the other
@@ -196,8 +234,10 @@ extension LibraryViewModel {
     /// the one content.md, so the mark that keeps it goes along. The record
     /// is written at once: until then the package holds the place and the
     /// bookmarks of a book that is gone, and nothing of the one that stays.
-    func handOverPackage(of former: Book) {
-        guard let heir = bookNamingPackage(of: former) else { return }
+    func handOverPackage(of former: Book, packages: RemovalPackages) {
+        guard let key = packages.key(former),
+              let heir = library.books.first(where: { packages.key($0) == key && FileImportService.namesManagedPackage($0) })
+        else { return }
         updateBook(id: heir.id) { $0.editedText = $0.editedText ?? former.editedText }
         LibraryPersistenceService.writePendingBookInfoNow(bookID: heir.id)
     }
@@ -222,11 +262,16 @@ extension LibraryViewModel {
     /// already taken the old file away.
     func rowsSharingContent(of book: Book) -> [Int] {
         guard FileImportService.namesManagedPackage(book), !book.isFeedItem else { return [] }
-        let key = RecentlyDeleted.Recovery.key(book), file = book.fileInPackage
+        let rule = FolderPathEquivalence.library
+        let file = book.fileInPackage, leaf = (book.filePath as NSString).lastPathComponent
+        let package = book.tmbDirectory
         return library.books.indices.filter { row in
             let other = library.books[row]
-            return other.id != book.id && !other.isFeedItem && RecentlyDeleted.Recovery.key(other) == key
-                && FolderPathEquivalence.library.areEquivalent(other.fileInPackage, file)
+            guard other.id != book.id, !other.isFeedItem, !other.tmbDirectoryName.isEmpty,
+                  rule.areEquivalent((other.filePath as NSString).lastPathComponent, leaf) else { return false }
+            if other.filePath == book.filePath && !book.filePath.isEmpty { return true }
+            return FileImportService.isSameItem(other.tmbDirectory, package)
+                && (rule.areEquivalent(other.fileInPackage, file) || FileImportService.isSameItem(other.bookFileURL, book.bookFileURL))
         }
     }
 
@@ -237,18 +282,18 @@ extension LibraryViewModel {
     /// share a package keeps it when another, where each has its own,
     /// removes one of them.
     /// - Parameters:
-    ///   - shared: `sharedPackages()` as the batch began, so that a book that
-    ///     shares nothing costs no look at the other rows.
+    ///   - shared: Ownership when this batch began.
+    ///   - removed: Rows already removed successfully in this batch.
     ///   - fromSync: Whether the removal has its stamp already. Reissuing it
     ///     could outweigh a later recovery on the other device.
     ///   - delete: Deletes the Mac's package; a test gives its own.
     /// - Returns: Whether the files stayed.
     func removeWithFiles(
-        _ book: Book, shared: Set<String>, fromSync: Bool = false, pending: inout [UUID],
+        _ book: Book, shared: RemovalPackages, removed: Set<UUID>, fromSync: Bool = false, pending: inout [UUID],
         delete: (Book) throws -> Void = { try FileImportService.deleteBookPackage($0) }
     ) throws -> Bool {
-        let wasShared = shared.contains(RecentlyDeleted.Recovery.key(book))
-        let filesStay = wasShared && isPackageNamed(like: book, besides: book.id)
+        let wasShared = shared.wasShared(book)
+        let filesStay = shared.needsFiles(of: book, excluding: removed)
         // A pending move to Recently Deleted can reconcile only its own
         // row. Persist the earlier owners' departures before the sole copy
         // moves, or a restart would leave them pointing into an empty folder.
@@ -260,7 +305,7 @@ extension LibraryViewModel {
             try takePackage(book, leavingIt: filesStay, pending: &pending, delete: delete)
         }
         removeDeletedBook(book)
-        if filesStay { handOverPackage(of: book) }
+        if filesStay { handOverPackage(of: book, packages: shared) }
         return filesStay
     }
 

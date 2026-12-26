@@ -103,8 +103,8 @@ extension LibraryViewModel {
     func removeBooksFromLibraryOnly(_ books: [Book]) {
         var refused: [String] = []
         var recordsLeft: [String] = []
-        var removedAny = false
-        let shared = sharedPackages()
+        var removed = Set<UUID>()
+        let shared = RemovalPackages(library)
         for requested in books {
             // The confirmation captured these books when it opened. Act on
             // the current row, so a book moved meanwhile is marked where its
@@ -127,7 +127,7 @@ extension LibraryViewModel {
             guard let book = bookByID(current.id) else { continue }
             // Asked again for each: the last of several books that share a
             // package has it alone once the others have gone, and it is marked.
-            let isShared = shared.contains(RecentlyDeleted.Recovery.key(book)) && isPackageNamed(like: book, besides: book.id)
+            let isShared = shared.needsFiles(of: book, excluding: removed)
             do {
                 try requireNothingWrites(into: book)
                 let retirement = try SyncCenter.shared.removing(book, from: self, shared: shared) {
@@ -141,12 +141,12 @@ extension LibraryViewModel {
                 continue
             }
             library.removeBook(id: book.id)
-            if isShared { handOverPackage(of: book) }
+            if isShared { handOverPackage(of: book, packages: shared) }
             // The pending choices live outside the package, which the listener asked to keep.
             HeldTextReadings.remove(book.id)
-            removedAny = true
+            removed.insert(book.id)
         }
-        if removedAny { saveRemoval([], handedOver: !shared.isEmpty) }
+        if !removed.isEmpty { saveRemoval([], handedOver: !shared.sharedKeys.isEmpty) }
         if let message = Self.libraryOnlyRemovalProblems(refused: refused, recordsLeft: recordsLeft) {
             presentAlert(message)
         }
@@ -250,7 +250,7 @@ extension LibraryViewModel {
         var failures: [String] = []
         // Leave a refused book open. Close the others before reading
         // their rows, since a reader saves its place as it closes.
-        let shared = sharedPackages()
+        let shared = RemovalPackages(library)
         // A conversion or an editor's question can keep Remove waiting. Check the very package
         // about to go, and never turn Delete Download into Remove Book after Move to Library.
         let allowed = books.compactMap { requested -> Book? in
@@ -286,11 +286,11 @@ extension LibraryViewModel {
                     continue
                 }
                 let filesStay = try removeWithFiles(
-                    book, shared: shared, fromSync: fromSync, pending: &pending,
+                    book, shared: shared, removed: leaving, fromSync: fromSync, pending: &pending,
                     delete: deletePackage ?? { try FileImportService.deleteBookPackage($0) }
                 )
                 if filesStay { leaving.insert(book.id) }
-                else if !shared.isEmpty { takenPackages.insert(RecentlyDeleted.Recovery.key(book)) }
+                else if shared.wasShared(book), let key = shared.key(book) { takenPackages.insert(key) }
                 removed.append(book)
             } catch {
                 failures.append("\(book.title): \(error.localizedDescription)")
@@ -313,7 +313,7 @@ extension LibraryViewModel {
         )
         // Only the last row accompanies a package to the Trash or Recently
         // Deleted. Earlier owners lost their rows, but the files did go.
-        let earlier = removed.filter { leaving.contains($0.id) && takenPackages.contains(RecentlyDeleted.Recovery.key($0)) }
+        let earlier = removed.filter { leaving.contains($0.id) && shared.key($0).map(takenPackages.contains) == true }
         let completion = Self.removalCompletion(
             removed, mode: mode, kept: kept, retained: !pending.isEmpty, leaving: leaving, earlier: earlier
         )

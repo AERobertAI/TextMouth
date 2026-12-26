@@ -288,6 +288,59 @@ final class RemovalOutcomeTests: XCTestCase {
         }
     }
 
+    /// A link can be the package itself, or a folder above it. In either
+    /// direction a removal must leave the real directory to the survivor.
+    func testRemovingTheRealPackageKeepsItForAnAlias() throws {
+        let folder = BookFolder(name: "Recordings-\(UUID())")
+        let book = try makePackagedBook("Concert", folderPath: folder.fullPath)
+        let directory = book.tmbDirectory.deletingLastPathComponent()
+        let link = directory.appendingPathComponent("Other.tmb")
+        let alias = TextMouthPaths.libraryDir.appendingPathComponent("Alias-\(UUID())")
+        try FileManager.default.createSymbolicLink(at: link, withDestinationURL: book.tmbDirectory)
+        defer { try? FileManager.default.removeItem(at: link) }
+        try FileManager.default.createSymbolicLink(at: alias, withDestinationURL: directory)
+        defer { try? FileManager.default.removeItem(at: alias) }
+        let model = LibraryViewModel(initializeServices: false)
+        for place in [link, alias.appendingPathComponent(book.tmbDirectoryName)] {
+            var survivor = book.withID(UUID())
+            survivor.folderPath = place.deletingLastPathComponent().lastPathComponent
+            survivor.tmbDirectoryName = place.lastPathComponent
+            survivor.filePath = place.appendingPathComponent("book.txt").path
+            model.library = Library(books: [book.withID(UUID()), survivor])
+            let going = try XCTUnwrap(model.library.books.first)
+            XCTAssertTrue(model.allFilesStay(removing: [going]))
+            let result = model.removeBooksAndDeleteReturningOutcome([going]) { _ in XCTFail("Took the real package") }
+            XCTAssertTrue(result.succeeded)
+            XCTAssertEqual(model.library.books.map(\.id), [survivor.id])
+            XCTAssertTrue(FileManager.default.fileExists(atPath: survivor.filePath))
+        }
+        // A folder sweep must not undo the book-level protection.
+        model.library.folders = [folder]
+        model.removeFolderAndEverything(folder) { _ in XCTFail("Trashed the alias target") }
+        XCTAssertTrue(model.showError)
+        XCTAssertTrue(FileManager.default.fileExists(atPath: book.filePath))
+    }
+
+    /// Older or damaged rows can name directories the current UI won't
+    /// create. Their files still need protection, even inside a package.
+    func testLegacySpellingAndNestedPackageProtectTheContainingDirectory() throws {
+        let book = try makePackagedBook("Draft")
+        for (folder, name) in [("", book.tmbDirectoryName + "/"), (book.tmbDirectoryName, "Inside.tmb")] {
+            var survivor = book.withID(UUID())
+            survivor.folderPath = folder
+            survivor.tmbDirectoryName = name
+            survivor.filePath = survivor.tmbDirectory.appendingPathComponent("book.txt").path
+            try FileManager.default.createDirectory(at: survivor.tmbDirectory, withIntermediateDirectories: true)
+            let model = LibraryViewModel(initializeServices: false)
+            let going = book.withID(UUID())
+            model.library = Library(books: [going, survivor])
+            XCTAssertTrue(model.allFilesStay(removing: [going]))
+            let outcome = model.removeBooksAndDeleteReturningOutcome([going]) { _ in XCTFail("Deleted a live package") }
+            XCTAssertTrue(outcome.succeeded)
+            XCTAssertEqual(model.library.books.map(\.id), [survivor.id])
+        }
+    }
+
     /// Two rows can name one package, where the launch's repair couldn't
     /// separate them. Deleting either book took the other's only file with
     /// it (B253), and then neither could be deleted at all (B322). The book
@@ -331,7 +384,7 @@ final class RemovalOutcomeTests: XCTestCase {
             XCTAssertFalse(FileManager.default.fileExists(atPath: owner.filePath), "nobody has the files that stayed")
 
             model.library = Library(books: [unpackagedBook("Loose"), unpackagedBook("Leaves")])
-            XCTAssertEqual(model.sharedPackages(), [])
+            XCTAssertTrue(RemovalPackages(model.library).sharedKeys.isEmpty)
         }
     }
 
