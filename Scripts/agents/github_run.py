@@ -168,6 +168,8 @@ RERUN_UPLOAD_STEP = "name: Upload the results"
 # guess/convention rather than a measured rule (TL80).
 CLOCK = functools.partial(time.clock_gettime, time.CLOCK_UPTIME_RAW)
 SLEEP = time.sleep
+# Like a job's `began` in part.json, seconds since 1970. CLOCK instead measures local time awake.
+WALL_TIME = time.time
 
 
 class RemoteFailure(Exception):
@@ -1372,6 +1374,8 @@ class Collector:
 
     def _mail(self, run_id, commit, listed):
         """Try a changed list until a letter gets through. A failed attempt must still leave this poll free to collect."""
+        # The push can be visible to a job before it returns here. Use the earliest possible send time.
+        started = int(WALL_TIME())
         try:
             new = mail(self.cwd, run_id, commit, listed, shared_list.results(self.destination), self.message)
         except (RemoteFailure, ValueError, OSError) as error:
@@ -1383,6 +1387,7 @@ class Collector:
             pending = read_record(self.destination / PENDING_FILE)
             if pending and pending.get("run_id") == run_id:
                 mailed = list(dict.fromkeys([*pending.get("mailed", []), *self.mailed]))
+                pending.setdefault("mailed_at", {}).update(dict.fromkeys(new, started))
                 # An explicit empty record keeps status from inferring a refusal from older results (legacy senders).
                 pending.setdefault("mail_refused", {})
                 write_record(self.destination / PENDING_FILE, {**pending, "mailed": mailed})
@@ -1395,6 +1400,7 @@ class Collector:
         pending = read_record(self.destination / PENDING_FILE)
         same_run = pending is not None and pending.get("run_id") == run_id
         mailed = list(dict.fromkeys([*(pending.get("mailed", []) if same_run else []), *self.mailed]))
+        mailed_at = pending.get("mailed_at", {}) if same_run else {}
         if same_run and isinstance(pending.get("mail_refused"), dict):
             kept = [name for name in pending["mail_refused"].get("parts", []) if name not in done]
             if kept != pending["mail_refused"].get("parts", []):
@@ -1405,6 +1411,10 @@ class Collector:
                 continue
             # A job reads mail before beginning its part. An already waiting result predates this poll's letter.
             refused = [name for name in mailed if name not in done and name not in just_mailed]
+            # A failed transfer may have delayed this result for many polls. Older records have no mail times.
+            began = content.get("began")
+            if isinstance(began, (int, float)):
+                refused = [name for name in refused if name not in mailed_at or mailed_at[name] <= began]
             if not refused:
                 continue
             reason = str(content["mail"]).removeprefix("mail not taken: ").rstrip(".")

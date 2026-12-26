@@ -406,6 +406,28 @@ class SendTests(MacListCase):
         self.assertFalse(any("mail refused by" in line for line in said), said)
         self.assertEqual(mac_list.mail_refusal(self.results, github_run.read_record(pending), ["new"]), ([], ""))
 
+    def test_a_delayed_refusal_still_belongs_to_the_earlier_letter_after_a_restart(self):
+        """A broken transfer can move a result past the poll that sent a new letter, or past the sender's restart."""
+        run = self.results / "run-1"
+        run.mkdir(parents=True)
+        listed = [practice(name) for name in ("ready", "earlier", "new")]
+        github_run.write_list(self.results, {"request": {"list": listed}})
+        pending = self.results / github_run.PENDING_FILE
+        github_run.write_record(pending, {**RUN, "mailed": ["earlier"]})
+        result = {"name": "ready", "verdict": "PASSED", "job": 1, "began": 10, "mail": "mail not taken: fetch failed"}
+        artifact = "part-ready.1.1.1.1"
+        self.gh_state({"artifacts": {"7001": {artifact: {"part.json": json.dumps(result)}}}, "break_off": {artifact: 1}})
+        self.now = 60
+        said = []
+        self.patch_github(mail=lambda *args: ["new"])
+        sender = github_run.Collector(self.repo, self.results, run, "letter", True, said.append)
+        self.assertFalse(sender(remote_case.STARTED, self.head, True))
+        resumed = github_run.Collector(self.repo, self.results, run, "letter", False, said.append)
+        self.assertTrue(resumed(remote_case.STARTED, self.head, False))
+        self.assertIn("mail refused by Mac 1 for earlier: fetch failed", said)
+        self.assertEqual(mac_list.mail_refusal(self.results, github_run.read_record(pending), ["earlier", "new"]),
+                         (["earlier"], "fetch failed"))
+
     def test_a_dry_run_sends_nothing_and_refuses_what_a_send_would(self):
         entries = [{"name": "mac", "kind": "mac-tests", "request": {"classes": ["OneTests"]}}]
         self.assertEqual(self.do("send", self.results, "--dry-run", entries=entries), (1, "mac-list: no such test class: OneTests\n"))
