@@ -443,11 +443,8 @@ extension LibraryViewModel {
     /// refresh reads its real title and author (FR41). A device that syncs
     /// the plain copy then finds a book that is not the protected one.
     private func passwordWasRemoved(bookID: UUID, oldHash: String, newHash: String) {
-        // Unless another copy of the same file is in the library, which still needs it.
-        if !library.books.contains(where: { $0.id != bookID && $0.md5Hash == oldHash }) {
-            CredentialStores.forgetLater(forBook: oldHash)
-        }
         updateBook(id: bookID) { $0.becomeBook(withoutPassword: newHash) }
+        forgetPassword(ofFile: oldHash)
         bookUpdates.passwordRemoved(bookID: bookID, newHash: newHash)
     }
 }

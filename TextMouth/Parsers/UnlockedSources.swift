@@ -136,17 +136,11 @@ package enum ProtectionDetector {
     /// Excel workbook.
     private static let officePackageFormats: Set<BookFormat> = [.docx, .slides, .spreadsheet]
 
-    /// Whether a book's file in `format` can be locked by a password at all,
-    /// so nothing else has a password to look for or forget.
-    package static func canBeProtected(_ format: BookFormat) -> Bool {
-        format == .pdf || zipFormats.contains(format)
-    }
-
     /// The scheme protecting the file at `url`, read as `format`, or nil when
     /// it has no password (or cannot be looked at). Whether it is unlocked
     /// for now does not matter here (`UnlockedSources.isUnlocked`).
     package static func scheme(ofFileAt url: URL, format: BookFormat) -> ProtectionScheme? {
-        guard canBeProtected(format) else { return nil }
+        guard format == .pdf || zipFormats.contains(format) else { return nil }
         // (A .docx may be a ZIP archive with a password or an encrypted package.)
         let path = url.standardizedFileURL.path
         // A file that is only in the cloud is not looked at: any read would

@@ -511,6 +511,25 @@ final class ProtectedImportTests: XCTestCase {
         XCTAssertFalse(heard.calls.contains(ProtectionWording.unlocked), "\(heard.calls)")
     }
 
+    /// Deleting the last book of a file forgets its password, an audiobook's too: one made of a large protected archive is
+    /// known by the archive's checksum, which its password is kept under (FR66).
+    func testDeletingTheLastBookOfAFileForgetsItsPassword() throws {
+        try prepare()
+        let library = LibraryViewModel(initializeServices: false)
+        let copies = ["Weir Log", "Weir Log, Copy"].map {
+            Book(title: $0, format: .audio, filePath: "/Users/reader/\($0)", md5Hash: "archive")
+        }
+        library.library = Library(books: copies)
+        CredentialStores.current.remember(Secret("secret"), forBook: "archive")
+
+        library.removeDeletedBook(copies[0])
+        CredentialStores.waitForWrites()
+        XCTAssertEqual(CredentialStores.current.password(forBook: "archive"), Secret("secret"), "the other copy needs it")
+        library.removeDeletedBook(copies[1])
+        CredentialStores.waitForWrites()
+        XCTAssertNil(CredentialStores.current.password(forBook: "archive"))
+    }
+
     // MARK: - Adding
 
     /// A locked PDF comes in locked: its file's name is its title, no cache or index of text is written, and its package holds none of its words.

@@ -285,12 +285,18 @@ extension LibraryViewModel {
         LibraryPersistenceService.forgetDeletedBook(book)
         ReadingTextCache.shared.remove(bookID: book.id)
         HeldTextReadings.remove(book.id)
-        // The password remembered for it goes too, unless a copy of the same
-        // file is still in the library (FR41). A format a password can't lock,
-        // such as an audiobook or plain text, costs no Keychain call (FU10).
-        if ProtectionDetector.canBeProtected(book.format), !library.books.contains(where: { $0.md5Hash == book.md5Hash }) {
-            CredentialStores.forgetLater(forBook: book.md5Hash)
-        }
+        forgetPassword(ofFile: book.md5Hash)
+    }
+
+    /// Forgets the password remembered for the file with checksum `hash`,
+    /// off the main thread, unless a book in the library is that file (FR41).
+    ///
+    /// Asked for a book of any format: an audiobook has no password of its
+    /// own, but one made of a large protected archive has the archive's
+    /// checksum, under which that password is kept (FR66).
+    func forgetPassword(ofFile hash: String) {
+        guard !library.books.contains(where: { $0.md5Hash == hash }) else { return }
+        CredentialStores.forgetLater(forBook: hash)
     }
 
     // MARK: - Moving Books
