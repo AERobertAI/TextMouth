@@ -1316,6 +1316,8 @@ final class NextBookWindowReaderTests: XCTestCase {
         let watcher = timer.objectWillChange.sink { publishedDuringMake += 1 }
         defer { watcher.cancel() }
         var reader: ReaderViewModel?
+        let delay: TimeInterval = 3
+        XCTAssertEqual(SleepTimerHandOverWording.afterTheReason, delay)
         let recorder = recordingAnnouncementsAsHeard { heard in
             // Stores and a center of the test's own, not the app's.
             reader = BookReaderWindowView.makeReader(
@@ -1336,20 +1338,27 @@ final class NextBookWindowReaderTests: XCTestCase {
             // is still held. The sentence waits for the error view's reason.
             XCTAssertEqual(publishedDuringMake, 0, "The timer published while the reader was made")
             XCTAssertTrue(timer.isHeld(forBook: deleted), "The release was not deferred")
+            let sentence = SleepTimerHandOverWording.noBook
+            XCTAssertFalse(heard.announcements.contains { $0.message == sentence }, "The timer spoke while the reader was made")
+            // Observe the actual post. A slow poll can disguise an early one.
+            let record = VoiceOverAnnouncer.poster
+            let earliest = DispatchTime.now() + delay
+            VoiceOverAnnouncer.poster = { words, window in
+                if words.message == sentence {
+                    XCTAssertGreaterThanOrEqual(DispatchTime.now(), earliest, "The timer interrupted the reason")
+                }
+                record(words, window)
+            }
+            defer { VoiceOverAnnouncer.poster = record }
             waitForMainQueueTurn()
             XCTAssertFalse(timer.isActive, "The timer was left held for a book that is gone after one turn")
             XCTAssertTrue(
                 SleepTimerHandOverWording.afterTheReason > 1.2,
                 "The sentence would come before the error view's own focus reads the reason"
             )
-            XCTAssertTrue(
-                eventually(within: SleepTimerHandOverWording.afterTheReason + 5) {
-                    heard.announcements.contains { $0.message == SleepTimerHandOverWording.noBook }
-                },
-                "The listener was never told"
-            )
-            // A second sentence would come of the same release, a moment after.
-            waitOutAnotherAsk()
+            // Keep the recorder through the whole original interval. A
+            // second sentence half a second after the first must fail too.
+            letTheMainQueueRun(for: delay + 1)
         }
         if let reader {
             addTeardownBlock { reader.close() }
