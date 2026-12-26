@@ -1199,6 +1199,13 @@ package enum BraillePageAnalyzer {
                 // 1 is the braille page number (NLS manual 2009, 17.7a), and
                 // the page has no other.
                 numbers.braillePageNumber = takeNumber(at: firstIndex, isFirstRow: true)
+            } else if let firstIndex, firstIndex == lastIndex, firstIndex == 0, rawRows.count > 2,
+                      let top = pageNumberAtRight(ofFirstRow: rawRows[firstIndex], width: width), !top.rest.isEmpty {
+                // Text on line 1 with blank lines below it: the print
+                // number stays on top even when braille numbering is off.
+                // A bare number or a single trailing line end is ambiguous
+                // and retains the earlier reading as a footer.
+                numbers.printPageNumber = takeNumber(at: firstIndex, isFirstRow: true)
             } else {
                 // The braille page number: the last row that is not blank
                 // (Braille Formats 2016, §1.15.1a).

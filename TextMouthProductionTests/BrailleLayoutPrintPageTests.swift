@@ -238,6 +238,17 @@ final class BrailleLayoutPrintPageTests: XCTestCase {
         XCTAssertEqual(read.pages.first?.printPageNumber, brailleCells("#A"))
     }
 
+    /// A single line of text on a padded last page can still carry the
+    /// print page number. No braille footer was requested for this book.
+    func testShortFinalPageWithoutABrailleFooterKeepsItsPrintNumber() throws {
+        let blocks = [paragraph("ONE", pages: ["1"]), paragraph("TWO", pages: ["Plate"]), paragraph("THREE", pages: ["3"])]
+        let format = BraillePageFormat(cellsPerLine: 20, linesPerPage: 4, numbersPages: false)
+        let read = try readBoth(BrailleLayout.pages(of: blocks, format: format), format: format)
+        XCTAssertEqual(read.blocks, blocks.map(\.block))
+        XCTAssertEqual(read.pages.compactMap(\.printPageNumber).map(brailleASCII), ["#A", "#C"])
+        XCTAssertTrue(read.pages.compactMap(\.braillePageNumber).isEmpty)
+    }
+
     /// A number after a long hyphenated word is no pair of page numbers.
     /// Neither the first row nor the footer can lose the word.
     func testSectionReferencesAreNotPageRanges() throws {
