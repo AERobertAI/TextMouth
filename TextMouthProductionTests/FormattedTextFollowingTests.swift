@@ -433,6 +433,35 @@ final class FormattedTextFollowingTests: XCTestCase {
 
     // MARK: - Skips and Jumps from inside the Text (FR95)
 
+    /// The skip asks for its own focus. With automatic following on, the
+    /// page must not blur and focus the same paragraph again, either in
+    /// this chapter or as the next one finishes loading.
+    func testAutomaticFollowingDoesNotRepeatASkipsFocus() async throws {
+        let sample = Fixtures.sample()
+        let host = FormattedTextHost(chapters: [sample.chapter, sample.chapter])
+        defer { host.takeDown() }
+        host.following.movesVoiceOver = true
+        host.coordinator.landingDelay = 0
+        guard await host.load(place(0)) else { return }
+        await moveVoiceOver(toBlock: 0, in: host)
+        host.focusIsInView = true
+        var landed = 0
+        host.coordinator.pageTookFocus = { landed += 1 }
+
+        for chapter in 0...1 {
+            let next = place(sample.mark("second").lowerBound, chapter: chapter)
+            await host.skip(to: next)
+            let active = await focused(in: host)
+            XCTAssertEqual(active, "b8")
+            XCTAssertEqual(landed, chapter + 1, "the page took focus twice for one skip")
+
+            // The next refresh of the same place must not move focus either.
+            host.coordinator.show(next)
+            _ = await focused(in: host)
+            XCTAssertEqual(landed, chapter + 1)
+        }
+    }
+
     /// A skip made in the text brings it to the speech, and VoiceOver to the
     /// paragraph there, by page and by chapter, playing and paused; on that
     /// paragraph already, VoiceOver stays, and nothing is asked.

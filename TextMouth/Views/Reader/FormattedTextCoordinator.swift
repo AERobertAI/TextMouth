@@ -995,7 +995,10 @@ final class FormattedTextCoordinator: NSObject, ObservableObject, WKNavigationDe
             to: spokenBlock, from: lastSpokenBlock, settingIsOn: following.movesVoiceOver, focusIsInView: focusIsInView
         )
         lastSpokenBlock = spokenBlock
-        if moves, let spokenBlock { focusBlock(spokenBlock) }
+        // A command gives focus itself, either after this paint or when
+        // this page settles. Asking twice would blur the first landing
+        // and read the paragraph again. Remember it for the next tick.
+        if moves, !commandMovesView, !owesFocus, let spokenBlock { focusBlock(spokenBlock) }
     }
 
     /// The person changed a setting: the page is painted again when a
