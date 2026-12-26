@@ -66,6 +66,23 @@ final class IWorkMarginTests: XCTestCase {
         }
     }
 
+    /// Forty sections name the same page master. There is enough work
+    /// for the section lookups and one copy of the header, far too little
+    /// to reopen its storage for every section.
+    func testPagesReadsOneSharedPageMasterOnce() throws {
+        let entries: [(Int, UInt64?)] = (0..<40).map { ($0 * 2, 100) }
+        let text = String(repeating: "A\n", count: entries.count)
+        let header = String(repeating: "Detail ", count: 100) + "end"
+        let objects = body(text, [17: entries]) + section(100, ["odd header": header])
+        var limits = IWorkLimits.standard
+        limits.workFloor = 12_000
+        limits.workFactor = 0
+        let read = try IWorkLimits.$current.withValue(limits) {
+            try lines(objects, as: .headersAndFooters)
+        }
+        XCTAssertEqual(read, ["P: Header: " + header] + Array(repeating: "P: A", count: entries.count))
+    }
+
     /// The first page's and the even pages' are read only where they differ,
     /// and none of a first page that hides them.
     func testTheHeadersOfDifferentPages() throws {

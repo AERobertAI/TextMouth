@@ -13,7 +13,8 @@ struct MarginLines {
     private var open: [String?] = []
     /// Cap the input before normalizing and splitting paragraphs. A margin
     /// keeps at most 10 KB of words. Allow room for spaces and markup.
-    private var bytesLeft = 65_536
+    static let inputLimit = 65_536
+    private var bytesLeft = Self.inputLimit
 
     /// A paragraph begins.
     mutating func beginParagraph() { open.append("") }

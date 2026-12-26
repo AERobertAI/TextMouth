@@ -20,6 +20,10 @@ struct IWorkMargins {
     private var sections: ArraySlice<(index: Int, object: UInt64?)> = []
     /// Whether a section has begun: the first has none before it.
     private var hasBegun = false
+    /// Many consecutive sections can explicitly name the same masters.
+    /// Keep one set so those sections share their parsed paragraphs.
+    private var lastMasters: [UInt64] = []
+    private var lastMargins: [MarginText] = []
     /// The comments met so far, in the order of the words they are on.
     private var comments: [UInt64] = []
 
@@ -37,12 +41,13 @@ struct IWorkMargins {
     /// The lines of the headers and footers that are read before `paragraph`
     /// of the body: those of the section it begins, or begins the words of.
     mutating func lines(before paragraph: IWorkTexts.Paragraph) -> [String] {
+        guard reading.readsHeadersAndFooters else { return [] }
         while let next = sections.first, next.index <= paragraph.start {
             sections.removeFirst()
             guard let section = texts.store.message(next.object, of: IWorkType.section) else { continue }
             // `inherit_previous_header_footer` (17) is set in the first
             // section too, which has its own.
-            if !section.flag(17) || !hasBegun { tracker.begin(margins(ofSection: section)) }
+            if !section.flag(17) || !hasBegun { beginSection(section) }
             hasBegun = true
         }
         let hasWords = paragraph.text.unicodeScalars.contains(where: TextutilPageBreaks.isCounted)
@@ -53,18 +58,28 @@ struct IWorkMargins {
     /// (`TP.SectionArchive`): those of its odd pages (25), which are every
     /// page's unless the even ones (24) are different (19), after those of a
     /// first page (23) that is different (18) and doesn't hide them (28).
-    private func margins(ofSection section: IWorkMessage) -> [MarginText] {
+    private mutating func beginSection(_ section: IWorkMessage) {
         let shown = [
             section.flag(18) && !section.flag(28) ? section.reference(23) : nil,
             section.reference(25),
             section.flag(19) ? section.reference(24) : nil
-        ]
-        let pages = shown.compactMap { texts.store.message($0, of: IWorkType.pageMaster) }
+        ].compactMap { $0 }
+        if shown != lastMasters {
+            lastMasters = shown
+            lastMargins = margins(of: shown)
+        }
+        tracker.begin(lastMargins)
+    }
+
+    /// Only the three printed columns of each margin belong to the page.
+    private func margins(of masters: [UInt64]) -> [MarginText] {
+        let pages = masters.compactMap { texts.store.message($0, of: IWorkType.pageMaster) }
         // Each has the texts at the left, in the middle, and at the right:
         // three headers (1) and three footers (2).
         return MarginText.Kind.allCases.flatMap { kind in
             pages.map { page in
-                MarginText(kind, lines: page.references(kind == .header ? 1 : 2).flatMap(marginLines(ofStorage:)))
+                let columns = page.messages(kind == .header ? 1 : 2, limit: 3).compactMap { $0.integer(1) }
+                return MarginText(kind, lines: columns.flatMap(marginLines(ofStorage:)))
             }
         }
     }
@@ -72,7 +87,11 @@ struct IWorkMargins {
     /// The paragraphs of the header or footer `identifier` names.
     private func marginLines(ofStorage identifier: UInt64) -> [String] {
         guard let storage = texts.store.message(identifier, of: IWorkType.storage) else { return [] }
-        return texts.paragraphs(of: storage, showing: number).map(\.text)
+        // Bound the work before constructing the paragraphs of a column.
+        var limits = texts.limits
+        limits.textUnits = min(limits.textUnits, MarginLines.inputLimit)
+        let reader = IWorkTexts(store: texts.store, limits: limits)
+        return reader.paragraphs(of: storage, showing: number).map(\.text)
     }
 
     /// What the page's number, or the count of the pages, reads as in a
@@ -82,7 +101,11 @@ struct IWorkMargins {
     private func number(_ identifier: UInt64) -> String? {
         guard let attachment = texts.store.message(identifier, of: IWorkType.numberAttachment) else { return nil }
         let base = attachment.message(1)
-        let shown = attachment.string(3) ?? base?.string(1) ?? ""
+        // One number can be referenced at every character position.
+        // Even a long Roman numeral takes a fraction of this space.
+        let bytes = attachment.bytes(3) ?? base?.bytes(1) ?? []
+        guard bytes.count <= 128 else { return nil }
+        let shown = String(decoding: bytes, as: UTF8.self)
         return (base?.integer(2) ?? 0) == 0 ? MarginText.pageNumber(shown) : MarginText.cleaned(shown)
     }
 
