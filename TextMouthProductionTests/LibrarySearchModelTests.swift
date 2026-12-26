@@ -241,6 +241,87 @@ private final class OpenLog {
 /// runners that report results made up in the test from a search thread.
 @MainActor
 final class LibrarySearchModelTests: XCTestCase {
+    /// The bytes that would be expensive or private never have to exist.
+    /// Only the manifest and the text blob can satisfy a read in this drive.
+    private func cloudFixture(
+        space: LibrarySearchTextSpace = .init(), withText: Bool = true
+    ) throws -> (LibrarySearchCloud, LibrarySearchCloud.Item, SyncTestDrive, String) {
+        let root = try makeSandboxDirectory("CloudSearch")
+        let package = root.appendingPathComponent("Example.tmb", isDirectory: true)
+        try FileManager.default.createDirectory(at: package, withIntermediateDirectories: true)
+        let book = LibrarySearchBook(id: UUID(), title: "Example", author: "", contentURL: package.appendingPathComponent("content.md"),
+                                     packageURL: package, isAudiobook: true)
+        let drive = SyncTestDrive(root: root.appendingPathComponent("Drive"))
+        let path = SyncFolder(root: drive.root, access: drive).bookFolder(book.id)
+        let bytes = Data("one needle".utf8)
+        let sample = root.appendingPathComponent("sample")
+        try bytes.write(to: sample)
+        let digest = try FileDigest.sha256(of: sample)
+        let blob = digest + ".md"
+        let text = StoreManifest.File(path: "content.md", sha256: digest, blob: blob, role: "other", size: Int64(bytes.count))
+        let audio = StoreManifest.File(path: "example.m4b", sha256: digest, blob: digest + ".m4b", role: "content", size: 500_000_000)
+        let data = try SyncFormats.encode(StoreManifest(formatVersion: 1, bookID: book.id, files: withText ? [text, audio] : [audio]))
+        let name = StoreBackup.manifestName(for: data)
+        try drive.write(data, to: path.appendingPathComponent(name), replacing: false)
+        try drive.write(bytes, to: path.appendingPathComponent(blob), replacing: false)
+        let pointer = StorePointer(formatVersion: 1, storeID: UUID(), bookID: book.id, manifest: name, files: [])
+        try StoreFetch.write(pointer, in: package)
+        let version = try XCTUnwrap(book.searchPointer()?.version)
+        let store = LibrarySearchTextStore(folder: root.appendingPathComponent("Cache"), space: space)
+        let cloud = LibrarySearchCloud(store: store, storeID: pointer.storeID, access: drive)
+        return (cloud, .init(book: book, order: 0, version: version), drive, blob)
+    }
+
+    /// Check sizes alone, then download, then expire the search file
+    /// exactly at seven days. Neither operation touches the placeholder.
+    func testOnlyTheTextArrivesAndTheUnopenedRuleCountsFromArrival() async throws {
+        let (cloud, item, drive, blob) = try cloudFixture()
+        let checked = try await cloud.process(item, checking: true)
+        XCTAssertEqual(checked.bytes, 10)
+        XCTAssertEqual(drive.readNames.count, 1)
+        _ = try await cloud.process(checked, checking: false)
+        XCTAssertEqual(drive.readNames.dropFirst().map { $0 }, [blob])
+        XCTAssertEqual(item.book.searchPointer()?.version, item.version)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: item.book.contentURL.path))
+        let file = cloud.store.url(for: item.book.id)
+        let date = try XCTUnwrap(try file.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate)
+        let due = date.addingTimeInterval(7 * SyncSpacePolicy.secondsInDay)
+        LibrarySearchCloud.expire([item.book.id], days: 7, now: due.addingTimeInterval(-1), store: cloud.store)
+        XCTAssertTrue(FileManager.default.fileExists(atPath: file.path))
+        LibrarySearchCloud.expire([item.book.id], days: 7, now: due, store: cloud.store)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: file.path))
+        XCTAssertEqual(item.book.searchPointer()?.version, item.version)
+    }
+
+    /// A refused transfer or a book without separate text must leave
+    /// neither a partial file nor a downloaded book.
+    func testCloudTextRefusalsKeepThePackageAndCacheUntouched() async throws {
+        let reasons: [LibrarySearchCloud.Failure] = [.full, .offline, .stalled, .noText, .damaged]
+        for reason in reasons {
+            let space = LibrarySearchTextSpace(freeSpace: { _ in reason == .full ? 0 : 4_000_000_000 })
+            let (cloud, item, drive, blob) = try cloudFixture(space: space, withText: reason != .noText)
+            if reason == .offline || reason == .stalled {
+                drive.setNotDownloaded(blob)
+                drive.setOffline(reason == .offline)
+            }
+            if reason == .damaged {
+                let path = SyncFolder(root: drive.root, access: drive).bookFolder(item.book.id)
+                try drive.write(Data("bad".utf8), to: path.appendingPathComponent(blob), replacing: true)
+            }
+            do {
+                let checked = try await cloud.process(item, checking: true)
+                _ = try await cloud.process(checked, checking: false)
+                XCTFail("Expected \(reason)")
+            } catch {
+                XCTAssertEqual(LibrarySearchCloud.Failure.reason(error), reason)
+            }
+            XCTAssertEqual(item.book.searchPointer()?.version, item.version)
+            XCTAssertTrue(((try? FileManager.default.contentsOfDirectory(atPath: cloud.store.folder.path)) ?? []).isEmpty)
+            XCTAssertTrue(drive.readLimits.allSatisfy { $0 == LibrarySearchCloud.wait })
+            if reason == .full || reason == .noText { XCTAssertFalse(drive.readNames.contains(blob)) }
+        }
+    }
+
     /// Keeps tests fast; tests about debouncing itself choose their own.
     private let quickDebounce: Duration = .milliseconds(10)
 
