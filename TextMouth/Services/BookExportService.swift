@@ -2119,13 +2119,13 @@ enum BookExportService {
         safe = safe.droppingMarksAFileNameRefuses()
         safe = safe.split(separator: " ", omittingEmptySubsequences: true).joined(separator: " ")
         // Leading dots and white space go together, in whatever order they
-        // come, so that ". .config" or "\u{00A0}.config" cannot leave a name
-        // that begins with a dot (and is hidden in Finder).
-        while let first = safe.first,
-              first == "." || first.unicodeScalars.allSatisfy(\.properties.isWhitespace) {
-            safe.removeFirst()
+        // come. Finder hides a dot even under an accent, so test the first
+        // scalar and drop the whole character. Scan the prefix only once.
+        let visible = safe.drop { character in
+            guard let first = character.unicodeScalars.first else { return false }
+            return first == "." || first.properties.isWhitespace
         }
-        let cut = safe.fileNamePrefix(within: maximumStemLength).trimmingCharacters(in: .whitespaces)
+        let cut = visible.fileNamePrefix(within: maximumStemLength).trimmingCharacters(in: .whitespaces)
         return cut.isEmpty ? fallback : cut
     }
 

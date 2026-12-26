@@ -781,6 +781,15 @@ final class BookExportServiceTests: XCTestCase {
         XCTAssertEqual(cut, String(repeating: "é", count: BookExportService.maximumStemByteCount / 2))
     }
 
+    /// Finder hides names whose first byte is a dot even when Swift reads
+    /// the dot and a following mark as a single character.
+    func testADotWithAMarkCannotHideAnExport() {
+        XCTAssertEqual(BookExportService.safeFileName(".\u{301}notes", fallback: "x"), "notes")
+        XCTAssertEqual(BookExportService.safeFileName(" .\u{FE0F}.draft", fallback: "x"), "draft")
+        XCTAssertEqual(BookExportService.safeFileName(".\u{301}", fallback: "x"), "x")
+        XCTAssertEqual(BookExportService.safeFileName("e\u{301}.draft", fallback: "x"), "e\u{301}.draft")
+    }
+
     /// A stem whose UTF-8 bytes fit in 180 but whose decomposed UTF-16 units
     /// do not is cut to `maximumStemLength` (B83), leaving room for suffixes
     /// and extensions; letters that Foundation does not lengthen stay whole,
