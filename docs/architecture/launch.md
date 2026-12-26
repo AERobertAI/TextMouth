@@ -76,12 +76,14 @@ An unreadable index skips all of this and enters recovery instead (see [Index-wr
 Only the phone installs `RecentlyDeletedBooks`.
 On the phone every question before a deletion ends with `RemovalText.playbackStops(title:)` while the playing book is among its books, since its reader closes first (`LibraryViewModel.deletionMessage(_:deleting:)`).
 So do the hints of Replace Existing and Remove Download (B192).
-Each removal owns a new directory under `RecentlyDeleted`, even for a book removed twice.
+Each removal that takes a book's files owns a new directory under `RecentlyDeleted`, even for a book removed twice.
+A book whose package another one still uses leaves none (see [Books that share a package](state/shared-packages.md#what-a-removal-takes)).
 `removing.json` records the book, folder ID, path within the package and deadline before the rename.
 A successful index save for the batch lets the store commit the receipt as `entry.json`.
 A failed save leaves a pending receipt for retry before recovery or erasure.
 Recovery records the return path before moving the package and publishes the same book ID.
-A listed ID blocks recovery even for a shelved feed item, but a matching file hash alone does not.
+A listed ID blocks recovery, even a shelved feed item's or an unreadable row's, and so does a row that owns the package's old place; a matching file hash alone does not.
+Recovery answers a duplicate's open question, and takes its mark off just before the move (`DuplicateQuestionMarker`, B309).
 The original folder follows its ID through renames, falling back to the root.
 A receipt is rewritten by a draft beside the copies and a rename, so a stop halfway never leaves a copy that can only be erased.
 Permanent deletion uses `deleting.json`.
@@ -114,7 +116,7 @@ One FINISHED_BOOKS_AT_END line counts what it did.
 First, once for each library on this Mac, keepHandEditedTitlesInManifestsOnce writes each book of tracks' hand-edited title, author, series, number, and narrator into its manifest where the manifest gives another, on the manifest sessions' queue, before any look.
 Until it is recorded (library.manifestHandEditsKeptVersion, keyed by the library's identity), each look keeps its book's hand edits first.
 A manifest that can't take them now leaves only its own book waiting (the same key with .waiting), so a later edit of any other manifest stands (FU100).
-Each look then writes what its manifest is owed (BookManifestEditSessions.settleOwedFields(of:adding:isDataless:), ManifestOwedFields; package records) before it compares, so a title or author the manifest could not take stands over its stale value.
+Each look then writes what its manifest is owed (BookManifestEditSessions.settleOwedFields(of:adding:isDataless:), ManifestOwedFields; package records) before it compares, so a title, an author, or a detail that the manifest could not take stands over its stale value.
 A protected book (see [Password-protected books](state/protected-books.md)) is skipped by every pass here, silently; each check of one is asked last, and a background look at every file (lookForProtectedBooks) keeps its answers in this Mac's caches.
 Before the metadata refresh, it takes the edits of audiobooks' manifests made while TextMouth was closed or on another Mac (takeOutsideManifestEdits, FR18), one book at a time on a utility queue, leaving books whose files are in the cloud as they are.
 

@@ -223,26 +223,30 @@ After Cancel or Save closes the editor, the next sync can try again.
 If both devices changed the file, sync keeps the two versions separately.
 On the Mac, an external editor writes the file and TextMouth watches for changes.
 The watch can outlive the editor, so it does not hold up sync.
-LibraryViewModel.setTitleAndAuthor(ofManifestBook:title:author:) is the one write of a book of tracks' title and author into the row and the manifest together, for a metadata editor's save.
-A taken edit (commitManifestEdit) gives only the row the manifest's title and author (setRowTitleAndAuthor) and writes nothing back, since a write queued after the take would land on a save made meanwhile and erase it (Q16).
+LibraryViewModel.setTitleAndAuthor(ofManifestBook:title:author:details:) is the one write of a book of tracks' title, author, series, number, and narrator into the row and the manifest together, for a metadata editor's save.
+A taken edit (commitManifestEdit) gives only the row the manifest's values (setRowTitleAndAuthor) and writes nothing back, since a write queued after the take would land on a save made meanwhile and erase it (Q16).
 
-## Title or author a manifest is owed
-<!-- id: title-author-manifest-owed; keys: manifest cloud, deferred write, manifest.json, title author sync; src: TextMouth/Services/BookManifestEditing.swift, TextMouth/ViewModels/LibraryViewModel+ManifestEdits.swift -->
+## Fields a manifest is owed
+<!-- id: title-author-manifest-owed; keys: ManifestOwedFields, manifest cloud, deferred write, title, author, series, narrator, B280; src: TextMouth/Services/BookManifestEditing.swift, TextMouth/ViewModels/LibraryViewModel+ManifestEdits.swift -->
 
-A title or author a manifest is owed (FR17): when the manifest cannot take one now, because it is only in the cloud or is not one JSON object (the user is midway through an edit of it), the field is owed to it.
+A manifest can be owed a title, an author, a series, its number, and a narrator (FR17, FU100; `ManifestOwedFields.owable`): when it cannot take one now, because it is only in the cloud or is not one JSON object (the user is midway through an edit of it), the field is owed to it.
 LibraryViewModel.setTitleAndAuthor gives the fields it changes to BookManifestEditSessions.settleOwedFields(of:adding:isDataless:), on the sessions' queue, the one place the record changes.
-That writes the row's current title and author for each field owed (BookManifestFile.keepTitleAndAuthor), logging a failure as MANIFEST_NOT_WRITTEN unless it was a refusal to download.
+That writes the row's current value of each field owed (BookManifestFile.keepTitleAndAuthor), logging a failure as MANIFEST_NOT_WRITTEN unless it was a refusal to download.
 It records what is still owed in ManifestOwedFields: nothing once BookManifestFile.holds(_:of:isDataless:) finds the manifest holding the row's values, which is also so for a book whose audio is no folder of tracks.
 The fields are still owed while the folder or the manifest is only in the cloud, the folder is not there at all, there is no manifest, or it cannot be read.
 A take adds nothing owed; a field already owed stays owed until a look or a retitle writes it.
-ManifestOwedFields is an @unchecked Sendable struct over the preferences (the manifestOwedFields key: each book ID to the names of its owed fields, only title and author, never a title), one record for every library, so it is this Mac's alone and another Mac opening the library does not know it.
-While a field is owed, the manifest's value for it is neither compared nor adopted: check passes owed to take, and look to manifest(_:at:arranges:as:tracks:showingPauses:owed:) and take, whose BookManifestEdit then carries no title or author for an owed field, so the row's value stands.
+ManifestOwedFields is an @unchecked Sendable struct over the preferences (the manifestOwedFields key: each book ID to the names of its owed fields, never a value), one record for every library, so it is this Mac's alone and another Mac opening the library does not know it.
+While a field is owed, the manifest's value for it is neither compared nor adopted: check passes owed to take, and look to manifest(_:at:arranges:as:tracks:showingPauses:owed:) and take, whose BookManifestEdit then carries no value for an owed field, so the row's value stands.
+
+After a sync the row can be newer than the manifest beside it, whose old value is no edit (B280).
+- `noteSynced` keeps a digest of each value that another device replaced in the row (`manifestPassedValues`), and a look passes over it until the manifest holds another.
+- `noteArrived` does the same for a manifest that came from another device, and writes again what TextMouth wrote over it here (`manifestReplacedValues`), so that every device gets it.
 
 ## Manifest edited outside a session
 <!-- id: manifest-edited-outside-session; keys: manifest change detection, external edit, manifest.json; src: TextMouth/Services/BookManifestEditing.swift, TextMouth/Parsers/AudioManifest.swift, TextMouth/Platform/macOS/Services/BookManifestEditor.swift, TextMouth/Platform/iOS/Services/BookManifestEditor+iOS.swift -->
 
 A manifest edited outside a session (FR18) is found by comparing it with the book, never by date: BookManifestEditSessions.look(at:showingPauses:owed:hasher:isDataless:) reads the record's index, the manifest, and the audio folder's listing.
-It compares the manifest's AudioTrackPlan (track paths, and the headings' text, level, and chapter), title, author (each left out that is owed), and, for an open reader, pauses.
+It compares the manifest's AudioTrackPlan (track paths, and the headings' text, level, and chapter), the title, author, series, number, and narrator it gives (each left out that is owed), and, for an open reader, pauses.
 Each look begins with settleOwedFields(of:isDataless:), so the manifest holds what it is owed before it is compared.
 A difference goes to the take FR17's check uses (take(_:manifestAt:digest:owed:)), on the same serial queue, as storage work.
 A take reads every track, so look and check both wait while any track is only in the cloud (hasTrackOnlyInCloud(_:of:isDataless:), the tracks listed with downloading off).
