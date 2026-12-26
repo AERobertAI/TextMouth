@@ -160,11 +160,12 @@ final class BookExportDeliveryTests: XCTestCase {
     // MARK: - The scratch folders an earlier run left
 
     /// The sweep removes the scratch folders last changed more than a day before now, and leaves a newer one, a folder
-    /// of another name, and a file of the name.
+    /// with a similar name, one of another name, and a file of the name.
     func testTheSweepRemovesOnlyTheStaleScratchFolders() throws {
         let temporary = try makeSandboxDirectory("Delivery Sweep")
         let prefix = BookExportDelivery.scratchFolderPrefix
         let now = Date()
+        /// Make the file or folder and date it as the abandoned export would be.
         func make(_ name: String, changed: Date, isFolder: Bool = true) throws -> URL {
             let url = temporary.appendingPathComponent(name, isDirectory: isFolder)
             if isFolder {
@@ -175,15 +176,17 @@ final class BookExportDeliveryTests: XCTestCase {
             try FileManager.default.setAttributes([.modificationDate: changed], ofItemAtPath: url.path)
             return url
         }
-        let stale = try make("\(prefix)stale", changed: now.addingTimeInterval(-2 * 24 * 60 * 60))
-        let fresh = try make("\(prefix)fresh", changed: now.addingTimeInterval(-60 * 60))
+        let stale = try make(prefix + UUID().uuidString, changed: now.addingTimeInterval(-2 * 24 * 60 * 60))
+        let fresh = try make(prefix + UUID().uuidString, changed: now.addingTimeInterval(-60 * 60))
+        let notes = try make(prefix + "Notes", changed: now.addingTimeInterval(-9 * 24 * 60 * 60))
         let other = try make("Another folder", changed: now.addingTimeInterval(-9 * 24 * 60 * 60))
-        let file = try make("\(prefix)file", changed: now.addingTimeInterval(-9 * 24 * 60 * 60), isFolder: false)
+        let file = try make(prefix + UUID().uuidString, changed: now.addingTimeInterval(-9 * 24 * 60 * 60), isFolder: false)
 
         BookExportDelivery.removeStaleScratchFolders(in: temporary, now: now)
 
         XCTAssertFalse(FileManager.default.fileExists(atPath: stale.path), "a stale scratch folder was left")
         XCTAssertTrue(FileManager.default.fileExists(atPath: fresh.path), "a scratch folder of the last hour was removed")
+        XCTAssertTrue(FileManager.default.fileExists(atPath: notes.path), "a folder with only the same prefix was removed")
         XCTAssertTrue(FileManager.default.fileExists(atPath: other.path), "a folder of another name was removed")
         XCTAssertTrue(FileManager.default.fileExists(atPath: file.path), "a file was removed")
     }
