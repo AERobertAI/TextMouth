@@ -1245,8 +1245,8 @@ final class SyncCenterTests: XCTestCase {
         XCTAssertEqual(copied.count, 1)
     }
 
-    /// A sync started while the folder refused writes. When it recovers just before quit, the last place must still go,
-    /// even if the listener hasn't moved again since the failed attempt.
+    /// First the drive refuses copies. At quit the folder itself is read-only. The last place must still go
+    /// when it can, even if the listener hasn't moved again since the failed attempts (B299).
     func testAQuitRetriesAPlaceThatDidNotReachTheFolder() async throws {
         let book = SyncTestFixtures.book()
         let (world, drive) = try await makeDriveWorld(books: [book])
@@ -1261,9 +1261,18 @@ final class SyncCenterTests: XCTestCase {
         await world.center.waitUntilIdle()
         XCTAssertGreaterThan(world.center.status.pendingChanges, 0)
         drive.failCopies(after: nil)
-        drive.setUpload(.uploading)
 
         let work = world.center.quitWork()
+        let local = SyncLocalFiles(dataDirectory: world.dataDirectory, storeID: try XCTUnwrap(world.center.storeID))
+        let directory = folder.deviceFolder(try XCTUnwrap(local.loadDevice()).deviceID)
+        let before = drive.copiedPaths
+        try FileManager.default.setAttributes([.posixPermissions: 0o555], ofItemAtPath: directory.path)
+        if work.isRunning() { await QuitHold.end(work) }
+        try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: directory.path)
+        XCTAssertEqual(drive.copiedPaths, before)
+        XCTAssertTrue(work.isRunning(), "a read-only folder is no receipt")
+
+        drive.setUpload(.uploading)
         // The delegate ignores a piece of work that says it is idle.
         if work.isRunning() { await QuitHold.end(work) }
         _ = try await other.exchange(in: folder)
