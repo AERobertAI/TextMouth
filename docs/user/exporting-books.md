@@ -15,7 +15,7 @@ The kinds are
 - Original file, a text book's own file (an .rtfd, which is a folder, is copied whole, and its size is that of the files inside it) or,
   - for an audiobook whose import kept the originals of the audio it converted (Keep originals of converted audio, in [Settings: the Storage tab](settings-storage.md)), those files as they were before:
     - one file under its own name, or, for a book of tracks, a folder named like "Moby-Dick - Original Files", each original under its path inside the book's folder of tracks;
-- Text as Markdown, the book's text with its headings, lists, and emphasis (the Convert to menu, below, can make it a web page, a word processor's document, an e-book, or braille instead);
+- Text as Markdown, the book's text with its headings, lists, and emphasis (the Convert to menu, below, can make it a web page, a word processor's document, an e-book, a PDF, or braille instead);
 - Text as plain text, each chapter's words under its title, before any substitution rules;
 - Text as spoken audio, for one text book at a time, its text spoken by its voice into one audio file (see [Exporting text as spoken audio](exporting-spoken-audio.md));
 - Original recording, a recording as it was made, before any edits;
@@ -96,14 +96,14 @@ When one book's file is gone and nothing can download it, as with sync off, the 
 A text book's text needs no file: it is exported from the text TextMouth saved.
 
 ## Converting a book's text
-<!-- id: converting-book-text; keys: Convert to, text formats, Markdown HTML RTF Word OpenDocument EPUB BRF PEF; src: TextMouth/Models/BookExportWording+App.swift, TextMouth/ViewModels/BookExportModel.swift -->
+<!-- id: converting-book-text; keys: Convert to, text formats, Markdown HTML RTF Word OpenDocument EPUB PDF BRF PEF; src: TextMouth/Models/BookExportWording+App.swift, TextMouth/ViewModels/BookExportModel.swift -->
 
 ### The Convert to pop-up
 <!-- id: export-convert-to-pop-up; keys: Convert to, hints, format choices, Word (.docx), Word 97-2003 (.doc), OpenDocument Text (.odt); src: TextMouth/Models/BookExportWording+App.swift, TextMouth/Export/BookExportWording.swift, TextMouth/Views/Export/BookExportSheet.swift -->
 
 While Text as Markdown is checked, a pop-up named "Convert to" sits beside it, and VoiceOver reaches it right after the checkbox.
 Its label is "Convert to", its value is the choice made, and its hint is that choice's hint.
-The choices are Markdown, HTML, RTF, "Word (.docx)", "Word 97-2003 (.doc)", "OpenDocument Text (.odt)", EPUB, BRF, and PEF, and their hints are:
+The choices are Markdown, HTML, RTF, "Word (.docx)", "Word 97-2003 (.doc)", "OpenDocument Text (.odt)", EPUB, PDF, BRF, and PEF, and their hints are:
 
 - Markdown: "The book's text as Markdown, with its headings, lists, and emphasis."
   The Text as Markdown checkbox has the same hint while Markdown is chosen.
@@ -115,6 +115,8 @@ The choices are Markdown, HTML, RTF, "Word (.docx)", "Word 97-2003 (.doc)", "Ope
 - OpenDocument Text (.odt): "OpenDocument text, with each heading at its outline level, for LibreOffice and other word processors."
 - EPUB: "An e-book with the book's headings, contents, and any page numbers, for Apple Books and other reading apps.
   A book imported from an EPUB keeps its pictures."
+- PDF: "A tagged PDF for printing and sharing.
+  Screen readers find its headings, lists, tables, links, and picture descriptions, and its headings are its outline."
 - BRF: "Braille Ready Format: pages of braille, for braille displays and embossers."
 - PEF: "Portable Embosser Format: pages of Unicode braille in XML, for embossers."
 
@@ -205,7 +207,7 @@ Choose Edit Text, flatten the nesting, and save; then export again." for that bo
 The words of every format leave out content.md's chapter-marker lines, its page lines, its navigation annotations, and any raw HTML.
 The marker lines do serve some formats: an EPUB makes its chapters and pages of them, a web page marks where each page begins, and braille shows the numbers of the printed book's pages (see [The pages of the printed book](exporting-braille.md#the-pages-of-the-printed-book)).
 Word, OpenDocument, and RTF files say nothing of pages.
-A picture becomes its alternative text, as plain words, except where an EPUB keeps it ([Pictures in an EPUB](#pictures-in-an-epub)).
+A picture becomes its alternative text, as plain words, except where an EPUB keeps it ([Pictures in an EPUB](#pictures-in-an-epub)) or a PDF does ([PDF](#pdf)).
 When the export keeps a table, the cells carry no added commas.
 TextMouth reads commas between them when you import the file as a new book.
 
@@ -219,8 +221,8 @@ The book's title becomes a level-1 heading, written first, only when the text ha
 <!-- id: titles-authors-links; keys: http https mailto, percent-encoded, EPUB checker, metadata; src: TextMouth/Export/ExportDocumentWalker.swift, TextMouth/Export/EPUBLinkAddress.swift -->
 
 Each file but a BRF and the Markdown carries the book's title, and its author when the library has one (a BRF has no place for them, and the Markdown is only the book's text).
-In Markdown, HTML, RTF, Word (.docx), OpenDocument, and EPUB, only http, https, and mailto addresses become links; any other link is plain text.
-An EPUB, a Word (.docx), and an OpenDocument file write the address so that an EPUB checker accepts it (a character outside ASCII is percent-encoded), and a link it cannot write that way, one with a port past 65535, say, or a host with letters outside ASCII, is written as its words alone.
+In Markdown, HTML, RTF, Word (.docx), OpenDocument, EPUB, and PDF, only http, https, and mailto addresses become links; any other link is plain text.
+An EPUB, a Word (.docx), an OpenDocument file, and a PDF write the address so that an EPUB checker accepts it (a character outside ASCII is percent-encoded), and a link it cannot write that way, one with a port past 65535, say, or a host with letters outside ASCII, is written as its words alone.
 So is a link in a .docx with an address longer than 2,083 characters.
 
 ### How Markdown is written
@@ -285,6 +287,34 @@ It loses six rare characters that the RTF keeps: the bidirectional embedding and
 
 EPUB is an EPUB 3 e-book, made by TextMouth's own writer from the same walk of content.md that the other converted formats are written from, with the chapters and the pages kept as well as the words (see EPUB 3, below).
 It is written for a reader who navigates by headings and pages, and states only what is true of the file.
+
+### PDF
+<!-- id: export-pdf; keys: tagged PDF, PDF/UA, outline, structure tree, alternative text, artifact, Letter page; src: TextMouth/Export/PDFExportWriter.swift, TextMouth/Export/PDFPageComposer.swift, TextMouth/Export/PDFFileRewriter.swift, TextMouth/Export/PDFStructure.swift -->
+
+PDF is a tagged PDF of Letter pages with an inch of margin, in the look of the Word export, for printing and for sharing with people who want pages.
+A screen reader reads it by its tags, not by where the ink is, so the order is the book's:
+
+- headings at the book's levels, and the same headings as the outline, which Preview shows as the table of contents;
+- paragraphs, each one element even where a page ends inside it, block quotes, and code with its line ends;
+- lists with each item's mark and body, and tables whose first row's cells head their columns;
+- links tied to their words;
+- pictures with their descriptions, for a book whose pictures an EPUB export keeps too.
+
+Nothing is said for what only decorates: a picture without a description, a table's rules, a thematic break, and each page's number.
+The file names the book's language, so a screen reader can choose its voice by it, and asks for the book's title to be shown in the title bar.
+Text written from right to left, a hard line break, and code carry their exact words in reading order, and a ligature copies out as its letters.
+
+The file says it is a PDF/UA-1 file only when that is true of the book: it has a title and a language, and its headings begin at level 1 and never go down two levels at once.
+A book that does not meet that is tagged the same, with its headings at the levels it gives them.
+
+What a PDF leaves out:
+
+- the book's own page numbers, since a PDF's pages are its own;
+- the language of a passage in another language than the book's, which the book's text does not record;
+- links inside the book, such as a note's, which no converted format keeps.
+
+If the pages cannot be given their tags, the export fails with "The PDF could not be written with its tags for screen readers." and writes no file: TextMouth makes no untagged PDF.
+For reading with a screen reader or in braille, EPUB, HTML, and Word keep the same structure and reflow; a PDF's lines and pages are fixed.
 
 ## EPUB 3
 <!-- id: epub-3; keys: EPUB 3, e-book export, XHTML chapters; src: TextMouth/Export/EPUBExportWriter.swift, TextMouth/Export/EPUBPackageBuilder.swift -->
