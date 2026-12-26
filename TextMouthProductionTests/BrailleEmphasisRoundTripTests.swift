@@ -306,6 +306,43 @@ final class BrailleEmphasisRoundTripTests: XCTestCase {
         }
     }
 
+    /// EBAE II §10a(2) leaves a fully styled centered heading and word
+    /// list plain. Mixed headings and lists still have a distinction to
+    /// show. Test the pages shared by BRF and PEF, including list numbers.
+    func testAmericanLayoutEmphasisIsOmittedOnlyWhenUniform() throws {
+        let work = try makeSandboxDirectory("BrailleLayoutEmphasis")
+        var title = EmphasizedText()
+        title.append(contentsOf: "Zoo", .italic)
+        var march = EmphasizedText()
+        march.append(contentsOf: "March", .bold)
+        var april = EmphasizedText()
+        april.append(contentsOf: "April", .bold)
+        let first = BraillePrintBlock.listItem(depth: 1, march)
+        let second = BraillePrintBlock.listItem(depth: 1, april)
+        let uniform: [BraillePrintBlock] = [
+            .heading(level: 1, title), first, second,
+            .heading(level: 2, title), first.prefixed(with: "1. "), second.prefixed(with: "2. "),
+        ]
+        var mixed = EmphasizedText("The ")
+        mixed.append(title)
+        let distinct: [BraillePrintBlock] = [
+            .heading(level: 2, mixed), first, .listItem(depth: 1, EmphasizedText("April")),
+        ]
+        for table in ["en-us-g1.ctb", "en_US.tbl", "en-ueb-g1.ctb"] {
+            let options = BrailleExportOptions(table: table)
+            let plain = try BrailleDocumentWriter.pages(of: uniform.map(\.block), options: options, workingIn: work)
+            let actual = try BrailleDocumentWriter.pages(of: uniform, options: options, workingIn: work)
+            if table == "en-ueb-g1.ctb" {
+                XCTAssertNotEqual(actual, plain, table)
+            } else {
+                XCTAssertEqual(actual, plain, table)
+                let rows = try BrailleDocumentWriter.pages(of: distinct, options: options, workingIn: work).flatMap { $0 }
+                XCTAssertTrue(rows.contains { $0.contains(brailleCells(".,zoo")) }, table)
+                XCTAssertTrue(rows.contains { $0.contains(brailleCells("_.,m")) }, table)
+            }
+        }
+    }
+
     /// The double sign repeats at each paragraph, with only one closing
     /// sign for the whole passage (BANA II §10c). The plain paragraph
     /// immediately afterwards cannot inherit emphasis.
