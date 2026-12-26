@@ -12,7 +12,8 @@ enum TextEncodingOption: Hashable, Sendable {
     /// else Windows-1252 (`TextFileDecoder.EncodingPolicy.guess`).
     case automatic
     /// One encoding, by the identifier of the first catalog entry of its
-    /// name, or UTF-8 (`TextFileDecoder.utf8Identifier`). The catalog names
+    /// name, or UTF-8 or UTF-16 (`TextFileDecoder.utf8Identifier`,
+    /// `utf16Choices`). The catalog names
     /// Windows' variant of an encoding and the standard it extends alike
     /// ("Shift JIS (Japanese)" for both CP932 and Shift_JIS), so one option
     /// stands for both (`TextEncodingChoices.identifiers(of:)`).
@@ -28,12 +29,14 @@ enum TextEncodingChoices {
         InterfaceText.line("textEncodingChoices.automaticName", "Automatic")
     }
 
-    /// Every option, in order: Automatic first, then UTF-8, then each name
+    /// Every option, in order: Automatic first, then UTF-8 and both orders of
+    /// UTF-16, then each name
     /// of the catalog once, in the catalog's order and named exactly as the
     /// catalog names it (`TextEncodingCatalog.entries`). A name the catalog
     /// gives two entries is offered once, by its first entry.
     static let options: [TextEncodingOption] = {
         var options: [TextEncodingOption] = [.automatic, .encoding(TextFileDecoder.utf8Identifier)]
+        options += TextFileDecoder.utf16Choices.map { .encoding($0.identifier) }
         var namesOffered: Set<TextEncodingCatalog.Label> = []
         for entry in TextEncodingCatalog.entries where namesOffered.insert(entry.label).inserted {
             options.append(.encoding(entry.identifier))
@@ -60,12 +63,15 @@ enum TextEncodingChoices {
         TextFileDecoder.chosenEncoding(forIdentifier: identifier).flatMap(option(for:))
     }
 
-    /// The option of the catalog's entry for `encoding`, or UTF-8's; nil for
-    /// an encoding no option names (UTF-16, or one an HTML file declares that
-    /// the catalog does not hold).
+    /// The option of the catalog's entry for `encoding`, or UTF-8's or
+    /// UTF-16's; nil for an encoding no option names (UTF-32, or one an HTML
+    /// file declares that the catalog does not hold).
     static func option(for encoding: String.Encoding) -> TextEncodingOption? {
         if encoding == .utf8 {
             return .encoding(TextFileDecoder.utf8Identifier)
+        }
+        if let choice = TextFileDecoder.utf16Choices.first(where: { $0.encoding == encoding }) {
+            return .encoding(choice.identifier)
         }
         return TextEncodingCatalog.entry(for: encoding).flatMap { option(named: $0.label) }
     }

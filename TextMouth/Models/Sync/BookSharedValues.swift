@@ -101,7 +101,7 @@ enum BookSharedValues {
         isUsableHere: { value in
             guard let record = encodingRecord(from: value) else { return false }
             guard let identifier = record.identifier else { return record.source == .automatic }
-            return identifier == TextFileDecoder.utf8Identifier || TextEncodingCatalog.entry(forIdentifier: identifier) != nil
+            return TextFileDecoder.chosenEncoding(forIdentifier: identifier) != nil
         }
     )
 

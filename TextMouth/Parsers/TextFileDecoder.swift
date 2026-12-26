@@ -500,14 +500,27 @@ package enum TextFileDecoder {
     /// which the decoder finds by its bytes.
     package static let utf8Identifier = "utf-8"
 
+    /// The identifiers a book records when the listener chooses UTF-16 in
+    /// Book Information (DR18), in the order it is offered, with their
+    /// encodings: the IANA names in lowercase. A wrong guess of the byte
+    /// order, or none, can then be put right by hand.
+    package static let utf16Choices: [(identifier: String, encoding: String.Encoding)] = [
+        ("utf-16le", .utf16LittleEndian), ("utf-16be", .utf16BigEndian),
+    ]
+
     /// The encoding a book chosen to be read in `identifier` is read in,
-    /// in any letter case: UTF-8 (`utf8Identifier`) or one of the catalog's;
-    /// nil for one this TextMouth does not know. The one place UTF-8's
-    /// identifier is told from the catalog's: everything that names or
-    /// offers a choice goes through it.
+    /// in any letter case: UTF-8 (`utf8Identifier`), UTF-16
+    /// (`utf16Choices`), or one of the catalog's; nil for one this TextMouth
+    /// does not know. The one place the Unicode identifiers are told from
+    /// the catalog's: everything that names or offers a choice goes through
+    /// it.
     package static func chosenEncoding(forIdentifier identifier: String) -> String.Encoding? {
-        if identifier.lowercased() == utf8Identifier {
+        let key = identifier.lowercased()
+        if key == utf8Identifier {
             return .utf8
+        }
+        if let choice = utf16Choices.first(where: { $0.identifier == key }) {
+            return choice.encoding
         }
         return TextEncodingCatalog.entry(forIdentifier: identifier)?.encoding
     }
@@ -568,6 +581,11 @@ package enum TextFileDecoder {
         }
         if encoding == .utf8 {
             return String(data: data, encoding: .utf8)
+        }
+        // UTF-16 refuses an odd length and half of a surrogate pair, and a
+        // replacement character in it is one the file holds.
+        if utf16Choices.contains(where: { $0.encoding == encoding }) {
+            return unicodeText(data, as: encoding)
         }
         if let grammar = TextEncodingByteGrammar.of(encoding), !grammar.admits(data) {
             return nil

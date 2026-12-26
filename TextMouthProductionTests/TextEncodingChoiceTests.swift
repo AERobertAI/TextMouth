@@ -53,7 +53,26 @@ final class TextEncodingChoiceTests: XCTestCase {
         XCTAssertEqual(TextEncodingChoices.option(for: .utf8), .encoding("utf-8"))
         let cyrillic = try XCTUnwrap(TextFileDecoder.encoding(forLabel: "windows-1251"))
         XCTAssertEqual(TextEncodingChoices.option(for: cyrillic), .encoding("windows-1251"))
-        XCTAssertNil(TextEncodingChoices.option(for: .utf16LittleEndian))
+        XCTAssertEqual(TextEncodingChoices.option(for: .utf16LittleEndian), .encoding("utf-16le"))
+        XCTAssertEqual(TextEncodingChoices.option(for: .utf16BigEndian), .encoding("utf-16be"))
+        XCTAssertNil(TextEncodingChoices.option(for: .utf32LittleEndian))
+    }
+
+    /// Both orders of UTF-16 stand in the list after UTF-8, named with their
+    /// order, and a choice reads a file in that order, refusing one that is
+    /// not UTF-16 at all.
+    func testUTF16IsOfferedInBothOrdersAndReadStrictly() throws {
+        XCTAssertEqual(TextEncodingChoices.options[2...3].map(TextEncodingChoices.name(of:)),
+                       ["UTF-16 (little-endian)", "UTF-16 (big-endian)"])
+        XCTAssertEqual(TextEncodingChoices.identifiers(of: .encoding("utf-16be")), ["utf-16be"])
+        XCTAssertEqual(TextEncodingChoices.option(forIdentifier: "UTF-16LE"), .encoding("utf-16le"))
+        let bytes = Data([0x00, 0x41, 0x0C, 0x05])
+        XCTAssertEqual(TextFileDecoder.strictlyDecodedText(bytes, in: .utf16BigEndian), "A\u{0C05}")
+        XCTAssertNil(TextFileDecoder.strictlyDecodedText(Data([0x41, 0x00, 0x42]), in: .utf16LittleEndian), "an odd length")
+        XCTAssertNil(TextFileDecoder.strictlyDecodedText(Data([0x00, 0xD8, 0x41, 0x00]), in: .utf16LittleEndian), "half a surrogate pair")
+        let decoded = try TextFileDecoder.decode(bytes, fileName: "Order.txt", format: .txt, policy: .chosen("utf-16be"))
+        XCTAssertEqual(decoded.text, "A\u{0C05}")
+        XCTAssertEqual(decoded.basis, .chosen)
     }
 
     // MARK: - What a Book Is Read In
@@ -91,7 +110,8 @@ final class TextEncodingChoiceTests: XCTestCase {
         }
         let utf16 = try reading([0xFF, 0xFE, 0x41, 0x00, 0xE9, 0x00])
         XCTAssertEqual(utf16.description, "UTF-16 (little-endian), from its byte order mark")
-        XCTAssertNil(utf16.option, "no option names UTF-16")
+        XCTAssertEqual(utf16.option, .encoding("utf-16le"))
+        XCTAssertNil(try reading([0xFF, 0xFE, 0x00, 0x00, 0x41, 0x00, 0x00, 0x00]).option, "no option names UTF-32")
 
         let markedUTF8 = try reading([0xEF, 0xBB, 0xBF, 0x41])
         XCTAssertEqual(markedUTF8.description, "UTF-8, from its byte order mark")
