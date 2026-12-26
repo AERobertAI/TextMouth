@@ -1177,7 +1177,7 @@ extension LibraryViewModel {
 
     /// Whether the "After Importing a Book" preference deletes the originals
     /// of `request` or asks about them, so that one kept has to be told of.
-    private func mayLetOriginalGo(_ request: ImportRequest) -> Bool {
+    func mayLetOriginalGo(_ request: ImportRequest) -> Bool {
         request.appliesAfterImportingBehavior && configService.config.importDeleteBehavior != .keepOriginal
     }
 

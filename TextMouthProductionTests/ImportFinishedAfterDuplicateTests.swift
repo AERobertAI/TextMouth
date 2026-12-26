@@ -612,6 +612,40 @@ final class ImportFinishedAfterDuplicateTests: XCTestCase {
         XCTAssertTrue(heard.allSatisfy { Self.waitsForSpeechUnderWay($0.priority) }, "words cut off others: \(heard.map(\.priority))")
     }
 
+    /// Replace Existing keeps the listener's own transcript over the one in an archive of the recording. Only in
+    /// the archive can the listener choose that one, so it stays, and that is said, whatever becomes of originals (B284).
+    /// Where the archive's transcript is the one that comes in, nothing is left out, and it goes.
+    func testReplacingKeepsTheArchiveWhoseTranscriptWasNotUsed() throws {
+        let track = try makeSandboxDirectory("ReplacedFromAnArchive").appendingPathComponent("Tide.wav")
+        try ToneWriting.writeWAVE([.silence(1)], to: track, sampleRate: 8_000)
+        let archive = try makeTemporaryZip(prefix: "Tide", entries: [
+            "Tide.wav": try Data(contentsOf: track), "Tide.vtt": Data("WEBVTT\n\n00:00.000 --> 00:00.800\nThe slip is clear.\n".utf8)
+        ])
+        defer { try? FileManager.default.removeItem(at: archive) }
+        model.importFiles(urls: [archive], toFolder: folderPath)
+        drainImports()
+        useAfterImportingBehavior(.deleteAfterImport)
+        for editedAt in [TranscriptFixtures.date, nil] {
+            let existing = try XCTUnwrap(model.library.books.first)
+            guard case .found(var transcript) = TranscriptStore.read(from: existing.tmbDirectory) else {
+                return XCTFail("the transcript in the archive was not attached")
+            }
+            transcript.editedAt = editedAt
+            try TranscriptStore.write(transcript, into: existing.tmbDirectory)
+            model.importFiles(urls: [archive], toFolder: folderPath)
+            drainImports()
+            heard = []
+            XCTAssertTrue(model.answerCurrentImportDecision(.replaceExisting).succeeded)
+            waitForWordsAfterAnswers()
+
+            let stays = editedAt != nil
+            XCTAssertEqual(FileManager.default.fileExists(atPath: archive.path), stays)
+            let words = heard.map(\.words).joined(separator: " ")
+            XCTAssertEqual(words.contains(TranscriptionWording.broughtTranscriptNotUsed(fileName: "Tide.vtt")), stays, words)
+            XCTAssertEqual(words.contains(ZipImportResult.originalKeptSentence), stays, words)
+        }
+    }
+
     /// Put stand-in bytes where the converter or editor kept originals.
     /// No decoder needs to open these files.
     @discardableResult
