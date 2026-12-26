@@ -284,6 +284,10 @@ final class BrailleExportSignsTests: XCTestCase {
             "rendben!", "kicsihez,", "a könyvről olvas", "jól a kicsiben", "kicsiben és kocsiban",
             // Some stems with front vowels really do take a back ending.
             "hídban", "sírban", "férfiban", "derékban",
+            // A period and a question mark can leave the bare letters of a short form.
+            "kicsiben.", "kocsiban?", "kicsivel?", "kocsival.", "bácsitól.", "öcsivel.", "a kicsiről.",
+            "kicsiből?", "kicsihez.", "nagybácsiként.", "KICSIBEN.", "KICSITŐL?", "KICSIKÉNT.",
+            "jobb.", "több?", "név.", "láb.", "eb?", "URL.",
         ]
         let cells = try BrailleTranslator.translate(words, table: table, direction: .printToBraille, workingIn: work)
         XCTAssertEqual(cells.first, "⠅⠊⠩⠊")

@@ -9091,6 +9091,20 @@ add_reading_rules(const char *table) {
 		AFTER_LETTER("dehogy", "dh"), AFTER_LETTER("DEHOGY", "DH"),
 #undef WITHIN_WORD
 #undef AFTER_LETTER
+		/* Before a period or question mark the table can leave a suffix as bare
+		   letters, e.g. "kicsakisb." for "kicsiben.". Look behind for the six
+		   letters of the original expansion: correct reads its input, not what
+		   the preceding rule just wrote. Keep all seven endings of "7 szóvégi
+		   rövidítés" here only. Elsewhere "jobb." and "URL." really end in b
+		   and rl. choose_hungarian_ending settles the suffix vowel as usual. */
+#define AFTER_CSI(sign, word, capital_sign, capital_word) \
+		"nofor correct _6\"csakis\"[\"" sign "\"]$p \"" word "\"", \
+		"nofor correct _6\"CSAKIS\"[\"" capital_sign "\"]$p \"" capital_word "\""
+		AFTER_CSI("b", "ban", "B", "BAN"), AFTER_CSI("v", "val", "V", "VAL"),
+		AFTER_CSI("bl", "ból", "BL", "BÓL"), AFTER_CSI("rl", "ról", "RL", "RÓL"),
+		AFTER_CSI("tl", "tól", "TL", "TÓL"), AFTER_CSI("hz", "hoz", "HZ", "HOZ"),
+		AFTER_CSI("kt", "ként", "KT", "KÉNT"),
+#undef AFTER_CSI
 	};
 	const char *name = table_name(table);
 	int signs = computer_signs(table);
