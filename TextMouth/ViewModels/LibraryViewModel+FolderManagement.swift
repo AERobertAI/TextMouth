@@ -319,7 +319,7 @@ extension LibraryViewModel {
                 failures.append("\(folder.name): \(reason)")
             }
         }
-        saveRemoval(pending)
+        saveRemoval(pending, handedOver: !shared.isEmpty)
         if !failures.isEmpty {
             let wording = FolderRemovalWording(
                 mode: removalFailureMode,

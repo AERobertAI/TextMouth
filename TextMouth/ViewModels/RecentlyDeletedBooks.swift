@@ -247,7 +247,15 @@ extension LibraryViewModel {
         _ book: Book, shared: Set<String>, fromSync: Bool = false, pending: inout [UUID],
         delete: (Book) throws -> Void = { try FileImportService.deleteBookPackage($0) }
     ) throws -> Bool {
-        let filesStay = shared.contains(RecentlyDeleted.Recovery.key(book)) && isPackageNamed(like: book, besides: book.id)
+        let wasShared = shared.contains(RecentlyDeleted.Recovery.key(book))
+        let filesStay = wasShared && isPackageNamed(like: book, besides: book.id)
+        // A pending move to Recently Deleted can reconcile only its own
+        // row. Persist the earlier owners' departures before the sole copy
+        // moves, or a restart would leave them pointing into an empty folder.
+        if wasShared && !filesStay {
+            let saveIndex = recentlyDeleted?.saveIndex ?? LibraryPersistenceService.saveAndWait
+            guard saveIndex(library) else { throw MoveToLibraryError.libraryUnavailable }
+        }
         try SyncCenter.shared.removing(book, from: self, shared: shared, fromSync: fromSync) {
             try takePackage(book, leavingIt: filesStay, pending: &pending, delete: delete)
         }
@@ -304,11 +312,13 @@ extension LibraryViewModel {
 
     /// One index write for the batch. If it fails, the files and the
     /// pending receipts stay together for reconciliation.
-    func saveRemoval(_ pending: [UUID]) {
+    func saveRemoval(_ pending: [UUID], handedOver: Bool = false) {
         guard let bin = recentlyDeleted, !pending.isEmpty else {
             // On a syncing Mac, finish the index before returning from the
             // command. A launch with the old row must treat it as a survivor.
-            if SyncCenter.shared.maySendRemovals(from: self) { _ = LibraryPersistenceService.saveAndWait(library) }
+            // A separate command may take the last owner immediately.
+            // Don't leave earlier owners in a debounced index meanwhile.
+            if handedOver || SyncCenter.shared.maySendRemovals(from: self) { _ = LibraryPersistenceService.saveAndWait(library) }
             else { save() }
             return
         }

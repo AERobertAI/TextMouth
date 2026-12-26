@@ -146,7 +146,7 @@ extension LibraryViewModel {
             HeldTextReadings.remove(book.id)
             removedAny = true
         }
-        if removedAny { saveRemoval([]) }
+        if removedAny { saveRemoval([], handedOver: !shared.isEmpty) }
         if let message = Self.libraryOnlyRemovalProblems(refused: refused, recordsLeft: recordsLeft) {
             presentAlert(message)
         }
@@ -246,6 +246,7 @@ extension LibraryViewModel {
         var removed: [Book] = []
         // Those of them whose files another book goes on using.
         var leaving = Set<UUID>()
+        var takenPackages = Set<String>()
         var failures: [String] = []
         // Leave a refused book open. Close the others before reading
         // their rows, since a reader saves its place as it closes.
@@ -289,13 +290,14 @@ extension LibraryViewModel {
                     delete: deletePackage ?? { try FileImportService.deleteBookPackage($0) }
                 )
                 if filesStay { leaving.insert(book.id) }
+                else if !shared.isEmpty { takenPackages.insert(RecentlyDeleted.Recovery.key(book)) }
                 removed.append(book)
             } catch {
                 failures.append("\(book.title): \(error.localizedDescription)")
             }
         }
-        if fromSync, recentlyDeleted == nil { save() }
-        else { saveRemoval(pending) }
+        if fromSync, recentlyDeleted == nil, leaving.isEmpty { save() }
+        else { saveRemoval(pending, handedOver: !leaving.isEmpty) }
         guard deletingPackages else { return .success(nil) }
 
         let mode = removalPreferences.deletionMode
@@ -309,7 +311,12 @@ extension LibraryViewModel {
             },
             uniquingKeysWith: { first, _ in first }
         )
-        let completion = Self.removalCompletion(removed, mode: mode, kept: kept, retained: !pending.isEmpty, leaving: leaving)
+        // Only the last row accompanies a package to the Trash or Recently
+        // Deleted. Earlier owners lost their rows, but the files did go.
+        let earlier = removed.filter { leaving.contains($0.id) && takenPackages.contains(RecentlyDeleted.Recovery.key($0)) }
+        let completion = Self.removalCompletion(
+            removed, mode: mode, kept: kept, retained: !pending.isEmpty, leaving: leaving, earlier: earlier
+        )
         guard !failures.isEmpty else { return .success(completion) }
         let report = [completion, removalFailureMode.failureMessage(failures)].compactMap { $0 }
         return .failure(report.joined(separator: "\n\n"))
@@ -324,13 +331,16 @@ extension LibraryViewModel {
     /// the Trash. Its place and bookmarks are kept." The books `leaving`
     /// their files to others that use them only left the library.
     nonisolated static func removalCompletion(
-        _ removed: [Book], mode: RemovalMode, kept: [UUID: FeedWording.KeptParts], retained: Bool = false, leaving: Set<UUID> = []
+        _ removed: [Book], mode: RemovalMode, kept: [UUID: FeedWording.KeptParts], retained: Bool = false,
+        leaving: Set<UUID> = [], earlier: [Book] = []
     ) -> String? {
         let books = removed.filter { !$0.isFeedItem && !leaving.contains($0.id) }
-        let sharing = removed.filter { leaving.contains($0.id) }
+        let stillShared = leaving.subtracting(earlier.map(\.id))
+        let sharing = removed.filter { stillShared.contains($0.id) }
         let downloads = removed.filter(\.isFeedItem)
         let wording = RemovalWording(mode, books: books)
         let sentences = [
+            earlier.isEmpty ? nil : RemovalMode.removedSentence(RemovalWording(.keepFiles, books: earlier).subject),
             books.isEmpty ? nil : retained ? RecentlyDeletedWording.moved(wording.subject) : wording.completionMessage,
             sharing.isEmpty ? nil : RemovalWording(.keepFiles, books: sharing).completionLeavingFiles,
             downloads.isEmpty ? nil : FeedDownloadRemovalWording(mode, items: downloads)

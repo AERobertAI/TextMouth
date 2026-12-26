@@ -1175,6 +1175,48 @@ extension PhoneLibraryEditTests {
 }
 
 extension PhoneLibraryEditTests {
+    /// Only the last owner can return with the package. A crash just after
+    /// its move must not bring the first two back as rows with no files.
+    func testRemovingThreeOwnersCheckpointsBeforeMovingAndRecoversOne() throws {
+        let (store, last, folder) = try removalFixture(current: true)
+        let first = last.withID(UUID()), second = last.withID(UUID())
+        let host = PhoneLibraryFixture.model(books: [first, second, last], folders: [folder])
+        let bin = RecentlyDeletedBooks()
+        host.recentlyDeleted = bin
+        var checkpoint: Library?
+        bin.saveIndex = { index in
+            guard !index.books.isEmpty else { return false } // Quit before the final save.
+            XCTAssertTrue(FileManager.default.fileExists(atPath: last.filePath))
+            checkpoint = index
+            return true
+        }
+        let outcome = host.removeBooksAndDeleteReturningOutcome([first, second, last])
+        XCTAssertTrue(outcome.succeeded)
+        XCTAssertFalse(try XCTUnwrap(outcome.message).contains(RemovalText.filesAreShared))
+        var restarted = try XCTUnwrap(checkpoint)
+        XCTAssertEqual(restarted.books.map(\.id), [last.id])
+        let finish = try store.reconcile(&restarted)
+        XCTAssertTrue(restarted.books.isEmpty)
+        try finish?()
+        let entry = try XCTUnwrap(store.entries().first)
+        XCTAssertEqual(try store.recover(entry.id, into: &restarted)?.id, last.id)
+        XCTAssertTrue(FileManager.default.fileExists(atPath: last.filePath))
+    }
+
+    /// A full disk leaves the last row together with its file.
+    func testSharedPackageStaysWhenEarlierRemovalsCannotBeSaved() throws {
+        let (store, book, folder) = try removalFixture(current: true)
+        let other = book.withID(UUID())
+        let host = PhoneLibraryFixture.model(books: [book, other], folders: [folder])
+        let bin = RecentlyDeletedBooks()
+        host.recentlyDeleted = bin
+        bin.saveIndex = { _ in false }
+        XCTAssertFalse(host.removeBooksAndDeleteReturningOutcome([other, book]).succeeded)
+        XCTAssertEqual(host.library.books.map(\.id), [book.id])
+        XCTAssertTrue(FileManager.default.fileExists(atPath: book.filePath))
+        XCTAssertTrue(try store.entries().isEmpty)
+    }
+
     /// Two books can share one package, and the iPhone could delete neither,
     /// by hand or by sync (B322). The first goes without the files, so not
     /// to Recently Deleted, and the question says so. The last goes there
