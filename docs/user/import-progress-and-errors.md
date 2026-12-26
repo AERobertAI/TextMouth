@@ -153,10 +153,11 @@ A file that reaches the iPhone by AirDrop or from another app stays there when i
 - These reasons have plain words of their own:
 
 ### A file with no text to read
-<!-- id: adding-books-file-no-text-read; keys: empty file, blank book, no text, silent book, whitespace only, Checking its format; src: TextMouth/Services/FileImportService.swift -->
+<!-- id: adding-books-file-no-text-read; keys: empty file, blank book, no text, silent book, whitespace only, Checking its format; src: TextMouth/Services/FileImportService.swift, TextMouth/Parsers/KFXBook.swift, TextMouth/Parsers/KFXError.swift -->
 
 - A file with no text in it is refused with "This file has no text to read."
-  That holds for plain text, Markdown, HTML, web archives, SSML, rich text, every kind of Word document, OpenDocument text, presentations, spreadsheets, CSV, Pages, Numbers, Kindle books, FictionBooks, braille files, and a DTBook on its own.
+  That holds for plain text, Markdown, HTML, web archives, SSML, rich text, every kind of Word document, OpenDocument text, presentations, spreadsheets, CSV, Pages, Numbers, MOBI and KF8 Kindle books, FictionBooks, braille files, and a DTBook on its own.
+  A [KFX Kindle book](import-errors-formats.md#kfx-kindle-books-that-cant-be-read) says it has no flowing text.
 - That covers a file of no bytes, a file of only white space or only a byte-order mark, an HTML file or a web archive of only markup, a document of only empty paragraphs, an SSML file of only markup, and a braille file of only blank lines or one that translates to nothing but white space.
   So no silent, empty book is added.
 - A Markdown file that is only a heading still imports.
