@@ -45,6 +45,27 @@ final class CleanUpTranscriptUITests: TextMouthUITestCase {
         return try launchIntoTheReader(sendingBookAt: folder.path)
     }
 
+    /// An editable audiobook gives the source of its transcript in one
+    /// accessible Book Information row, as a downloaded episode does.
+    func testBookInformationNamesTheImportedTranscriptOnce() throws {
+        let app = try launchIntoATranscribedBook()
+        let title = "Book Information"
+        _ = try openReaderSheet("Book Info", titled: title, waitingFor: "Save", in: app)
+        let row = app.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH %@", "Transcript")).firstMatch
+        try scrollToTheRun(from: row, through: row, in: app)
+        let details = try elementsOfSheet(titled: title, in: app)
+        let rows = details.filter { $0.label.hasPrefix("Transcript") }
+        XCTAssertEqual(rows.count, 1, Self.describe(details))
+        let detail = try XCTUnwrap(rows.first, Self.describe(details))
+        let words = detail.label + " " + (detail.value ?? "")
+        XCTAssertEqual(words.components(separatedBy: "Harbour Survey.vtt").count - 1, 1, words)
+        XCTAssertTrue(words.contains("at import"), words)
+
+        let sheet = app.navigationBars[title]
+        sheet.buttons["Cancel"].tap()
+        XCTAssertTrue(sheet.waitForNonExistence(timeout: Self.patience), app.debugDescription)
+    }
+
     /// Opens the Clean Up sheet from the reader's Book Actions, and returns its title bar once the sheet has read the
     /// transcript and the rules.
     private func openTheSheet(in app: XCUIApplication) -> XCUIElement {
