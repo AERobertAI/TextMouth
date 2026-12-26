@@ -8206,18 +8206,19 @@ is_persian_letter(widechar c) {
 static widechar
 persian_half_space(const widechar *print, int i, int count) {
 	if (i == 0 || i + 1 >= count || !is_persian_letter(print[i - 1]) || !is_persian_letter(print[i + 1])) return print[i];
-	/* p. 60: می and همی can join a verb except before alef. The negative ن
-	   joins the prefix. Do not match the end of a longer word. */
+	/* p. 60: می and همی can join a verb except before alef (ا or آ, as
+	   in می آید on p. 37). The negative ن joins the prefix. Do not match
+	   the end of a longer word. */
 	if (i >= 2 && print[i - 2] == 0x645 && print[i - 1] == 0x6CC) {
 		int start = i - 2;
 		if (start > 0 && (print[start - 1] == 0x647 || print[start - 1] == 0x646)) start--;
-		if (begins_quotation(print, start)) return print[i + 1] == 0x627 ? ' ' : 0;
+		if (begins_quotation(print, start)) return (print[i + 1] == 0x627 || print[i + 1] == 0x622) ? ' ' : 0;
 	}
 	/* p. 57: the separate yeh of the ezafe in ه‌ی. */
 	if (print[i - 1] == 0x647 && print[i + 1] == 0x6CC &&
 			(i + 2 == count || !is_persian_letter(print[i + 2]))) return ' ';
-	/* pp. 61-62: join plural ها, except after silent heh. Print alone cannot
-	   distinguish the two hehs in خانه‌ها and راه‌ها, so keep the code there. */
+	/* pp. 61-62: join plural ها, except after silent heh. PERSIAN_MARKS
+	   settles the known hehs. Keep the code when the pronunciation is unclear. */
 	if (print[i - 1] != 0x647 && i + 2 < count && print[i + 1] == 0x647 && print[i + 2] == 0x627 &&
 			(i + 3 == count || !is_persian_letter(print[i + 3]))) return 0;
 	return print[i];
@@ -8756,6 +8757,8 @@ static const char *const TAIWAN_MARKS[] = {
  * between figures, and pp. 182 and 203, degree sign. The apostrophe between
  * letters already has dot 3. Only the table's opening and closing quotes
  * need these two replacements. For the em dash see World Braille Usage, p. 72.
+ * The manual gives & and ^ different signs under American and British
+ * computer braille (pp. 210 and 214). Keep their codes in Persian prose.
  */
 static const char *const PERSIAN_MARKS[] = {
 	"noback pass2 @2367 @236",
@@ -8763,6 +8766,20 @@ static const char *const PERSIAN_MARKS[] = {
 	"noback midnum / 34",
 	"noback always \\x00B0 356",
 	"noback always \\x2014 36-36",
+	/* The plural in the same manual, pp. 61-62. Leave a blank after silent
+	   heh, including in compounds such as کتابخانه (p. 41). A final ه after
+	   long ā is pronounced, as in راه and ماه. The و of گروه and کوه is a
+	   long vowel too, but و can also be a consonant. For بچه and کوه see
+	   https://sites.la.utexas.edu/persian_online_resources/phonology/silent-letters-silent-and-consonantal/
+	   The brackets change the half-space alone. */
+	"noback correct _4\"جامه\"[\"\\x200C\"]\"ها\" \"\\s\"",
+	"noback correct _4\"خانه\"[\"\\x200C\"]\"ها\" \"\\s\"",
+	"noback correct _4\"نامه\"[\"\\x200C\"]\"ها\" \"\\s\"",
+	"noback correct _5\"مساله\"[\"\\x200C\"]\"ها\" \"\\s\"",
+	"noback correct _3\"بچه\"[\"\\x200C\"]\"ها\" \"\\s\"",
+	"noback correct _2\"اه\"[\"\\x200C\"]\"ها\" ?",
+	"noback correct _4\"گروه\"[\"\\x200C\"]\"ها\" ?",
+	"noback correct _3\"کوه\"[\"\\x200C\"]\"ها\" ?",
 };
 
 /* Hungarian's: "’" that closes no word is its apostrophe, which the table writes as "'". */
