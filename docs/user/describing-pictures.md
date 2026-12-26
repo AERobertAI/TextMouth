@@ -59,7 +59,8 @@ The Playback tab of Settings (Pictures on the iPhone's Settings page) has three 
   Choose it beside Pictures read, or choose None to turn it off; it follows the Sound Effects switch and volume.
   It is silent for a picture without a description, for a picture glued into a word (such as a drop capital), and whenever Pictures read silences the description.
 - Description instructions: a line of your own words for the language model, such as which details matter to you.
-  It holds 500 characters; the line under it counts them, as in "Characters: 120 of 500", and VoiceOver says "Characters: 500 of 500" when it is full.
+  It holds 500 characters, and the line under it counts them, as in "Characters: 120 of 500".
+  If you type or paste more, TextMouth keeps the first 500 and VoiceOver says "Characters: 500 of 500".
   Reset to Default removes it.
   It adds to TextMouth's own rules and never replaces them, and a description still says only what was found.
   In languages other than English no model sentence is written, so it does nothing there.
