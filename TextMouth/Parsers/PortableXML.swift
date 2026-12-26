@@ -160,7 +160,7 @@ package class PortableXMLNode {
 
     /// Releases a tree, so that Foundation-style recursive teardown cannot
     /// overflow the stack on a deep one. Foundation's own tree needs
-    /// `EPUBParser.takeApart` for the same reason: an XML file nested
+    /// `XMLDocument.takeApart()` for the same reason: an XML file nested
     /// thousands of levels deep, released by one nested call per level,
     /// ended the app.
     ///

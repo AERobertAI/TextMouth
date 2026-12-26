@@ -164,8 +164,11 @@ package enum FeedOPML {
     /// tidying, in document order; nil when even that reading finds no OPML
     /// document.
     private static func tidiedOutlines(of data: Data) -> [[String: String]]? {
-        guard let document = try? XMLDocument(data: data, options: [.documentTidyXML, .nodeLoadExternalEntitiesNever]),
-              let root = document.rootElement(),
+        guard let document = try? XMLDocument(data: data, options: [.documentTidyXML, .nodeLoadExternalEntitiesNever])
+        else { return nil }
+        // A tidied tree may nest as deeply as the file does (B300).
+        defer { document.takeApart() }
+        guard let root = document.rootElement(),
               root.name?.lowercased() == "opml" else { return nil }
         var outlines: [[String: String]] = []
         var elements: [XMLElement] = [root]
