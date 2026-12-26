@@ -99,7 +99,7 @@ enum AudioExportJob {
             return nil
         }
 
-        let timeline = timeline(of: source, tracks: tracks, base: base)
+        let timeline = try timeline(of: source, tracks: tracks, base: base)
         let settings = AudioRenderSettings.make(format.renderFormat, for: base)
         let needed = SpeechExportSpace.bytes(forSeconds: timeline.duration, at: Int64(settings.estimatedBytesPerSecond))
         try checkSize(needed, of: format)
@@ -157,22 +157,42 @@ enum AudioExportJob {
         }
     }
 
+    /// Track boundaries on the chosen timeline. Round each boundary once.
+    /// Rounding each duration independently can add up to more than the
+    /// whole book's tolerance, and put the chapters after their words.
+    /// A positive track that cannot occupy even one frame must be refused.
+    static func spans(of tracks: [AudioEditBase], at rate: Double) throws -> [(start: Int64, length: Int64)] {
+        var position = 0.0
+        var start: Int64 = 0
+        return try tracks.map { track in
+            position += Double(track.frames) / track.sampleRate * rate
+            guard let end = Int64(exactly: position.rounded()), end > start else {
+                throw AudioExportError.unreadableTrack(track.url.lastPathComponent)
+            }
+            defer { start = end }
+            return (start, end - start)
+        }
+    }
+
     /// `source`'s tracks as the renderer takes them: one file as it is, or all
     /// of them played whole one after another at `base`'s rate, with the
     /// headings where they begin. A file with no heading after its start
     /// keeps the chapters it has itself. Even one later section needs a
     /// marker when its track is converted on its own (DR30).
-    private static func timeline(of source: AudioExportSource, tracks: [AudioEditBase], base: AudioEditBase) -> AudioEditTimeline {
-        let lengths = tracks.map { Int64((Double($0.frames) / $0.sampleRate * base.sampleRate).rounded()) }
-        let starts = lengths.reduce(into: [Int64(0)]) { $0.append($0[$0.count - 1] + $1) }
+    private static func timeline(of source: AudioExportSource, tracks: [AudioEditBase], base: AudioEditBase) throws -> AudioEditTimeline {
         if tracks.count == 1, source.headings.count < 2, (source.headings.first?.start ?? 0) == 0 {
             return base.timeline
         }
-        let chapters = source.headings.map { heading in
+        let spans = try spans(of: tracks, at: base.sampleRate)
+        let chapters = try source.headings.map { heading in
             // A heading past its track's end, of a track cut since, stays in it.
-            let place = Int64((max(0, heading.start) * base.sampleRate).rounded())
+            guard spans.indices.contains(heading.track), heading.start.isFinite,
+                  let place = Int64(exactly: (max(0, heading.start) * base.sampleRate).rounded()) else {
+                throw AudioExportError.notConverted("invalid chapter position") // l10n: no (debug log)
+            }
+            let span = spans[heading.track]
             return AudioEditTimeline.Chapter(
-                frame: starts[heading.track] + min(place, max(0, lengths[heading.track] - 1)), title: heading.title
+                frame: span.start + min(place, span.length - 1), title: heading.title
             )
         }
         guard tracks.count > 1 else {
@@ -180,7 +200,7 @@ enum AudioExportJob {
         }
         return AudioEditTimeline(
             sampleRate: base.sampleRate,
-            takes: zip(source.tracks, lengths).map { (path: $0.path, frames: $1) },
+            takes: zip(source.tracks, spans).map { (path: $0.path, frames: $1.length) },
             chapters: chapters
         )
     }
@@ -191,9 +211,9 @@ enum AudioExportJob {
     /// - Throws: as `run` does.
     static func starts(of source: AudioExportSource, cancellation: BookExportCancellation) throws -> [TimeInterval] {
         try cancellation.waitForAudio {
-            try await loadedTracks(of: source).dropLast().reduce(into: [0]) { starts, track in
-                starts.append(starts[starts.count - 1] + Double(track.frames) / track.sampleRate)
-            }
+            let tracks = try await loadedTracks(of: source)
+            guard let base = richest(of: tracks) else { return [] }
+            return try spans(of: tracks, at: base.sampleRate).map { Double($0.start) / base.sampleRate }
         }
     }
 

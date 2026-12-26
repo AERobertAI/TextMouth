@@ -48,6 +48,24 @@ final class AudioExportTests: XCTestCase {
         XCTAssertEqual(AudioRenderFormat.pcmAIFF.fileName(replacing: "Weir.aif"), "Weir.aif")
     }
 
+    /// At the rate of a stereo introduction, 6,000 short mono clips would
+    /// each round up a third of a frame. That would add a quarter second.
+    func testTrackBoundariesRoundOnceForTheAudioAndItsChapterList() throws {
+        let clip = AudioEditBase(
+            url: URL(fileURLWithPath: "/clip.wav"), sampleRate: 48_000, channelCount: 1,
+            frames: 1_000, format: AudioStreamBasicDescription(), bitRate: nil, chapters: []
+        )
+        let spans = try AudioExportJob.spans(of: Array(repeating: clip, count: 6_000), at: Self.rate)
+        XCTAssertEqual(spans.count, 6_000)
+        let last = try XCTUnwrap(spans.last)
+        XCTAssertEqual(last.start + last.length, 1_000_000)
+        XCTAssertEqual(spans.prefix(3).map(\.start), [0, 167, 333])
+        // An invalid rate or a track shorter than half a frame cannot
+        // silently drop a whole track or trap a numeric conversion.
+        XCTAssertThrowsError(try AudioExportJob.spans(of: [clip], at: 1))
+        XCTAssertThrowsError(try AudioExportJob.spans(of: [clip], at: .infinity))
+    }
+
     /// Model two readers each delivering 0.12 seconds less than promised.
     /// The first fits the book's allowance. Reusing that allowance for the
     /// second used to replace 0.24 seconds of the book with silence.
