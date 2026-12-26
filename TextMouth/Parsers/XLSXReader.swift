@@ -100,10 +100,16 @@ package enum XLSXReader {
         // share that allowance, even those holding no visible cells.
         var sheetByteLimit = DocumentByteLimit.current
         for sheet in workbook.sheets where !sheet.isHidden && writer.wantsMoreSheets {
-            // A chart sheet, a dialog sheet, and a macro sheet have no cells,
-            // and a relationship that leads outside the package names no part.
-            guard let path = relationships.part(for: sheet.relationshipID, ofKind: RelationshipType.worksheet),
-                  let data = try package.part(path, limit: sheetByteLimit) else { continue }
+            // Charts, dialogs and macros have no worksheet cells. A broken
+            // reference, though, might hide a second visible track list.
+            guard let path = relationships.part(for: sheet.relationshipID, ofKind: RelationshipType.worksheet) else {
+                if writer.requiresCompleteRows, relationships.part(for: sheet.relationshipID) == nil { throw SheetReadError() }
+                continue
+            }
+            guard let data = try package.part(path, limit: sheetByteLimit) else {
+                if writer.requiresCompleteRows { throw SheetReadError() }
+                continue
+            }
             if writer.requiresCompleteRows { sheetByteLimit -= Int64(data.count) }
             let layout = XLSXSheetLayoutReader(data: data, file: path)
             try layout.read()
@@ -509,8 +515,10 @@ package final class XLSXSheetReader: XLSXPartReader {
     private func cell() -> SheetCell {
         switch cellType {
         case "s":
-            // An index that names no string is a damaged cell, read as empty.
+            // A book can read a damaged cell as empty. A missing heading
+            // in a track list could conceal the column that orders the files.
             guard let index = Int(value.trimmingCharacters(in: .whitespaces)), strings.indices.contains(index) else {
+                if writer.requiresCompleteRows { fail(unreadable) }
                 return .empty
             }
             return .text(strings[index])

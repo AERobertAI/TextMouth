@@ -160,6 +160,49 @@ final class AudioTrackListTests: XCTestCase {
         XCTAssertNil(try read(other))
     }
 
+    /// A lost shared string in the middle of the header can turn Order
+    /// into an unnamed column. Row order would then play the book backwards.
+    func testMissingExcelHeadingCannotReverseTheTracks() throws {
+        let header = xlsxText("A1", "File") + #"<c r="B1" t="s"><v>0</v></c>"# + xlsxText("C1", "Title")
+        let rows = """
+            <row>\(header)</row>
+            <row>\(xlsxText("A2", "b.wav"))\(xlsxNumber("B2", "2"))\(xlsxText("C2", "Two"))</row>
+            <row>\(xlsxText("A3", "a.wav"))\(xlsxNumber("B3", "1"))\(xlsxText("C3", "One"))</row>
+            """
+        let index = XLSXTestSheet(name: "Index", rows: rows)
+        var parts = xlsxParts(sheets: [index], sharedStrings: "<si><t>Order</t></si>")
+        let complete = try makeSheetPackage(named: "Index.xlsx", parts: parts)
+        XCTAssertEqual(try list(in: complete)?.tracks?.first, .track(AudioManifestTrack(file: "a.wav", title: "One")))
+        parts.removeValue(forKey: "xl/sharedStrings.xml")
+        let damaged = try makeSheetPackage(named: "Index.xlsx", parts: parts)
+        XCTAssertNil(try list(in: damaged))
+        XCTAssertEqual(try sheetLines(of: damaged), ["# Index", "File, , Title", "b.wav, 2, Two", "a.wav, 1, One"])
+    }
+
+    /// An unreadable tab may contain a competing list. A hidden tab
+    /// cannot, and a workbook opened for reading still gives its other rows.
+    func testMissingVisibleExcelSheetCannotLeaveAnApparentlyUniqueList() throws {
+        let index = XLSXTestSheet(name: "Index", rows: "<row>\(xlsxText("A1", "b.wav"))</row>")
+        var other = XLSXTestSheet(name: "Other", rows: "<row>\(xlsxText("A1", "a.wav"))</row>")
+        /// Leave the second tab in the workbook but break the link to it
+        /// or omit its worksheet altogether.
+        func workbook(with sheet: XLSXTestSheet, brokenLink: Bool = false) throws -> URL {
+            var parts = xlsxParts(sheets: [index, sheet])
+            if brokenLink {
+                parts["xl/workbook.xml"] = parts["xl/workbook.xml"]?.replacingOccurrences(of: "rId2", with: "missing")
+            } else {
+                parts.removeValue(forKey: "xl/worksheets/sheet2.xml")
+            }
+            return try makeSheetPackage(named: "Incomplete.xlsx", parts: parts)
+        }
+        let damaged = try workbook(with: other)
+        XCTAssertNil(try list(in: damaged))
+        XCTAssertNil(try list(in: workbook(with: other, brokenLink: true)))
+        XCTAssertEqual(try sheetLines(of: damaged), ["# Index", "b.wav"])
+        other.state = "hidden"
+        XCTAssertEqual(try list(in: workbook(with: other))?.tracks, [.track(AudioManifestTrack(file: "b.wav"))])
+    }
+
     /// The ZIP and each sheet fit separately, and the visible cells are
     /// tiny. Only the automatic read caps the sum of the expanded sheets.
     func testExcelTrackListSharesItsLimitAcrossWorksheets() throws {
