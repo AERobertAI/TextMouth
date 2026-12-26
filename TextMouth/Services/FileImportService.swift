@@ -165,6 +165,13 @@ struct ImportedBook {
     /// was, an EPUB kept unpacked in one included).
     var originalKeptNotice: String? {
         if tookOnlyPartOfOriginal, let leftovers = archiveLeftovers {
+            if book.format == .braille {
+                // A BARD package lists its braille volumes. The usual
+                // DAISY notice would call it a different kind of book.
+                return SentenceWording.joined([
+                    ZipImportResult.originalKeptSentence, ArchiveLeftoversWording.notImported(leftovers.otherBooks)
+                ])
+            }
             return ArchiveLeftoversWording.originalKept(bookTitle: book.title, leftovers: leftovers)
         }
         if tookOnlyPartOfOriginal, !isFromFolder {
@@ -390,6 +397,7 @@ struct ImportedFileMetadata {
         from url: URL, format: BookFormat, fallbackTitle: String?,
         readingTextutilNames: Bool = false,
         daisyProvider: DAISYFileProvider? = nil,
+        bard: BardBraillePackage? = nil,
         brailleReading: (table: String, fileCode: String?)? = nil
     ) throws -> ImportedFileMetadata {
         var metadata = ImportedFileMetadata(title: fallbackTitle ?? url.deletingPathExtension().lastPathComponent)
@@ -420,11 +428,11 @@ struct ImportedFileMetadata {
             if readingTextutilNames, let named = try? TextutilDocumentReader.readMetadata(from: url, bookFormat: format) {
                 adopt(title: named.title, author: named.author)
             }
-        case .braille where BardBraillePackage.isPackage(at: url):
+        case .braille where bard != nil || BardBraillePackage.isPackage(at: url):
             // An NLS BARD braille book names its title, author, publisher,
             // date, language, and identifier in its package (FMT56), which a
             // BRF's title page is no match for.
-            if let named = try BardBraillePackage.readMetadata(from: url) {
+            if let named = try bard?.metadata ?? BardBraillePackage.readMetadata(from: url) {
                 adopt(title: named.title, author: named.author)
                 metadata.epub = named.epub
             }
@@ -1537,6 +1545,11 @@ enum FileImportService {
             // once, here, so the title page below is read with the table the
             // book will be read with, a guessed one included (brfguess).
             let brailleReading = try format == .braille ? Self.brailleReading(ofImportedBook: sourceURL) : nil
+            // Only a BARD package imports as braille directly from a ZIP.
+            // Read the package once for its names and the list of volumes
+            // that will be read. Other books need their own import (B261).
+            let bard = try format == .braille && package == nil && sourceURL.pathExtension.lowercased() == "zip"
+                ? BardBraillePackage.open(at: sourceURL) : nil
             // A textutil format is listed by its file's name until its text
             // is read: that one conversion names its title and author
             // (`publishReadableBook`), so none is run here.
@@ -1544,6 +1557,7 @@ enum FileImportService {
                 from: package?.entryURL ?? sourceURL,
                 format: format,
                 fallbackTitle: package?.untitledName ?? webPageTitle(of: sourceURL, format: format, web: web),
+                bard: bard,
                 brailleReading: brailleReading.map { (table: $0.table, fileCode: $0.fileCode) }
             )
             // A small part may have ended before the next periodic check.
@@ -1663,14 +1677,17 @@ enum FileImportService {
             // A DAISY package is copied file by file from its folder; an RTFD
             // is a folder, whole, which no import deletes.
             imported.isFromFolder = package != nil || isRTFDFolder(sourceURL)
-            // A DAISY ZIP is copied whole, and another book in it would be out of reach in this book's package (B261).
-            if format == .daisy, package == nil, let archive = Archive.openedForReading(at: sourceURL) {
-                let left = daisyArchiveLeftovers(
-                    of: ArchiveFileProvider(archive: archive), archiveName: (original ?? sourceURL).lastPathComponent, takingOnlyAudio: false
+            // A book beside the one read from a ZIP would be out of reach
+            // inside that book's package, even though the ZIP is copied whole.
+            let archiveName = (original ?? sourceURL).lastPathComponent
+            if let bard {
+                imported.archiveLeftovers = bardArchiveLeftovers(of: bard, archiveName: archiveName)
+            } else if format == .daisy, package == nil, let archive = Archive.openedForReading(at: sourceURL) {
+                imported.archiveLeftovers = daisyArchiveLeftovers(
+                    of: ArchiveFileProvider(archive: archive), archiveName: archiveName, takingOnlyAudio: false
                 )
-                imported.tookOnlyPartOfOriginal = !left.isEmpty
-                imported.archiveLeftovers = left
             }
+            if let left = imported.archiveLeftovers { imported.tookOnlyPartOfOriginal = !left.isEmpty }
             imported.isFromWeb = web != nil
             imported.notice = joinedNotices(narrationNotice, imported.notice)
             if let pageFileNotice {
@@ -3677,6 +3694,19 @@ enum FileImportService {
     /// Bound the search for text and tracks in an untrusted archive.
     private static let leftoverScanLimit = 2_000
 
+    /// Only the braille volumes selected by the BARD reader belong to
+    /// this book. A loose DTBook or another volume can be a book of its own.
+    private static func bardArchiveLeftovers(of book: BardBraillePackage, archiveName: String) -> ArchiveLeftovers {
+        let paths = book.provider.listFiles().filter { !DAISYParser.isHiddenPackagePath($0) }
+        let volumes = Set(book.volumePaths)
+        let named = namedFiles(among: paths, provider: book.provider, takingOnlyAudio: false)
+        let others = booksLeftOut(
+            besideDAISYBook: book.entryPath, in: paths, xmlBooks: named.otherXML.union(named.dtBooks),
+            isItsOwn: volumes.contains
+        )
+        return ArchiveLeftovers(archiveName: archiveName, otherBooks: others)
+    }
+
     /// What the import of one DAISY book leaves in the archive that
     /// `provider` reads: whether the book has text the audio book lacks (a
     /// DTBook, or a text document a SMIL file points to, other than the
@@ -3808,6 +3838,8 @@ enum FileImportService {
 
     /// What a DAISY book's files say of its text and its tracks.
     private struct DAISYNamedFiles {
+        /// DTBook files in the order in which the reader finds them.
+        var dtBooks: [String] = []
         /// Loose XML books to name separately, in the archive's spelling.
         var otherXML = Set<String>()
         /// Whether the book has text outside its navigation.
@@ -3849,7 +3881,9 @@ enum FileImportService {
             }
             remaining -= 1
             switch try? provider.xmlRootKind(at: path) {
-            case .dtbook: named.holdsText = takingOnlyAudio
+            case .dtbook:
+                named.dtBooks.append(path)
+                named.holdsText = takingOnlyAudio
             case .other: break
             default: named.otherXML.insert(path)
             }
