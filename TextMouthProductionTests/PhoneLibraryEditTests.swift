@@ -762,6 +762,32 @@ extension PhoneLibraryEditTests {
         XCTAssertEqual(try store.entries().first?.record?.book.id, copy.id)
     }
 
+    /// A nonempty file with the marker's name belongs to the package.
+    /// Neither a launch nor a recovery may take it away.
+    func testClearingAQuestionNeverErasesAnotherFile() throws {
+        let package = try makeSandboxDirectory("MarkerName")
+        let marker = DuplicateQuestionMarker.url(in: package)
+        let contents = Data("Keep this note".utf8)
+        try contents.write(to: marker)
+        let pending = UnansweredDuplicates()
+        pending.record(package)
+        XCTAssertTrue(pending.packages.isEmpty)
+        XCTAssertThrowsError(try DuplicateQuestionMarker.remove(from: package))
+        XCTAssertEqual(try Data(contentsOf: marker), contents)
+    }
+
+    /// Even a link to an empty file is not the marker TextMouth writes.
+    func testALinkCannotActAsADuplicateMarker() throws {
+        let package = try makeSandboxDirectory("MarkerLink")
+        let file = package.appendingPathComponent("empty.txt")
+        try Data().write(to: file)
+        let marker = DuplicateQuestionMarker.url(in: package)
+        try FileManager.default.createSymbolicLink(at: marker, withDestinationURL: file)
+        XCTAssertFalse(DuplicateQuestionMarker.isHeld(by: package))
+        XCTAssertThrowsError(try DuplicateQuestionMarker.remove(from: package))
+        XCTAssertEqual(try FileManager.default.destinationOfSymbolicLink(atPath: marker.path), file.path)
+    }
+
     /// If the phone stopped after the rename, reconciliation must still
     /// leave a copy that Recover can put back without a duplicate marker.
     func testInterruptedUnansweredDuplicateRecovery() throws {
