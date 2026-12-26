@@ -370,7 +370,7 @@ final class BrailleLibraryTests: XCTestCase {
             }
         }
         let refusal = PhoneImportWording.macBrailleTableRefusal(
-            PhoneImportWording.displayName(ofFileNamed: "grade2-short.brf"), table: "no-such-table.ctb"
+            ImportProgressWording.displayName(ofFileNamed: "grade2-short.brf"), table: "no-such-table.ctb"
         )
         XCTAssertThrowsError(
             try BraillePreferences.$tableForImports.withValue("mac:no-such-table.ctb") { try importedForTest(sample) }
