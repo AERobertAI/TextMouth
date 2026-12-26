@@ -349,10 +349,12 @@ enum FeedEpisodeImporter {
             // An article's text, which the rules keep and may hold an edit,
             // is written anew from the new file: the earlier one is read
             // now, to stay beside the new one should they differ (REV11).
-            // An audiobook's is written from its transcript when it opens,
-            // and is kept only when it holds a save no session took, which
-            // its record's transcript layer does not account for.
-            let earlierText = format.isAudio
+            // A publisher can attach audio to an existing article without
+            // changing its GUID. Only a returning episode can rebuild the
+            // earlier text from its transcript. A change of kind always
+            // keeps differing text, as does an edit outside the transcript.
+            let isReturningEpisode = kept.format.isAudio && format.isAudio
+            let earlierText = isReturningEpisode
                 ? try FeedItemPackage.unrecordedTranscriptText(of: keptPackage)
                 : try FeedItemPackage.keptText(of: keptPackage)
 
@@ -385,7 +387,7 @@ enum FeedEpisodeImporter {
             if let keptCopy {
                 // An audiobook's copy is a save no session took; an article's is
                 // an earlier text unlike the one the new file gives.
-                let what = format.isAudio
+                let what = isReturningEpisode
                     ? "its text, which holds a save its transcript's record does not account for," // l10n: no (debug log text, which stays English)
                     : "its earlier text, unlike the new download's," // l10n: no (debug log text, which stays English)
                 DiagnosticLog.event(
