@@ -136,7 +136,8 @@ The page reader's version (PG09): which page reader wrote a book's content.md.
 ### How the page reader's version is read
 <!-- id: page-reader-version-read; keys: isDueForPages, launch re-read, pageUpgradeCheck, PAGES_UPGRADE_SUMMARY, V05; src: TextMouth/Models/PageReaderVersions.swift, TextMouth/Services/RereadFailure.swift, TextMouth/Parsers/ReaderRefusal.swift, TextMouth/ViewModels/LibraryViewModel+Migration.swift, TextMouth/Services/BookContentAnalysisService.swift, TextMouth/Services/BookTextEditing.swift -->
 
-- How others observe it: PageReaderVersions.isDueForPages(_:) is true for a book whose version is behind its format's (PageReaderVersions.isOutdated, which reads a note apart from its version and takes "+failed-once" and "+pages-unread" as behind) while the launch re-read is on.
+- How others observe it: PageReaderVersions.isDueForPages(_:) is true for a book whose version is behind its format's (PageReaderVersions.isOutdated) while the launch re-read is on.
+  A note is read apart from the version: "+failed-once" and "+pages-unread" are behind, unless a newer page reader wrote them.
   It is on since PG16 (PageReaderVersions.launchRereadIsOn).
   Then booksNeedingCacheUpdate chooses the book, and BookContentAnalysisService.recoveredTextCache does not recover a record that predates its format's page reader.
   A book whose stamp notes success (PageReaderVersions.notesSuccess: an earlier page reader read its pages) and whose content.md is as its record describes it is read again without the compare below (V05).

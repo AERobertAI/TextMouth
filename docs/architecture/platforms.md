@@ -29,12 +29,13 @@ Its feeds are real, not a stand-in: see [Feeds on the iPhone](platforms-phone-fe
 - `TextMouth/Platform/macOS/` holds what only the Mac compiles.
   Its folders mirror the ones the files came from, so a file keeps its place below `Platform/macOS/`: WatchedProcess, which came from the `Services` folder, is `TextMouth/Platform/macOS/Services/WatchedProcess.swift`.
   It holds:
-  - `App`: TextMouthApp, AppDelegate, and FrontWindowKind (split out of MenuCommands, which stays in `App`);
-  - `Services`: WatchedProcess, OrphanedConversionSweep (and its Textutil extension), PackageFileEditing, BookTextEditor, BookManifestEditor, MenuVisibilityManager, and `Export/WordDocExportWriter`;
+  - `App`: TextMouthApp, AppDelegate, BookWindows, and FrontWindowKind;
+  - `Services`: WatchedProcess, OrphanedConversionSweep (and its Textutil extension), PackageFileEditing, BookTextEditor, BookManifestEditor, InterfaceTextEditing, FolderPanelSettings, MenuVisibilityManager, and `Export/WordDocExportWriter`;
   - `Views`:
     - the window controllers of the Record window and the audio editor, and the audio editor's Edit menu and launcher;
     - the Search Library window (`LibrarySearch/LibrarySearchWindowController` and `LibrarySearchWindowView`);
-    - and QuitNotice, VoiceOverFocus, ReadOnlyTextArea, SilentKeyEquivalent, SwitchedWindowFocus, LogsInFinder, and `Reader/WindowAccessor`.
+    - Export's share picker and its alert for a chapter that nests too deeply;
+    - and KeptCopiesSheet, SyncSettingsSection, LongList, WindowTitleFollower, QuitNotice, VoiceOverFocus, ReadOnlyTextArea, SilentKeyEquivalent, SwitchedWindowFocus, LogsInFinder, `Reader/FormattedTextView`, and `Reader/WindowAccessor`.
 - `TextMouth/Platform/iOS/` holds what only the iPhone's targets compile: the iPhone app's own code (its app and scene delegates, views, and services), IOSUnavailable, and a stand-in for each Mac-only type shared code still names, in folders that mirror the Mac's.
   A stand-in's file name ends `+iOS` and starts with the comment `// Phase 0 stand-in:`, which says what the Mac version does and what iOS does instead.
 
