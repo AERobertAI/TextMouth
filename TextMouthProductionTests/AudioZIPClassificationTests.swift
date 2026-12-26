@@ -86,6 +86,30 @@ final class AudioZIPClassificationTests: XCTestCase {
         XCTAssertFalse(DAISYParser.isDAISYZip(url: zip))
     }
 
+    /// The archive holds the only accessible copy of the loose books (B261).
+    /// Their roots, unlike the DTBook's and a file of settings, name formats
+    /// that cannot be the DAISY book's own XML. Both ways of taking it must
+    /// name the others and keep the archive, including in the iPhone Inbox.
+    func testDAISYArchiveNamesLooseXMLBooksByTheirRoots() throws {
+        let zip = try makeZIP(entries: [
+            "book.opf": "<package/>",
+            "body.xml": "<dtbook/>",
+            "settings.xml": "<settings/>",
+            "Extras/directions.xml": #"<w:wordDocument xmlns:w="http://schemas.microsoft.com/office/word/2003/wordml"/>"#,
+            "Extras/notes.XML": "<speak>First stop.</speak>" + String(repeating: " ", count: XMLDocumentSniffer.scanLength)
+        ])
+        defer { try? FileManager.default.removeItem(at: zip) }
+        let provider = try ArchiveFileProvider(wholeArchive: Archive(url: zip, accessMode: .read))
+        for audioOnly in [true, false] {
+            let left = FileImportService.daisyArchiveLeftovers(
+                of: provider, archiveName: zip.lastPathComponent, takingOnlyAudio: audioOnly
+            )
+            XCTAssertEqual(left.otherBooks, ["directions.xml", "notes.XML"], "Audio only: \(audioOnly)")
+            XCTAssertEqual(left.holdsText, audioOnly)
+            XCTAssertFalse(left.isEmpty)
+        }
+    }
+
     /// A file that cannot be opened as a ZIP archive, whether it holds
     /// something else or is not there at all, is never an audio archive:
     /// the check answers false rather than failing (TODO Q06 pins this

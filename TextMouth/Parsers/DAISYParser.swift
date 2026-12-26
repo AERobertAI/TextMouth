@@ -92,6 +92,9 @@ package protocol DAISYFileProvider {
     func listFiles() -> [String]
     /// Read the contents of a file at the given relative path
     func readFile(at path: String) throws -> Data
+    /// Identify a possible loose XML book among the package's files.
+    /// An archive can stop decompressing as soon as it has the prefix.
+    func xmlRootKind(at path: String) throws -> XMLRootKind
     /// Copy the file at the given relative path to `destination`, where
     /// nothing is yet. DAISY audio conversion copies each audio file with it,
     /// so a provider of large files copies one a part at a time.
@@ -105,6 +108,11 @@ package protocol DAISYFileProvider {
 }
 
 extension DAISYFileProvider {
+    /// Small or in-memory providers can use their ordinary read.
+    package func xmlRootKind(at path: String) throws -> XMLRootKind {
+        XMLDocumentSniffer.rootKind(of: try readFile(at: path))
+    }
+
     /// No size is known unless a provider says it.
     package func byteCount(of path: String) -> Int64? { nil }
 
@@ -161,6 +169,11 @@ package class CachingFileProvider: DAISYFileProvider {
 
     package func readFile(at path: String) throws -> Data {
         try inner.readFile(at: path)
+    }
+
+    /// Caching the listing must not turn a prefix read into a whole-file read.
+    package func xmlRootKind(at path: String) throws -> XMLRootKind {
+        try inner.xmlRootKind(at: path)
     }
 
     package func copyFile(at path: String, to destination: URL) throws {
@@ -254,6 +267,24 @@ package class ArchiveFileProvider: DAISYFileProvider {
         return try withinBounds(of: entry) {
             try ArchiveEntryReader.read(entry, in: archive, holdingToDeclaredSize: holdsToDeclaredSizes).data
         }
+    }
+
+    /// A loose XML book is identified by its start. Stop there even for a
+    /// large compressed document. This only identifies the file, leaving the
+    /// usual bounds and integrity checks in place when a reader takes it.
+    package func xmlRootKind(at path: String) throws -> XMLRootKind {
+        struct PrefixComplete: Error {}
+        let limit = XMLDocumentSniffer.scanLength
+        var prefix = Data()
+        do {
+            _ = try ArchiveEntryReader.stream(entry(at: path), in: archive) { chunk in
+                prefix.append(chunk.prefix(limit - prefix.count))
+                if prefix.count == limit { throw PrefixComplete() }
+            }
+        } catch is PrefixComplete {
+            // The entry has more data than the sniffer needs.
+        }
+        return XMLDocumentSniffer.rootKind(of: prefix)
     }
 
     /// Copy the file at `path` to `destination` a megabyte at a time, so an

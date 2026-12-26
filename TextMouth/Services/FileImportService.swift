@@ -3670,9 +3670,7 @@ enum FileImportService {
         }
     }
 
-    /// The most SMIL files and XML files `daisyArchiveLeftovers` reads
-    /// looking for text: an archive is untrusted, and one text file settles
-    /// the question.
+    /// Bound the search for text and tracks in an untrusted archive.
     private static let leftoverScanLimit = 2_000
 
     /// What the import of one DAISY book leaves in the archive that
@@ -3680,7 +3678,7 @@ enum FileImportService {
     /// DTBook, or a text document a SMIL file points to, other than the
     /// navigation file, which a talking book's SMIL files point to for its
     /// headings), and what else TextMouth could import
-    /// (`booksLeftOut(besideDAISYBook:in:under:isItsOwn:)`), wherever it lies
+    /// (`booksLeftOut`), wherever it lies
     /// (B261).
     ///
     /// With `takingOnlyAudio`, the book became the audio its SMIL files
@@ -3698,28 +3696,34 @@ enum FileImportService {
         // The importer takes the first navigation file the archive lists, or its first package file without one.
         let entry = paths.first { DAISYParser.isNCCFileName(($0 as NSString).lastPathComponent) }
             ?? paths.first { DAISYParser.isPackageEntryName(($0 as NSString).lastPathComponent) } ?? ""
-        let archive = URL(fileURLWithPath: archiveName, isDirectory: true)
-        guard takingOnlyAudio else {
-            let others = booksLeftOut(besideDAISYBook: entry, in: paths, under: archive, isItsOwn: isDAISYBooksKind)
-            return ArchiveLeftovers(archiveName: archiveName, otherBooks: others)
-        }
         let homes = DAISYBookFolders(entry: entry, paths: paths)
-        let named = namedFiles(among: paths.filter { homes.otherBook(holding: $0) == nil }, provider: provider)
-        let others = booksLeftOut(besideDAISYBook: entry, in: paths, under: archive) { path in
-            named.text.contains(path.lowercased()) || (formatByName(of: path) == .audio && named.isTrack(path))
+        let named = namedFiles(
+            among: paths.filter { homes.otherBook(holding: $0) == nil }, provider: provider, takingOnlyAudio: takingOnlyAudio
+        )
+        let others = booksLeftOut(besideDAISYBook: entry, in: paths, xmlBooks: named.otherXML) { path in
+            if !takingOnlyAudio { return isDAISYBooksKind(of: path) }
+            return named.text.contains(path.lowercased()) || (formatByName(of: path) == .audio && named.isTrack(path))
         }
         return ArchiveLeftovers(archiveName: archiveName, holdsText: named.holdsText, otherBooks: others)
     }
 
-    /// The names of what lies among `paths`, relative to `root`, beside the
-    /// one book imported from there, and that TextMouth could import: other
+    /// The names of what lies among `paths` beside the book imported
+    /// from there, and that TextMouth could import: other
     /// DAISY books, each by its folder and once, and files of a book format or
     /// archives that aren't the book's own by `isItsOwn`. The book is the
     /// DAISY book of the file `entry`, or an audiobook of the tracks when that
     /// is nil. Hidden files and pictures are no books (FMT34).
-    static func booksLeftOut(
-        besideDAISYBook entry: String?, in paths: [String], under root: URL, isItsOwn: (String) -> Bool
+    private static func booksLeftOut(
+        besideDAISYBook entry: String?, in paths: [String], under root: URL? = nil,
+        xmlBooks: Set<String> = [], isItsOwn: (String) -> Bool
     ) -> [String] {
+        /// Only extracted files have a path on disk. For members still in a
+        /// ZIP, the archive's reader has already checked the XML roots.
+        func isBook(_ path: String) -> Bool {
+            if let root { return BookFormat.detectBookAmongOtherFiles(from: root.appendingPathComponent(path)) != nil }
+            return xmlBooks.contains(path) || formatByName(of: path)?.isBookAmongOtherFiles == true
+        }
+
         let homes = DAISYBookFolders(entry: entry, paths: paths)
         var names: [String] = []
         var countedFolders = Set<String>()
@@ -3734,9 +3738,7 @@ enum FileImportService {
                 // A DAISY 2.02 book may have a DAISY 3 package too. Two package files are two books.
                 let isSameBook = entry.map { DAISYParser.isNCCFileName(($0 as NSString).lastPathComponent) } == true
                 if !isSameBook && !isItsOwn(path) { names.append(name) }
-            } else if ArchiveInspection.isArchiveOrCompressedFile(named: name)
-                        || BookFormat.detectBookAmongOtherFiles(from: root.appendingPathComponent(path)) != nil,
-                      !isItsOwn(path) {
+            } else if ArchiveInspection.isArchiveOrCompressedFile(named: name) || isBook(path), !isItsOwn(path) {
                 names.append(name)
             }
         }
@@ -3802,6 +3804,8 @@ enum FileImportService {
 
     /// What a DAISY book's files say of its text and its tracks.
     private struct DAISYNamedFiles {
+        /// Loose XML books to name separately, in the archive's spelling.
+        var otherXML = Set<String>()
         /// Whether the book has text outside its navigation.
         var holdsText = false
         /// The documents the text elements name and the book holds, in lowercase.
@@ -3826,20 +3830,33 @@ enum FileImportService {
     /// file that can't be read, or one too many, may be either, and the
     /// archive its only copy. Tracks are named by the SMIL files, and by the
     /// audio labels of the navigation and resource files.
-    private static func namedFiles(among paths: [String], provider: DAISYFileProvider) -> DAISYNamedFiles {
+    private static func namedFiles(
+        among paths: [String], provider: DAISYFileProvider, takingOnlyAudio: Bool
+    ) -> DAISYNamedFiles {
         var named = DAISYNamedFiles()
-        /// The files with one of `extensions`, as many as are read.
-        func files(_ extensions: Set<String>) -> [String] {
-            let all = paths.filter { extensions.contains(($0 as NSString).pathExtension.lowercased()) }
-            if all.count > leftoverScanLimit { named.isCutShort = true }
-            return Array(all.prefix(leftoverScanLimit))
+        // A Word document, braille book, caption or speech document beside
+        // a DTBook is a separate book (B261). Check even after finding the
+        // DTBook. If we cannot tell, keep the archive for that file too.
+        var remaining = leftoverScanLimit
+        for path in paths where path.lowercased().hasSuffix(".xml") {
+            guard remaining > 0 else {
+                named.otherXML.insert(path)
+                continue
+            }
+            remaining -= 1
+            switch try? provider.xmlRootKind(at: path) {
+            case .dtbook: named.holdsText = takingOnlyAudio
+            case .other: break
+            default: named.otherXML.insert(path)
+            }
         }
-        named.holdsText = files(["xml"]).contains { path in
-            guard let data = try? provider.readFile(at: path) else { return true }
-            return XMLDocumentSniffer.rootKind(of: data) != .other
-        }
+        guard takingOnlyAudio else { return named }
+
+        // The navigation and timing files, up to the same limit as the XML.
+        let timing = paths.filter { ["smil", "ncx", "res"].contains(($0 as NSString).pathExtension.lowercased()) }
+        named.isCutShort = timing.count > leftoverScanLimit
         let held = Set(paths.map { $0.lowercased() })
-        for file in files(["smil", "ncx", "res"]) {
+        for file in timing.prefix(leftoverScanLimit) {
             guard let data = try? provider.readFile(at: file) else {
                 named.isCutShort = true
                 continue

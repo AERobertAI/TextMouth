@@ -576,6 +576,21 @@ final class DAISYPackageImportTests: XCTestCase {
         )
     }
 
+    /// A loose XML book inside a ZIP has no path on disk. The DAISY import
+    /// must still detect it and keep both a chosen original and a sent copy.
+    func testLooseSpeechDocumentBesideDAISYTextKeepsTheArchive() throws {
+        var entries = Fixtures.packageBook.mapValues { Data($0.utf8) }
+        entries["extras/announcement.xml"] = Data("<speak>Leave by the side door.</speak>".utf8)
+        let archive = try makeArchive(entries)
+
+        let imported = try FileImportService.importFileWithReport(from: archive, toFolder: folderPath)
+
+        XCTAssertFalse(imported.mayDeleteOriginal)
+        XCTAssertFalse(imported.holdsAllOfOriginal)
+        XCTAssertEqual(imported.archiveLeftovers?.otherBooks, ["announcement.xml"])
+        XCTAssertTrue(imported.originalKeptNotice?.contains("announcement.xml") == true)
+    }
+
     // MARK: - Folders of Tracks
 
     /// The files `makeNightFerries(in:)` writes, as paths inside the folder.
