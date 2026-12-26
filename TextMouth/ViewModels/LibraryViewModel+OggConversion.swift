@@ -472,9 +472,9 @@ extension LibraryViewModel {
             oggConversion.end(bookID: bookID, isConverted: isConverted)
         }
         let progress = oggConversion
-        let stamps = await OffMainWork.run { () -> [URL: FileStamp] in
+        let stamps = await OffMainWork.run { () -> [URL: OriginalFileStamp] in
             ImportAudioConverter.removeLeftovers(in: container)
-            return found.reduce(into: [:]) { $0[$1] = FileStamp(of: $1) }
+            return found.reduce(into: [:]) { $0[$1] = OriginalFileStamp(of: $1) }
         }
         var renamed: [ImportAudioConverter.Conversion] = []
         var replaced: [ImportAudioConverter.Conversion] = []
@@ -545,9 +545,13 @@ extension LibraryViewModel {
         return isEpisode ? lost : SentenceWording.joined([lost, FFmpegImportWording.originalKeptInBook])
     }
 
-    /// Whether each of `files` has the size and time that `stamps` gives it.
-    nonisolated private static func areUnchanged(_ files: [URL], since stamps: [URL: FileStamp]) -> Bool {
-        files.allSatisfy { FileStamp(of: $0) == stamps[$0] }
+    /// Every source must still have its identity, size and time. Two
+    /// unsuccessful looks at a file cannot establish that it is unchanged.
+    nonisolated private static func areUnchanged(_ files: [URL], since stamps: [URL: OriginalFileStamp]) -> Bool {
+        files.allSatisfy { file in
+            guard let before = stamps[file] else { return false }
+            return OriginalFileStamp(of: file) == before
+        }
     }
 
     /// Follows the conversion under way of `sources`, the files of a book,
@@ -675,7 +679,7 @@ extension LibraryViewModel {
         _ conversions: [ImportAudioConverter.Conversion],
         of book: Book,
         in base: URL,
-        unchangedSince stamps: [URL: FileStamp]
+        unchangedSince stamps: [URL: OriginalFileStamp]
     ) async -> OggBookConversionResult {
         // The book may have moved or left the library while it converted.
         guard bookByID(book.id)?.filePath == book.filePath else {
@@ -718,7 +722,7 @@ extension LibraryViewModel {
         of conversions: [ImportAudioConverter.Conversion],
         in base: URL,
         book: Book,
-        unchangedSince stamps: [URL: FileStamp],
+        unchangedSince stamps: [URL: OriginalFileStamp],
         keepsOriginal: (ImportAudioConverter.Conversion) -> Bool
     ) throws -> (transcript: TranscriptText?, failure: Error?) {
         // Again: whatever held the storage until now may have changed one.

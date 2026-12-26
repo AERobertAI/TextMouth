@@ -311,6 +311,30 @@ final class LibraryMPEG4ConversionTests: OpusConversionTestCase {
         XCTAssertEqual(hiddenFiles(beside: file), [])
     }
 
+    /// Replacing the file during conversion must stop the commit even
+    /// when the replacement brings the same size and modification date.
+    func testAReplacementWithTheSameSizeAndDateIsNotConvertedAway() async throws {
+        let (world, aac) = try makeWorld("MPEG-4 Replacement")
+        let (book, file) = try makeBook("Slipway.m4a", from: aac, in: world)
+        let other = file.appendingPathExtension("edition")
+        let replacement = Data(repeating: 1, count: Self.opus.count)
+        try Self.opus.write(to: file)
+        try replacement.write(to: other)
+        for url in [file, other] {
+            try FileManager.default.setAttributes(
+                [.modificationDate: Date(timeIntervalSince1970: 1_700_000_000)], ofItemAtPath: url.path
+            )
+        }
+        XCTAssertEqual(FileStamp(of: file), FileStamp(of: other))
+        afterEachCopy(in: world, run: #"mv "$3.edition" "$3""#)
+
+        let result = await convert(book, in: world)
+
+        XCTAssertEqual(result, .waiting(.bookChanged))
+        XCTAssertEqual(try Data(contentsOf: file), replacement)
+        XCTAssertEqual(hiddenFiles(beside: file), [])
+    }
+
     /// Nor does a track that would take a new name go when it changed: what
     /// was converted is no longer what it holds.
     func testATrackThatChangesMeanwhileIsNotDeleted() async throws {
