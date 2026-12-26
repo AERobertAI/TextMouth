@@ -146,6 +146,17 @@ class RejoinTests(unittest.TestCase):
         whole = tpc + started + RESULT
         self.assertEqual(app_log_lines.rejoin(whole), whole)
 
+    def test_a_test_line_cut_by_a_message_of_the_objective_c_runtime_is_mended(self):
+        # TL106: the runtime's message has no time stamp. The iPhone's log of December 26 read "Test Case '-[TextMo", the
+        # message, and then the rest of the line, so a passed test was called unfinished. (The paths are cut short here.)
+        message = ("objc[67028]: Class UIAccessibilityLoaderWebShared is implemented in both /System/Library/"
+                   "AccessibilityBundles/WebCore.axbundle/WebCore (0x141a68310) and /System/Library/AccessibilityBundles/"
+                   "WebKit.axbundle/WebKit (0x1418e4398). This may cause spurious casting failures and mysterious crashes. "
+                   "One of the duplicates must be removed or renamed.\n")
+        self.assertEqual(app_log_lines.rejoin(cut(RESULT, "uthProductionTests", message)), message + RESULT)
+        # One that begins its line stays where it is.
+        self.assertEqual(app_log_lines.rejoin(message + RESULT), message + RESULT)
+
 
 class TestLogsRejoinTests(unittest.TestCase):
     """Scripts/test/test-logs.py rejoins lines split by app log lines before counting tries (TL78)."""

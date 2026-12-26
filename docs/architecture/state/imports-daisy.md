@@ -111,6 +111,8 @@ A talking book's placeholder chapter names are named from its audio on the Mac (
 - References are looked up as the audio's are (`ArchiveFileProvider.memberPath(for:)`), so each document is parsed once, whatever its case.
 - `NarrationTranscript.attach` writes them as it does an EPUB's, with `TranscriptSource.daisyNarration`.
   A text that can't be read costs only the transcript: the audiobook still imports.
+- `attach` says whether it wrote at least one sentence.
+  The import passes that on as `ArchiveLeftovers.importedTimedText`, which chooses the first sentence of the notice about the kept archive.
 - Its origin is `narration`, so what asks for that origin treats the book as a narrated EPUB: Replace Existing moves a text copy's places into it (`NarratedPlaces.canFollow(from:to:)`).
 - Passages without a clip are not kept, which the rest of FR113 needs.
 

@@ -151,6 +151,17 @@ For a multiple selection with a playlist, CUE sheet or correction, `PhoneImportW
 - Cancellation during resolution discards the result.
   The copier replaces the request's provisional entries in `importing.json` with the paths handed to the library so grouped tracks cannot appear as interrupted imports.
 
+## A folder chosen on the iPhone
+<!-- id: phone-import-folder; keys: Import Folder, PhoneImportCopyItem, security scope, iCloud placeholder, symbolic link, unlisted folder; src: TextMouth/Phone/PhoneImportCopy.swift, TextMouth/Platform/iOS/Views/Import/PhoneAddToLibrarySheet.swift, TextMouthProductionTests/PhoneImportCopyTests.swift -->
+
+Import Folder… copies every file of the folder to scratch before the shared import reads one, so TextMouth's access to the folder ends with the copying.
+
+- `PhoneImportCopyItem.plan(for:)` gives each file the place where its walk of the folder met it.
+  A link is copied as a link, and a file still in iCloud once it has arrived.
+- A folder inside it that can't be listed ends the import, and the alert names it.
+  A hidden one is passed over, but not in a TextMouth package, where it can hold the originals of converted audio.
+- Cancel Import ends the run at once, also while the folder is still being listed.
+
 ## An interrupted archive on the iPhone
 <!-- id: phone-archive-result; keys: PhoneImport, importing.json, finished; src: TextMouth/Phone/PhoneImportHolding.swift, TextMouth/Platform/iOS/Services/PhoneImportCopier.swift -->
 
@@ -174,6 +185,8 @@ iOS puts a file sent by another app in `Documents/Inbox`, and only its scratch c
   A transcript or page file whose book's new copy was discarded at the duplicate question stays with the book's file (`companionsLeftOut`, `leaveOut(companionsOf:withItsBook:)`).
 - Everything else in the Inbox stays and is published as `PhoneImportCopier.keptFiles` for Settings.
   There is no other list, and it shows hidden files too, so no file can be there unseen.
+- Remove in the alert says what it deleted, once the alert has closed (`removeSentFiles`, `PhoneImportWording.deleted`).
+  A row in Settings goes with its file, after Remove and Try Again: the copier then runs what the row left it (`rowAsks(about:leave:)`), which sends VoiceOver to the next row, or after the last to the heading under them.
 - `presentAlert(_:title:keeping:)` hands the files to the library's alert as `errorFiles`, which gives it Try Again, Remove and Keep.
   Try Again takes along the tracks, page files and later volumes that the import needs (`withCompanions(_:in:)`).
 - `importing.json` keeps `sentFile`, the name in the Inbox, and `wholeIn`, the IDs of the books that hold all of it.

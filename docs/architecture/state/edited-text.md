@@ -101,6 +101,8 @@ The iPhone edits content.md, manifest.json, interface_text.json, and the [transc
   Save writes the file as a person's editor would and has the session check it, so the take, the commit, and the refreshes are the code above.
 - Save first keeps the submitted text as the draft and the previous bytes under Kept Copies (`PhoneBookTextEditing.SaveRecovery`), a file of this save's own that goes once the edit is taken or the old text is back (B75).
   It leaves a content.md that changed since the session read it, and typing that went on meanwhile keeps the editor open.
+- A change is any difference in the text's bytes, so an accent stored in another way counts as one too.
+- When the Clean Up Transcript sheet goes away under its open rules, the rules' text is kept as a draft (`PhoneFileEditorModel.leaveKeepingDraft()`), also during a save.
 - A save waits for its own check: `PhoneEditCheckResults` queues a marker behind it on the sessions' queue and the main queue, then reads what the report recorded.
 - A refused save stays in the file while the editor is open.
   As the editor closes, the bytes last taken are written back, only while the file still holds the refused bytes (by digest), so a rebuild's text is kept.

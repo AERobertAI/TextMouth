@@ -153,7 +153,7 @@ Audio gets its title, author, and duration from its tags, and its chapters, wher
 - What a file holds decides, not its name, so an Ogg file named .m4a is converted all the same.
 
 ## Playlists, manifests, and packages
-<!-- id: formats-list-playlists-packages; keys: M3U, M3U8, ZIP, manifest.json, folder of tracks, TextMouth package, tmb, unpacked EPUB; src: TextMouth/Parsers/M3UPlaylist.swift, TextMouth/Parsers/AudioManifest.swift, TextMouth/Parsers/AudioBookParser.swift, TextMouth/Services/FileImportService.swift, TextMouth/Parsers/PublicationFolder.swift, TextMouth/Parsers/PublicationIndexFile.swift, TextMouth/Phone/PhoneImportCopy.swift; status: incomplete; issues: FR79, FU39 -->
+<!-- id: formats-list-playlists-packages; keys: M3U, M3U8, ZIP, manifest.json, folder of tracks, TextMouth package, tmb, unpacked EPUB; src: TextMouth/Parsers/M3UPlaylist.swift, TextMouth/Parsers/AudioManifest.swift, TextMouth/Parsers/AudioBookParser.swift, TextMouth/Services/FileImportService.swift, TextMouth/Parsers/PublicationFolder.swift, TextMouth/Parsers/PublicationIndexFile.swift, TextMouth/Phone/PhoneImportCopy.swift; status: incomplete; issues: FR79 -->
 
 Details: [Audiobooks](reads-audiobooks.md), [The audiobook manifest](audiobook-manifest.md), and [Transcripts, feeds, and packages](reads-transcripts-and-feeds.md).
 
@@ -171,8 +171,8 @@ Details: [Audiobooks](reads-audiobooks.md), [The audiobook manifest](audiobook-m
 - ZIP of audio tracks (.zip): one book with a heading for each track; iPhone: yes; Tested with made samples.
 - manifest.json in such a ZIP: the book's name, author, series, number, and narrator, the tracks' order and titles, groups, and pauses; iPhone: yes; Tested with made samples.
 - Folder of audio files: one book of its tracks, in their order; iPhone: yes; Tested with made samples.
-- Book kept unpacked in a folder, chosen with Import Folder… (an EPUB, a Word, PowerPoint, or Excel file, or an OpenDocument file, unzipped): the book the files make, as the file itself reads; iPhone: yes, but its tests run on the Mac only; Tested with made samples.
-  The tests import EPUB, Word, and OpenDocument text folders; PowerPoint, Excel, and OpenDocument presentation and spreadsheet folders are only recognized in them, never imported.
+- Book kept unpacked in a folder, chosen with Import Folder… (an EPUB, a Word, PowerPoint, or Excel file, or an OpenDocument file, unzipped): the book the files make, as the file itself reads; iPhone: yes; Tested with made samples.
+  The tests import EPUB, Word, PowerPoint, Excel, and OpenDocument text folders; OpenDocument presentation and spreadsheet folders are only recognized in them, never imported.
   Not yet: a folder holding several such books, and an unpacked talking book's audio.
 - Index file of such a book, chosen with Open Book…: the whole folder, as Import Folder… imports it; iPhone: no, it refuses the file and says to use Import Folder…; Tested with made samples.
   The index files are META-INF/container.xml, an EPUB's or an eBraille book's package document, an eBraille book's index.html, a Word, PowerPoint, or Excel file's [Content_Types].xml, and an OpenDocument file's META-INF/manifest.xml.

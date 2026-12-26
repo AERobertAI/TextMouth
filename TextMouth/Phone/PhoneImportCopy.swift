@@ -353,7 +353,8 @@ struct PhoneImportCopyItem: Equatable, Sendable {
 
     /// The item at `url`, planned by listing it. Reads metadata only: no
     /// file's content is read, and nothing is downloaded.
-    /// - Throws: the file system's error when `url` can't be read at all.
+    /// - Throws: the file system's error when `url` can't be read at all, or
+    ///   a folder in it can't be listed, which that error names.
     static func plan(for url: URL) throws -> PhoneImportCopyItem {
         let keys: Set<URLResourceKey> = [.isDirectoryKey, .fileSizeKey]
         let values = try url.resourceValues(forKeys: keys)
@@ -372,22 +373,35 @@ struct PhoneImportCopyItem: Equatable, Sendable {
         var files: [File] = []
         var bytes: Int64 = 0
         var needsDownload = false
+        var unlisted: Error?
+        let base = url.resolvingSymlinksInPath().path
         // Hidden files are listed too: iCloud may list a file not yet
         // downloaded as a hidden placeholder, which stands for a real file.
-        let enumerator = FileManager.default.enumerator(at: url, includingPropertiesForKeys: Array(keys), options: [])
-        let base = url.standardizedFileURL.resolvingSymlinksInPath().path
-        while let child = enumerator?.nextObject() as? URL {
+        guard let walk = FileManager.default.enumerator(
+            at: url, includingPropertiesForKeys: Array(keys), options: [],
+            errorHandler: { folder, error in
+                // Passed over, a folder that can't be listed now, such as one in the cloud that times out (TN3150), would
+                // be missing from the book without a word. A hidden one, such as a USB stick's trash, belongs to no book
+                // but a TextMouth package.
+                let inside = folder.resolvingSymlinksInPath().path.dropFirst(base.count)
+                let isPassedOver = inside.contains("/.") && !FileImportService.isBookPackage(url)
+                if !isPassedOver { unlisted = error }
+                return isPassedOver
+            }
+        ) else { throw CocoaError(.fileReadUnknown) }
+        while let child = walk.nextObject() as? URL {
             let childValues = try? child.resourceValues(forKeys: keys)
             guard childValues?.isDirectory != true else { continue }
             let realChild = realURL(of: child)
-            let childPath = realChild.standardizedFileURL.resolvingSymlinksInPath().path
-            // The path inside the item; a child that somehow lies outside it
-            // is copied by its name alone.
-            let relative = childPath.hasPrefix(base + "/") ? String(childPath.dropFirst(base.count + 1)) : realChild.lastPathComponent
+            // Its place is where the walk met it. Resolving its path instead would move a link to the place it leads
+            // to, and a file not downloaded yet to the folder's top: Foundation takes "/private" off the paths of
+            // existing files only.
+            let relative = realChild.pathComponents.suffix(walk.level).joined(separator: "/")
             files.append(File(source: realChild, relativePath: relative))
             bytes += Int64(childValues?.fileSize ?? 0)
             needsDownload = needsDownload || isOnlyInCloud(child)
         }
+        if let unlisted { throw unlisted }
         files.sortStably { $0.relativePath < $1.relativePath }
         return PhoneImportCopyItem(source: url, name: name, isFolder: true, files: files, byteCount: bytes, needsDownload: needsDownload)
     }
@@ -606,8 +620,9 @@ final class PhoneImportCopyRun {
         let temporary = temporaryDirectory
         let availableBytes = availableBytes
         workQueue.async { [weak self] in
-            // Read once, so the closures below capture a constant.
-            let run = self
+            // Read once, so the closures below capture a constant. A run cancelled and let go by now starts no scope,
+            // which nothing would stop.
+            guard let run = self else { return }
             // The scopes start first: listing a security-scoped folder needs it.
             let scoped = sources.filter { $0.startAccessingSecurityScopedResource() }
             var planned: [PhoneImportCopyItem] = []
@@ -634,7 +649,7 @@ final class PhoneImportCopyRun {
             let places = PhoneImportCopyPlan.copyPlaces(forItemsNamed: plan.map(\.name)) { plan[$0].source }
             let folders = PhoneImportCopyPlan.scratchFolders(for: plan, owners: places.map(\.folder), in: temporary)
             DispatchQueue.main.async {
-                run?.planned(plan, folders: folders, names: places.map(\.name), scoped: scoped, failure: ending)
+                run.planned(plan, folders: folders, names: places.map(\.name), scoped: scoped, failure: ending)
             }
         }
     }
@@ -747,20 +762,23 @@ final class PhoneImportCopyRun {
         cancellation.cancel()
         stopStallWatch()
         coordinator?.cancel()
+        // Still planning: a file provider that never lists the chosen folder can't hold up Cancel Import (FU39).
+        if items.isEmpty { finish(reason) }
     }
 
     /// Ends the run with `outcome`, once: the scopes stop on the work queue,
     /// the card hears nothing is under way, and `completion` is told.
     private func finish(_ outcome: Outcome) {
-        guard let completion else { return }
-        self.completion = nil
-        stopStallWatch()
-        coordinator = nil
+        // Before the guard: the scopes of a run cancelled while it was planned come with the plan, after its end.
         let scoped = scopedURLs
         scopedURLs = []
         workQueue.async {
             for url in scoped { url.stopAccessingSecurityScopedResource() }
         }
+        guard let completion else { return }
+        self.completion = nil
+        stopStallWatch()
+        coordinator = nil
         statusChanged(nil)
         completion(outcome)
     }

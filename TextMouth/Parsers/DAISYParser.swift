@@ -269,11 +269,14 @@ package class ArchiveFileProvider: DAISYFileProvider {
         }
     }
 
+    /// Ends the read of an entry once the sniffer has what it looks at;
+    /// caught where it is thrown (`xmlRootKind(at:)`).
+    private struct PrefixComplete: Error {}
+
     /// A loose XML book is identified by its start. Stop there even for a
     /// large compressed document. This only identifies the file, leaving the
     /// usual bounds and integrity checks in place when a reader takes it.
     package func xmlRootKind(at path: String) throws -> XMLRootKind {
-        struct PrefixComplete: Error {}
         let limit = XMLDocumentSniffer.scanLength
         var prefix = Data()
         do {

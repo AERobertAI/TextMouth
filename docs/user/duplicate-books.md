@@ -48,6 +48,7 @@ How books are added is in [Adding books](adding-books.md).
   - Look for replaced edits in [Kept Copies](kept-copies.md).
   - One more sentence follows, by Move to Trash instead of deleting, under Removal Behavior in the Storage tab of the Mac's Settings.
     "The existing copy's files go to the Trash, but putting them back won't return that copy to your library." while it is on, and "The existing copy's files are deleted permanently and cannot be recovered." while it is off, and always on the iPhone.
+    When [another book uses the same files](removing-books.md#two-books-that-use-the-same-files), it is "The existing copy's files stay because another book in your library uses them."
   - An incomplete copy adds "The copy just imported is incomplete." and what it lacks.
 - The Replace Existing button's hint says "Puts the new copy in place of the one already in the library, keeping the existing copy's reading position, bookmarks, and settings."
   And, for a recording and a text, "Puts the new copy in place of the one already in the library, keeping only the existing copy's folder and place on the reading list."
@@ -171,7 +172,7 @@ Replace Existing makes the new copy the same book as the existing one, under the
 
 - The existing copy's files are removed only once the library holds the new copy, so a stop at any moment leaves the old book whole, or the new copy with everything carried over.
   - An old copy left beside the new one, or put back from the Trash with Finder, is never added to the library as a second book: its package names the book the new copy now is, and the debug log records an ORPHAN_ID_LISTED line for it at the launch that finds it.
-- When [another book uses the same files](removing-books.md#two-books-that-use-the-same-files), they stay for it, though the question says that they go.
+- When another book uses the same files, they stay for it, as the question says.
 
 ## While Replace Existing works
 <!-- id: while-replace-existing-works; keys: spinner, Replacing, off the main thread, still carrying out your last answer, changed while being replaced; src: TextMouth/ViewModels/LibraryViewModel+Duplicates.swift, TextMouth/Models/ImportDecision.swift -->

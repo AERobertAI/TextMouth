@@ -51,9 +51,16 @@ final class PhoneFileEditorDrafts: Sendable {
     // MARK: Keeping
 
     /// Keeps `text` as the draft of `kind`, opened with a text whose digest
-    /// is `openedDigest`, soon: after whatever was asked before it.
-    func keep(_ text: String, openedDigest: String, for kind: PhoneFileEditorDocument.Kind) {
-        queue.async { [self] in write(text, openedDigest: openedDigest, for: kind) }
+    /// is `openedDigest`, after whatever was asked before it. A Save can
+    /// wait for this write to finish without blocking the main actor.
+    func keep(
+        _ text: String, openedDigest: String, for kind: PhoneFileEditorDocument.Kind,
+        completion: @escaping @Sendable () -> Void = {}
+    ) {
+        queue.async { [self] in
+            write(text, openedDigest: openedDigest, for: kind)
+            completion()
+        }
     }
 
     /// Keeps `text` as the draft of `kind` before returning, after whatever

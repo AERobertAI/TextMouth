@@ -409,6 +409,35 @@ final class FolderOperationOutcomeTests: XCTestCase {
         XCTAssertEqual(recorder.announcements.map(\.message), ["Attempt 1 failed", "Attempt 2 failed"])
     }
 
+    /// An edit that takes a while tells VoiceOver so, once, while it runs. One done sooner tells it nothing, though the
+    /// moment to tell it passes.
+    func testOnlyAnEditThatTakesAWhileSaysThatItWorks() {
+        let sheet = SheetStateProbe()
+        let delay = 0.1
+        var told: [String] = []
+        /// Runs `edit` to its end as a sheet does, recording what VoiceOver is told of the work.
+        func run(_ edit: @escaping @MainActor () async -> OperationOutcome) {
+            OperationFailureNotice.run(
+                edit, isWorking: sheet.isWorkingBinding, failureMessage: sheet.failureMessageBinding, saying: "Working...", after: delay
+            ) { words in
+                XCTAssertTrue(sheet.isWorking, "told of work that was over")
+                told.append(words)
+            }
+            XCTAssertTrue(waitUntil { !sheet.isWorking }, "the edit never ended")
+        }
+
+        // It ends once VoiceOver has been told, or gives up.
+        run {
+            for _ in 0..<200 where told.isEmpty { try? await Task.sleep(for: .milliseconds(10)) }
+            return .success(nil)
+        }
+        XCTAssertEqual(told, ["Working..."])
+
+        run { .success(nil) }
+        letTheMainQueueRun(for: 3 * delay)
+        XCTAssertEqual(told, ["Working..."], "told of an edit that was done at once")
+    }
+
     // MARK: - Fixtures
 
     /// A top-level folder name unique to this test. Whatever ends up at that

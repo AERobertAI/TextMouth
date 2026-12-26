@@ -156,15 +156,15 @@ enum LibraryIndexRecoveryOutcome: Equatable {
     }
 }
 
-/// The reading list, the sort settings, and the folders' rows that an index
-/// which cannot be read as a whole still holds, read from its bytes on their
-/// own (FR09, B98). A part of the index in a layout this version cannot read
-/// (one folder, or its list of books when it is not a list) makes the whole
-/// index unreadable but leaves these readable; an index cut short, or not
-/// JSON at all, gives none. A single book entry this version cannot read,
-/// damaged or in a format a later version wrote, no longer makes the index
-/// unreadable: its row is kept as it is, unshown (V03,
-/// `Library.unreadableRows`).
+/// The reading list, the sort settings, the folders' rows, and the rows of a
+/// newer TextMouth that an index which cannot be read as a whole still holds,
+/// read from its bytes on their own (FR09, B98, V03). A part of the index in
+/// a layout this version cannot read (one folder, or its list of books when
+/// it is not a list) makes the whole index unreadable but leaves these
+/// readable; an index cut short, or not JSON at all, gives none. A single
+/// book entry this version cannot read, damaged or in a format a later
+/// version wrote, no longer makes the index unreadable: its row is kept as it
+/// is, unshown (V03, `Library.unreadableRows`).
 struct SalvagedLibraryArrangement: Equatable {
     /// The reading list read; the empty list for an index that holds none,
     /// as one written before the list existed; nil when the index holds one
@@ -183,6 +183,11 @@ struct SalvagedLibraryArrangement: Equatable {
     /// know (V04, `Library.unknownKeys`), kept so that Rebuild Library Index
     /// writes them back; none when the index holds none or gives nothing.
     var unknownSections = UnknownKeys()
+    /// The rows of the index's list of books that this TextMouth cannot read
+    /// (V03, `Library.unreadableRows`), kept so that no package of theirs is
+    /// taken for one that no row lists and Rebuild Library Index writes them
+    /// back; nil when the list cannot be read, so what it held is unknown.
+    var unreadableRows: [UnreadableLibraryRow]?
 
     /// Reads the arrangement from `data`, the bytes of an unreadable index,
     /// or from nothing, when no copy of it could be read, which gives
@@ -196,7 +201,8 @@ struct SalvagedLibraryArrangement: Equatable {
             sortSettings: fields.sortSettings,
             unread: fields.unread,
             folders: fields.folders,
-            unknownSections: fields.unknownSections
+            unknownSections: fields.unknownSections,
+            unreadableRows: fields.unreadableRows
         )
     }
 
@@ -208,10 +214,11 @@ struct SalvagedLibraryArrangement: Equatable {
         var unread: LibraryIndexArrangement = []
         var folders: [BookFolder] = []
         var unknownSections = UnknownKeys()
+        var unreadableRows: [UnreadableLibraryRow]?
 
         /// The keys library.json writes them under (`Library.CodingKeys`).
         private enum CodingKeys: String, CodingKey {
-            case readingList, folderSortSettings, folders
+            case readingList, folderSortSettings, folders, books
         }
 
         /// Reads each part present in the index; a missing part, or one
@@ -243,6 +250,11 @@ struct SalvagedLibraryArrangement: Equatable {
             // that made the index unreadable: it takes no other with it.
             let rows = try? container.decode([Lenient<WithUnknownKeys<BookFolder>>].self, forKey: .folders)
             folders = rows?.compactMap { $0.value?.value } ?? []
+            // The books come from their packages, whose records hold their
+            // latest state; only the index holds the rows that can't be read.
+            if var books = try? container.nestedUnkeyedContainer(forKey: .books) {
+                unreadableRows = try? UnreadableLibraryRow.decodeRows(from: &books).unreadable
+            }
         }
 
         /// Whether `container` holds a value other than null for `key`.
@@ -337,15 +349,18 @@ extension LibraryViewModel {
     /// The folders' rows come from the same places, for what the disk can't
     /// give back: the ID by which a feed finds its folder, without which it
     /// downloads nothing more, and the folder's own listening options (B98).
+    /// So do the rows a newer TextMouth wrote, which are still the user's
+    /// (V03), and the sections of the index this one does not know (V04).
     private func beginIndexRecovery(_ failure: LibraryIndexReadFailure) {
         var feedItems = library
         feedItems.shelveFeedItems()
         let heldNone = feedItems.feedShelf.isEmpty && feedItems.feedShelf.indexedFeedIDs.isEmpty
-        let arrangement = Self.recoveredArrangement(session: library) {
+        let arrangement = Self.recoveredArrangement(
+            session: library,
             // The bytes that failed, as preserved, or, when no copy could be
             // made, the unreadable file itself, which is only read.
-            try? Data(contentsOf: failure.quarantineURL ?? failure.indexURL)
-        }
+            unreadableIndex: try? Data(contentsOf: failure.quarantineURL ?? failure.indexURL)
+        )
         // Recovery is on before the library is emptied, so the sync's
         // `maySyncNow` is false from the first change: an emptied library
         // must never be recorded as the removal of every book (FR43).
@@ -355,13 +370,8 @@ extension LibraryViewModel {
             folderSortSettings: arrangement.sortSettings,
             readingList: arrangement.readingList,
             feedShelf: heldNone ? LibraryPersistenceService.loadFeedShelf(fromPackages: true) : feedItems.feedShelf,
-            // Rows a newer TextMouth wrote, read before the index failed, are
-            // still the user's: Rebuild Library Index writes them back (V03).
-            unreadableRows: library.unreadableRows
+            unreadableRows: arrangement.unreadableRows
         )
-        // So are the sections a later TextMouth keeps in library.json that
-        // this one does not know: the session's, or at launch, when the
-        // session read nothing, the unreadable index's own (V04).
         library.unknownKeys = arrangement.unknownSections
         showIndexRecoveryOptions = true
     }
@@ -384,32 +394,27 @@ extension LibraryViewModel {
         /// the session's when it holds any, and otherwise those the
         /// unreadable index's bytes give.
         var unknownSections = UnknownKeys()
+        /// The rows a newer TextMouth wrote (V03): those the unreadable
+        /// index's bytes give, and the session's when its list of books
+        /// can't be read.
+        var unreadableRows: [UnreadableLibraryRow] = []
     }
 
     /// The arrangement of the library shown while the index cannot be read
     /// (FR09): each part from `session`, the library this session held as
     /// the index became unreadable, when it holds one, since it is the
-    /// latest; otherwise from `unreadableIndex()`, the unreadable index's
-    /// bytes, read only when a part is needed and as far as it can be
-    /// (`SalvagedLibraryArrangement`). At launch the session holds neither.
+    /// latest; otherwise from `unreadableIndex`, the unreadable index's
+    /// bytes, as far as they can be read (`SalvagedLibraryArrangement`). At
+    /// launch the session holds none. Only the rows of a newer TextMouth
+    /// (V03) come from the bytes first: no session changes one, so what the
+    /// newer TextMouth wrote last is the latest.
     nonisolated static func recoveredArrangement(
         session: Library,
-        unreadableIndex: () -> Data?
+        unreadableIndex: Data?
     ) -> RecoveredArrangement {
         let holdsReadingList = session.readingList != ReadingList()
         let holdsSortSettings = !session.folderSortSettings.isEmpty
-        guard !holdsReadingList || !holdsSortSettings else {
-            // A session that holds both read its index whole, with its
-            // unknown sections.
-            return RecoveredArrangement(
-                readingList: session.readingList,
-                sortSettings: session.folderSortSettings,
-                notKept: [],
-                folders: session.folders,
-                unknownSections: session.unknownKeys
-            )
-        }
-        let salvaged = SalvagedLibraryArrangement.read(from: unreadableIndex())
+        let salvaged = SalvagedLibraryArrangement.read(from: unreadableIndex)
         var notKept: LibraryIndexArrangement = []
         if !holdsReadingList, salvaged.unread.contains(.readingList) {
             notKept.insert(.readingList)
@@ -422,7 +427,8 @@ extension LibraryViewModel {
             sortSettings: holdsSortSettings ? session.folderSortSettings : salvaged.sortSettings ?? [:],
             notKept: notKept,
             folders: session.folders.isEmpty ? salvaged.folders : session.folders,
-            unknownSections: session.unknownKeys.isEmpty ? salvaged.unknownSections : session.unknownKeys
+            unknownSections: session.unknownKeys.isEmpty ? salvaged.unknownSections : session.unknownKeys,
+            unreadableRows: salvaged.unreadableRows ?? session.unreadableRows
         )
     }
 
@@ -655,8 +661,7 @@ extension LibraryViewModel {
         }
         // The rows of a feed's index that this version cannot read (V03)
         // stay with their feed: the session's own, when it read some, and
-        // else those `loaded` read, as a session that read its rows from
-        // the packages could not have known them.
+        // else those `loaded` read.
         for (feedID, rows) in loaded.feedShelf.unreadableRows where shelf.unreadableRows[feedID] == nil {
             shelf.keepUnreadableRows(rows, of: feedID)
         }

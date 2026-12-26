@@ -365,8 +365,13 @@ final class AudiobookAudioExportTests: XCTestCase {
         try handle.write(contentsOf: Data([last ^ 1]))
         try handle.synchronize()
         try FileManager.default.setAttributes([.modificationDate: date], ofItemAtPath: file.path)
-        XCTAssertEqual(BookExportService.ItemIdentity(ofItemAt: file), identity)
+        // The same file, with the same length and date: only the time of its
+        // last change, which no program can set back, tells of the edit.
+        let editedIdentity = try XCTUnwrap(BookExportService.ItemIdentity(ofItemAt: file))
+        XCTAssertEqual(editedIdentity.device, identity.device)
+        XCTAssertEqual(editedIdentity.fileNumber, identity.fileNumber)
         XCTAssertEqual(FileStamp(of: file), stamp)
+        XCTAssertNotEqual(editedIdentity, identity)
         let edited = try Data(contentsOf: file)
         XCTAssertNotEqual(edited, before)
         let destination = try makeSandboxDirectory("Audio In Place Result")

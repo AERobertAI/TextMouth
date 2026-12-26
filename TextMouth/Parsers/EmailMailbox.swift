@@ -5,7 +5,8 @@ import TextMouthBase
 /// Keep one message at a time. Neither a missing separator nor a missing
 /// newline may make the line buffer grow to the size of the mailbox.
 package enum EmailMailbox {
-    private static let lineLimit = 1024 * 1024
+    /// The most bytes in one line of a mailbox.
+    static let lineLimit = 1024 * 1024
 
     // MARK: A Mailbox That Mail Exported
 
@@ -94,13 +95,13 @@ package enum EmailMailbox {
                 guard var chunk = try file.read(upToCount: 64 * 1024), !chunk.isEmpty else { return false }
                 while let end = chunk.firstIndex(of: 10) {
                     pending.append(chunk[..<end])
-                    guard pending.count <= lineLimit else { throw DocumentTooLargeError(limit: Int64(lineLimit)) }
+                    guard pending.count <= lineLimit else { throw EmailDamage.lineTooLong }
                     try accept(pending, terminated: true, started: &started, message: &message, consume: consume)
                     pending.removeAll(keepingCapacity: true)
                     chunk = chunk[(end + 1)...]
                 }
                 pending.append(chunk)
-                guard pending.count <= lineLimit else { throw DocumentTooLargeError(limit: Int64(lineLimit)) }
+                guard pending.count <= lineLimit else { throw EmailDamage.lineTooLong }
                 return true
             }
         }

@@ -69,26 +69,26 @@ final class PublicationFolderImportTests: XCTestCase {
     /// A Word document unzipped imports as a Word document, and an
     /// OpenDocument text file unzipped as one, each read in full.
     func testAWordFolderAndAnOpenDocumentFolderImport() throws {
-        let word = try DAISYPackageFixtures.writeFolder(Fixtures.wordDocument, named: "Winch Care", in: sources)
-        let content = odfContent(body: "<text:p>\(Fixtures.textSentence)</text:p>")
-        let text = try DAISYPackageFixtures.writeFolder(
-            Fixtures.openDocument(mediaType: "application/vnd.oasis.opendocument.text", content: content),
-            named: "Chart Table",
-            in: sources
-        )
-
-        let wordBook = try FileImportService.importFileWithReport(from: word, toFolder: folderPath).book
-        let textBook = try FileImportService.importFileWithReport(from: text, toFolder: folderPath).book
-
-        XCTAssertEqual(wordBook.format, .docx)
-        XCTAssertTrue(try readText(of: wordBook).contains(Fixtures.wordSentence))
-        XCTAssertEqual(wordBook.filePath, wordBook.tmbDirectory.appendingPathComponent("Winch Care.docx").path)
+        let book = try checkImport(of: Fixtures.wordDocument, as: .docx, inFile: "Winch Care.docx", holding: Fixtures.wordSentence)
         // `_rels/.rels` is hidden by its name, yet names the main part: it is packed.
-        let packedPaths = Array(try Archive(url: URL(fileURLWithPath: wordBook.filePath), accessMode: .read)).map(\.path)
+        let packedPaths = Array(try Archive(url: URL(fileURLWithPath: book.filePath), accessMode: .read)).map(\.path)
         XCTAssertTrue(packedPaths.contains("_rels/.rels"), "\(packedPaths)")
-        XCTAssertEqual(textBook.format, .odt)
-        XCTAssertTrue(try readText(of: textBook).contains(Fixtures.textSentence))
-        XCTAssertEqual(textBook.filePath, textBook.tmbDirectory.appendingPathComponent("Chart Table.odt").path)
+
+        let content = odfContent(body: "<text:p>\(Fixtures.textSentence)</text:p>")
+        try checkImport(
+            of: Fixtures.openDocument(mediaType: "application/vnd.oasis.opendocument.text", content: content),
+            as: .odt, inFile: "Chart Table.odt", holding: Fixtures.textSentence
+        )
+    }
+
+    /// A PowerPoint deck unzipped imports as a deck, its slide read (FU39).
+    func testAPowerPointFolderImports() throws {
+        try checkImport(of: powerPointFolderFiles(), as: .slides, inFile: "Deck Drill.pptx", holding: Fixtures.deckSentence)
+    }
+
+    /// An Excel workbook unzipped imports as a spreadsheet, its cell read (FU39).
+    func testAnExcelFolderImports() throws {
+        try checkImport(of: excelFolderFiles(), as: .spreadsheet, inFile: "Tide Tables.xlsx", holding: Fixtures.workbookSentence)
     }
 
     /// A folder named `.epub`, as Books keeps an EPUB it unzipped
@@ -141,6 +141,46 @@ final class PublicationFolderImportTests: XCTestCase {
     }
 
     // MARK: - Refusals
+
+    /// A folder that holds no unpacked book fails while its format is checked,
+    /// saying in words what is wrong, and leaves nothing behind.
+    func testFolderWithoutABookFailsSayingSo() throws {
+        let folder = try DAISYPackageFixtures.writeFolder(["notes.txt": "Nothing to read here."], named: "Harbor Notes", in: sources)
+
+        XCTAssertThrowsError(try FileImportService.importFileWithReport(from: folder, toFolder: folderPath)) { error in
+            XCTAssertEqual((error as? ImportFailure)?.step, .checkingFormat)
+            XCTAssertEqual(
+                error.localizedDescription,
+                "Could not import “Harbor Notes”. Checking its format failed: “Harbor Notes” holds no unpacked book "
+                    + "and no audio tracks to import as one book. It holds 1 .txt file."
+            )
+        }
+        XCTAssertEqual(try folderEntries(), [])
+    }
+
+    /// A folder in another book format is never taken for a DAISY package,
+    /// even with a package file at its top: an unpacked EPUB named like one
+    /// is an EPUB (FR79), packed and read by the EPUB reader, which refuses
+    /// this one, whose package file is a DAISY book's and which has no
+    /// container; nothing of it is copied.
+    func testFolderInAnotherFormatIsNeverTakenForADAISYPackage() throws {
+        let folder = try DAISYPackageFixtures.writeFolder(
+            ["content.opf": DAISYPackageFixtures.packageBook["book.opf", default: ""], "mimetype": "application/epub+zip"],
+            named: "Harbor Guide.epub",
+            in: sources
+        )
+
+        XCTAssertEqual(BookFormat.detect(from: folder), .epub)
+        XCTAssertNoThrow(try FileImportService.importHash(of: folder))
+        XCTAssertThrowsError(try FileImportService.importFileWithReport(from: folder, toFolder: folderPath)) { error in
+            XCTAssertEqual((error as? ImportFailure)?.step, .readingText)
+            XCTAssertEqual(
+                error.localizedDescription,
+                "Could not import “Harbor Guide.epub”. Reading its text failed: The EPUB is missing META-INF/container.xml."
+            )
+        }
+        XCTAssertEqual(try folderEntries(), [])
+    }
 
     /// A folder named like a book that holds none is refused as any folder
     /// with no book is, not failed at reading, and nothing is copied. So is
@@ -207,11 +247,16 @@ final class PublicationFolderImportTests: XCTestCase {
         let folder = try DAISYPackageFixtures.writeFolder(files, named: "Almanac", in: sources)
         // The bytes of its files, each written as its text's UTF-8.
         let bytes = files.values.reduce(Int64(0)) { $0 + Int64($1.utf8.count) }
+        /// Imports the folder on a disk with `space` bytes free.
+        func book(withFree space: Int64) throws -> Book {
+            let limits = ArchiveBudgetTests.limits(audio: .max, other: .max, entries: 10_000, freeSpace: { _ in space })
+            return try ArchiveLimits.$current.withValue(limits) {
+                try FileImportService.importFileWithReport(from: folder, toFolder: folderPath).book
+            }
+        }
         let before = extractionDirectoryNames()
 
-        XCTAssertThrowsError(try ArchiveLimits.$current.withValue(AudioDirectoryImportTests.limits(reserve: 0, freeSpace: bytes - 1)) {
-            try FileImportService.importFileWithReport(from: folder, toFolder: folderPath)
-        }) { error in
+        XCTAssertThrowsError(try book(withFree: bytes - 1)) { error in
             let failure = error as? ImportFailure
             XCTAssertEqual(failure?.step, .copying)
             XCTAssertEqual(failure?.reason, "Copying it into the library failed: There isn’t enough free space on the disk.")
@@ -219,10 +264,7 @@ final class PublicationFolderImportTests: XCTestCase {
         XCTAssertEqual(try folderEntries(), [])
         XCTAssertEqual(extractionDirectoryNames(), before)
 
-        let book = try ArchiveLimits.$current.withValue(AudioDirectoryImportTests.limits(reserve: 0, freeSpace: bytes)) {
-            try FileImportService.importFileWithReport(from: folder, toFolder: folderPath).book
-        }
-        XCTAssertEqual(book.format, .epub)
+        XCTAssertEqual(try book(withFree: bytes).format, .epub)
     }
 
     // MARK: - The Book's Own Package
@@ -315,6 +357,23 @@ final class PublicationFolderImportTests: XCTestCase {
     }
 
     // MARK: - Helpers
+
+    /// Imports a folder that holds `files` and has the name of `file` without
+    /// its extension, and checks that the book is of `format`, that its
+    /// package keeps it as `file`, and that its text holds `sentence`.
+    @discardableResult
+    private func checkImport(
+        of files: [String: String], as format: BookFormat, inFile file: String, holding sentence: String
+    ) throws -> Book {
+        let folder = try DAISYPackageFixtures.writeFolder(files, named: (file as NSString).deletingPathExtension, in: sources)
+
+        let book = try FileImportService.importFileWithReport(from: folder, toFolder: folderPath).book
+
+        XCTAssertEqual(book.format, format)
+        XCTAssertEqual(book.filePath, book.tmbDirectory.appendingPathComponent(file).path)
+        XCTAssertTrue(try readText(of: book).contains(sentence), file)
+        return book
+    }
 
     /// The text TextMouth read from `book`, from the cache its package keeps.
     private func readText(of book: Book) throws -> String {

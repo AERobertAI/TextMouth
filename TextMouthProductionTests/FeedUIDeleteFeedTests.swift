@@ -54,6 +54,23 @@ final class FeedUIDeleteFeedTests: XCTestCase {
         )
     }
 
+    /// The items a newer TextMouth added, which this one can't read and
+    /// Delete Feed… doesn't delete (V03), are counted as kept.
+    func testTheQuestionCountsTheItemsANewerTextMouthAdded() async throws {
+        let harness = try await Harness(self, label: "FeedUIDeleteFeedNewer")
+        for (count, sentence) in [
+            (1, "The feed also has 1 item a newer TextMouth added, which is kept."),
+            (2, "The feed also has 2 items a newer TextMouth added, which are kept."),
+        ] {
+            let row = UnreadableLibraryRow(json: .object(["format": .string("later")]))
+            harness.world.library.library.feedShelf.keepUnreadableRows(Array(repeating: row, count: count), of: harness.feed.id)
+
+            let question = try XCTUnwrap(harness.presenter.deleteFeedConfirmation(for: harness.feed.id, in: harness.context))
+
+            XCTAssertTrue(question.message.contains(sentence), question.message)
+        }
+    }
+
     /// What VoiceOver hears once a feed is deleted names what went, the
     /// kept packages by what they held, as the question named them (REV14
     /// feeds 9), and what became of its folder; one download is never "1

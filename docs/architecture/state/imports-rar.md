@@ -48,7 +48,7 @@ A copy cut at the window's end is finished after the wrap, and when a member end
   Names alone only group the files: `RARArchive.laterFiles` are the volumes it was read from, and any other file of the group is imported by itself afterwards (`LibraryViewModel.importZipAsync`).
   A later volume is never an archive of its own: RAR 5 numbers it, and RAR 3 marks the first (`RARHeaders4`).
   A volume's file is open only while it is read, so a thousand volumes hold no thousand files.
-  A missing volume is `missingVolume`.
+  A missing volume is `missingVolumeNamed`, or `missingVolume` when the names don't match the volumes' order, so that none can be named (`RARFileVolumes.missingName`).
 - A RAR 5 member's packed bytes stream from its volumes through `RARPackedInput`, so a large member is never held whole.
   RAR 1.5 to 4 decoders read their member whole, so its packed size counts against the memory limit (below).
 - Passwords: AES keys come from `RARKeys`, for RAR 3 and 4 and for RAR 5, with headers encrypted or only files.

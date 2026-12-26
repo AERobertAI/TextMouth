@@ -86,6 +86,44 @@ final class PhoneAddToLibraryRequestTests: XCTestCase {
         XCTAssertEqual(returns, 1)
     }
 
+    /// Remove says that a sent file is gone, and has VoiceOver leave the file's row in Settings, which goes with it (B325).
+    /// After Keep the row stays, so a removal that comes later moves nothing. The copier is this test's own, over a folder
+    /// that stands for the Inbox.
+    @MainActor
+    func testRemoveSaysThatTheFileIsGoneAndLeavesItsRow() throws {
+        let inbox = try makeSandboxDirectory("Inbox")
+        let files = try ["Broken Log.epub", "Torn Chart.epub"].map { name in
+            let words = Data("This is no EPUB.".utf8)
+            let file = PhoneSentFiles.Kept(url: inbox.appendingPathComponent(name), bytes: Int64(words.count))
+            try words.write(to: file.url)
+            return file
+        }
+        let (broken, torn) = (try XCTUnwrap(files.first), try XCTUnwrap(files.last))
+        let copier = PhoneImportCopier(model: TextMouthAppDelegate.model, inbox: inbox)
+        let schedule = PhoneAnnouncer.schedule
+        PhoneAnnouncer.schedule = { _, work in work() }
+        defer { PhoneAnnouncer.schedule = schedule }
+        let start = VoiceOverAnnouncer.recordedAnnouncements.count
+        /// What was said of the files since the test began.
+        func said() -> [String] {
+            VoiceOverAnnouncer.recordedAnnouncements.dropFirst(start).map(\.message).filter { $0.hasPrefix("Deleted") }
+        }
+        var left: [String] = []
+
+        copier.rowAsks(about: broken) { left.append(broken.id) }
+        copier.removeSentFiles([broken.url])
+        XCTAssertTrue(eventually(within: 10) { !said().isEmpty }, "Nothing was said of the file that is gone")
+        XCTAssertEqual(said(), ["Deleted “Broken Log.epub” permanently."])
+        XCTAssertEqual(copier.keptFiles.map(\.id), [torn.id])
+        XCTAssertEqual(left, [broken.id], "VoiceOver was left on a row that is gone")
+
+        copier.rowAsks(about: torn) { left.append(torn.id) }
+        copier.keepSentFiles()
+        copier.removeSentFiles([torn.url])
+        XCTAssertTrue(eventually(within: 10) { copier.keptFiles.isEmpty }, "The second file is still listed")
+        XCTAssertEqual(left, [broken.id], "VoiceOver was sent off a row after Keep")
+    }
+
     /// Stand in for Files with a copy of a real text package outside the
     /// library. Remove the source package before the picker hands it back.
     @MainActor

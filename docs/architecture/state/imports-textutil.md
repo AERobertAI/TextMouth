@@ -136,7 +136,7 @@ FileStamp(of:) and FingerprintHasher.md5 use the same walk, so a text cache's fi
 - md5Hash(of:) refuses a folder rather than crash.
 
 ImportedBook.isFromFolder is set, so mayDeleteOriginal is false, and when importDeleteBehavior is not keepOriginal, importWarning(for:) tells the reader ImportedBook.originalKeptNotice once, which also keeps the book from opening after the import.
-ImportedBook.tookOnlyPartOfOriginal, set by importDAISYAudioZipWithReport, is another cause mayDeleteOriginal honors: a ZIP's DAISY book with audio imports as its audio alone.
+ImportedBook.tookOnlyPartOfOriginal, set by importDAISYAudioZipWithReport, is another cause mayDeleteOriginal honors: a ZIP's DAISY book with audio imports as its audio and the words timed to it, and any other text stays in the ZIP.
 `ImportedBook.lacksSound` is the third (B165): the decoder refused some of the sound and the package keeps no original, or a track was left out.
 `ImportRun.lacksSound` collects it, and `ZipImportResult.lacksSound` keeps an archive.
 What an import leaves in an archive is ArchiveLeftovers, found by name without extracting a DAISY archive.

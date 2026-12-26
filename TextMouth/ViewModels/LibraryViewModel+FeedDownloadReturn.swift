@@ -273,10 +273,7 @@ extension LibraryViewModel {
         }
 
         outcome.deletedKeptPackages = deleteKeptPackages(kept, of: feedID, root: root, remove: remove)
-        if outcome.stayed.isEmpty, removeFeedFolder(of: feedID, root: root, remove: remove) {
-            outcome.removedFeedFolder = true
-            library.feedShelf.forgetIndex(of: feedID)
-        }
+        outcome.removedFeedFolder = outcome.stayed.isEmpty && removeFeedFolder(of: feedID, root: root, remove: remove)
         DiagnosticLog.event(
             .storage,
             "FEED_DOWNLOADS_RETURNED: \(feedID.uuidString.prefix(8)): "
@@ -330,45 +327,6 @@ extension LibraryViewModel {
             }
         }
         return deleted
-    }
-
-    /// Removes, through `remove`, the folder of the feed `feedID` in the data
-    /// directory at `root`, its index and what interrupted downloads left
-    /// hidden there with it, once nothing else is in it. A folder still
-    /// holding a package, as one whose record is only in the cloud and so
-    /// was never read as a row, stays for a launch that reads it. Returns
-    /// whether the folder is gone.
-    private func removeFeedFolder(of feedID: UUID, root: URL, remove: @MainActor (URL) throws -> Void) -> Bool {
-        let folder = FeedPaths.itemsFolder(of: feedID, in: root)
-        let names: [String]
-        do {
-            names = try DatalessFiles.withoutDownloading {
-                try FileManager.default.contentsOfDirectory(atPath: folder.path)
-            }
-        } catch {
-            return !FileManager.default.fileExists(atPath: folder.path)
-        }
-        let left = names.filter { !$0.hasPrefix(".") && $0 != FeedPaths.indexFileName }
-        guard left.isEmpty else {
-            DiagnosticLog.event(
-                .storage,
-                "FEED_DOWNLOADS_RETURN: \(feedID.uuidString.prefix(8)): the feed's folder stays, holding "
-                    + "\(CountWording.phrase(left.count, singular: "item", plural: "items")) no row named; " // l10n: no (debug log text, which stays English)
-                    + "the next launch reads it again"
-            )
-            return false
-        }
-        do {
-            try remove(folder)
-            return true
-        } catch {
-            DiagnosticLog.event(
-                .storage,
-                "FEED_DOWNLOADS_RETURN: \(feedID.uuidString.prefix(8)): could not remove the feed's folder: "
-                    + "\(error.localizedDescription); the next launch tries again"
-            )
-            return false
-        }
     }
 }
 

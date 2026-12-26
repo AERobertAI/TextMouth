@@ -655,21 +655,39 @@ struct OperationFailureNotice: View {
     /// `failureMessage` holds what `message(after:)` gives. The owner closes
     /// the sheet after a success, as it does for an edit that finishes at
     /// once.
+    ///
+    /// VoiceOver is told `words`, if any, once: when the operation still runs
+    /// after `delay`, since silence after a press sounds as if nothing had
+    /// been pressed. One done sooner is heard only as its result. `announce`
+    /// speaks them; a test records instead.
     static func run(
         _ operation: @escaping @MainActor () async -> OperationOutcome,
         isWorking: Binding<Bool>,
-        failureMessage: Binding<String?>
+        failureMessage: Binding<String?>,
+        saying words: String? = nil,
+        after delay: TimeInterval = workDelay,
+        announce: @escaping @MainActor (String) -> Void = { VoiceOverAnnouncer.announce($0) }
     ) {
         // The last failure was about the attempt before; a reason that
         // stayed would read as this attempt's until it ends.
         failureMessage.wrappedValue = nil
         isWorking.wrappedValue = true
+        let notice = words.map { words in
+            Task { @MainActor in
+                try? await Task.sleep(for: .seconds(delay))
+                if !Task.isCancelled { announce(words) }
+            }
+        }
         Task { @MainActor in
             let outcome = await operation()
+            notice?.cancel()
             failureMessage.wrappedValue = message(after: outcome)
             isWorking.wrappedValue = false
         }
     }
+
+    /// How long a sheet's operation may run before VoiceOver is told that it does, in seconds.
+    static let workDelay: TimeInterval = 1
 }
 
 /// What a sheet shows while its edit runs (PERF14): a small spinner beside

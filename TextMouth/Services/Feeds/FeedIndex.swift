@@ -189,7 +189,7 @@ enum FeedIndexFiles {
         var rows: [Book]
         /// The index file's bytes as they were read, which a save writing
         /// the same bytes leaves in place; nil when no usable index was
-        /// read.
+        /// read, or its rows were read from the packages instead.
         var indexBytes: Data?
         /// Whether the index file is left as it is, neither read nor ever
         /// written over (`FeedShelf.indexesLeftAlone`): it is only in the
@@ -234,10 +234,10 @@ enum FeedIndexFiles {
     ///
     /// - the rows of its index, read through `reader`, which the app's
     ///   leaves a file only in the cloud there (`SavedFile.readWithoutDownloading`,
-    ///   as a feed's record is read); unless `fromPackages`, as while the
-    ///   library index is recovered, when the packages' records, which hold
-    ///   the latest state, are read instead, as the provisional library's
-    ///   books are;
+    ///   as a feed's record is read); with `fromPackages`, as while the
+    ///   library index is recovered, only those this TextMouth cannot read,
+    ///   the packages' records, which hold the latest state, standing in for
+    ///   the others, as they do for the provisional library's books;
     /// - and a row for every package in its folder the index does not list,
     ///   read from the package's record, as a download whose save a crash cut
     ///   short leaves one.
@@ -274,39 +274,39 @@ enum FeedIndexFiles {
         var kept: [UnreadableLibraryRow] = []
         var indexBytes: Data?
         var isLeftAlone = false
-        if !fromPackages {
-            switch SavedFile.read(indexURL, using: reader) {
-            case .missing:
-                break
-            case .contents(let data):
-                do {
-                    let index = try decoded(data)
+        switch SavedFile.read(indexURL, using: reader) {
+        case .missing:
+            break
+        case .contents(let data):
+            do {
+                let index = try decoded(data)
+                kept = index.unreadableRows
+                if !fromPackages {
                     rows = index.books
-                    kept = index.unreadableRows
                     indexBytes = data
-                } catch let newer as FeedIndexNewerLayout {
-                    isLeftAlone = true
-                    DiagnosticLog.event(
-                        .feeds,
-                        "FEED_INDEX_NEWER: \(feedID.uuidString.prefix(8)): \(indexURL.lastPathComponent) is of layout "
-                            + "\(newer.formatVersion), which a newer TextMouth wrote; it is left as it is, and the feed's rows "
-                            + "are read from its packages"
-                    )
-                } catch {
-                    preserveUnusable(indexURL, of: feedID, bytes: data, because: error.localizedDescription)
                 }
-            case .inCloud:
+            } catch let newer as FeedIndexNewerLayout {
                 isLeftAlone = true
-                Task { @MainActor in SavedFile.requestDownload(of: indexURL) }
                 DiagnosticLog.event(
                     .feeds,
-                    "FEED_INDEX_IN_CLOUD: \(feedID.uuidString.prefix(8)): \(indexURL.lastPathComponent) is only in the cloud, "
-                        + "so it was not read; asked the sync service for it, and until a launch reads it the feed's rows "
-                        + "are read from its packages and its index is not written"
+                    "FEED_INDEX_NEWER: \(feedID.uuidString.prefix(8)): \(indexURL.lastPathComponent) is of layout "
+                        + "\(newer.formatVersion), which a newer TextMouth wrote; it is left as it is, and the feed's rows "
+                        + "are read from its packages"
                 )
-            case .unreadable(let reason):
-                preserveUnusable(indexURL, of: feedID, bytes: nil, because: reason)
+            } catch {
+                preserveUnusable(indexURL, of: feedID, bytes: data, because: error.localizedDescription)
             }
+        case .inCloud:
+            isLeftAlone = true
+            Task { @MainActor in SavedFile.requestDownload(of: indexURL) }
+            DiagnosticLog.event(
+                .feeds,
+                "FEED_INDEX_IN_CLOUD: \(feedID.uuidString.prefix(8)): \(indexURL.lastPathComponent) is only in the cloud, "
+                    + "so it was not read; asked the sync service for it, and until a launch reads it the feed's rows "
+                    + "are read from its packages and its index is not written"
+            )
+        case .unreadable(let reason):
+            preserveUnusable(indexURL, of: feedID, bytes: nil, because: reason)
         }
         let listed = Set(rows.map(\.tmbDirectoryName))
         let unlisted = rowsFromPackages(of: feedID, in: root, excluding: listed, keptRows: KeptRowPackages(kept))

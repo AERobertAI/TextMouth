@@ -1102,7 +1102,8 @@ final class ImportDecisionFlowTests: XCTestCase {
     /// leaves shared once the text of one of them was edited
     /// (`separateSharedTMBPackages`). Replacing one of them gives it the new
     /// copy's package and leaves the shared one, the other book's only file,
-    /// where it is; the replacement went well, so no alert tells of it.
+    /// where it is; the replacement went well, so no alert tells of it. The
+    /// question says that the files stay, for as long as the other book is there.
     func testReplacingABookLeavesAPackageThatAnotherBookUses() throws {
         let scene = try makeScene()
         let atlas = try existingBookAndCopy("Atlas of Tides", in: scene)
@@ -1112,6 +1113,12 @@ final class ImportDecisionFlowTests: XCTestCase {
         scene.model.importFiles(urls: [atlas.copy], toFolder: scene.folder.path)
         drainImports(of: scene.model)
         let copy = try XCTUnwrap(scene.model.importDecisions.current?.duplicate?.book)
+        for books in [[atlas.existing], [atlas.existing, neighbor]] {
+            scene.model.library = Library(books: books)
+            let question = try XCTUnwrap(scene.model.currentImportDecisionWording).message
+            XCTAssertEqual(question.hasSuffix(ImportDecisionWording.replacedCopySentence(movesToTrash: false, filesStay: true)),
+                           books.count > 1, question)
+        }
 
         XCTAssertTrue(scene.model.answerCurrentImportDecision(.replaceExisting).succeeded)
 
