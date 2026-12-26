@@ -533,7 +533,11 @@ final class FormattedTextCoordinator: NSObject, ObservableObject, WKNavigationDe
         let configuration = FormattedTextLockdown.configuration(schemeHandler: schemeHandler, messageHandler: relay)
         self.schemeHandler = schemeHandler
         contentController = configuration.userContentController
+        #if os(macOS)
+        webView = FormattedTextWebView(frame: .zero, configuration: configuration)
+        #else
         webView = WKWebView(frame: .zero, configuration: configuration)
+        #endif
         super.init()
         webView.navigationDelegate = self
         webView.allowsBackForwardNavigationGestures = false

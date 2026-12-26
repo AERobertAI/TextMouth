@@ -21,6 +21,9 @@ final class VoiceOverLandingTests: XCTestCase {
     private var savedTeller: (@MainActor (NSWindow) -> Void)?
     private var savedVoiceOverRuns: (@MainActor () -> Bool)?
     private var savedMissWriter: (@MainActor (String) -> Void)?
+    private var savedNow: (@MainActor () -> TimeInterval)?
+    /// The time that a page's landings are judged by, once a test has called `stopTheClock()`.
+    private var time: TimeInterval = 0
     /// What the debug log would have been told of requests that weren't followed, in order.
     private var misses: [String] = []
 
@@ -42,12 +45,14 @@ final class VoiceOverLandingTests: XCTestCase {
         told = []
         VoiceOverLanding.windowTeller = { [weak self] window in self?.told.append(window) }
         VoiceOverLanding.voiceOverRuns = { true }
+        savedNow = VoiceOverLanding.now
         savedMissWriter = VoiceOverLanding.missWriter
         misses = []
         VoiceOverLanding.missWriter = { [weak self] line in self?.misses.append(line) }
     }
 
     override func tearDown() async throws {
+        if let savedNow { VoiceOverLanding.now = savedNow }
         if let savedMissWriter { VoiceOverLanding.missWriter = savedMissWriter }
         if let savedFront { VoiceOverLanding.isFront = savedFront }
         if let savedMover { VoiceOverLanding.mover = savedMover }
@@ -374,6 +379,110 @@ final class VoiceOverLandingTests: XCTestCase {
         XCTAssertTrue(VoiceOverLanding.shared.isInside("area", in: place.window), "VoiceOver stayed, and Control-Tab would not lead to Play")
     }
 
+    /// What became of a plain text and of the request for Play, in order: "hidden", "asked", "shown".
+    private var steps: [String] = []
+
+    /// `placeLedToPlay()`, whose Play has the keyboard as in a reader, just after Control-Tab has led from its plain text to Play (B249).
+    private func placeLeftForPlay() -> Place {
+        let place = placeLedToPlay()
+        VoiceOverLanding.shared.voiceOverLanded(on: place.marked)
+        VoiceOverLanding.shared.voiceOverLanded(on: place.other)
+        place.marked.hasKeyboard = true
+        steps = []
+        VoiceOverLanding.mover = { [weak self] target, _ in self?.steps.append(target as? NSView === place.marked ? "asked" : "asked elsewhere") }
+        leaveTheText(of: place)
+        return place
+    }
+
+    /// Goes from the plain text of `place` to Play, as Control-Tab does.
+    private func leaveTheText(of place: Place) {
+        VoiceOverLanding.shared.moveToMarkedElement(in: place.window, leavesText: true) { [weak self] in self?.steps.append($0 ? "hidden" : "shown") }
+    }
+
+    /// VoiceOver leaves a plain text only while it can't see it, so the text is hidden before Play is asked for. It comes back half a second after
+    /// VoiceOver's landing on Play, or on the controls that the listener goes on to: sooner could break off "Play button". If no landing is told, it
+    /// comes back all the same, a little later, before the request for Play is given up (B249).
+    func testAPlainTextIsHiddenUntilVoiceOverIsOnPlay() {
+        for landings in [{ [$0.marked] }, { [$0.another, $0.other] }, { _ in [] }] as [(Place) -> [NSButton]] {
+            let place = placeLeftForPlay(), controls = landings(place), what = "Landings on \(controls.map(\.title))"
+            defer { place.window.close() }
+            DispatchQueue.main.asyncAfter(deadline: .now() + VoiceOverLanding.longestHiding + 0.1) { self.steps.append("time is up") }
+            XCTAssertEqual(steps, ["hidden", "asked"], what)
+            controls.forEach(VoiceOverLanding.shared.voiceOverLanded(on:))
+            letTheMainQueueRun(for: VoiceOverLanding.keyboardDelay - 0.2)
+            XCTAssertFalse(steps.contains("shown"), "The text came back too soon. " + what)
+            letTheMainQueueRun(for: 0.4)
+            XCTAssertEqual(steps.contains("shown"), !controls.isEmpty, what)
+            letTheMainQueueRun(for: VoiceOverLanding.longestHiding)
+            XCTAssertEqual(steps.filter { $0 != "asked" }, ["hidden", "shown", "time is up"], what)
+        }
+    }
+
+    /// Whatever comes between brings the text back at once: Control-Tab into it again, a click, a sheet, another window in front, another book in the
+    /// same window, and the window's closing, before VoiceOver has landed on Play and after it. It is shown once, and stays (B249).
+    func testAHiddenTextIsBackAtOnceWhenSomethingElseComes() {
+        VoiceOverLanding.shared.start()
+        let causes: [(String, (Place) -> Void)] = [
+            ("into the text again", { VoiceOverLanding.shared.move(toElement: "no text by this name", in: $0.window) }),
+            ("a click", { VoiceOverLanding.shared.listenerActed(in: $0.window) }),
+            ("a sheet", { VoiceOverLanding.shared.sheetBegins(over: $0.window) }),
+            ("another window", { NotificationCenter.default.post(name: NSWindow.didResignKeyNotification, object: $0.window) }),
+            ("another book", { VoiceOverLanding.shared.markedElementAppeared(in: $0.window, windowRemembers: true) }),
+            ("the window closes", { $0.window.close() }),
+        ]
+        for hasLanded in [false, true] {
+            for (name, comes) in causes {
+                let place = placeLeftForPlay(), what = "\(name), VoiceOver is on Play: \(hasLanded)"
+                defer { place.window.close() }
+                if hasLanded { VoiceOverLanding.shared.voiceOverLanded(on: place.marked) }
+                XCTAssertEqual(steps, ["hidden", "asked"], what)
+                comes(place)
+                XCTAssertEqual(steps.filter { $0 != "asked" }, ["hidden", "shown"], what)
+            }
+        }
+        letTheMainQueueRun(for: VoiceOverLanding.longestHiding + 0.2)
+        XCTAssertEqual(steps.filter { $0 != "asked" }, ["hidden", "shown"], "The last text")
+    }
+
+    /// Out, in and out again within the time that a text is hidden: the end of the first time shows nothing of the second. And one window's text
+    /// comes back without another's (B249).
+    func testEachWayOutHidesItsOwnText() {
+        let place = placeLeftForPlay()
+        defer { place.window.close() }
+        letTheMainQueueRun(for: 0.6)
+        VoiceOverLanding.shared.listenerActed(in: place.window)
+        leaveTheText(of: place)
+        letTheMainQueueRun(for: VoiceOverLanding.longestHiding - 0.5)
+        XCTAssertEqual(steps.filter { !$0.hasPrefix("asked") }, ["hidden", "shown", "hidden"], "The first way's time ended the second's")
+
+        let other = Place()
+        defer { other.window.close() }
+        var shown: [String] = []
+        for (name, window) in [("the first", place.window), ("the other", other.window)] {
+            VoiceOverLanding.shared.moveToMarkedElement(in: window, leavesText: true) { if !$0 { shown.append(name) } }
+        }
+        VoiceOverLanding.shared.listenerActed(in: other.window)
+        XCTAssertEqual(shown, ["the other"], "The wrong window's text came back")
+    }
+
+    /// Where the keyboard leads VoiceOver from the text to Play, the text stays there, unless VoiceOver didn't follow and is asked after all. Without
+    /// VoiceOver no text is ever hidden (B249).
+    func testATextIsHiddenOnlyWhereVoiceOverIsAsked() {
+        for (runs, follows) in [(true, true), (true, false), (false, false)] {
+            let place = placeLedToPlay(), what = "VoiceOver runs: \(runs), and follows: \(follows)"
+            defer { place.window.close() }
+            VoiceOverLanding.voiceOverRuns = { runs }
+            (steps, keyboardMoves) = ([], [])
+            leaveTheText(of: place)
+            letTheMainQueueRun(for: VoiceOverLanding.keyboardDelay + 0.2)
+            XCTAssertEqual(steps, [], what)
+            XCTAssertEqual(keyboardMoves, runs ? [place.marked] : [], what)
+            if follows { VoiceOverLanding.shared.voiceOverLanded(on: place.marked) }
+            letTheMainQueueRun(for: VoiceOverArrival.macRetryDelay + 0.2)
+            XCTAssertEqual(steps, runs && !follows ? ["hidden"] : [], what)
+        }
+    }
+
     /// The plain text is asked for once, and VoiceOver's way to another control ends with it. Nothing is asked for without VoiceOver, or when a
     /// sheet or another window has come in front meanwhile, nor for a text that isn't there (B243).
     func testATextIsAskedForOnceAndOnlyInFront() {
@@ -668,6 +777,184 @@ final class VoiceOverLandingTests: XCTestCase {
             let expected: NSView? = hasKeyboard ? page : zoom.controlView
             XCTAssertTrue(VoiceOverLanding.shared.element(in: place.window) === expected, "The page has the keyboard: \(hasKeyboard)")
         }
+    }
+
+    /// `placeWithAPage()`, whose page has the keyboard, with VoiceOver on a control beside it: VoiceOver's own keys can leave the keyboard there.
+    /// Time stands still from here on, but for what a test adds to `time`.
+    private func placeBesideAPage() throws -> (place: Place, page: WKWebView) {
+        VoiceOverLanding.shared.start()
+        let (place, page, _) = try placeWithAPage()
+        time = ProcessInfo.processInfo.systemUptime
+        VoiceOverLanding.now = { [weak self] in self?.time ?? 0 }
+        XCTAssertTrue(place.window.makeFirstResponder(page))
+        VoiceOverLanding.shared.voiceOverLanded(on: place.another)
+        XCTAssertTrue(FormattedTextView.voiceOverIsOutside(page), "VoiceOver is on the control")
+        return (place, page)
+    }
+
+    /// VoiceOver moves into the page by its own keys, or from one paragraph to the next, and AppKit names a control of the same window, or tells
+    /// of no landing. The page tells of the focus that VoiceOver took along, before the landing or after it: VoiceOver is in the page. As it goes on
+    /// to that same control, no page tells of it, and it is there, so that a press of Skip Forward leaves it there. Back on the same paragraph,
+    /// the page tells again (B287).
+    func testVoiceOverIsInThePageThatTellsOfTheFocus() throws {
+        let (place, page) = try placeBesideAPage()
+        defer { place.window.close() }
+        for (what, isToldFirst, lands) in [("before the landing", true, true), ("after it", false, true), ("without a landing", true, false)] {
+            for _ in 0..<2 {
+                if !isToldFirst { VoiceOverLanding.shared.voiceOverLanded(on: place.other) }
+                VoiceOverLanding.shared.pageTookFocus(page)
+                time += 0.03
+                if isToldFirst, lands { VoiceOverLanding.shared.voiceOverLanded(on: place.other) }
+                XCTAssertFalse(FormattedTextView.voiceOverIsOutside(page), "The page told of the focus \(what)")
+                XCTAssertTrue(VoiceOverLanding.shared.element(in: place.window) === page, "The page told of the focus \(what)")
+                // The next move is at least as long after this one as a landing takes to come.
+                time += VoiceOverPageLandings.ownMove
+            }
+            VoiceOverLanding.shared.voiceOverLanded(on: place.other)
+            XCTAssertTrue(FormattedTextView.voiceOverIsOutside(page), "VoiceOver went on to the control, told \(what)")
+        }
+    }
+
+    /// The listener's keys may be faster than a landing's time: the page tells of one landing, and the next is on the control that AppKit names.
+    func testOnlyOneLandingFollowsAMoveOfVoiceOversOwn() throws {
+        let (place, page) = try placeBesideAPage()
+        defer { place.window.close() }
+        VoiceOverLanding.shared.pageTookFocus(page)
+        VoiceOverLanding.shared.voiceOverLanded(on: place.other)
+        XCTAssertFalse(FormattedTextView.voiceOverIsOutside(page))
+        time += 0.05
+        VoiceOverLanding.shared.voiceOverLanded(on: place.other)
+        XCTAssertTrue(FormattedTextView.voiceOverIsOutside(page), "A press of Skip Forward would take VoiceOver into the page")
+    }
+
+    /// VoiceOver's own keys take it out of the page to a control, and the keyboard along, and back into the paragraph that it left. The page tells
+    /// of no focus then, and AppKit of no landing or of one on that control. But WebKit gives the page the keyboard, so VoiceOver is in the page,
+    /// and the next landing is where AppKit says (B287).
+    func testVoiceOverIsInThePageThatGetsTheKeyboardBack() throws {
+        for lands in [false, true] {
+            let (place, _) = try placeBesideAPage(), page = FormattedTextWebView(frame: NSRect(x: 0, y: 0, width: 50, height: 50))
+            defer { place.window.close() }
+            place.window.contentView?.addSubview(page)
+            XCTAssertTrue(place.window.makeFirstResponder(place.another))
+            XCTAssertTrue(FormattedTextView.voiceOverIsOutside(page), "VoiceOver is on the control")
+            XCTAssertTrue(place.window.makeFirstResponder(page))
+            if lands { VoiceOverLanding.shared.voiceOverLanded(on: place.another) }
+            XCTAssertFalse(FormattedTextView.voiceOverIsOutside(page), "A skip would leave VoiceOver behind, landing: \(lands)")
+            time += VoiceOverPageLandings.ownMove + 0.01
+            VoiceOverLanding.shared.voiceOverLanded(on: place.another)
+            XCTAssertTrue(FormattedTextView.voiceOverIsOutside(page), "A skip would pull VoiceOver off the control, landing: \(lands)")
+        }
+    }
+
+    /// A skip, a heading or Go to Page brings VoiceOver to its paragraph: it counts as in the page at once, since AppKit may tell of no landing, and
+    /// after one to three that name a control. The page's own word of the focus gives the landing its full time once more. The landing after these is
+    /// where AppKit says (B287).
+    func testVoiceOverIsInThePageThatTheAppBroughtItInto() throws {
+        let (place, page) = try placeBesideAPage()
+        defer { place.window.close() }
+        for (pageTells, landings) in [(false, 0), (false, 1), (false, 3), (true, 1), (true, 3)] {
+            let what = "The page tells: \(pageTells), landings: \(landings)"
+            VoiceOverLanding.shared.voiceOverComes(into: page)
+            if pageTells {
+                time += VoiceOverPageLandings.patience - 0.01
+                VoiceOverLanding.shared.pageTookFocus(page)
+            }
+            time += 0.2
+            for control in [place.other, place.another, place.other].prefix(landings) {
+                VoiceOverLanding.shared.voiceOverLanded(on: control)
+                time += 0.06
+            }
+            XCTAssertFalse(FormattedTextView.voiceOverIsOutside(page), what)
+            time += landings == 0 ? VoiceOverPageLandings.patience : VoiceOverPageLandings.echo
+            VoiceOverLanding.shared.voiceOverLanded(on: place.other)
+            XCTAssertTrue(FormattedTextView.voiceOverIsOutside(page), "VoiceOver went on to a control. " + what)
+        }
+    }
+
+    /// The window comes back to the front, as after a sheet or another app, and VoiceOver to where it was, which AppKit names as wrongly. If it was in
+    /// the page, it is there again. If it was on a control, with the keyboard in the page, WebKit's word that the page has the focus again is no
+    /// move of VoiceOver's. While another window is in front, no page's focus is.
+    func testVoiceOverIsBackWhereItWasAsTheWindowComesToTheFront() throws {
+        for wasInPage in [true, false] {
+            let (place, page) = try placeBesideAPage()
+            defer { place.window.close() }
+            if wasInPage {
+                VoiceOverLanding.shared.voiceOverComes(into: page)
+                time += VoiceOverPageLandings.patience + 0.1
+            }
+            NotificationCenter.default.post(name: NSWindow.didResignKeyNotification, object: place.window)
+            VoiceOverLanding.isFront = { _ in false }
+            VoiceOverLanding.shared.pageTookFocus(page)
+            VoiceOverLanding.isFront = { _ in true }
+            XCTAssertEqual(FormattedTextView.voiceOverIsOutside(page), !wasInPage, "Behind another window")
+            // As a sheet begins, VoiceOver can land on the window itself.
+            if wasInPage { VoiceOverLanding.shared.voiceOverLanded(on: place.window) }
+            time += 60
+            NotificationCenter.default.post(name: NSWindow.didBecomeKeyNotification, object: place.window)
+            VoiceOverLanding.shared.pageTookFocus(page)
+            time += 0.25
+            VoiceOverLanding.shared.voiceOverLanded(on: place.another)
+            XCTAssertEqual(FormattedTextView.voiceOverIsOutside(page), !wasInPage, "VoiceOver was in the page: \(wasInPage)")
+            // From then on the page's word counts again.
+            time += VoiceOverPageLandings.patience
+            VoiceOverLanding.shared.pageTookFocus(page)
+            XCTAssertFalse(FormattedTextView.voiceOverIsOutside(page), "VoiceOver was in the page: \(wasInPage)")
+            // The next time the window goes from the front VoiceOver is on a control, and it is back there.
+            time += VoiceOverPageLandings.patience
+            VoiceOverLanding.shared.voiceOverLanded(on: place.other)
+            NotificationCenter.default.post(name: NSWindow.didResignKeyNotification, object: place.window)
+            NotificationCenter.default.post(name: NSWindow.didBecomeKeyNotification, object: place.window)
+            VoiceOverLanding.shared.voiceOverLanded(on: place.another)
+            XCTAssertTrue(FormattedTextView.voiceOverIsOutside(page), "VoiceOver was in the page the time before: \(wasInPage)")
+        }
+    }
+
+    /// VoiceOver has just come into the page as another window comes to the front, or the page's window closes. Its landing in that other window is
+    /// where AppKit says, and not in the page.
+    func testALandingInAnotherWindowIsNotInThePage() throws {
+        let (place, page) = try placeBesideAPage()
+        let elsewhere = Place()
+        defer { elsewhere.window.close() }
+        for (what, leaves) in [
+            ("lost the keys", { NotificationCenter.default.post(name: NSWindow.didResignKeyNotification, object: place.window) }),
+            ("closed", { place.window.close() }),
+        ] as [(String, () -> Void)] {
+            VoiceOverLanding.shared.voiceOverComes(into: page)
+            leaves()
+            VoiceOverLanding.shared.voiceOverLanded(on: elsewhere.other)
+            XCTAssertTrue(VoiceOverLanding.shared.element(in: elsewhere.window) === elsewhere.other, "The page's window \(what)")
+        }
+    }
+
+    /// Control-Tab leads from the page to Play. Half a second before the keyboard is there, VoiceOver lands in the page once or twice more, and
+    /// AppKit may name any control, Play itself among them. None of these landings ends the way, and the one on Play afterwards does.
+    func testLandingsInThePageDoNotEndTheWayToPlay() throws {
+        let (place, page) = try placeBesideAPage()
+        defer { place.window.close() }
+        VoiceOverLanding.shared.markedElementAppeared(in: place.window, windowRemembers: true)
+        for named in [[place.marked], [place.other, place.another]] {
+            keyboardMoves = []
+            XCTAssertTrue(place.window.makeFirstResponder(page))
+            ReaderControlsFocus.place(in: place.window)
+            XCTAssertTrue(FormattedTextView.webView(holding: place.window.firstResponder) == nil, "The page kept the keyboard")
+            for control in named {
+                time += 0.06
+                VoiceOverLanding.shared.voiceOverLanded(on: control)
+            }
+            letTheMainQueueRun(for: VoiceOverLanding.keyboardDelay + 0.2)
+            XCTAssertEqual(keyboardMoves, [place.marked], "The keyboard did not go to Play after landings on \(named.map(\.title))")
+            VoiceOverLanding.shared.voiceOverLanded(on: place.marked)
+            XCTAssertTrue(VoiceOverLanding.shared.element(in: place.window) === place.marked, "VoiceOver is on Play")
+        }
+        XCTAssertEqual(moves, [], "VoiceOver was asked though it had followed the keyboard")
+
+        // A control that can't have the keyboard is asked for, and VoiceOver's landing there is no longer one in the page.
+        place.marked.refusesFirstResponder = true
+        VoiceOverLanding.shared.voiceOverComes(into: page)
+        VoiceOverLanding.shared.moveToMarkedElement(in: place.window)
+        XCTAssertEqual(moves, [place.marked])
+        VoiceOverLanding.shared.voiceOverLanded(on: place.marked)
+        XCTAssertTrue(VoiceOverLanding.shared.element(in: place.window) === place.marked, "VoiceOver followed the request")
     }
 
     /// SwiftUI puts a text field's identifier on the field's cell alone, which is also what VoiceOver lands on. Until

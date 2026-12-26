@@ -63,11 +63,28 @@ enum ReaderControlsFocus {
     /// The reader's keys still work: the app's key monitor takes them
     /// whatever the first responder is.
     ///
-    /// A plain text never has the keyboard, so Play, or another control that
-    /// has it, keeps it. From there VoiceOver has yet to follow (B249).
-    static func place(in window: NSWindow) {
-        if FormattedTextView.webView(holding: window.firstResponder) != nil { window.makeFirstResponder(nil) }
-        VoiceOverLanding.shared.moveToMarkedElement(in: window, leavesText: true)
+    /// A plain text never has the keyboard, and VoiceOver leaves it only
+    /// while the text is hidden from it (B249): `hidesText` does that, and
+    /// shows it again. Formatted text needs none.
+    static func place(in window: NSWindow, hidesText: VoiceOverLanding.TextHider? = nil) {
+        if let page = FormattedTextView.webView(holding: window.firstResponder) {
+            window.makeFirstResponder(nil)
+            // Until Play has the keyboard VoiceOver stays in the page. It landed there once more in 1 of 65 ways out.
+            VoiceOverLanding.shared.voiceOverComes(into: page)
+        }
+        VoiceOverLanding.shared.moveToMarkedElement(in: window, leavesText: true, hidesText: hidesText)
+    }
+}
+
+/// The Mac's web view of a formatted text. It tells when it gets the keyboard,
+/// which WebKit gives it as VoiceOver comes back into the page from a control
+/// that had it: 28 of 28 on GitHub's Mac. The page told of no focus then, and
+/// in 16 of the 28 AppKit of no landing (B287).
+final class FormattedTextWebView: WKWebView {
+    override func becomeFirstResponder() -> Bool {
+        guard super.becomeFirstResponder() else { return false }
+        VoiceOverLanding.shared.pageTookFocus(self)
+        return true
     }
 }
 
@@ -86,6 +103,10 @@ struct FormattedTextView: NSViewRepresentable {
         coordinator.takeKeyboardFocus = { [weak webView] in
             guard let webView else { return }
             webView.window?.makeFirstResponder(webView)
+            VoiceOverLanding.shared.voiceOverComes(into: webView)
+        }
+        coordinator.pageTookFocus = { [weak webView] in
+            if let webView { VoiceOverLanding.shared.pageTookFocus(webView) }
         }
         // How the coordinator tells that the person moved elsewhere while a
         // focus waited for its page (B57).
@@ -109,10 +130,11 @@ struct FormattedTextView: NSViewRepresentable {
     ///
     /// Only an element of this window says so. AppKit knows none of a page's
     /// own elements, and as VoiceOver lands on one it names another of the
-    /// app's: in the runs of December 24 mostly a title-bar button of the
-    /// Library's window, at times that window's whole content. So a landing
-    /// in another window, or on a view that holds `view`, doesn't show that
-    /// VoiceOver has left the page; the keyboard says where it is then.
+    /// app's, which `VoiceOverLanding` tells by the page's focus
+    /// (`VoiceOverPageLandings`). On a chapter's heading VoiceOver may land
+    /// without that focus. So a landing in another window, or on a view that
+    /// holds `view`, doesn't show either that VoiceOver has left the page;
+    /// the keyboard says where it is then.
     static func voiceOverIsOutside(_ view: NSView?) -> Bool {
         guard let view, let window = view.window, let landed = VoiceOverLanding.shared.element(in: window) else { return false }
         guard let landed = landed as? NSView else { return true }

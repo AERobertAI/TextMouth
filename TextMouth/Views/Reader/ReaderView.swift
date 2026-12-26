@@ -419,6 +419,10 @@ struct ReaderBookContent: View {
     /// Whether the text a switch is about to show takes focus, because the
     /// text it replaces had it.
     @State private var newTextTakesFocus = false
+    /// Whether the plain text is hidden from VoiceOver, for the moment in
+    /// which Control-Tab takes it from there to Play (B249). It is this
+    /// reader's own: another window's text stays where it is.
+    @State private var plainTextIsHidden = false
 
     /// The book content of `viewModel`'s reader.
     init(viewModel: ReaderViewModel) {
@@ -481,7 +485,10 @@ struct ReaderBookContent: View {
     /// formatted text owes it.
     private var plainText: some View {
         ReaderTextArea(viewModel: viewModel)
+            .accessibilityHidden(plainTextIsHidden)
             .onAppear {
+                // A text that comes back from a switch is there for VoiceOver.
+                plainTextIsHidden = false
                 guard newTextTakesFocus else { return }
                 newTextTakesFocus = false
                 // On the next turn, when the area is in the window's tree.
@@ -582,7 +589,9 @@ struct ReaderBookContent: View {
         viewModel.formattedText?.focusWentElsewhere()
         #if os(macOS)
         guard let window = viewModel.hostWindow else { return }
-        ReaderControlsFocus.place(in: window)
+        var hidesText: VoiceOverLanding.TextHider?
+        if shownMode == .plain { hidesText = { plainTextIsHidden = $0 } }
+        ReaderControlsFocus.place(in: window, hidesText: hidesText)
         #endif
     }
 }

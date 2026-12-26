@@ -71,7 +71,7 @@ Space plays or pauses once wherever the keyboard is, since `KeyboardShortcutMana
 When Headings, the Sleep Timer, Bookmarks or Search in Book closes, the reader tries to return VoiceOver to the control it left, or to Play if that control has gone.
 `KeptCopiesSheet` asks to return VoiceOver to the Kept Copies button in Book Information on close (`VoiceOverFocus(returnsVoiceOverOnClose: true)`), and asks nothing as it opens.
 After the last copy is deleted the button is gone, and TextMouth sends VoiceOver nowhere (not measured with VoiceOver yet).
-In Formatted Text AppKit names a title bar button as VoiceOver's element; the web view stands for it, and nothing is asked.
+In Formatted Text, which has VoiceOver back by itself, nothing is asked ([how it is known](#voiceover-in-a-web-page)).
 On the iPhone, `systemFocusOnArrival` leaves a sheet's opening to iOS, and only Edit Mode's Move and Export set it.
 A list of choices (`PhoneChoiceSheet`) starts on the current one, scrolled into view first, and on iOS's own place when there is none.
 Closing Add to Library asks for its button only if that button opened the sheet, nothing was chosen in it, the Library still shows, and no alert or question waits (FR109).
@@ -104,10 +104,9 @@ Play doesn't wait as a book opens.
 Control-Tab out of the text does wait 0.5 seconds after the key.
 Where Play got the keyboard in the turn in which Formatted Text lost it, VoiceOver went to the book's title 0.02 to 0.06 seconds later, and followed no request 1.2 seconds after that, 12 of 12.
 With the wait it landed nowhere in between, and followed the keyboard to Play, 10 of 10 (both in `final-lead-order`).
-Out of Plain Text VoiceOver is asked for Play at once if Play has the keyboard; it stays on the text (B249), unless the text is being hidden.
 In that half second a click or Control-Tab again ends the way to Play, and another key doesn't, unless it takes the keyboard elsewhere (`keyGoesOn`).
-The listener counts as out of the text then (`isLeavingText`), so Control-Tab again goes back in, from Plain Text too, and a sheet that closes gives VoiceOver back to Play.
-Out of Plain Text this holds until VoiceOver lands or the arrival ends (`isInside`).
+The listener counts as out of the text then (`isLeavingText`), so Control-Tab again goes back in, and a sheet that closes gives VoiceOver back to Play.
+[Out of Plain Text](#out-of-plain-text-to-play) the same holds, until VoiceOver lands or the arrival ends (`isInside`).
 
 VoiceOver hears only of a keyboard that moves, so where the control has it already, the window takes it for one turn of the main queue.
 A key in that turn gives the control the keyboard first, and what it does there stands.
@@ -116,6 +115,50 @@ A LongList keeps it, since it tells of its rows itself: after a Delete VoiceOver
 A control that can't have the keyboard, such as a text, a progress bar or a dimmed button, is asked for in such a sheet after VoiceOver is told its window, as at every second request.
 That doesn't help yet: in 22 of 22 sheets that start on a text VoiceOver stayed on Close (run 51602777650).
 The window names the control as its focused element once the app has moved the keyboard there, so only a landing counts as VoiceOver's arrival then.
+
+## Out of Plain Text to Play
+<!-- id: voiceover-out-of-plain-text; keys: B249, hidesText, HiddenText, accessibilityHidden, longestHiding, Control-Tab, stays on the text; src: TextMouth/Platform/macOS/Views/VoiceOverFocus.swift, TextMouth/Views/Reader/ReaderView.swift, TextMouthProductionTests/VoiceOverLandingTests.swift, TextMouthProductionTests/ReaderBookContentTests.swift -->
+
+Plain Text never has the keyboard, so Play mostly has it already, and VoiceOver is asked for Play at once.
+While it could see the text it stayed there, 35 of 35 in three ways to ask, so the text is hidden from it (`accessibilityHidden`) as it is asked (`hidesText`, B249).
+So it was on Play after 0.3 to 0.4 seconds and said it once and whole, 54 of 54 (part `tabs-1`).
+The text is back 0.5 seconds after VoiceOver's landing on Play, or on another control that the listener went on to, and VoiceOver said nothing of its return.
+It is back at once with a click, Control-Tab into it again, a sheet, another window or another book, and after 1.5 seconds at the latest, by a timer that nothing cancels (`HiddenText`).
+Each window hides its own text.
+Where the keyboard was on another control, VoiceOver follows it to Play, 12 of 12, and nothing is hidden.
+
+## VoiceOver in a web page
+<!-- id: voiceover-in-web-page; keys: B287, VoiceOverPageLandings, pageTookFocus, leftInPage, wrong element, holdsListener, focusin, Skip Forward; src: TextMouth/Services/VoiceOverArrival.swift, TextMouth/Platform/macOS/Views/VoiceOverFocus.swift, TextMouth/Platform/macOS/Views/Reader/FormattedTextView.swift, TextMouthProductionTests/VoiceOverLandingTests.swift -->
+
+AppKit has no element for a paragraph of Formatted Text.
+As VoiceOver lands on one, it names any other element of the app, or tells of no landing (14 of 68 that the app asked for).
+Its notice holds only that element and the name of the assistive technology, so nothing in it says that the element is wrong.
+Where it was in the book's own window, such as "Heading 15 of 24", VoiceOver counted as out of the text: skips, headings and Go to Page left it behind, 70 of 70 (B287).
+
+So `VoiceOverLanding` judges a landing by when it comes (`VoiceOverPageLandings`).
+It is in the page, and VoiceOver counts as there from the start:
+
+- up to 0.5 seconds after the app has given the page the keyboard for one of its paragraphs (`voiceOverComes(into:)`), and so are others up to 0.2 seconds after it;
+- once, up to 0.25 seconds after the page's `focusin`, since VoiceOver's own keys take the page's focus along (`pageTookFocus`); the message may come after the landing too;
+- in the same way after the page got the keyboard, which WebKit gives it as VoiceOver comes back from a control that had it (`FormattedTextWebView`);
+- as in the first case, when the window comes back to the front and VoiceOver was in the page as it went (`leftInPage`).
+  WebKit may send a `focusin` then wherever VoiceOver is, so that alone counts for nothing in the first 0.5 seconds.
+
+Any other landing is where AppKit says.
+So with VoiceOver on Skip Forward and the keyboard still in the page, a press of that button leaves it there.
+By this rule VoiceOver went along with 99 of 99 skips and 50 of 50 moves by heading (`inside-1`, `inside-2`).
+Replayed over three runs, this told all of 182 landings in a page from 113 in a sheet over it, with WebKit's taking of the keyboard for the `focusin`, which the logs didn't hold.
+On the group "Playback controls", which leaves the keyboard in the page, VoiceOver stayed at a skip by the key, 14 of 14 (`inside-2`).
+
+VoiceOver's own way from a control back into the paragraph that it left brought no `focusin`, 28 of 28, and no landing in 16 of them (`inside-1`).
+The keyboard came back each time, 0.4 to 0.6 seconds before VoiceOver was on the paragraph.
+Since `FormattedTextWebView` tells of it, a skip after that takes VoiceOver along, 14 of 14, and 0 of 14 without (`inside-2`).
+
+Known limits, where the landing is judged by AppKit's element, and the buttons of the title bar alone stand for the page:
+
+- VoiceOver's own keys took it to a chapter's heading without moving the page's focus, 1 of 1;
+- on the way back from a control a landing told as VoiceOver goes from the page on to its paragraph, 12 of 28, is no longer in the time after the keyboard;
+- by the code, from a group or a text beside the page, which leave the keyboard in the page, nothing tells of the way back.
 
 ## A field that a press draws on the Mac
 <!-- id: field-drawn-by-a-press; keys: B251, onAppear, FocusState, FocusState lost, accessibilityPerformPress, performClick, Edit Note, Rename; src: TextMouth/Views/Reader/BookmarkPanelView.swift, TextMouth/Views/AudioEditor/AudioEditorMarkersSheet.swift, TextMouthProductionTests/AccessibilityTestSupport.swift -->
