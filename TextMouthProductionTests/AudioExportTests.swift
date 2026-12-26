@@ -75,6 +75,10 @@ final class AudioExportTests: XCTestCase {
         try TestMachine.skipUnlessGitHubRunner("A regression in numeric bounds could stop the test host")
         let clip = Self.shortClip
         XCTAssertThrowsError(try AudioExportJob.spans(of: [clip], at: .infinity))
+        XCTAssertEqual(try AudioEditBase.frame(at: 0.25, rate: Self.rate), 2_000)
+        XCTAssertThrowsError(try AudioEditBase.frame(at: .greatestFiniteMagnitude, rate: Self.rate))
+        XCTAssertThrowsError(try AudioEditBase.frame(at: 1, rate: 0.01))
+        XCTAssertThrowsError(try AudioEditBase.frame(at: 1, rate: Double(Int32.max) + 1))
         XCTAssertEqual(AudioExportJob.estimatedBytes(for: 10, growingFrom: 3, to: 1), 4)
         XCTAssertEqual(AudioExportJob.estimatedBytes(for: .max, growingFrom: 1, to: 8), .max)
         let file = BookExportFile(source: .copy(clip.url), path: "clip.wav", byteCount: .max)

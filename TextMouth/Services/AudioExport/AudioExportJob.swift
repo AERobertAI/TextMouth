@@ -188,7 +188,7 @@ enum AudioExportJob {
         let chapters = try source.headings.map { heading in
             // A heading past its track's end, of a track cut since, stays in it.
             guard spans.indices.contains(heading.track), heading.start.isFinite,
-                  let place = Int64(exactly: (max(0, heading.start) * base.sampleRate).rounded()) else {
+                  let place = try? AudioEditBase.frame(at: max(0, heading.start), rate: base.sampleRate) else {
                 throw AudioExportError.notConverted("invalid chapter position") // l10n: no (debug log)
             }
             let span = spans[heading.track]

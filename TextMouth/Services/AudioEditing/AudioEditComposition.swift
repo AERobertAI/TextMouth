@@ -47,6 +47,17 @@ struct AudioEditBase: Sendable {
         guard !ImportAudioConverter.isNeverDecodedInApp(url) else { throw AudioEditError.unreadableAudio }
     }
 
+    /// A file's length or a chapter time as a frame number. Both the
+    /// frame and the timescale used by the renderer must fit Core Media.
+    /// A finite time can still overflow after multiplication by the rate.
+    static func frame(at seconds: TimeInterval, rate: Double) throws -> Int64 {
+        guard let scale = CMTimeScale(exactly: rate.rounded()), scale > 0,
+              let frame = Int64(exactly: (seconds * rate).rounded()) else {
+            throw AudioEditError.unreadableAudio
+        }
+        return frame
+    }
+
     /// Reads the audio at `url`.
     /// - Throws: as `requireOpenable(_:name:)` does, and `.unreadableAudio`
     ///   for a file AVFoundation can't read.
@@ -60,18 +71,16 @@ struct AudioEditBase: Sendable {
             throw AudioEditError.unreadableAudio
         }
         let (timeRange, descriptions, dataRate) = loaded
-        guard let format = descriptions.first?.audioStreamBasicDescription,
-              format.mSampleRate > 0, format.mChannelsPerFrame > 0 else {
+        guard let format = descriptions.first?.audioStreamBasicDescription, format.mChannelsPerFrame > 0 else {
             throw AudioEditError.unreadableAudio
         }
         let rate = format.mSampleRate
         // An asset of indefinite length, or one longer than any count of
         // frames, is no audio to edit.
-        guard let frames = Int64(exactly: (timeRange.duration.seconds * rate).rounded()), frames > 0 else {
-            throw AudioEditError.unreadableAudio
-        }
-        let chapters = await AudioPlaybackService.extractChapters(from: url).map {
-            AudioEditTimeline.Chapter(frame: Int64(($0.startTime * rate).rounded()), title: $0.title)
+        let frames = try frame(at: timeRange.duration.seconds, rate: rate)
+        guard frames > 0 else { throw AudioEditError.unreadableAudio }
+        let chapters = try await AudioPlaybackService.extractChapters(from: url).map {
+            AudioEditTimeline.Chapter(frame: try frame(at: $0.startTime, rate: rate), title: $0.title)
         }
         return AudioEditBase(
             url: url,
