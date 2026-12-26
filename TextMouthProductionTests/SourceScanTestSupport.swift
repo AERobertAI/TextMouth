@@ -44,10 +44,12 @@ struct AppSourceFile {
             line: line
         )
         var sources: [AppSourceFile] = []
+        let prefix = resolvedRoot.path + "/"
         for case let url as URL in files where url.pathExtension == "swift" {
             sources.append(AppSourceFile(
                 name: url.lastPathComponent,
-                path: relativePath(of: url, in: resolvedRoot),
+                // Resolving every file's links takes longer than reading it, and is needed only for one named another way.
+                path: url.path.hasPrefix(prefix) ? String(url.path.dropFirst(prefix.count)) : relativePath(of: url, in: resolvedRoot),
                 text: try String(contentsOf: url, encoding: .utf8)
             ))
         }
@@ -63,5 +65,20 @@ struct AppSourceFile {
         let prefix = root.resolvingSymlinksInPath().path + "/"
         let path = url.resolvingSymlinksInPath().path
         return path.hasPrefix(prefix) ? String(path.dropFirst(prefix.count)) : url.lastPathComponent
+    }
+}
+
+extension String {
+    /// Whether the text holds `words` at all, by a search of its bytes. A
+    /// scan asks this of a file before it takes it apart into lines or
+    /// characters, which is slow in a Debug build and finds nothing in the
+    /// many files that do not name what it looks for.
+    func holds(_ words: String) -> Bool {
+        var text = self
+        return text.withUTF8 { text in
+            Array(words.utf8).withUnsafeBytes { words in
+                memmem(text.baseAddress, text.count, words.baseAddress, words.count) != nil
+            }
+        }
     }
 }
