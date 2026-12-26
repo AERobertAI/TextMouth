@@ -43,7 +43,7 @@ It changes nothing in a title: Book Information, a reader window, Now Playing, S
   - The row reached is selected, and the list scrolls to show it whole.
     VoiceOver follows the selection and reads the row as it reads any row, and TextMouth says nothing more.
   - The rows reached are those the list shows, in its order: the Folders section's folders, by their names as written; the Feeds section's feeds, in the order it shows them; the books, episodes, and articles listed, and, in a feed's folder, its downloaded items first, then its other books.
-    A feed's item that is not downloaded has no row to select, and is not reached.
+    A feed's item that is not downloaded is not reached.
 - In Ignored When Typing and Sorting, every Library list sorts titles by where they file, so The Hobbit is among the H's, and shows its row as "Hobbit, The", with the article after the main title, so a subtitle keeps its place: "Hobbit, The: There and Back Again".
   Two titles that file the same, "Hobbit" and "The Hobbit", stay apart, the one without the article first.
   - It applies to the Title sort and to every tie broken by title, in Folders, All Items, Unopened, Recently Opened, and any view of your own, and to the ties a view's limit breaks by title.
@@ -95,12 +95,13 @@ Feed.
 Unsubscribed.
 10 of 381 episodes listed.
 Not checked since", then the day and time of the last check.
+For an episode or article not downloaded, it says what the row says, then its feed.
 With nothing selected it says "Nothing is selected."
 
 ## Speak Full Info
 <!-- id: speak-full-info; keys: full summary, double press, Where Am I? Full Summary, SummaryPress; src: TextMouth/Models/SummaryPress.swift, TextMouth/ViewModels/LibraryInfoSpeaker.swift, TextMouth/Models/LibraryInfoWording.swift, TextMouth/ViewModels/ReaderViewModel+WhereAmI.swift -->
 
-Speak Full Info, Shift-Command-I pressed twice quickly or Library menu, Speak Full Info, speaks the selected row's full summary: the first Shift-Command-I starts the brief summary at once, and a second within the double-press time (see the Shortcuts tab, below) switches to the full one.
+Speak Full Info, Shift-Command-I pressed twice quickly or Library menu, Speak Full Info, speaks the selected row's full summary: the first Shift-Command-I starts the brief summary at once, and a second within the [double-press time](settings-shortcuts.md#double-press-time) switches to the full one.
 A press of Shift-Command-I while a summary speaks stops it, as Speak Full Info does while the full one speaks, and Shift-Command-I on another row while a summary speaks speaks that row's summary instead, or, with nothing selected, says "Nothing is selected."
 However soon it follows the last summary, Shift-Command-I speaks the brief one: a quick third press does not reach the full summary.
 
@@ -166,6 +167,7 @@ A book's full summary adds:
 
 A folder's adds its subfolders and the time left in all its books.
 A feed's adds its folder and its address.
+For an episode or article not downloaded, it adds what opening the row does, as in "Downloads it, then opens it."
 The full summary of a text book that records an encoding, guessed or chosen (see [What TextMouth reads](reads-text-files.md)), says so right after the bookmarks.
 The sentence is "Text encoding: Windows-1251 (Cyrillic), guessed." or "Text encoding: Shift JIS (Japanese), chosen."
 The brief summary does not, and a book that records no encoding has no such sentence, since Speak Full Info never reads a book's file to find one.
