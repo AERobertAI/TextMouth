@@ -31,48 +31,8 @@ final class PagesUpgradeTests: XCTestCase {
 
     // MARK: - The Versions
 
-    /// The page reader's version each format with pages is at: EPUB at 1.0.5 (pictures in table cells, B171 and B195),
-    /// HTML at 1.0.7 (the same; at 1.0.5 reader mode's choice, FR67; at 1.0.4 the text decoder's unmarked Unicode and
-    /// ISO-2022-JP declarations), plain text at 1.1.0 (no heading at a line without capitals, B198; at 1.0.1 the same
-    /// decoder), rich text (.rtf and .rtfd), read by TextMouth's own reader
-    /// since FMT47 and with its follow-ups since, and pictures by their descriptions, DR35, at 1.3.0, Word (.doc: 97-2003
-    /// since FMT47, and Word 6 and Word 95 with it since, and pictures by their descriptions, DR35) at 1.4.0, Word (.docx,
-    /// with its table styles and document defaults, its symbols by font, and its
-    /// line breaks as lines, B159, and pictures by their descriptions, DR35, and table styles' symbol fonts, DR20, since) at 1.5.0, Word 2003 XML (.wordml, read by its own
-    /// reader since FMT53, with hidden row marks and symbols by font, and pictures by their descriptions and table styles' symbol fonts, since) at 1.4.0, OpenDocument
-    /// text (.odt) at 1.2.0 (pictures' descriptions marked, B257), Kindle books (.mobi, .azw3) at 1.1.4 (a page file's pages preserve words, B73, and
-    /// begin at theirs in Chinese, Japanese, and Thai too, B81, and pictures in table cells, B171 and B195),
-    /// DAISY at 1.0.3 (empty pages numbered through all of a book's files, the same pictures too, and DAISY 3's pictures, links, and text by their words, and its producer's notes, B194, B201, and B207, and DAISY 2.02's line breaks and numbers of sentences), braille at 1.4.0 (more divided words, lines continued by a sign, contents pages, passages set in, and more of UEB's and EBAE's signs, FU85, FU88, FU99, B219, and B226; at 1.3.0 divided words, DR07, lists, DR08, EBAE's numbers, B147, and British books, B155; before it page numbers read where each layout puts them, B25, running heads, Roman change lines, Chapter rows that run into text, and stray long lines),
-    /// pictures of pages and comic book archives at 1.1.0 (lines whose letters touch, B56, and a comic's words in the
-    /// story's order, DR14), slide decks and Keynote presentations at 1.1.0 (the slide's number before its title, FR63, and a deck's pictures marked, B257),
-    /// and the rest at 1.0.0.
-    private static func expectedVersion(of format: BookFormat) -> String {
-        switch format {
-        case .epub: return "1.0.5"
-        case .html: return "1.0.7"
-        case .txt: return "1.1.0"
-        case .rtf, .rtfd: return "1.3.0"
-        case .doc, .wordml: return "1.4.0"
-        case .docx: return "1.5.0"
-        case .odt: return "1.2.0"
-        case .mobi: return "1.1.4"
-        case .braille: return "1.4.0"
-        case .daisy: return "1.0.3"
-        case .pdf, .picture, .comic, .slides, .spreadsheet, .iworkKeynote, .iworkPages, .iworkNumbers: return "1.1.0"
-        default: return "1.0.0"
-        }
-    }
-
-    /// Only the formats that gained pages have a page reader; every other
-    /// format has none, so no book of it is ever read again for pages. EPUB
-    /// and HTML, whose shared converter changed a heading's label, then
-    /// stopped taking "Page" alone for a page's label, then took a leading
-    /// "Page" off every label, and then kept a table cell's lone picture, are
-    /// at 1.0.4 (HTML was at 1.0.4 already, and plain text at 1.0.1, with the
-    /// text decoder's new steps, and each went on since, `expectedVersion(of:)`);
-    /// the others have not
-    /// changed since they gained pages, except rich text and Word 97-2003, which
-    /// went to TextMouth's own readers at 1.1.0.
+    /// OnDiskContractTests pins each version. Here each format with pages
+    /// must need a first reading and accept its current stamp thereafter.
     func testOnlyTheFormatsWithPagesHaveAPageReader() {
         // Pictures of pages and comic book archives (FMT34) have their pages from their first reading.
         let withPages: Set<BookFormat> = [
@@ -85,11 +45,11 @@ final class PagesUpgradeTests: XCTestCase {
             .iworkPages, .iworkNumbers, .spreadsheet,
         ]
         for format in BookFormat.allCases {
-            XCTAssertEqual(
-                PageReaderVersions.current(for: format),
-                withPages.contains(format) ? Self.expectedVersion(of: format) : nil,
-                format.rawValue
-            )
+            let current = PageReaderVersions.current(for: format)
+            XCTAssertEqual(current != nil, withPages.contains(format), format.rawValue)
+            XCTAssertEqual(PageReaderVersions.isOutdated(format: format, stored: nil, tables: nil),
+                           withPages.contains(format), format.rawValue)
+            XCTAssertFalse(PageReaderVersions.isOutdated(format: format, stored: current, tables: nil), format.rawValue)
         }
     }
 
@@ -118,12 +78,11 @@ final class PagesUpgradeTests: XCTestCase {
             book.pageReaderVersion = stored
             XCTAssertEqual(PageReaderVersions.isOutdated(book), outdated, "stored \"\(stored)\" of an EPUB")
         }
-        // Braille's is 1.3.0, for divided words, lists, EBAE's numbers, and
-        // British books (DR07, DR08, B147, B155), so a book stamped by 1.2.0,
-        // which 0.6.10 still wrote, is behind it and is read again once more.
+        // The last shipped braille reader predates the raised and lowered
+        // numbers, arithmetic signs and word fixes (B276, B277, B282).
         let braille = Book(title: "Outdated", format: .braille, filePath: "/tmp/outdated.brf", md5Hash: "m", folderPath: "")
         XCTAssertTrue(PageReaderVersions.isOutdated(braille), "no page reader recorded")
-        for (stored, outdated) in [("1.0.0", true), ("1.1.0", true), ("1.1.1", true), ("1.1.2", true), ("1.2.0", true), ("1.3.0", true), ("1.4.0", false), ("1.5.0", false)] {
+        for (stored, outdated) in [("1.0.0", true), ("1.1.0", true), ("1.1.1", true), ("1.1.2", true), ("1.2.0", true), ("1.3.0", true), ("1.4.0", true), ("9.0.0", false)] {
             var book = braille
             book.pageReaderVersion = stored
             XCTAssertEqual(PageReaderVersions.isOutdated(book), outdated, "stored \"\(stored)\" of a braille book")
@@ -474,6 +433,28 @@ final class PagesUpgradeTests: XCTestCase {
         XCTAssertEqual(row.bookmarks.first?.characterOffset, bookmarkBefore.characterOffset)
         assertPlaces(of: row, areAt: Self.braillePlaces, in: content)
         XCTAssertEqual(keptCopies(of: row), [])
+        XCTAssertEqual(LibraryViewModel.booksNeedingCacheUpdate([row], access: .live), [])
+    }
+
+    /// A paged book from 0.6.13 is due once even if its words happen
+    /// to read the same. Both the row and the record must keep the stamp.
+    func testBrailleFromReader140IsUpdatedOnce() async throws {
+        let world = try makeIntegrationWorld("Pages Upgrade Braille 140")
+        let fixture = try BraillePreferences.$tableForImports.withValue(Self.brailleTable) {
+            try makeBookBeforePages(
+                sample: "brf/pride-and-prejudice-ch1-grade1.brf", places: Self.braillePlaces,
+                withPages: true, stamp: "1.4.0", in: world
+            )
+        }
+        XCTAssertTrue(PageReaderVersions.isDueForPages(fixture.book))
+
+        await runBatch(in: world)
+
+        let row = try XCTUnwrap(world.library.bookByID(fixture.book.id))
+        let current = try XCTUnwrap(PageReaderVersions.current(for: .braille))
+        XCTAssertEqual(row.pageReaderVersion, current)
+        XCTAssertEqual(try BookInfo.load(from: row.tmbDirectory).state.pageReaderVersion, current)
+        assertPlaces(of: row, areAt: Self.braillePlaces, in: try MarkdownCacheService.loadFromCache(for: row))
         XCTAssertEqual(LibraryViewModel.booksNeedingCacheUpdate([row], access: .live), [])
     }
 
