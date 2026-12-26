@@ -181,7 +181,7 @@ final class LargeTextUITests: TextMouthUITestCase {
             accepting: [.scrolledPastTheEdge], acceptingTextCutByTheScroll: true
         )
         last.tap()
-        XCTAssertTrue(last.waitForNonExistence(timeout: Self.patience))
+        XCTAssertTrue(last.disappears(within: Self.patience))
         XCTAssertTrue(app.buttons["Add to Library"].appears(within: Self.patience))
     }
 

@@ -33,7 +33,7 @@ final class BookDetailsUITests: TextMouthUITestCase {
         XCTAssertEqual(series.value, "Quay Papers")
         XCTAssertTrue(again.contains { $0.label == "Number in Series" }, Self.describe(again))
         sheet.buttons["Cancel"].tap()
-        XCTAssertTrue(sheet.waitForNonExistence(timeout: Self.patience), "Cancel left the sheet open:\n\(app.debugDescription)")
+        XCTAssertTrue(sheet.disappears(within: Self.patience), "Cancel left the sheet open:\n\(app.debugDescription)")
     }
 
     /// Book Information says how many pictures a web page has and how many of

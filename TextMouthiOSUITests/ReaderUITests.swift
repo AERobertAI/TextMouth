@@ -189,7 +189,7 @@ final class ReaderUITests: TextMouthUITestCase {
         // Formatted text.
         try press(button, expecting: "Formatted text", in: app)
         let web = app.webViews.firstMatch
-        XCTAssertTrue(web.waitForExistence(timeout: Self.patience), "No web view for the formatted text:\n\(app.debugDescription)")
+        XCTAssertTrue(web.appears(within: Self.patience), "No web view for the formatted text:\n\(app.debugDescription)")
         let firstText = web.staticTexts.firstMatch
         XCTAssertTrue(firstText.waitForExistence(timeout: Self.patience), "The formatted text holds no words:\n\(app.debugDescription)")
         let words = Self.squeezed(firstText.label)
@@ -295,7 +295,7 @@ final class ReaderUITests: TextMouthUITestCase {
         keepScreenshot(of: app, named: "Book Actions")
         app.buttons["Book Info"].tap()
         XCTAssertTrue(
-            app.navigationBars["Book Information"].waitForExistence(timeout: Self.patience),
+            app.navigationBars["Book Information"].appears(within: Self.patience),
             "Book Info in the menu opened no sheet:\n\(app.debugDescription)"
         )
     }

@@ -73,7 +73,7 @@ final class SearchUITests: TextMouthUITestCase {
             let choice = app.buttons[mode].firstMatch
             guard choice.waitForExistence(timeout: Self.patience) else { return XCTFail("Missing \(mode)") }
             choice.tap()
-            XCTAssertTrue(app.navigationBars["Display"].waitForNonExistence(timeout: Self.patience))
+            XCTAssertTrue(app.navigationBars["Display"].disappears(within: Self.patience))
             let result = app.buttons.matching(
                 NSPredicate(format: "label CONTAINS[c] %@ AND label ENDSWITH %@", Self.word, ending)
             ).firstMatch
@@ -111,7 +111,7 @@ final class SearchUITests: TextMouthUITestCase {
         _ = try waitForResults(in: app)
 
         let matchCase = app.switches["Match Case"].firstMatch
-        XCTAssertTrue(matchCase.waitForExistence(timeout: Self.patience), "No Match Case switch:\n\(app.debugDescription)")
+        XCTAssertTrue(matchCase.appears(within: Self.patience), "No Match Case switch:\n\(app.debugDescription)")
         press(switch: matchCase, expecting: true, in: app)
         _ = try waitForStatus(ending: ["No matches"], in: app)
         XCTAssertFalse(app.staticTexts["Search results"].exists, "Results stayed for a word the book writes with a capital")
@@ -164,11 +164,11 @@ final class SearchUITests: TextMouthUITestCase {
         let first = try XCTUnwrap(results.first, "No result in: \(Self.describe(elements))")
 
         let row = app.buttons.matching(NSPredicate(format: "label == %@", first.label)).firstMatch
-        XCTAssertTrue(row.waitForExistence(timeout: Self.patience), "The first result isn't there to tap")
+        XCTAssertTrue(row.appears(within: Self.patience), "The first result isn't there to tap")
         row.tap()
 
         XCTAssertTrue(
-            app.buttons["Back to Book"].waitForNonExistence(timeout: Self.patience),
+            app.buttons["Back to Book"].disappears(within: Self.patience),
             "The sheet stayed open after a result was chosen:\n\(app.debugDescription)"
         )
         // Search in Book is under Book Actions (FR54), the control that opened the sheet.

@@ -111,7 +111,7 @@ final class PhoneTextRulesUITests: TextMouthUITestCase {
 
         // Back in Settings, the Text row counts the rules.
         let back = app.navigationBars["Text"].buttons.element(boundBy: 0)
-        XCTAssertTrue(back.waitForExistence(timeout: Self.patience), "No Back button:\n\(app.debugDescription)")
+        XCTAssertTrue(back.appears(within: Self.patience), "No Back button:\n\(app.debugDescription)")
         back.tap()
         let row = app.buttons["Text"]
         XCTAssertTrue(row.waitForExistence(timeout: Self.patience), "No Text row after leaving the screen:\n\(app.debugDescription)")
@@ -146,8 +146,8 @@ final class PhoneTextRulesUITests: TextMouthUITestCase {
         keepScreenshot(of: app, named: "Text, the rule editor")
 
         app.buttons["Cancel"].tap()
-        XCTAssertTrue(app.navigationBars[Editor.title].waitForNonExistence(timeout: Self.patience), "Cancel left the editor open")
-        XCTAssertTrue(app.buttons[Self.firstStandardRule].waitForExistence(timeout: Self.patience), "The rule changed though the editor was cancelled")
+        XCTAssertTrue(app.navigationBars[Editor.title].disappears(within: Self.patience), "Cancel left the editor open")
+        XCTAssertTrue(app.buttons[Self.firstStandardRule].appears(within: Self.patience), "The rule changed though the editor was cancelled")
     }
 
     // MARK: - Reset to Defaults
@@ -158,7 +158,7 @@ final class PhoneTextRulesUITests: TextMouthUITestCase {
         let app = try launch(sendingTheBook: false)
         try openTheTextScreen(in: app)
         let reset = app.buttons[Self.resetTextRules]
-        XCTAssertTrue(reset.waitForExistence(timeout: Self.patience), "No Reset to Defaults:\n\(app.debugDescription)")
+        XCTAssertTrue(reset.appears(within: Self.patience), "No Reset to Defaults:\n\(app.debugDescription)")
         reset.tap()
 
         let question = app.alerts["Reset Text Rules to Defaults?"]
@@ -167,9 +167,9 @@ final class PhoneTextRulesUITests: TextMouthUITestCase {
         XCTAssertTrue(question.staticTexts[message].exists, "The question does not name the counts:\n\(app.debugDescription)")
         XCTAssertTrue(question.buttons["Reset"].exists, "No Reset in the question")
         question.buttons["Cancel"].tap()
-        XCTAssertTrue(question.waitForNonExistence(timeout: Self.patience), "Cancel left the question up")
+        XCTAssertTrue(question.disappears(within: Self.patience), "Cancel left the question up")
         XCTAssertTrue(
-            app.buttons[Self.firstStandardRule].waitForExistence(timeout: Self.patience),
+            app.buttons[Self.firstStandardRule].appears(within: Self.patience),
             "The rules changed though the question was cancelled"
         )
     }
@@ -183,14 +183,14 @@ final class PhoneTextRulesUITests: TextMouthUITestCase {
         let app = try launch(sendingTheBook: false)
         try openTheTextScreen(in: app)
         let rule = app.buttons[Self.firstStandardRule]
-        XCTAssertTrue(rule.waitForExistence(timeout: Self.patience), "No row for the first standard rule:\n\(app.debugDescription)")
+        XCTAssertTrue(rule.appears(within: Self.patience), "No row for the first standard rule:\n\(app.debugDescription)")
 
         rule.press(forDuration: 1.2)
         let disable = app.buttons["Disable"]
-        XCTAssertTrue(disable.waitForExistence(timeout: Self.patience), "The row's menu has no Disable:\n\(app.debugDescription)")
+        XCTAssertTrue(disable.appears(within: Self.patience), "The row's menu has no Disable:\n\(app.debugDescription)")
         // The first rule cannot move up, and can move down.
-        XCTAssertTrue(app.buttons["Move Down"].waitForExistence(timeout: Self.patience), "The row's menu has no Move Down")
-        XCTAssertTrue(app.buttons["Delete"].waitForExistence(timeout: Self.patience), "The row's menu has no Delete")
+        XCTAssertTrue(app.buttons["Move Down"].appears(within: Self.patience), "The row's menu has no Move Down")
+        XCTAssertTrue(app.buttons["Delete"].appears(within: Self.patience), "The row's menu has no Delete")
         disable.tap()
 
         let off = NSPredicate(format: "value == %@", "Off")
@@ -199,10 +199,10 @@ final class PhoneTextRulesUITests: TextMouthUITestCase {
 
         // Back to Settings, whose Text row counts the rules that are on.
         let back = app.navigationBars["Text"].buttons.element(boundBy: 0)
-        XCTAssertTrue(back.waitForExistence(timeout: Self.patience), "No Back button:\n\(app.debugDescription)")
+        XCTAssertTrue(back.appears(within: Self.patience), "No Back button:\n\(app.debugDescription)")
         back.tap()
         let row = app.buttons["Text"]
-        XCTAssertTrue(row.waitForExistence(timeout: Self.patience), "No Text row after leaving the screen:\n\(app.debugDescription)")
+        XCTAssertTrue(row.appears(within: Self.patience), "No Text row after leaving the screen:\n\(app.debugDescription)")
         let counted = NSPredicate(format: "value == %@", "15 rules (14 enabled)")
         expectation(for: counted, evaluatedWith: row)
         waitForExpectations(timeout: Self.patience)
@@ -232,7 +232,7 @@ final class PhoneTextRulesUITests: TextMouthUITestCase {
         app.textFields[Editor.replacement].tap()
         try type("Oh-kah-for", intoFieldLabeled: Editor.replacement, in: app)
         add.tap()
-        XCTAssertTrue(app.navigationBars[title].waitForNonExistence(timeout: Self.patience), "Add left the editor open")
+        XCTAssertTrue(app.navigationBars[title].disappears(within: Self.patience), "Add left the editor open")
 
         // The new rule is the list's last, and the count line is under it: the list is swiped until the count line is
         // made (it is made after the rule above it), or to the list's end.

@@ -9,10 +9,10 @@ extension TextMouthUITestCase {
 
     /// Opens Add to Library, then New from Text…, and waits for the screen.
     func openNewFromText(in app: XCUIApplication) {
-        XCTAssertTrue(app.buttons["Add to Library"].waitForExistence(timeout: Self.patience), "No Add to Library:\n\(app.debugDescription)")
+        XCTAssertTrue(app.buttons["Add to Library"].appears(within: Self.patience), "No Add to Library:\n\(app.debugDescription)")
         app.buttons["Add to Library"].tap()
         XCTAssertTrue(
-            app.buttons["New from Text…"].waitForExistence(timeout: Self.patience),
+            app.buttons["New from Text…"].appears(within: Self.patience),
             "No New from Text… in the sheet:\n\(app.debugDescription)"
         )
         app.buttons["New from Text…"].tap()
@@ -85,7 +85,7 @@ final class NewFromTextUITests: TextMouthUITestCase {
     /// does (its summary's words are `PhoneNewFromTextTests`'s, and the sheet's audit `ScreenOrderUITests`'s).
     func testAddToLibraryOffersNewFromTextInTheMacsPlace() throws {
         let app = try launch(sendingTheBook: false)
-        XCTAssertTrue(app.buttons["Add to Library"].waitForExistence(timeout: Self.patience), "No Add to Library:\n\(app.debugDescription)")
+        XCTAssertTrue(app.buttons["Add to Library"].appears(within: Self.patience), "No Add to Library:\n\(app.debugDescription)")
         app.buttons["Add to Library"].tap()
         XCTAssertTrue(app.buttons["Open Book…"].waitForExistence(timeout: Self.patience), "The sheet never opened:\n\(app.debugDescription)")
 
@@ -138,7 +138,7 @@ final class NewFromTextUITests: TextMouthUITestCase {
 
         openNewFromText(in: app)
         swipeScreenAway(by: app.navigationBars[Self.screenTitle], in: app)
-        XCTAssertTrue(textArea.waitForNonExistence(timeout: Self.patience), "The swipe doesn't close an empty screen:\n\(app.debugDescription)")
+        XCTAssertTrue(textArea.disappears(within: Self.patience), "The swipe doesn't close an empty screen:\n\(app.debugDescription)")
 
         openNewFromText(in: app)
         try type("Low water came forty minutes late.", intoFieldLabeled: Self.newBookTextArea, isTextArea: true, in: app)
@@ -149,9 +149,9 @@ final class NewFromTextUITests: TextMouthUITestCase {
         XCTAssertEqual(textArea.value as? String, typed)
         app.buttons["Cancel"].tap()
         let alert = app.alerts["Discard your changes?"]
-        XCTAssertTrue(alert.waitForExistence(timeout: Self.patience), "Cancel did not ask before discarding typed text:\n\(app.debugDescription)")
+        XCTAssertTrue(alert.appears(within: Self.patience), "Cancel did not ask before discarding typed text:\n\(app.debugDescription)")
         alert.buttons["Discard"].tap()
-        XCTAssertTrue(textArea.waitForNonExistence(timeout: Self.patience), "Discard did not close the screen:\n\(app.debugDescription)")
+        XCTAssertTrue(textArea.disappears(within: Self.patience), "Discard did not close the screen:\n\(app.debugDescription)")
     }
 
     /// Cancel closes at once when only the title was changed, and asks before
@@ -176,14 +176,14 @@ final class NewFromTextUITests: TextMouthUITestCase {
         XCTAssertFalse(typed.isEmpty)
 
         app.buttons["Cancel"].tap()
-        XCTAssertTrue(alert.waitForExistence(timeout: Self.patience), "Cancel with typed text did not ask:\n\(app.debugDescription)")
+        XCTAssertTrue(alert.appears(within: Self.patience), "Cancel with typed text did not ask:\n\(app.debugDescription)")
         alert.buttons["Cancel"].tap()
         XCTAssertTrue(alert.waitForNonExistence(timeout: Self.patience), "Cancel on the discard alert did not dismiss it:\n\(app.debugDescription)")
         XCTAssertTrue(textArea.exists, "Cancel on the discard alert closed the editor")
         XCTAssertEqual(textArea.value as? String, typed)
 
         app.buttons["Cancel"].tap()
-        XCTAssertTrue(alert.waitForExistence(timeout: Self.patience), "Second Cancel did not ask:\n\(app.debugDescription)")
+        XCTAssertTrue(alert.appears(within: Self.patience), "Second Cancel did not ask:\n\(app.debugDescription)")
         alert.buttons["Discard"].tap()
         XCTAssertTrue(textArea.waitForNonExistence(timeout: Self.patience), "Discard did not close the screen:\n\(app.debugDescription)")
         XCTAssertTrue(app.navigationBars["Library"].exists, "Discard did not return to the Library:\n\(app.debugDescription)")

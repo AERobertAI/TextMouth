@@ -91,7 +91,7 @@ final class FileEditorUITests: TextMouthUITestCase {
 
         app.buttons["Cancel"].tap()
 
-        XCTAssertTrue(textView(in: app).waitForNonExistence(timeout: Self.patience), "Cancel left the editor open:\n\(app.debugDescription)")
+        XCTAssertTrue(textView(in: app).disappears(within: Self.patience), "Cancel left the editor open:\n\(app.debugDescription)")
         XCTAssertTrue(app.buttons["Play"].appears(within: Self.patience), "The reader is not under the editor:\n\(app.debugDescription)")
         XCTAssertFalse(app.alerts.firstMatch.exists, "Cancel asked about changes when there were none")
     }
@@ -125,7 +125,7 @@ final class FileEditorUITests: TextMouthUITestCase {
         XCTAssertTrue(question.appears(within: Self.patience), "Cancel did not ask again")
         question.buttons["Discard"].tap()
 
-        XCTAssertTrue(area.waitForNonExistence(timeout: Self.patience), "Discard left the editor open:\n\(app.debugDescription)")
+        XCTAssertTrue(area.disappears(within: Self.patience), "Discard left the editor open:\n\(app.debugDescription)")
         XCTAssertTrue(app.buttons["Play"].appears(within: Self.patience), "The reader is not under the editor")
     }
 
@@ -178,7 +178,7 @@ final class FileEditorUITests: TextMouthUITestCase {
         let question = app.alerts["Discard your changes?"]
         XCTAssertTrue(question.appears(within: Self.patience), "Cancel asked nothing after a refused save:\n\(app.debugDescription)")
         question.buttons["Discard"].tap()
-        XCTAssertTrue(app.navigationBars["Interface Text"].waitForNonExistence(timeout: Self.patience), "Discard left the editor open")
+        XCTAssertTrue(app.navigationBars["Interface Text"].disappears(within: Self.patience), "Discard left the editor open")
     }
 
     /// Settings has Edit Interface Text… above Export Interface Text…; it
@@ -231,7 +231,7 @@ extension TextMouthUITestCase {
 
         app.buttons["Save"].tap()
 
-        XCTAssertTrue(area.waitForNonExistence(timeout: Self.patience), "Save left the editor open:\n\(app.debugDescription)")
+        XCTAssertTrue(area.disappears(within: Self.patience), "Save left the editor open:\n\(app.debugDescription)")
         XCTAssertTrue(app.buttons["Play"].appears(within: Self.patience), "The reader is not under the editor:\n\(app.debugDescription)")
     }
 }

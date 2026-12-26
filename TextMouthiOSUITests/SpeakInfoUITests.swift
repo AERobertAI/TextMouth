@@ -37,7 +37,7 @@ final class SpeakInfoUITests: TextMouthUITestCase {
         tap(app.navigationBars.buttons.element(boundBy: 0), until: app.navigationBars["Library"], in: app, what: "Back")
         let rowStart = "\(Self.bookTitle), by \(Self.bookAuthor)"
         let row = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", rowStart)).firstMatch
-        XCTAssertTrue(row.waitForExistence(timeout: Self.patience), "No row for the book:\n\(app.debugDescription)")
+        XCTAssertTrue(row.appears(within: Self.patience), "No row for the book:\n\(app.debugDescription)")
 
         row.press(forDuration: 1.5)
 

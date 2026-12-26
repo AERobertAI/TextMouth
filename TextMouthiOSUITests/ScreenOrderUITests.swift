@@ -41,7 +41,7 @@ final class ScreenOrderUITests: TextMouthUITestCase {
             XCTAssertTrue(option.appears(within: Self.patience))
             assertListStarts(on: current, of: row, in: app)
             option.tap()
-            XCTAssertTrue(bar.waitForNonExistence(timeout: Self.patience))
+            XCTAssertTrue(bar.disappears(within: Self.patience))
             XCTAssertTrue(editor.appears(within: Self.patience))
         }
 
@@ -67,7 +67,7 @@ final class ScreenOrderUITests: TextMouthUITestCase {
     /// Cancel leaves the Library with its button marked, so that VoiceOver can return to it (FR109).
     func testTheAddToLibrarySheetHasTheSpecsOrder() throws {
         let app = try launch(sendingTheBook: false)
-        XCTAssertTrue(app.buttons["Add to Library"].waitForExistence(timeout: Self.patience), "No Add to Library:\n\(app.debugDescription)")
+        XCTAssertTrue(app.buttons["Add to Library"].appears(within: Self.patience), "No Add to Library:\n\(app.debugDescription)")
         app.buttons["Add to Library"].tap()
         XCTAssertTrue(app.buttons["Open Book…"].waitForExistence(timeout: Self.patience), "The sheet never opened:\n\(app.debugDescription)")
 
@@ -84,7 +84,7 @@ final class ScreenOrderUITests: TextMouthUITestCase {
 
         let sheet = app.navigationBars["Add to Library"]
         sheet.buttons["Cancel"].tap()
-        XCTAssertTrue(sheet.waitForNonExistence(timeout: Self.patience), "Cancel left the sheet open")
+        XCTAssertTrue(sheet.disappears(within: Self.patience), "Cancel left the sheet open")
         let button = app.buttons["library-bar-addToLibrary"]
         XCTAssertTrue(button.appears(within: Self.patience) && button.isHittable, "No marked button:\n\(app.debugDescription)")
         XCTAssertEqual(button.label, "Add to Library")
@@ -117,7 +117,7 @@ final class ScreenOrderUITests: TextMouthUITestCase {
         // language and size ("Download the English model, about 140 MB").
         let caption = "Choose the language in Settings, Transcription."
         let downloadStart = "Download the"
-        XCTAssertTrue(app.navigationBars[title].waitForExistence(timeout: Self.patience), "The sheet never opened:\n\(app.debugDescription)")
+        XCTAssertTrue(app.navigationBars[title].appears(within: Self.patience), "The sheet never opened:\n\(app.debugDescription)")
         // The sheet is ready once it has looked for the model: Download is offered, and Transcribe is dimmed.
         let download = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", downloadStart)).firstMatch
         XCTAssertTrue(download.waitForExistence(timeout: Self.patience), "The sheet offers no download:\n\(app.debugDescription)")
@@ -150,7 +150,7 @@ final class ScreenOrderUITests: TextMouthUITestCase {
         ])
 
         app.buttons["Cancel"].tap()
-        XCTAssertTrue(app.buttons["Book Actions"].waitForExistence(timeout: Self.patience), "Cancel never closed the sheet:\n\(app.debugDescription)")
+        XCTAssertTrue(app.buttons["Book Actions"].appears(within: Self.patience), "Cancel never closed the sheet:\n\(app.debugDescription)")
     }
 
     // MARK: - Settings
@@ -163,7 +163,7 @@ final class ScreenOrderUITests: TextMouthUITestCase {
     /// the sections' headings and the captions are not.
     func testSettingsHasTheSpecsOrder() throws {
         let app = try launch(sendingTheBook: false)
-        XCTAssertTrue(app.buttons["Settings"].waitForExistence(timeout: Self.patience), "No Settings button:\n\(app.debugDescription)")
+        XCTAssertTrue(app.buttons["Settings"].appears(within: Self.patience), "No Settings button:\n\(app.debugDescription)")
         app.buttons["Settings"].tap()
         XCTAssertTrue(app.navigationBars["Settings"].waitForExistence(timeout: Self.patience), "Settings never opened:\n\(app.debugDescription)")
 
@@ -273,13 +273,13 @@ final class ScreenOrderUITests: TextMouthUITestCase {
         XCTAssertEqual(app.buttons[last].value as? String, "High notes down", "Cancel changed the sound")
 
         sheet.buttons["Done"].tap()
-        XCTAssertTrue(sheet.waitForNonExistence(timeout: Self.patience), "Done left Sounds open")
+        XCTAssertTrue(sheet.disappears(within: Self.patience), "Done left Sounds open")
     }
 
     /// Settings passes Apple's audit, as it first appears, scrolled to the top.
     func testSettingsPassesTheAudit() throws {
         let app = try launch(sendingTheBook: false)
-        XCTAssertTrue(app.buttons["Settings"].waitForExistence(timeout: Self.patience), "No Settings button")
+        XCTAssertTrue(app.buttons["Settings"].appears(within: Self.patience), "No Settings button")
         app.buttons["Settings"].tap()
         XCTAssertTrue(app.navigationBars["Settings"].waitForExistence(timeout: Self.patience), "Settings never opened")
         // Dynamic Type is reported and not failed here: the audit flags a few
@@ -500,7 +500,7 @@ final class ScreenOrderUITests: TextMouthUITestCase {
 
         app.buttons["Save"].tap()
         XCTAssertTrue(
-            app.navigationBars["Book Information"].waitForNonExistence(timeout: Self.patience),
+            app.navigationBars["Book Information"].disappears(within: Self.patience),
             "Save left the sheet open:\n\(app.debugDescription)"
         )
     }

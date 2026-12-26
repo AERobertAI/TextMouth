@@ -1401,9 +1401,19 @@ class TextMouthUITestCase: XCTestCase {
 }
 
 extension XCUIElement {
-    /// Whether the element exists within `timeout` seconds, looking first without waiting: a wait on an element that is
-    /// already there costs about a second of XCUITest's own bookkeeping (the review of ci/ios-ui-tests, finding on time).
+    /// Whether the element exists within `timeout` seconds, looking first without waiting: XCUITest's own wait sleeps a
+    /// second before its first look, and 491 of the 535 waits of December 25's suite were met by then (TL93).
+    ///
+    /// Use it where the test then touches something or waits again. Where it reads the rest of the screen at once,
+    /// `waitForExistence` also gives that the second to come.
     func appears(within timeout: TimeInterval) -> Bool {
         exists || waitForExistence(timeout: timeout)
+    }
+
+    /// Whether the element is gone within `timeout` seconds, looking first without waiting, as `appears(within:)` does. It
+    /// must have been in the tree until now: what stood behind a menu, an alert or a sheet that has only just closed may
+    /// not be back yet, and would count as gone.
+    func disappears(within timeout: TimeInterval) -> Bool {
+        !exists || waitForNonExistence(timeout: timeout)
     }
 }

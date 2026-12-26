@@ -49,7 +49,7 @@ final class BrailleSettingsUITests: TextMouthUITestCase {
     func testTheListIsGroupedByLanguageAndMarksTheTableInUse() throws {
         let app = try openSettingsAtTheBrailleRow()
         app.buttons[Self.row].tap()
-        XCTAssertTrue(app.navigationBars[Self.row].waitForExistence(timeout: Self.patience), "The list never opened:\n\(app.debugDescription)")
+        XCTAssertTrue(app.navigationBars[Self.row].appears(within: Self.patience), "The list never opened:\n\(app.debugDescription)")
         let current = app.buttons[Self.defaultTable]
         XCTAssertTrue(current.waitForExistence(timeout: Self.patience), "No row for the table in use:\n\(app.debugDescription)")
         XCTAssertTrue(current.isSelected, "The table in use is not marked selected")
@@ -83,7 +83,7 @@ final class BrailleSettingsUITests: TextMouthUITestCase {
         XCTAssertTrue(foundFrench, "No French table in the list:\n\(app.debugDescription)")
         let label = french.label
         french.tap()
-        XCTAssertTrue(app.navigationBars[Self.row].waitForNonExistence(timeout: Self.patience), "The list stayed open after a choice")
+        XCTAssertTrue(app.navigationBars[Self.row].disappears(within: Self.patience), "The list stayed open after a choice")
         let button = app.buttons[Self.row]
         XCTAssertTrue(button.waitForExistence(timeout: Self.patience))
         XCTAssertEqual(button.value as? String, label, "The row does not say the choice")
@@ -101,11 +101,11 @@ final class BrailleSettingsUITests: TextMouthUITestCase {
 
         // Leave Settings and open them again: the screen is made afresh from the setting.
         app.buttons["Cancel"].tap()
-        XCTAssertTrue(app.navigationBars[Self.row].waitForNonExistence(timeout: Self.patience), "Cancel left the list open")
+        XCTAssertTrue(app.navigationBars[Self.row].disappears(within: Self.patience), "Cancel left the list open")
         let back = app.navigationBars["Settings"].buttons.element(boundBy: 0)
-        XCTAssertTrue(back.waitForExistence(timeout: Self.patience), "No Back button:\n\(app.debugDescription)")
+        XCTAssertTrue(back.appears(within: Self.patience), "No Back button:\n\(app.debugDescription)")
         back.tap()
-        XCTAssertTrue(app.navigationBars["Settings"].waitForNonExistence(timeout: Self.patience), "Settings stayed open")
+        XCTAssertTrue(app.navigationBars["Settings"].disappears(within: Self.patience), "Settings stayed open")
         try scrollToTheBrailleRow(afterOpeningSettingsIn: app)
         XCTAssertEqual(app.buttons[Self.row].value as? String, label, "The choice did not outlast leaving Settings")
     }

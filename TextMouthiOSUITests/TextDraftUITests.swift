@@ -44,7 +44,7 @@ final class TextDraftUITests: TextMouthUITestCase {
         let app = try launchFindingTheText()
         app.buttons["Not Now"].tap()
         XCTAssertTrue(
-            app.staticTexts[Self.question].waitForNonExistence(timeout: Self.patience), "Not Now left the question up:\n\(app.debugDescription)"
+            app.staticTexts[Self.question].disappears(within: Self.patience), "Not Now left the question up:\n\(app.debugDescription)"
         )
         // An editor would be up within a second or so.
         XCTAssertFalse(app.textViews["Text content"].waitForExistence(timeout: 3), "The text opened all the same:\n\(app.debugDescription)")
@@ -59,7 +59,7 @@ final class TextDraftUITests: TextMouthUITestCase {
         let question = app.staticTexts[Self.question]
         let textArea = app.textViews[Self.newBookTextArea]
         app.buttons["Not Now"].tap()
-        XCTAssertTrue(question.waitForNonExistence(timeout: Self.patience), "Not Now left the question up:\n\(app.debugDescription)")
+        XCTAssertTrue(question.disappears(within: Self.patience), "Not Now left the question up:\n\(app.debugDescription)")
 
         for answer in ["Not Now", "Continue"] {
             tap(app.buttons["Add to Library"], until: app.buttons["New from Text…"], in: app, what: "Add to Library")
@@ -72,7 +72,7 @@ final class TextDraftUITests: TextMouthUITestCase {
             } else {
                 XCTAssertFalse(app.buttons[Self.newBookAddButton].isEnabled, "Not Now opened a screen with text:\n\(app.debugDescription)")
                 app.buttons["Cancel"].tap()
-                XCTAssertTrue(textArea.waitForNonExistence(timeout: Self.patience), "Cancel did not close the empty screen:\n\(app.debugDescription)")
+                XCTAssertTrue(textArea.disappears(within: Self.patience), "Cancel did not close the empty screen:\n\(app.debugDescription)")
             }
         }
     }

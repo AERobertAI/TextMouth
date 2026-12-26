@@ -79,7 +79,7 @@ final class ProtectedImportUITests: TextMouthUITestCase {
         try waitUntilStill(app)
         XCTAssertTrue(heading.exists)
         try pressHardwareEscape()
-        XCTAssertTrue(heading.waitForNonExistence(timeout: Self.patience), "Escape left the password prompt open")
+        XCTAssertTrue(heading.disappears(within: Self.patience), "Escape left the password prompt open")
         XCTAssertTrue(app.navigationBars["Library"].appears(within: Self.patience), "Cancel did not return to the Library")
     }
 
@@ -123,7 +123,7 @@ final class ProtectedImportUITests: TextMouthUITestCase {
 
         try type(Self.password + "\n", into: refused, named: "password field", in: app)
         XCTAssertTrue(
-            app.staticTexts[Self.heading].waitForNonExistence(timeout: Self.patience),
+            app.staticTexts[Self.heading].disappears(within: Self.patience),
             "The right password never closed the question:\n\(app.debugDescription)"
         )
         // The reader asks again where the simulator's app has no Keychain to remember the password in.
@@ -200,7 +200,7 @@ final class ProtectedImportUITests: TextMouthUITestCase {
         importLocked(in: app)
         try type(Self.password + "\n", into: app.secureTextFields[Self.readersField], named: "password field", in: app)
         XCTAssertTrue(
-            app.staticTexts[Self.readersHeading].waitForNonExistence(timeout: Self.patience),
+            app.staticTexts[Self.readersHeading].disappears(within: Self.patience),
             "The right password never closed the question:\n\(app.debugDescription)"
         )
         _ = try openReaderSheet("Book Info", titled: "Book Information", waitingFor: "Cancel", in: app)
@@ -220,7 +220,7 @@ final class ProtectedImportUITests: TextMouthUITestCase {
         }
         wait(for: [expectation(for: NSPredicate(format: "isEnabled == false"), evaluatedWith: remove)], timeout: Self.patience)
         app.navigationBars["Book Information"].buttons["Cancel"].tap()
-        XCTAssertTrue(app.navigationBars["Book Information"].waitForNonExistence(timeout: Self.patience), "Cancel left the sheet up")
+        XCTAssertTrue(app.navigationBars["Book Information"].disappears(within: Self.patience), "Cancel left the sheet up")
     }
 
     // MARK: - Helpers

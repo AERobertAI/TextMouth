@@ -80,7 +80,7 @@ final class ImportEndUITests: TextMouthUITestCase {
         XCTAssertFalse(alert.exists, "The alert shows beside the question")
         keepScreenshot(of: app, named: "An archive's question")
         app.buttons["No Thanks"].tap()
-        XCTAssertTrue(question.waitForNonExistence(timeout: Self.patience), "The answer never closed the question:\n\(app.debugDescription)")
+        XCTAssertTrue(question.disappears(within: Self.patience), "The answer never closed the question:\n\(app.debugDescription)")
 
         for title in ["Tide Tables", "Deck Notes"] {
             XCTAssertTrue(button(beginning: title, in: app).appears(within: Self.patience), "\(title) is not in the Library:\n\(app.debugDescription)")
@@ -103,7 +103,7 @@ final class ImportEndUITests: TextMouthUITestCase {
             XCTAssertEqual(alert.buttons.allElementsBoundByIndex.map(\.label).sorted(), ["Keep", "Remove", "Try Again"])
             keepScreenshot(of: app, named: "A sent file that failed, before \(answer)")
             alert.buttons[answer].tap()
-            XCTAssertTrue(alert.waitForNonExistence(timeout: Self.patience), "\(answer) left the alert up")
+            XCTAssertTrue(alert.disappears(within: Self.patience), "\(answer) left the alert up")
         }
         XCTAssertTrue(FileManager.default.fileExists(atPath: file.path), "The file is gone after Keep")
 
