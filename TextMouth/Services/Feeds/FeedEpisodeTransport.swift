@@ -1,6 +1,7 @@
 import CryptoKit
 import Foundation
 import TextMouthFeeds
+import TextMouthParsers
 
 // MARK: - Naming a Transfer (FR53, phase F3)
 
@@ -17,7 +18,7 @@ struct FeedTransferKey: Hashable, Sendable {
     /// (`FeedDownloadManager.resumeDataFile(for:of:)`), and so is a file that
     /// arrived while nobody waited for it (`FeedTransferArrivals`).
     var fileStem: String {
-        let digest = SHA256.hash(data: Data(itemID.utf8)).prefix(16).map { String(format: "%02x", $0) }.joined()
+        let digest = SHA256.hash(data: Data(itemID.utf8)).prefix(16).lowercaseHex
         return "\(feedID.uuidString)-\(digest)"
     }
 }

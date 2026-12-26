@@ -303,7 +303,7 @@ package struct BardBraillePackage {
             let inArchive = folder.isEmpty ? path : folder + "/" + path
             if held.contains(inArchive) { sizes[path] = provider.byteCount(of: inArchive) ?? 0 }
         }
-        let digest = Insecure.MD5.hash(data: try provider.readFile(at: entryPath)).map { String(format: "%02hhx", $0) }.joined()
+        let digest = Insecure.MD5.hash(data: try provider.readFile(at: entryPath)).lowercaseHex
         return DAISYPackageInventory.contentHash(entryDigest: digest, files: sizes.map { (path: $0.key, size: $0.value) })
     }
 

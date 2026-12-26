@@ -215,7 +215,7 @@ struct VoiceSettingsView: View {
 
                     Slider(
                         value: $settingsViewModel.wordsPerMinute,
-                        in: 50...650,
+                        in: SettingsPolicy.wordsPerMinute.range,
                         step: 25
                     ) {
                         Text(SettingsWording.wordsPerMinuteTitle)
@@ -242,8 +242,8 @@ struct VoiceSettingsView: View {
 
                     Slider(
                         value: $settingsViewModel.pitchMultiplier,
-                        in: 0.5...2.0,
-                        step: 0.1
+                        in: SettingsPolicy.pitchMultiplier.range,
+                        step: SettingsPolicy.pitchStep
                     ) {
                         Text(SettingsWording.pitchTitle)
                     }

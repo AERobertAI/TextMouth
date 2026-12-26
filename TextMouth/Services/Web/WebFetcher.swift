@@ -336,18 +336,13 @@ enum WebFetcher {
         while let piece = try handle.read(upToCount: 1 << 20), !piece.isEmpty {
             hasher.update(data: piece)
         }
-        return hexadecimal(hasher.finalize())
+        return hasher.finalize().lowercaseHex
     }
 
     /// The SHA-256 digest of `text`, in hexadecimal: what a web page is
     /// compared by, the text it reads as.
     static func digest(ofText text: String) -> String {
-        hexadecimal(SHA256.hash(data: Data(text.utf8)))
-    }
-
-    /// `digest` in hexadecimal.
-    private static func hexadecimal(_ digest: SHA256.Digest) -> String {
-        digest.map { String(format: "%02x", $0) }.joined()
+        SHA256.hash(data: Data(text.utf8)).lowercaseHex
     }
 
     /// Removes the folder of a download that was imported or given up.

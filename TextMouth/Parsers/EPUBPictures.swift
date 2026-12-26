@@ -18,7 +18,7 @@ package struct BookPicture: Equatable, Sendable {
 
     /// The SHA-256 of `bytes`, as a description's record names a picture.
     package static func digest(of bytes: Data) -> String {
-        SHA256.hash(data: bytes).map { String(format: "%02hhx", $0) }.joined()
+        SHA256.hash(data: bytes).lowercaseHex
     }
 }
 

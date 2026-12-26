@@ -225,7 +225,7 @@ package struct PublicationFolder: Equatable, Sendable {
                 // An entry that cannot be read is no match for any checksum.
                 return nil
             }
-            files.append((entry.path, digest.finalize().map { String(format: "%02hhx", $0) }.joined()))
+            files.append((entry.path, digest.finalize().lowercaseHex))
         }
         return ContentChecksum.folderHash(ofDigests: files)
     }
