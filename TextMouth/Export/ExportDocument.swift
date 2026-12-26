@@ -83,9 +83,9 @@ package struct ExportChapterStart: Equatable, Sendable {
     package var title: String
 }
 
-/// The start of a page of the book (PG01), kept when the writer asks for the
-/// book's structure (`ExportWalkOptions.keepsPageMarkers`): a writer that has
-/// a place for pages (EPUB) makes a target of each one.
+/// The start of a page of the book (PG01), kept when the writer asks for it
+/// (`ExportWalkOptions.keepsPageMarkers`): EPUB and HTML make a target of each
+/// one, and braille writes its number (PG15).
 package struct ExportPageBreak: Equatable, Sendable {
     /// The page's label as content.md gives it: "12", "xii", "A-3".
     package var label: String
@@ -98,8 +98,9 @@ package struct ExportPageBreak: Equatable, Sendable {
 /// A place the book's contents point at that is no heading (B3): a heading
 /// annotation of content.md, which a converted book carries for a contents
 /// entry that names a styled paragraph, an anchor, or a deeper entry of a
-/// Kindle book. Kept with the pages (`ExportWalkOptions.keepsPageMarkers`):
-/// the writer makes an empty target of it and a contents entry at its level.
+/// Kindle book. Kept when the writer asks for it
+/// (`ExportWalkOptions.keepsNavigationTargets`): EPUB makes an empty target of
+/// it and a contents entry at its level.
 package struct ExportNavigationTarget: Equatable, Sendable {
     /// The entry's level, 1 to 6.
     package var level: Int
@@ -252,7 +253,7 @@ package enum ExportBlock: Equatable, Sendable {
     /// inside a paragraph is a run of it instead (`ExportRun.pageBreak`).
     case pageBreak(ExportPageBreak)
     /// A place the contents point at, between two blocks (B3): only in a
-    /// document walked with `ExportWalkOptions.keepsPageMarkers`. One inside a
+    /// document walked with `ExportWalkOptions.keepsNavigationTargets`. One inside a
     /// paragraph is a run of it instead (`ExportRun.navigationTarget`).
     case navigationTarget(ExportNavigationTarget)
 

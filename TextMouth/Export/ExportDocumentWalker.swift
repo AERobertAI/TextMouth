@@ -203,24 +203,32 @@ package struct ExportWalkOptions: Equatable, Sendable {
     /// Whether the document says where each chapter of the book begins
     /// (`ExportDocument.chapterStarts`).
     package var keepsChapters = false
-    /// Whether the document keeps content.md's page markers and heading
-    /// annotations, as places between blocks (`ExportBlock.pageBreak`,
-    /// `ExportBlock.navigationTarget`), inside text (`ExportRun.pageBreak`,
-    /// `ExportRun.navigationTarget`), and in a table's cells
+    /// Whether the document keeps content.md's page markers, as places
+    /// between blocks (`ExportBlock.pageBreak`), inside text
+    /// (`ExportRun.pageBreak`), and in a table's cells
     /// (`ExportTable.cellPages`), read where the reader reads them.
     package var keepsPageMarkers = false
+    /// Whether the document keeps content.md's heading annotations, as
+    /// places between blocks (`ExportBlock.navigationTarget`) and inside
+    /// text (`ExportRun.navigationTarget`), read where the reader reads them.
+    package var keepsNavigationTargets = false
+    /// Whether the document keeps places of any kind.
+    fileprivate var keepsPlaces: Bool { keepsPageMarkers || keepsNavigationTargets }
     /// Whether the document keeps the book's pictures, each as a run of its
     /// own with its alternative text (`ExportRun.picture`), in a table's cells
     /// too (`ExportTable.pictureCells`): the ones the walk's finder has
     /// (`ExportPictureFinder`).
     package var keepsPictures = false
 
-    /// The words alone: what HTML, RTF, Word, and braille write.
+    /// The words alone: what Markdown, RTF, Word, and OpenDocument write.
     package static let plain = ExportWalkOptions()
+    /// The words and where each page of the book begins (PG15): what HTML
+    /// and braille write.
+    package static let pages = ExportWalkOptions(keepsPageMarkers: true)
     /// The book's chapters, pages, and pictures as well, for a writer of an
     /// e-book.
     package static let bookStructure = ExportWalkOptions(
-        keepsChapters: true, keepsPageMarkers: true, keepsPictures: true
+        keepsChapters: true, keepsPageMarkers: true, keepsNavigationTargets: true, keepsPictures: true
     )
 }
 
@@ -596,19 +604,20 @@ private struct Walk {
 
     // MARK: Places
 
-    /// The place `marker` marks when the walk keeps them: a page start (with
-    /// the next id, and for a label with no word left once the characters XML
-    /// forbids are gone, the page's number among the book's pages) or a place
-    /// the contents point at (B3); nil for a walk of the words alone.
+    /// The place `marker` marks when the walk keeps places of its kind: a
+    /// page start (with the next id, and for a label with no word left once
+    /// the characters XML forbids are gone, the page's number among the book's
+    /// pages) or a place the contents point at (B3); nil otherwise.
     private mutating func place(of marker: MarkdownMarker) -> ExportRun? {
-        guard options.keepsPageMarkers else { return nil }
         var run = ExportRun("")
         switch marker {
         case .page(let page):
+            guard options.keepsPageMarkers else { return nil }
             pageCount += 1
             let hasWords = XMLEscaping.hasVisibleText(page.label)
             run.pageBreak = ExportPageBreak(label: hasWords ? page.label : String(pageCount), id: "page_\(pageCount)")
         case .heading(let annotation):
+            guard options.keepsNavigationTargets else { return nil }
             targetCount += 1
             let level = min(max(annotation.level, 1), 6)
             run.navigationTarget = ExportNavigationTarget(level: level, text: annotation.text, id: "target_\(targetCount)")
@@ -900,7 +909,7 @@ private struct Walk {
                 // the walk keeps them: a run of its own at its exact place in
                 // the text, in the style it is in. No string is made of it
                 // for a walk that keeps none.
-                if options.keepsPageMarkers, let marker = MarkdownMarker.decode(child.literal),
+                if options.keepsPlaces, let marker = MarkdownMarker.decode(child.literal),
                    var found = place(of: marker) {
                     found.isEmphasis = style.isEmphasis
                     found.isStrong = style.isStrong
