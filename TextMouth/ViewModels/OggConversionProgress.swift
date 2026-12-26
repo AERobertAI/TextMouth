@@ -244,6 +244,14 @@ final class OggConversionProgress: ObservableObject {
         line.contains { ($0.hasBegun || $0.isAsked) && $0.bookID == bookID }
     }
 
+    /// Automatic removal waits for every conversion in line, including a
+    /// launch job waiting for its turn and a cancelled job clearing up (B292).
+    var pendingBookIDs: Set<UUID> {
+        var ids = Set(line.compactMap(\.bookID))
+        if let underWay { ids.insert(underWay.id) }
+        return ids
+    }
+
     /// Stops the conversion of the book `bookID`, for its removal, and
     /// returns once nothing writes into the book any more. What had begun has
     /// then taken its own files away, also one cancelled earlier; or, if it

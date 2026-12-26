@@ -55,9 +55,9 @@ Feed records (FR03): each subscription and the episodes and articles it keeps.
 <!-- id: feed-record-deletion; keys: Delete Feed, recordStayed, removalSaved, unsavedFeedIDs, Retry, unlink; src: TextMouth/Services/Feeds/FeedCenter+DeleteFeed.swift, TextMouth/Services/Feeds/FeedStore.swift, TextMouth/Services/Feeds/FeedCenter+Sync.swift, TextMouth/ViewModels/LibraryViewModel+Feeds.swift, TextMouth/ViewModels/LibraryViewModel+DeleteFeed.swift, TextMouth/ViewModels/LibraryViewModel+Sync.swift -->
 
 `FeedCenter.deleteFeed` works on subscribed and unsubscribed feeds alike.
-It refuses deletion if a download is in use (`readyFeedBooksForDeletion(_:fromSync:)`).
-Otherwise it closes the feed to downloads and waits for imports and rule removals already queued.
-It checks again for a download in use before removing files.
+`mayDelete` checks for busy downloads before and after the wait for imports.
+During the wait, the feed takes no downloads and queued rule removals finish.
+A synced deletion waits for the same work as the [sweep](#played-downloads-and-their-deletion).
 
 1. `removeFeedFiles` writes the indexes before removing the downloads and kept packages under the listener's removal setting.
    A failed index write leaves the packages alone.
@@ -262,7 +262,7 @@ The feed downloads' progress (FR10's feed half): what each Library window's feed
   The library model answers with FeedDownloadManager.spokenProgress(), which counts the waits anew first, since a wait for room lives only in its item's state.
 
 ## Played downloads and their deletion
-<!-- id: played-downloads-their-deletion; keys: playedDate, downloadDeletedDate, Delete Download, delete after, bookDidFinish, Trash; src: TextMouth/Services/Feeds/FeedLifecycle.swift, TextMouth/Services/Feeds/FeedItemPackage.swift, TextMouth/Services/ReadingStatsService.swift, TextMouth/ViewModels/LibraryViewModel+Feeds.swift, TextMouth/ViewModels/BookExportModel.swift, TextMouthProductionTests/FeedItemRecordTests.swift, TextMouth/Services/Feeds/FeedCenter.swift, TextMouth/Models/FeedBookUse.swift, TextMouth/Services/Feeds/FeedDownloadManager.swift, TextMouth/Services/StorageGeneration.swift, TextMouth/Services/Feeds/FeedReconciler.swift, TextMouth/Services/TextMouthPaths.swift, TextMouth/ViewModels/TranscribedBooks.swift, TextMouth/Phone/PhoneSession.swift -->
+<!-- id: played-downloads-their-deletion; keys: playedDate, downloadDeletedDate, Delete Download, delete after, bookDidFinish, Trash; src: TextMouth/ViewModels/OggConversionProgress.swift, TextMouth/Services/Feeds/FeedLifecycle.swift, TextMouth/Services/Feeds/FeedItemPackage.swift, TextMouth/Services/ReadingStatsService.swift, TextMouth/ViewModels/LibraryViewModel+Feeds.swift, TextMouth/ViewModels/BookExportModel.swift, TextMouthProductionTests/FeedItemRecordTests.swift, TextMouth/Services/Feeds/FeedCenter.swift, TextMouth/Models/FeedBookUse.swift, TextMouth/Services/Feeds/FeedDownloadManager.swift, TextMouth/Services/StorageGeneration.swift, TextMouth/Services/Feeds/FeedReconciler.swift, TextMouth/Services/TextMouthPaths.swift, TextMouth/ViewModels/TranscribedBooks.swift, TextMouth/Phone/PhoneSession.swift -->
 
 - Owner: each item's playedDate, downloadedDate, and downloadDeletedDate, in its feed's record.
 - Who may write it: ReadingStatsService.markBookFinished posts bookDidFinish, and FeedCenter marks the item whose download finished played (FEED_ITEM_PLAYED), so a finished episode or article counts among Books Finished too.
@@ -272,11 +272,10 @@ The feed downloads' progress (FR10's feed half): what each Library window's feed
   One the listener asked for after the item had played (downloadedDate) isn't due until it plays anew (B215).
   It keeps the package, with an article's content.md in it (FeedItemPackage.staysWithoutTheFile(_:)), while it holds the listener's state, in the order the feed items entry gives ([Feed items](library-index-reading-feeds.md)).
   It deletes under these limits:
-  - never a book in use, which the sweep leaves for its next pass (FeedLibraryHost.feedBooksInUse:
-    - one open in a reader, one an export is reading, BookExportModel.booksBeingExported, the one being transcribed, TranscribedBooks.shared.transcribingBookID,
-    - and a book whose text is being edited with Edit Text, LibraryViewModel.textEditSessions.bookIDs, which only the rules wait for: an editing session ends when TextMouth quits, and a refusal would stand until then;
-    - but on the iPhone, where an ended episode's reader stays open, the sweep closes it itself from a day after the episode was played (closeFinishedReader(of:), B206), unless something is left to hear (ReaderViewModel.hasNothingLeftToHear);
-    - FeedDueRemovalOutcome.inUse and the reports' inUseBookIDs),
+  - A book in `FeedLibraryHost.feedBooksInUse` waits for the next pass.
+    This covers open readers, exports, transcription, Edit Text and audio conversion, from the queue through cleanup (`OggConversionProgress.pendingBookIDs`).
+    After a day the iPhone can close a finished reader behind the Library (`closeFinishedReader`, B206), only if nothing remains to hear and no other work holds the book.
+    Both rules check again after reading cloud state and report busy books in `inUseBookIDs`.
   - never while the library's index is being recovered, never a download made before FR11 that has not moved into its feed's folder,
   - and, in a library in the cloud, only a package this Mac holds whole, as the packages' cloud states, read off the main thread first, say (packagesHeldWhole, FEED_SWEEP_LEFT_IN_CLOUD).
   The removal goes through removeDue(_:from:by:at:putOffEvent:), which the newest-N rule shares ([List and download choice, newest-N rule](feeds-interface.md)):
@@ -300,7 +299,7 @@ The feed downloads' progress (FR10's feed half): what each Library window's feed
   Delete Episode (deleteItem(_:of:)) removes the package whole, kept or not, each following the removal setting's choice of the Trash.
   `LibraryViewModel.readyForRemoval(_:)` comes first, as for any book the listener removes, and stops a conversion of the audio.
   In `readyFeedBooksForDeletion(_:fromSync:)` a transcription or an export then refuses, and `readerCloser` closes an open reader.
-  Another device's deletion closes none, so an open book refuses it.
+  Another device's deletion closes no reader and stops no conversion.
   A refusal throws FeedDownloadInUseError, whose sentence names the download and what to do (FEED_DOWNLOAD_DELETE_REFUSED).
   It never waits: a deletion minutes later could take a download the listener had decided to keep.
   Delete Feed… refuses the same way (FeedDeleteError.downloadInUse(title:use:)), and LibraryFeedsPresenter.refusal(for:) words the alert.
