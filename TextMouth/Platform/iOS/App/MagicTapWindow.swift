@@ -19,9 +19,22 @@ final class MagicTapWindow: UIWindow {
 
     let shortcutHosts = NSHashTable<PhoneShortcutHost>.weakObjects()
 
-    /// The fixed Command keys UIKit must deliver even when a system
-    /// command or the field being edited would otherwise take them (FR123).
-    static func priorityCommand(_ binding: KeyBinding, title: String, action: Selector) -> UIKeyCommand {
+    /// The two keys that iOS keeps from the app unless its menu has a command
+    /// for them (`TextMouthAppDelegate.buildMenu(with:)`): Command-Comma
+    /// (FR123) and Command-Period (B332). UIKit asks the window whether it can
+    /// do them now, and what they are called.
+    static var menuCommands: [UIKeyCommand] {
+        [
+            priorityCommand(PhoneShortcuts.settings, title: PhoneRowWording.settingsTitle,
+                            action: #selector(MagicTapWindow.openLibrarySettings(_:))),
+            priorityCommand(PhoneShortcuts.stopProgress, title: LibrarySearchWording.stopButton,
+                            action: #selector(MagicTapWindow.pressStopKey(_:))),
+        ]
+    }
+
+    /// A command that UIKit must deliver even when a system command or the
+    /// field being edited would otherwise take its key (FR123).
+    private static func priorityCommand(_ binding: KeyBinding, title: String, action: Selector) -> UIKeyCommand {
         let command = UIKeyCommand(input: binding.key, modifierFlags: .command, action: action)
         command.title = title
         command.wantsPriorityOverSystemBehavior = true
@@ -36,40 +49,38 @@ final class MagicTapWindow: UIWindow {
         host?.press(PhoneShortcuts.settings, at: ProcessInfo.processInfo.systemUptime)
     }
 
-    /// Command-Period, which iOS gives the app only as a command, while the
-    /// screen in front does something at it. In Search Library that is Stop,
-    /// which is Cancel while texts download (FR44), also while the field has
-    /// the keyboard. The other screens say what theirs is
+    /// Does what the button of `stopInFront` does. UIKit can hold on to the
+    /// command a moment too long, so the screen decides anew.
+    @objc func pressStopKey(_ command: UIKeyCommand) {
+        stopInFront?.run()
+    }
+
+    /// Command-Period is the window's only while the screen in front does
+    /// something at it. Any other time a sheet's own Cancel has the key.
+    override func canPerformAction(_ action: Selector, withSender sender: Any?) -> Bool {
+        action == #selector(pressStopKey(_:)) ? stopInFront != nil : super.canPerformAction(action, withSender: sender)
+    }
+
+    /// Names the command as its button is named, in the list that iOS shows
+    /// while Command is held down.
+    override func validate(_ command: UICommand) {
+        super.validate(command)
+        if command.action == #selector(pressStopKey(_:)), let title = stopInFront?.title { command.title = title }
+    }
+
+    /// What Command-Period does now, with its button's title, or nil. In
+    /// Search Library that is Stop, which is Cancel while texts download
+    /// (FR44). The other screens say what theirs is
     /// (`PhoneShortcutHost.stopTitle`). The button itself can scroll out of
     /// its list. A sheet keeps its own use of the key (FR123).
-    override var keyCommands: [UIKeyCommand]? {
-        let stop: (title: String, action: Selector)
-        if let search = frontSearch, search.status.isSearching {
-            stop = (search.stopTitle, #selector(stopLibrarySearch(_:)))
-        } else if let title = hostOfStopKey?.stopTitle, !menuInFront {
-            stop = (title, #selector(pressStopKey(_:)))
-        } else {
-            return super.keyCommands
+    private var stopInFront: (title: String, run: @MainActor () -> Void)? {
+        if let search = frontSearch, search.status.isSearching { return (search.stopTitle, { search.stopSearch() }) }
+        guard !menuInFront else { return nil }
+        for host in shortcutHosts.allObjects {
+            guard let title = host.stopTitle else { continue }
+            return (title, { host.press(PhoneShortcuts.stopProgress, at: ProcessInfo.processInfo.systemUptime) })
         }
-        return [Self.priorityCommand(PhoneShortcuts.stopProgress, title: stop.title, action: stop.action)]
-            + (super.keyCommands ?? [])
-    }
-
-    /// The screen in front, while it does something at Command-Period.
-    private var hostOfStopKey: PhoneShortcutHost? {
-        shortcutHosts.allObjects.first { $0.stopTitle != nil }
-    }
-
-    /// The press that iOS kept from the screen, which decides anew what it
-    /// does: UIKit can hold on to the command a moment too long.
-    @objc private func pressStopKey(_ command: UIKeyCommand) {
-        hostOfStopKey?.press(PhoneShortcuts.stopProgress, at: ProcessInfo.processInfo.systemUptime)
-    }
-
-    /// UIKit can keep a command past the end of a search or the opening
-    /// of a sheet. Check again at the press. The model ignores a late Stop.
-    @objc private func stopLibrarySearch(_ command: UIKeyCommand) {
-        frontSearch?.stopSearch()
+        return nil
     }
 
     /// Search is pushed on the app's one stack. A sheet or menu covers it
@@ -276,7 +287,8 @@ final class MagicTapWindow: UIWindow {
             guard permits(press) else { return true }
             let hosts = answeringHosts
             if let binding = KeyBinding.phoneKey(key) {
-                if hosts.contains(where: { run(binding, of: key, at: press.timestamp, in: $0) }) { return false }
+                for name in [binding, binding.olderPhoneRecording].compactMap({ $0 })
+                    where hosts.contains(where: { run(name, of: key, at: press.timestamp, in: $0) }) { return false }
                 if binding == .space, pressVoiceOversElement() { return false }
             }
             guard key.modifierFlags.intersection([.command, .control]).isEmpty,

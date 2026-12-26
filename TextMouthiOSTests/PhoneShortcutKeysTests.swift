@@ -546,9 +546,12 @@ final class PhoneShortcutKeysTests: XCTestCase {
         return window
     }
 
-    /// The command that `window` has for Command-Period now, or nil.
+    /// The menu's command for Command-Period, asked for and named as UIKit does it, or nil while `window` can't do it.
     private func stopCommand(of window: MagicTapWindow) -> UIKeyCommand? {
-        window.keyCommands?.first { $0.input == "." && $0.modifierFlags == .command }
+        guard let command = MagicTapWindow.menuCommands.first(where: { $0.input == "." && $0.modifierFlags == .command }),
+              let action = command.action, window.canPerformAction(action, withSender: command) else { return nil }
+        window.validate(command)
+        return command
     }
 
     /// Runs `command` as UIKit does at its key.
