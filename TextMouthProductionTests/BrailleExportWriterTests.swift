@@ -200,6 +200,22 @@ final class BrailleExportWriterTests: XCTestCase {
         XCTAssertEqual(marks, ["", "....iiii", "..iiiii.....bbbb.xxxx.iiii......", "...bbbb....", "", ""])
     }
 
+    /// Discarding a sole page label must leave the original emphasis
+    /// and space, whether the label stood before the title or mid-run.
+    func testASolePageStartLeavesTheOriginalBraillePrintBlocks() {
+        let page = ExportPageBreak(label: "1", id: "page_1")
+        let before = ExportRun("Before ", isEmphasis: true), after = ExportRun("after", isStrong: true)
+        var document = ExportDocument(
+            book: ExportBookDetails(title: "Notes"), titleHeading: heading(1, "Notes"),
+            blocks: [.paragraph([before, after])]
+        )
+        let expected = BrailleExportBlocks.printBlocks(of: document)
+        document.blocks.insert(.pageBreak(page), at: 0)
+        XCTAssertEqual(BrailleExportBlocks.printBlocks(of: document), expected)
+        document.blocks = [.paragraph([before, ExportRun("", pageBreak: page), after])]
+        XCTAssertEqual(BrailleExportBlocks.printBlocks(of: document), expected)
+    }
+
     /// The PEF has the book's title, author, and language, a `urn:uuid:`
     /// identifier, and today's date, and holds the pages the BRF's blocks
     /// make.
