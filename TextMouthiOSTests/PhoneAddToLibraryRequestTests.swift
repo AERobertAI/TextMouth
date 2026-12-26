@@ -229,6 +229,28 @@ final class PhoneAddToLibraryRequestTests: XCTestCase {
         XCTAssertNil(model.importPasswordRequest)
     }
 
+    /// While the password of a book that came in locked is asked for, another import's book opens under the question,
+    /// and the book asked about doesn't: its reader would ask for the same password again (FU10).
+    @MainActor
+    func testNoReaderAsksForThePasswordTheQuestionAsksFor() {
+        let model = LibraryViewModel(initializeServices: false)
+        let books = ["Receipts", "Ledger"].map {
+            Book(title: $0, format: .pdf, filePath: "/var/mobile/\($0).pdf", md5Hash: $0)
+        }
+        model.library = Library(books: books)
+        let opened = OpenedBooks(recordingFor: model)
+        model.lockedArrivals = [books[0].id]
+        model.openReader(afterImportOf: books[0].id)
+        model.askAboutLockedArrivals()
+        XCTAssertEqual(model.importPasswordRequest?.remaining.map(\.bookID), [books[0].id])
+
+        model.openReader(afterImportOf: books[1].id)
+        XCTAssertEqual(opened.ids, [books[1].id])
+        model.cancelImportSheet()
+        waitForWordsAfterAnswers()
+        XCTAssertEqual(opened.ids, [books[1].id, books[0].id])
+    }
+
     /// A book another app sent, whose question waited while a book was started, as from the headphones, comes in
     /// and doesn't open: the book that plays plays on.
     @MainActor

@@ -320,6 +320,31 @@ final class ProtectedImportTests: XCTestCase {
         XCTAssertEqual(opened.ids, books.map(\.id))
     }
 
+    /// Cancel Import takes back a question still to be asked about books that came in locked, and their readers with it:
+    /// they opened out of nowhere as the next question ended. The question being asked keeps its book's reader (FU10).
+    func testCancelImportTakesBackTheReadersOfItsQuestions() throws {
+        try prepare()
+        let library = LibraryViewModel(initializeServices: false)
+        let books = ["Sluice Notes", "Weir Log"].map {
+            Book(title: $0, format: .pdf, filePath: "/Users/reader/\($0).pdf", md5Hash: $0)
+        }
+        library.library = Library(books: books)
+        let opened = OpenedBooks(recordingFor: library)
+        for book in books {
+            library.lockedArrivals = [book.id]
+            library.askAboutLockedArrivals()
+            library.openReader(afterImportOf: book.id)
+        }
+        XCTAssertEqual(library.importPasswordRequest?.remaining.map(\.bookID), [books[0].id])
+
+        library.cancelImports()
+        library.cancelImportSheet()
+        waitForWordsAfterAnswers()
+        XCTAssertNil(library.importPasswordRequest, "a question was asked after Cancel Import")
+        XCTAssertEqual(opened.ids, [books[0].id])
+        XCTAssertEqual(library.waitingReaders, [])
+    }
+
     /// A Library window shows one sheet at a time: a protected book's password, a question about an import, or New from Text. The
     /// one that is up stays until it is closed, whatever else asks for the window, so that no key meant for a password or a text
     /// answers a question nobody heard. The others come up afterwards, so none is lost (Q30). On GitHub only, since the sheets

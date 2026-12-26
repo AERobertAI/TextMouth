@@ -150,13 +150,6 @@ extension LibraryViewModel {
         if !askForPasswords(of: files, moment: .afterAdding, proceed: {}) { openWaitingReaders() }
     }
 
-    /// Cancel Import: nothing is asked about what came in before it, and
-    /// no reader of it opens.
-    func withdrawLockedArrivals() {
-        waitingReaders.removeAll(where: lockedArrivals.contains)
-        lockedArrivals = []
-    }
-
     /// Asks about the next selection that waits. Never replace a question
     /// in the shared password sheet. An archive can also ask while a book
     /// waits, and gets the sheet after that book. With no question left, the
@@ -324,15 +317,26 @@ extension LibraryViewModel {
         finishProtectedSelection()
     }
 
-    /// Cancel Import: takes back every selection that waits to ask for a
-    /// password. None has an import yet that the cancel could stop. The
-    /// question being asked goes too on the iPhone alone: the Mac's stays,
-    /// since its sheet has a Cancel of its own.
+    /// Cancel Import: takes back every question about passwords still to be
+    /// asked, about a selection or about books that came in locked, whose
+    /// readers then don't open either. The question being asked goes too on
+    /// the iPhone alone: the Mac's stays, since its sheet has a Cancel of
+    /// its own.
     func withdrawProtectedImports() {
+        let asked = booksAskedAbout
         waitingProtectedImports = []
+        lockedArrivals = []
         #if os(iOS)
         importPasswordRequest = nil
         #endif
+        let withdrawn = asked.subtracting(booksAskedAbout)
+        waitingReaders.removeAll(where: withdrawn.contains)
+    }
+
+    /// The added books whose password a question asks for, or still will.
+    private var booksAskedAbout: Set<UUID> {
+        let questions = waitingProtectedImports + (importPasswordRequest.map { [$0] } ?? [])
+        return Set(lockedArrivals + questions.flatMap(\.remaining).compactMap(\.bookID))
     }
 
     /// Cancel for whichever question the import password sheet shows: what
@@ -360,14 +364,15 @@ extension LibraryViewModel {
     }
 
     /// Opens the readers that waited, in order, unless another password is
-    /// asked for by now. A book still to be asked about (FU10) waits on,
-    /// and one that has left the library opens none.
+    /// asked for by now. A book whose own password is asked for, or still to
+    /// be (FU10), waits on, and one that has left the library opens none.
     private func openWaitingReaders() {
         #if os(macOS)
         guard !needsPasswordSheet else { return }
         #endif
-        let bookIDs = waitingReaders.filter { !lockedArrivals.contains($0) }
-        waitingReaders.removeAll { !lockedArrivals.contains($0) }
+        let asked = booksAskedAbout
+        let bookIDs = waitingReaders.filter { !asked.contains($0) }
+        waitingReaders.removeAll { !asked.contains($0) }
         for bookID in bookIDs where bookByID(bookID) != nil { readerOpener(bookID) }
     }
 }
