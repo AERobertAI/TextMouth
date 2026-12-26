@@ -1261,17 +1261,6 @@ struct Book: Identifiable, Codable, Hashable, KeepsUnknownKeys {
         AudioPitch.normalized(localPitch ?? fallback)
     }
 
-    /// Resolve the saved forward unit, safely falling back for legacy or
-    /// manually edited state containing no value or an unknown value.
-    func effectiveSkipForwardUnit(fallback: SkipUnit) -> SkipUnit {
-        localSkipForwardUnit.flatMap(SkipUnit.init(rawValue:)) ?? fallback
-    }
-
-    /// Resolve the saved backward unit with the same compatibility behavior.
-    func effectiveSkipBackwardUnit(fallback: SkipUnit) -> SkipUnit {
-        localSkipBackwardUnit.flatMap(SkipUnit.init(rawValue:)) ?? fallback
-    }
-
     /// The fields of a book that content analysis owns: the word and
     /// character counts, the audio duration, the versions of the content
     /// index and text cache they were measured from, and the fingerprints of

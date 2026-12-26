@@ -2565,13 +2565,6 @@ extension ShortcutAction {
         .nextBookmark: [[KeyBinding(key: "b", command: true, shift: true)]],
     ]
 
-    /// What `KeyboardShortcutManager.primaryDisplayString(for:)` shows for an
-    /// action with no key.
-    static var noneName: String {
-        // Translators: Shown in place of a keyboard shortcut when an action has none.
-        InterfaceText.line("common.none", "None")
-    }
-
     /// The audio editor's default bindings (FR04): single keys wherever one
     /// fits, as the user chose on October 4, matched only in an editor
     /// window (`ShortcutScope.audioEditor`), so Space, J, K, and L play and

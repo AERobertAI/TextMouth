@@ -1261,13 +1261,6 @@ final class ReaderViewModel: ObservableObject {
         return wordEstimate / speechService.wordsPerMinute * 60.0
     }
 
-    /// Percentage through book where a heading starts
-    func percentAtHeading(_ heading: Heading) -> Double {
-        guard let content = content else { return 0 }
-        let globalOffset = content.globalOffset(chapterIndex: heading.chapterIndex, localOffset: heading.characterOffset)
-        return content.percentComplete(globalOffset: globalOffset)
-    }
-
     // MARK: - Setup
 
     private func setupCallbacks() {

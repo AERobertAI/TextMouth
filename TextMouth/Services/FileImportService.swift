@@ -3638,13 +3638,6 @@ enum FileImportService {
         try removeItemRespectingTrashSetting(at: url)
     }
 
-    /// Import a DAISY audio ZIP as a multi-chapter audio book.
-    /// Extracts audio files, parses SMIL timing for chapter segments,
-    /// and generates a manifest.json with segment data.
-    static func importDAISYAudioZip(from zipURL: URL, toFolder folderPath: String = "") throws -> Book {
-        try importDAISYAudioZipWithReport(from: zipURL, toFolder: folderPath).book
-    }
-
     /// Import a DAISY audio ZIP as a multi-chapter audio book, staged like
     /// every import: the audio is converted into a hidden package and read
     /// as the reader will, and the package is published only once its
