@@ -911,6 +911,18 @@ final class ImportProgressTests: XCTestCase {
     /// announcement said it, which is never spoken while TextMouth has no
     /// window in front.
     func testAnArchiveOfBooksAlreadyInTheLibrarySaysSoAtOnce() throws {
+        try checkDuplicateArchive(missingCopy: false)
+    }
+
+    /// An old checksum alone cannot show that deleting the ZIP would
+    /// leave both files in the library (B254).
+    func testAnArchiveWithAMissingLibraryCopySaysWhyItWasKept() throws {
+        try checkDuplicateArchive(missingCopy: true)
+    }
+
+    /// Keep both rows and checksums the same. Only the availability
+    /// of the second file changes what the listener hears.
+    private func checkDuplicateArchive(missingCopy: Bool) throws {
         let folder = makeIntegrationLibraryFolder("Import Progress No New Books")
         let sandbox = try LibraryIndexSandbox.capture()
         addTeardownBlock { sandbox.restore() }
@@ -920,17 +932,14 @@ final class ImportProgressTests: XCTestCase {
             "Tide Tables.txt": Data("Tide Tables\n\nHigh water at the outer harbour comes late today.\n".utf8),
             "Knots.txt": Data("Knots\n\nA bowline holds fast and unties easily.\n".utf8)
         ]
-        var hashes: [String] = []
-        for (name, data) in texts {
+        let books = try texts.map { name, data in
             let file = sources.appendingPathComponent(name)
             try data.write(to: file)
-            hashes.append(try FileImportService.md5Hash(of: file))
+            let held = missingCopy && name == "Knots.txt" ? sources.appendingPathComponent("missing.txt") : file
+            return Book(title: name, format: .txt, filePath: held.path, md5Hash: try FileImportService.md5Hash(of: file))
         }
         let model = LibraryViewModel(initializeServices: false)
-        // The library already holds both books, known by their checksums.
-        model.library = Library(books: hashes.enumerated().map { index, hash in
-            Book(title: "Held \(index + 1)", format: .txt, filePath: "/nowhere/held-\(index + 1).txt", md5Hash: hash)
-        })
+        model.library = Library(books: books)
         let archive = sources.appendingPathComponent("Harbour Notes.zip")
         try FileManager.default.moveItem(at: try makeTemporaryZip(prefix: "ImportProgressNoNew", entries: texts), to: archive)
         let heard = HeardMessages()
@@ -940,12 +949,14 @@ final class ImportProgressTests: XCTestCase {
 
         model.importZipAsync(from: archive, toFolder: folder.path)
 
-        let expected = "No new books in “Harbour Notes.zip”: both were already in your library."
+        var expected = "No new books in “Harbour Notes.zip”: both were already in your library."
+        if missingCopy { expected += " " + ZipImportResult.originalKeptUnprovenSentence }
         XCTAssertTrue(waitUntil(timeout: 20) { model.showError }, "no alert followed the import")
         XCTAssertEqual(model.errorMessage, expected)
         XCTAssertEqual(model.errorTitle, ImportProgressWording.nothingImportedTitle)
         XCTAssertEqual(heard.messages, [], "the alert alone says what the import found")
         XCTAssertEqual(model.library.books.count, 2, "a book was imported")
+        XCTAssertTrue(FileManager.default.fileExists(atPath: archive.path), "the archive went")
         XCTAssertNil(model.importDecisions.current, "a question was asked")
     }
 
