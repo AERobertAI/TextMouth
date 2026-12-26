@@ -11,7 +11,6 @@ import io
 import json
 import os
 import re
-import subprocess
 import sys
 import tempfile
 import time
@@ -37,8 +36,6 @@ REAL_WAIT = uitests.wait_until_calm
 # The real simulator-service restart and boot diagnostics, replaced in setUpModule so no test touches this Mac (TL103).
 REAL_END_SIMULATOR_SERVICE = uitests.end_simulator_service
 REAL_LOG_BOOT_DIAGNOSTICS = uitests.log_boot_diagnostics
-# The real collection of the simulator's diagnostics, replaced for the same reason (TL93).
-REAL_COLLECT = uitests.collect_diagnostics
 
 
 def wait_to_the_limit(note=lambda seconds: None):
@@ -72,10 +69,6 @@ def setUpModule():
     unittest.addModuleCleanup(patcher.stop)
     # Nor does any test ask a simulator, which this Mac has none of, to end the voice tests' host app (TL51).
     patcher = mock.patch.object(uitests, "hand_off", lambda udid, log: True)
-    patcher.start()
-    unittest.addModuleCleanup(patcher.stop)
-    # Nor for its diagnostics, after a run that failed (TL93).
-    patcher = mock.patch.object(uitests, "collect_diagnostics", lambda udid, out, log, limit_seconds: None)
     patcher.start()
     unittest.addModuleCleanup(patcher.stop)
     # Nor does any test ask that simulator which services run, read this Mac's own programs, or write into the folder where the
@@ -3251,73 +3244,6 @@ class TheResultBundlesTests(unittest.TestCase):
         self.assertIn("xcresulttool merge could not finish", self.log.getvalue())
         self.assertIn("its summary could not be read", uitests.bundle_test_count(self.final, self.tool(summary="not json")))
         self.assertIn("its summary could not be read", uitests.bundle_test_count(self.final, self.tool(summary="{}")))
-
-
-class TheSimulatorsDiagnosticsTests(unittest.TestCase):
-    """The simulator's diagnostics are collected once, by the script, and only when a run failed (TL93): xcodebuild collected
-    them after many runs that passed too, 11 seconds to 5 minutes each time, for nobody. It borrows the throwaway repository of
-    RunningTheScriptTests."""
-
-    request = RunningTheScriptTests.request
-    add_unit_tests = RunningTheScriptTests.add_unit_tests
-
-    def setUp(self):
-        RunningTheScriptTests.setUp(self)
-
-    def test_xcodebuild_is_told_not_to_collect_them(self):
-        command = uitests.test_command("U", "dd", "r.xcresult", ["ReaderUITests"])
-        self.assertEqual(command[command.index("-collect-test-diagnostics") + 1], "never")
-
-    def collections(self, *endings, budget=None):
-        """Runs main for a unit and an interface class, whose two runs end as `endings` say ((status, stopped at its limit) each),
-        in a step of `budget` minutes; returns (udid, folder, seconds) of each collection."""
-        self.add_unit_tests()
-        self.request({"classes": ["IOSRuntimeTests", "ReaderUITests"]})
-        made, ends = [], iter(endings)
-        with mock.patch.object(uitests, "ROOT", self.root), mock.patch.object(uitests, "ready_simulator", return_value=("U", "sim")), \
-                mock.patch.object(uitests, "run_tests", lambda *_, **__: next(ends)), \
-                mock.patch.object(uitests, "collect_diagnostics", lambda udid, out, log, seconds: made.append((udid, out, seconds))), \
-                mock.patch.object(uitests, "STEP_BUDGET_MINUTES", budget or uitests.STEP_BUDGET_MINUTES), \
-                contextlib.redirect_stdout(io.StringIO()):
-            uitests.main(["--out", "out"])
-        return made
-
-    def test_runs_that_passed_leave_them(self):
-        self.assertEqual(self.collections((0, False), (0, False)), [])
-
-    def test_a_failed_run_has_them_collected_once_after_the_last_run(self):
-        # The unit run failed, and the interface run after it too: one collection holds both runs' time.
-        self.assertEqual(self.collections((65, False), (65, False)), [("U", self.out.resolve(), uitests.DIAGNOSTICS_SECONDS)])
-
-    def test_a_run_stopped_at_its_limit_has_them_too_in_the_time_the_step_has_left(self):
-        with mock.patch.object(uitests, "DIAGNOSTICS_SECONDS", 3600):
-            [(_, _, seconds)] = self.collections((0, False), (0, True), budget=8)
-        self.assertAlmostEqual(seconds, 8 * 60 - uitests.KILL_GRACE_SECONDS, delta=10)
-
-    def collect(self, answer):
-        """Runs the real collect_diagnostics with `answer` as simctl's (a finished process, or an exception); returns (what
-        simctl was asked, the log's line)."""
-        log, simctl = io.StringIO(), mock.Mock(side_effect=[answer])
-        ticks = iter([10.0, 34.6])
-        with mock.patch.object(uitests, "simctl", simctl):
-            REAL_COLLECT(udid="U", out=self.out, log=log, limit_seconds=90, clock=lambda: next(ticks))
-        return simctl.call_args, log.getvalue()
-
-    def test_they_go_into_the_bundle_that_a_failed_job_uploads(self):
-        (self.out / uitests.UI_RESULT).mkdir()
-        asked, line = self.collect(subprocess.CompletedProcess([], 0, "", ""))
-        folder = self.out / uitests.UI_RESULT / "simctl_diagnostics"
-        self.assertTrue(folder.is_dir())
-        self.assertEqual(asked, mock.call("diagnose", "-b", "--no-archive", "--udid=U", f"--output={folder}", timeout=90,
-                                          tolerate_timeout=True))
-        self.assertEqual(line, "DIAGNOSTICS in ios-ui-result.xcresult/simctl_diagnostics after 25 s\n")
-
-    def test_without_a_bundle_they_stand_beside_the_logs_and_a_failure_is_only_said(self):
-        _, line = self.collect(subprocess.CompletedProcess([], 124, "", "simctl diagnose did not finish in 90 seconds"))
-        self.assertEqual(line, "DIAGNOSTICS not all in simctl_diagnostics after 25 s: simctl diagnose did not finish in 90 seconds\n")
-        (self.out / "simctl_diagnostics").rmdir()
-        _, line = self.collect(uitests.SimulatorFailure("could not start simctl"))
-        self.assertIn(": could not start simctl", line)
 
 
 class TheVoiceRunTests(unittest.TestCase):
