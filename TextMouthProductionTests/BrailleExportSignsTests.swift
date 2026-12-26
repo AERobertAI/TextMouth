@@ -375,6 +375,10 @@ final class BrailleExportSignsTests: XCTestCase {
                 ("［中文］", "⠯⠁⠯⠄⠿⠂⠽"), ("﹇你﹈好", "⠯⠝⠡⠈⠽⠀⠗⠩⠈"),
                 ("1–2", "⠂⠤⠤⠆"), ("我—你", "⠒⠈⠐⠂⠝⠡⠈"),
                 ("Taiwan", "⠠⠞⠁⠊⠺⠁⠝"), ("ＡＢＣ", "⠠⠠⠁⠃⠉"),
+                // A full-width letter took two places on a computer display. It never ends a word.
+                ("Ｈｅｌｌｏ", "⠠⠓⠑⠇⠇⠕"), ("你ＡＢｃ好", "⠝⠡⠈⠠⠠⠁⠃⠠⠄⠉⠗⠩⠈"),
+                // Copying a Latin run must leave the next Chinese spelling rule and bracket spacing intact.
+                ("ABC斗别气ABC", "⠠⠠⠁⠃⠉⠙⠷⠐⠕⠬⠐⠚⠡⠐⠠⠠⠁⠃⠉"), ("[WHO]台湾", "⠯⠠⠠⠺⠓⠕⠽⠀⠋⠺⠂⠻⠄"),
             ], table
         )
         XCTAssertEqual(try written(latinCapitals.map(\.print), table), latinCapitals.map(\.braille))

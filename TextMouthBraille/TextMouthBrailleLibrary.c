@@ -8013,13 +8013,6 @@ needs_six_dots(const table_emphasis *emphasis, widechar cell) {
 	return emphasis->computer_signs ? (cell & OWN_DOTS) != 0 && cell != CELL_ESCAPE : cell == emphasis->unknown_sign;
 }
 
-/* The full-width forms of A-Z and a-z in Taiwanese print have the same alphabet. */
-static widechar
-latin_width(widechar c, int signs) {
-	if (signs == SIGNS_TAIWAN && ((c >= 0xFF21 && c <= 0xFF3A) || (c >= 0xFF41 && c <= 0xFF5A))) return c - 0xFEE0;
-	return c;
-}
-
 /*
  * A Latin letter a table gave eight dots. World Braille Usage, third edition,
  * Hong Kong (p. 52), Iran (p. 71) and Taiwan (p. 137) refer to English (pp. 175-176).
@@ -8031,10 +8024,10 @@ latin_width(widechar c, int signs) {
  * letter_cell, never assume that removing dots 7 and 8 gives a letter.
  */
 static int
-put_latin_letter(const widechar *print, int at, int count, int signs, cell_list *out) {
-	widechar c = latin_width(print[at], signs);
-	widechar before = at > 0 ? latin_width(print[at - 1], signs) : 0;
-	widechar after = at + 1 < count ? latin_width(print[at + 1], signs) : 0;
+put_latin_letter(const widechar *print, int at, int count, cell_list *out) {
+	widechar c = print[at];
+	widechar before = at > 0 ? print[at - 1] : 0;
+	widechar after = at + 1 < count ? print[at + 1] : 0;
 	int follows_capital = before >= 'A' && before <= 'Z';
 	if (c >= 'a' && c <= 'z') {
 		put_cell(out, letter_cell((char)c));
@@ -8097,7 +8090,7 @@ spell_unknown_characters(const table_emphasis *emphasis, const widechar *print, 
 			put_cells(&out, t->chars, i, end);
 			continue;
 		}
-		if (emphasis->computer_signs && put_latin_letter(print, at, count, emphasis->computer_signs, &out)) continue;
+		if (emphasis->computer_signs && put_latin_letter(print, at, count, &out)) continue;
 		character = (unsigned)print[at];
 		snprintf(code, sizeof code,
 				character < 0x10000 ? "'\\x%04x'" : character < 0x100000 ? "'\\y%05x'" : "'\\z%08x'", character);
@@ -8165,6 +8158,13 @@ settle_typeset_marks(const table_emphasis *emphasis, widechar *print, int count)
 		size_t k = 0;
 		/* Nearly all print is below the first of them. */
 		if (print[i] < 0xAB) continue;
+		/* The same Latin alphabet at either width (put_latin_letter). The Taiwan
+		   computer table pads each full-width letter with a blank, splitting words. */
+		if (emphasis->computer_signs == SIGNS_TAIWAN &&
+				((print[i] >= 0xFF21 && print[i] <= 0xFF3A) || (print[i] >= 0xFF41 && print[i] <= 0xFF5A))) {
+			print[i] -= 0xFEE0;
+			continue;
+		}
 		while (k < TYPESET_MARK_COUNT && print[i] != TYPESET_MARKS[k][0]) k++;
 		if (k < TYPESET_MARK_COUNT) print[i] = emphasis->settled_marks[k];
 	}
@@ -8720,6 +8720,14 @@ static const char *const CANTONESE_SPACING[] = {
  * table 2-19, 連接號, 甲式), also the English dash in the Taipei text, p. 131.
  */
 static const char *const TAIWAN_MARKS[] = {
+	/* Both tables try 6,800 Chinese spelling corrections at each Latin letter,
+	   slow enough to refuse a table at the Mac's speed check even in six dots.
+	   None acts on these characters. Copy Latin runs in the correction pass
+	   only (liblouis manual §§2.12-13, *), keeping each letter's position for
+	   the ordinary translation. Leave square brackets to the rules below. */
+	"attribute TMProse abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789\\s.,:;!?'-()\\x0022"
+		"\\x00AB\\x00BB\\x2010\\x2011\\x2012\\x2013\\x2014\\x2015\\x2018\\x2019\\x201A\\x201C\\x201D\\x201E\\x2026\\x2039\\x203A\\x2212",
+	"noback correct [%TMProse.] *",
 	"noback always \\x2013 36-36",
 	"noback always \\x2014 5-2",
 	"noback always [ 12346",
