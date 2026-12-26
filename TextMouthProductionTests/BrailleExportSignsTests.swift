@@ -291,20 +291,25 @@ final class BrailleExportSignsTests: XCTestCase {
         XCTAssertEqual(cells, samples.map(\.cells), table, file: file, line: line)
     }
 
-    /// One eight-dot cell fails the export of a whole book. Only Persian still
-    /// needs six-dot cells for these marks.
-    func testTablesThatStillWriteAMarkInEightDots() throws {
+    /// One eight-dot cell fails the export of a whole book. Check the entire
+    /// pack, plus the Mac's own copies of the five tables from B317.
+    func testEveryTableWritesTheMarksOfPrintInSixDots() throws {
         let marks = "!\"#$%&'()*+,-./:;<=>?@[]^_`{|}~\u{A1}\u{A7}\u{AB}\u{B0}\u{B7}\u{B9}\u{BB}\u{BF}\u{D7}"
             + "\u{2010}\u{2011}\u{2013}\u{2014}\u{2018}\u{2019}\u{201A}\u{201C}\u{201D}\u{201E}\u{2020}\u{2022}\u{2026}\u{2032}"
             + "\u{2039}\u{203A}\u{20AC}\u{2610}\u{1F642}"
         let prints = marks.flatMap { mark in ["\(mark)", "a\(mark)b", "a \(mark) b", "1\(mark)", "\(mark)1", "(\(mark))", "a\(mark)\u{2013}b"] }
-        let tables = BrailleTableCatalog.bundledAll.map(\.id)
-        let found = try tables.filter { table in
-            try BrailleTranslator.translate(prints, table: table, direction: .printToBraille, workingIn: work)
-                .contains { BrailleCells.firstEightDotCell(in: $0) != nil }
+        var tables = BrailleTableCatalog.bundledAll.map(\.id)
+        #if os(macOS)
+        let names = ["fa-ir-g1.utb", "gez.tbl", "zh-hk.ctb", "zh-tw.ctb", "zh_CHN.tbl", "zh_HK.tbl", "zh_TW.tbl"]
+        tables += names.map { "mac:" + $0 }.filter { BrailleTableCatalog.table(withID: $0) != nil }
+        #endif
+        for table in tables {
+            let cells = try BrailleTranslator.translate(prints, table: table, direction: .printToBraille, workingIn: work)
+            XCTAssertEqual(cells.count, prints.count, table)
+            if let (text, row) = zip(prints, cells).first(where: { BrailleCells.firstEightDotCell(in: $0.1) != nil }) {
+                XCTFail("\(table) wrote eight dots for \(text) in \(row)")
+            }
         }
-        let known = ["fa-ir-g1.utb"]
-        XCTAssertEqual(Set(found), Set(known).intersection(tables))
     }
 
     /// These tables gave @ and ^ eight dots. Keep the same code liblouis writes for
@@ -388,6 +393,49 @@ final class BrailleExportSignsTests: XCTestCase {
         try assertCells(
             [("a☐☐b", "⠁" + box + box + "⠃"), ("a¹b", "⠁" + raised + "⠃"), ("☐¹", box + raised)],
             tableOfThisDevice("zh-tw.ctb")
+        )
+    }
+
+    /// Iran's 1393 manual, pp. 46 and 102-103. Dots 25 surround a whole
+    /// uncontracted Latin passage, including its enclosing quotes or parentheses.
+    func testPersianSetsOffTheLatinPassageOnlyOnce() throws {
+        let table = try tableOfThisDevice("fa-ir-g1.utb")
+        let words = latinCapitals + [(print: "abcdefghijklmnopqrstuvwxyz", braille: "ABCDEFGHIJKLMNOPQRSTUVWXYZ")]
+        XCTAssertEqual(try written(words.map(\.print), table), words.map { "3" + $0.braille + "3" })
+        try assertCells(
+            [
+                ("بABCت", "⠃⠒⠠⠠⠁⠃⠉⠒⠞"), ("ب(ABC)ت", "⠃⠒⠶⠠⠠⠁⠃⠉⠶⠒⠞"),
+                ("سلام ABC فارسی", "⠎⠇⠁⠍⠀⠒⠠⠠⠁⠃⠉⠒⠀⠋⠁⠗⠎⠊"),
+                ("«Hello World»", "⠒⠦⠠⠓⠑⠇⠇⠕⠀⠠⠺⠕⠗⠇⠙⠴⠒"),
+                ("سلام \"Hi\" دنیا", "⠎⠇⠁⠍⠀⠒⠦⠠⠓⠊⠴⠒⠀⠙⠝⠊⠁"),
+                ("O'Neill", "⠒⠠⠕⠄⠠⠝⠑⠊⠇⠇⠒"),
+            ], table
+        )
+    }
+
+    /// The manual gives spellings for the verb prefix, plural and ezafe
+    /// (pp. 57, 60-62). Other half-spaces retain their character code.
+    func testPersianHalfSpacesKeepBothSidesOfTheWord() throws {
+        try assertCells(
+            [
+                ("می\u{200C}روم", "⠍⠊⠗⠺⠍"), ("نمی\u{200C}روم", "⠝⠍⠊⠗⠺⠍"),
+                ("می\u{200C}افتد", "⠍⠊⠀⠁⠋⠞⠙"), ("کتاب\u{200C}ها", "⠅⠞⠁⠃⠓⠁"),
+                ("خانه\u{200C}ی", "⠭⠁⠝⠓⠀⠊"), ("ب\u{200C}ت", "⠃⠄⡳⠭⠆⠴⠴⠉⠄⠞"),
+                ("خانه\u{200C}ها", "⠭⠁⠝⠓⠄⡳⠭⠆⠴⠴⠉⠄⠓⠁"),
+            ], tableOfThisDevice("fa-ir-g1.utb")
+        )
+    }
+
+    /// The six-dot escape alphabet of en-us-comp6.ctb keeps the last digit of
+    /// \x0026 distinct from the letter f in \x002f. A numeric slash has its own sign.
+    func testPersianQuotesFractionsAndCodes() throws {
+        try assertCells(
+            [
+                ("\"سلام\"", "⠦⠎⠇⠁⠍⠴"), ("'۱'", "⠦⠼⠁⠴"), ("۶۰°", "⠼⠋⠚⠴"), ("—", "⠤⠤"),
+                ("1/2", "⠼⠁⠌⠃"), ("١/٢", "⠼⠁⠌⠃"), ("۱۲/۳۴", "⠼⠁⠃⠌⠉⠙"),
+                ("&", "⠄⡳⠭⠴⠴⠆⠖⠄"), ("/", "⠄⡳⠭⠴⠴⠆⠋⠄"),
+                ("ب|ت", "⠃⠄⡳⠭⠴⠴⠶⠉⠄⠞"), ("ب☐ت", "⠃⠄⡳⠭⠆⠖⠂⠴⠄⠞"),
+            ], tableOfThisDevice("fa-ir-g1.utb")
         )
     }
 

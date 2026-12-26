@@ -170,6 +170,9 @@ enum { CODE_NONE = 0, CODE_EBAE, CODE_UEB };
    English UEB, or any other's, which stays as liblouis writes it. */
 enum { RULES_OTHER = 0, RULES_AMERICAN, RULES_BRITISH, RULES_UEB };
 
+/* Tables which mix computer signs into literary braille (`computer_signs`). */
+enum { SIGNS_NONE = 0, SIGNS_MIXED, SIGNS_CANTONESE, SIGNS_TAIWAN, SIGNS_PERSIAN };
+
 /*
  * The emphasis classes the protocol carries, by the names liblouis's tables
  * give them, each with TextMouth's flag for it and its prefix in the two
@@ -264,12 +267,10 @@ typedef struct {
 	/* Whose rules the table writes print by (`print_rules`), and whether it writes contractions (`writes_contractions`). */
 	int rules;
 	int is_written_contracted;
-	/* Only when reading Cantonese, where dot 6 may be a tone or an English capital. */
-	int reads_cantonese;
 	/* A single sign for every unknown character, or, in a few tables, different eight-dot
 	   signs for different characters. Both need the cells of liblouis's escapes. */
 	widechar unknown_sign;
-	int spells_eight_dots;
+	int computer_signs;
 	widechar escape_cells[128];
 	/* What the table is given for each of TYPESET_MARKS when it writes (`look_up_typeset_marks`). */
 	widechar settled_marks[TYPESET_MARK_COUNT];
@@ -5319,7 +5320,7 @@ read_braille(const char *table, const table_emphasis *emphasis, const widechar *
 	widechar *signed_cells = NULL;
 	int ok;
 	if (has_initials) signed_cells = rewrite_words(cells, n, 0, sign_dotted_letters, &n);
-	else if (emphasis->reads_cantonese && has_six_dots(cells, n))
+	else if (emphasis->computer_signs == SIGNS_CANTONESE && has_six_dots(cells, n))
 		signed_cells = rewrite_words(cells, n, 0, mark_cantonese_english, &n);
 	if (signed_cells != NULL) cells = signed_cells;
 	if (uses_code(emphasis, CODE_EBAE)) {
@@ -7605,10 +7606,20 @@ table_name(const char *table) {
 	return slash != NULL ? slash + 1 : table;
 }
 
-/* The Cantonese table and the wrapper macOS ships for it. */
+/*
+ * Only these five tables and their macOS wrappers have six-dot substitutions
+ * for computer braille. Leave the file writers' check in force for every other
+ * table. The punctuation lists in World Braille Usage (3rd ed.), Ethiopia,
+ * p. 41, Cantonese, p. 171, and Mandarin, p. 196, give no literary @ or ^.
+ */
 static int
-is_cantonese(const char *name) {
-	return strcmp(name, "zh-hk.ctb") == 0 || strcmp(name, "zh_HK.tbl") == 0;
+computer_signs(const char *table) {
+	const char *name = table_name(table);
+	if (strcmp(name, "gez.tbl") == 0 || strcmp(name, "zh_CHN.tbl") == 0) return SIGNS_MIXED;
+	if (strcmp(name, "zh-hk.ctb") == 0 || strcmp(name, "zh_HK.tbl") == 0) return SIGNS_CANTONESE;
+	if (strcmp(name, "zh-tw.ctb") == 0 || strcmp(name, "zh_TW.tbl") == 0) return SIGNS_TAIWAN;
+	if (strcmp(name, "fa-ir-g1.utb") == 0) return SIGNS_PERSIAN;
+	return SIGNS_NONE;
 }
 
 /* Whether `table` is one of the language `code`, of two letters: "en" for "en-ueb-g1.ctb" and "en_US.tbl". liblouis's
@@ -7918,24 +7929,28 @@ look_up_unknown_sign(const char *table, table_emphasis *emphasis) {
 		'\'', '\\', 'x', 'y', 'z', '0', '1', '2', '3', '4', '5', '6', '7', '8', '9', 'a', 'b', 'c', 'd', 'e', 'f'
 	};
 	enum { LETTERS = sizeof alphabet / sizeof alphabet[0] };
-	const char *name = table_name(table);
 	widechar dots[LETTERS];
 	translation t;
+	if (emphasis->computer_signs) {
+		/* The Chinese and Ethiopic tables spell codes in Braille ASCII (even
+		   zh_CHN, whose display has no digits). Persian writes the escape
+		   itself in eight dots. Use the same six-dot alphabet for the whole
+		   escape, as with liblouis's en-us-comp6.ctb. Keeping Persian's raised
+		   digits would make 6 and f, hence '\x0026' and '\x002f', identical. */
+		for (int i = 0; i < LETTERS; i++) {
+			widechar c = alphabet[i];
+			emphasis->escape_cells[c] = c == '\\' ? CELL_ESCAPE : letter_cell((char)c);
+		}
+		return 1;
+	}
 	if (!translate(table, 1, unknown, NULL, 1, 0, &t)) return 0;
 	if (t.length == 1 && (t.chars[0] & OWN_DOTS)) emphasis->unknown_sign = t.chars[0];
 	free_translation(&t);
-	/* The punctuation lists in World Braille Usage (3rd ed.), Ethiopia, p. 41,
-	   Cantonese, p. 171, and Mandarin, p. 196, give no literary @ or ^ (B317). */
-	emphasis->spells_eight_dots = strcmp(name, "gez.tbl") == 0 || strcmp(name, "zh_CHN.tbl") == 0 || is_cantonese(name) ||
-			strcmp(name, "zh-tw.ctb") == 0 || strcmp(name, "zh_TW.tbl") == 0;
-	if (!emphasis->unknown_sign && !emphasis->spells_eight_dots) return 1;
+	if (!emphasis->unknown_sign) return 1;
 	if (!lou_charToDots(table, alphabet, dots, LETTERS, ucBrl)) return 0;
 	for (int i = 0; i < LETTERS; i++) {
 		/* A multi-cell backslash has no display cell. liblouis then uses its own escape backslash. */
 		if (alphabet[i] == '\\' && dots[i] == CELL_BLANK) dots[i] = CELL_ESCAPE;
-		/* zh_CHN has no display digits. As in its own escape for U+FDD0, use Braille ASCII's. */
-		if (dots[i] == CELL_BLANK && emphasis->spells_eight_dots && is_print_digit(alphabet[i]))
-			dots[i] = letter_cell((char)alphabet[i]);
 		if (dots[i] == CELL_BLANK) return 0;
 		emphasis->escape_cells[alphabet[i]] = dots[i];
 	}
@@ -7944,19 +7959,20 @@ look_up_unknown_sign(const char *table, table_emphasis *emphasis) {
 
 /* An escape's backslash is already written in six dots by the file writers. */
 static int
-needs_code(const table_emphasis *emphasis, widechar cell) {
-	return emphasis->spells_eight_dots ? (cell & OWN_DOTS) != 0 && cell != CELL_ESCAPE : cell == emphasis->unknown_sign;
+needs_six_dots(const table_emphasis *emphasis, widechar cell) {
+	return emphasis->computer_signs ? (cell & OWN_DOTS) != 0 && cell != CELL_ESCAPE : cell == emphasis->unknown_sign;
 }
 
 /* The full-width forms of A-Z and a-z in Taiwanese print have the same alphabet. */
 static widechar
-latin_width(widechar c) {
-	return (c >= 0xFF21 && c <= 0xFF3A) || (c >= 0xFF41 && c <= 0xFF5A) ? c - 0xFEE0 : c;
+latin_width(widechar c, int signs) {
+	if (signs == SIGNS_TAIWAN && ((c >= 0xFF21 && c <= 0xFF3A) || (c >= 0xFF41 && c <= 0xFF5A))) return c - 0xFEE0;
+	return c;
 }
 
 /*
  * A Latin letter a table gave eight dots. World Braille Usage, third edition,
- * Hong Kong (p. 52) and Taiwan (p. 137) refer to English (pp. 175-176).
+ * Hong Kong (p. 52), Iran (p. 71) and Taiwan (p. 137) refer to English (pp. 175-176).
  * Taipei School for the Visually Impaired, 特殊需求領域點字科目教材, pp. 128, 157
  * (https://www.tmsb.tp.edu.tw/uploads/1762758468538G9Al9Xpg.pdf), shows both
  * Taiwan and WHO in six dots. The Rules of Unified English
@@ -7965,10 +7981,10 @@ latin_width(widechar c) {
  * letter_cell, never assume that removing dots 7 and 8 gives a letter.
  */
 static int
-put_latin_letter(const widechar *print, int at, int count, cell_list *out) {
-	widechar c = latin_width(print[at]);
-	widechar before = at > 0 ? latin_width(print[at - 1]) : 0;
-	widechar after = at + 1 < count ? latin_width(print[at + 1]) : 0;
+put_latin_letter(const widechar *print, int at, int count, int signs, cell_list *out) {
+	widechar c = latin_width(print[at], signs);
+	widechar before = at > 0 ? latin_width(print[at - 1], signs) : 0;
+	widechar after = at + 1 < count ? latin_width(print[at + 1], signs) : 0;
 	int follows_capital = before >= 'A' && before <= 'Z';
 	if (c >= 'a' && c <= 'z') {
 		put_cell(out, letter_cell((char)c));
@@ -8000,7 +8016,7 @@ spell_unknown_characters(const table_emphasis *emphasis, const widechar *print, 
 	int unknown = 0;
 	cell_list out = {0};
 	for (int i = 0; i < t->length; i++) {
-		if (!needs_code(emphasis, t->chars[i])) continue;
+		if (!needs_six_dots(emphasis, t->chars[i])) continue;
 		/* A code must name the character that made the cell. Never guess a missing position. */
 		if (t->input_pos[i] < 0 || t->input_pos[i] >= count) {
 			free_translation(t);
@@ -8009,28 +8025,29 @@ spell_unknown_characters(const table_emphasis *emphasis, const widechar *print, 
 		unknown++;
 	}
 	if (unknown == 0) return 1;
-	/* Each code replaces at least one cell. Even (MAX_LINE * MOST_ROOM + 64) * MOST_CELLS fits in an int. */
+	/* Each code replaces at least one cell. Even after adding the Persian
+	   language signs, ((2 * MAX_LINE + 1) * MOST_ROOM + 64) * MOST_CELLS fits in an int. */
 	if (!begin_mending(&out, (size_t)t->length + (size_t)unknown * (MOST_CELLS - 1), t)) return 0;
 	for (int i = 0, end; i < t->length; i = end) {
 		char code[MOST_CELLS + 1];
 		unsigned character;
 		int at = t->input_pos[i];
-		int spell = needs_code(emphasis, t->chars[i]);
+		int spell = needs_six_dots(emphasis, t->chars[i]);
 		end = i + 1;
 		/* Replace a character's entire sign once, including any six-dot cells in it.
 		   With an `undefined` sign only, leave the surrounding indicators alone. */
-		if (emphasis->spells_eight_dots) {
+		if (emphasis->computer_signs) {
 			while (end < t->length && t->input_pos[end] == at) {
-				if (needs_code(emphasis, t->chars[end])) spell = 1;
+				if (needs_six_dots(emphasis, t->chars[end])) spell = 1;
 				end++;
 			}
 		}
 		/* A braille cell in the print is the reader's own. Never mask a genuine eight-dot cell. */
-		if (!spell || (emphasis->spells_eight_dots && print[at] >= BRAILLE_FIRST && print[at] <= BRAILLE_LAST)) {
+		if (!spell || (emphasis->computer_signs && print[at] >= BRAILLE_FIRST && print[at] <= BRAILLE_LAST)) {
 			put_cells(&out, t->chars, i, end);
 			continue;
 		}
-		if (emphasis->spells_eight_dots && put_latin_letter(print, at, count, &out)) continue;
+		if (emphasis->computer_signs && put_latin_letter(print, at, count, emphasis->computer_signs, &out)) continue;
 		character = (unsigned)print[at];
 		snprintf(code, sizeof code,
 				character < 0x10000 ? "'\\x%04x'" : character < 0x100000 ? "'\\y%05x'" : "'\\z%08x'", character);
@@ -8120,6 +8137,90 @@ settle_arabic_marks(const char *table, widechar *print, int count) {
 }
 
 /*
+ * Iran's National Organization for Special Education, مجموعه علائم بریل,
+ * 1393 (2014), pp. 32-33. Only letters can stand on either side of a
+ * half-space in the spellings below. Arabic punctuation and figures cannot.
+ * Source record: https://github.com/liblouis/liblouis/issues/2053
+ */
+static int
+is_persian_letter(widechar c) {
+	return (c >= 0x621 && c <= 0x63A) || (c >= 0x641 && c <= 0x64A) ||
+			c == 0x67E || c == 0x686 || c == 0x698 || c == 0x6A9 || c == 0x6AF || c == 0x6CC;
+}
+
+/*
+ * A Persian zero-width non-joiner between letters. Return 0 to join, a
+ * space to separate, or the character itself to keep its code. The manual
+ * prescribes spellings, not a general sign for U+200C (B317).
+ */
+static widechar
+persian_half_space(const widechar *print, int i, int count) {
+	if (i == 0 || i + 1 >= count || !is_persian_letter(print[i - 1]) || !is_persian_letter(print[i + 1])) return print[i];
+	/* p. 60: می and همی can join a verb except before alef. The negative ن
+	   joins the prefix. Do not match the end of a longer word. */
+	if (i >= 2 && print[i - 2] == 0x645 && print[i - 1] == 0x6CC) {
+		int start = i - 2;
+		if (start > 0 && (print[start - 1] == 0x647 || print[start - 1] == 0x646)) start--;
+		if (begins_quotation(print, start)) return print[i + 1] == 0x627 ? ' ' : 0;
+	}
+	/* p. 57: the separate yeh of the ezafe in ه‌ی. */
+	if (print[i - 1] == 0x647 && print[i + 1] == 0x6CC &&
+			(i + 2 == count || !is_persian_letter(print[i + 2]))) return ' ';
+	/* pp. 61-62: join plural ها, except after silent heh. Print alone cannot
+	   distinguish the two hehs in خانه‌ها and راه‌ها, so keep the code there. */
+	if (print[i - 1] != 0x647 && i + 2 < count && print[i + 1] == 0x647 && print[i + 2] == 0x627 &&
+			(i + 3 == count || !is_persian_letter(print[i + 3]))) return 0;
+	return print[i];
+}
+
+/* Marks which may enclose a Latin passage in Persian print. */
+static int
+ends_latin_passage(widechar c) {
+	return c == ')' || c == ']' || c == '}' || c == 0xBB || c == CLOSING_DOUBLE_QUOTE || is_apostrophe(c);
+}
+
+/*
+ * مجموعه علائم بریل, p. 46: dots 25 at both ends of an uncontracted
+ * Latin word or sentence, outside its parentheses or quotation marks.
+ * Keep spaces and punctuation between Latin words inside one pair. Use
+ * the table's guillemets (p. 35, 236 and 356) for straight double quotes.
+ */
+static void
+settle_persian(widechar *print, int count, settled_print *out) {
+	int inside = 0;
+	for (int i = 0; i < count; i++) {
+		if (print[i] != '"' && print[i] != 0x201F) continue;
+		inside = !inside && i + 1 < count && begins_quotation(print, i);
+		print[i] = inside ? 0xAB : 0xBB;
+	}
+	for (int i = 0; i < count;) {
+		/* Find the first and last letters in a run of Latin text and its
+		   possible punctuation. Only adjoining enclosures extend the run. */
+		int first = i, end;
+		while (first < count && !is_print_letter(print[first])) first++;
+		end = first;
+		for (int k = first; k < count; k++) {
+			widechar c = print[k];
+			if (is_print_letter(c)) end = k + 1;
+			else if (c > 0x7E && !is_print_gap(c) && !is_opening_mark(c) && !ends_latin_passage(c)) break;
+		}
+		if (first < count) {
+			while (first > i && (is_opening_mark(print[first - 1]) || print[first - 1] == '\'')) first--;
+			while (end < count && (ends_latin_passage(print[end]) || is_print_digit(print[end]))) end++;
+		}
+		while (i < first) {
+			widechar c = print[i] == 0x200C ? persian_half_space(print, i, count) : print[i];
+			if (c != 0) put_print(out, c, i);
+			i++;
+		}
+		if (i == count) break;
+		put_print(out, CELL_25, i);
+		for (; i < end; i++) put_print(out, print[i], i);
+		put_print(out, CELL_25, i - 1);
+	}
+}
+
+/*
  * el.ctb gives a straight double quote dots 235678 when neither its prepunc (6-236) nor its
  * postpunc (356-3) rule fits. Keep every sign the table settled. For the rest, open a quotation
  * at a word boundary and close an open one, even around a symbol the table doesn't know.
@@ -8162,6 +8263,7 @@ static int
 write_braille(const char *table, const table_emphasis *emphasis, widechar *original, formtype *typeform, int length, translation *result) {
 	int rules = emphasis->rules;
 	int is_settled = rules != RULES_OTHER;
+	int persian = emphasis->computer_signs == SIGNS_PERSIAN;
 	int has_stand_ins = is_settled && rules != RULES_UEB;
 	widechar *print = original, *stand_ins = NULL;
 	int count = length;
@@ -8171,16 +8273,18 @@ write_braille(const char *table, const table_emphasis *emphasis, widechar *origi
 	int ok = 0;
 	settle_arabic_marks(table, print, count);
 	settle_typeset_marks(emphasis, print, count);
-	if (is_settled) {
-		/* "×" between two digits, " times ", and "⁻" of UEB, ⠰⠰⠔⠣⠐⠤⠜, are the most that one character becomes. */
-		size_t room = 8 * (size_t)count + 1;
+	if (is_settled || persian) {
+		/* English can turn one character into eight. Persian adds two signs per
+		   Latin passage, at most one passage every other character. */
+		size_t room = (persian ? 2 : 8) * (size_t)count + 1;
 		out = (settled_print){malloc(room * sizeof(widechar)), typeform != NULL ? malloc(room * sizeof(formtype)) : NULL, typeform, 0};
 		if (out.print == NULL || (typeform != NULL && out.typeform == NULL)) goto done;
-		settle_print(rules, print, count, &out);
+		if (persian) settle_persian(print, count, &out);
+		else settle_print(rules, print, count, &out);
 		print = out.print;
 		typeform = out.typeform;
 		count = out.count;
-		settle_quotes(rules, print, count);
+		if (!persian) settle_quotes(rules, print, count);
 	}
 	if (has_stand_ins) {
 		stand_ins = malloc((size_t)count * sizeof(widechar));
@@ -8202,7 +8306,7 @@ write_braille(const char *table, const table_emphasis *emphasis, widechar *origi
 	}
 	ok = translate(table, 1, has_stand_ins ? stand_ins : print, typeform, count, 0, result);
 	/* Only the original translation has liblouis's positions. Mending English cells can change their count. */
-	if (ok && (emphasis->unknown_sign || emphasis->spells_eight_dots))
+	if (ok && (emphasis->unknown_sign || emphasis->computer_signs))
 		ok = spell_unknown_characters(emphasis, print, count, result);
 	else if (ok && strcmp(table_name(table), "el.ctb") == 0) ok = mend_greek_quotes(print, count, result);
 	else if (ok) ok = mend(table, emphasis, print, count, result, starts);
@@ -8476,6 +8580,20 @@ static const char *const TAIWAN_MARKS[] = {
 	"noback always \\x7942 124-345-3",
 };
 
+/*
+ * مجموعه علائم بریل (1393), p. 35, quotation marks, p. 40, fraction bar
+ * between figures, and pp. 182 and 203, degree sign. The apostrophe between
+ * letters already has dot 3. Only the table's opening and closing quotes
+ * need these two replacements. For the em dash see World Braille Usage, p. 72.
+ */
+static const char *const PERSIAN_MARKS[] = {
+	"noback pass2 @2367 @236",
+	"noback pass2 @3567 @356",
+	"noback midnum / 34",
+	"noback always \\x00B0 356",
+	"noback always \\x2014 36-36",
+};
+
 /* Hungarian's: "’" that closes no word is its apostrophe, which the table writes as "'". */
 static const char *const HUNGARIAN_MARKS[] = {
 	"noback always \\x2018 236",
@@ -8570,6 +8688,7 @@ add_rules(const char *table) {
 			{"zh_HK.tbl", RULES(CANTONESE_SPACING)},
 			{"zh-tw.ctb", RULES(TAIWAN_MARKS)},
 			{"zh_TW.tbl", RULES(TAIWAN_MARKS)},
+			{"fa-ir-g1.utb", RULES(PERSIAN_MARKS)},
 			/* The iPhone's two tables, and the names macOS has for them. */
 			{"hu-hu-g1.ctb", RULES(HUNGARIAN_MARKS)},
 			{"hu-hu-g2.ctb", RULES(HUNGARIAN_MARKS)},
@@ -8629,7 +8748,7 @@ add_reading_rules(const char *table) {
 #undef AFTER_LETTER
 	};
 	const char *name = table_name(table);
-	if (is_cantonese(name)) {
+	if (computer_signs(table) == SIGNS_CANTONESE) {
 		/* Keep a small English letter tagged by mark_cantonese_english from joining
 		   the next one as part of a Cantonese syllable. */
 		for (char c = 'a'; c <= 'z'; c++) {
@@ -8697,7 +8816,7 @@ tmb_translate_stream(const char *table, tmb_mode mode, FILE *input, FILE *output
 	int status = TMB_EXIT_DONE;
 	if (mode != TMB_MODE_FORWARD && mode != TMB_MODE_BACK && mode != TMB_MODE_BACK_LIBLOUIS) return TMB_EXIT_USAGE;
 	look_up_emphasis(table, &emphasis);
-	emphasis.reads_cantonese = mode == TMB_MODE_BACK && is_cantonese(table_name(table));
+	if (mode != TMB_MODE_BACK_LIBLOUIS) emphasis.computer_signs = computer_signs(table);
 	/* Only these tables need the fallback. Reading and the English writing passes use no such sign. */
 	if (forward && emphasis.rules == RULES_OTHER && !look_up_unknown_sign(table, &emphasis)) return TMB_EXIT_TRANSLATION;
 	if (forward) look_up_typeset_marks(table, &emphasis);
