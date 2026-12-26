@@ -389,13 +389,20 @@ final class ScreenOpeningUITests: TextMouthUITestCase {
     func testCommandCommaOpensSettingsAndCommandPeriodStopsASearch() throws {
         try requireSound("Typing a search")
         let book = try writeFileToSend(named: "Three Ferries.md", data: Data(PhoneHeadingsVoiceOverUITests.text.utf8))
-        let app = try launchIntoTheReader(sendingBookAt: book, environment: ["TEXTMOUTH_UI_HELD_SEARCH": "1"])
+        let notes = try noteFolder()
+        var read = Set<URL>()
+        let app = try launchIntoTheReader(sendingBookAt: book, environment: [
+            "TEXTMOUTH_UI_HELD_SEARCH": "1", "TEXTMOUTH_UI_KEYS": notes.path
+        ])
         let library = app.navigationBars["Library"], settings = app.navigationBars["Settings"]
         let shortcuts = app.navigationBars["Shortcuts"]
         /// Presses `key` with Command once the screen is still: a screen that comes or goes takes no key.
         func press(_ key: String) throws {
             try waitUntilStill(app)
             typeCommandKey(key, in: app)
+            let met = try newNotes(in: notes, since: &read)
+            print("FR123 Command-\(key) met \(met)")
+            XCTAssertEqual(app.state, .runningForeground, "Command-\(key) left TextMouth. The app noted \(met)")
         }
         app.navigationBars.buttons.element(boundBy: 0).tap()
         XCTAssertTrue(library.appears(within: Self.patience), "Back didn't reach the Library:\n\(app.debugDescription)")
@@ -409,8 +416,12 @@ final class ScreenOpeningUITests: TextMouthUITestCase {
         }
         try press(",")
         assertStaysOpen(shortcuts, in: app)
-        shortcuts.buttons["Close"].tap()
-        XCTAssertTrue(shortcuts.waitForNonExistence(timeout: Self.patience), "Close left the list open")
+        // A background app still has a Shortcuts bar, but Close has no hit point.
+        XCTAssertEqual(app.state, .runningForeground, "Command-Comma left TextMouth with Shortcuts open")
+        let close = shortcuts.buttons["Close"]
+        XCTAssertTrue(close.isHittable, "Close cannot be pressed:\n\(app.debugDescription)")
+        close.tap()
+        XCTAssertTrue(shortcuts.waitForNonExistence(timeout: Self.patience), "Close left the list open:\n\(app.debugDescription)")
         XCTAssertTrue(library.exists, "Command-Comma opened Settings behind a sheet:\n\(app.debugDescription)")
 
         try press(",")
@@ -421,7 +432,9 @@ final class ScreenOpeningUITests: TextMouthUITestCase {
 
         tap(app.buttons["Search Library"], until: app.navigationBars["Search Library"], in: app, what: "Search Library")
         try type("ferry", intoFieldLabeled: "Search the library", in: app)
-        let stop = app.buttons["Stop"]
+        // XCUITest also exposes the zero-size shortcut button outside
+        // the list (as for Save). Only the actual row comes and goes.
+        let stop = app.cells.buttons["Stop"]
         XCTAssertTrue(stop.appears(within: Self.patience), "The search did not go on:\n\(app.debugDescription)")
         let places = app.navigationBars["Search in"]
         tap(app.buttons["Search in"], until: places, in: app, what: "Search in")
@@ -429,7 +442,7 @@ final class ScreenOpeningUITests: TextMouthUITestCase {
         assertStaysOpen(places, in: app)
         places.buttons["Cancel"].tap()
         XCTAssertTrue(places.waitForNonExistence(timeout: Self.patience), "Cancel left the places open")
-        XCTAssertTrue(stop.exists, "Command-Period stopped the search behind a sheet:\n\(app.debugDescription)")
+        XCTAssertTrue(stop.exists && stop.isEnabled, "Command-Period stopped the search behind a sheet:\n\(app.debugDescription)")
 
         app.textFields["Search the library"].tap()
         try press(".")
@@ -445,7 +458,9 @@ final class ScreenOpeningUITests: TextMouthUITestCase {
     func testCommandReturnSavesBookInformation() throws {
         try requireSound("Typing a title")
         let file = try writeFileToSend(named: "Harbour Notes.txt", data: Data("The ferry leaves the north pier at seven.\n".utf8))
-        let app = try launchIntoTheReader(sendingBookAt: file)
+        let notes = try noteFolder()
+        var read = Set<URL>()
+        let app = try launchIntoTheReader(sendingBookAt: file, environment: ["TEXTMOUTH_UI_KEYS": notes.path])
         let sheet = app.navigationBars["Book Information"]
         /// The title's field, a text view or a text field, edited by hand or not.
         func title() -> XCUIElement {
@@ -453,11 +468,19 @@ final class ScreenOpeningUITests: TextMouthUITestCase {
             let area = app.textViews.matching(named).firstMatch
             return area.exists ? area : app.textFields.matching(named).firstMatch
         }
-        /// Presses Command-Return once the screen is still.
+        /// Typist sent only Command for typeKey(.return) on iOS 27.2.
+        /// Send Return as a hardware usage, as the web link test does.
+        /// Even when Save must do nothing, prove that the chord arrived.
         func pressSave() throws {
             try waitUntilStill(app)
             app.typeKey("y", modifierFlags: .command)
-            app.typeKey(.return, modifierFlags: .command)
+            try pressHardwareKey(.keyboardReturnOrEnter, called: "Command-Return", modifiers: .command)
+            #if targetEnvironment(simulator)
+            let met = try newNotes(in: notes, since: &read)
+            print("FR123 Command-Return met \(met)")
+            XCTAssertTrue(met.contains { $0.hasPrefix("Command + Return:") },
+                          "No Command-Return reached TextMouth. The app noted \(met):\n\(app.debugDescription)")
+            #endif
         }
 
         _ = try openReaderSheet("Book Info", titled: "Book Information", waitingFor: "Cancel", in: app)
@@ -476,6 +499,8 @@ final class ScreenOpeningUITests: TextMouthUITestCase {
         try pressSave()
         assertStaysOpen(sheet, in: app)
         try type("Pier Notes", into: field, named: "book's title", in: app)
+        try waitForValue("Pier Notes", of: field, in: app)
+        XCTAssertTrue(save.isEnabled, "Save stayed dimmed with a title:\n\(app.debugDescription)")
         try pressSave()
         XCTAssertTrue(sheet.waitForNonExistence(timeout: Self.patience), "Command-Return left the sheet open:\n\(app.debugDescription)")
 
@@ -683,10 +708,10 @@ extension TextMouthUITestCase {
         try pressHardwareKey(.keyboardEscape, called: "Escape")
     }
 
-    /// A single down and up of `key` alone, on the keyboard's usage page,
+    /// A single down and up of `key`, on the keyboard's usage page,
     /// 7. `name` is the key's name in a failure. Check both the runner's
     /// answer and the screen.
-    func pressHardwareKey(_ key: UIKeyboardHIDUsage, called name: String) throws {
+    func pressHardwareKey(_ key: UIKeyboardHIDUsage, called name: String, modifiers: XCUIElement.KeyModifierFlags = []) throws {
         try requireSound("Sending a keyboard \(name)")
         let type: AnyClass = try XCTUnwrap(NSClassFromString("XCDeviceEvent"))
         let create = #selector(KeyboardTestEvent.makeTestKey(page:usage:duration:))
@@ -699,7 +724,13 @@ extension TextMouthUITestCase {
         }
         let event = try XCTUnwrap((type as AnyObject).makeTestKey?(page: 7, usage: UInt32(key.rawValue), duration: 0.1))
         var reason: NSError?
-        let sent = (XCUIDevice.shared as AnyObject).performTestKey?(event, error: &reason)
+        var sent: Bool?
+        /// Only the key itself belongs inside the modifier hold.
+        func send() {
+            sent = (XCUIDevice.shared as AnyObject).performTestKey?(event, error: &reason)
+        }
+        if modifiers.isEmpty { send() }
+        else { XCUIElement.perform(withKeyModifiers: modifiers, block: send) }
         XCTAssertEqual(sent, true, "Sending \(name) failed. \(reason?.localizedDescription ?? "No response from XCTest.")")
     }
 }
