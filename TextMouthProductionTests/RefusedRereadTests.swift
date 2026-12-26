@@ -429,7 +429,7 @@ final class RefusedRereadTests: XCTestCase {
         let tracks = book.tmbDirectory.appendingPathComponent("Tracks", isDirectory: true)
         book.filePath = tracks.path
         for name in ["01.wav", "02.wav"] {
-            try AudioTestFixtures.writeSilence(to: tracks.appendingPathComponent(name), duration: 0.2)
+            try ToneWriting.writeWAVE([.silence(0.2)], to: tracks.appendingPathComponent(name), sampleRate: 44_100)
         }
         let analysis = try BookContentAnalysisService.load(book: book)
         try book.saveBookInfoThrowing(contentIndex: analysis.index)
