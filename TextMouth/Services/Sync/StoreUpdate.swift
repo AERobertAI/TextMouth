@@ -541,11 +541,16 @@ extension StoreFetch {
         let present = Set(try folder.access.list(folder.bookFolder(bookID)).map(\.name))
         var manifests: [StoreManifest] = []
         for name in names where present.contains(name) {
-            do {
-                manifests.append(try await storedManifest(named: name, of: bookID))
-            } catch SyncProblem.damaged, SyncProblem.laterVersion {}
+            if let manifest = try await readableManifest(named: name, of: bookID) { manifests.append(manifest) }
         }
         return manifests
+    }
+
+    /// The version `name` of the book `bookID`, which is in the folder, or nil where it is damaged or a later TextMouth's.
+    private func readableManifest(named name: String, of bookID: UUID) async throws -> StoreManifest? {
+        do {
+            return try await storedManifest(named: name, of: bookID)
+        } catch SyncProblem.damaged, SyncProblem.laterVersion { return nil }
     }
 
     /// Where `manifest` was made with the version `pointer` names seen, but its book's file without it
@@ -609,7 +614,8 @@ extension StoreFetch {
 
     /// Makes the package at `package` the book `bookID`'s, which uses it too, where its pointer names a book that has left it
     /// (B328). The sync goes by the pointer, so it passed by the book that stayed. The pointer then names the version of
-    /// `bookID` that this device holds, `held`, or `newest` where that isn't known, as after Stop Syncing.
+    /// `bookID` that the package holds: the `newest` where that is `held` too, as this device made it, else the one that its
+    /// files tell (`versionHere`). From there an update brings the newest, as for any book.
     ///
     /// Nothing changes but the pointer, which is written last. After a stop it still names the former book, and the next
     /// sync begins again.
@@ -619,6 +625,8 @@ extension StoreFetch {
     /// - A file that is gone counts as away, and a download brings it back. Another device's version of the former book can
     ///   have taken it, while this book has it there still. But an audio edit or a conversion is for every book of the
     ///   package, and gives the new file the old one's name with another extension: the old one was replaced.
+    /// - Parameter held: the version that this device counts as held, or nil where nothing vouches for it, as after Stop
+    ///   Syncing.
     /// - Throws: `UpdateDeferred` while a file is away that only the former book's folder has. A download brings it by the
     ///   pointer as it is.
     func handOver(
@@ -628,9 +636,9 @@ extension StoreFetch {
         // Only the former book's copy can tell what a power cut left of a file from a change (B174).
         try await restoreRemnants(in: package, mayFetch: mayFetch, mayReplace: mayReplace)
         guard let former = Self.pointer(in: package) else { throw PackageGone() }
-        let version = held ?? newest
-        let (manifest, unheld) = try await storedManifest(named: version, of: bookID).split(forVolumeOf: package, holding: former)
         let known = Dictionary(former.files.map { ($0.path, $0) }, uniquingKeysWith: { first, _ in first })
+        let version = try await held == newest ? newest : versionHere(of: bookID, newest: newest, in: package, listed: known)
+        let (manifest, unheld) = try await storedManifest(named: version, of: bookID).split(forVolumeOf: package, holding: former)
         let digests = Dictionary(manifest.files.map { ($0.path, $0.sha256) }, uniquingKeysWith: { first, _ in first })
         guard former.files.allSatisfy({ $0.onThisDevice || !$0.travels || $0.sha256 == digests[$0.path] }) else { throw UpdateDeferred() }
 
@@ -659,19 +667,10 @@ extension StoreFetch {
             // Who made that version isn't known here, and a kept copy too many is better than one too few (B161).
             madeHere: true, unheld: unheld.isEmpty ? nil : unheld
         )
-        if held == nil {
-            // A file here can then be of an older version. It isn't to go out over the newest, so it counts as away, and a
-            // download keeps it beside that one.
-            let bookFolder = folder.bookFolder(bookID)
-            for (index, file) in files.enumerated() where file.onThisDevice && file.travels && file.modified == 0 {
-                guard case .holding(let digest) = try Self.localFile(at: file.path, in: package), digest != file.sha256 else { continue }
-                let url = package.appendingPathComponent(file.path)
-                pointer.files[index].onThisDevice = try !mayBeOlderDownload(url, digest: digest, in: bookFolder)
-            }
-        }
         // The book's file here can be one that another device gave the former book, even where TextMouth was stopped as it
-        // came, or that was changed beside another device's change. So the others keep theirs, and say so (FU104).
-        if held == nil || former.madeHere != true || former.arriving != nil, try Self.holdsOwnBookFile(pointer, in: package) {
+        // came. Or this device never noted that it holds that version, and the file may not have been made from that one's.
+        // So the others keep theirs, and say so (FU104).
+        if version != held || former.madeHere != true || former.arriving != nil, try Self.holdsOwnBookFile(pointer, in: package) {
             pointer.madeWithout = [version] + (manifest.madeWithout ?? [])
         }
 
@@ -680,6 +679,45 @@ extension StoreFetch {
         try Self.requirePackage(package, holding: former)
         try Self.write(pointer, in: package)
         DiagnosticLog.event(.storage, "SYNC_RUN: a package whose pointer named a book that has left it is the other book's now") // l10n: no (debug log text)
+    }
+
+    /// The version of the book `bookID` that the package at `package` holds, as its files tell: the one they differ from
+    /// least, first in the book's own files, then in the others that travel. Of several as near it is the earliest, so that
+    /// what a later one changed still counts as another device's change. `listed` are the files of the package's pointer, by
+    /// path, and those that are away count as here.
+    ///
+    /// The version noted as held can't decide it. One is noted, too, when it comes for a package without a pointer, and none
+    /// of its files does. The older ones there would then go up over the newer.
+    private func versionHere(
+        of bookID: UUID, newest: String, in package: URL, listed: [String: StorePointer.File]
+    ) async throws -> String {
+        /// The book's own files among `files`, or the others that travel, each by its path and its bytes.
+        func marks(_ files: [StoreManifest.File], own: Bool) -> Set<String> {
+            Set(StoreBackup.travelingVersion(files.filter { $0.isBookFile == own }))
+        }
+        var files = listed.values.filter { !$0.onThisDevice }.map(\.manifestEntry)
+        for file in try StoreBackup.files(of: package) where file.travels {
+            // One that is as the pointer lists it isn't read.
+            let digest = listed[file.path].flatMap { StoreBackup.isAsRecorded(file.url, by: $0) ? $0.sha256 : nil }
+            files.append(file.entry(digest: try digest ?? FileDigest.sha256(of: file.url), blob: "", size: 0))
+        }
+        let own = marks(files, own: true), others = marks(files, own: false)
+
+        // The newest first, then what it was made from, then any that lost to another device's.
+        let line = [newest] + (try await storedManifest(named: newest, of: bookID).madeFrom ?? [])
+        let stored = Set(try folder.access.list(folder.bookFolder(bookID)).map(\.name))
+            .filter { $0.hasSuffix(SyncNames.manifestName(sha256: "")) }
+        var nearest = (name: newest, own: Int.max, others: Int.max)
+        for name in line.filter(stored.contains) + stored.subtracting(line).sorted() {
+            guard let version = try await readableManifest(named: name, of: bookID) else { continue }
+            let found = (
+                name: name, own: own.symmetricDifference(marks(version.files, own: true)).count,
+                others: others.symmetricDifference(marks(version.files, own: false)).count
+            )
+            if (found.own, found.others) <= (nearest.own, nearest.others) { nearest = found }
+            if found.own + found.others == 0 { break }
+        }
+        return nearest.name
     }
 
     /// The paths of the book's own files in the package at `package`, whether or not a pointer lists them. None for a

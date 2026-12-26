@@ -2002,6 +2002,32 @@ final class SyncChangedContentTests: XCTestCase {
         }
     }
 
+    /// The Mac's package had no pointer when the iPhone's version came, as in a library copied from another Mac by hand. The
+    /// Mac then counts that version as held, though its file never came. The other book gives the package a pointer and is
+    /// removed. The Mac's older file makes room for the iPhone's, and one that was changed there goes up, with the iPhone's
+    /// kept beside it.
+    func testAPackageThatHadNoPointerSendsNoOlderFile() async throws {
+        let ours = "The book, corrected on the Mac.", theirs = "The book, corrected on the iPhone."
+        for isChangedHere in [false, true] {
+            let world = try await makeWorld()
+            try write(theirs, as: Name.book, in: world.phonePackage)
+            await sync(world.phone)
+            try FileManager.default.removeItem(at: world.macPackage.appendingPathComponent(StorePointer.fileName))
+            if isChangedHere { try write(ours, as: Name.book, in: world.macPackage) }
+            await sync(world.mac)
+            XCTAssertNotEqual(text(of: Name.book, in: world.macPackage), theirs, "a copy that no store tracks stays as it is")
+
+            let other = try await addSharingBook(to: world)
+            world.mac.host.library.removeBook(id: other)
+            await sync(world.mac)
+            await sync(world.phone)
+            for package in [world.macPackage, world.phonePackage] {
+                XCTAssertEqual(text(of: Name.book, in: package), isChangedHere ? ours : theirs)
+                XCTAssertEqual(try keptFiles(in: package), isChangedHere ? [theirs] : [])
+            }
+        }
+    }
+
     /// The iPhone gave the other book another edition, which came into the package that the two share on the Mac. The book
     /// that stays has it there too, so it goes up as that one's. The iPhone keeps its own file beside it, and says so.
     func testAnEditionOfTheRemovedBookIsKeptBesideTheOtherBooksOwn() async throws {

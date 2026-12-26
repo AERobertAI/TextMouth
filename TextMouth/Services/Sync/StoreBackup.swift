@@ -169,7 +169,7 @@ struct StoreBackup: Sendable {
     }
 
     /// Compare only traveling paths and digests, in a fixed order.
-    private static func travelingVersion(_ files: [StoreManifest.File]) -> [String] {
+    static func travelingVersion(_ files: [StoreManifest.File]) -> [String] {
         files.filter(\.travels).map { "\($0.path)\u{0}\($0.sha256)" }.sorted()
     }
 

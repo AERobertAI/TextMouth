@@ -234,11 +234,18 @@ final class StoreUpdateTests: XCTestCase {
     /// The first device's next version of the book, after `change` to its package, copied and recorded: its
     /// pointer then names it, as the backup leaves it once the record is made. What `change` deletes, TextMouth deleted.
     private func nextVersion(_ world: World, change: (URL) throws -> Void) throws -> StoreBackupResult {
-        let listed = StoreFetch.pointer(in: world.first)?.files.map(\.path) ?? []
-        try change(world.first)
-        StoreFetch.noteDeleted(listed, in: world.first)
-        let result = try world.backup.back(up: world.first, bookID: bookID)
-        try world.backup.markUploaded(package: world.first, bookID: bookID, result: result)
+        try nextVersion(of: bookID, in: world.first, by: world.backup, change: change)
+    }
+
+    /// The same of the book `id`, whose package is on the device that `backup` is of.
+    private func nextVersion(
+        of id: UUID, in package: URL, by backup: StoreBackup, change: (URL) throws -> Void
+    ) throws -> StoreBackupResult {
+        let listed = StoreFetch.pointer(in: package)?.files.map(\.path) ?? []
+        try change(package)
+        StoreFetch.noteDeleted(listed, in: package)
+        let result = try backup.back(up: package, bookID: id)
+        try backup.markUploaded(package: package, bookID: id, result: result)
         return result
     }
 
@@ -1918,33 +1925,82 @@ final class StoreUpdateTests: XCTestCase {
         }
     }
 
-    /// After Stop Syncing, or in a library put back from a backup, nothing tells which version of the book that stays this
-    /// device holds, so it takes the newest. The file here can be an older one, which must not go up over that. A change
-    /// made here goes up, and the other devices keep theirs beside it.
-    func testABookWhoseVersionIsUnknownTakesTheNewest() async throws {
-        let newest = "The book, from another device."
-        for isChanged in [false, true] {
-            let world = try await makeWorld(), heir = try addSharingBook(to: world)
-            // Another device downloads the book that stays, and changes it.
-            let elsewhere = try makeSandboxDirectory("store-update-elsewhere")
-            let first = try await world.fetch.storedManifest(named: heir.version, of: heir.id)
-            try StoreFetch.write(StoreFetch.placeholderPointer(storeID: world.storeID, manifestName: heir.version, manifest: first), in: elsewhere)
-            try await world.fetch.fetch(package: elsewhere)
-            try write(newest, as: Name.book, in: elsewhere)
-            let version = try world.secondBackup.back(up: elsewhere, bookID: heir.id).manifestName
+    /// Another device's package of `heir`, just downloaded.
+    private func download(_ heir: Heir, in world: World) async throws -> URL {
+        let package = try makeSandboxDirectory("store-update-elsewhere")
+        let manifest = try await world.fetch.storedManifest(named: heir.version, of: heir.id)
+        try StoreFetch.write(StoreFetch.placeholderPointer(storeID: world.storeID, manifestName: heir.version, manifest: manifest), in: package)
+        try await world.fetch.fetch(package: package)
+        return package
+    }
 
-            if isChanged { try write("The book, corrected here.", as: Name.book, in: world.first) }
-            try await world.fetch.handOver(world.first, to: heir.id, holding: nil, newest: version)
-            XCTAssertEqual(StoreFetch.pointer(in: world.first)?.manifest, version)
-            XCTAssertEqual(look(for: (heir.id, version), in: world), isChanged ? .changed : .unchanged)
-            if isChanged {
-                XCTAssertEqual(try world.backup.back(up: world.first, bookID: heir.id).manifest.madeWithout, [version])
-            } else {
-                try await world.fetch.fetch(package: world.first)
-                XCTAssertEqual(text(of: Name.book, in: world.first), newest)
-                XCTAssertEqual(try keptFiles(in: world.first), ["The book, as it was first imported."])
+    /// Hands the first device's package to `heir`, where this device counts `held` as the version it holds, and brings it to
+    /// `newest`, as a sync does.
+    private func takeOver(by heir: Heir, holding held: String?, newest: String, in world: World) async throws {
+        try await world.fetch.handOver(world.first, to: heir.id, holding: held, newest: newest)
+        XCTAssertEqual(StoreFetch.pointer(in: world.first)?.manifest, heir.version, "the version whose files are here")
+        _ = try await world.fetch.update(package: world.first, to: newest, takesDerivedText: false)
+    }
+
+    /// Another device changed the book that stays twice. After Stop Syncing this one doesn't know which version it holds, or
+    /// it noted one as held whose files never came. The files here tell, so the oldest one makes room for the newest and
+    /// never goes up over it. A change made here does go up, and each device keeps the other's file beside it.
+    func testTheFilesTellWhichVersionThePackageHolds() async throws {
+        let ours = "The book, corrected here.", newest = "The book, corrected again elsewhere."
+        for (isNoted, isChanged) in [(false, false), (false, true), (true, false), (true, true)] {
+            let world = try await makeWorld(), heir = try addSharingBook(to: world), elsewhere = try await download(heir, in: world)
+            let versions = try ["The book, corrected elsewhere.", newest].map { edition in
+                try nextVersion(of: heir.id, in: elsewhere, by: world.secondBackup) { try self.write(edition, as: Name.book, in: $0) }
+                    .manifestName
             }
+            if isChanged { try write(ours, as: Name.book, in: world.first) }
+            try await takeOver(by: heir, holding: isNoted ? versions[0] : nil, newest: versions[1], in: world)
+            XCTAssertEqual(text(of: Name.book, in: world.first), isChanged ? ours : newest)
+            XCTAssertEqual(try keptFiles(in: world.first), isChanged ? [newest] : [])
+            XCTAssertEqual(look(for: (heir.id, versions[1]), in: world), isChanged ? .changed : .unchanged)
+            guard isChanged else { continue }
+            let next = try world.backup.back(up: world.first, bookID: heir.id).manifest
+            XCTAssertEqual(next.madeWithout?.contains(versions[1]), true, "the other device keeps its own")
         }
+    }
+
+    /// Another device edited a track of the book that stays, which has another name since. The older one here is no edit of
+    /// that: it goes, and a track that was changed here goes up beside the new one.
+    func testATrackEditedElsewhereReplacesTheOlderOneHere() async throws {
+        let edited = "Track 1, shortened elsewhere.", ours = "Track 2, shortened here."
+        for isChanged in [false, true] {
+            let world = try await makeWorld()
+            for name in ["01.mp3", "02.mp3"] { try write("Track \(name).", as: name, in: world.first) }
+            let heir = try addSharingBook(to: world), elsewhere = try await download(heir, in: world)
+            let version = try nextVersion(of: heir.id, in: elsewhere, by: world.secondBackup) { package in
+                try self.write(edited, as: "01.m4a", in: package)
+                try FileManager.default.removeItem(at: package.appendingPathComponent("01.mp3"))
+            }.manifestName
+            if isChanged { try write(ours, as: "02.mp3", in: world.first) }
+            try await takeOver(by: heir, holding: nil, newest: version, in: world)
+            XCTAssertNil(text(of: "01.mp3", in: world.first))
+            XCTAssertEqual(text(of: "01.m4a", in: world.first), edited)
+            XCTAssertEqual(text(of: "02.mp3", in: world.first), isChanged ? ours : "Track 02.mp3.")
+            XCTAssertEqual(look(for: (heir.id, version), in: world), isChanged ? .changed : .unchanged)
+        }
+    }
+
+    /// Two devices changed the book that stays at the same time, and the version made here lost. The newest doesn't name it,
+    /// and the files tell it all the same. So the other device's file is in use, with this one's kept beside it.
+    func testAVersionThatLostIsKnownByItsFiles() async throws {
+        let ours = "The book, corrected here.", theirs = "The book, corrected elsewhere."
+        let world = try await makeWorld(), id = UUID()
+        let shared: Heir = (id, try world.backup.back(up: world.first, bookID: id).manifestName)
+        let elsewhere = try await download(shared, in: world)
+        let heir: Heir = (id, try nextVersion(of: id, in: world.first, by: world.backup) { try self.write(ours, as: Name.book, in: $0) }.manifestName)
+        let version = try nextVersion(of: id, in: elsewhere, by: world.secondBackup) { try self.write(theirs, as: Name.book, in: $0) }.manifestName
+        // The other book goes up last, so the pointer names that one.
+        _ = try world.backup.back(up: world.first, bookID: bookID)
+
+        try await takeOver(by: heir, holding: nil, newest: version, in: world)
+        XCTAssertEqual(text(of: Name.book, in: world.first), theirs)
+        XCTAssertEqual(try keptFiles(in: world.first), [ours])
+        XCTAssertEqual(look(for: (id, version), in: world), .unchanged)
     }
 
     /// TextMouth was stopped as another device's edition of the former book came into the package, whose pointer says still

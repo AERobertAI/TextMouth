@@ -1669,9 +1669,13 @@ struct SyncCenterEnvironment {
                     // other takes it over. Until then it waits, since the files are of the one that is named (B328).
                     if let pointer = StoreFetch.storedPointer(in: package.url), pointer.storeID == storeID, pointer.bookID != id {
                         guard await self.mayTakeOver(id, from: pointer.bookID) else { throw StoreFetch.UpdateDeferred() }
+                        let newest = update.content.manifest
+                        var held = await engine.heldContents()[id]?.manifest
+                        // Only where this device made the newest version does it vouch for the files here. Another's also
+                        // counts as held where it came for a package without a pointer, and nobody looked at them.
+                        if held == newest, await engine.writers(of: [key])[key] != engine.deviceID { held = nil }
                         try await fetch.handOver(
-                            package.url, to: id, holding: engine.heldContents()[id]?.manifest, newest: update.content.manifest,
-                            mayFetch: mayFetch, mayReplace: mayReplace
+                            package.url, to: id, holding: held, newest: newest, mayFetch: mayFetch, mayReplace: mayReplace
                         )
                     }
                     return try await fetch.update(
