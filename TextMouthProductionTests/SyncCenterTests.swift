@@ -928,6 +928,59 @@ final class SyncCenterTests: XCTestCase {
         XCTAssertFalse(choice.bringsBack(from: removal))
     }
 
+    /// A folder that could not be read gives no assurance about the other devices' stamps. A later automatic sync
+    /// can't spend that failed confirmation. A second batch removed during the next Sync Now needs its own answer.
+    func testOnlyTheBatchConfirmedBeforeACompleteReadGoesOut() async throws {
+        // The reader can run out of time before it even gets to the other device's folder.
+        var cutShort = SyncExchangeResult()
+        cutShort.read.ranOutOfTime = true
+        XCTAssertEqual(SyncCenter.problem(of: cutShort), .folderBusy)
+
+        let count = SyncEngine.massRemovalLimit + 1
+        let first = (0..<count).map { _ in SyncTestFixtures.book() }
+        let later = (0..<count).map { _ in SyncTestFixtures.book() }
+        let (world, drive) = try await makeDriveWorld(books: first + later)
+        for book in first { try world.center.removing(book.id, from: world.host) {} }
+        world.host.library = library(later)
+        await world.center.recordNow()
+
+        drive.setFolderLost(true)
+        world.center.syncNow()
+        await world.center.waitUntilIdle()
+        XCTAssertEqual(world.center.status.problem, .folderMissing)
+        XCTAssertEqual(world.spoken.lines.last, SyncWording.statusFolderMissing(device: SyncWording.thisDevice(isPhone: false)))
+        drive.setFolderLost(false)
+        // A device file tells which changes should be here, including one the folder does not yet list.
+        let (other, folder) = try anotherDevice(in: world)
+        _ = try await other.exchange(in: folder)
+        drive.setBusy(SyncNames.deviceFile)
+        world.center.syncNow()
+        await world.center.waitUntilIdle()
+        XCTAssertEqual(world.spoken.lines.last, SyncWording.folderBusy, "the folder was busy when the listener tried Sync Now")
+        XCTAssertEqual(world.center.status.heldRemovals, count)
+        drive.setBusy(SyncNames.deviceFile, false)
+        world.center.moment(.active)
+        await world.center.waitUntilIdle()
+        XCTAssertEqual(world.center.status.heldRemovals, count)
+        XCTAssertEqual(try presence(of: XCTUnwrap(first.first), in: world), .bool(true))
+
+        drive.atNextRead(of: SyncNames.storeFile) { [self] in
+            do {
+                for book in later { try world.center.removing(book.id, from: world.host) {} }
+                world.host.library = library([])
+                await world.center.recordNow()
+                XCTAssertEqual(world.center.status.heldRemovals, count * 2)
+            } catch {
+                XCTFail("Could not make the second batch: \(error)")
+            }
+        }
+        world.center.syncNow()
+        await world.center.waitUntilIdle()
+        XCTAssertEqual(world.center.status.heldRemovals, count)
+        XCTAssertEqual(try presence(of: XCTUnwrap(first.first), in: world), .null)
+        XCTAssertEqual(try presence(of: XCTUnwrap(later.first), in: world), .bool(true))
+    }
+
     /// The status says that a list this version can't read isn't syncing, until the list can be read (B134).
     func testTheStatusFollowsWhatCantBeRead() async throws {
         let world = try makeWorld()

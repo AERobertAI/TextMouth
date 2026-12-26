@@ -843,6 +843,12 @@ struct SyncCenterEnvironment {
         }
     }
 
+    /// Sync Now speaks before the run's defer clears its busy flag. Read the outcome, including the reason
+    /// a held removal could not go out, instead of saying "Syncing" again (FU109).
+    private var outcomeLine: String {
+        SyncStatusLine.text(for: status, isPhone: environment.isPhone, outcome: true)
+    }
+
     /// One sync: record, open the folder, copy and read, merge, apply, and let the backup go on.
     private func run(_ reason: SyncReason, confirming keys: Set<SyncKey>) async {
         // The engine may still be opening; nothing is checked before it has, so two requests meet below.
@@ -913,7 +919,7 @@ struct SyncCenterEnvironment {
             }
             // A held removal is a choice made now. Read the other devices first, or an older choice made on a
             // clock days ahead can still bring the book back. Keep the batch held if the read was incomplete.
-            if !keys.isEmpty, problem(of: result) == nil, self.engine === engine, host.maySyncNow, !wasReadAgain {
+            if !keys.isEmpty, Self.problem(of: result) == nil, self.engine === engine, host.maySyncNow, !wasReadAgain {
                 // The read has advanced the cursors. Apply its changes next time even if this second send fails.
                 applyAgain = true
                 try await record(host.library, feeds: host.syncFeeds, rules: host.syncRules, with: engine, confirming: keys)
@@ -939,11 +945,11 @@ struct SyncCenterEnvironment {
             guard self.engine === engine else { return }
             status.problem = problem
             status.isOffline = problem == .offline
-            announcement = SyncStatusLine.text(for: status, isPhone: environment.isPhone)
+            announcement = outcomeLine
         } catch {
             guard self.engine === engine else { return }
             status.problem = .folderMissing
-            announcement = SyncStatusLine.text(for: status, isPhone: environment.isPhone)
+            announcement = outcomeLine
         }
         if reason == .syncNow {
             let held = status.heldRemovals > 0 || status.heldFeedRemovals > 0
@@ -953,18 +959,18 @@ struct SyncCenterEnvironment {
 
     /// The problem of an exchange, in the order the status line speaks them: an upload refused, no
     /// network, a later TextMouth's files, files held busy, files not arrived.
-    private func problem(of result: SyncExchangeResult) -> SyncProblem? {
+    static func problem(of result: SyncExchangeResult) -> SyncProblem? {
         if let upload = result.uploadProblem { return upload }
         if result.read.sawOffline { return .offline }
         if result.read.laterVersionFrom != nil { return .laterVersion }
-        // A file held busy is said as busy, never as one that hasn't downloaded (B54).
-        if result.read.sawBusy { return .folderBusy }
+        // A file or a whole read that waited too long is no answer to a held removal (B54, FU109).
+        if result.read.sawBusy || result.read.ranOutOfTime { return .folderBusy }
         return result.read.notArrived.first.map { SyncProblem.notDownloaded(device: $0) }
     }
 
     /// Applies a finished exchange to the library and the status; returns what Sync Now says.
     private func finish(_ result: SyncExchangeResult, reason: SyncReason, engine: SyncEngine, host: any SyncLibraryHost) async throws -> String {
-        status.problem = problem(of: result)
+        status.problem = Self.problem(of: result)
         status.isOffline = status.problem == .offline
         for (id, date) in result.read.lastHeard { status.lastHeard[result.read.names[id] ?? id] = date }
 
@@ -978,7 +984,7 @@ struct SyncCenterEnvironment {
             // began). What was read waits for the next sync, which finds nothing new in the folder and must apply it anyway.
             applyAgain = true
             guard host.maySyncNow else {
-                return SyncStatusLine.text(for: status, isPhone: environment.isPhone)
+                return outcomeLine
             }
             let recorder = self.recorder
             recorder?.isApplying = true
@@ -1002,7 +1008,7 @@ struct SyncCenterEnvironment {
             let writerIDs = await engine.writers(of: application.appliedKeys.union(result.changedKeys))
             try requireCurrent(engine)
             guard !wasReadAgain, host.maySyncNow else {
-                return SyncStatusLine.text(for: status, isPhone: environment.isPhone)
+                return outcomeLine
             }
             deviceNames.merge(result.read.names) { _, new in new }
             writers = writerIDs.compactMapValues { deviceNames[$0] }
