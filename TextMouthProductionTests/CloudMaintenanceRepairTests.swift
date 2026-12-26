@@ -374,6 +374,28 @@ final class CloudMaintenanceRepairTests: CloudMaintenanceTestCase {
         }
     }
 
+    /// The launch goes through the whole library, and changes no file that is only read-only (B340). One becomes writable when
+    /// TextMouth replaces it. A read-only folder is made writable at once, or nothing in it could be replaced or deleted.
+    func testTheLaunchFreesReadOnlyFoldersAndLeavesReadOnlyFilesAsTheyAre() throws {
+        let book = try makePackagedBook(title: "Read-Only")
+        let side = book.tmbDirectory.appendingPathComponent("audio/Side A", isDirectory: true), track = side.appendingPathComponent("01.mp3")
+        try FileManager.default.createDirectory(at: side, withIntermediateDirectories: true)
+        try Data("sound".utf8).write(to: track)
+        let folders = [side, side.deletingLastPathComponent()], files = [track, book.bookFileURL]
+        for file in files { XCTAssertEqual(chmod(file.path, 0o444), 0) }
+        for folder in folders {
+            XCTAssertEqual(chmod(folder.path, 0o555), 0)
+            // Or the test's own library would stay behind where this fails.
+            addTeardownBlock { _ = chmod(folder.path, 0o755) }
+        }
+
+        LibraryViewModel.unlockFile(of: book)
+        LibraryViewModel.unlockPackages(of: [book])
+
+        XCTAssertEqual(folders.filter { !FileManager.default.isWritableFile(atPath: $0.path) }, [])
+        XCTAssertEqual(files.filter { FileManager.default.isWritableFile(atPath: $0.path) }, [])
+    }
+
     /// Locks `item` as the Finder's Get Info does, until the test ends.
     private func lock(_ item: URL) throws {
         try FileManager.default.setAttributes([.immutable: true], ofItemAtPath: item.path)

@@ -3,6 +3,7 @@ import CryptoKit
 import Foundation
 import os
 import TextMouthBase
+import TextMouthParsers
 
 /// The chapters one speech export (FMT43) has spoken, each kept in an audio
 /// file of its own in this Mac's Caches folder (never the library) until
@@ -311,6 +312,6 @@ private struct KeyDigest {
     /// The first `byteCount` bytes of the digest, each as two lowercase
     /// hexadecimal digits.
     func hexadecimalPrefix(byteCount: Int) -> String {
-        hasher.finalize().prefix(byteCount).map { String(format: "%02x", $0) }.joined()
+        hasher.finalize().prefix(byteCount).lowercaseHex
     }
 }

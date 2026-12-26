@@ -429,6 +429,28 @@ final class AudioExportTests: XCTestCase {
         XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: folder.path), [exported.lastPathComponent])
     }
 
+    /// The listener chose the place, and protected the file there. The export fails and leaves it, wherever macOS refuses to
+    /// replace such a file: TextMouth frees only what is its own (B340).
+    @MainActor
+    func testAnExportLeavesAProtectedFileAsItIs() async throws {
+        let (model, book) = try makeLibraryBook(frames: 24_000)
+        let session = try await AudioEditSession.open(bookID: book.id, in: model)
+        defer { session.close() }
+        let folder = try AudioTestFixtures.makeTemporaryDirectory()
+        addTeardownBlock { try? FileManager.default.removeItem(at: folder) }
+        let exported = folder.appendingPathComponent("Canal Survey.wav"), earlier = Data("An earlier export".utf8)
+        try earlier.write(to: exported)
+        XCTAssertEqual(chmod(exported.path, 0o444), 0)
+        let isReplaced = try ReadOnlyFileTests.systemReplaces(options: .usingNewMetadataOnly, in: folder)
+
+        var failure: (any Error)?
+        do { _ = try await session.export(to: exported, as: .wav) } catch { failure = error }
+
+        XCTAssertEqual(failure == nil, isReplaced, "\(String(describing: failure))")
+        XCTAssertEqual(try Data(contentsOf: exported) == earlier, !isReplaced)
+        XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: folder.path), [exported.lastPathComponent])
+    }
+
     // MARK: - Helpers
 
     /// The progress a render reported, in order, from whatever thread it

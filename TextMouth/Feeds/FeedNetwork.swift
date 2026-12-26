@@ -465,7 +465,7 @@ package struct FeedFetchedBody: Sendable {
 
     /// The SHA-256 digest of the document, in hexadecimal.
     package var digest: String {
-        SHA256.hash(data: data).map { String(format: "%02x", $0) }.joined()
+        SHA256.hash(data: data).lowercaseHex
     }
 
     /// The document as text, in the encoding the server named, or UTF-8,

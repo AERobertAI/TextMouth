@@ -124,10 +124,10 @@ struct PhoneGoToSheet: View {
         keyboardField = field
     }
 
-    /// Takes `field` by the Mac's rule: its starting value closes the sheet
-    /// without moving; a jump closes it, and the Mac's "Jumped to page 12."
-    /// is said once it has closed; a refusal stays under the field, said
-    /// once, with focus left in the field.
+    /// Takes `field` by the Mac's rule: the starting percent or time closes
+    /// the sheet without moving; a jump closes it, and the Mac's "Jumped to
+    /// page 12." is said once it has closed; a refusal stays under the field,
+    /// said once, with focus left in the field.
     private func take(_ field: PhoneGoToField) {
         let typed = texts[field] ?? ""
         var outcome = JumpFieldOutcome.unchanged

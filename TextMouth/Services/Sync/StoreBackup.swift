@@ -185,7 +185,7 @@ struct StoreBackup: Sendable {
 
     /// The name a manifest has in the store: the SHA-256 of its bytes, so a reader can check it.
     static func manifestName(for data: Data) -> String {
-        SyncNames.manifestName(sha256: SHA256.hash(data: data).map { String(format: "%02x", $0) }.joined())
+        SyncNames.manifestName(sha256: SHA256.hash(data: data).lowercaseHex)
     }
 
     /// The backup would copy more than the local budget allows: a result of its own, not the drive's "full".

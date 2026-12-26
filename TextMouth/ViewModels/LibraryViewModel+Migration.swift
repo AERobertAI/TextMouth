@@ -364,11 +364,24 @@ extension LibraryViewModel {
         SavedFile.unlock(file)
     }
 
-    /// Unlocks every such file in the packages of `books` (FU97).
+    /// Unlocks every such file in the packages of `books` (FU97), and makes each read-only folder there writable: an earlier
+    /// version copied it so from a CD (B340), and nothing in it, or in a copy of it, could be replaced or deleted. A file
+    /// that is only read-only waits until TextMouth replaces it (`makeWritable(_:of:)`).
     nonisolated static func unlockPackages(of books: [Book]) {
         DatalessFiles.withoutDownloading {
-            for book in books where isOwn(book.tmbDirectory, of: book) { SavedFile.unlockAll(in: book.tmbDirectory) }
+            for book in books where isOwn(book.tmbDirectory, of: book) {
+                SavedFile.forAll(in: book.tmbDirectory) { item in
+                    if SavedFile.isLocked(item) { SavedFile.unlock(item) } else if item.hasDirectoryPath { SavedFile.makeWritable(item) }
+                }
+            }
         }
+    }
+
+    /// Makes those of `files` writable that lie in the package of `book`, before TextMouth replaces them: earlier versions kept a
+    /// book from a CD as read-only as it was there (B340). A row can name a listener's own file too, which keeps its
+    /// permissions, so that nothing writes over one that they protected.
+    nonisolated static func makeWritable(_ files: [URL], of book: Book) {
+        for file in files where isOwn(file, of: book) { SavedFile.makeWritable(file) }
     }
 
     /// Whether `url` is the package of `book` in the library, or lies in it,

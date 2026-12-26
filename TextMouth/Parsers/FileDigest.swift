@@ -7,6 +7,9 @@ import Foundation
 /// Objective-C exception FileHandle's legacy readers raise when a disk is
 /// unplugged, a share drops, or a cloud download fails mid-read.
 package enum FileDigest {
+    /// The sixteen lowercase ASCII hexadecimal digits, indexed by nibble value `0...15`.
+    fileprivate static let hexDigits: [UInt8] = Array("0123456789abcdef".utf8)
+
     /// How much of a file one read takes: a mebibyte.
     package static let chunkSize = 1024 * 1024
 
@@ -36,7 +39,7 @@ package enum FileDigest {
         while let chunk = try autoreleasepool(invoking: { try readChunk(handle) }), !chunk.isEmpty {
             hasher.update(data: chunk)
         }
-        return hasher.finalize().map { String(format: "%02hhx", $0) }.joined()
+        return hasher.finalize().lowercaseHex
     }
 
     /// The digest of the file at `url` under `Hash`, read a mebibyte at a time.
@@ -47,5 +50,21 @@ package enum FileDigest {
     /// The SHA-256 of the file at `url`, which names its blob in a sync folder.
     package static func sha256(of url: URL) throws -> String {
         try hex(of: url, using: SHA256.self)
+    }
+}
+
+extension Sequence where Element == UInt8 {
+    /// These bytes as two lowercase hexadecimal ASCII digits per byte (`"00"`
+    /// through `"ff"`), matching `String(format: "%02x", byte)` for stored
+    /// names, cache keys, and sync records.
+    package var lowercaseHex: String {
+        let digits = FileDigest.hexDigits
+        var utf8: [UInt8] = []
+        utf8.reserveCapacity(underestimatedCount * 2)
+        for byte in self {
+            utf8.append(digits[Int(byte >> 4)])
+            utf8.append(digits[Int(byte & 0x0F)])
+        }
+        return String(decoding: utf8, as: UTF8.self)
     }
 }

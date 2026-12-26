@@ -99,6 +99,7 @@ A file that reaches the iPhone by AirDrop or from another app stays there when i
 
 - The alert gives the reason, says that the file is still on the iPhone and has three buttons.
   Try Again imports the file again, Remove deletes it from the iPhone, and Keep leaves it for later.
+  If it fails once more, the alert begins with "It failed again."
   Once a file is deleted, VoiceOver says so.
 - To find a file you kept, open Settings and go to Files Not Imported under [Storage](settings-storage.md).
   Each file is listed with its size.

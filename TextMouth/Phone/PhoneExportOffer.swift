@@ -277,7 +277,7 @@ enum PhoneExportOffer {
     }
 
     /// How far the Pitch slider moves in one step, as the reader's and Settings' pitch sliders move.
-    static let pitchStep = 0.1
+    static let pitchStep = SettingsPolicy.pitchStep
 
     /// The spoken audio rows for `state`, in the Mac's order (`SpeechExportOptionsView`): the format, the MP3 note while a
     /// range of more than 255 headings is MP3, From and To (or the line saying the whole book is exported), the speed and
