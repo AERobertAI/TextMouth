@@ -8270,6 +8270,82 @@ settle_persian(widechar *print, int count, settled_print *out) {
 	}
 }
 
+/* The five printed tone marks in Taiwan's Zhuyin, or zero for any other character. */
+static widechar
+zhuyin_tone(widechar c) {
+	if (c == 0x2C9) return CELL_3;
+	if (c == 0x2CA) return CELL_2;
+	if (c == 0x2C7) return CELL_4;
+	if (c == 0x2CB) return CELL_5;
+	return c == 0x2D9 ? CELL_A : 0;
+}
+
+/* The 37 letters on the Taiwanese chart run from ㄅ to ㄩ. */
+static int
+is_zhuyin_letter(widechar c) {
+	return c >= 0x3105 && c <= 0x3129;
+}
+
+/* Most Taiwanese books use characters alone and need no room for phonetic spelling. */
+static int
+has_zhuyin(const widechar *print, int count) {
+	for (int i = 0; i < count; i++)
+		if (is_zhuyin_letter(print[i]) || zhuyin_tone(print[i])) return 1;
+	return 0;
+}
+
+/*
+ * Both Taiwan tables distinguish a printed phonetic letter from a character
+ * with dots 7 and 8. Use the six-dot alphabet of the Taipei School's
+ * 特殊需求領域點字科目教材, appendix 5, pp. 83-84 (URL at put_latin_letter).
+ * National Taiwan Library, 國語點字自學手冊, 使用規則 1-3: combined finals,
+ * empty final, and the tone after each syllable.
+ * https://wwwacc.ntl.edu.tw/fp.asp?ctNode=759&fpage=cp&mp=10&xItem=1871
+ * For the omitted first tone and the leading neutral tone in print see
+ * https://language.moe.gov.tw/001/Upload/files/site_content/M0001/juyin/html_ch/
+ */
+static void
+settle_zhuyin(const widechar *print, int count, settled_print *out) {
+	/* Braille ASCII in Unicode order, ㄅ to ㄙ and ㄚ to ㄩ. */
+	static const char letters[] = "opmqdfncklrkjeabighje" "><!5w0%(vuxz:*/\\";
+	/* Rows ㄧ ㄨ ㄩ, columns ㄚ ㄛ ㄜ ㄝ ㄞ ㄟ ㄠ ㄡ ㄢ ㄣ ㄤ ㄥ. A space means no pair. */
+	static const char pairs[][13] = {")0 +5 [st?.y", "93  7$  ]=_&", "   8    ^4 6"};
+	for (int i = 0; i < count;) {
+		int neutral = print[i] == 0x2D9 && i + 1 < count && is_zhuyin_letter(print[i + 1]);
+		widechar tone;
+		if (neutral) i++;
+		int first = i;
+		if (!is_zhuyin_letter(print[i])) {
+			tone = zhuyin_tone(print[i]);
+			put_print(out, tone ? tone : print[i], i);
+			i++;
+			continue;
+		}
+		if (print[i] < 0x311A) {
+			put_print(out, letter_cell(letters[print[i] - 0x3105]), i);
+			i++;
+		}
+		if (i < count && print[i] >= 0x311A && print[i] <= 0x3129) {
+			char pair = ' ';
+			if (print[i] >= 0x3127 && i + 1 < count && print[i + 1] >= 0x311A && print[i + 1] <= 0x3125)
+				pair = pairs[print[i] - 0x3127][print[i + 1] - 0x311A];
+			put_print(out, letter_cell(pair == ' ' ? letters[print[i] - 0x3105] : pair), i);
+			i += pair == ' ' ? 1 : 2;
+		}
+		/* A neutral mark belongs to the next syllable, all other tones to this one. */
+		tone = i < count && print[i] != 0x2D9 ? zhuyin_tone(print[i]) : 0;
+		if (neutral || tone) {
+			/* ㄓ ㄔ ㄕ ㄖ ㄗ ㄘ ㄙ with a tone and no vowel take the empty final. */
+			if (i == first + 1 && print[first] >= 0x3113 && print[first] < 0x311A) put_print(out, CELL_156, first);
+			put_print(out, neutral ? CELL_A : tone, neutral ? first - 1 : i);
+			if (!neutral) i++;
+		} else if (i > first + 1) {
+			/* Supply the first tone for a syllable. A lone letter can be the letter itself. */
+			put_print(out, CELL_3, i - 1);
+		}
+	}
+}
+
 /*
  * el.ctb gives a straight double quote dots 235678 when neither its prepunc (6-236) nor its
  * postpunc (356-3) rule fits. Keep every sign the table settled. For the rest, open a quotation
@@ -8314,6 +8390,7 @@ write_braille(const char *table, const table_emphasis *emphasis, widechar *origi
 	int rules = emphasis->rules;
 	int is_settled = rules != RULES_OTHER;
 	int persian = emphasis->computer_signs == SIGNS_PERSIAN;
+	int zhuyin = emphasis->computer_signs == SIGNS_TAIWAN && has_zhuyin(original, length);
 	int has_stand_ins = is_settled && rules != RULES_UEB;
 	widechar *print = original, *stand_ins = NULL;
 	int count = length;
@@ -8323,18 +8400,20 @@ write_braille(const char *table, const table_emphasis *emphasis, widechar *origi
 	int ok = 0;
 	settle_arabic_marks(table, print, count);
 	settle_typeset_marks(emphasis, print, count);
-	if (is_settled || persian) {
+	if (is_settled || persian || zhuyin) {
 		/* English can turn one character into eight. Persian adds two signs per
-		   Latin passage, at most one passage every other character. */
-		size_t room = (persian ? 2 : 8) * (size_t)count + 1;
+		   Latin passage, at most one passage every other character. Zhuyin adds
+		   at most one cell per pair of letters or letter and tone. */
+		size_t room = (is_settled ? 8 : 2) * (size_t)count + 1;
 		out = (settled_print){malloc(room * sizeof(widechar)), typeform != NULL ? malloc(room * sizeof(formtype)) : NULL, typeform, 0};
 		if (out.print == NULL || (typeform != NULL && out.typeform == NULL)) goto done;
 		if (persian) settle_persian(print, count, &out);
+		else if (zhuyin) settle_zhuyin(print, count, &out);
 		else settle_print(rules, print, count, &out);
 		print = out.print;
 		typeform = out.typeform;
 		count = out.count;
-		if (!persian) settle_quotes(rules, print, count);
+		if (is_settled) settle_quotes(rules, print, count);
 	}
 	if (has_stand_ins) {
 		stand_ins = malloc((size_t)count * sizeof(widechar));

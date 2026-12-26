@@ -392,6 +392,25 @@ final class BrailleExportSignsTests: XCTestCase {
         )
     }
 
+    /// Taiwan's phonetic letters (Zhuyin) and tones also had dots 7 and 8.
+    /// The sounds printed beside 你, 他們 and 中文 must agree with the words.
+    func testTaiwanPhoneticLettersAndToneMarks() throws {
+        try assertCells(
+            [
+                ("ㄋㄧˇ", "⠝⠡⠈"), ("ㄊㄚ˙ㄇㄣ", "⠋⠜⠄⠍⠥⠁"), ("ㄓㄨㄥㄨㄣˊ", "⠁⠯⠄⠿⠂"),
+                ("ㄉㄧㄢˇ", "⠙⠞⠈"), ("ㄏㄨㄟˊ", "⠗⠫⠂"), ("ㄌㄩㄝˋ", "⠉⠦⠐"), ("ㄧㄥˉ", "⠽⠄"),
+                ("ㄓˋ", "⠁⠱⠐"), ("˙ㄗ", "⠓⠱⠁"), ("ㄓ", "⠁"),
+                // The 37 letters and 22 combined finals on the chart. Mark each pair in the third tone.
+                ("ㄅ ㄆ ㄇ ㄈ ㄉ ㄊ ㄋ ㄌ ㄍ ㄎ ㄏ ㄐ ㄑ ㄒ ㄓ ㄔ ㄕ ㄖ ㄗ ㄘ ㄙ", "⠕⠀⠏⠀⠍⠀⠟⠀⠙⠀⠋⠀⠝⠀⠉⠀⠅⠀⠇⠀⠗⠀⠅⠀⠚⠀⠑⠀⠁⠀⠃⠀⠊⠀⠛⠀⠓⠀⠚⠀⠑"),
+                ("ㄚ ㄛ ㄜ ㄝ ㄞ ㄟ ㄠ ㄡ ㄢ ㄣ ㄤ ㄥ ㄦ ㄧ ㄨ ㄩ", "⠜⠀⠣⠀⠮⠀⠢⠀⠺⠀⠴⠀⠩⠀⠷⠀⠧⠀⠥⠀⠭⠀⠵⠀⠱⠀⠡⠀⠌⠀⠳"),
+                ("ㄧㄚˇ ㄧㄛˇ ㄧㄝˇ ㄧㄞˇ ㄧㄠˇ ㄧㄡˇ ㄧㄢˇ ㄧㄣˇ ㄧㄤˇ ㄧㄥˇ", "⠾⠈⠀⠴⠈⠀⠬⠈⠀⠢⠈⠀⠪⠈⠀⠎⠈⠀⠞⠈⠀⠹⠈⠀⠨⠈⠀⠽⠈"),
+                ("ㄨㄚˇ ㄨㄛˇ ㄨㄞˇ ㄨㄟˇ ㄨㄢˇ ㄨㄣˇ ㄨㄤˇ ㄨㄥˇ", "⠔⠈⠀⠒⠈⠀⠶⠈⠀⠫⠈⠀⠻⠈⠀⠿⠈⠀⠸⠈⠀⠯⠈"),
+                ("ㄩㄝˇ ㄩㄢˇ ㄩㄣˇ ㄩㄥˇ", "⠦⠈⠀⠘⠈⠀⠲⠈⠀⠖⠈"),
+                ("ˉ ˊ ˇ ˋ ˙", "⠄⠀⠂⠀⠈⠀⠐⠀⠁"),
+            ], tableOfThisDevice("zh-tw.ctb")
+        )
+    }
+
     /// Taiwan's checkbox takes three eight-dot cells. Its superscript 1 takes an
     /// eight-dot cell and a six-dot one. Each must leave exactly one whole code.
     func testOneCodePerCharacterEvenWhenItTookSeveralCells() throws {
