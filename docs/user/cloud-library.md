@@ -280,6 +280,7 @@ When another Mac's file was refreshed in the last three minutes, TextMouth warns
 Using one library on two Macs at the same time can lose reading positions and changes."
 Continue, which Return presses, keeps the library open here, and Quit TextMouth quits.
 It is only a warning: nothing is locked.
+If the other Mac saves its list over this one, TextMouth [keeps a copy of it](data-directory-files.md#when-another-mac-saves).
 A sync service's conflict copy of this Mac's own file never counts as another Mac.
 The file is written and read away from the main thread, so a Sessions folder that hasn't synced yet never stalls TextMouth; at quit, removing the file is given up to two seconds.
 
@@ -315,7 +316,8 @@ TextMouth leaves alone the conflict copies a sync service makes of library.json,
 - and leaves each where it is.
 
 It doesn't merge what two Macs wrote.
-In a library in the cloud it does tell you, once for each copy, when a library is opened: an alert titled "Conflicting Copies Found" says which sync service set aside a copy of what, where it is, and what it holds beside what the original holds, and ends "TextMouth hasn't merged it or removed it."
+In a library in the cloud it does tell you, once for each copy of library.json, a feed's record or index, or a book's record, when TextMouth starts.
+An alert titled "Conflicting Copies Found" says which sync service set aside a copy of what, where it is, and what it holds beside what the original holds, and ends "TextMouth hasn't merged it or removed it."
 For example, for a feed's index: "It holds 0 episodes; the index holds 1 episode."
 The alert lists five copies at most, the rest go to the log; OK is the default, and Show in Finder shows the first copy's folder.
 It recognizes iCloud Drive's " 2" names, Google Drive's " (1)", and Dropbox's "(NAME's conflicted copy DATE)" and "(Case Conflict)" names, and iCloud's unresolved versions of a file.
