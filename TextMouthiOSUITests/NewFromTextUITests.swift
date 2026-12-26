@@ -133,8 +133,7 @@ final class NewFromTextUITests: TextMouthUITestCase {
         app.buttons["Cancel"].tap()
         let alert = app.alerts["Discard your changes?"]
         XCTAssertTrue(alert.appears(within: Self.patience), "Cancel did not ask before discarding typed text:\n\(app.debugDescription)")
-        alert.buttons["Discard"].tap()
-        XCTAssertTrue(textArea.disappears(within: Self.patience), "Discard did not close the screen:\n\(app.debugDescription)")
+        discardChanges(answering: alert, closing: textArea, in: app)
     }
 
     /// Cancel closes at once when only the title was changed, and asks before
@@ -167,8 +166,7 @@ final class NewFromTextUITests: TextMouthUITestCase {
 
         app.buttons["Cancel"].tap()
         XCTAssertTrue(alert.appears(within: Self.patience), "Second Cancel did not ask:\n\(app.debugDescription)")
-        alert.buttons["Discard"].tap()
-        XCTAssertTrue(textArea.waitForNonExistence(timeout: Self.patience), "Discard did not close the screen:\n\(app.debugDescription)")
+        discardChanges(answering: alert, closing: textArea, in: app)
         XCTAssertTrue(app.navigationBars["Library"].exists, "Discard did not return to the Library:\n\(app.debugDescription)")
     }
 

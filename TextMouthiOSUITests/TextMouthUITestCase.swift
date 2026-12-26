@@ -245,6 +245,20 @@ class TextMouthUITestCase: XCTestCase {
         XCTAssertTrue(bar.disappears(within: Self.patience), "\(button) left \(title) open:\n\(app.debugDescription)")
     }
 
+    /// Close both the question and the editor. The text can disappear
+    /// behind the alert and return as it closes if Discard does nothing.
+    func discardChanges(
+        answering question: XCUIElement, closing editor: XCUIElement, in app: XCUIApplication,
+        file: StaticString = #filePath, line: UInt = #line
+    ) {
+        question.buttons["Discard"].tap()
+        XCTAssertTrue(question.disappears(within: Self.patience), "Discard left the question open", file: file, line: line)
+        XCTAssertTrue(
+            editor.waitForNonExistence(timeout: Self.patience),
+            "Discard left the editor open:\n\(app.debugDescription)", file: file, line: line
+        )
+    }
+
     /// Launches into the reader of a silent audiobook that must be converted before it plays, as one does that was added
     /// before TextMouth looked for such audio (B88). No import brings that about, so the book's file in the app's library
     /// is written over with the start of an Ogg file. Another book's conversion, a stand-in, is under way until it is
