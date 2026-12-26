@@ -638,6 +638,35 @@ final class LibraryMPEG4ConversionTests: OpusConversionTestCase {
         XCTAssertFalse(isNoted(book))
     }
 
+    /// A failed record write must leave its file beside the playable copy.
+    /// Once writing works again, recovery repairs the record before moving
+    /// the original and the listener can still retrieve it.
+    func testTheSourceStaysUntilTheRecordNamesTheConvertedFile() async throws {
+        let (world, _) = try makeWorld("Conversion record locked")
+        let (book, file) = try makeElegy(in: world)
+        let package = book.tmbDirectory
+        let record = TextMouthPaths.bookInfoPath(in: package)
+        let files = FileManager.default
+        try files.setAttributes([.immutable: true], ofItemAtPath: record.path)
+        defer { try? files.setAttributes([.immutable: false], ofItemAtPath: record.path) }
+
+        let result = await convert(book, in: world)
+
+        XCTAssertEqual(result, .converted(tracks: 1))
+        let updated = try XCTUnwrap(world.library.bookByID(book.id))
+        XCTAssertTrue(files.fileExists(atPath: updated.bookFileURL.path))
+        XCTAssertEqual(try Data(contentsOf: file), Self.ogg)
+        XCTAssertEqual(StoredBookRecord.sourceName(in: package), file.lastPathComponent)
+        XCTAssertTrue(isNoted(book))
+
+        try files.setAttributes([.immutable: false], ofItemAtPath: record.path)
+        world.library.settleStoppedConversions()
+        XCTAssertEqual(StoredBookRecord.sourceName(in: package), updated.bookFileURL.lastPathComponent)
+        XCTAssertEqual(try keptOriginals(of: book), [Self.ogg])
+        XCTAssertFalse(files.fileExists(atPath: file.path))
+        XCTAssertFalse(isNoted(book))
+    }
+
     /// A book of one file whose record named the converted one before the
     /// library was saved goes back to the file the library names (FU107).
     func testAConvertedFileThatAStopLeftGoesAtTheNextLaunch() async throws {

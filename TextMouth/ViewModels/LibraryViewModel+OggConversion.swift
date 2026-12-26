@@ -922,16 +922,16 @@ extension LibraryViewModel {
         haveSharingBooksFollow(book, toFile: analyzed.named.converted.path, index: analyzed.index)
         let updated = library.books[row]
         LibraryPersistenceService.saveBookInfo(for: updated, contentIndex: analyzed.index)
-        // Both are on the disk before the old file goes: should TextMouth end
-        // in between, its next launch finds the file the book names. An index
-        // that can't be written now still names the old file, which stays.
+        // The two writes can fail independently. If either still names
+        // the source, keep both files for the journal to settle at launch.
         LibraryPersistenceService.writePendingBookInfoNow(bookID: book.id)
         let isSaved = LibraryPersistenceService.saveAndWait(library)
-        let text = await OffMainWork.run {
-            Self.haveKeptDataFollow([analyzed.named], of: updated, transcript: analyzed.transcript)?.text
+        let (text, recordedName) = await OffMainWork.run {
+            let text = Self.haveKeptDataFollow([analyzed.named], of: updated, transcript: analyzed.transcript)?.text
+            return (text, StoredBookRecord.sourceName(in: updated.tmbDirectory))
         }
         if let text { bookUpdates.transcriptReplaced(bookID: book.id, with: text) }
-        if isSaved {
+        if isSaved, recordedName == analyzed.named.converted.lastPathComponent {
             await retireSources(of: [analyzed.named], from: folder, book: updated)
         }
         return .converted(tracks: 1)

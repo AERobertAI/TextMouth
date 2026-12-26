@@ -172,7 +172,8 @@ struct AudioConversionJournal: Sendable {
         let package = book.tmbDirectory
         let isFolder = try book.bookFileURL.resourceValues(forKeys: [.isDirectoryKey]).isDirectory == true
         let base = isFolder ? book.bookFileURL : book.bookFileURL.deletingLastPathComponent()
-        let index = try recorded(package, access).contentIndex
+        let saved = try recorded(package, access)
+        let index = saved.contentIndex
         if isFolder, index == nil { throw CocoaError(.fileReadCorruptFile) }
 
         /// Whether the book plays the file at `url`.
@@ -188,13 +189,15 @@ struct AudioConversionJournal: Sendable {
             guard try ImportAudioConverter.renameTracks(of: strays.map(\.reversed), inManifestOf: base, bookID: book.id) else {
                 throw CocoaError(.fileReadCorruptFile)
             }
-        } else if let stray = strays.first {
-            // The record is written before library.json, which the row is from.
-            if try recorded(package, access).metadata.originalFileName == stray.converted.lastPathComponent {
+        } else if !isFolder, let unused = strays.first?.converted ?? replaced.first?.source {
+            // Either write can fail. The library may still name the source
+            // when the record advanced, or the record may be the one behind.
+            // Both must name the file that will stay in place.
+            if saved.metadata.originalFileName == unused.lastPathComponent {
                 LibraryPersistenceService.saveBookInfo(for: book)
                 LibraryPersistenceService.writePendingBookInfoNow(bookID: book.id)
             }
-            guard try recorded(package, access).metadata.originalFileName != stray.converted.lastPathComponent else {
+            guard try recorded(package, access).metadata.originalFileName == book.bookFileURL.lastPathComponent else {
                 throw CocoaError(.fileWriteUnknown)
             }
         }
