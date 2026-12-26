@@ -193,6 +193,7 @@ final class DocumentSwitchTests: CloudMaintenanceTestCase {
             XCTAssertEqual(areOn(in: hostingView), [false, false, true])
 
             /// Look up the control afresh after each redraw.
+            @MainActor
             func press(_ label: String, expecting reading: MarginReading) throws {
                 let control = try XCTUnwrap(checkboxes(in: hostingView).first { $0.label == label })
                 XCTAssertTrue(control.element.accessibilityPerformPress(), label)
