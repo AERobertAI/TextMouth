@@ -374,16 +374,15 @@ struct PhoneImportCopyItem: Equatable, Sendable {
         var needsDownload = false
         // Hidden files are listed too: iCloud may list a file not yet
         // downloaded as a hidden placeholder, which stands for a real file.
-        let enumerator = FileManager.default.enumerator(at: url, includingPropertiesForKeys: Array(keys), options: [])
-        let base = url.standardizedFileURL.resolvingSymlinksInPath().path
-        while let child = enumerator?.nextObject() as? URL {
+        let walk = FileManager.default.enumerator(at: url, includingPropertiesForKeys: Array(keys), options: [])
+        while let walk, let child = walk.nextObject() as? URL {
             let childValues = try? child.resourceValues(forKeys: keys)
             guard childValues?.isDirectory != true else { continue }
             let realChild = realURL(of: child)
-            let childPath = realChild.standardizedFileURL.resolvingSymlinksInPath().path
-            // The path inside the item; a child that somehow lies outside it
-            // is copied by its name alone.
-            let relative = childPath.hasPrefix(base + "/") ? String(childPath.dropFirst(base.count + 1)) : realChild.lastPathComponent
+            // Its place is where the walk met it. Resolving its path instead would move a link to the place it leads
+            // to, and a file not downloaded yet to the folder's top: Foundation takes "/private" off the paths of
+            // existing files only.
+            let relative = realChild.pathComponents.suffix(walk.level).joined(separator: "/")
             files.append(File(source: realChild, relativePath: relative))
             bytes += Int64(childValues?.fileSize ?? 0)
             needsDownload = needsDownload || isOnlyInCloud(child)

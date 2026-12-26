@@ -283,6 +283,34 @@ final class PhoneImportCopyTests: XCTestCase {
         XCTAssertTrue(item.needsDownload, "A placeholder is only in the cloud")
     }
 
+    /// Every file of a folder is planned at its own place, in a folder whose path begins with "/private", as the Files
+    /// picker's do: a subfolder's placeholder, which was planned at the folder's top, where the first tracks of two
+    /// discs met; and a link, which was planned where it leads, so that its copy met the file it leads to (FU39).
+    func testAFolderKeepsItsPlaceholdersAndLinksInTheirPlaces() throws {
+        let files = FileManager.default
+        let sandbox = try makeSandboxDirectory("PhoneImportPlanPlaces")
+        let path = try XCTUnwrap(sandbox.resourceValues(forKeys: [.canonicalPathKey]).canonicalPath)
+        let book = URL(fileURLWithPath: path, isDirectory: true).appendingPathComponent("Radio Drama", isDirectory: true)
+        for disc in ["Disc 1", "Disc 2"] {
+            try files.createDirectory(at: book.appendingPathComponent(disc), withIntermediateDirectories: true)
+            try Data().write(to: book.appendingPathComponent("\(disc)/.01.mp3.icloud"))
+        }
+        try Data("theme".utf8).write(to: book.appendingPathComponent("Disc 1/02.mp3"))
+        try Data("bonus".utf8).write(to: sandbox.appendingPathComponent("Bonus.mp3"))
+        try files.createSymbolicLink(atPath: "\(book.path)/Theme.mp3", withDestinationPath: "Disc 1/02.mp3")
+        try files.createSymbolicLink(atPath: "\(book.path)/Disc 2/02.mp3", withDestinationPath: "../../Bonus.mp3")
+
+        let planned = try PhoneImportCopyItem.plan(for: book).files
+
+        XCTAssertEqual(
+            planned.map(\.relativePath),
+            ["Disc 1/01.mp3", "Disc 1/02.mp3", "Disc 2/01.mp3", "Disc 2/02.mp3", "Theme.mp3"]
+        )
+        for file in planned {
+            XCTAssertTrue(file.source.path.hasSuffix("/Radio Drama/\(file.relativePath)"), "Read from \(file.source.path)")
+        }
+    }
+
     // MARK: - A Run
 
     /// A file and a folder are copied, keeping their names and the folder's
@@ -317,6 +345,28 @@ final class PhoneImportCopyTests: XCTestCase {
         XCTAssertEqual(statuses.compactMap { $0?.name }, ["Dune", "Radio Drama"])
         XCTAssertEqual(statuses.last.flatMap { $0 }, nil, "The card hears the run is over")
         XCTAssertTrue(FileManager.default.fileExists(atPath: file.path), "The original is never touched")
+    }
+
+    /// A folder with a link inside is copied whole: the link stays a link at its own place, which the import then
+    /// treats as it does on the Mac (FU39). The copy of an empty folder ends too, for the import to say what it lacks.
+    func testARunCopiesAFolderWithALinkAndAnEmptyFolder() throws {
+        let files = FileManager.default
+        let sandbox = try makeSandboxDirectory("PhoneImportRunLink")
+        let book = sandbox.appendingPathComponent("Radio Drama", isDirectory: true)
+        let empty = sandbox.appendingPathComponent("Harbor Notes", isDirectory: true)
+        for folder in [book.appendingPathComponent("Disc 1", isDirectory: true), empty] {
+            try files.createDirectory(at: folder, withIntermediateDirectories: true)
+        }
+        try Data("track".utf8).write(to: book.appendingPathComponent("Disc 1/01.mp3"))
+        try files.createSymbolicLink(atPath: "\(book.path)/Theme.mp3", withDestinationPath: "Disc 1/01.mp3")
+
+        let copies = try scratchCopies([book, empty], in: sandbox)
+
+        XCTAssertEqual(copies.map(\.lastPathComponent), ["Radio Drama", "Harbor Notes"])
+        let copy = try XCTUnwrap(copies.first).path
+        XCTAssertEqual(try files.subpathsOfDirectory(atPath: copy).sorted(), ["Disc 1", "Disc 1/01.mp3", "Theme.mp3"])
+        XCTAssertEqual(try files.destinationOfSymbolicLink(atPath: "\(copy)/Theme.mp3"), "Disc 1/01.mp3")
+        XCTAssertEqual(try files.subpathsOfDirectory(atPath: XCTUnwrap(copies.last).path), [])
     }
 
     /// A page file picked as `harbour.APNX` with `Harbour.azw3` is copied beside the book as
