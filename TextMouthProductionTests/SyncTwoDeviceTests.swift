@@ -388,7 +388,7 @@ final class SyncTwoDeviceTests: XCTestCase {
 
         // Deleted on the iPhone, and renamed on the Mac before that arrives: so it lives, on both.
         _ = try await world.sync(world.phone.engine, holding: Library())
-        onMac.books[0].title = "Harbor Dues, Revised"
+        onMac.edit(book.id) { $0.applyMetadataEdit(Book.MetadataEdit(opened: [:], saved: [.title: "Harbor Dues, Revised"])) }
         try await world.mac.engine.record(library: onMac)
         _ = try await world.mac.engine.exchange(in: world.folder)
         let back = try await world.sync(world.phone.engine, holding: Library()).library
