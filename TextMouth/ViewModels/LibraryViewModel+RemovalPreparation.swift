@@ -109,15 +109,29 @@ extension LibraryViewModel {
         let shared = sharedPackages()
         let going = Set(books.filter { removalRefusal(of: $0, shared: shared) == nil }.map(\.id))
         if let review = unsavedEditsReview(going), await !review() { return false }
-        booksBeingRemoved.formUnion(going)
-        defer { booksBeingRemoved.subtract(going) }
+        await stopConversions(of: going)
+        return true
+    }
+
+    /// Stops the conversions of the audio of the books `bookIDs`, which are
+    /// about to be removed, and returns once none works on their files any
+    /// more. A reader that waits for one waits no more. None starts meanwhile
+    /// (`booksBeingRemoved`), and nothing is suspended between the last look
+    /// and the return, so a removal that follows at once finds them stopped.
+    /// - Returns: Whether there was any to stop, and so time passed.
+    @discardableResult
+    func stopConversions(of bookIDs: Set<UUID>) async -> Bool {
+        booksBeingRemoved.formUnion(bookIDs)
+        defer { booksBeingRemoved.subtract(bookIDs) }
+        var stopped = false
         // Looked at again after each: the pass at launch may have come to
         // another of the books meanwhile.
-        while let bookID = going.first(where: { oggConversion.holds($0) }) {
+        while let bookID = bookIDs.first(where: { oggConversion.holds($0) }) {
             oggConversion.tellWaiting(for: bookID, .cancelled)
             await oggConversion.stop(bookID)
+            stopped = true
         }
-        return true
+        return stopped
     }
 
     // MARK: - What Keeps a Book

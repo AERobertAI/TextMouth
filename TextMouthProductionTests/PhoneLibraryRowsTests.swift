@@ -116,6 +116,18 @@ final class PhoneLibraryRowsTests: XCTestCase {
         XCTAssertTrue(followed, "A changed narrator did not reach the row")
     }
 
+    /// A protected book's row shows "Locked", which its label already says (FU10).
+    func testAProtectedBookShowsItIsLocked() throws {
+        let book = Book(title: "Sealed", format: .pdf, filePath: try makeLockedPDF().path, md5Hash: "sealed")
+        // The launch's look, which the list's words come from.
+        XCTAssertNotNil(book.protectionScheme)
+        let rows = PhoneLibraryFixture.rows(of: PhoneLibraryFixture.model(books: [book]))
+
+        let row = try XCTUnwrap(rows.row(.book(book.id)))
+        XCTAssertEqual(row.detail?.contains(ProtectionWording.lockedState), true, row.detail ?? "")
+        XCTAssertTrue(row.label.contains(ProtectionWording.lockedState), row.label)
+    }
+
     /// A folder renamed while its screen is open, as a sync renames one,
     /// keeps the screen on it: its books stay listed and Folder Settings
     /// stays offered (FU71).

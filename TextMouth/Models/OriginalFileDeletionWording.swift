@@ -15,12 +15,24 @@ struct OriginalFileDeletionWording: Equatable {
     let mode: RemovalMode
     /// The file's name, when one is known.
     let fileName: String?
+    /// The names of the other volumes read with it, which go with it (FU122);
+    /// none for one file.
+    let otherFileNames: [String]
 
     /// The words for deleting the file named `fileName` with "Move to Trash
     /// instead of deleting" set to `movesToTrash`.
-    init(movesToTrash: Bool, fileName: String? = nil) {
+    init(movesToTrash: Bool, fileName: String? = nil, otherFileNames: [String] = []) {
         mode = .deleting(movesToTrash: movesToTrash)
         self.fileName = fileName
+        self.otherFileNames = otherFileNames
+    }
+
+    /// The volumes' names, the first five and how many more there are, since
+    /// a set can hold dozens and VoiceOver reads the whole question:
+    /// "“a.part1.rar” and “a.part2.rar”". Nil for one file.
+    private var fileList: String? {
+        guard let fileName, !otherFileNames.isEmpty else { return nil }
+        return CountWording.quotedNames([fileName] + otherFileNames)
     }
 
     // MARK: The Confirmation
@@ -28,6 +40,13 @@ struct OriginalFileDeletionWording: Equatable {
     /// The confirmation's title: "Move Original File to Trash?" or "Delete
     /// Original File Permanently?"
     var confirmationTitle: String {
+        if !otherFileNames.isEmpty {
+            return mode == .moveToTrash
+                // Translators: Title of the confirmation that asks whether to move the original files of a book just imported to the Trash. The book came in several files. Title case.
+                ? InterfaceText.line("originalFileDeletion.confirmTrashTitle.files", "Move Original Files to Trash?")
+                // Translators: Title of the confirmation that asks whether to delete the original files of a book just imported permanently. The book came in several files. Title case.
+                : InterfaceText.line("originalFileDeletion.confirmDeleteTitle.files", "Delete Original Files Permanently?")
+        }
         if mode == .moveToTrash {
             // Translators: Title of the confirmation that asks whether to move the original file of a book just imported to the Trash. Title case.
             return InterfaceText.line("originalFileDeletion.confirmTrashTitle", "Move Original File to Trash?")
@@ -55,6 +74,13 @@ struct OriginalFileDeletionWording: Equatable {
     /// original file, by name when the name is known. One whole sentence for
     /// each mode and each way of naming the file.
     private var question: String {
+        if let fileList {
+            return mode == .moveToTrash
+                // Translators: Question of the confirmation about the original files of a book just imported, which came in several files. %@ is the list of their names, each in quotation marks, such as “a.part1.rar” and “a.part2.rar”; a long one ends with how many more there are.
+                ? InterfaceText.line("originalFileDeletion.question.moveFiles", "Move the original files \(fileList) to the Trash?")
+                // Translators: Question of the confirmation about the original files of a book just imported, which came in several files. %@ is the list of their names, each in quotation marks, such as “a.part1.rar” and “a.part2.rar”; a long one ends with how many more there are.
+                : InterfaceText.line("originalFileDeletion.question.deleteFiles", "Delete the original files \(fileList) permanently?")
+        }
         switch (mode == .moveToTrash, fileName) {
         case (true, let name?):
             // Translators: Question of the confirmation about the original file of a book just imported. %@ is the file's name.
@@ -73,7 +99,14 @@ struct OriginalFileDeletionWording: Equatable {
 
     /// What becomes of the file once it is removed this way.
     var consequence: String {
-        mode == .moveToTrash
+        if !otherFileNames.isEmpty {
+            return mode == .moveToTrash
+                // Translators: Sentence of the confirmation about the original files of a book just imported, and the hint of its Move to Trash button: the files can be recovered from the Trash.
+                ? InterfaceText.line("originalFileDeletion.consequence.recoverFiles", "You can recover them from the Trash until the Trash is emptied.")
+                // Translators: Sentence of the confirmation about the original files of a book just imported, and the hint of its Delete Permanently button: the files are gone for good.
+                : InterfaceText.line("originalFileDeletion.consequence.filesRecovered", "They cannot be recovered.")
+        }
+        return mode == .moveToTrash
             // Translators: Sentence of the confirmation about the original file of a book just imported, and the hint of its Move to Trash button: the file can be recovered from the Trash.
             ? InterfaceText.line("originalFileDeletion.consequence.recover", "You can recover it from the Trash until the Trash is emptied.")
             // Translators: Sentence of the confirmation about the original file of a book just imported, and the hint of its Delete Permanently button: the file is gone for good.
@@ -133,5 +166,30 @@ struct OriginalFileChanged: LocalizedError {
     var errorDescription: String? {
         // Translators: Why the original file of an imported book was not deleted or moved to the Trash. The sentence follows one such as "The original file “Notes.epub” could not be deleted:". "It" is that file.
         InterfaceText.line("originalFileDeletion.changedSinceImport", "It changed after TextMouth began to import it.")
+    }
+}
+
+/// Why an original file could not go: nothing lies at its path any more, but
+/// other volumes of its set still lie at theirs, so it was renamed or moved
+/// (FU122).
+struct OriginalFileMissing: LocalizedError {
+    /// The reason in `OriginalFileDeletionWording.failureSentence(reason:)`.
+    var errorDescription: String? {
+        // Translators: Why one of several original files of an imported book was not deleted or moved to the Trash: someone renamed, moved or removed it since. The sentence follows one such as "The original file “a.part2.rar” could not be deleted:". "It" is that file.
+        InterfaceText.line("originalFileDeletion.missingSinceImport", "It is no longer where it was when TextMouth imported it.")
+    }
+}
+
+/// Why none of a book's several original files went (FU122): one of them
+/// couldn't, which the failure names.
+struct OriginalSetKept: LocalizedError {
+    /// Why that one couldn't.
+    let reason: any Error
+
+    /// That reason, and what becomes of the others.
+    var errorDescription: String? {
+        // Translators: Said after the reason why one of several original files of an imported book was not deleted or moved to the Trash: the others were left where they are too.
+        let othersStay = InterfaceText.line("originalFileDeletion.othersStay", "The book's other original files stay too.")
+        return SentenceWording.joined([reason.localizedDescription, othersStay])
     }
 }

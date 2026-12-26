@@ -323,7 +323,7 @@ extension LibraryViewModel {
         case .keepOriginal:
             return nil
         case .deleteAfterImport:
-            deleteOriginalFile(at: url, unchangedSince: request.originalStamp)
+            deleteOriginalFile(at: url, unchangedSince: request.originalStamp, and: request.laterOriginals)
             return nil
         case .askEachTime:
             return ImportDecision(kind: .originalFile(.init(url: url, bookID: bookID)), request: request)
@@ -1149,7 +1149,7 @@ extension LibraryViewModel {
         with answer: ImportDecisionAnswer
     ) -> OperationOutcome {
         if answer == .deleteOriginal {
-            deleteOriginalFile(at: original.url, unchangedSince: decision.request.originalStamp)
+            deleteOriginalFile(at: original.url, unchangedSince: decision.request.originalStamp, and: decision.request.laterOriginals)
         }
         importDecisions.settleCurrent()
         openAfterImport(original.bookID, request: decision.request)
@@ -1378,6 +1378,10 @@ extension LibraryViewModel {
 
     // MARK: - Deleting an Original
 
+    /// A file an import read, with its stamp from before the read, nil when
+    /// it wasn't looked at.
+    typealias ImportedOriginal = (url: URL, stamp: FileStamp?)
+
     /// Deletes `url`, the original file of a book just imported, to the
     /// Trash or permanently as "Move to Trash instead of deleting" chooses
     /// (TODO S09). A deletion that fails is reported to the failure center
@@ -1391,30 +1395,88 @@ extension LibraryViewModel {
     /// after. It stays, and is reported with that reason and without a retry
     /// (B265). One that can't be examined now stays too, and can be tried again.
     ///
+    /// The volumes of an archive in several go together or not at all
+    /// (FU122): every file is looked at before any goes, and a set with one
+    /// that changed, that may not be deleted or that was renamed or moved
+    /// away stays whole, which the report says. Each is looked at again as it
+    /// goes. When one is refused only then, those before it are gone, and the
+    /// retry removes the rest.
+    ///
     /// - Parameters:
     ///   - url: The original file.
     ///   - imported: The file's stamp from before its import
     ///     (`ImportRequest.originalStamp`); nil when it isn't known.
-    ///   - delete: Removes the file; tests replace it, so nothing they do
+    ///   - later: The volumes read after `url`
+    ///     (`ImportRequest.laterOriginals`); none for one file.
+    ///   - delete: Removes a file; tests replace it, so nothing they do
     ///     reaches the real Trash. Its retry removes the same way.
     func deleteOriginalFile(
         at url: URL,
         unchangedSince imported: FileStamp? = nil,
+        and later: [ImportedOriginal] = [],
         using delete: @escaping @MainActor @Sendable (URL) throws -> Void = { url in
             try FileImportService.deleteOriginalFile(at: url)
         }
     ) {
-        let subject = PersistenceFailure.Subject.originalFile(path: url.path, movesToTrash: removalPreferences.movesToTrash)
+        let originals: [ImportedOriginal] = [(url, imported)] + later
+        /// What hasn't gone yet, which a retry removes.
+        var left = originals
+        var failing = url
         do {
-            if let imported { try Self.checkOriginal(at: url, isStill: imported) }
-            try delete(url)
-            failureCenter.recordSuccess(.originalFile(url.path))
-        } catch let changed as OriginalFileChanged {
-            failureCenter.recordFailure(subject, path: url.path, error: changed)
-        } catch {
-            failureCenter.recordFailure(subject, path: url.path, error: error) { [weak self] _ in
-                self?.deleteOriginalFile(at: url, unchangedSince: imported, using: delete)
+            let files = MaintenanceFileAccess.live
+            // A set that is gone altogether is removed, as one file is.
+            if !later.isEmpty, !originals.allSatisfy({ files.isGone($0.url) }) {
+                for original in originals {
+                    failing = original.url
+                    // A folder or a file of TextMouth's is never deleted, so then neither is any of its set.
+                    if let reason = FileImportService.reasonToKeepOriginal(at: original.url) {
+                        DiagnosticLog.event(.import, "ORIGINAL_KEPT: \(original.url.lastPathComponent): \(reason), so every volume of its set stays")
+                        return
+                    }
+                    guard !files.isGone(original.url) else { throw OriginalFileMissing() }
+                    try Self.checkOriginal(original)
+                    try Self.checkMayDelete(original.url)
+                }
             }
+            while let original = left.first {
+                failing = original.url
+                try Self.checkOriginal(original)
+                try delete(original.url)
+                left.removeFirst()
+                failureCenter.recordSuccess(.originalFile(original.url.path))
+            }
+        } catch {
+            // A set has one report, of the volume that stops it now, not also of one that stopped it before.
+            for original in left where original.url != failing {
+                failureCenter.withdraw(.originalFile(original.url.path))
+            }
+            let subject = PersistenceFailure.Subject.originalFile(path: failing.path, movesToTrash: removalPreferences.movesToTrash)
+            let isWholeSet = !later.isEmpty && left.count == originals.count
+            let reason: any Error = isWholeSet ? OriginalSetKept(reason: error) : error
+            if error is OriginalFileChanged {
+                failureCenter.recordFailure(subject, path: failing.path, error: reason)
+            } else {
+                failureCenter.recordFailure(subject, path: failing.path, error: reason) { [weak self, left] _ in
+                    self?.deleteOriginalFile(at: left[0].url, unchangedSince: left[0].stamp, and: Array(left.dropFirst()), using: delete)
+                }
+            }
+        }
+    }
+
+    /// Checks `original` as `checkOriginal(at:isStill:)` does, when its stamp is known.
+    private static func checkOriginal(_ original: ImportedOriginal) throws {
+        if let stamp = original.stamp { try checkOriginal(at: original.url, isStill: stamp) }
+    }
+
+    /// Checks that the system would let the file at `url` go, as far as it
+    /// says beforehand: a locked file or a folder that can't be written
+    /// refuses.
+    /// - Throws: `CocoaError(.fileWriteNoPermission)`, naming the file.
+    private static func checkMayDelete(_ url: URL) throws {
+        // A new URL each time: a URL keeps the values it was asked for.
+        let isLocked = (try? URL(fileURLWithPath: url.path).resourceValues(forKeys: [.isUserImmutableKey]))?.isUserImmutable
+        guard isLocked != true, FileManager.default.isDeletableFile(atPath: url.path) else {
+            throw CocoaError(.fileWriteNoPermission, userInfo: [NSFilePathErrorKey: url.path])
         }
     }
 

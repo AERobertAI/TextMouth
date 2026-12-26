@@ -1404,6 +1404,11 @@ final class LibrarySearchModelTests: XCTestCase {
 
         XCTAssertEqual(text(inCloud: 1), "5 matches in 2 books; 1 book in the cloud wasn't searched")
         XCTAssertEqual(text(inCloud: 3), "5 matches in 2 books; 3 books in the cloud weren't searched")
+        var protected = found
+        protected.booksLocked = 2
+        XCTAssertEqual(text(tally: protected), "5 matches in 2 books; 2 books with a password weren't searched")
+        protected.booksLocked = 1
+        XCTAssertEqual(text(tally: protected), "5 matches in 2 books; 1 book with a password wasn't searched")
         XCTAssertEqual(text(unreadable: 1), "5 matches in 2 books; 1 book couldn't be read")
         XCTAssertEqual(text(unreadable: 2), "5 matches in 2 books; 2 books couldn't be read")
         XCTAssertEqual(

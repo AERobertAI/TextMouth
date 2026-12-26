@@ -55,6 +55,10 @@ struct WebImportOrigin: Equatable, Sendable {
 /// may be deleted and whether the reader must be warned.
 struct ImportedBook {
     var book: Book
+    /// Whether the book's file has a password, so it came in locked with
+    /// nothing read (`publishLockedBook`). The library asks about such
+    /// arrivals once the import has ended (FU10).
+    var isLocked = false
     /// The chapters the source names that could not be read, the pictures
     /// and contents list a damaged EPUB lost, and, for a PDF, the pages whose
     /// pictures OCR could not read. It reports nothing missing for a
@@ -798,6 +802,8 @@ struct ZipImportResult {
     /// then holds the only copy of (`ImportedBook.tookOnlyPartOfOriginal`):
     /// the ZIP is neither deleted nor offered for deletion.
     var tookOnlyPartOfABook = false
+    /// The books that came in locked, to be asked about (FU10).
+    var lockedBookIDs: Set<UUID> = []
 
     /// How many files failed to import, as the batch's end counts them. A
     /// cover or a transcript that stayed in the archive didn't fail.
@@ -2949,7 +2955,8 @@ enum FileImportService {
                 skippedLibraryHashes: imported.skippedLibraryHashes,
                 skippedUnproven: imported.skippedUnproven,
                 nonBookFiles: candidates.nonBookFiles,
-                tookOnlyPartOfABook: imported.tookOnlyPartOfABook
+                tookOnlyPartOfABook: imported.tookOnlyPartOfABook,
+                lockedBookIDs: imported.lockedBookIDs
             )
         }
         if let cancellation = result.cancellation {
@@ -3174,6 +3181,7 @@ enum FileImportService {
         // Whether one of them may not be in the library after all (B254).
         var skippedUnproven = false
         var tookOnlyPartOfABook = false
+        var lockedBookIDs: Set<UUID> = []
         // Track hashes from this batch to avoid creating duplicate .tmbs
         // when the same file appears multiple times in a single zip
         var seenHashes = existingHashes
@@ -3196,7 +3204,8 @@ enum FileImportService {
                 skippedDuplicates: skippedDuplicates,
                 skippedLibraryHashes: skippedLibraryHashes,
                 skippedUnproven: skippedUnproven,
-                tookOnlyPartOfABook: tookOnlyPartOfABook
+                tookOnlyPartOfABook: tookOnlyPartOfABook,
+                lockedBookIDs: lockedBookIDs
             )
         }
 
@@ -3277,6 +3286,7 @@ enum FileImportService {
                 seenHashes.insert(imported.book.md5Hash)
                 seenBookIDs.insert(imported.book.id)
                 books.append(imported.book)
+                if imported.isLocked { lockedBookIDs.insert(imported.book.id) }
                 companions.note(beside: fileURL, cameIn: true)
                 // A second folder can hold the same recording and captions.
                 if imported.book.format.isAudio {

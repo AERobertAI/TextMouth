@@ -113,6 +113,28 @@ final class ImportDecisionFlowTests: XCTestCase {
             """)
     }
 
+    /// A set of RAR volumes is one book in several files: the question about
+    /// its original names each, and its answer removes each (FU122).
+    func testDeletingTheOriginalOfASetRemovesEveryVolume() throws {
+        let scene = try makeScene()
+        let pieces = RAR5Builder.volumes("Tide Tables.txt", data: Array("High water at noon.\n".utf8), count: 2)
+        let volumes = try pieces.enumerated().map { number, bytes in
+            let url = scene.sources.appendingPathComponent("Tides.part\(number + 1).rar")
+            try Data(bytes).write(to: url)
+            return url
+        }
+        useAfterImportingBehavior(.askEachTime)
+
+        scene.model.importFiles(urls: volumes, toFolder: scene.folder.path)
+        drainImports(of: scene.model)
+
+        let asked = try XCTUnwrap(scene.model.importDecisions.current)
+        XCTAssertEqual(asked.request.laterVolumes.map(\.lastPathComponent), ["Tides.part2.rar"])
+        scene.model.answerCurrentImportDecision(.deleteOriginal)
+
+        XCTAssertEqual(volumes.map { FileManager.default.fileExists(atPath: $0.path) }, [false, false])
+    }
+
     /// While the user reads the first copy's question, a second copy
     /// finishes. The question being asked stays the first copy's, and
     /// Replace replaces the book the first copy matches, never the second's.

@@ -34,6 +34,13 @@ enum TranscriptStore {
         case unusable(String)
     }
 
+    /// The books whose transcript the app is rewriting or deleting now, from
+    /// the listener's command until the files are written. Each command holds
+    /// its book (Clean Up, Undo Cleanup, Delete Transcript), so the feeds'
+    /// automatic removal of an episode waits for it (B293). Attach Transcript
+    /// keeps a record of its own (`TranscriptAttachments`).
+    @MainActor static var rewriting = BookHolds()
+
     /// The tag of the debug log's line about a transcript that cannot be
     /// used, as READING_STATS_FILE and SUBSTITUTIONS_FILE are for theirs.
     static let logTag = "TRANSCRIPT_FILE"

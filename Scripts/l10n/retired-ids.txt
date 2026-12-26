@@ -62,3 +62,6 @@ bookTextEdit.replaced.content
 textEncoding.keptTextNote
 importDecision.replacingKeepsTextSentence
 storageSettings.redoMessage.copies
+protection.importExplanation
+protection.importHeading
+protection.partlyOpened

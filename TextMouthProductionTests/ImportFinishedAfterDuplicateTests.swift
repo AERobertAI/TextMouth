@@ -1974,7 +1974,7 @@ final class ImportFinishedAfterDuplicateTests: XCTestCase {
     /// waiting as the others do.
     func testAMessageWaitsForAPasswordsQuestionOnTheIPhone() {
         let locked = URL(fileURLWithPath: "/Users/reader/Locked.epub")
-        model.importPasswordRequest = ImportPasswordRequest(remaining: [.init(url: locked, format: .epub, key: "locked")], proceed: {})
+        model.importPasswordRequest = ImportPasswordRequest(remaining: [.init(url: locked, format: .epub, title: "Locked")], proceed: {})
 
         model.presentAlert("Broken Log.epub could not be read.")
         XCTAssertEqual(eventually(within: 1) { self.model.showError }, !Self.alertAndQuestionsTakeTurns)

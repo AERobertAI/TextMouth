@@ -34,6 +34,6 @@ extension FileImportService {
         try writeVerifiedRecord(of: book, contentIndex: index, into: staging.directory)
         try run.begin(.publishing, in: staging.directory)
         try staging.publish()
-        return ImportedBook(book: book)
+        return ImportedBook(book: book, isLocked: true)
     }
 }

@@ -169,7 +169,7 @@ final class SheetEscapeTests: XCTestCase {
         try TestMachine.skipUnlessGitHubRunner(Self.reason)
         let library = LibraryViewModel(initializeServices: false)
         let imports = CallLog<String>()
-        let file = ImportPasswordRequest.File(url: URL(fileURLWithPath: "/nowhere/Sealed Letters.pdf"), format: .pdf, key: "sealed")
+        let file = ImportPasswordRequest.File(url: URL(fileURLWithPath: "/nowhere/Sealed Letters.pdf"), format: .pdf, title: "Sealed Letters")
 
         try withWindowOnScreen(Text("Beneath").frame(width: 500, height: 400).importPasswordSheet(for: library)) { window in
             library.importPasswordRequest = ImportPasswordRequest(remaining: [file], proceed: { imports.record("import") })

@@ -3,6 +3,7 @@
 // the part of bufio.go and volume.go that reads one volume's bytes.
 
 import Foundation
+import TextMouthBase
 
 // MARK: - A volume's bytes
 
@@ -46,6 +47,9 @@ package struct ArchiveMemoryVolume: ArchiveVolume {
 package final class ArchiveFileVolume: ArchiveVolume {
     /// The file.
     package let url: URL
+    /// Its size and time as it was opened, before any of it was read; nil
+    /// when it couldn't be examined (B265).
+    package let stamp: FileStamp?
     /// The file, while it is open.
     private var handle: FileHandle?
     package let byteCount: Int64
@@ -54,6 +58,7 @@ package final class ArchiveFileVolume: ArchiveVolume {
     /// - Throws: the file system's error when it cannot be opened or sized.
     package init(url: URL) throws {
         self.url = url
+        stamp = FileStamp(of: url)
         let handle = try FileHandle(forReadingFrom: url)
         byteCount = Int64(clamping: try handle.seekToEnd())
         self.handle = handle

@@ -283,7 +283,7 @@ final class PhoneSentFilesTests: XCTestCase {
         }
         var report: ZipImportResult?
         model.archiveReport = { _, result in report = result }
-        model.importFiles(urls: [archive], askingForPasswords: false)
+        model.importFiles(urls: [archive], passwords: .never)
         waitForQueuedImports(in: model)
 
         let result = try XCTUnwrap(report)
@@ -537,7 +537,7 @@ final class PhoneSentFilesTests: XCTestCase {
         }
         var report: ZipImportResult?
         model.archiveReport = { _, result in report = result }
-        model.importFiles(urls: [archive], askingForPasswords: false)
+        model.importFiles(urls: [archive], passwords: .never)
         waitForQueuedImports(in: model)
         let result = try XCTUnwrap(report)
         XCTAssertEqual(result.books.count, 2)
@@ -813,7 +813,7 @@ final class PhoneSentFilesTests: XCTestCase {
             return []
         }
         model.importFiles(
-            urls: set.map { folder.appendingPathComponent($0) }, askingForPasswords: false, applyingAfterImportingBehavior: false
+            urls: set.map { folder.appendingPathComponent($0) }, passwords: .never, applyingAfterImportingBehavior: false
         )
         XCTAssertTrue(eventually(within: 30) { model.collectionQuestion != nil }, "the archive never asked")
         model.cancelCollectionQuestion()

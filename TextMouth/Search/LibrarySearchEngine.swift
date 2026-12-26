@@ -33,6 +33,9 @@ package struct LibrarySearchBook: Sendable, Identifiable, Equatable {
     /// audio a transcript describes is looked at (DR04); nil for a text
     /// book, and for a book made in a test that names none.
     package var audioURL: URL?
+    /// Its own file, whose password, if it has one, is why it has no text
+    /// (FU10); nil for an audiobook and a book made in a test that names none.
+    package var ownFileURL: URL?
 
     /// The book with these fields; tests make their own, and the app makes
     /// one from a library row (`init(_:)`, in the app, which knows `Book`).
@@ -127,6 +130,9 @@ package struct LibrarySearchTally: Sendable, Equatable {
     /// The books without a text to search: an audiobook not transcribed, or
     /// a book whose text was never extracted.
     package var booksWithoutText = 0
+    /// The books without a text because their file has a password (FU10),
+    /// which no text is ever kept of.
+    package var booksLocked = 0
     /// The books whose text could not be read.
     package var booksUnreadable = 0
 
@@ -141,6 +147,7 @@ package struct LibrarySearchTally: Sendable, Equatable {
         booksPastTheLimit: Int = 0,
         booksInCloud: Int = 0,
         booksWithoutText: Int = 0,
+        booksLocked: Int = 0,
         booksUnreadable: Int = 0
     ) {
         self.booksGiven = booksGiven
@@ -151,12 +158,13 @@ package struct LibrarySearchTally: Sendable, Equatable {
         self.booksPastTheLimit = booksPastTheLimit
         self.booksInCloud = booksInCloud
         self.booksWithoutText = booksWithoutText
+        self.booksLocked = booksLocked
         self.booksUnreadable = booksUnreadable
     }
 
     /// The books the search has finished with, searched or not.
     package var booksDone: Int {
-        booksSearched + booksInCloud + booksWithoutText + booksUnreadable
+        booksSearched + booksInCloud + booksWithoutText + booksLocked + booksUnreadable
     }
 }
 
@@ -311,6 +319,8 @@ fileprivate struct BookRead {
         case inCloud
         /// It has no content.md.
         case withoutText
+        /// It has none because its file has a password.
+        case locked
         /// Its content.md could not be read or is not UTF-8.
         case unreadable
     }
@@ -333,6 +343,8 @@ extension LibrarySearchTally {
             booksInCloud += 1
         case .withoutText:
             booksWithoutText += 1
+        case .locked:
+            booksLocked += 1
         case .unreadable:
             booksUnreadable += 1
         }
@@ -363,7 +375,10 @@ fileprivate struct BookReader: Sendable {
         case .inCloud:
             return BookRead(state: .inCloud)
         case .withoutText:
-            return BookRead(state: .withoutText)
+            // A password is why a protected book has none; said apart (FU10).
+            // The kept answer only: the file is never read here.
+            let isLocked = book.ownFileURL.flatMap { ProtectionDetector.keptScheme(ofFileAt: $0) } != nil
+            return BookRead(state: isLocked ? .locked : .withoutText)
         case .stored(let file, let storedKey):
             if let read = searchStored(file, of: book, order: order, buffer: &buffer, isCancelled: isCancelled) {
                 var stored = read

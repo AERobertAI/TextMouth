@@ -87,6 +87,8 @@ final class CollectionArchive {
     /// The files after `original` that a RAR archive in several volumes was
     /// read from (`OwnArchive.laterFiles`): they share its fate (B281).
     let laterFiles: [URL]
+    /// Their stamps from before the archive read them (`OwnArchive.laterFileStamps`).
+    let laterFileStamps: [URL: FileStamp]
     /// The scratch folder of a stand-in or a plain copy.
     private let scratch: ArchiveExtractionDirectory?
 
@@ -150,8 +152,9 @@ final class CollectionArchive {
         }
         if case .readAsItIs = plan.work { original = nil } else { original = source }
         switch plan.work {
-        case .standIn(let archive, _), .largeArchive(let archive, _): laterFiles = archive.laterFiles
-        case .readAsItIs, .plainCopy: laterFiles = []
+        case .standIn(let archive, _), .largeArchive(let archive, _):
+            (laterFiles, laterFileStamps) = (archive.laterFiles, archive.laterFileStamps)
+        case .readAsItIs, .plainCopy: (laterFiles, laterFileStamps) = ([], [:])
         }
     }
 
@@ -355,7 +358,9 @@ final class CollectionArchive {
             defer { choice.password.wipe() }
             do {
                 let made = try attempt(choice.password)
-                if choice.remember, let key = collectionKey() { store.remember(choice.password, forBook: key) }
+                if choice.remember, let key = collectionKey() {
+                    _ = CredentialStores.writes.sync { store.remember(choice.password, forBook: key) }
+                }
                 typed = true
                 return made
             } catch let error {

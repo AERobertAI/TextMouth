@@ -291,13 +291,17 @@ package enum ZipDecryptor {
     private static func openZipCrypto(_ record: ZipDirectoryRecord, stored: Data, password: [UInt8]) throws -> PlainEntry? {
         guard stored.count >= 12 else { throw Failure.damaged }
         var keys = ZipCryptoKeys(password: password)
-        var plain = [UInt8](repeating: 0, count: stored.count)
-        for (index, byte) in stored.enumerated() { plain[index] = keys.decrypt(byte) }
-        // The last byte of the 12-byte header is a check: the checksum's high
-        // byte, or the time's when a data descriptor holds the checksum.
+        // The 12-byte header alone first: its last byte is a check, the
+        // checksum's high byte, or the time's when a data descriptor holds
+        // the checksum. It turns away nearly every wrong password before the
+        // whole entry, which may be large, is decrypted (FU10).
+        let header = stored.prefix(12).map { keys.decrypt($0) }
         let expected = record.flags & 0x0008 != 0 ? UInt8(record.modTime >> 8) : UInt8(record.checksum >> 24)
-        guard plain[11] == expected else { return nil }
-        let body = Data(plain[12...])
+        guard header[11] == expected else { return nil }
+        var body = Data(count: stored.count - 12)
+        body.withUnsafeMutableBytes { (plain: UnsafeMutableRawBufferPointer) in
+            for (index, byte) in stored.dropFirst(12).enumerated() { plain[index] = keys.decrypt(byte) }
+        }
         // One byte in 256 passes the check by chance: the checksum settles it.
         switch checksum(of: body, method: record.method, expectedSize: record.uncompressedSize) {
         case .value(let crc) where crc != record.checksum: return nil
