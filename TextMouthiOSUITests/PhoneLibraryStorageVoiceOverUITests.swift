@@ -9,8 +9,9 @@ final class PhoneEditorEndUITests: TextMouthUITestCase {
     /// point in the first line, with the onscreen keyboard already up.
     private func openLargeText() throws -> (XCUIApplication, XCUIElement) {
         try requireSound("Typing in Edit Text")
-        let paragraph = "The pilot checked the time of departure in the log and signed below the entry.\n\n"
-        let text = String(repeating: paragraph, count: ((8 << 20) - 4096) / paragraph.utf8.count) + "End of log."
+        let paragraph = "The pilot checked the time of departure in the log and signed below the entry. "
+        let entry = String(repeating: paragraph, count: 3) + "\n\n"
+        let text = String(repeating: entry, count: ((8 << 20) - 4096) / entry.utf8.count) + "End of log."
         let path = try writeFileToSend(named: "Logbook.md", data: Data(text.utf8))
         let app = try launchIntoTheReader(sendingBookAt: path)
         openTheTextEditor(in: app)
@@ -19,6 +20,22 @@ final class PhoneEditorEndUITests: TextMouthUITestCase {
         XCTAssertTrue(app.keyboards.firstMatch.appears(within: Self.patience))
         dismissKeyboardIntroduction(in: app)
         return (app, field)
+    }
+
+    /// One cold jump. A repeated double tap goes the opposite way, so
+    /// bracket just this invocation with XCTest's metric callbacks. The
+    /// app's total includes its reader. The unit test gates the editor's
+    /// own increase over baseline. Time here includes UI automation.
+    private func measureJump(_ route: String, in app: XCUIApplication, perform: () -> Void) throws {
+        let memory: XCTMetric = XCTMemoryMetric(application: app)
+        memory.willBeginMeasuring?()
+        let start = XCTPerformanceMeasurementTimestamp()
+        perform()
+        let end = XCTPerformanceMeasurementTimestamp()
+        memory.didStopMeasuring?()
+        let readings = try memory.reportMeasurements(from: start, to: end)
+        let values = readings.map { "\($0.identifier)=\($0.doubleValue)\($0.unitSymbol)" }.joined(separator: " ")
+        print("PHONE_EDITOR_UI route=\(route) seconds=\(end.date.timeIntervalSince(start.date)) \(values)")
     }
 
     /// Type without a tap, which would move the caret again. Undo must
@@ -38,7 +55,12 @@ final class PhoneEditorEndUITests: TextMouthUITestCase {
     /// The keyboard's own Command-Down, with the editor taking keys.
     func testCommandDownReachesTheEnd() throws {
         let (app, field) = try openLargeText()
-        typeCommandKey(XCUIKeyboardKey.downArrow.rawValue, in: app)
+        // Warm up delivery of Command as typeCommandKey does, outside
+        // the measurement and without changing the document.
+        app.typeKey("y", modifierFlags: .command)
+        try measureJump("commandDown", in: app) {
+            app.typeKey(XCUIKeyboardKey.downArrow.rawValue, modifierFlags: .command)
+        }
         try verifyEndAndUndo(field, in: app)
     }
 
@@ -50,7 +72,7 @@ final class PhoneEditorEndUITests: TextMouthUITestCase {
         let (app, field) = try openLargeText()
         try turnOn(service, record: record)
         field.tap()
-        record.action("double tap Text") { field.doubleTap() }
+        try measureJump("voiceOver", in: app) { field.doubleTap() }
         try service.disable()
         try verifyEndAndUndo(field, in: app)
     }

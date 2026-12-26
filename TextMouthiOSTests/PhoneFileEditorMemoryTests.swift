@@ -148,7 +148,7 @@ final class PhoneFileEditorMemoryTests: XCTestCase {
         try TestMachine.skipUnlessGitHubRunner("large text layout and checked saves")
         let book = try importBook(ofAbout: PhoneFileEditorLimits.largestTextBytes)
         let size = try Self.textBytes(of: book)
-        XCTAssertLessThanOrEqual(size, PhoneFileEditorLimits.largestTextBytes)
+        XCTAssertEqual(size, PhoneFileEditorLimits.largestTextBytes)
         for jump in Jump.allCases where jump != .commandDown {
             let measured = try measure(book, usingTextKit2: PhoneFileEditorLimits.usesTextKit2, saving: true, jump: jump)
             let line = Self.line(for: measured, usingTextKit2: PhoneFileEditorLimits.usesTextKit2, textBytes: size)
@@ -162,15 +162,20 @@ final class PhoneFileEditorMemoryTests: XCTestCase {
     private func reach(_ jump: Jump, in view: UITextView) throws -> Int {
         let began = ProcessInfo.processInfo.systemUptime
         let end = view.textStorage.length
-        let text = view.textStorage.string as NSString
-        let match = text.range(of: "the tide was late", options: .backwards)
         let target: Int
         switch jump {
         case .find:
+            // Use UIKit's search-result reveal, the same callback Find
+            // uses. No Find panel is presented by the current editor.
+            let text = view.textStorage.string as NSString
+            let match = text.range(of: "the tide was late", options: .backwards)
             guard match.location != NSNotFound else { throw NotTaken(found: "no search hit") }
             target = match.location
-            view.scrollRangeToVisible(match)
+            let first = try XCTUnwrap(view.position(from: view.beginningOfDocument, offset: target))
+            let last = try XCTUnwrap(view.position(from: first, offset: match.length))
+            view.scrollRangeToVisible(try XCTUnwrap(view.textRange(from: first, to: last)), inDocument: nil)
         case .readingPlace:
+            let text = view.textStorage.string as NSString
             let paragraph = text.range(of: "The pilot boat ties", options: .backwards)
             guard paragraph.location != NSNotFound else { throw NotTaken(found: "no final paragraph") }
             target = paragraph.location
@@ -188,7 +193,7 @@ final class PhoneFileEditorMemoryTests: XCTestCase {
         }
         view.layoutIfNeeded()
         let animated = view.isScrollAnimating
-        spinMainRunLoop(for: 0.05)
+        waitForMainQueueTurn()
         XCTAssertTrue(eventually(within: 120) { !view.isScrollAnimating }, "\(jump) did not finish")
         view.layoutIfNeeded()
         let position = try XCTUnwrap(view.position(from: view.beginningOfDocument, offset: target))
@@ -227,7 +232,8 @@ final class PhoneFileEditorMemoryTests: XCTestCase {
             view.scrollRangeToVisible(NSRange(location: offset, length: 0))
             view.layoutIfNeeded()
             XCTAssertFalse(view.isScrollAnimating)
-            XCTAssertTrue(view.bounds.intersects(view.caretRect(for: position)))
+            let caret = view.caretRect(for: position)
+            XCTAssertTrue(view.bounds.contains(CGPoint(x: caret.midX, y: caret.midY)))
             XCTAssertEqual(view.selectedRange, original)
             XCTAssertEqual(view.text, text)
             XCTAssertNotNil(view.textLayoutManager)
@@ -275,7 +281,8 @@ final class PhoneFileEditorMemoryTests: XCTestCase {
         try autoreleasepool {
             // Open.
             let bytes = try Data(contentsOf: cacheURL)
-            let text = try PhoneFileEditorLimits.text(from: bytes, limit: .max).get()
+            let limit = jump == nil ? Int.max : PhoneFileEditorLimits.largestTextBytes
+            let text = try PhoneFileEditorLimits.text(from: bytes, limit: limit).get()
             let oldText = BookTextEditSessions.keepOldText(bytes, of: book)
             defer { oldText?.discard() }
             // In a window of the test host's scene, as the editor's is; in a plain view when the host has no scene.
@@ -323,7 +330,13 @@ final class PhoneFileEditorMemoryTests: XCTestCase {
             let edited: String = view.text
             XCTAssertNotEqual(edited, text, "nothing was typed into the text view")
             XCTAssertEqual(edited.utf8.count, text.utf8.count + (editsMiddle ? 2 : 1) * Self.typed.utf8.count)
-            try Data(edited.utf8).write(to: cacheURL, options: .atomic)
+            // Include the actual preservation and replacement step. The
+            // fixture's whole package, including its copy, goes in tearDown.
+            let sessions = BookTextEditSessions(readingTexts: readingTexts)
+            sessions.begin(book.id, .init(baseline: baseline, report: { _, _ in }))
+            defer { sessions.end(book.id) }
+            _ = try PhoneBookTextEditing.write(Data(edited.utf8), asTextOf: book, sessions: sessions,
+                                               restoring: nil, over: bytes)
             // As the session checks a save: the bytes taken are kept aside for the next edit to move the places from.
             let checked = BookTextEditSessions.check(
                 book, against: baseline, access: .live, readingTexts: readingTexts, keepingTextAside: true, placesFrom: oldText
@@ -405,14 +418,15 @@ final class PhoneFileEditorMemoryTests: XCTestCase {
         var text = ""
         text.reserveCapacity(bytes + 8_192)
         var chapter = 0
-        // Leave room for the final chapter and importer's Markdown markers.
-        while text.utf8.count < bytes - (32 << 10) {
+        while text.utf8.count < bytes {
             chapter += 1
             text += "# Chapter \(chapter)\n\n"
             for paragraph in 0..<40 {
                 text += "The pilot boat ties up at the slip while the harbour master reads the day's \(paragraph) notices aloud; berths 4 and 5 stay shut till noon, and the gulls argue over the net shed. Nobody at the quay remembers a quieter morning, though the older hands say the tide was late.\n\n"
             }
         }
-        return text
+        // The importer takes this ASCII Markdown verbatim. Trim the last
+        // chapter so the largest fixture is one the editor really opens.
+        return String(decoding: text.utf8.prefix(bytes), as: UTF8.self)
     }
 }
