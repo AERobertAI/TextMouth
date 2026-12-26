@@ -49,6 +49,7 @@ It writes these files into the output folder, which the workflow uploads (the re
                        ios-unit-voice.xcresult stay beside it, not uploaded)
   ios-ui-result.xcresult  the last run's result bundle (the interface tests, with the screenshots and trees they attached),
                        or the only run's
+                       After a failure it also holds the folder simctl_diagnostics (see "The simulator's diagnostics" below)
   ios-ui-rerun.xcresult  the second try's result bundle, when a test had one (the workflow does not upload it: the first
                        try's bundle holds the crash, and the log holds the second try's output)
 
@@ -90,6 +91,15 @@ the late runs hold both kinds, the voice tests are a run of their own, and befor
 app (`simctl terminate`) and waits, to a limit, until the simulator's process list has none of it; its HANDOFF line in the log
 says how long that took, or that the app was still running at the limit and the interface run began anyway. The unit tests'
 two bundles are merged into ios-unit-result.xcresult, one of the two the workflow uploads (RESULT_BUNDLES line).
+
+**The simulator's diagnostics (TL93).** By itself xcodebuild ends a run with `simctl diagnose` (the simulator's whole system log,
+its launchd, its crash reports) when a test failed, but also when Xcode only noted a runtime warning: a unit run of December
+25, 2026 that passed had them for two. In 71 interface runs of December 21 to 25 they took 26 seconds in the middle and up to
+57, and in 26 of 65 unit runs 11 to 307, the longest in the simulator's busy first minutes. The workflow keeps a bundle only of
+a job that failed. So xcodebuild is told not to collect them (`-collect-test-diagnostics never`), and when a run failed this
+script does, once, after the last run (collect_diagnostics, the log's DIAGNOSTICS line). A test past its time allowance still has
+its spindump: XCTest asks for that while the test runs, and the option is about the end of testing (by the words in Xcode's
+IDEFoundation; not tried).
 
 It exits 0 when the tests passed or were not asked for or could not start for a reason that is not theirs (the build
 did not pass), and 1 when an asked-for test of either bundle failed, or was missing, or the run could not be finished,
@@ -259,6 +269,10 @@ HANDOFF_SECONDS = 30
 HANDOFF_POLL_SECONDS = 1
 # How long `xcresulttool` may take to merge two result bundles, or to read the merged one's summary, in seconds.
 MERGE_SECONDS = 120
+# The simulator's diagnostics after a run that failed (see collect_diagnostics): the folder's name, which is xcodebuild's own for
+# them, and how long they may take, in seconds. xcodebuild's took 57 at the most at the end of an interface run.
+DIAGNOSTICS_FOLDER = "simctl_diagnostics"
+DIAGNOSTICS_SECONDS = 180
 
 
 # The words ios-ui-summary.txt's Reason line begins with when ready_simulator fails; runner_list.py reads the same words
@@ -561,6 +575,8 @@ def test_command(udid, derived_data, result_bundle, classes, iterations=1, bundl
             "-resultBundlePath", str(result_bundle), *parallel_arguments(), *repeats, "-test-timeouts-enabled", "YES",
             "-default-test-execution-time-allowance", str(TEST_SECONDS),
             "-maximum-test-execution-time-allowance", str(TEST_SECONDS),
+            # Not by xcodebuild, which does it after most runs that pass too: collect_diagnostics, after a failure.
+            "-collect-test-diagnostics", "never",
             "CODE_SIGNING_ALLOWED=NO", "COMPILER_INDEX_STORE_ENABLE=NO"]
 
 
@@ -1386,6 +1402,26 @@ def run_tests(command, log, limit_minutes, request=None):
         return process.returncode, True
 
 
+def collect_diagnostics(udid, out, log, limit_seconds, clock=time.monotonic):
+    """Collects the diagnostics of the simulator `udid` after a run that failed, as xcodebuild would have (see "The simulator's
+    diagnostics" in the module's comment), into the folder DIAGNOSTICS_FOLDER of the last run's result bundle: the workflow
+    uploads that bundle of a failed job, and Xcode's tools read it as before with one folder more in it. Without the bundle they
+    go into `out`, which a shared list's part keeps whole. It stops at `limit_seconds`, and nothing here fails the job: one
+    DIAGNOSTICS line in `log` says what came of it. `clock` stands in for the time."""
+    bundle, began = out / UI_RESULT, clock()
+    folder = (bundle if bundle.is_dir() else out) / DIAGNOSTICS_FOLDER
+    try:
+        folder.mkdir()
+        # -b: no Finder window at the end.
+        done = simctl("diagnose", "-b", "--no-archive", f"--udid={udid}", f"--output={folder}", timeout=limit_seconds,
+                      tolerate_timeout=True)
+        problem = "" if done.returncode == 0 else " ".join((done.stderr or done.stdout).split())[-300:] or f"status {done.returncode}"
+    except (SimulatorFailure, OSError) as failure:
+        problem = str(failure)
+    log.write(f"DIAGNOSTICS {'not all ' if problem else ''}in {folder.relative_to(out)} after {clock() - began:.0f} s"
+              + (f": {problem}" if problem else "") + "\n")
+
+
 class SecondTry(NamedTuple):
     """What the second try for SpringBoard's crash did (try_again; see the module's comment)."""
 
@@ -1644,6 +1680,10 @@ def main(argv):
         sampler.join(timeout=5)
         seconds = time.monotonic() - began
         log.write(load_line(list(samples), boot_began) + "\n")
+        # What the step has left, less a minute to write the results in.
+        left_seconds = STEP_BUDGET_MINUTES * 60 - (time.monotonic() - started) - KILL_GRACE_SECONDS
+        if (status or timed_out) and left_seconds > 0:
+            collect_diagnostics(udid, out, log, min(DIAGNOSTICS_SECONDS, left_seconds))
     log_bytes = (out / "ios-ui.log").read_bytes()
     log_text = log_bytes.decode("utf-8", errors="replace")
     if second.tests:
