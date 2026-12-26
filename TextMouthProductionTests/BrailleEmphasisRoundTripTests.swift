@@ -16,15 +16,9 @@ import XCTest
 ///   emphasis terminator, which the braille helper's UEB pass now cures
 ///   (October 24, 2026): the review's six cases (E1) come back exactly, in
 ///   both grades.
-/// - **EBAE**, and a table of this Mac's that liblouis cannot read back
-///   either (Norwegian), write no emphasis at all (review E2, October 21,
-///   kept by the review of October 24): liblouis 3.39.0 misreads their
-///   signs, and writes a stray sign before punctuation after an EBAE
-///   passage, which changed words of TextMouth's own exports when they were
-///   read again, by TextMouth or by other braille readers. Their export is
-///   the export of the same book plain, byte for byte, and comes back word
-///   for word. (The EBAE reading pass reads BANA's signs in books; see
-///   `BrailleEmphasisReadingTests`.)
+/// - **EBAE** adds its own signs where the marked cells give the
+///   same reading as the plain ones. A table without safe signs
+///   (Norwegian here) continues to write plain braille.
 final class BrailleEmphasisRoundTripTests: XCTestCase {
     /// The book's content.md: a heading with an italic word, then italic,
     /// bold, and both, on single words and on passages of two to five words,
@@ -238,13 +232,180 @@ final class BrailleEmphasisRoundTripTests: XCTestCase {
 
     // MARK: - EBAE
 
-    /// EBAE, uncontracted and contracted, writes no emphasis: liblouis 3.39.0
-    /// read the italic sign before a word as a period (".italic"), and the
-    /// stray sign it wrote before the comma after a passage as ">"
-    /// (".five> six"), so the export holds no sign, and every word comes back.
-    func testEBAEWritesNoEmphasisAndBringsEveryWordBack() throws {
+    /// Whole words in the two grades. The cells in these examples are
+    /// transcribed from BANA, English Braille American Edition 1994 (rev.
+    /// 2002), II §10a, p. II-4 and §10b, p. II-6. The second column spells
+    /// out the contractions for grade one. Keep capitalization, the number
+    /// sign and the whole hyphenated date after the italic indicator (§8).
+    func testEBAEWritesTheRuleBookExamples() throws {
+        let examples = [
+            ("President", ".,president", ".,presid5t"),
+            ("1914-1918", ".#aiad-aiah", ".#aiad-aiah"),
+            ("The House of Representatives", "..,the ,house of .,representatives", #"..,! ,h\se ( .,repres5tatives"#),
+            ("It was a sad home-coming.", "..,it was a sad .home-coming4", "..,x 0 a sad .home-com+4"),
+        ]
+        let work = try makeSandboxDirectory("BrailleSigns")
+        // A plain paragraph separates independent examples (§10c).
+        let texts = try examples.flatMap { example in
+            [try XCTUnwrap(EmphasizedText(example.0, emphasis: Array(repeating: .italic, count: example.0.count))),
+             EmphasizedText("Next")]
+        }
         for table in ["en-us-g1.ctb", "en_US.tbl"] {
-            try assertWritesNoEmphasis(table)
+            let cells = try BrailleTranslator.translate(texts, table: table, direction: .printToBraille, workingIn: work)
+            let samples = cells.enumerated().compactMap { $0.offset.isMultiple(of: 2) ? $0.element.text : nil }
+            XCTAssertEqual(samples, examples.map { brailleCells(table == "en_US.tbl" ? $0.2 : $0.1) }, table)
+            let back = try BrailleTranslator.translate(cells, table: table, direction: .brailleToPrint, workingIn: work)
+            XCTAssertEqual(back, texts, table)
+        }
+    }
+
+    /// Braille Formats 2011 §5.4.3b, Example 5-15. Keep the italic
+    /// passage open across the word that is also bold. The last word
+    /// alone takes the single italic sign.
+    func testAmericanBoldWordInsideAnItalicPassage() throws {
+        let work = try makeSandboxDirectory("BrailleNested")
+        var source = EmphasizedText()
+        source.append(contentsOf: "The principal ", .italic)
+        source.append(contentsOf: "approved", [.italic, .bold])
+        source.append(contentsOf: " the plan for the field trip.", .italic)
+        for table in ["en-us-g1.ctb", "en_US.tbl"] {
+            let expected = table == "en_US.tbl"
+                ? "..,! pr9cipal _.approv$ ! plan =! field .trip4"
+                : "..,the principal _.approved the plan for the field .trip4"
+            let cells = try BrailleTranslator.translate([source], table: table, direction: .printToBraille, workingIn: work)
+            XCTAssertEqual(cells.map(\.text), [brailleCells(expected)], table)
+            let back = try BrailleTranslator.translate(cells, table: table, direction: .brailleToPrint, workingIn: work)
+            XCTAssertEqual(back, [source], table)
+        }
+    }
+
+    /// Names marked separately keep their own signs (II §10b). Omit
+    /// redundant styling on a whole quotation (§10f) but keep a sign
+    /// inside plain quotes (§8). A partial word stays unmarked (§11a).
+    func testAmericanSeparateNamesAndQuotedWords() throws {
+        let work = try makeSandboxDirectory("BrailleNames")
+        var names = EmphasizedText()
+        for name in ["March", "April", "July", "June"] {
+            if !names.text.isEmpty { names.append(" ", []) }
+            names.append(contentsOf: name, .italic)
+        }
+        var quoted = EmphasizedText()
+        quoted.append(contentsOf: #""Stop!""#, .italic)
+        var inside = EmphasizedText("\"")
+        inside.append(contentsOf: "Stop", .italic)
+        inside.append(contentsOf: "!\"", [])
+        var partial = EmphasizedText()
+        partial.append(contentsOf: "read", .italic)
+        partial.append(contentsOf: "ing", [])
+        let inputs = [names, quoted, inside, partial]
+        for table in ["en-us-g1.ctb", "en_US.tbl"] {
+            let cells = try BrailleTranslator.translate(inputs, table: table, direction: .printToBraille, workingIn: work)
+            XCTAssertEqual(cells.map { $0.text.filter { $0 == "⠨" }.count }, [4, 0, 1, 0], table)
+            let back = try BrailleTranslator.translate(cells, table: table, direction: .brailleToPrint, workingIn: work)
+            XCTAssertEqual(back.map(\.text), inputs.map(\.text), table)
+        }
+    }
+
+    /// EBAE II §10a(2) leaves a fully styled centered heading and word
+    /// list plain. Mixed headings and lists still have a distinction to
+    /// show. Test the pages shared by BRF and PEF, including list numbers.
+    func testAmericanLayoutEmphasisIsOmittedOnlyWhenUniform() throws {
+        let work = try makeSandboxDirectory("BrailleLayoutEmphasis")
+        var title = EmphasizedText()
+        title.append(contentsOf: "Zoo", .italic)
+        var march = EmphasizedText()
+        march.append(contentsOf: "March", .bold)
+        var april = EmphasizedText()
+        april.append(contentsOf: "April", .bold)
+        let first = BraillePrintBlock.listItem(depth: 1, march)
+        let second = BraillePrintBlock.listItem(depth: 1, april)
+        let uniform: [BraillePrintBlock] = [
+            .heading(level: 1, title), first, second,
+            .heading(level: 2, title), first.prefixed(with: "1. "), second.prefixed(with: "2. "),
+        ]
+        var mixed = EmphasizedText("The ")
+        mixed.append(title)
+        let distinct: [BraillePrintBlock] = [
+            .heading(level: 2, mixed), first, .listItem(depth: 1, EmphasizedText("April")),
+        ]
+        for table in ["en-us-g1.ctb", "en_US.tbl", "en-ueb-g1.ctb"] {
+            let options = BrailleExportOptions(table: table)
+            let plain = try BrailleDocumentWriter.pages(of: uniform.map(\.block), options: options, workingIn: work)
+            let actual = try BrailleDocumentWriter.pages(of: uniform, options: options, workingIn: work)
+            if table == "en-ueb-g1.ctb" {
+                XCTAssertNotEqual(actual, plain, table)
+            } else {
+                XCTAssertEqual(actual, plain, table)
+                let rows = try BrailleDocumentWriter.pages(of: distinct, options: options, workingIn: work).flatMap { $0 }
+                XCTAssertTrue(rows.contains { $0.contains(brailleCells(".,zoo")) }, table)
+                XCTAssertTrue(rows.contains { $0.contains(brailleCells("_.,m")) }, table)
+            }
+        }
+    }
+
+    /// The double sign repeats at each paragraph, with only one closing
+    /// sign for the whole passage (BANA II §10c). The plain paragraph
+    /// immediately afterwards cannot inherit emphasis.
+    func testAmericanPassageContinuesOverParagraphs() throws {
+        let work = try makeSandboxDirectory("BrailleParagraphs")
+        let paragraphs = ["One two three four", "Five six seven eight", "Nine ten eleven twelve"]
+        let texts = try paragraphs.map { line in
+            try XCTUnwrap(EmphasizedText(line, emphasis: Array(repeating: .italic, count: line.count)))
+        } + [EmphasizedText("Next")]
+        for table in ["en-us-g1.ctb", "en_US.tbl"] {
+            let cells = try BrailleTranslator.translate(texts, table: table, direction: .printToBraille, workingIn: work)
+            XCTAssertEqual(cells.map { $0.text.filter { $0 == "⠨" }.count }, [2, 2, 3, 0], table)
+            let back = try BrailleTranslator.translate(cells, table: table, direction: .brailleToPrint, workingIn: work)
+            XCTAssertEqual(back, texts, table)
+        }
+    }
+
+    /// A paragraph shorter than four words still takes the double sign
+    /// within a longer passage (II §10c). Check each cell, including the
+    /// single sign before the final word, and a separate three-word run.
+    func testAmericanShortParagraphsCountTogether() throws {
+        let work = try makeSandboxDirectory("BrailleShortParagraphs")
+        let lines = ["Zoo now", "Zoo", "Zoo now", "Next", "Zoo", "Zoo now"]
+        let signs: [(BrailleEmphasis, String)] = [(.italic, "."), (.bold, "_."), ([.italic, .bold], "._.")]
+        for table in ["en-us-g1.ctb", "en_US.tbl"] {
+            let now = table == "en_US.tbl" ? "n[" : "now"
+            for (style, sign) in signs {
+                let texts = lines.map { line in
+                    var text = EmphasizedText()
+                    text.append(contentsOf: line, line == "Next" ? [] : style)
+                    return text
+                }
+                let open = sign + ".,zoo"
+                let single = sign + ",zoo"
+                let expected = [open + " " + now, open, open + " " + sign + now,
+                                ",next", single, single + " " + sign + now]
+                let cells = try BrailleTranslator.translate(texts, table: table, direction: .printToBraille, workingIn: work)
+                XCTAssertEqual(cells.map(\.text), expected.map { brailleCells($0) }, table)
+                let back = try BrailleTranslator.translate(cells, table: table, direction: .brailleToPrint, workingIn: work)
+                XCTAssertEqual(back, texts, table)
+            }
+        }
+    }
+
+    /// Read the BRF itself, including a three-word span, a passage before
+    /// punctuation, and a paragraph with a literal-looking period or equals
+    /// sign where even the other, clear emphasis must be dropped.
+    func testEBAEExportChecksEachParagraphIndependently() throws {
+        let book = """
+        # The Sea Chapter
+
+        *One two three* now
+
+        **One two three four**, next
+
+        ***One two three four*** next
+
+        *March cat* and *kite*
+        """
+        for table in ["en-us-g1.ctb", "en_US.tbl"] {
+            let back = try roundTrip(book, table).readBack
+            XCTAssertEqual(back, book.replacingOccurrences(of: ",", with: "\\,")
+                .replacingOccurrences(of: "*March cat* and *kite*", with: "March cat and kite"), table)
         }
     }
 
@@ -301,8 +462,7 @@ final class BrailleEmphasisRoundTripTests: XCTestCase {
     /// The EBAE samples' print, exported with every bundled table and read
     /// back: through UEB's indicators it comes back as it went out, word for
     /// word and emphasis for emphasis, "can't" before a terminator included;
-    /// EBAE writes it plain, byte for byte the plain samples' braille, and it
-    /// comes back word for word without its emphasis.
+    /// EBAE retains the signs it can read and preserves every word.
     func testTheEBAESamplesComeBackInEveryTable() throws {
         let plainSamples = ebaeSamplesPrint.replacingOccurrences(of: "*", with: "")
         for table in ["en-ueb-g1.ctb", "en-ueb-g2.ctb"] {
@@ -310,16 +470,16 @@ final class BrailleEmphasisRoundTripTests: XCTestCase {
         }
         for table in ["en-us-g1.ctb", "en_US.tbl"] {
             let emphasized = try roundTrip(ebaeSamplesPrint, table)
-            XCTAssertEqual(emphasized.brf, try roundTrip(plainSamples, table).brf, "\(table): the BRF holds emphasis signs")
-            XCTAssertEqual(emphasized.readBack, plainSamples, table)
+            XCTAssertNotEqual(emphasized.brf, try roundTrip(plainSamples, table).brf, table)
+            XCTAssertTrue(emphasized.readBack.contains("*March*"), table)
+            XCTAssertEqual(emphasized.readBack.replacingOccurrences(of: "*", with: ""), plainSamples, table)
         }
     }
 
     /// The review's EBAE export cases (October 24, 2026), whose emphasis,
-    /// once written, came back with other words or other emphasis: EBAE
-    /// writes them plain, byte for byte the plain cases' braille, and they
-    /// come back word for word, as on main.
-    func testEBAEWritesTheReviewsExportCasesPlain() throws {
+    /// once written, came back with other words or other emphasis. Partial
+    /// words are left alone. The capital terminator inside ABCs is safe.
+    func testEBAEBringsTheReviewsWordsBack() throws {
         let cases = #"""
         # The Sea Chapter
 
@@ -336,8 +496,39 @@ final class BrailleEmphasisRoundTripTests: XCTestCase {
         let plainCases = cases.replacingOccurrences(of: "*", with: "")
         for table in ["en-us-g1.ctb", "en_US.tbl"] {
             let emphasized = try roundTrip(cases, table)
-            XCTAssertEqual(emphasized.brf, try roundTrip(plainCases, table).brf, "\(table): the BRF holds emphasis signs")
-            XCTAssertEqual(emphasized.readBack, plainCases, table)
+            XCTAssertTrue(emphasized.readBack.contains("*ABCs* here"), table)
+            XCTAssertEqual(emphasized.readBack.replacingOccurrences(of: "*", with: ""), plainCases, table)
+        }
+    }
+
+    /// A safe first record followed by an ambiguous italic word cannot
+    /// leave half a paragraph styled. The result must be the plain export.
+    func testAmericanFallbackCoversAllPiecesOfALongParagraph() throws {
+        let work = try makeSandboxDirectory("BraillePieces")
+        let source = String(repeating: "zoo ", count: BrailleTranslator.maximumPieceScalars / 4) + "cat"
+        var marked = EmphasizedText()
+        marked.append(contentsOf: source, .italic)
+        for table in ["en-us-g1.ctb", "en_US.tbl"] {
+            let cells = try BrailleTranslator.translate([marked], table: table, direction: .printToBraille, workingIn: work)
+            let plain = try BrailleTranslator.translate([source], table: table, direction: .printToBraille, workingIn: work)
+            XCTAssertEqual(cells.map(\.text), plain, table)
+            let back = try BrailleTranslator.translate(plain, table: table, direction: .brailleToPrint, workingIn: work)
+            XCTAssertEqual(back, [source], table)
+        }
+    }
+
+    /// More than one helper record and many BRF pages. Vary the wording
+    /// so losing a row or exchanging two paragraphs changes the comparison.
+    func testLongEBAEBookKeepsEveryWord() throws {
+        let paragraphs = (1...160).map { index in
+            "Parcel \(index) left **Room \(index)** with *one red note* for *Mrs Smith*."
+        }
+        let book = (["# Parcel Room"] + paragraphs).joined(separator: "\n\n")
+        let expected = try words(book.replacingOccurrences(of: "*", with: ""))
+        for table in ["en-us-g1.ctb", "en_US.tbl"] {
+            let back = try roundTrip(book, table).readBack
+            XCTAssertTrue(back.contains("**Room 1**"), table)
+            XCTAssertEqual(try words(back.replacingOccurrences(of: "*", with: "")), expected, table)
         }
     }
 
@@ -374,7 +565,7 @@ final class BrailleEmphasisRoundTripTests: XCTestCase {
     /// of lines with numbers, symbols, hyphens, dashes, and bold italic
     /// followed by bold, with the words of their plain export, liblouis's own
     /// readings included, so its content.md is the plain one's with emphasis
-    /// added (EBAE's, which writes no emphasis, trivially). Before the
+    /// added. Before the
     /// reading passes, contracted UEB read "p" where plain braille read
     /// "people".
     func testNoBundledTableReadsOtherWordsForEmphasis() throws {

@@ -21,9 +21,9 @@
  * emphasis it is given into the braille as the table's indicators, and `back`
  * reports the emphasis it reads from the indicators: EBAE's signs and UEB's
  * terminators it finds itself, before liblouis reads the braille
- * (`read_braille`, October 24, 2026). `forward` carries only the classes
- * liblouis reads back exactly with the table (`check_readable`), and `back`
- * reports those and the EBAE signs it reads itself. With the American and
+ * (`read_braille`, October 24, 2026). `forward` carries the classes liblouis
+ * reads back exactly (`check_readable`) and adds EBAE signs itself only
+ * when the words still read back unchanged. With the American and
  * British tables `forward` puts right what liblouis writes wrongly
  * (`mend_cells`, December 21, 2026). Braille, in and out, is
  * Unicode braille patterns (U+2800 to U+28FF), the blank cell U+2800
@@ -513,7 +513,8 @@ all_braille(const widechar *chars, size_t count) {
 
 /*
  * The table's typeform bits for TextMouth's flags `flags`: for each flag,
- * the bit of the first readable class EMPHASIS_CLASSES lists with it, and
+ * the bit of the first readable class EMPHASIS_CLASSES lists with it
+ * (including the American signs we write ourselves after translation), and
  * nothing for a flag with no readable class, so a table liblouis cannot read
  * back, or that has no such class, writes plain braille (October 21, 2026,
  * review E2: EBAE's indicators, written, came back as stray periods and
@@ -526,7 +527,7 @@ typeform_for_flags(const table_emphasis *emphasis, unsigned flags) {
 	unsigned done = 0;
 	for (size_t i = 0; i < EMPHASIS_CLASS_COUNT; i++) {
 		unsigned flag = EMPHASIS_CLASSES[i].flag;
-		if (!emphasis->readable[i]) continue;
+		if (!emphasis->readable[i] && !(emphasis->rules == RULES_AMERICAN && emphasis->code[i] == CODE_EBAE)) continue;
 		if ((flags & flag) && !(done & flag)) typeform |= emphasis->bit[i];
 		done |= flag;
 	}
@@ -1170,9 +1171,8 @@ typedef struct {
 	int length;
 	formtype word;
 	formtype opens;
-	/* Whether the signs stand before ⠍, where liblouis reads them as "µ",
-	   and are read as signs all the same (`is_sign_before_m_word`). */
-	int mu;
+	/* The context identifies the sign even in the safety net's reading. */
+	int certain;
 } ebae_signs;
 
 /* Whether a mark that may open a word is at `cells[i]`, before `end` (`is_leading_mark`), or the opening single
@@ -1286,13 +1286,13 @@ may_strip(const table_emphasis *emphasis, int sign, widechar next) {
  * a word), while the passages `open` are open (`strip_ebae_word`):
  * italic's ⠨ and, for a passage, ⠨⠨; bold's ⠸⠨ and ⠸⠨⠨ (a bold passage
  * opens only where none is open). Signs must have a cell of their word after
- * them, and are read only where liblouis drops them anyway (`may_strip`):
+ * them, and normally liblouis must drop them anyway (`may_strip`):
  * liblouis's EBAE writes "=" as ⠨⠅, ">" as ⠨⠂, "µ" as ⠨⠍, and a period
  * before a word as ⠨, which it reads back as a period before the letters a
  * to j ("⠨⠉⠁⠞" is ".cat"), and such cells cannot be told from a sign and a
- * word (review, October 24, 2026). BANA's EBAE has no sign for bold italic,
- * so liblouis's (bold's sign, then italic's) is not read: more ⠨ after
- * bold's or italic's sign than a passage's is left to liblouis.
+ * word (review, October 24, 2026). Braille Formats 2011 §5.1.4 specifies
+ * ⠨⠸⠨ for both together. The reverse order from liblouis remains the
+ * opening of a bold passage.
  *
  * A stated limit (verifier, October 24, 2026): liblouis writes a period
  * before a word as ⠨ wherever the word begins, and reads it back as nothing
@@ -1302,13 +1302,14 @@ may_strip(const table_emphasis *emphasis, int sign, widechar next) {
  * period too; only the emphasis is wrong.
  */
 static ebae_signs
-ebae_signs_at(const table_emphasis *emphasis, const widechar *cells, int i, int end, formtype open) {
+ebae_signs_at(const table_emphasis *emphasis, const widechar *cells, int i, int end, formtype open, int italic_words) {
 	const ebae_signs none = {0, 0, 0, 0};
 	ebae_signs found = {0, 0, 0, 0};
 	formtype italic = ebae_bit(emphasis, TMB_EMPHASIS_ITALIC);
 	formtype bold = ebae_bit(emphasis, TMB_EMPHASIS_BOLD);
-	int has_bold = bold != 0 && i + 1 < end && cells[i] == CELL_456 && cells[i + 1] == CELL_46;
-	int first = has_bold ? i + 1 : i;
+	int both = italic && bold && i + 2 < end && cells[i] == CELL_46 && cells[i + 1] == CELL_456 && cells[i + 2] == CELL_46;
+	int has_bold = both || (bold != 0 && i + 1 < end && cells[i] == CELL_456 && cells[i + 1] == CELL_46);
+	int first = both ? i + 2 : has_bold ? i + 1 : i;
 	int run = 0;
 	int sign;
 	while (first + run < end && cells[first + run] == CELL_46) run++;
@@ -1321,12 +1322,20 @@ ebae_signs_at(const table_emphasis *emphasis, const widechar *cells, int i, int 
 		if (italic == 0) return none;
 		sign = run == 2 ? EBAE_ITALIC_PASSAGE : EBAE_ITALIC_WORD;
 	}
-	if (!may_strip(emphasis, sign, cells[i + found.length])) {
+	int next = i + found.length;
+	if (!may_strip(emphasis, sign, cells[next])) {
+		/* II §10b: a single ⠨ before the fourth or a later word ends an
+		   open italic passage. Restrict this exception to an apparent
+		   period before letters. Keep a standalone .cat, =, µ, decimals,
+		   and signs after a hyphen exactly as before. */
+		int closes = sign == EBAE_ITALIC_WORD && (open & italic) && italic_words >= 4 &&
+				next + 1 < end && is_one_of(cells[next], "abcdefghij") &&
+				(emphasis->contracted ? is_upper_sign(cells[next + 1]) : is_letter_cell(cells[next + 1]));
 		/* ⠨⠍ beginning a word of letters is a sign, not liblouis's "µ":
 		   the sign is read, and the safety net reads it left out too
 		   (`strip_ebae_word`, `read_ebae`). */
-		if (emphasis->contracted && is_sign_before_m_word(cells, i, i + found.length, end)) {
-			found.mu = 1;
+		if (closes || (emphasis->contracted && is_sign_before_m_word(cells, i, next, end))) {
+			found.certain = 1;
 		} else {
 			/* A word sign that cannot be told from a print sign, while its
 			   class's passage is open, still closes the passage: it is left
@@ -1339,8 +1348,8 @@ ebae_signs_at(const table_emphasis *emphasis, const widechar *cells, int i, int 
 	}
 	if (sign == EBAE_ITALIC_PASSAGE) found.opens = italic;
 	if (sign == EBAE_ITALIC_WORD) found.word = italic;
-	if (sign == EBAE_BOLD_PASSAGE) found.opens = bold;
-	if (sign == EBAE_BOLD_WORD) found.word = bold;
+	if (sign == EBAE_BOLD_PASSAGE) found.opens = both ? bold | italic : bold;
+	if (sign == EBAE_BOLD_WORD) found.word = both ? bold | italic : bold;
 	return found;
 }
 
@@ -1437,7 +1446,7 @@ extra_closing_sign(const table_emphasis *emphasis, formtype closing, const widec
  */
 static int
 strip_ebae_word(const table_emphasis *emphasis, const widechar *cells, int start, int end,
-		formtype *passage, widechar *kept, formtype *bits, int count, unsigned char *sure_signs) {
+		formtype *passage, int *italic_words, widechar *kept, formtype *bits, int count, unsigned char *sure_signs) {
 	/* The classes this word's own signs mark, and of those, the classes
 	   whose passage it closes. */
 	formtype word = 0;
@@ -1464,6 +1473,7 @@ strip_ebae_word(const table_emphasis *emphasis, const widechar *cells, int start
 		if (cells[i] == ITALIC_BEGINS || cells[i] == ITALIC_ENDS) {
 			formtype italic = ebae_bit(emphasis, TMB_EMPHASIS_ITALIC);
 			*passage = cells[i] == ITALIC_BEGINS ? *passage | italic : *passage & ~italic;
+			*italic_words = 0;
 			sure_signs[i++] = 1;
 			continue;
 		}
@@ -1485,11 +1495,13 @@ strip_ebae_word(const table_emphasis *emphasis, const widechar *cells, int start
 				count = keep(kept, bits, count, cells + i, length, *passage);
 				i += length;
 			}
-			signs = ebae_signs_at(emphasis, cells, i, end, *passage);
+			signs = ebae_signs_at(emphasis, cells, i, end, *passage, *italic_words);
+			if (signs.opens != 0 && signs.opens == ebae_bit(emphasis, TMB_EMPHASIS_ITALIC) &&
+					emphasis->rules == RULES_AMERICAN) *italic_words = 1;
 			*passage |= signs.opens;
 			word |= signs.word;
 			closing |= signs.word & *passage;
-			if (signs.mu) memset(sure_signs + i, 1, (size_t)signs.length);
+			if (signs.certain) memset(sure_signs + i, 1, (size_t)signs.length);
 			i += signs.length;
 			capitals = 0;
 			/* "to", "into", or "by" joined to the next word takes these
@@ -1497,6 +1509,9 @@ strip_ebae_word(const table_emphasis *emphasis, const widechar *cells, int start
 			if ((length = joined_word(cells, i, end)) > 0) {
 				count = keep(kept, bits, count, cells + i, length, word | *passage);
 				i += length;
+				/* "to the" occupies one run of cells but contributes
+				   two words to II §10b, even before the closing sign. */
+				if (*italic_words && emphasis->contracted) (*italic_words)++;
 				*passage &= ~closing;
 				word = closing = 0;
 				sign_may_follow = 1;
@@ -1544,12 +1559,12 @@ strip_ebae_word(const table_emphasis *emphasis, const widechar *cells, int start
 			count = keep(kept, bits, count, cells + i, 1, ended ? 0 : word | *passage);
 			i++;
 			in_number = 0;
-			signs = ebae_signs_at(emphasis, cells, i, end, *passage);
+			signs = ebae_signs_at(emphasis, cells, i, end, *passage, 0);
 			if (signs.length > 0 && signs.opens == 0) {
 				word |= signs.word;
 				closing |= signs.word & *passage;
 				ended = 0;
-				if (signs.mu) memset(sure_signs + i, 1, (size_t)signs.length);
+				if (signs.certain) memset(sure_signs + i, 1, (size_t)signs.length);
 				i += signs.length;
 			}
 			continue;
@@ -1565,6 +1580,23 @@ strip_ebae_word(const table_emphasis *emphasis, const widechar *cells, int start
 	return count;
 }
 
+/* A dash, slash or ellipsis on its own cannot supply the fourth word
+   that would turn an apparent period into an italic sign (II §10b).
+   Count letters and digits, and in contracted braille also upper signs
+   and the standalone lower words be, enough, were, his, in and was. */
+static int
+counts_in_italic_passage(const widechar *cells, int start, int end, int contracted) {
+	if (contracted && end == start + 1 && is_one_of(cells[start], "257890")) return 1;
+	for (int i = start; i < end; i++) {
+		if (dash_or_slash(cells, i, end)) {
+			i++;
+			continue;
+		}
+		if (contracted ? is_upper_sign(cells[i]) : is_letter_cell(cells[i])) return 1;
+	}
+	return 0;
+}
+
 /*
  * Reads EBAE's emphasis signs out of `cells[0..n)`, a paragraph or a piece
  * of one (`strip_ebae_word`): keeps every other cell in `kept`, which holds
@@ -1574,12 +1606,15 @@ strip_ebae_word(const table_emphasis *emphasis, const widechar *cells, int start
  * emphasized one by one, reads as one stretch, as liblouis gives a passage
  * in UEB. `sure_signs`, which holds n bytes of zero, is set to 1 at each cell
  * that is surely a sign, whatever liblouis alone reads there: ⠨ before ⠍,
- * its "µ" (`is_sign_before_m_word`), and TextMouth's own signs.
+ * its "µ" (`is_sign_before_m_word`), a closing indicator identified by
+ * the passage, and TextMouth's own signs.
  */
 static int
 strip_ebae_signs(const table_emphasis *emphasis, const widechar *cells, int n, widechar *kept,
 		formtype *bits, unsigned char *sure_signs) {
 	formtype passage = 0;
+	formtype italic = ebae_bit(emphasis, TMB_EMPHASIS_ITALIC);
+	int italic_words = 0;
 	formtype beside = 0;
 	int have_beside = 0;
 	int count = 0;
@@ -1592,7 +1627,10 @@ strip_ebae_signs(const table_emphasis *emphasis, const widechar *cells, int n, w
 			continue;
 		}
 		while (end < n && cells[end] != CELL_BLANK) end++;
-		count = strip_ebae_word(emphasis, cells, i, end, &passage, kept, bits, count, sure_signs);
+		/* Only a real American italic opener starts this count. */
+		if (italic_words && counts_in_italic_passage(cells, i, end, emphasis->contracted)) italic_words++;
+		count = strip_ebae_word(emphasis, cells, i, end, &passage, &italic_words, kept, bits, count, sure_signs);
+		if (!(passage & italic)) italic_words = 0;
 		i = end;
 	}
 	/* Each blank takes the emphasis of the last cell before it that is not
@@ -4083,9 +4121,8 @@ keep_liblouis_words(const char *table, int quotes, const widechar *cells, int n,
  * drops the sign with its emphasis, and lets a passage run to the end of the
  * paragraph. Its own EBAE writes a period before a word, "=", "µ", and ">"
  * with those cells, so the braille cannot tell them from a sign. The pass
- * (`strip_ebae_signs`) therefore leaves out only the signs liblouis drops
- * anyway (`may_strip`), and gives liblouis the rest: the words are those
- * liblouis read before the pass, and each character takes the emphasis of
+ * (`strip_ebae_signs`) leaves out signs liblouis drops anyway (`may_strip`)
+ * and the signs identified by context (`sure_signs`). Each character takes the emphasis of
  * the cell it was read from (`give_cells_emphasis`). liblouis is still given
  * a typeform array, as every reading is, so that a sign the pass leaves is
  * read as liblouis read it; the emphasis liblouis reports is replaced.
@@ -4098,7 +4135,7 @@ keep_liblouis_words(const char *table, int quotes, const widechar *cells, int n,
  * after its dash was gone. So a record the pass left a cell out of is
  * also read by liblouis alone (`keep_liblouis_words`), and wherever the two
  * readings differ in any character, liblouis's is the record's: the words
- * are always those liblouis reads alone, by construction. Returns 1, or 0
+ * are those liblouis reads with the certain signs removed. Returns 1, or 0
  * when a translation fails.
  */
 static int
@@ -6891,11 +6928,12 @@ end_mending(const cell_list *out, translation *t) {
 /*
  * Mends `t`, which liblouis wrote from the print `print[0..count)` with a
  * table of `emphasis->rules`, not RULES_OTHER, as the comment above says. The
- * places in `t->input_pos` no longer fit then; nothing reads them after this.
+ * places in `t->input_pos` no longer fit then. When requested, record the
+ * new first cell of each piece of print for the emphasis signs.
  * Returns 1, or 0 when memory runs out, leaving `t` empty.
  */
 static int
-mend_cells(const table_emphasis *emphasis, const widechar *print, int count, translation *t) {
+mend_cells(const table_emphasis *emphasis, const widechar *print, int count, translation *t, int *starts) {
 	int is_american = emphasis->rules == RULES_AMERICAN;
 	/* Whether a letter or a digit of the present word (`begins_word`) is written, and whether the cells are in
 	   computer braille, where nothing is mended. */
@@ -6911,6 +6949,7 @@ mend_cells(const table_emphasis *emphasis, const widechar *print, int count, tra
 	for (; piece.i < count; piece.i = piece.next, piece.start = piece.end) {
 		int is_word = is_print_letter(print[piece.i]);
 		int written = out.count;
+		if (starts != NULL) starts[piece.i] = in_computer ? -1 : written;
 		piece.next = is_word ? word_end(print, piece.i, count) : piece.i + 1;
 		while (piece.end < t->length && t->input_pos[piece.end] < piece.next) piece.end++;
 		if (piece.start < piece.end && !is_american) in_computer = (t->chars[piece.start] & OWN_DOTS) == D8;
@@ -7314,13 +7353,13 @@ mend_ueb_cells(const widechar *print, int count, translation *t) {
 
 /* Mends `t`, written from `print[0..count)`, by the rules of its table: returns 1, or 0 when memory runs out. */
 static int
-mend(const char *table, const table_emphasis *emphasis, const widechar *print, int count, translation *t) {
+mend(const char *table, const table_emphasis *emphasis, const widechar *print, int count, translation *t, int *starts) {
 	switch (emphasis->rules) {
 	case RULES_OTHER: return 1;
 	case RULES_UEB: return mend_ueb_cells(print, count, t);
 	default:
 		if (!mend_addresses(emphasis->rules, print, count, t)) return 0;
-		return mend_stammers(table, emphasis->is_written_contracted, print, count, t) && mend_cells(emphasis, print, count, t);
+		return mend_stammers(table, emphasis->is_written_contracted, print, count, t) && mend_cells(emphasis, print, count, t, starts);
 	}
 }
 
@@ -7381,6 +7420,154 @@ print_rules(const char *table, const table_emphasis *emphasis) {
 	return rules;
 }
 
+/* MARK: - Writing American emphasis (DR11) */
+
+/* A whole print word's position among the mended cells, its emphasis,
+   and the classes that span the preceding break. Separately marked
+   names and titles stay separate even in one line (BANA, English Braille
+   American Edition 1994, rev. 2002, II §10b). */
+typedef struct {
+	int at;
+	formtype style, joined;
+} ebae_word;
+
+/* Copy up to this word and put its sign before it. II §10e substitutes
+   italic for ordinary bold emphasis. For an explicit distinction between
+   italic, bold and both, use Braille Formats 2011 §§5.1.4–5, 5.4.3. */
+static void
+put_ebae_sign(int at, formtype style, int doubled, formtype bold,
+		const widechar *cells, int *copied, cell_list *out) {
+	put_cells(out, cells, *copied, at);
+	*copied = at;
+	if ((style & bold) && (style & ~bold)) put_cell(out, CELL_46);
+	if (style & bold) put_cell(out, CELL_456);
+	put_cell(out, CELL_46);
+	if (doubled) put_cell(out, CELL_46);
+}
+
+/* Four words or more take a double sign before the first and a single
+   before the last. A bold word inside an italic passage keeps the passage
+   open (Braille Formats §5.4.3b, Example 5-15). Only the extra class needs
+   signs inside, so nesting is at most two levels deep. Where the styles
+   change at an endpoint, give the different styles separate runs. */
+static void
+put_ebae_words(const ebae_word *words, int start, int end, formtype outer,
+		formtype bold, const widechar *cells, int *copied, cell_list *out) {
+	for (int i = start; i < end; i++) {
+		formtype style = words[i].style & ~outer;
+		if (!style) continue;
+		int last = i;
+		for (int j = i + 1; j < end && (words[j].joined & words[j].style & style) == style; j++) {
+			if ((words[j].style & ~outer) == style) last = j;
+		}
+		int passage = last - i >= 3;
+		put_ebae_sign(words[i].at, style, passage, bold, cells, copied, out);
+		if (passage) {
+			put_ebae_words(words, i + 1, last, outer | style, bold, cells, copied, out);
+			put_ebae_sign(words[last].at, style, 0, bold, cells, copied, out);
+			i = last;
+		}
+	}
+}
+
+/* An apostrophe or single hyphen keeps a word together. A dash, ellipsis
+   or slash does not (II §§10a,d and BANA Codes Update 2007 VII §28e(7)).
+   Leave a slash between digits inside the number. */
+static int
+parts_ebae_words(const widechar *print, int i, int count) {
+	widechar c = print[i];
+	if (c == '/') return i == 0 || i + 1 == count || !is_print_digit(print[i - 1]) || !is_print_digit(print[i + 1]);
+	return c == ELLIPSIS || (is_print_gap(c) && !is_compound_hyphen(print, i, count));
+}
+
+/* Plan signs on the settled print, then insert at the corresponding mended
+   cells. Opening quotes and brackets precede a sign, capitals and numbers
+   follow it (II §8). Skip marks alone, isolated letters with a letter sign
+   (§10a(2)), and partial words, which require separate uncontracted
+   translation (2007 update §11a). Each record is independently styled. */
+static void
+mark_ebae_words(const widechar *print, const formtype *styles, formtype bold, int count,
+		const int *starts, const translation *plain, cell_list *out) {
+	ebae_word *words = malloc((size_t)count * sizeof *words);
+	int n = 0, copied = 0, previous = -1;
+	formtype joined = (formtype)~0;
+	if (words == NULL) return;
+	for (int i = 0; i < count;) {
+		int at;
+		formtype style = 0;
+		if (parts_ebae_words(print, i, count)) {
+			joined &= styles[i];
+			i++;
+			continue;
+		}
+		while (i < count && (is_opening_mark(print[i]) || print[i] == '"')) i++;
+		if (i == count) break;
+		at = starts[i];
+		if (at >= 0 && at < plain->length && is_word_character(print[i]) &&
+				plain->chars[at] != CELL_56 && plain->chars[at] != CELL_BLANK &&
+				!(plain->chars[at] == CELL_456 && at + 1 < plain->length && plain->chars[at + 1] == CELL_346))
+			style = styles[i];
+		while (i < count && !parts_ebae_words(print, i, count)) {
+			if (is_word_character(print[i]) && styles[i] != style) style = 0;
+			i++;
+		}
+		/* Contractions can share a position. Never insert signs out
+		   of order or place two on the same cell. */
+		if (style != 0) {
+			if (at <= previous) {
+				free(words);
+				return;
+			}
+			previous = at;
+		}
+		words[n++] = (ebae_word){at, style, joined};
+		joined = (formtype)~0;
+	}
+	put_ebae_words(words, 0, n, 0, bold, plain->chars, &copied, out);
+	put_cells(out, plain->chars, copied, plain->length);
+	free(words);
+}
+
+/* II §§10a(2),f and Braille Formats 2011 §5.3.8: omit redundant styling
+   around a whole quotation. Inner emphasis and words emphasized inside
+   unstyled quotation marks still show a distinction. */
+static int
+is_styled_quotation(const widechar *print, const formtype *styles, int count) {
+	if (count < 3 || styles[0] == 0) return 0;
+	if (!((print[0] == '"' || print[0] == 0x201C) &&
+			(print[count - 1] == '"' || print[count - 1] == CLOSING_DOUBLE_QUOTE))) return 0;
+	for (int i = 1; i < count; i++)
+		if (styles[i] != styles[0] || (i < count - 1 && (print[i] == '"' || print[i] == CLOSING_DOUBLE_QUOTE))) return 0;
+	return 1;
+}
+
+/* Compare the actual readings, including contractions and punctuation, of
+   the proposed cells and the plain translation against the original print.
+   A stray period in ".cat" discards every added sign in this record. */
+static void
+try_ebae_emphasis(const char *table, const table_emphasis *emphasis, const widechar *print,
+		const formtype *styles, int count, const int *starts, translation *plain,
+		const widechar *original, int length) {
+	translation before = {0}, after = {0};
+	formtype bold = ebae_bit(emphasis, TMB_EMPHASIS_BOLD);
+	/* Four cells for the longest indicator, a bold italic passage. */
+	cell_list marked = {.cells = malloc(((size_t)plain->length + 4 * (size_t)count) * sizeof(widechar))};
+	if (marked.cells == NULL) return;
+	mark_ebae_words(print, styles, bold, count, starts, plain, &marked);
+	if (marked.count > plain->length && marked.count <= MAX_LINE &&
+			read_braille(table, emphasis, plain->chars, plain->length, &before) &&
+			read_braille(table, emphasis, marked.cells, marked.count, &after) &&
+			before.length == after.length && after.length == length &&
+			memcmp(original, after.chars, (size_t)length * sizeof(widechar)) == 0 &&
+			memcmp(before.chars, after.chars, (size_t)before.length * sizeof(widechar)) == 0) {
+		end_mending(&marked, plain);
+	} else {
+		free(marked.cells);
+	}
+	free_translation(&before);
+	free_translation(&after);
+}
+
 /* MARK: - The table, and each record */
 
 /* The probe of `check_readable`: plain lowercase words, which every bundled
@@ -7433,9 +7620,8 @@ is_probe_marked(size_t index) {
  * lets a passage run to the end of the paragraph, and writes a stray sign
  * before punctuation that follows a passage, which other braille readers
  * read too. Written, that would change the words of a book TextMouth
- * exported (review E2, October 21, 2026), so export writes EBAE's italic and
- * bold plain; the EBAE pass, which reads BANA's signs in books, does not
- * judge them (review, October 24, 2026). liblouis's own EBAE underline
+ * exported (review E2, October 21, 2026), so the American writer adds
+ * those signs after liblouis has written plain cells. liblouis's own EBAE underline
  * passes, and is written and read as liblouis has it. Measured on each run
  * rather than listed by name, so that a table liblouis learns to read passes
  * without a change here, and one of this Mac's tables is judged by what its
@@ -7569,43 +7755,62 @@ settle_arabic_marks(const char *table, widechar *print, int count) {
 }
 
 /*
- * Translates the print `*print`, `count` characters with the bits `*typeform` or NULL, to braille in
- * `*result`: first what `settle_print` and `settle_quotes` settle in it, which may put new arrays in
- * place of both, then liblouis's braille, with some characters' `stand_in`s, and that `mend`ed,
- * and last the codes of characters the table doesn't know. Returns 1, or 0 when that fails or memory runs out.
+ * Translate print to braille, settling punctuation and substitutions before
+ * liblouis and mending the cells afterwards, then adding American emphasis,
+ * and last the codes of characters the table doesn't know. Keep the caller's
+ * original American print for the read-back check. Return 0 on failure.
  */
 static int
-write_braille(const char *table, const table_emphasis *emphasis, widechar **print, formtype **typeform, int count, translation *result) {
+write_braille(const char *table, const table_emphasis *emphasis, widechar *original, formtype *typeform, int length, translation *result) {
 	int rules = emphasis->rules;
 	int is_settled = rules != RULES_OTHER;
 	int has_stand_ins = is_settled && rules != RULES_UEB;
-	widechar *stand_ins = NULL;
-	int ok;
-	settle_arabic_marks(table, *print, count);
+	widechar *print = original, *stand_ins = NULL;
+	int count = length;
+	settled_print out = {0};
+	formtype *styles = NULL;
+	int *starts = NULL;
+	int ok = 0;
+	settle_arabic_marks(table, print, count);
 	if (is_settled) {
 		/* "×" between two digits, " times ", and "⁻" of UEB, ⠰⠰⠔⠣⠐⠤⠜, are the most that one character becomes. */
 		size_t room = 8 * (size_t)count + 1;
-		settled_print out = {malloc(room * sizeof(widechar)), *typeform != NULL ? malloc(room * sizeof(formtype)) : NULL, *typeform, 0};
-		if (out.print == NULL || (*typeform != NULL && out.typeform == NULL)) {
-			free(out.print);
-			free(out.typeform);
-			return 0;
-		}
-		settle_print(rules, *print, count, &out);
-		free(*print);
-		free(*typeform);
-		*print = out.print;
-		*typeform = out.typeform;
+		out = (settled_print){malloc(room * sizeof(widechar)), typeform != NULL ? malloc(room * sizeof(formtype)) : NULL, typeform, 0};
+		if (out.print == NULL || (typeform != NULL && out.typeform == NULL)) goto done;
+		settle_print(rules, print, count, &out);
+		print = out.print;
+		typeform = out.typeform;
 		count = out.count;
+		settle_quotes(rules, print, count);
 	}
-	if (is_settled) settle_quotes(rules, *print, count);
 	if (has_stand_ins) {
 		stand_ins = malloc((size_t)count * sizeof(widechar));
-		if (stand_ins == NULL) return 0;
-		for (int i = 0; i < count; i++) stand_ins[i] = stand_in(rules, *print, i, count);
+		if (stand_ins == NULL) goto done;
+		for (int i = 0; i < count; i++) stand_ins[i] = stand_in(rules, print, i, count);
 	}
-	ok = translate(table, 1, has_stand_ins ? stand_ins : *print, *typeform, count, 0, result) && mend(table, emphasis, *print, count, result) &&
-			spell_unknown_characters(emphasis->unknown_sign, *print, result);
+	/* Set aside the two American styles liblouis cannot write reliably.
+	   It still handles its own underline and all other readable classes. */
+	if (rules == RULES_AMERICAN && typeform != NULL) {
+		formtype mask = ebae_bit(emphasis, TMB_EMPHASIS_ITALIC) | ebae_bit(emphasis, TMB_EMPHASIS_BOLD);
+		styles = malloc((size_t)count * sizeof *styles);
+		starts = malloc((size_t)count * sizeof *starts);
+		if (styles == NULL || starts == NULL) goto done;
+		for (int i = 0; i < count; i++) {
+			styles[i] = typeform[i] & mask;
+			typeform[i] &= ~mask;
+			starts[i] = -1;
+		}
+	}
+	ok = translate(table, 1, has_stand_ins ? stand_ins : print, typeform, count, 0, result) &&
+			mend(table, emphasis, print, count, result, starts);
+	if (ok && styles != NULL && !is_styled_quotation(print, styles, count))
+		try_ebae_emphasis(table, emphasis, print, styles, count, starts, result, original, length);
+	if (ok) ok = spell_unknown_characters(emphasis->unknown_sign, print, result);
+done:
+	free(out.print);
+	free(out.typeform);
+	free(styles);
+	free(starts);
 	free(stand_ins);
 	return ok;
 }
@@ -7671,7 +7876,7 @@ translate_record(const char *table, int forward, const table_emphasis *emphasis,
 			return status;
 		}
 	}
-	translated = forward ? write_braille(table, emphasis, &chars, &typeform, (int)count, &out)
+	translated = forward ? write_braille(table, emphasis, chars, typeform, (int)count, &out)
 						 : read_braille(table, emphasis, chars, (int)count, &out);
 	free(chars);
 	free(typeform);

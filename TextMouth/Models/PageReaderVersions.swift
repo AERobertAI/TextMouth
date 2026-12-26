@@ -282,10 +282,12 @@ enum PageReaderVersions {
             // in contracted American and British braille longer words with
             // a shortform, "armchair" and "aftermath", a word between
             // asterisks or underscores, "a and/or b", and "Ch. 5" (B277,
-            // B282); and a number of two pages, "44-45", and a Roman numeral
+            // B282); a number of two pages, "44-45", and a Roman numeral
             // with no sign before it are page numbers at the end of line 1,
             // and a whole line of dots 3-6 is the start of a page without one
-            // (PG15). 1.4.0 shipped in 0.6.13, so every braille book is read
+            // (PG15); and American braille's closing italic sign is known
+            // before letters, and its combined bold italic (DR10).
+            // 1.4.0 shipped in 0.6.13, so every braille book is read
             // again once more; one with none of these reads byte for byte
             // as before.
             return "1.5.0"

@@ -90,9 +90,8 @@ enum BrailleDocumentWriter {
     }
 
     /// The pages `blocks` make as braille: each block's print translated
-    /// with `options.table`, with its emphasis, which liblouis writes as the
-    /// table's indicators where it reads them back exactly
-    /// (`BraillePrintBlock`), keeping its kind and its level or depth, then
+    /// with `options.table` and the emphasis the helper can read back,
+    /// keeping its kind and its level or depth, then
     /// laid out at `options.page`. No blocks give no pages (the translator
     /// runs no helper for them, but still refuses an unknown table).
     /// - Parameter folder: Where the translator makes its hidden files; it is
@@ -106,7 +105,10 @@ enum BrailleDocumentWriter {
         options: BrailleExportOptions,
         workingIn folder: URL
     ) throws -> [[String]] {
-        let texts = blocks.map { printForBraille($0.print) }
+        var texts = blocks.map { printForBraille($0.print) }
+        if texts.contains(where: \.hasEmphasis), BrailleTableCatalog.table(withID: options.table)?.englishCode == .american {
+            omitAmericanLayoutEmphasis(blocks, texts: &texts)
+        }
         let braille = try BrailleTranslator.translate(
             texts, table: options.table, direction: .printToBraille, workingIn: folder
         )
@@ -140,6 +142,48 @@ enum BrailleDocumentWriter {
             )
         }
         return BrailleLayout.pages(of: translated, format: options.page)
+    }
+
+    /// BANA EBAE II §10a(2) omits type used for a centered heading or
+    /// a list of words. Do this before translation loses the block kinds.
+    /// Preserve emphasis that distinguishes part of a heading or one
+    /// item from its neighbours. As in BrailleLayout, a list is one
+    /// uninterrupted run of items, even when their depths differ.
+    private static func omitAmericanLayoutEmphasis(_ blocks: [BraillePrintBlock], texts: inout [EmphasizedText]) {
+        var index = 0
+        while index < blocks.count {
+            let first = index
+            let text = texts[first]
+            index += 1
+            switch blocks[first].block {
+            case let .heading(level, _) where level <= 2:
+                if text.hasEmphasis && text.emphasis.allSatisfy({ $0 == text.firstEmphasis }) {
+                    texts[first] = EmphasizedText(text.text)
+                }
+            case .listItem:
+                while index < blocks.count, case .listItem = blocks[index].block { index += 1 }
+                guard index - first > 1, let style = listWordStyle(text),
+                      texts[(first + 1)..<index].allSatisfy({ listWordStyle($0) == style }) else { continue }
+                for item in first..<index { texts[item] = EmphasizedText(texts[item].text) }
+            default: continue
+            }
+        }
+    }
+
+    /// The uniform emphasis on one word, ignoring only the plain number
+    /// and period that BrailleExportBlocks adds to an ordered list item.
+    private static func listWordStyle(_ text: EmphasizedText) -> BrailleEmphasis? {
+        let style = text.lastEmphasis
+        guard !style.isEmpty else { return nil }
+        let prefix = text.emphasis.prefix(while: { $0.isEmpty }).count
+        let scalars = text.text.unicodeScalars
+        if prefix > 0 {
+            let number = String(String.UnicodeScalarView(scalars.prefix(prefix)))
+            guard prefix > 2, number.hasSuffix(". "), number.dropLast(2).allSatisfy(\.isWholeNumber) else { return nil }
+        }
+        guard text.emphasis.dropFirst(prefix).allSatisfy({ $0 == style }),
+              !scalars.dropFirst(prefix).contains(where: { CharacterSet.whitespacesAndNewlines.contains($0) }) else { return nil }
+        return style
     }
 
     /// `text` as an export gives it to the translator (review F1). Every
