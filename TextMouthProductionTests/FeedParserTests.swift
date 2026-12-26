@@ -14,28 +14,55 @@ final class FeedParserTests: XCTestCase {
 
     // MARK: - Deep XML
 
-    /// A damaged feed or subscription list nested thousands of elements
-    /// deep, which XMLDocument's tidying reads, is read and released on a
-    /// worker thread's 512 KiB stack (B300). Without the release without
-    /// recursion this ends the test host, so it runs on GitHub alone.
+    /// Both repairs must return the records after the deep part too, on a
+    /// worker's 512 KiB stack. The former Mac repair ended the host here
+    /// even with iterative teardown, so this runs only on GitHub (B300).
     func testADamagedFeedNestedThousandsDeepIsReadOnAWorkerStack() throws {
         try TestMachine.skipUnlessGitHubRunner("A deep XML tree released by recursion ends the test host")
         let depth = 5_000
         let nesting = String(repeating: "<x>", count: depth) + String(repeating: "</x>", count: depth)
         // The bare ampersand is the fault that has the tidying read it.
         let feed = Data("""
-        <rss version="2.0"><channel><title>Deep Feed</title><description>Bread & butter</description>\(nesting)</channel></rss>
+        <rss version="2.0"><channel><title>Deep Feed</title><description>Bread & butter</description>\(nesting)\
+        <item><title>After the nesting</title><guid>after</guid></item></channel></rss>
         """.utf8)
         let list = Data("""
         <opml version="2.0"><head><title>Bread & butter</title></head><body>\(nesting)\
         <outline type="rss" text="Deep" xmlUrl="https://example.com/feed"/></body></opml>
         """.utf8)
 
-        let title = onWorkerSizedStack { (try? FeedParser.parse(feed, baseURL: nil))?.title ?? "" }
+        let read = onWorkerSizedStack {
+            let parsed = try? FeedParser.parse(feed, baseURL: nil)
+            return (title: parsed?.title, items: parsed?.items.map(\.title), repaired: parsed?.repair != nil)
+        }
         let names = onWorkerSizedStack { (try? FeedOPML.subscriptions(in: list))?.map(\.title) ?? [] }
 
-        XCTAssertEqual(title, "Deep Feed")
+        XCTAssertEqual(read?.title, "Deep Feed")
+        XCTAssertEqual(read?.items, ["After the nesting"])
+        XCTAssertEqual(read?.repaired, true)
         XCTAssertEqual(names, ["Deep"])
+    }
+
+    /// Too deep for repair must report the original fault, even when a
+    /// title or subscription is already available before the deep part.
+    func testAnOverdeepRepairRefusesTheWholeFeedAndList() throws {
+        try TestMachine.skipUnlessGitHubRunner("An unguarded repair could overflow the stack")
+        let depth = PortableXMLDocument.maximumFeedDepth
+        let nesting = String(repeating: "<x>", count: depth) + String(repeating: "</x>", count: depth)
+        let feed = Data("<rss><channel><title>Books & maps</title>\(nesting)</channel></rss>".utf8)
+        let list = Data("""
+        <opml><body><outline text="Books & maps" xmlUrl="https://example.com/feed"/>\(nesting)</body></opml>
+        """.utf8)
+        XCTAssertThrowsError(try FeedParser.parse(feed, baseURL: nil)) { error in
+            guard case .damaged(_, 1, _) = error as? FeedParseError else {
+                return XCTFail("Expected a damaged feed at line one, got \(error)")
+            }
+        }
+        XCTAssertThrowsError(try FeedOPML.subscriptions(in: list)) { error in
+            guard case .damaged(_, 1) = error as? OPMLReadError else {
+                return XCTFail("Expected a damaged list at line one, got \(error)")
+            }
+        }
     }
 
     // MARK: - Real Feeds

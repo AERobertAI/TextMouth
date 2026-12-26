@@ -205,16 +205,12 @@ package enum FeedNamespace {
 /// well-formed (an HTML entity such as `&nbsp;`, a bare ampersand, a blank
 /// line before the XML declaration, a control character, a Latin-1 byte in
 /// a feed declared UTF-8, a file cut short), and `XMLParser` stops at the
-/// first such fault. The document is then read again from `XMLDocument`'s
-/// tidy mode, which the research found reads every one of them, with
-/// external entities never loaded (by default it loads local files named in
-/// a DOCTYPE): its tree is walked into the same reader, so both readings
-/// make the same feed. The repair is reported (`ParsedFeed.repair`), for the
-/// log.
+/// first such fault. Both apps then use the portable XML repair, which
+/// never loads external entities. Its tree is walked into the same reader
+/// and the repair is reported (`ParsedFeed.repair`) for the log.
 ///
 /// A document is read whole only up to `maximumBytes`, and its first
-/// `maximumItems` items. Parsing never runs on the main thread: a large
-/// feed's tidy reading takes about 100 ms.
+/// `maximumItems` items. Parsing never runs on the main thread.
 package enum FeedParser {
     /// The largest document TextMouth reads: 25 MB, ten times NPR's 2.2 MB
     /// feed of 355 episodes.
@@ -249,15 +245,7 @@ package enum FeedParser {
         case .fault(let code, let line, let column, let itemsRead):
             let problem = PackageSAXParser.problem(forCode: code)
             let tidy = FeedDocumentReader(baseURL: baseURL, itemLimit: maximumItems)
-            let document: XMLDocument
-            do {
-                document = try XMLDocument(data: data, options: [.documentTidyXML, .nodeLoadExternalEntitiesNever])
-            } catch {
-                throw FeedParseError.damaged(problem: problem, line: line, column: column)
-            }
-            // A tidied tree may nest as deeply as the feed does (B300).
-            defer { document.takeApart() }
-            guard let root = document.rootElement() else {
+            guard let root = PortableXMLDocument(repairingFeed: data)?.rootElement() else {
                 throw FeedParseError.damaged(problem: problem, line: line, column: column)
             }
             TidyFeedWalk.walk(root, into: tidy)
@@ -373,15 +361,15 @@ private final class StrictFeedReading: NSObject, XMLParserDelegate {
 
 // MARK: - The Tidy Reading
 
-/// Walks a tree `XMLDocument` tidied into a `FeedDocumentReader`, as the
+/// Walks a repaired tree into a `FeedDocumentReader`, as the
 /// events `XMLParser` would have delivered, depth first and without
 /// recursion, so a deeply nested document cannot exhaust the stack.
 private enum TidyFeedWalk {
     /// Walks `root` and everything inside it.
-    static func walk(_ root: XMLElement, into reader: FeedDocumentReader) {
+    static func walk(_ root: PortableXMLElement, into reader: FeedDocumentReader) {
         /// An element open in the walk, and the next of its children to visit.
         struct Frame {
-            let element: XMLElement
+            let element: PortableXMLElement
             let name: FeedDocumentReader.Name
             var nextChild: Int
         }
@@ -398,7 +386,7 @@ private enum TidyFeedWalk {
             let child = children[last.nextChild]
             switch child.kind {
             case .element:
-                guard let element = child as? XMLElement else { continue }
+                guard let element = child as? PortableXMLElement else { continue }
                 guard let name = start(element, in: reader) else { return }
                 frames.append(Frame(element: element, name: name, nextChild: 0))
             case .text:
@@ -412,7 +400,7 @@ private enum TidyFeedWalk {
 
     /// Tells `reader` that `element` starts, and returns its name, or nil
     /// when the reader asks to stop.
-    private static func start(_ element: XMLElement, in reader: FeedDocumentReader) -> FeedDocumentReader.Name? {
+    private static func start(_ element: PortableXMLElement, in reader: FeedDocumentReader) -> FeedDocumentReader.Name? {
         let name = FeedDocumentReader.Name(
             uri: element.uri,
             qualifiedName: element.name,

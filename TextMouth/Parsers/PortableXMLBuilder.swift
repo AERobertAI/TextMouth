@@ -47,7 +47,7 @@ import SwiftSoup
 /// - resolves each element's and attribute's namespace from the `xmlns`
 ///   declarations in scope, which are kept out of the attributes, as in
 ///   Foundation;
-/// - refuses a tree nested more than `PortableXMLDocument.maximumDepth` deep.
+/// - refuses a tree nested more than `maximumDepth` deep.
 package final class PortableXMLTreeBuilder {
     /// The namespace the `xml` prefix is always bound to.
     private static let xmlNamespace = "http://www.w3.org/XML/1998/namespace"
@@ -60,6 +60,8 @@ package final class PortableXMLTreeBuilder {
     /// Foundation; when true, a name that cannot be resolved is read as it
     /// stands, and the text is normalized (see the class).
     package let isTidy: Bool
+    /// The same ceiling for the scan before parsing and for the tree we build.
+    let maximumDepth: Int
     /// The elements that are open, outermost first.
     private var open: [PortableXMLElement] = []
     /// Only the innermost binding of each prefix ("" for the default). Looking
@@ -72,10 +74,12 @@ package final class PortableXMLTreeBuilder {
     /// The text read since the last node, not yet made a node.
     private var pendingText = ""
 
-    /// A builder that adds nodes to `document`, which is empty.
-    package init(document: PortableXMLDocument, isTidy: Bool) {
+    /// A builder that adds nodes to an empty document. Only the iterative
+    /// readers of damaged feeds and subscription lists ask for a deeper tree.
+    package init(document: PortableXMLDocument, isTidy: Bool, maximumDepth: Int = PortableXMLDocument.maximumDepth) {
         self.document = document
         self.isTidy = isTidy
+        self.maximumDepth = maximumDepth
     }
 
     // MARK: Events
@@ -87,7 +91,7 @@ package final class PortableXMLTreeBuilder {
     ///   `NSXMLParserErrorDomain` error for a name that cannot be resolved.
     package func startElement(_ qualifiedName: String, attributes: [(name: String, value: String)]) throws {
         flushText()
-        guard open.count < PortableXMLDocument.maximumDepth else { throw PortableXMLError.tooDeep }
+        guard open.count < maximumDepth else { throw PortableXMLError.tooDeep }
 
         // Namespace declarations are scope, not attributes.
         var declared: [String: String] = [:]
@@ -427,7 +431,7 @@ package enum PortableXMLLenientReader {
         guard !data.isEmpty else { throw PortableXMLTreeBuilder.error(XMLParser.ErrorCode.emptyDocumentError.rawValue, "zero length data") } // l10n: no (a parser's damage reason: the XML tree's own errors stay English)
         let parsed: Document
         do {
-            parsed = try MarkupGuard.parseXML(decodedText(of: data), deepestNesting: PortableXMLDocument.maximumDepth)
+            parsed = try MarkupGuard.parseXML(decodedText(of: data), deepestNesting: builder.maximumDepth)
         } catch MarkupRefusal.nestedTooDeeply {
             throw PortableXMLError.tooDeep
         }
