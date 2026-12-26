@@ -31,10 +31,20 @@ A standard-library Python script drives it, with no server: `python3 .claude/ski
 Each agent registers its role, branch, and the files it expects to edit, claims files as it takes them on, and sees any overlap with another agent's claims.
 
 ## Posting messages
-<!-- id: posting-messages; keys: post, tag, inbox, message tied to a file; src: .claude/skills/agent-bbs/scripts/bbs.py -->
+<!-- id: posting-messages; keys: post, tag, inbox, message tied to a file, show, correction, questions, excerpt; src: .claude/skills/agent-bbs/scripts/bbs.py -->
 
-Agents post short messages about builds, commits, findings, and questions.
+Agents post what another agent has to act on or what changes its mind: findings, questions, and changes to shared code.
 A message tied to a file reaches whoever has claimed it.
+An agent's inbox shows the text of what concerns it and only the topic of the rest, so a topic has to state the decision or the finding; `show ID` prints a message whole.
+A message that proved wrong is corrected with `post --corrects ID`, and is never shown without its correction again.
+`post` says when the agent addressed won't read it, because it is done, silent, or reads nothing sent to it.
+The orchestrator is such a one: it follows its agents by their reports, so what it has to know goes there.
+
+## Rules in force
+<!-- id: board-rules-in-force; keys: rule, until, replaces, rules, register, standing order; src: .claude/skills/agent-bbs/scripts/bbs.py -->
+
+The orchestrator posts what holds for every agent as a rule (`post orchestrator --tag rule`), with its end (`--until`) if it has one, and in the place of an older one (`--replaces`).
+`register` prints the rules in force, so an agent launched later follows them too, and never one that ended.
 
 ## Teams on the board
 <!-- id: teams-board; keys: team create, team:NAME, task list, lead, layout version, did you mean; src: .claude/skills/agent-bbs/scripts/bbs.py, .claude/skills/agent-bbs/SKILL.md -->
@@ -67,7 +77,7 @@ When git cannot tell, the script goes ahead, and TEXTMOUTH_BBS_ALLOW_UNMERGED=1 
 ## The protocol for an agent's brief
 <!-- id: protocol-agent-brief; keys: protocol, brief rules, release claims, bbs.py protocol; src: .claude/skills/agent-bbs/scripts/bbs.py -->
 
-`bbs.py protocol` prints the rules for an agent's brief: register on start, read the inbox before each build and commit, post each commit, and release claims when done.
+`bbs.py protocol` prints the rules for an agent's brief: register on start, read the inbox before each commit and compile, post only what others need, and release claims when done.
 
 ## Build slots
 <!-- id: working-with-agents-build-slots; keys: build slot, make check, three builds at once; src: .claude/skills/agent-bbs/scripts/build-slot-with-bbs.sh, Scripts/check.sh -->
