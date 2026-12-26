@@ -291,8 +291,8 @@ final class BrailleExportSignsTests: XCTestCase {
         XCTAssertEqual(cells, samples.map(\.cells), table, file: file, line: line)
     }
 
-    /// The marks of print, wherever they stand, are written in six dots with every table of the app's own pack but two, for
-    /// which no six-dot cell is known: one such cell fails the export of a whole book.
+    /// One eight-dot cell fails the export of a whole book. Only Persian still
+    /// needs six-dot cells for these marks.
     func testTablesThatStillWriteAMarkInEightDots() throws {
         let marks = "!\"#$%&'()*+,-./:;<=>?@[]^_`{|}~\u{A1}\u{A7}\u{AB}\u{B0}\u{B7}\u{B9}\u{BB}\u{BF}\u{D7}"
             + "\u{2010}\u{2011}\u{2013}\u{2014}\u{2018}\u{2019}\u{201A}\u{201C}\u{201D}\u{201E}\u{2020}\u{2022}\u{2026}\u{2032}"
@@ -303,7 +303,7 @@ final class BrailleExportSignsTests: XCTestCase {
             try BrailleTranslator.translate(prints, table: table, direction: .printToBraille, workingIn: work)
                 .contains { BrailleCells.firstEightDotCell(in: $0) != nil }
         }
-        let known = ["fa-ir-g1.utb", "zh-tw.ctb"]
+        let known = ["fa-ir-g1.utb"]
         XCTAssertEqual(Set(found), Set(known).intersection(tables))
     }
 
@@ -315,6 +315,7 @@ final class BrailleExportSignsTests: XCTestCase {
         try assertCells([marks, ("መላ@ሀሁ", "⠍⠢⠇⠁" + at + "⠓⠢⠓⠥")], tableOfThisDevice("gez.tbl"))
         try assertCells([marks, ("中文@中文", "⠌⠲⠒" + at + "⠌⠲⠒")], tableOfThisDevice("zh_CHN.tbl"))
         try assertCells([marks, ("你@好", "⠝⠓⠠" + at + "⠓⠧⠁")], tableOfThisDevice("zh-hk.ctb"))
+        try assertCells([marks, ("你@好", "⠝⠡⠈" + at + "⠗⠩⠈")], tableOfThisDevice("zh-tw.ctb"))
     }
 
     /// World Braille Usage, third edition, Ethiopia, p. 41. Without the reading rule
@@ -324,7 +325,7 @@ final class BrailleExportSignsTests: XCTestCase {
     }
 
     /// Single capitals, a run and the terminator before lower case (UEB 8.3, 8.4, 8.6).
-    private let latinCapitals = [
+    private let latinCapitals: [(print: String, braille: String)] = [
         ("Hello", ",HELLO"), ("WHO", ",,WHO"), ("AbCD", ",AB,,CD"), ("ABc", ",,AB,'C"),
         ("ABCDEFGHIJKLMNOPQRSTUVWXYZ", ",,ABCDEFGHIJKLMNOPQRSTUVWXYZ"),
     ]
@@ -351,6 +352,43 @@ final class BrailleExportSignsTests: XCTestCase {
         )
         // The table reads the two signs as the Chinese square brackets.
         try assertWrites([("【你好】", ",7NH,HVA7'"), ("【ABC】", ",7,,ABC7'")], table)
+    }
+
+    /// The National Taiwan Library's Mandarin brackets and em dash differ
+    /// from the ones in English. An en dash in a range takes two hyphens.
+    func testTaiwanBracketsDashesAndCapitals() throws {
+        let table = try tableOfThisDevice("zh-tw.ctb")
+        try assertCells(
+            [
+                ("[你好]我", "⠯⠝⠡⠈⠗⠩⠈⠽⠀⠒⠈"), ("[你]，妳", "⠯⠝⠡⠈⠽⠆⠀⠝⠡⠈"),
+                ("［中文］", "⠯⠁⠯⠄⠿⠂⠽"), ("﹇你﹈好", "⠯⠝⠡⠈⠽⠀⠗⠩⠈"),
+                ("1–2", "⠂⠤⠤⠆"), ("我—你", "⠒⠈⠐⠂⠝⠡⠈"),
+                ("Taiwan", "⠠⠞⠁⠊⠺⠁⠝"), ("ＡＢＣ", "⠠⠠⠁⠃⠉"),
+            ], table
+        )
+        XCTAssertEqual(try written(latinCapitals.map(\.print), table), latinCapitals.map(\.braille))
+    }
+
+    /// The Taiwan table writes braille only. Its computer signs distinguish
+    /// the pronouns by gender. The six-dot code spells the syllable and tone.
+    func testTaiwanPronounsUseTheirSpokenSyllables() throws {
+        let table = try tableOfThisDevice("zh-tw.ctb")
+        try assertCells(
+            [
+                ("你好", "⠝⠡⠈⠗⠩⠈"), ("妳好", "⠝⠡⠈⠗⠩⠈"), ("你們", "⠝⠡⠈⠍⠥⠁"),
+                ("他她牠祂它", "⠋⠜⠄⠋⠜⠄⠋⠜⠄⠋⠜⠄⠋⠜⠄"), ("她們", "⠋⠜⠄⠍⠥⠁"),
+            ], table
+        )
+    }
+
+    /// Taiwan's checkbox takes three eight-dot cells. Its superscript 1 takes an
+    /// eight-dot cell and a six-dot one. Each must leave exactly one whole code.
+    func testOneCodePerCharacterEvenWhenItTookSeveralCells() throws {
+        let box = "⠄⡳⠭⠆⠖⠂⠴⠄", raised = "⠄⡳⠭⠴⠴⠃⠔⠄"
+        try assertCells(
+            [("a☐☐b", "⠁" + box + box + "⠃"), ("a¹b", "⠁" + raised + "⠃"), ("☐¹", box + raised)],
+            tableOfThisDevice("zh-tw.ctb")
+        )
     }
 
     #if os(iOS)

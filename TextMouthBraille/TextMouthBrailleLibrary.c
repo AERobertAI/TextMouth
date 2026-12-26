@@ -7926,7 +7926,8 @@ look_up_unknown_sign(const char *table, table_emphasis *emphasis) {
 	free_translation(&t);
 	/* The punctuation lists in World Braille Usage (3rd ed.), Ethiopia, p. 41,
 	   Cantonese, p. 171, and Mandarin, p. 196, give no literary @ or ^ (B317). */
-	emphasis->spells_eight_dots = strcmp(name, "gez.tbl") == 0 || strcmp(name, "zh_CHN.tbl") == 0 || is_cantonese(name);
+	emphasis->spells_eight_dots = strcmp(name, "gez.tbl") == 0 || strcmp(name, "zh_CHN.tbl") == 0 || is_cantonese(name) ||
+			strcmp(name, "zh-tw.ctb") == 0 || strcmp(name, "zh_TW.tbl") == 0;
 	if (!emphasis->unknown_sign && !emphasis->spells_eight_dots) return 1;
 	if (!lou_charToDots(table, alphabet, dots, LETTERS, ucBrl)) return 0;
 	for (int i = 0; i < LETTERS; i++) {
@@ -7947,18 +7948,27 @@ needs_code(const table_emphasis *emphasis, widechar cell) {
 	return emphasis->spells_eight_dots ? (cell & OWN_DOTS) != 0 && cell != CELL_ESCAPE : cell == emphasis->unknown_sign;
 }
 
+/* The full-width forms of A-Z and a-z in Taiwanese print have the same alphabet. */
+static widechar
+latin_width(widechar c) {
+	return (c >= 0xFF21 && c <= 0xFF3A) || (c >= 0xFF41 && c <= 0xFF5A) ? c - 0xFEE0 : c;
+}
+
 /*
  * A Latin letter a table gave eight dots. World Braille Usage, third edition,
- * Hong Kong (p. 52) refers to English (pp. 175-176). The Rules of Unified English
+ * Hong Kong (p. 52) and Taiwan (p. 137) refer to English (pp. 175-176).
+ * Taipei School for the Visually Impaired, 特殊需求領域點字科目教材, pp. 128, 157
+ * (https://www.tmsb.tp.edu.tw/uploads/1762758468538G9Al9Xpg.pdf), shows both
+ * Taiwan and WHO in six dots. The Rules of Unified English
  * Braille, 2024, §§8.3, 8.4 and 8.6: dot 6 for one capital, twice for a run,
  * and 6-3 to end the run before a small letter. Keep the same alphabet as
  * letter_cell, never assume that removing dots 7 and 8 gives a letter.
  */
 static int
 put_latin_letter(const widechar *print, int at, int count, cell_list *out) {
-	widechar c = print[at];
-	widechar before = at > 0 ? print[at - 1] : 0;
-	widechar after = at + 1 < count ? print[at + 1] : 0;
+	widechar c = latin_width(print[at]);
+	widechar before = at > 0 ? latin_width(print[at - 1]) : 0;
+	widechar after = at + 1 < count ? latin_width(print[at + 1]) : 0;
 	int follows_capital = before >= 'A' && before <= 'Z';
 	if (c >= 'a' && c <= 'z') {
 		put_cell(out, letter_cell((char)c));
@@ -8435,6 +8445,37 @@ static const char *const CANTONESE_SPACING[] = {
 	"noback correct [\"]\"]!$s \"]\\s\"",
 };
 
+/*
+ * National Taiwan Library, 國語點字自學手冊, 四, nos. 9 and 17 (dash and
+ * square brackets, with a blank after a closing bracket before more text).
+ * https://wwwacc.ntl.edu.tw/fp.asp?ctNode=759&fpage=cp&mp=10&xItem=1884
+ * The range dash is 36-36 (點字應用在注音輸入法之字型軟體系統建立設計與創作運用,
+ * table 2-19, 連接號, 甲式), also the English dash in the Taipei text, p. 131.
+ */
+static const char *const TAIWAN_MARKS[] = {
+	"noback always \\x2013 36-36",
+	"noback always \\x2014 5-2",
+	"noback always [ 12346",
+	"noback always ] 13456",
+	"noback correct [\"]\"]$ld \"]\\s\"",
+	/* Full-width and vertical forms of the same square brackets. */
+	"noback always \\xFF3B 12346",
+	"noback always \\xFF3D 13456",
+	"noback correct [\"\\xFF3D\"]$ld \"\\xFF3D\\s\"",
+	"noback always \\xFE47 12346",
+	"noback always \\xFE48 13456",
+	"noback correct [\"\\xFE48\"]$ld \"\\xFE48\\s\"",
+	/* The pronouns 你 妳 and 他 她 牠 祂. The Ministry of Education's 重編國語辭典修訂本
+	   gives ㄋㄧˇ and ㄊㄚ. The Taipei text, pp. 62 and 77, prints the two syllables.
+	   Only the computer table distinguishes the homophones with dots 7 and 8. */
+	"noback always \\x4F60 1345-16-4",
+	"noback always \\x59B3 1345-16-4",
+	"noback always \\x4ED6 124-345-3",
+	"noback always \\x5979 124-345-3",
+	"noback always \\x7260 124-345-3",
+	"noback always \\x7942 124-345-3",
+};
+
 /* Hungarian's: "’" that closes no word is its apostrophe, which the table writes as "'". */
 static const char *const HUNGARIAN_MARKS[] = {
 	"noback always \\x2018 236",
@@ -8527,6 +8568,8 @@ add_rules(const char *table) {
 			{"zh_HK.tbl", RULES(SQUARE_BRACKETS)},
 			{"zh-hk.ctb", RULES(CANTONESE_SPACING)},
 			{"zh_HK.tbl", RULES(CANTONESE_SPACING)},
+			{"zh-tw.ctb", RULES(TAIWAN_MARKS)},
+			{"zh_TW.tbl", RULES(TAIWAN_MARKS)},
 			/* The iPhone's two tables, and the names macOS has for them. */
 			{"hu-hu-g1.ctb", RULES(HUNGARIAN_MARKS)},
 			{"hu-hu-g2.ctb", RULES(HUNGARIAN_MARKS)},

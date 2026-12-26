@@ -638,7 +638,7 @@ final class MacBrailleTableCheckTests: XCTestCase {
     /// table out of the list. Check the Mac's wrappers too (B316, B317).
     func testTablesWithSixDotCapitalsAndMarksAreOffered() throws {
         var checked = 0
-        let names = ["zh_HK.tbl", "zh-hk.ctb", "hu.tbl", "hu-hu-g2.ctb", "sv-g1.ctb"]
+        let names = ["zh_HK.tbl", "zh-hk.ctb", "zh_TW.tbl", "zh-tw.ctb", "hu.tbl", "hu-hu-g2.ctb", "sv-g1.ctb"]
         for name in names {
             let id = "mac:" + name
             guard BrailleTableCatalog.table(withID: id) != nil else { continue }
