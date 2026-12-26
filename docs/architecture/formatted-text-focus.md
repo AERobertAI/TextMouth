@@ -5,7 +5,7 @@ Part of [The formatted Book content](formatted-text.md).
 The rest of the app is in [Windows, screens and sheets: where VoiceOver lands](state/voiceover-landing.md).
 
 ## What moves the focus
-<!-- id: formatted-text-focus; keys: focusBlock, noteFocus, commandMoved, landingDelay, goToSpokenPassage, FORMATTED_FOCUS, anew, B290; src: TextMouth/Views/Reader/FormattedTextCoordinator.swift, TextMouth/Views/Reader/FormattedTextScript.swift, TextMouth/ViewModels/ReaderViewModel+Commands.swift, TextMouth/Phone/PhoneReaderModel.swift, TextMouthProductionTests/FormattedTextCommandsTests.swift; status: incomplete; issues: FU56 -->
+<!-- id: formatted-text-focus; keys: focusBlock, noteFocus, commandMoved, landingDelay, goToSpokenPassage, FORMATTED_FOCUS, anew; src: TextMouth/Views/Reader/FormattedTextCoordinator.swift, TextMouth/Views/Reader/FormattedTextScript.swift, TextMouth/ViewModels/ReaderViewModel+Commands.swift, TextMouth/Phone/PhoneReaderModel.swift, TextMouthProductionTests/FormattedTextCommandsTests.swift; status: incomplete; issues: FU56 -->
 
 - A focus message names a block only from a page that is ready (`noteFocus`): until then the view may still show the page a load replaces, whose blocks number another text, and Play from VoiceOver's place and Control-Tab would go to a paragraph the person never visited.
   Two old-page messages are still taken: "activate", in the short window before WebKit commits the new page (dropped while the structure is read), and "part", which moves the new chapter's window; gating "part" would drop a quick second Next part.
@@ -13,7 +13,7 @@ The rest of the app is in [Windows, screens and sheets: where VoiceOver lands](s
   With Move VoiceOver on, it also moves focus to the block speech reaches.
   A focused block is a block with `tabindex` that the script's `focusBlock` focuses; on the Mac, VoiceOver's cursor follows keyboard focus while VoiceOver Utility's "Synchronize keyboard focus and VoiceOver cursor" is on, as it is by default.
 - A block that has the page's focus already loses it first (`focusBlock(_:anew:)`) when the app doesn't know VoiceOver to be on it, or when the listener comes from outside the text, since a focus that doesn't change is told to no one.
-  VoiceOver doesn't always follow (B290).
+  VoiceOver doesn't always follow.
 - `commandMoved(to:)` hears of a skip or a heading jump (`takeVoiceOverAlong`), and `landingDelay` after the last one shows the place and focuses it, if `holdsListener` still finds VoiceOver in the text.
   On the Mac VoiceOver's own keys can leave the keyboard in the page, so a landing beside it counts (`FormattedTextView.voiceOverIsOutside`), unless AppKit [misnamed it](state/voiceover-landing.md#voiceover-in-a-web-page).
   A new landing first ends the wait of the one before (`endWaitForVoiceOver()`), whose timeout would say the new command's sentence.
@@ -35,6 +35,15 @@ The rest of the app is in [Windows, screens and sheets: where VoiceOver lands](s
 - On the Mac, the keyboard check cannot see a move between SwiftUI controls that share a hosting view.
 - On the Mac the view knows only where the keyboard is, so with "Synchronize keyboard focus and VoiceOver cursor" off it may scroll under VoiceOver, and Control-Tab after VoiceOver was moved to Play by hand goes to Play again, since the web view keeps the keyboard.
   So may Move VoiceOver pull VoiceOver back into the text, and Play from VoiceOver's place play from a paragraph VoiceOver has left; none is checked.
+
+## The way in on the Mac
+<!-- id: formatted-text-focus-way-in; keys: B290, takeKeyboard, pageHasKeyboard, live, longestWaitForPage, Book content web content; src: TextMouth/Platform/macOS/Views/Reader/FormattedTextView.swift, TextMouth/Views/Reader/FormattedTextScript.swift, TextMouthProductionTests/VoiceOverLandingTests.swift -->
+
+AppKit tells VoiceOver of the keyboard as the web view gets it, and WebKit tells the page a moment later.
+Only a page that knows it has the keyboard answers where the focus is, and a question that came first left VoiceOver on "Book content, web content".
+So for a keyboard that the app hands over (`FormattedTextWebView.takeKeyboard()`), the view names what had it before until the page's `live` message (`pageHasKeyboard()`), and then tells VoiceOver itself.
+It waits 0.25 seconds at most; the longest of 166 waits on GitHub's Mac was 0.055.
+VoiceOver read the right place there in 136 of 136 ways in, and in 40 of 135 without this (B290).
 
 ## On the iPhone
 <!-- id: formatted-text-focus-iphone; keys: PhoneFormattedFocusWatcher, landingAfterFocus, tellOfSwipes, voiceOverMovedInText, sayIfVoiceOverStays, B286; src: TextMouth/Platform/iOS/Views/Reader/PhoneFormattedTextView.swift, TextMouth/Views/Reader/FormattedTextCoordinator.swift, TextMouth/Phone/PhoneReaderModel.swift -->

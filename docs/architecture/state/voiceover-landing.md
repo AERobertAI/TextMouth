@@ -117,12 +117,13 @@ That doesn't help yet: in 22 of 22 sheets that start on a text VoiceOver stayed 
 The window names the control as its focused element once the app has moved the keyboard there, so only a landing counts as VoiceOver's arrival then.
 
 ## Out of Plain Text to Play
-<!-- id: voiceover-out-of-plain-text; keys: B249, hidesText, HiddenText, accessibilityHidden, longestHiding, Control-Tab, stays on the text; src: TextMouth/Platform/macOS/Views/VoiceOverFocus.swift, TextMouth/Views/Reader/ReaderView.swift, TextMouthProductionTests/VoiceOverLandingTests.swift, TextMouthProductionTests/ReaderBookContentTests.swift -->
+<!-- id: voiceover-out-of-plain-text; keys: B249, B303, hidesText, HiddenText, accessibilityHidden, longestHiding, showHiddenTextSoon, Control-Tab; src: TextMouth/Platform/macOS/Views/VoiceOverFocus.swift, TextMouth/Views/Reader/ReaderView.swift, TextMouthProductionTests/VoiceOverLandingTests.swift, TextMouthProductionTests/ReaderBookContentTests.swift -->
 
 Plain Text never has the keyboard, so Play mostly has it already, and VoiceOver is asked for Play at once.
 While it could see the text it stayed there, 35 of 35 in three ways to ask, so the text is hidden from it (`accessibilityHidden`) as it is asked (`hidesText`, B249).
 So it was on Play after 0.3 to 0.4 seconds and said it once and whole, 54 of 54 (part `tabs-1`).
 The text is back 0.5 seconds after VoiceOver's landing on Play, or on another control that the listener went on to, and VoiceOver said nothing of its return.
+A second request that VoiceOver hasn't followed yet doesn't bring it back: it waits for the landing (`showHiddenTextSoon`, B303).
 It is back at once with a click, Control-Tab into it again, a sheet, another window or another book, and after 1.5 seconds at the latest, by a timer that nothing cancels (`HiddenText`).
 Each window hides its own text.
 Where the keyboard was on another control, VoiceOver follows it to Play, 12 of 12, and nothing is hidden.
