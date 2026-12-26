@@ -3,6 +3,19 @@ import XCTest
 @testable import TextMouth
 @testable import TextMouthExport
 
+/// Filesystem errors can reach a caller through NSError even when the
+/// original throw used a Swift wrapper. Match both fields, including for
+/// writes of a transcript that use the export's exclusive move.
+func XCTAssertExportFileError(
+    _ error: Error, _ expected: Error, _ message: String = "",
+    file: StaticString = #filePath, line: UInt = #line
+) {
+    let actual = error as NSError
+    let wanted = expected as NSError
+    XCTAssertEqual(actual.domain, wanted.domain, message, file: file, line: line)
+    XCTAssertEqual(actual.code, wanted.code, message, file: file, line: line)
+}
+
 /// How an export puts each file into the folder chosen (FR31, `BookExportDelivery`):
 /// the iPhone's coordinated copy never replaces anything, copies a folder
 /// whole, numbers a taken name, and leaves no scratch folder behind, however
@@ -39,7 +52,7 @@ final class BookExportDeliveryTests: XCTestCase {
         try Data("Someone else's".utf8).write(to: target)
 
         XCTAssertThrowsError(try BookExportDelivery.coordinatedCopy.deliver(source, target, BookExportCancellation())) { error in
-            XCTAssertEqual((error as? CocoaError)?.code, .fileWriteFileExists)
+            XCTAssertExportFileError(error, CocoaError(.fileWriteFileExists))
         }
 
         XCTAssertEqual(try String(contentsOf: target, encoding: .utf8), "Someone else's")
@@ -67,9 +80,7 @@ final class BookExportDeliveryTests: XCTestCase {
                     try Data("Someone else's".utf8).write(to: made, options: .withoutOverwriting)
                 }
             ) { error in
-                let failure = error as NSError
-                XCTAssertEqual(failure.domain, NSCocoaErrorDomain)
-                XCTAssertEqual(failure.code, NSFileWriteFileExistsError)
+                XCTAssertExportFileError(error, CocoaError(.fileWriteFileExists))
             }
             XCTAssertEqual(try String(contentsOf: target, encoding: .utf8), "Someone else's")
             XCTAssertTrue(manager.fileExists(atPath: source.path))
@@ -101,7 +112,7 @@ final class BookExportDeliveryTests: XCTestCase {
                 try copy()
             }
         ) { error in
-            XCTAssertEqual((error as? CocoaError)?.code, .fileWriteFileExists)
+            XCTAssertExportFileError(error, CocoaError(.fileWriteFileExists))
         }
         XCTAssertEqual(try String(contentsOf: taken, encoding: .utf8), "Another save")
     }
@@ -127,9 +138,9 @@ final class BookExportDeliveryTests: XCTestCase {
                 }
             ) { error in
                 if full {
-                    XCTAssertEqual((error as? POSIXError)?.code, .ENOSPC)
+                    XCTAssertExportFileError(error, POSIXError(.ENOSPC))
                 } else {
-                    XCTAssertEqual((error as? CocoaError)?.code, .fileWriteFileExists)
+                    XCTAssertExportFileError(error, CocoaError(.fileWriteFileExists))
                 }
             }
             XCTAssertEqual(try String(contentsOf: cover, encoding: .utf8), "Another save")
@@ -159,9 +170,9 @@ final class BookExportDeliveryTests: XCTestCase {
                     }
                 ) { error in
                     if full {
-                        XCTAssertEqual((error as? POSIXError)?.code, .ENOSPC)
+                        XCTAssertExportFileError(error, POSIXError(.ENOSPC))
                     } else {
-                        XCTAssertEqual((error as? CocoaError)?.code, .fileWriteFileExists)
+                        XCTAssertExportFileError(error, CocoaError(.fileWriteFileExists))
                     }
                 }
                 XCTAssertEqual(try Data(contentsOf: changed), other)
@@ -186,7 +197,7 @@ final class BookExportDeliveryTests: XCTestCase {
                 return -1
             })
         ) { error in
-            XCTAssertEqual((error as? POSIXError)?.code, .ENOSPC)
+            XCTAssertExportFileError(error, POSIXError(.ENOSPC))
         }
         XCTAssertEqual(closes, 2)
         XCTAssertFalse(manager.fileExists(atPath: target.path))

@@ -257,7 +257,7 @@ final class TranscriptEditTests: XCTestCase {
             XCTAssertEqual(try Data(contentsOf: staged), marked)
             throw POSIXError(.ENOSPC)
         })) { error in
-            XCTAssertEqual((error as? POSIXError)?.code, .ENOSPC)
+            XCTAssertExportFileError(error, POSIXError(.ENOSPC))
         }
         XCTAssertEqual(try Data(contentsOf: cache), edit)
         XCTAssertTrue(LibraryIndexQuarantine.existingCopies(of: cache, marker: TextMouthPaths.keptTextCopyMarker).isEmpty)
@@ -274,11 +274,11 @@ final class TranscriptEditTests: XCTestCase {
         try edit.write(to: cache)
         let stamp = try XCTUnwrap(FileStamp(of: cache))
 
-        for code in [ENOSPC, EPERM, ENOTSUP] {
+        for code in [POSIXErrorCode.ENOSPC, .EPERM, .ENOTSUP] {
             XCTAssertThrowsError(try TranscriptStore.installText(
-                marked, replacing: (edit, stamp), for: book, swap: { _, _ in code }
+                marked, replacing: (edit, stamp), for: book, swap: { _, _ in code.rawValue }
             )) { error in
-                XCTAssertEqual((error as? POSIXError)?.code.rawValue, code)
+                XCTAssertExportFileError(error, POSIXError(code))
             }
         }
         XCTAssertNil(try TranscriptStore.installText(marked, replacing: (edit, stamp), for: book, swap: { _, _ in ENOENT }))

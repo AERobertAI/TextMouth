@@ -983,7 +983,7 @@ final class BookExportServiceTests: XCTestCase {
         try Data("Someone else's".utf8).write(to: target)
 
         XCTAssertThrowsError(try BookExportService.moveExclusively(source, to: target)) { error in
-            XCTAssertEqual((error as? CocoaError)?.code, .fileWriteFileExists)
+            XCTAssertExportFileError(error, CocoaError(.fileWriteFileExists))
         }
 
         XCTAssertEqual(try String(contentsOf: target, encoding: .utf8), "Someone else's")
@@ -1031,7 +1031,7 @@ final class BookExportServiceTests: XCTestCase {
         }
 
         XCTAssertThrowsError(try BookExportService.moveExclusively(source, to: taken, rename: otherVolume)) { error in
-            XCTAssertEqual((error as? CocoaError)?.code, .fileWriteFileExists)
+            XCTAssertExportFileError(error, CocoaError(.fileWriteFileExists))
         }
         XCTAssertEqual(try String(contentsOf: taken, encoding: .utf8), "Someone else's")
         XCTAssertEqual(try String(contentsOf: source, encoding: .utf8), "new")
@@ -1063,7 +1063,7 @@ final class BookExportServiceTests: XCTestCase {
             } catch { XCTFail(error.localizedDescription) }
             errno = EXDEV
             return -1
-        }))
+        })) { XCTAssertExportFileError($0, CocoaError(.fileWriteFileExists)) }
 
         XCTAssertEqual(try Data(contentsOf: moved), original)
         XCTAssertEqual(try Data(contentsOf: source), other)
@@ -1083,7 +1083,7 @@ final class BookExportServiceTests: XCTestCase {
                 return -1
             })
         ) { error in
-            XCTAssertEqual((error as? POSIXError)?.code, .EACCES)
+            XCTAssertExportFileError(error, POSIXError(.EACCES))
         }
         XCTAssertTrue(FileManager.default.fileExists(atPath: source.path))
         XCTAssertFalse(FileManager.default.fileExists(atPath: target.path))
@@ -1103,7 +1103,7 @@ final class BookExportServiceTests: XCTestCase {
         try Data("Another app's".utf8).write(to: taken)
 
         XCTAssertThrowsError(try BookExportService.moveExclusively(missing, to: taken, rename: Self.otherVolume)) { error in
-            XCTAssertEqual((error as? CocoaError)?.code, .fileWriteFileExists)
+            XCTAssertExportFileError(error, CocoaError(.fileWriteFileExists))
         }
 
         XCTAssertEqual(try String(contentsOf: taken, encoding: .utf8), "Another app's")
@@ -1125,7 +1125,7 @@ final class BookExportServiceTests: XCTestCase {
                     throw POSIXError(.EIO)
                 }
             ) { error in
-                XCTAssertEqual((error as? POSIXError)?.code, .EIO, name)
+                XCTAssertExportFileError(error, POSIXError(.EIO), name)
             }
             XCTAssertFalse(FileManager.default.fileExists(atPath: target.path), "\(name): what the copy made is left")
         }
@@ -1133,7 +1133,7 @@ final class BookExportServiceTests: XCTestCase {
         let missing = folder.appendingPathComponent("missing.txt")
         let target = folder.appendingPathComponent("from missing.txt")
         XCTAssertThrowsError(try BookExportService.moveExclusively(missing, to: target, rename: Self.otherVolume)) { error in
-            XCTAssertEqual((error as? POSIXError)?.code, .ENOENT)
+            XCTAssertExportFileError(error, POSIXError(.ENOENT))
         }
         XCTAssertFalse(FileManager.default.fileExists(atPath: target.path))
     }
@@ -1158,7 +1158,7 @@ final class BookExportServiceTests: XCTestCase {
                 return -1
             })
         ) { error in
-            XCTAssertEqual((error as? POSIXError)?.code, .EIO)
+            XCTAssertExportFileError(error, POSIXError(.EIO))
         }
         XCTAssertEqual(closes, 1)
         XCTAssertFalse(FileManager.default.fileExists(atPath: target.path), "a copy whose close failed was left")
@@ -1185,7 +1185,7 @@ final class BookExportServiceTests: XCTestCase {
                     throw POSIXError(.EIO)
                 }
             ) { error in
-                XCTAssertEqual((error as? POSIXError)?.code, .EIO, name)
+                XCTAssertExportFileError(error, POSIXError(.EIO), name)
             }
             XCTAssertEqual(try String(contentsOf: target, encoding: .utf8), "Another app's", name)
         }

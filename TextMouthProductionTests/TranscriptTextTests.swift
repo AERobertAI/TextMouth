@@ -514,7 +514,7 @@ final class TranscriptTextTests: XCTestCase {
         XCTAssertThrowsError(try TranscriptStore.install(cleanedUp(transcript), for: book, saveIndex: { _, _ in
             textWhenSaved = try? String(contentsOf: cache, encoding: .utf8)
             throw CocoaError(.fileWriteOutOfSpace)
-        })) { XCTAssertEqual(($0 as? CocoaError)?.code, .fileWriteOutOfSpace) }
+        })) { XCTAssertExportFileError($0, CocoaError(.fileWriteOutOfSpace)) }
 
         XCTAssertEqual(textWhenSaved?.contains("slipway"), true, "the install had not written the cleaned text")
         XCTAssertEqual(PackageFiles(of: book), before)
@@ -586,9 +586,7 @@ final class TranscriptTextTests: XCTestCase {
         try FileManager.default.createSymbolicLink(atPath: url.path, withDestinationPath: "incoming.json")
 
         XCTAssertThrowsError(try TranscriptStore.install(transcript, for: book)) { error in
-            let failure = error as NSError
-            XCTAssertEqual(failure.domain, NSCocoaErrorDomain)
-            XCTAssertEqual(failure.code, NSFileWriteFileExistsError)
+            XCTAssertExportFileError(error, CocoaError(.fileWriteFileExists))
         }
         XCTAssertEqual(try FileManager.default.destinationOfSymbolicLink(atPath: url.path), "incoming.json")
     }
@@ -632,7 +630,7 @@ final class TranscriptTextTests: XCTestCase {
                     later[url] = try Data(contentsOf: url)
                 }
                 throw CocoaError(.fileWriteOutOfSpace)
-            })) { XCTAssertEqual(($0 as NSError).code, NSFileWriteOutOfSpaceError) }
+            })) { XCTAssertExportFileError($0, CocoaError(.fileWriteOutOfSpace)) }
 
             for (url, initial) in zip(files, earlier) {
                 XCTAssertEqual(try Data(contentsOf: url), try XCTUnwrap(later[url]))
@@ -688,7 +686,7 @@ final class TranscriptTextTests: XCTestCase {
             try manager.moveItem(at: cache, to: saved)
             try manager.createSymbolicLink(atPath: cache.path, withDestinationPath: saved.lastPathComponent)
             throw CocoaError(.fileWriteOutOfSpace)
-        })) { XCTAssertEqual(($0 as NSError).code, NSFileWriteOutOfSpaceError) }
+        })) { XCTAssertExportFileError($0, CocoaError(.fileWriteOutOfSpace)) }
 
         XCTAssertEqual(try manager.destinationOfSymbolicLink(atPath: cache.path), saved.lastPathComponent)
         XCTAssertEqual(try Data(contentsOf: cache), try Data(contentsOf: saved))
