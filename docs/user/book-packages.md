@@ -95,7 +95,7 @@ For the new table reading it begins with `<!-- TextMouth: table commas -->` and 
 TextMouth rebuilds it when the source file changes or when a newer version of TextMouth reads that format better, but these automatic rebuilds keep text you changed with Edit Text.
 Redo Text Extraction, a button in Storage settings on the Mac and the iPhone, rebuilds it on request for every text book (see [Editing a book's text](editing-book-text.md) for what it does to that text).
 If TextMouth needs to move your places and content.md is only in the cloud, it skips that book until the file is on this Mac and you run the command again.
-A choice in a book's Text Encoding pop-up in Book Information rebuilds it for that book alone, in the encoding chosen (see [The Library window](book-information.md)).
+A choice in a book's Text Encoding pop-up in Book Information rebuilds it for that book alone, in the encoding chosen (see [Book Information](book-information.md)).
 
 ### Pages and page markers
 <!-- id: pages-page-markers; keys: page break, page label, page number, pagebreak; src: TextMouth/Parsers/MarkdownPageMarker.swift, TextMouth/Parsers/EPUBParser+Navigation.swift, TextMouth/Parsers/DAISYParser+TextExtraction.swift, TextMouth/Models/PageReaderVersions.swift -->
@@ -219,7 +219,7 @@ A KFX book (.kfx, .kfx-zip or .azw8) keeps its own page list and isn't read agai
 
 content.md.edited- followed by a date and time: a copy of text in content.md that Edit Text couldn't take, or that TextMouth replaced,
 
-- reading the text again from the book's own file (Redo Text Extraction and a choice in a book's Text Encoding pop-up do this over text you changed with Edit Text, after keeping it here,
+- reading the text again from the book's own file (Redo Text Extraction, Replace Existing, a reload from the web, and a choice in Book Information of how the book is read do this over text you changed with Edit Text, after keeping it here,
 - and so does the launch that gives books their pages, over text that differs from the book's file but that no record of Edit Text names)
 - or, for a transcribed audiobook, writing it again from the transcript.
 
@@ -355,5 +355,5 @@ If another Mac that shares the library made it, it stays until nothing in it has
 ## .awaitingDuplicateAnswer
 <!-- id: awaitingduplicateanswer; keys: duplicate question, Keep Both, Replace Existing; src: TextMouth/Services/DuplicateReplacement.swift -->
 
-A hidden file named .awaitingDuplicateAnswer marks the package of a duplicate's new copy while its question, Keep Both or Replace Existing, waits for an answer (see [Adding books](duplicate-books.md)).
+A hidden file named .awaitingDuplicateAnswer marks the package of a duplicate's new copy while its question, Keep Both or Replace Existing, waits for an answer (see [Duplicate books and Replace Existing](duplicate-books.md)).
 Keep Both and Replace Existing take it off, and no walk of the library adopts a package that holds it; a package copied into the library with the mark still on is imported without it.

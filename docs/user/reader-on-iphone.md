@@ -150,7 +150,7 @@ When the editor closes, VoiceOver's focus returns to where you opened it: Book A
   If they can't be kept, the debug log says so with EDITOR_DRAFT_NOT_KEPT (see [The diagnostic logs](library-logs.md)).
 - Cancel closes the editor.
   With changes, it first asks "Discard your changes?", with Discard and Cancel; the two-finger scrub is Cancel.
-- If you close the editor after a save that was refused, the file goes back to the text TextMouth last took, so no book is left with text it can't use.
+- When a save is refused, the editor keeps your text, and the file goes back at once to the text TextMouth last took.
   A refused book text is also kept as a copy beside content.md, as on the Mac (see [Editing a book's text](editing-book-text.md)).
 - A text larger than 8 MB is not opened: VoiceOver says its size and the largest the editor takes.
 - What Edit Text… and Edit Manifest… do to a book is on [Editing a book's text](editing-book-text.md) and [Editing an imported book's manifest](audiobook-manifest.md#editing-an-imported-books-manifest).
