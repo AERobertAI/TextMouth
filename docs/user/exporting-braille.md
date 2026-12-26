@@ -161,11 +161,12 @@ Most of this Mac's other tables write plain braille, since liblouis cannot read 
 TextMouth reads UEB and EBAE braille back with its emphasis, as italic and bold in the book's text, and a word before UEB's emphasis end sign comes back whole (see [What TextMouth reads](reads-daisy-and-braille.md)).
 
 ## A character the table lacks
-<!-- id: export-braille-missing-characters; keys: Chinese, Cyrillic, emoji, escape notation; src: TextMouth/Services/Export/BrailleExportWriters.swift -->
+<!-- id: export-braille-missing-characters; keys: Chinese, Cyrillic, emoji, escape notation, typeset hyphen, U+2010, B336; src: TextMouth/Services/Export/BrailleExportWriters.swift, TextMouthBraille/TextMouthBrailleLibrary.c -->
 
 A character the table lacks, such as Chinese, Cyrillic, or an emoji, is written in liblouis's escape notation, its code, as '\x2610' for a ballot box, and TextMouth reads it back as that notation.
 So is one that the Swedish, Sami, or Lithuanian table would write with its eight-dot sign for any character it lacks: an emoji fails no export.
 A few tables, such as the Danish, write a question mark instead.
+The hyphens, dashes and quotation marks of typeset books are written as the typed ones where a table lacks them, such as the hyphen of "well‐known" in American and German braille.
 
 ## A word longer than a line
 <!-- id: export-braille-long-words; keys: hyphen, slash, line break; src: TextMouth/Services/Export/BrailleExportWriters.swift -->
