@@ -989,6 +989,8 @@ struct ImportCandidates: Equatable {
     /// The archives inside that could not be searched, and the folders of
     /// DAISY books with files the batch passes over.
     var failures: [ZipImportFailure] = []
+    /// A companion stays unclaimed until an imported or verified book accounts for it.
+    var companions: [URL] = []
     /// The files passed over as no book TextMouth imports.
     var nonBookFiles = NonBookFiles()
 
@@ -996,6 +998,7 @@ struct ImportCandidates: Equatable {
     /// `candidates`'.
     static func += (candidates: inout ImportCandidates, other: ImportCandidates) {
         candidates.books += other.books
+        candidates.companions += other.companions
         candidates.failures += other.failures
         candidates.nonBookFiles += other.nonBookFiles
     }
@@ -2913,6 +2916,7 @@ enum FileImportService {
         case .found(let candidates):
             let imported = importSupportedFiles(
                 candidates.books,
+                companionFiles: candidates.companions,
                 toFolder: folderPath,
                 existingHashes: existingHashes,
                 existingBookIDs: existingBookIDs,
@@ -3036,11 +3040,15 @@ enum FileImportService {
         // A mixed ZIP is imported file by file. Each audio file will find
         // its own transcript, exactly as when both were picked together.
         let sources = TranscriptPairing.bookSources(found.books)
-        found.books = sources.books
-        found.failures += ArchiveCompanions.unpaired(among: extras, beside: found.books)
-        for unused in sources.unmatched {
-            found.failures.append(.companion(unused.lastPathComponent))
+        // Include every caption removed from the book list, even one the
+        // pairing lookup missed on a case-sensitive volume. A standalone
+        // caption remains a book. Nested batches already listed their own.
+        if sources.books.count != found.books.count {
+            let standalone = Set(sources.books)
+            found.companions += found.books.filter { !standalone.contains($0) }
         }
+        found.books = sources.books
+        found.companions += ArchiveCompanions.recognized(among: extras, beside: found.books)
         found.books.sortStably { $0.path.localizedStandardCompare($1.path) == .orderedAscending }
         found.failures.sortStably { $0.fileName.localizedStandardCompare($1.fileName) == .orderedAscending }
         return found
@@ -3095,6 +3103,8 @@ enum FileImportService {
     /// Library Only retained, by taking that one back where it is. A package
     /// that cannot be identified is listed among the failures.
     /// - Parameters:
+    ///   - companionFiles: the files discovery set aside for these books.
+    ///     Without a directory listing, look beside the files directly.
     ///   - existingHashes: the checksums of the books the library holds; a
     ///     file known by one of them is skipped as a duplicate.
     ///   - existingBookIDs: the books the library lists; a package whose
@@ -3123,6 +3133,7 @@ enum FileImportService {
     ///     given as each step on the book's package begins.
     static func importSupportedFiles(
         _ supportedFiles: [URL],
+        companionFiles: [URL]? = nil,
         toFolder folderPath: String,
         existingHashes: Set<String> = [],
         existingBookIDs: Set<UUID> = [],
@@ -3143,7 +3154,7 @@ enum FileImportService {
         // A book's checksum covers none of the files beside it. Only a
         // successful import can account for a shared companion (B284).
         var skippedDuplicates = 0
-        var companions = ArchiveCompanions()
+        var companions = ArchiveCompanions(files: companionFiles)
         // Keep the proof with the hash for later copies of this recording.
         var verifiedAudio: [String: URL] = [:]
         // Whether one of them may not be in the library after all (B254).

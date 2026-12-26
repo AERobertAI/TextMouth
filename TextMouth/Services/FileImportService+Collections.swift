@@ -35,22 +35,38 @@ struct PendingArchiveCompanion {
 /// skipped duplicate left behind, in either order (B284).
 struct ArchiveCompanions {
     private var files: [URL] = []
-    private var owners: [URL: Set<UUID>] = [:]
-    private var held: Set<URL> = []
+    private var owners: [String: Set<UUID>] = [:]
+    private var held: Set<String> = []
+    private let stems: Set<String>?
 
-    /// The first encounter sets the order. A verified copy anywhere suffices.
+    /// Start with the files discovery actually saw. A lookup alone can
+    /// miss a differently spelled correction file or Kindle page file.
+    init(files: [URL]? = nil) {
+        stems = files.map { Set($0.map(Self.stem)) }
+        for file in files ?? [] { note(file, takenBy: nil) }
+    }
+
+    /// Match within one folder. Only disk lookups, below, settle the actual case.
+    private static func stem(_ file: URL) -> String {
+        CompanionFiles.caseFolded(file.deletingPathExtension().path)
+    }
+
+    /// URL bases may differ between enumeration and lookup. Use the stored path.
     private mutating func note(_ file: URL, takenBy id: UUID?, alreadyHeld: Bool = false) {
-        if owners[file] == nil {
+        let path = file.path
+        if owners[path] == nil {
             files.append(file)
-            owners[file] = []
+            owners[path] = []
         }
-        if let id { owners[file]?.insert(id) }
-        if alreadyHeld { held.insert(file) }
+        if let id { owners[path]?.insert(id) }
+        if alreadyHeld { held.insert(path) }
     }
 
     /// Use the same lookups as staging. Keep the spelling on disk, even
     /// when the volume found the file under another capitalization.
     mutating func record(beside file: URL, takenBy id: UUID? = nil, verified: (package: URL, hash: String)? = nil) {
+        // No extra filesystem lookups for a batch of tracks alone.
+        if let stems, stems.isEmpty || !stems.contains(Self.stem(file)) { return }
         let format = BookFormat.format(forExtension: file.pathExtension.lowercased())
         guard format == .audio || format == .mobi else { return }
         let folder = file.deletingLastPathComponent()
@@ -66,16 +82,15 @@ struct ArchiveCompanions {
 
     /// Files no imported book took. A failed attachment already has its own notice.
     var leftOut: [ZipImportFailure] {
-        files.compactMap { file in
-            guard !held.contains(file), owners[file]?.isEmpty == true else { return nil }
-            return .companion(file.lastPathComponent)
-        }
+        let unused = files.filter { !held.contains($0.path) && owners[$0.path]?.isEmpty == true }
+        return unused.map { ZipImportFailure.companion($0.lastPathComponent) }
+            .sortedStably { $0.fileName.localizedStandardCompare($1.fileName) == .orderedAscending }
     }
 
     /// A duplicate found at insertion can still leave one of these files behind.
     var pending: [PendingArchiveCompanion] {
         files.compactMap { file in
-            guard !held.contains(file), let ids = owners[file], !ids.isEmpty else { return nil }
+            guard !held.contains(file.path), let ids = owners[file.path], !ids.isEmpty else { return nil }
             return PendingArchiveCompanion(name: file.lastPathComponent, owners: ids)
         }
     }
@@ -83,13 +98,8 @@ struct ArchiveCompanions {
     /// A mixed archive imports each book separately. No such import takes
     /// the collection's cover, cue sheets, or chapter list (B289). Only
     /// count conventional names or a picture or JSON named for its book.
-    static func unpaired(among extras: [URL], beside books: [URL]) -> [ZipImportFailure] {
+    static func recognized(among extras: [URL], beside books: [URL]) -> [URL] {
         guard !extras.isEmpty, !books.isEmpty else { return [] }
-
-        /// A matching name must be in the same directory, even across nested archives.
-        func stem(_ file: URL) -> String {
-            CompanionFiles.caseFolded(file.deletingPathExtension().path)
-        }
 
         let audio = Set(BookFormat.audio.fileExtensions)
         let recordings = Set(books.filter { audio.contains($0.pathExtension.lowercased()) }.map(stem))
@@ -100,6 +110,9 @@ struct ArchiveCompanions {
         return extras.compactMap { file in
             let name = file.lastPathComponent
             let ending = file.pathExtension.lowercased()
+            if ending == KindlePageFile.fileExtension || ending == OwnAudioFormat.wavPack.companionExtension {
+                return file
+            }
             if BookFormat.picture.fileExtensions.contains(ending) {
                 guard covers.contains(file.deletingPathExtension().lastPathComponent.lowercased())
                         || titles.contains(stem(file)) else { return nil }
@@ -110,7 +123,7 @@ struct ArchiveCompanions {
             } else if !CueSheet.isCueSheet(file) {
                 return nil
             }
-            return .companion(name)
+            return file
         }
     }
 

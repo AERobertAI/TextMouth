@@ -448,6 +448,34 @@ final class PhoneSentFilesTests: XCTestCase {
         }
     }
 
+    /// A nested batch shares the outer archive's deletion decision. A track
+    /// need not have exactly the same stem as its unused companion (B284).
+    func testNestedArchiveNamesUnmatchedAndDuplicateCompanionsOnce() throws {
+        let known = Data("known recording".utf8)
+        let sample = try makeSandboxDirectory("Known").appendingPathComponent("known.wav")
+        try known.write(to: sample)
+        let hash = try FileImportService.md5Hash(of: sample)
+        let names = ["One.SRT", "Two.LRC", "Two revised.VTT", "Three corrected.WvC", "Prices.ApNx", "Order.CUE"]
+        var entries = ["One.wav": known, "Two.mp3": known, "Three.wv": known, "Price.mobi": known]
+        for name in names { entries[name] = Data("extra".utf8) }
+        let inner = try makeTemporaryZip(prefix: "Recordings", entries: entries)
+        defer { try? FileManager.default.removeItem(at: inner) }
+        let outer = try makeTemporaryZip(prefix: "Books", entries: [
+            "Disc/Inner.zip": try Data(contentsOf: inner), "Index.txt": Data("Books".utf8)
+        ])
+        defer { try? FileManager.default.removeItem(at: outer) }
+        let result = try FileImportService.importZip(from: outer, existingHashes: [hash])
+        defer { for book in result.books { try? FileManager.default.removeItem(at: book.tmbDirectory) } }
+        XCTAssertEqual(result.skippedDuplicates, 4)
+        XCTAssertEqual(result.books.map(\.format), [.txt])
+        XCTAssertTrue(result.keepsOriginal)
+        XCTAssertEqual(result.failures.map(\.fileName).sorted(), names.sorted())
+        let summary = try XCTUnwrap(result.failureSummary)
+        for name in names + [TranscriptionWording.howToAttach(), ZipImportResult.originalKeptSentence] {
+            XCTAssertEqual(summary.components(separatedBy: name).count, 2, summary)
+        }
+    }
+
     /// The RAR fixture and the same checks run in both test bundles.
     func testSentArchivesKeepFilesBesideSkippedBooks() throws {
         try verifySentArchive(named: "Notes.rar") { entries in
