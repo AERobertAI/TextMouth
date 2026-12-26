@@ -156,7 +156,7 @@ Each of the four closures is a one-line default or argument made into a closure 
 ## The portable XML tree
 <!-- id: portable-xml-tree; keys: XMLDocument, XPath, XMLParser, SwiftSoup, Tidy, differential test, stack size; src: TextMouth/Parsers/PortableXML.swift, TextMouth/Parsers/PortableXMLPath.swift, TextMouth/Parsers/PortableXMLBuilder.swift, TextMouth/Parsers/MarkupGuard.swift, TextMouth/Parsers/EPUBParser.swift, TextMouth/Platform/iOS/Parsers/XMLTree+iOS.swift, TextMouthModuleTests/PortableXMLDifferentialTests.swift, TextMouthProductionTests/PortableXMLCorpus.swift -->
 
-The EPUB, feed, and OPML readers walk Foundation's `XMLDocument`.
+On the Mac the EPUB reader walks Foundation's `XMLDocument`.
 The EPUB reader reads its package document, NCX, and page list through `XMLElementIndex`, which uses only the tree's `children` and `localName`; the rest search it with XPath.
 See [Shared helpers: readers and markup guards](shared-helpers-parsers.md).
 iOS's Foundation has only the streaming `XMLParser`.
@@ -168,21 +168,21 @@ So phase 0 added a portable tree that has the part of the interface those reader
   Anything else throws `PortableXMLError.unsupportedXPath`.
 - `Parsers/PortableXMLBuilder.swift` builds the tree with no recursion.
   A strict reader runs on Foundation's `XMLParser`.
-  A lenient reader, used only when Tidy is asked for and the strict reading fails, runs on SwiftSoup's XML parser, which it reaches only through `MarkupGuard.parseXML(_:baseURI:deepestNesting:)` with `deepestNesting` set to `PortableXMLDocument.maximumDepth`, 512.
+  A lenient reader runs on SwiftSoup's XML parser, which it reaches only through `MarkupGuard.parseXML(_:baseURI:deepestNesting:)`.
+  With it both apps repair a feed or OPML file whose streaming reading failed (`init(repairingFeed:)`, B300): paragraphs and the spaces between words stay, and a file that can't be repaired is refused with the first reading's fault and line.
+  Its `tidy` mode, which follows Foundation's, serves only the comparison below.
   The guard counts the depth from the bytes before SwiftSoup builds anything and measures the parsed tree again afterwards, so markup nested deeper never becomes a tree of SwiftSoup's own, whose recursion would overflow the stack of an import.
   See [Shared helpers: readers and markup guards](shared-helpers-parsers.md).
   Either layer's refusal is `PortableXMLError.tooDeep`, and a document with too many tags or attributes throws `MarkupRefusal`.
-  A tree deeper than 512 levels is refused, a document that declares its own entities is refused, and releasing a tree is iterative, so a hostile feed cannot overflow the stack or hang the app.
-- The markup guard asks for a thread with a 490 MiB stack (`MarkupGuard.onLargeStack`, see Shared helpers in [Architecture](../../ARCHITECTURE.md)).
-  - On the Mac this was tried: a 4 GiB stack was created and ran.
-  - On an iPhone it is unverified.
-    Apple's Threading Programming Guide gives the iOS main thread 1 MB and a secondary thread 512 KB, lets `pthread_attr_setstacksize` set the size before the thread starts, and says the memory is reserved when the thread is created and committed only as it is touched.
-    It names no upper limit.
-  - If iOS refuses the size at creation, the fallback steps down to 122 MiB, then 30 MiB, then the caller's own thread, as the Mac would.
+  A tree deeper than 512 levels is refused (`maximumDepth`), or 8,192 in a feed's repair (`maximumFeedDepth`), whose readers walk it without recursion.
+  The strict reader refuses a document that declares its own entities, and releasing a tree is iterative, so a hostile feed cannot overflow the stack or hang the app.
+- The markup guard asks for a thread with a 490 MiB stack ([MarkupGuard's big stack](shared-helpers-parsers.md#markupguards-big-stack)).
+  - `MarkupGuardTests` checks that a parse gets it, on the Mac and in the iPhone simulator; no device has been checked.
+    Apple's Threading Programming Guide names no upper limit, and says that the memory is reserved when the thread is created and committed only as it is touched.
+  - If iOS refuses the size at creation, the fallback steps down to 122 MiB, then 30 MiB, then the caller's own thread, as the Mac would, where XML nested more than 128 deep is refused.
   - If iOS accepts a size and cannot commit the pages when they are touched, that is memory pressure, not a refusal at creation, and the fallback does not catch it.
-  - Only the type-check has run for iOS; a device or simulator check is still to do.
 - `Platform/iOS/Parsers/XMLTree+iOS.swift` is the iOS-only file that makes `XMLDocument`, `XMLElement`, and `XMLNode` the portable classes.
-  The Mac compiles the portable tree too, but only `PortableXMLDifferentialTests` uses it: no Mac code reads through it, so the Mac's own EPUB and feed reading is unchanged.
+  On the Mac those names stay Foundation's, and `EPUBParser.readingXML(_:file:_:)` refuses a file nested more than 512 deep there too.
 - `PortableXMLDifferentialTests` is what makes the tree trustworthy.
   It reads with Foundation's `XMLDocument` and with the portable tree, strictly and tidied, every XML document of every `.epub` under TestData (17 are tracked), the feed, OPML, and OPF fixtures there, and the small documents in `PortableXMLCorpus`.
   It compares every node's kind, level, name, local name, prefix, namespace, and string value, every attribute, and the answers to the XPath expressions the four reader files use.

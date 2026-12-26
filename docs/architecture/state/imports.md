@@ -207,7 +207,7 @@ Packages and originals: FileImportService.isBookPackage(_:) is the one test of t
 ## Limits of what a file claims
 <!-- id: limits-what-file-claims; keys: encryption.xml, XXE, entity expansion, hostile file, untrusted input, stack overflow, integer overflow, malformed header; src: TextMouth/Parsers/EPUBParser.swift, TextMouth/Parsers/EPUBParser+Navigation.swift, TextMouth/Parsers/DAISYParser+NCXParser.swift, TextMouth/Parsers/PDFTextParser.swift, TextMouth/Parsers/AudioMediaProbe.swift, TextMouth/Services/ImportAudioConverter.swift, TextMouth/Services/AudioPlaybackService.swift, TextMouth/Parsers/AudioContentSniffer.swift, TextMouth/Parsers/ExtractionReport.swift -->
 
-EPUBParser.readingXML(_:file:_:) uses .nodeLoadExternalEntitiesNever, as the feed and OPML readers do, so an entity naming a local file reads as nothing.
+EPUBParser.readingXML(_:file:_:) uses .nodeLoadExternalEntitiesNever, so an entity naming a local file reads as nothing, and the feed and OPML readers load none either.
 After the package document, `EPUBParser.encryptedMembers(of:)` reads META-INF/encryption.xml through the package XML guard.
 It keeps files the archive holds, even for a missing method, except for IDPF and Adobe font obfuscation.
 An unreadable list declares nothing.

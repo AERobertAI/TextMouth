@@ -165,7 +165,7 @@ The feed reader's interface in a Library window (FR03).
   Resubscribe (FeedCenter.resubscribe(_:)) clears the date and checks the feed at once, as Check Feed does (FEED_RESUBSCRIBED, FeedWording.resubscribed(title:)); FeedAction.actions(for:in:) offers one or the other by the feed's state, and Check Feed only while subscribed.
   Add Feed with an unsubscribed feed's address is refused with FeedSubscribeError.unsubscribedAlready, which points to Resubscribe.
   Delete Episode's question (deleteItemMessage(isArticle:keepsListenerState:isInLibrary:)) says when the kept place goes too, or, for an item In Library, that its book stays (itemDeleted(title:isInLibrary:) says so again after).
-  FeedOPML reads OPML with XMLParser, loading no external entity, reads a damaged file again through XMLDocument's tidying, and writes OPML 2.0.
+  FeedOPML reads OPML with XMLParser, loading no external entity, repairs a damaged file as FeedParser does (B300), and writes OPML 2.0.
   OPMLImportModel subscribes to each feed it lists in turn, as Add Feed does, and names apart those in the library already that the listener unsubscribed from, leaving them unsubscribed (FeedWording.importFoundUnsubscribed(_:)).
   Export OPML writes only the feeds subscribed to, saying how many it left out (FeedWording.exported(count:fileName:unsubscribedCount:), or nothingSubscribedToExport when none is left).
 
