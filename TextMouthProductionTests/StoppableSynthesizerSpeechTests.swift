@@ -63,7 +63,7 @@ final class StoppableSynthesizerSpeechTests: XCTestCase {
         let system = try XCTUnwrap(stoppable._currentSystemSynthesizerForTesting)
         Self.keptForTheProcess.append(system)
         stoppable.stopSpeaking(at: .immediate)
-        let watched = watch(system, name: "same-turn")
+        let watched = watch(system, name: "same-turn", keeper: { stoppable._keeperForTesting })
 
         assertNothingHeardAfterTheAllowance(watched, quieting: system)
         XCTAssertEqual(ears.started, [], "the owner was told of the start of what it had stopped")
@@ -91,7 +91,7 @@ final class StoppableSynthesizerSpeechTests: XCTestCase {
         let secondSystem = try XCTUnwrap(stoppable._currentSystemSynthesizerForTesting)
         Self.keptForTheProcess += [firstSystem, secondSystem]
         let started = eventually(within: 5) { ears.started.contains(ObjectIdentifier(second)) }
-        let watched = watch(firstSystem, name: "second-first-text")
+        let watched = watch(firstSystem, name: "second-first-text", keeper: { stoppable._keeperForTesting })
 
         XCTAssertTrue(started, "the second text did not start within 5 seconds: it waited behind the first")
         XCTAssertFalse(firstSystem === secondSystem, "the second text went to the synthesizer just stopped")
@@ -112,6 +112,7 @@ final class StoppableSynthesizerSpeechTests: XCTestCase {
         let voice = try warmedUp(nil, printingAs: "STOPPABLE [owner-freed]")
         weak var freedEars: HeardStarts?
         weak var freedStoppable: StoppableSynthesizer?
+        weak var keeper: SynthesizerKeeper?
         var system: AVSpeechSynthesizer?
         // A pool, so nothing an Objective-C call left in the test's own pool keeps what is freed.
         autoreleasepool {
@@ -120,6 +121,7 @@ final class StoppableSynthesizerSpeechTests: XCTestCase {
             stoppable.delegate = ears
             stoppable.speak(Self.utterance(Self.longText, voice: voice))
             system = stoppable._currentSystemSynthesizerForTesting
+            keeper = stoppable._keeperForTesting
             freedEars = ears
             freedStoppable = stoppable
         }
@@ -128,7 +130,7 @@ final class StoppableSynthesizerSpeechTests: XCTestCase {
 
         XCTAssertNil(freedStoppable, "the synthesizer outlived its scope, so the test proves nothing")
         XCTAssertNil(freedEars, "the owner's delegate outlived its scope, so the test proves nothing")
-        assertNothingHeardAfterTheAllowance(watch(kept, name: "owner-freed"), quieting: kept)
+        assertNothingHeardAfterTheAllowance(watch(kept, name: "owner-freed", keeper: { keeper }), quieting: kept)
     }
 
     // MARK: - A Speech Service Freed
@@ -142,6 +144,7 @@ final class StoppableSynthesizerSpeechTests: XCTestCase {
     func testSpeechFreedBeforeTheStartLeavesNothingSpeaking() throws {
         try TestMachine.skipUnlessGitHubRunner(Self.speaksWhenItFails)
         weak var freedSpeech: SpeechService?
+        weak var keeper: SynthesizerKeeper?
         var system: AVSpeechSynthesizer?
         // A pool, so nothing an Objective-C call left in the test's own pool keeps what is freed.
         try autoreleasepool {
@@ -151,6 +154,7 @@ final class StoppableSynthesizerSpeechTests: XCTestCase {
             speech.speak(Self.unrenderedText)
             XCTAssertTrue(speech.usingDirectMode, "speech did not speak straight from its synthesizer")
             system = speech._directSynthesizerForTesting
+            keeper = system?.delegate as? SynthesizerKeeper
             speech.stop()
             freedSpeech = speech
         }
@@ -158,7 +162,7 @@ final class StoppableSynthesizerSpeechTests: XCTestCase {
         Self.keptForTheProcess.append(kept)
 
         XCTAssertNil(freedSpeech, "speech outlived the turn it was freed in, so the test proves nothing")
-        assertNothingHeardAfterTheAllowance(watch(kept, name: "speech-freed"), quieting: kept)
+        assertNothingHeardAfterTheAllowance(watch(kept, name: "speech-freed", keeper: { keeper }), quieting: kept)
     }
 
     /// The speech service stopped once its synthesizer speaks, as a listener
@@ -199,7 +203,7 @@ final class StoppableSynthesizerSpeechTests: XCTestCase {
 
         XCTAssertNil(freedSpeech, "speech outlived its scope, so the test proves nothing")
         XCTAssertNil(freedKeeper, "the keeper outlived speech, held by what the stop took from the synthesizer's queue")
-        assertNothingHeardAfterTheAllowance(watch(kept, name: "speech-stopped"), quieting: kept)
+        assertNothingHeardAfterTheAllowance(watch(kept, name: "speech-stopped", keeper: { freedKeeper }), quieting: kept)
     }
 
     // MARK: - Watching a Synthesizer
@@ -244,8 +248,19 @@ final class StoppableSynthesizerSpeechTests: XCTestCase {
     /// (and is freed, if it was let go of): nothing is left to start. Should
     /// a keeper forget what still speaks, those 2 seconds hear it past its
     /// allowance.
+    ///
+    /// - Parameter keeper: The keeper `synthesizer` reports to, nil once it
+    ///   is freed: the test's own reference to it, weak where it may be. The
+    ///   synthesizer is never asked for it, since one whose delegate was
+    ///   freed crashes when it is read (`StoppableSynthesizer`), as this
+    ///   watch did (SIGSEGV, macOS 27.0.1, December 26, 2026).
     @MainActor
-    private func watch(_ synthesizer: AVSpeechSynthesizer, name: String, upTo seconds: TimeInterval = 4) -> Watched {
+    private func watch(
+        _ synthesizer: AVSpeechSynthesizer,
+        name: String,
+        upTo seconds: TimeInterval = 4,
+        keeper: () -> SynthesizerKeeper?
+    ) -> Watched {
         var watched = Watched(name: name)
         let start = Date()
         let milliseconds = { Int((Date().timeIntervalSince(start) * 1_000).rounded()) }
@@ -255,8 +270,7 @@ final class StoppableSynthesizerSpeechTests: XCTestCase {
         while Date() < deadline {
             spinMainRunLoop(for: 0.05)
             watched.sampleCount += 1
-            let keeper = synthesizer.delegate as? SynthesizerKeeper
-            if !hasEnded, keeper?.holdsAnything(on: synthesizer) != true {
+            if !hasEnded, keeper()?.holdsAnything(on: synthesizer) != true {
                 hasEnded = true
                 deadline = min(deadline, Date().addingTimeInterval(2))
             }
