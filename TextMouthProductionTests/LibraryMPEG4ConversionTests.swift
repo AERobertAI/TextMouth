@@ -822,6 +822,27 @@ final class LibraryMPEG4ConversionTests: OpusConversionTestCase {
         XCTAssertFalse(isNoted(book))
     }
 
+    /// A WavPack file's correction goes before the file does. A stop between
+    /// the two leaves the file without the correction that was noted. It is
+    /// still the file noted, so the next launch keeps it with the originals,
+    /// and it doesn't stay beside the file made from it for good (FU107).
+    func testAFileWhoseCorrectionWentBeforeAStopIsStillSettled() throws {
+        let (world, _) = try makeWorld("WavPack correction gone")
+        let lossy = Data("lossy".utf8)
+        let (book, file) = try makeElegy(named: "Elegy.wv", holding: lossy, in: world)
+        let correction = book.tmbDirectory.appendingPathComponent("Elegy.wvc")
+        try Data("correction".utf8).write(to: correction)
+        let named = try stopAfterRecording(book, in: world)
+        try FileManager.default.removeItem(at: correction)
+
+        world.library.settleStoppedConversions()
+
+        XCTAssertFalse(FileManager.default.fileExists(atPath: file.path), "The file stayed beside the one made from it")
+        XCTAssertTrue(FileManager.default.fileExists(atPath: named.converted.path))
+        XCTAssertEqual(try keptOriginals(of: book), [lossy])
+        XCTAssertFalse(isNoted(book))
+    }
+
     // MARK: - Fixtures
 
     /// Leaves both the record and the library naming the converted file

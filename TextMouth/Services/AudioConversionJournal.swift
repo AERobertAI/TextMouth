@@ -181,13 +181,18 @@ struct AudioConversionJournal: Sendable {
     }
 
     /// Whether the correction file beside a source now is the one the note
-    /// has (`OriginalFileStamp.isSameFile(asNoted:)`), or there is none now
-    /// and none was noted. One that came or went since is a change.
+    /// has (`OriginalFileStamp.isSameFile(asNoted:)`), or there is none now.
+    /// One that came since, where none was noted, isn't the conversion's.
+    ///
+    /// One that went since is no change of the track: a correction goes
+    /// before its track does (`ImportAudioConverter.removeSources(of:)`,
+    /// `keepSources(of:from:inPackage:)`), so a stop between the two leaves
+    /// the track without it, and nothing is there for settling to lose.
     private static func isNoted(_ now: OriginalFileStamp?, as noted: OriginalFileStamp?) -> Bool {
         switch (now, noted) {
-        case (nil, nil): return true
+        case (nil, _): return true
         case let (now?, noted?): return now.isSameFile(asNoted: noted)
-        default: return false
+        case (_?, nil): return false
         }
     }
 
