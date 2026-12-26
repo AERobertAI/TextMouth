@@ -2414,7 +2414,7 @@ extension Book {
                 if field == .title, Self.isBlank(typed) { continue }
                 let before = opened[field] ?? ""
                 let value = Self.trimmed(typed)
-                if !BookFolder.spellingsMatch(typed, before), !BookFolder.spellingsMatch(value, before) {
+                if !typed.hasSameSpelling(as: before), !value.hasSameSpelling(as: before) {
                     changed[field] = value
                 }
             }

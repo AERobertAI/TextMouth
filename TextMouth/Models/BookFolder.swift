@@ -112,6 +112,6 @@ struct BookFolder: Identifiable, Codable, Hashable, KeepsUnknownKeysBesideSynthe
     /// hides a normalization-only change such as a decomposed é becoming
     /// composed; renames and repairs need this exact comparison to see it.
     static func spellingsMatch(_ lhs: String, _ rhs: String) -> Bool {
-        lhs.unicodeScalars.elementsEqual(rhs.unicodeScalars)
+        lhs.hasSameSpelling(as: rhs)
     }
 }

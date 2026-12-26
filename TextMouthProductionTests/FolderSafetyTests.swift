@@ -255,6 +255,21 @@ final class FolderSafetyTests: XCTestCase {
         }
     }
 
+    /// `hasSameSpelling(as:)` compares stored Unicode scalars on strings and
+    /// optional strings, distinguishing a composed accent from a decomposed one
+    /// and distinguishing `nil` from an empty string (B339).
+    func testHasSameSpellingComparesStoredUnicodeScalars() {
+        let composed = "Caf\u{00E9}"
+        let decomposed = "Cafe\u{0301}"
+        XCTAssertTrue(composed.hasSameSpelling(as: composed))
+        XCTAssertTrue(decomposed.hasSameSpelling(as: decomposed))
+        XCTAssertFalse(composed.hasSameSpelling(as: decomposed))
+        XCTAssertTrue(Optional<String>.none.hasSameSpelling(as: nil))
+        XCTAssertFalse(Optional<String>.none.hasSameSpelling(as: ""))
+        XCTAssertFalse(Optional(composed).hasSameSpelling(as: decomposed))
+        XCTAssertTrue(Optional(composed).hasSameSpelling(as: composed))
+    }
+
     /// Moving beside an equivalent name is refused only where the volume
     /// ignores case, and a refused move changes nothing.
     func testMoveRejectsEquivalentNamesAtTheDestinationOnlyWhereCaseIsIgnored() throws {
