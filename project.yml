@@ -1660,6 +1660,7 @@ targets:
       - TextMouthModuleTests/DOCXHiddenTextTests.swift
       - TextMouthModuleTests/DOCXLineBreakTests.swift
       - TextMouthProductionTests/DOCXMalformedXMLTests.swift
+      - TextMouthModuleTests/DOCXMarginTests.swift
       - TextMouthModuleTests/DOCXNotesTests.swift
       - TextMouthModuleTests/DOCXPictureAttributeTests.swift
       - TextMouthModuleTests/DOCXStructureTests.swift
