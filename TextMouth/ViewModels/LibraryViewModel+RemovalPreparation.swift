@@ -107,7 +107,13 @@ extension LibraryViewModel {
     /// - Returns: Whether the removal goes ahead.
     func readyForRemoval(_ books: [Book]) async -> Bool {
         let shared = sharedPackages()
-        let going = Set(books.filter { removalRefusal(of: $0, shared: shared) == nil }.map(\.id))
+        // Use the same row Remove will check. A download moved to the library keeps its ID,
+        // and a book moved between folders can now share a package with another row.
+        let going = Set(books.compactMap { requested -> UUID? in
+            guard let book = bookByID(requested.id), book.feedLink == requested.feedLink,
+                  removalRefusal(of: book, shared: shared) == nil else { return nil }
+            return book.id
+        })
         if let review = unsavedEditsReview(going), await !review() { return false }
         booksBeingRemoved.formUnion(going)
         defer { booksBeingRemoved.subtract(going) }

@@ -140,6 +140,21 @@ final class RemovalOutcomeTests: XCTestCase {
         XCTAssertEqual(model.library.books, [book])
     }
 
+    /// An out-of-date offer to delete a download must not ask to discard the library book's edits.
+    func testStaleDownloadDoesNotReviewTheNewBooksEdits() async {
+        let book = unpackagedBook("Dispatch")
+        var download = book
+        download.feedLink = FeedBookLink(feedID: UUID(), itemID: "dispatch")
+        let model = LibraryViewModel(initializeServices: false)
+        model.library = Library(books: [book])
+        model.unsavedEditsReview = { ids in
+            guard ids.contains(book.id) else { return nil }
+            return { XCTFail("Asked to discard the library book's edits"); return false }
+        }
+        let ready = await model.readyForRemoval([download])
+        XCTAssertTrue(ready, "The removal itself explains why the book stayed")
+    }
+
     /// A move while Remove waits changes the package to check as well as the package to delete.
     func testRemovalChecksOwnershipOfThePackageAtItsCurrentPath() {
         var owner = unpackagedBook("Atlas")
