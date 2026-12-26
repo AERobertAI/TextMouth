@@ -3916,7 +3916,8 @@ is_lowercase_ending(const widechar *cells, int start, int letters, int i, int st
  * "O'CONNOR" as "O'connor" (B219). Another capital sign ends it, "NYU-Albany"
  * ⠠⠠⠝⠽⠥⠤⠠⠁⠇⠃⠁⠝⠽ (the manual, 13.2a), and so do ⠠⠄ (Rule II.11), a dash, a slash
  * (15.9), a number, and a bracket before an apostrophe, "(UK)'s". The ⠰ of
- * "CD-ROM" ⠰⠠⠠⠉⠙⠤⠗⠕⠍ goes after ⠠⠠, for before it liblouis read "Cd". The ⠠⠄ before
+ * "CD-ROM" ⠰⠠⠠⠉⠙⠤⠗⠕⠍ goes after ⠠⠠, for before it liblouis read "Cd", and so does
+ * that of "BA'AL-ZEBUB" ⠠⠠⠃⠁⠄⠰⠁⠇⠤⠵⠑⠃⠥⠃. The ⠠⠄ before
  * a hyphen, "DO-ing" ⠠⠠⠙⠕⠠⠄⠤, is left out: liblouis's capitals end at the hyphen, and
  * it read no wordsign before ⠠⠄, "US-led" ⠠⠠⠥⠠⠄⠤ as "U-led".
  */
@@ -3961,9 +3962,12 @@ repeat_capitals(const widechar *cells, int start, int end, int n, int flag, cell
 		} else if (cells[i] == CELL_3 && is_lowercase_ending(cells, start, letters, part, stop, end, n)) {
 			letters = 0;
 		} else {
+			int is_signed = cells[i] == CELL_56 && length > 1;
+			out->count -= is_signed;
 			/* One letter after a hyphen, with no ⠰, is a word, "SO-SO" ⠠⠠⠎⠤⠎. */
 			put_cell(out, CELL_6);
 			if (length > 1 || !is_letter_cell(cells[part]) || cells[i] == CELL_36) put_cell(out, CELL_6);
+			if (is_signed) put_cell(out, CELL_56);
 		}
 	}
 }
@@ -5812,33 +5816,35 @@ holds_capitals(const cell_list *out, const capital_range *capitals) {
  * goes with the one after an apostrophe, but the letter of "PLAN-B" keeps both.
  * The ⠠ of ⠠⠄, the end of underlining, is no capital sign, nor is a cell after
  * letters of its own place, the ⠰ of "portion" ⠏⠕⠗⠰⠝, which one rule writes, and the
- * ⠠ of "information" after a stammer. No letter right after an apostrophe has a letter
- * sign, "fo'c's'le" (British ⠋⠕⠄⠰⠉⠄⠎⠄⠇⠑). With `needs_sign` the word's first letter
- * has one, `is_letter_with_s`.
+ * ⠠ of "information" after a stammer. The letter `print[sign]` has a letter sign, -1 for
+ * none, and no other one right after an apostrophe has, "fo'c's'le" (British ⠋⠕⠄⠰⠉⠄⠎⠄⠇⠑).
  */
 static void
-put_capitals(const widechar *print, const translation *t, print_piece word, capital_range *capitals, int needs_sign, cell_list *out) {
+put_capitals(const widechar *print, const translation *t, print_piece word, capital_range *capitals, int sign, cell_list *out) {
 	int written = -1;  /* the place whose letters have begun */
+	int is_signed = 0;  /* whether the letter sign of `print[sign]` is written */
 	for (int k = word.start; k < word.end; k++) {
 		int i = t->input_pos[k];
 		int is_sign = i != written && (t->chars[k] == CELL_56 || (t->chars[k] == CELL_6 && !(k + 1 < word.end && t->chars[k + 1] == CELL_3)));
 		int is_later = is_sign && i > capitals->start && i < capitals->end && !is_print_letter(print[i - 1]) &&
 				holds_capitals(out, capitals);
+		/* liblouis's letter sign after an apostrophe, and the one that is written here. */
+		int is_dropped = t->chars[k] == CELL_56 && ((is_sign && i == sign) || (k > word.start && t->chars[k - 1] == CELL_3));
 		if (!is_sign) written = i;
-		if (needs_sign && (is_sign || t->chars[k] == letter_cell((char)(print[i] | 0x20)))) {
-			if (t->chars[k] != CELL_56) put_cell(out, CELL_56);
-			needs_sign = 0;
-		}
 		if (is_later && t->chars[k] == CELL_56 && is_print_hyphen(print[i - 1])) {
 			put_cells(out, t->chars, k, word.end);
 			return;
+		}
+		if (i == sign && !is_signed && (is_sign || t->chars[k] == letter_cell((char)(print[i] | 0x20)))) {
+			put_cell(out, CELL_56);
+			is_signed = 1;
 		}
 		if (is_sign && i == capitals->start && t->chars[k] == CELL_6) {
 			/* The first of one or two signs brings both. */
 			if (k > word.start && t->chars[k - 1] == CELL_6) continue;
 			capitals->sign = out->count;
 			put_cells(out, (const widechar[]){CELL_6, CELL_6}, 0, 2);
-		} else if (!is_later && !(t->chars[k] == CELL_56 && k > word.start && t->chars[k - 1] == CELL_3)) {
+		} else if (!is_later && !is_dropped) {
 			put_cell(out, t->chars[k]);
 		}
 	}
@@ -6001,6 +6007,24 @@ letter_sign(int rules, const widechar *print, int count, const translation *t, p
 	return (letter == 'a' || is_print_capital(letter)) && begins_quotation(print, word.i) ? -1 : 0;
 }
 
+/*
+ * Where the letters of `word` begin that would be a word beside its last apostrophe in contracted braille, or -1. A letter
+ * sign tells them from it (Rule II.12; British 5.6.1): the letters of a shortform after the apostrophe, "ha'af" ⠓⠁⠄⠰⠁⠋
+ * and "Ba'al", which came back as "ha'after" and "Ba'also" (Rule II.12.a(3); British 8.7.5), and the letter of a familiar
+ * word before its ending, "y'll" ⠰⠽⠄⠇⠇, which came back as "you'll" (Rule XI.36.b; British 8.2.3). American braille does not
+ * require the sign beside an apostrophe (Rule II.12.b(4)), but nothing else tells these cells from the word (B334).
+ */
+static int
+letters_like_a_word(const widechar *print, print_piece word) {
+	/* The shortforms of letters alone in Rule XVI and British 3.6, but "ll", which is the ending 'll here. */
+	static const char shortforms[] = " ab abv ac acr af afn afw ag alm alr al alt alw bl brl cd dcv dcvg dcl dclg ei fr gd grt hm hmf imm xs xf lr"
+			" myf nec nei pd qk rcv rcvg rjc rjcg sd td tgr tm tn wd yr yrf yrvs ";
+	int last = word.next;
+	while (last > word.i && !is_apostrophe(print[last - 1])) last--;
+	if (last > word.i && is_listed(print, last, word.next, shortforms)) return last;
+	return last == word.i + 2 && is_listed(print, word.i, word.i + 1, " c p s t w x y ") && is_listed(print, last, word.next, " d ll re t ve ") ? word.i : -1;
+}
+
 /* Writes the word `print[start..end)`, which has a sign of one cell, to `out` in letters, with the contractions they have. */
 static void
 put_spelled_word(const widechar *print, int start, int end, cell_list *out) {
@@ -6055,17 +6079,21 @@ put_word_beside_apostrophe(int rules, const widechar *print, int count, const tr
  * (`put_signed_word`) and in `capitals`, which it moves on to its own.
  */
 static void
-put_word(int rules, const widechar *print, int count, const translation *t, print_piece word, capital_range *capitals, cell_list *out) {
+put_word(const table_emphasis *emphasis, const widechar *print, int count, const translation *t, print_piece word, capital_range *capitals, cell_list *out) {
+	int rules = emphasis->rules;
 	widechar after = cell_after_number(print, word.i, out);
 	/* A number's sign ends at an apostrophe. */
 	if (after == CELL_BLANK || (word.next == word.i + 1 && word.i > 0 && print[word.i - 1] == '\'')) {
 		int next = word.next + 1;
 		int sign;
+		int signed_letter;
 		find_capitals(rules, print, count, word, capitals);
 		sign = letter_sign(rules, print, count, t, word, capitals);
+		signed_letter = sign > 0 ? word.i : -1;
+		if (sign <= 0 && emphasis->is_written_contracted) signed_letter = letters_like_a_word(print, word);
 		if (sign < 0 && word.start < word.end && t->chars[word.start] == CELL_56) word.start++;
 		if ((capitals->start <= word.i && word.i < capitals->end) || !put_word_beside_apostrophe(rules, print, count, t, word, out))
-			put_capitals(print, t, word, capitals, sign > 0, out);
+			put_capitals(print, t, word, capitals, signed_letter, out);
 		if (rules == RULES_AMERICAN && word.next == capitals->end && is_compound_hyphen(print, word.next, count) && next < count &&
 				is_print_letter(print[next]) && !is_print_capital(print[next]) && holds_capitals(out, capitals)) {
 			put_cell(out, CELL_6);
@@ -7110,7 +7138,7 @@ mend_cells(const table_emphasis *emphasis, const widechar *print, int count, tra
 		else if (is_american && print[piece.i] == ELLIPSIS)
 			put_ellipsis_cells(t, piece, &out);
 		else if (is_word)
-			put_word(emphasis->rules, print, count, t, piece, &capitals, &out);
+			put_word(emphasis, print, count, t, piece, &capitals, &out);
 		else if (print[piece.i] == '\'' || print[piece.i] == OPENING_QUOTE || print[piece.i] == CLOSING_QUOTE)
 			piece.end += put_quote(print, t, piece, &out);
 		else if (!is_american && is_leading_point(print, piece.i, count) && piece.end < t->length && t->chars[piece.end] == CELL_3456) {

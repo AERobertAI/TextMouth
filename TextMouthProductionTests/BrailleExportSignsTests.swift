@@ -1034,6 +1034,25 @@ final class BrailleExportSignsTests: XCTestCase {
         try assertWrites([("this'll", "?'LL"), ("which'll", ":'LL")], british)
     }
 
+    /// "The letter sign is placed before a letter or letters to distinguish between the letter meaning and a number, a word, a
+    /// whole-word contraction or a short-form word" (Rule II.12; British 5.6.1 and 8.7.5). Without it "ha'af" came back as
+    /// "ha'after", and "y'll" as "you'll" (B334).
+    func testLettersBesideAnApostropheThatLookLikeAWordHaveTheLetterSign() throws {
+        let samples = [
+            ("ha'af", "HA';AF"), ("Ha’af on the town", ",HA';AF ON ! T[N"), ("“Ba'al”", "8,BA';AL0"), ("ha'af-and-ha'af", "HA';AF-&-HA';AF"),
+            ("y'll", ";Y'LL"), ("Y’ll see", ";,Y'LL SEE"), ("t'll", ";T'LL"), ("HA'AF", ",,HA';AF"), ("Y'LL", ";,,Y'LL"),
+            // Nothing that these cells could be else.
+            ("a've", "A'VE"), ("o't", "O'T"), ("y'see", "Y'SEE"), ("d'y'all", "D'Y'ALL"),
+        ]
+        try assertWrites(samples, contracted)
+        try assertWrites([("HA'AF-PLAN", ",,HA';AF-PLAN")], contracted)
+        // Uncontracted braille has no signs for words.
+        try assertWrites([("ha'af", "HA'AF"), ("y'll", "Y'LL")], uncontracted)
+        try skipWithoutBritishTables()
+        try assertWrites(samples, british)
+        try assertWrites([("HA'AF-PLAN", ",,HA';AF-,,PLAN")], british)
+    }
+
     /// "The letter sign is required when a single letter which means a letter is followed by an apostrophe "s"" (Rule
     /// II.12.a(4), whose own examples the first two are; the manual, 12.1d(2), the third; British 4.1.2). liblouis left it out
     /// after a typed apostrophe, so that contracted "P'S" read back as "PEOPLE'S" (B219).
