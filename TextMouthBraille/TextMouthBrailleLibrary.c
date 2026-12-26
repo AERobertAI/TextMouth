@@ -2276,6 +2276,23 @@ is_mark_between_words(const widechar *cells, int start, int i, int end) {
 }
 
 /*
+ * Whether ⠤ at `cells[i]` is the hyphen before a name, "-John" ⠤⠠⠚⠕⠓⠝, and not "com", which no capital sign follows but the one
+ * that `repeat_capitals` puts in "BY COMPANY" ⠠⠠⠴⠤⠏⠁⠝⠽. The second ⠤ of a dash is none, and liblouis reads its own "-Come"
+ * ⠤⠠⠤⠑ right.
+ */
+static int
+is_hyphen_before_capital(const widechar *cells, int start, int i, int end) {
+	int dash = i;
+	int letter = i + 1;
+	while (dash > start && cells[dash - 1] == CELL_36) dash--;
+	while (letter < end && cells[letter] == CELL_6) letter++;
+	if (letter == i + 1 || letter == end || cells[letter] == CELL_36 || (i - dash) % 2 != 0 || !opens_word(cells, start, i)) return 0;
+	for (int k = start; k + 1 < i; k++)
+		if (cells[k] == CELL_6 && cells[k + 1] == CELL_6) return 0;
+	return 1;
+}
+
+/*
  * The mark at `cells[i]`, inside the word `cells[start..end)` of `cells[0..n)`,
  * as a cell of TextMouth's own, where liblouis would read the digit or the
  * letters that the mark's cell also is; 0 for any other cell. `part` holds the
@@ -2295,7 +2312,7 @@ is_mark_between_words(const widechar *cells, int start, int i, int end) {
  *   "H(2)O" (the manual, 14.6 and 17.5a), and beside letters, "word(s)", in
  *   contracted EBAE beside a hyphen and where `is_bracket_among_letters` says
  *   so; but for the one that begins a word.
- * - A hyphen ⠤ that begins a number, "com" before "ble", "-5"; one after a
+ * - A hyphen ⠤ that begins a number, "com" before "ble", "-5", or a name, "-John"; one after a
  *   mark, since "com" only begins a word (7.6), "boys'-man"; and the dollar sign
  *   ⠲ after a number's hyphen or bracket, a 4: "-$5", "fee($5)". After a mark that
  *   has a cell of its own liblouis reads ⠤ right, and a short word before the two as a
@@ -2374,6 +2391,7 @@ mark_inside_word(const widechar *cells, int start, int i, int end, int n, const 
 		int is_read_right = is_after && before != CELL_256 && numbers->number_end < 0;
 		int follows_mark = contracted && is_trailing_mark(before) && !is_read_right &&
 				!opens_word(cells, start, i) && is_before_hyphen(cells, i, end);
+		if (contracted && is_hyphen_before_capital(cells, start, i, end)) return mark | OWN_DOTS;
 		return before != mark && (follows_mark || is_before_stop || ((is_before || is_before_bracket) && !is_after && !letters)) ? mark | OWN_DOTS : 0;
 	}
 	if (mark == CELL_256 && is_before && (before == CELL_36 || (before == CELL_2356 && numbers->bracket == 2)))
