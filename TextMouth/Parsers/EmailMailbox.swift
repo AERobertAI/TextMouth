@@ -52,8 +52,12 @@ enum EmailMailbox {
     /// time zone on either side of its year and a trailing remote host.
     private static func separator(_ line: Data) -> Bool {
         guard line.count <= 1024, line.starts(with: "From ".utf8) else { return false }
-        let pattern = #"^From +\S+ +(Mon|Tue|Wed|Thu|Fri|Sat|Sun) +(Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec) +"# // l10n: no (mbox separator pattern)
-            + #"\d{1,2} +\d{1,2}:\d{2}(:\d{2})?( +([A-Z]{1,6}|[+-]\d{4}))? +\d{4}( +([A-Z]{1,6}|[+-]\d{4}))?( +remote from +\S+)? *\r?$"# // l10n: no (mbox separator pattern)
+        // A quoted local part may have spaces and escaped quotes. Keep
+        // the single-word form too for local senders without a domain.
+        let pattern = #"^From +(?:"(?:[^"\\]|\\.)*"@\S+|\S+) +"# // l10n: no (mbox sender pattern)
+            + #"(Mon|Tue|Wed|Thu|Fri|Sat|Sun) +(Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec) +"# // l10n: no (mbox date pattern)
+            + #"(0?[1-9]|[12][0-9]|3[01]) +([01]?[0-9]|2[0-3]):[0-5][0-9](?::(?:[0-5][0-9]|60))?"# // l10n: no (mbox day and time)
+            + #"( +([A-Z]{1,6}|[+-]\d{4}))? +\d{4}( +([A-Z]{1,6}|[+-]\d{4}))?( +remote from +\S+)? *\r?$"# // l10n: no (mbox year, zone and host)
         return String(decoding: line, as: UTF8.self).range(of: pattern, options: .regularExpression) != nil
     }
 

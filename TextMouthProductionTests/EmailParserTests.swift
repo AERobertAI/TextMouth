@@ -258,6 +258,26 @@ final class EmailParserTests: XCTestCase {
         XCTAssertTrue(text.contains("End"))
     }
 
+    /// A quoted local part can include spaces. A line of prose with
+    /// an impossible date or time must stay in the first message.
+    func testMailboxSenderAndDate() throws {
+        let source = """
+        From desk Mon Jan  5 08:00:00 2026
+        Subject: First
+
+        From desk Mon Jan 35 98:00:00 2026
+        Still the first message.
+
+        From "night desk"@example.org Tue Jan  6 22:00:00 +0100 2026
+        Subject: Second
+
+        Closed
+        """
+        let book = try EmailParser.parse(url: file(source, name: "Desk.mbox"))
+        XCTAssertEqual(headingLines(of: book), ["1: First", "1: Second"])
+        XCTAssertTrue(allText(of: book).contains("From desk Mon Jan 35"))
+    }
+
     /// The limit is per message and for the resulting text, never for the
     /// mailbox as a whole. Use a small limit to exercise both sides.
     func testMailboxBudget() throws {
