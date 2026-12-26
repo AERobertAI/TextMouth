@@ -307,6 +307,33 @@ final class StoreUpdateTests: XCTestCase {
         return Set(try FileManager.default.contentsOfDirectory(atPath: package.appendingPathComponent(folder).path)).subtracting(others)
     }
 
+    /// A file or a folder of tracks that another book of the package opens stays where the version dropped it, however the
+    /// name is capitalized, and goes up again with the next one. In a folder that the version still has tracks in, it says
+    /// which they are (B342).
+    func testADroppedFileThatAnotherBookOpensStays() async throws {
+        let world = try await makeWorld()
+        let added = try nextVersion(world) { package in
+            for folder in ["theirs", "shared"] {
+                try FileManager.default.createDirectory(at: package.appendingPathComponent(folder), withIntermediateDirectories: true)
+                for track in 1...2 { try self.write("Track \(track).", as: "\(folder)/0\(track).mp3", in: package) }
+            }
+        }
+        _ = try await world.fetch.update(package: world.second, to: added.manifestName, takesDerivedText: true)
+        let next = try nextVersion(world) { package in
+            for gone in ["theirs", "shared/02.mp3", Name.descriptions] {
+                try FileManager.default.removeItem(at: package.appendingPathComponent(gone))
+            }
+        }
+        let outcome = try await world.fetch.update(
+            package: world.second, to: next.manifestName, takesDerivedText: true, openedByOthers: ["Theirs", "shared"]
+        )
+        XCTAssertEqual(outcome.changedPaths, [Name.descriptions, "shared/02.mp3"])
+        XCTAssertEqual(try spelledNames(in: world.second), [Name.book, "shared", "theirs"])
+        XCTAssertEqual(try spelledNames(in: world.second, folder: "theirs"), ["01.mp3", "02.mp3"])
+        XCTAssertEqual(try spelledNames(in: world.second, folder: "shared"), ["01.mp3"])
+        XCTAssertTrue(hasChange(world.second, world, recorded: next.manifestName, held: next.manifestName))
+    }
+
     /// A version whose book file has another name only in its capitals. A Mac's volume has one file for both names, so
     /// taking the old name for a dropped file deleted the book's only copy, and sent that on as a deletion. The file
     /// stays, under the new name on disk too, and nothing is fetched for it or goes up.
