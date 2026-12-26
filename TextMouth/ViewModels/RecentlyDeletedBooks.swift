@@ -268,18 +268,17 @@ extension LibraryViewModel {
         LibraryPersistenceService.writePendingBookInfoNow(bookID: heir.id)
     }
 
-    /// A conversion, audio edit or sync may retire the old file. Update the
+    /// A conversion or audio edit may retire the old file. Update the
     /// other rows before saving the index. An edit also changes the sound
     /// and its fingerprint even if the file keeps its name (B321).
-    func haveSharingBooksFollow(_ book: Book, toFile path: String, index: BookContentIndex? = nil, editedHash: String? = nil) {
-        guard path != book.filePath || index != nil else { return }
+    func haveSharingBooksFollow(_ book: Book, toFile path: String, index: BookContentIndex, editedHash: String? = nil) {
         for row in rowsSharingContent(of: book) {
             library.books[row].filePath = path
             if let editedHash {
                 library.books[row].md5Hash = editedHash
                 ReadingTextCache.shared.remove(bookID: library.books[row].id)
             }
-            if let index { library.books[row].applyContentAnalysis(index, cacheFormatVersion: nil) }
+            library.books[row].applyContentAnalysis(index, cacheFormatVersion: nil)
         }
     }
 

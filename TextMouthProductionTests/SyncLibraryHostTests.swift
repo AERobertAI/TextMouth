@@ -387,15 +387,19 @@ final class SyncLibraryHostTests: XCTestCase {
     /// package, so the other names the new file as well (B321).
     func testAFileUnderANewNameIsNamedByBothBooksOfThePackage() throws {
         let model = LibraryViewModel(initializeServices: false)
-        let book = try makePlaceholder("Described")
+        var book = try makePlaceholder("Described")
+        book.cacheFormatVersion = MarkdownCacheService.currentCacheVersion
         model.library = Library(books: [book, book.withID(UUID())])
-
+        let content = makeNewBook("Described").content
+        XCTAssertNotEqual(content.md5Hash, book.md5Hash)
         model.syncDidUpdateContent(
-            bookID: book.id, content: makeNewBook("Described").content,
+            bookID: book.id, content: content,
             outcome: StoreUpdateOutcome(contentPath: "Renamed.txt", changedContent: true)
         )
 
         XCTAssertEqual(model.library.books.map(\.fileInPackage), ["Renamed.txt", "Renamed.txt"])
+        XCTAssertEqual(model.library.books.map(\.md5Hash), [content.md5Hash, content.md5Hash])
+        XCTAssertTrue(model.library.books.allSatisfy { $0.cacheFormatVersion == nil })
     }
 
     /// Picture descriptions another device made reach this device's text (B37): its text is written with them,

@@ -683,15 +683,23 @@ extension LibraryViewModel: SyncLibraryHost {
         let readsTextAgain = outcome.readsTextAgain(ofAudiobook: content.format.isAudio)
         guard outcome.changedContent || readsTextAgain else { return }
         let path = outcome.contentPath.map { book.tmbDirectory.appendingPathComponent($0).path }
-        // A recording in place of a text says nothing of a book that still reads the text.
-        if outcome.changedContent, content.format == book.format, let path { haveSharingBooksFollow(book, toFile: path) }
-        updateBook(id: bookID) { row in
+        // The checksum, duration and cache belong to the file as much as
+        // its name does. Apply them together, even for an in-place update.
+        func takeUpdate(_ row: inout Book) {
             if outcome.changedContent {
                 row.takeFiles(of: content)
                 if let path { row.filePath = path }
             }
             if readsTextAgain { row.cacheFormatVersion = nil }
         }
+        // A recording in place of a text says nothing of a book that still reads the text.
+        if outcome.changedContent, content.format == book.format {
+            for row in rowsSharingContent(of: book) where library.books[row].format == book.format {
+                takeUpdate(&library.books[row])
+                ReadingTextCache.shared.remove(bookID: library.books[row].id)
+            }
+        }
+        updateBook(id: bookID, takeUpdate)
         // The other device may have taken the book's password off (FU09): its row stops saying "Locked".
         if outcome.changedContent, let updated = bookByID(bookID) { lookForProtectedBooks(among: [updated]) }
     }
