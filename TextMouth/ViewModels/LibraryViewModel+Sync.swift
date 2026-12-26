@@ -765,6 +765,15 @@ extension LibraryViewModel: SyncLibraryHost {
         guard fileIsHere else { return .waits }
         // Asked with the file here, since some kinds are told by it.
         guard choice.fits(book) else { return .left }
+        // A device may have turned both switches on and off again before
+        // the first sync. Record that explicit choice without replacing
+        // an identical reading or disturbing the listener's places.
+        if case .marginReading(let reading) = choice, book.marginReading == nil,
+           await OffMainWork.run({ DatalessFiles.withoutDownloading { Self.documentAlreadyRead(book, as: reading) } }) {
+            guard bookByID(book.id) == book, isFreeForEditedText(book) else { return .waits }
+            updateBook(id: book.id) { $0.marginReading = reading }
+            return .landed
+        }
         guard isFreeForEditedText(book) else { return .waits }
         var lasts = false
         switch await readTextAgain(bookID: book.id, choosing: choice, quietly: true, notingLastingRefusal: { lasts = true }) {

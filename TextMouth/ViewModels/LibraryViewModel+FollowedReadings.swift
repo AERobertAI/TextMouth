@@ -189,6 +189,19 @@ extension LibraryViewModel {
         return .unopened
     }
 
+    /// A synced "off" can be the first explicit choice for a document
+    /// already read that way. The matching record and file stamps must
+    /// confirm it before the row takes the choice without a new extraction.
+    nonisolated static func documentAlreadyRead(_ book: Book, as reading: MarginReading) -> Bool {
+        guard book.editedText == nil, let fingerprint = book.textCacheFingerprint,
+              let record = book.ownStoredRecord(), record.state.editedText == nil,
+              record.state.textCacheFingerprint == fingerprint,
+              (record.metadata.marginReading ?? .neither) == reading else { return false }
+        let source = book.bookFileURL, cache = MarkdownCacheService.cacheURL(for: book)
+        return fingerprint.source.comparison(with: FileStamp(of: source), isDataless: DatalessFiles.isDataless(source)) == .same
+            && fingerprint.cache.comparison(with: FileStamp(of: cache), isDataless: DatalessFiles.isDataless(cache)) == .same
+    }
+
     /// Has the book `id` read as `reading` says, once nothing else rewrites
     /// its text.
     private func readBookAgain<Reading: FollowedReading>(

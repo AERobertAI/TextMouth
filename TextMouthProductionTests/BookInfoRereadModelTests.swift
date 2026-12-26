@@ -384,6 +384,61 @@ final class BookInfoRereadModelTests: XCTestCase {
         try assertRecoveredDocument(first, in: opened)
     }
 
+    /// Another device turned both switches off before its first sync.
+    /// A document that never had them on takes the explicit value with
+    /// no extraction.
+    func testSyncRecordsTheExistingReadingWithoutReadingTheFileAgain() async throws {
+        let book = try markedDocument()
+        XCTAssertNil(book.marginReading)
+        let library = makeLibrary(with: [book])
+        let before = MarkdownCacheService.extractionObserver
+        let cache = try contentMD(of: book)
+        let index = try indexBytes(of: book)
+        MarkdownCacheService.extractionObserver = { reading in
+            if reading.id == book.id { XCTFail("the book was already read as the other device asked") }
+        }
+        defer { MarkdownCacheService.extractionObserver = before }
+
+        let result = await library.syncApplySharedValue(
+            SyncSharedValueUpdate(bookID: book.id, name: "marginReading", value: .string("neither"))
+        )
+        XCTAssertEqual(result, .landed)
+        LibraryPersistenceService.writePendingBookInfoNow(bookID: book.id)
+        XCTAssertEqual(library.bookByID(book.id)?.marginReading, .neither)
+        XCTAssertEqual(try BookInfo.load(from: book.tmbDirectory).metadata.marginReading, .neither)
+        XCTAssertEqual(try contentMD(of: book), cache)
+        XCTAssertEqual(try indexBytes(of: book), index)
+        XCTAssertEqual(library.bookByID(book.id)?.readingPosition, book.readingPosition)
+        XCTAssertEqual(library.bookByID(book.id)?.bookmarks, book.bookmarks)
+    }
+
+    /// A missing choice in the row is different from a missing one in
+    /// both records. Here the text still includes the header and comment.
+    func testSyncChecksTheRecordBeforeSkippingADocumentReread() async throws {
+        let original = try markedDocument()
+        let first = makeLibrary(with: [original])
+        let on = await first.syncApplySharedValue(
+            SyncSharedValueUpdate(bookID: original.id, name: "marginReading", value: .string("both"))
+        )
+        XCTAssertEqual(on, .landed)
+        var lost = try XCTUnwrap(first.bookByID(original.id))
+        XCTAssertEqual(lost.marginReading, .both)
+        lost.marginReading = nil
+        let library = makeLibrary(with: [lost])
+        let off = await library.syncApplySharedValue(
+            SyncSharedValueUpdate(bookID: original.id, name: "marginReading", value: .string("neither"))
+        )
+        XCTAssertEqual(off, .landed)
+        let row = try XCTUnwrap(library.bookByID(original.id))
+        XCTAssertEqual(row.marginReading, .neither)
+        let text = try openedContent(of: row).allText
+        XCTAssertTrue(text.hasPrefix("The timetable"))
+        XCTAssertFalse(text.contains("Ask about Saturdays"))
+        try assertPlaces(
+            of: row, in: library, positionAt: "timetable", bookmarkAt: "ticket", label: XCTUnwrap(original.bookmarks.first?.label)
+        )
+    }
+
     /// After a switch starts extracting a new text, the editor saves one
     /// more line. Neither a local switch nor sync may put that save aside.
     func testASaveDuringADocumentRereadStaysAtTheSavedPlaces() async throws {
