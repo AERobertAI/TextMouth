@@ -585,9 +585,9 @@ final class VoiceOverLandingTests: XCTestCase {
         return area
     }
 
-    /// A panel closes that the listener had opened from inside a text. VoiceOver goes to the window's toolbar by itself, and only then is it asked
-    /// for the text: once, if it lands on the words in there, and a second time if it doesn't follow, having been told its window first (B291).
-    func testVoiceOverComesBackIntoATextOnceItHasLostItsPanel() throws {
+    /// A panel closes that the listener had opened from inside a text. VoiceOver is asked back at once, before the field it is on has gone. That is
+    /// all if it lands on the words in there. If it goes to the window's toolbar instead, it is asked a second time, having been told its window (B291).
+    func testVoiceOverComesBackIntoATextAsItsPanelCloses() throws {
         for follows in [true, false] {
             let place = Place(marksControl: false)
             defer { place.window.close() }
@@ -597,39 +597,30 @@ final class VoiceOverLandingTests: XCTestCase {
             // The panel's field, which is about to go.
             VoiceOverLanding.shared.voiceOverLanded(on: place.another)
             VoiceOverLanding.shared.comeBack(into: "area", in: place.window)
-            XCTAssertEqual(moves, [], "VoiceOver was asked before it had lost its place")
+            XCTAssertEqual(moves, [area], "VoiceOver was left to find its own way")
 
-            VoiceOverLanding.shared.voiceOverLanded(on: place.other)
-            XCTAssertEqual(moves, [area], "VoiceOver was left on the toolbar")
-            if follows { VoiceOverLanding.shared.voiceOverLanded(on: try XCTUnwrap(words.cell)) }
+            try VoiceOverLanding.shared.voiceOverLanded(on: follows ? XCTUnwrap(words.cell) : place.other)
+            XCTAssertEqual(moves, [area], "VoiceOver was asked again before it could follow")
             letTheMainQueueRun(for: VoiceOverArrival.macRetryDelay + 0.2)
             XCTAssertEqual(moves, follows ? [area] : [area, area], "VoiceOver follows: \(follows)")
             XCTAssertEqual(told, follows ? [] : [place.window], "VoiceOver follows: \(follows)")
         }
     }
 
-    /// A VoiceOver that comes back into the text by itself is asked nothing. One that the listener takes elsewhere, after the first request or by a
-    /// key before it, stays there (B291).
-    func testVoiceOverIsNotAskedBackWhereItIsNorFromWhereTheListenerGoes() {
-        for way in ["by itself", "moved on", "a key"] {
+    /// A VoiceOver that the listener takes elsewhere, by a key or by going on from where it landed, isn't asked back a second time (B291).
+    func testVoiceOverIsNotAskedBackAgainFromWhereTheListenerGoes() {
+        for way in ["moved on", "a key"] {
             let place = Place(marksControl: false)
             defer { place.window.close() }
             let area = addArea(holding: NSTextField(labelWithString: "The clerk copied the times out by hand."), to: place)
             moves = []
             VoiceOverLanding.shared.voiceOverLanded(on: place.another)
             VoiceOverLanding.shared.comeBack(into: "area", in: place.window)
-            switch way {
-            case "by itself":
-                VoiceOverLanding.shared.voiceOverLanded(on: area)
-            case "a key":
-                VoiceOverLanding.shared.keyGoesOn(in: place.window)
-                VoiceOverLanding.shared.voiceOverLanded(on: place.other)
-            default:
-                VoiceOverLanding.shared.voiceOverLanded(on: place.other)
-                VoiceOverLanding.shared.voiceOverLanded(on: place.marked)
-            }
+            if way == "a key" { VoiceOverLanding.shared.keyGoesOn(in: place.window) }
+            VoiceOverLanding.shared.voiceOverLanded(on: place.other)
+            if way == "moved on" { VoiceOverLanding.shared.voiceOverLanded(on: place.marked) }
             letTheMainQueueRun(for: VoiceOverArrival.macRetryDelay + 0.2)
-            XCTAssertEqual(moves, way == "moved on" ? [area] : [], way)
+            XCTAssertEqual(moves, [area], way)
         }
     }
 
