@@ -392,6 +392,9 @@ enum BookCloudError: Error, Equatable, Sendable {
     /// proven to hold every file of the book, or the files could not be
     /// taken off this device (FR46).
     case syncRemoval(SyncRemovalRefusal)
+    /// Remove Download refused: another book, whose title this is, uses the
+    /// same files, and they stay for this reason (B342).
+    indirect case sharedFiles(with: String, BookCloudError)
 
     /// Why the operation did not happen, in a few English words for a debug
     /// log line, which stays English whatever language the interface speaks.
@@ -425,6 +428,8 @@ enum BookCloudError: Error, Equatable, Sendable {
             return "the book is in use" // l10n: no (debug log text)
         case .syncRemoval(let refusal):
             return refusal.logReason
+        case .sharedFiles(_, let reason):
+            return "another book uses the same files: \(reason.logReason)" // l10n: no (debug log text)
         }
     }
 
@@ -521,6 +526,12 @@ enum BookCloudError: Error, Equatable, Sendable {
             return SyncWording.removeBookInUse
         case .syncRemoval(let refusal):
             return SyncWording.removalRefusal(refusal, isPhone: isPhone)
+        case .sharedFiles(let title, let reason):
+            return SentenceWording.joined([
+                // Translators: First sentence of why Remove Download was refused: two books in the library are kept in one folder on the disk, and the other one's files must stay. %@ is the title of that other book. The sentences that follow say why, and "the book" in them is that other one: "The book is open, so its download can't be removed. Close it first."
+                InterfaceText.line("bookCloudError.sharedFiles", "“\(title)” uses the same files."),
+                reason.explanation(in: provider, isPhone: isPhone),
+            ])
         }
     }
 }

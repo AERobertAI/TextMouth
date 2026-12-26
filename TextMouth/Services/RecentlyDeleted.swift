@@ -362,6 +362,8 @@ struct RecentlyDeleted: Sendable {
         if names.contains(Self.saved) {
             try move(entry.appendingPathComponent(Self.saved), entry.appendingPathComponent(Self.deleting))
         }
+        // As `FileImportService.deleteBookPackage(_:)` does, for a folder that came in read-only (B340).
+        SavedFile.forAll(in: entry, SavedFile.makeWritable)
         try files.removeItem(at: entry)
     }
 

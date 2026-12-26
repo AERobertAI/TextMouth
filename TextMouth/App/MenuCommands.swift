@@ -64,141 +64,65 @@ enum ActiveWindowType {
     case reader
 }
 
-/// FocusedValue key for the active window type
-struct ActiveWindowTypeKey: FocusedValueKey {
-    typealias Value = ActiveWindowType
-}
-
-struct CanReleaseMediaControlsKey: FocusedValueKey {
-    typealias Value = Bool
-}
-
 extension FocusedValues {
-    var activeWindowType: ActiveWindowType? {
-        get { self[ActiveWindowTypeKey.self] }
-        set { self[ActiveWindowTypeKey.self] = newValue }
-    }
+    /// FocusedValue key for the active window type.
+    @Entry var activeWindowType: ActiveWindowType?
 
-    var canReleaseMediaControls: Bool? {
-        get { self[CanReleaseMediaControlsKey.self] }
-        set { self[CanReleaseMediaControlsKey.self] = newValue }
-    }
-}
+    /// Whether the active window can release media controls.
+    @Entry var canReleaseMediaControls: Bool?
 
-/// Whether the reader whose window is key reads its book from the reading
-/// list (FR09), which Navigate > Next in Reading List and Previous in
-/// Reading List need. The reader's window publishes it as a scene value
-/// (`BookReaderWindowView`), so the commands stay available while
-/// VoiceOver reads the window's text, which holds no keyboard focus.
-struct ReadsFromReadingListKey: FocusedValueKey {
-    typealias Value = Bool
-}
+    /// Whether the reader whose window is key reads its book from the reading
+    /// list (FR09), which Navigate > Next in Reading List and Previous in
+    /// Reading List need. The reader's window publishes it as a scene value
+    /// (`BookReaderWindowView`), so the commands stay available while
+    /// VoiceOver reads the window's text, which holds no keyboard focus.
+    @Entry var readsFromReadingList: Bool?
 
-extension FocusedValues {
-    var readsFromReadingList: Bool? {
-        get { self[ReadsFromReadingListKey.self] }
-        set { self[ReadsFromReadingListKey.self] = newValue }
-    }
-}
+    /// Whether the book of the reader whose window is key has pages (PG02),
+    /// which Navigate > Go to Page… needs. The reader's window publishes it as a
+    /// scene value (`BookReaderWindowView`), so the command stays available while
+    /// VoiceOver reads the window's text, which holds no keyboard focus.
+    @Entry var readerHasPages: Bool?
 
-/// Whether the book of the reader whose window is key has pages (PG02),
-/// which Navigate > Go to Page… needs. The reader's window publishes it as a
-/// scene value (`BookReaderWindowView`), so the command stays available while
-/// VoiceOver reads the window's text, which holds no keyboard focus.
-struct ReaderHasPagesKey: FocusedValueKey {
-    typealias Value = Bool
-}
+    /// Whether the reader whose window is key shows a text book (FR78), whose
+    /// text View > Show Text As chooses the form of; an audiobook's text is
+    /// always plain. The reader's window publishes it as a scene value
+    /// (`BookReaderWindowView`), so the menu stays available while VoiceOver
+    /// reads the window's text, which holds no keyboard focus.
+    @Entry var readerShowsBookText: Bool?
 
-extension FocusedValues {
-    var readerHasPages: Bool? {
-        get { self[ReaderHasPagesKey.self] }
-        set { self[ReaderHasPagesKey.self] = newValue }
-    }
-}
+    /// How much of the formatted text shows at once in the reader whose window is
+    /// key (FR95), which View > Show Text By checks; nil when its book has no
+    /// pages to show one at a time (`ReaderViewModel.formattedTextScope`). The
+    /// reader's window publishes it as a scene value (`BookReaderWindowView`), so
+    /// the menu stays available while VoiceOver reads the window's text, which
+    /// holds no keyboard focus.
+    @Entry var readerTextScope: FormattedTextScope?
 
-/// Whether the reader whose window is key shows a text book (FR78), whose
-/// text View > Show Text As chooses the form of; an audiobook's text is
-/// always plain. The reader's window publishes it as a scene value
-/// (`BookReaderWindowView`), so the menu stays available while VoiceOver
-/// reads the window's text, which holds no keyboard focus.
-struct ReaderShowsBookTextKey: FocusedValueKey {
-    typealias Value = Bool
-}
+    /// Whether the key window is a reader, which Navigate > Next in Folder and
+    /// Previous in Folder need (0.2.5). The reader's window publishes it as a
+    /// scene value (`BookReaderWindowView`), so the commands stay available while
+    /// VoiceOver reads the window's text, which holds no keyboard focus, and
+    /// after a window switches to another book, which takes the focused view
+    /// away. (`activeWindowType` is a plain focused value, which leaves a menu
+    /// command dimmed then.)
+    @Entry var isReaderWindow: Bool?
 
-extension FocusedValues {
-    var readerShowsBookText: Bool? {
-        get { self[ReaderShowsBookTextKey.self] }
-        set { self[ReaderShowsBookTextKey.self] = newValue }
-    }
-}
+    /// The key Library window's selection as the Library menu's Remove names
+    /// it: Delete Download for feed items alone (REV11 F2). Each Library window
+    /// publishes its own as a scene value (`LibraryView`), so the title follows
+    /// the selection while VoiceOver reads the list, which holds no keyboard
+    /// focus.
+    @Entry var libraryRemovalSelection: LibraryRemovalSelection?
 
-/// How much of the formatted text shows at once in the reader whose window is
-/// key (FR95), which View > Show Text By checks; nil when its book has no
-/// pages to show one at a time (`ReaderViewModel.formattedTextScope`). The
-/// reader's window publishes it as a scene value (`BookReaderWindowView`), so
-/// the menu stays available while VoiceOver reads the window's text, which
-/// holds no keyboard focus.
-struct ReaderTextScopeKey: FocusedValueKey {
-    typealias Value = FormattedTextScope
-}
-
-extension FocusedValues {
-    var readerTextScope: FormattedTextScope? {
-        get { self[ReaderTextScopeKey.self] }
-        set { self[ReaderTextScopeKey.self] = newValue }
-    }
-}
-
-/// Whether the key window is a reader, which Navigate > Next in Folder and
-/// Previous in Folder need (0.2.5). The reader's window publishes it as a
-/// scene value (`BookReaderWindowView`), so the commands stay available while
-/// VoiceOver reads the window's text, which holds no keyboard focus, and
-/// after a window switches to another book, which takes the focused view
-/// away. (`activeWindowType` is a plain focused value, which leaves a menu
-/// command dimmed then.)
-struct IsReaderWindowKey: FocusedValueKey {
-    typealias Value = Bool
-}
-
-extension FocusedValues {
-    var isReaderWindow: Bool? {
-        get { self[IsReaderWindowKey.self] }
-        set { self[IsReaderWindowKey.self] = newValue }
-    }
-}
-
-/// The key Library window's selection as the Library menu's Remove names
-/// it: Delete Download for feed items alone (REV11 F2). Each Library window
-/// publishes its own as a scene value (`LibraryView`), so the title follows
-/// the selection while VoiceOver reads the list, which holds no keyboard
-/// focus.
-struct LibraryRemovalSelectionKey: FocusedValueKey {
-    typealias Value = LibraryRemovalSelection
-}
-
-extension FocusedValues {
-    var libraryRemovalSelection: LibraryRemovalSelection? {
-        get { self[LibraryRemovalSelectionKey.self] }
-        set { self[LibraryRemovalSelectionKey.self] = newValue }
-    }
-}
-
-/// The names of the views the key Library window's View pop-up offers to a
-/// window showing none, in order (design section 6 of
-/// LIBRARY-VIEWS-RESEARCH-2026-10-30.md): the Library menu's Go to View
-/// submenu lists them, the first nine with Go to View 1 to Go to View 9's
-/// keys. Each Library window publishes its own as a scene value
-/// (`LibraryView`), so the submenu follows the window in front while
-/// VoiceOver reads the list, which holds no keyboard focus.
-struct LibraryOfferedViewNamesKey: FocusedValueKey {
-    typealias Value = [String]
-}
-
-extension FocusedValues {
-    var libraryOfferedViewNames: [String]? {
-        get { self[LibraryOfferedViewNamesKey.self] }
-        set { self[LibraryOfferedViewNamesKey.self] = newValue }
-    }
+    /// The names of the views the key Library window's View pop-up offers to a
+    /// window showing none, in order (design section 6 of
+    /// LIBRARY-VIEWS-RESEARCH-2026-10-30.md): the Library menu's Go to View
+    /// submenu lists them, the first nine with Go to View 1 to Go to View 9's
+    /// keys. Each Library window publishes its own as a scene value
+    /// (`LibraryView`), so the submenu follows the window in front while
+    /// VoiceOver reads the list, which holds no keyboard focus.
+    @Entry var libraryOfferedViewNames: [String]?
 }
 
 // MARK: - A Window's Menu
@@ -797,91 +721,39 @@ struct BookmarkCommands: Commands {
     }
 }
 
-/// Whether the book of the reader whose window is key has text that Edit
-/// Text can open (FR05): a text book's, or a transcribed audiobook's. The
-/// reader publishes it as a scene value (`ReaderBookCommandsSupport`).
-struct CanEditBookTextKey: FocusedValueKey {
-    typealias Value = Bool
-}
-
 extension FocusedValues {
-    var canEditBookText: Bool? {
-        get { self[CanEditBookTextKey.self] }
-        set { self[CanEditBookTextKey.self] = newValue }
-    }
-}
+    /// Whether the book of the reader whose window is key has text that Edit
+    /// Text can open (FR05): a text book's, or a transcribed audiobook's. The
+    /// reader publishes it as a scene value (`ReaderBookCommandsSupport`).
+    @Entry var canEditBookText: Bool?
 
-/// Whether the book of the reader whose window is key is an audiobook of
-/// tracks whose manifest Edit Manifest can open (FR17). The reader
-/// publishes it as a scene value (`ReaderBookCommandsSupport`).
-struct CanEditBookManifestKey: FocusedValueKey {
-    typealias Value = Bool
-}
+    /// Whether the book of the reader whose window is key is an audiobook of
+    /// tracks whose manifest Edit Manifest can open (FR17). The reader
+    /// publishes it as a scene value (`ReaderBookCommandsSupport`).
+    @Entry var canEditBookManifest: Bool?
 
-extension FocusedValues {
-    var canEditBookManifest: Bool? {
-        get { self[CanEditBookManifestKey.self] }
-        set { self[CanEditBookManifestKey.self] = newValue }
-    }
-}
+    /// Whether the book of the reader whose window is key is one whose
+    /// pictures Describe Pictures… can describe
+    /// (`LibraryViewModel.canDescribePictures(of:)`). The reader publishes it
+    /// as a scene value (`ReaderBookCommandsSupport`).
+    @Entry var canDescribeBookPictures: Bool?
 
-/// Whether the book of the reader whose window is key is one whose
-/// pictures Describe Pictures… can describe
-/// (`LibraryViewModel.canDescribePictures(of:)`). The reader publishes it
-/// as a scene value (`ReaderBookCommandsSupport`).
-struct CanDescribeBookPicturesKey: FocusedValueKey {
-    typealias Value = Bool
-}
+    /// Whether the book of the reader whose window is key is an audiobook that
+    /// Transcribe Audio… can transcribe (FR05). The reader publishes it as a
+    /// scene value (`ReaderBookCommandsSupport`).
+    @Entry var canTranscribeBookAudio: Bool?
 
-extension FocusedValues {
-    var canDescribeBookPictures: Bool? {
-        get { self[CanDescribeBookPicturesKey.self] }
-        set { self[CanDescribeBookPicturesKey.self] = newValue }
-    }
-}
+    /// Whether the book of the reader whose window is key is an audiobook that
+    /// Attach Transcript… can give a transcript from a file (FMT23): one in a
+    /// package of its own that no transcript is being attached to already
+    /// (`TranscriptAttachments.canAttach`). The reader publishes it as a scene
+    /// value (`ReaderBookCommandsSupport`).
+    @Entry var canAttachBookTranscript: Bool?
 
-/// Whether the book of the reader whose window is key is an audiobook that
-/// Transcribe Audio… can transcribe (FR05). The reader publishes it as a
-/// scene value (`ReaderBookCommandsSupport`).
-struct CanTranscribeBookAudioKey: FocusedValueKey {
-    typealias Value = Bool
-}
-
-extension FocusedValues {
-    var canTranscribeBookAudio: Bool? {
-        get { self[CanTranscribeBookAudioKey.self] }
-        set { self[CanTranscribeBookAudioKey.self] = newValue }
-    }
-}
-
-/// Whether the book of the reader whose window is key is an audiobook that
-/// Attach Transcript… can give a transcript from a file (FMT23): one in a
-/// package of its own that no transcript is being attached to already
-/// (`TranscriptAttachments.canAttach`). The reader publishes it as a scene
-/// value (`ReaderBookCommandsSupport`).
-struct CanAttachBookTranscriptKey: FocusedValueKey {
-    typealias Value = Bool
-}
-
-extension FocusedValues {
-    var canAttachBookTranscript: Bool? {
-        get { self[CanAttachBookTranscriptKey.self] }
-        set { self[CanAttachBookTranscriptKey.self] = newValue }
-    }
-}
-
-/// Whether the book of the reader whose window is key is a transcribed
-/// audiobook whose transcript Delete Transcript… can delete (FR05). The
-/// reader publishes it as a scene value (`ReaderBookCommandsSupport`).
-struct CanDeleteBookTranscriptKey: FocusedValueKey {
-    typealias Value = Bool
-}
-
-extension FocusedValues {
-    var canDeleteBookTranscript: Bool? {
-        get { self[CanDeleteBookTranscriptKey.self] }
-        set { self[CanDeleteBookTranscriptKey.self] = newValue }
-    }
+    /// Whether the book of the reader whose window is key is a transcribed
+    /// audiobook whose transcript Delete Transcript… can delete (FR05). The
+    /// reader publishes it as a scene value (`ReaderBookCommandsSupport`).
+    @Entry var canDeleteBookTranscript: Bool?
 }
 
 /// The commands that act on a book as a whole, wherever it was chosen
@@ -1037,18 +909,11 @@ struct BookCommands: Commands {
     }
 }
 
-/// Whether the book of the reader whose window is key has a password and is
-/// unlocked, so the Book menu's Remove Password can take it off (FU09). The
-/// reader publishes it as a scene value (`ReaderBookCommandsSupport`).
-struct CanRemoveBookPasswordKey: FocusedValueKey {
-    typealias Value = Bool
-}
-
 extension FocusedValues {
-    var canRemoveBookPassword: Bool? {
-        get { self[CanRemoveBookPasswordKey.self] }
-        set { self[CanRemoveBookPasswordKey.self] = newValue }
-    }
+    /// Whether the book of the reader whose window is key has a password and is
+    /// unlocked, so the Book menu's Remove Password can take it off (FU09). The
+    /// reader publishes it as a scene value (`ReaderBookCommandsSupport`).
+    @Entry var canRemoveBookPassword: Bool?
 }
 
 extension Notification.Name {
@@ -1056,35 +921,19 @@ extension Notification.Name {
     static let removeBookPassword = Notification.Name("removeBookPassword") // l10n: no (a notification's name)
 }
 
-/// Whether Reload from Web is offered for the book of the reader whose
-/// window is key, or for the one book selected in the key Library window
-/// (`Book.offersWebReload`, FR69). The reader publishes it as a scene value
-/// (`ReaderBookCommandsSupport`), and so does the Library window
-/// (`LibraryWebReloadSupport`).
-struct CanReloadBookFromWebKey: FocusedValueKey {
-    typealias Value = Bool
-}
-
 extension FocusedValues {
-    var canReloadBookFromWeb: Bool? {
-        get { self[CanReloadBookFromWebKey.self] }
-        set { self[CanReloadBookFromWebKey.self] = newValue }
-    }
-}
+    /// Whether Reload from Web is offered for the book of the reader whose
+    /// window is key, or for the one book selected in the key Library window
+    /// (`Book.offersWebReload`, FR69). The reader publishes it as a scene value
+    /// (`ReaderBookCommandsSupport`), and so does the Library window
+    /// (`LibraryWebReloadSupport`).
+    @Entry var canReloadBookFromWeb: Bool?
 
-/// Whether the book of the reader whose window is key is an episode or
-/// article downloaded in its feed, which Move to Library… can move into the
-/// library (FR11, branch D). The reader publishes it as a scene value
-/// (`ReaderBookCommandsSupport`).
-struct CanMoveBookToLibraryKey: FocusedValueKey {
-    typealias Value = Bool
-}
-
-extension FocusedValues {
-    var canMoveBookToLibrary: Bool? {
-        get { self[CanMoveBookToLibraryKey.self] }
-        set { self[CanMoveBookToLibraryKey.self] = newValue }
-    }
+    /// Whether the book of the reader whose window is key is an episode or
+    /// article downloaded in its feed, which Move to Library… can move into the
+    /// library (FR11, branch D). The reader publishes it as a scene value
+    /// (`ReaderBookCommandsSupport`).
+    @Entry var canMoveBookToLibrary: Bool?
 }
 
 extension View {

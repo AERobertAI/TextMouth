@@ -1323,6 +1323,47 @@ final class StoreFetchTests: XCTestCase {
         XCTAssertEqual(try String(contentsOf: file, encoding: .utf8), "new")
     }
 
+    /// A file from a CD was read-only in the library too, and no new version could take its place (B340). Now one does,
+    /// whichever of the two is read-only, with the old file's tags, and can be replaced in its turn.
+    func testANewVersionTakesAReadOnlyFilesPlace() throws {
+        for (old, new) in [(0o444, 0o644), (0o555, 0o644), (0o644, 0o444), (0o444, 0o444)] as [(mode_t, mode_t)] {
+            let package = try makeSandboxDirectory("store-read-only"), told = String(old, radix: 8) + " by " + String(new, radix: 8)
+            let file = package.appendingPathComponent("book.txt"), staged = package.appendingPathComponent("staged")
+            try Data("old".utf8).write(to: file)
+            try Data("new".utf8).write(to: staged)
+            // The system keeps the Finder's tags as it keeps this.
+            let tag = KeptCopyNote(path: "book.txt", version: "a tag")
+            tag.write(on: file)
+            XCTAssertEqual(chmod(file.path, old), 0)
+            XCTAssertEqual(chmod(staged.path, new), 0)
+
+            XCTAssertNoThrow(try StoreFetch.moveIn(staged, to: "book.txt", in: package), told)
+
+            XCTAssertEqual(try String(contentsOf: file, encoding: .utf8), "new", told)
+            XCTAssertEqual(KeptCopyNote(on: file), tag, told)
+            XCTAssertTrue(FileManager.default.isWritableFile(atPath: file.path), told)
+        }
+    }
+
+    /// The copy of a read-only file that stays beside a new version is noted with its old name, as any other is (FU104). So is
+    /// one that an earlier version made, which could put no note on it.
+    func testAKeptCopyOfAReadOnlyFileHasItsNote() throws {
+        let world = try makeWorld()
+        let file = world.original.appendingPathComponent("book.txt"), digest = try FileDigest.sha256(of: file)
+        let copy = world.original.appendingPathComponent(PackageFileNames.keptDownloadPrefix + digest)
+        try FileManager.default.createDirectory(at: world.fetch.staging, withIntermediateDirectories: true)
+        XCTAssertEqual(chmod(file.path, 0o444), 0)
+        let note = KeptCopyNote(path: "book.txt", version: "manifest-1")
+
+        try world.fetch.keep(file, digest: digest, as: note, in: world.original)
+        XCTAssertEqual(KeptCopyNote(on: copy), note)
+
+        try FileManager.default.removeItem(at: copy)
+        try FileManager.default.copyItem(at: file, to: copy)
+        try world.fetch.keep(file, digest: digest, as: note, in: world.original)
+        XCTAssertEqual(KeptCopyNote(on: copy), note)
+    }
+
     // MARK: - What a power cut leaves (B174)
 
     /// Changes that a person can make to a file of `PowerCut.whole` and that look most like what a power cut leaves: the

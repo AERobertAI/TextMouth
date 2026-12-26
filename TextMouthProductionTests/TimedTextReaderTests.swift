@@ -1002,21 +1002,41 @@ final class TimedTextReaderTests: XCTestCase {
         }
     }
 
-    /// A file of millions of blank lines is held as offsets, not as a
-    /// slice of bytes for each (some 640 MB for 20 million lines on a Mac
-    /// with 8 GB), and is read by either reader in a moment.
+    /// A file of blank lines is held as offsets, not as a slice of bytes for
+    /// each (some 640 MB for 20 million lines on a Mac with 8 GB), and its
+    /// cost grows in proportion to the file in either reader. A fixed time
+    /// limit depends on the machine and its load (Q73), so the shortest of
+    /// three runs on 400,000 blank lines is compared with 100,000: a linear
+    /// read takes about four times as long, a quadratic one about sixteen,
+    /// checked against a limit of ten.
     func testAFileOfNothingButBlankLinesReadsInAMoment() throws {
-        let blank = [UInt8](repeating: 10, count: 4_000_000)
-        let webVTTFile = Data("WEBVTT\n\n00:01.000 --> 00:02.000\nHello.\n".utf8) + blank
-        let subRipFile = Data("1\n00:00:01,000 --> 00:00:02,000\nHello.\n".utf8) + blank
-
-        var texts: [String] = []
-        let elapsed = try ContinuousClock().measure {
-            texts = [try WebVTTReader.read(webVTTFile).cues[0].text, try SubRipReader.read(subRipFile).cues[0].text]
+        /// The shortest of three runs reading a WebVTT and a SubRip file with
+        /// `blankLines` trailing line feeds, checking that both keep the cue.
+        func shortest(_ blankLines: Int) throws -> Duration {
+            let blank = [UInt8](repeating: 10, count: blankLines)
+            let webVTTFile = Data("WEBVTT\n\n00:01.000 --> 00:02.000\nHello.\n".utf8) + blank
+            let subRipFile = Data("1\n00:00:01,000 --> 00:00:02,000\nHello.\n".utf8) + blank
+            var best: Duration?
+            for _ in 0..<3 {
+                var texts: [String?] = []
+                let elapsed = try ContinuousClock().measure {
+                    texts = [
+                        try WebVTTReader.read(webVTTFile).cues.first?.text,
+                        try SubRipReader.read(subRipFile).cues.first?.text,
+                    ]
+                }
+                XCTAssertEqual(texts, ["Hello.", "Hello."])
+                best = best.map { min($0, elapsed) } ?? elapsed
+            }
+            return try XCTUnwrap(best)
         }
 
-        XCTAssertEqual(texts, ["Hello.", "Hello."])
-        XCTAssertLessThan(elapsed, .seconds(TestMachine.allowed(10)))
+        let small = try shortest(100_000)
+        let large = try shortest(400_000)
+        // A clock too coarse to time the small run proves nothing about growth.
+        guard small > .microseconds(500) else { return }
+        let ratio = large / small
+        XCTAssertLessThan(ratio, 10, "4x the blank lines took \(ratio)x as long")
     }
 
     /// A hostile cue of 150,000 "<" and "{\" with no ">" or "}" after them

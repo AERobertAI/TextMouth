@@ -399,7 +399,7 @@ extension LibraryViewModel {
         do {
             try DatalessFiles.withoutDownloading {
                 let chapters = TextMouthPaths.podcastChaptersPath(in: package)
-                try moveReplacing(TextMouthPaths.podcastChaptersSetAsidePath(in: package), with: chapters)
+                try SavedFile.moveReplacing(chapters, TextMouthPaths.podcastChaptersSetAsidePath(in: package))
                 StoreFetch.noteDeleted([chapters.lastPathComponent], in: package)
             }
             DiagnosticLog.event(
@@ -454,17 +454,6 @@ extension LibraryViewModel {
                 "PODCAST_CHAPTERS_LEFT: \(book.title): every edit was undone, but the podcast's chapters "
                     + "could not be brought back: error \(failure.code) in \(failure.domain)"
             )
-        }
-    }
-
-    /// Moves `source` to `destination`, replacing a file already there.
-    /// - Throws: the error that kept the file from moving; a missing
-    ///   `source` is a missing-file error, whatever is at `destination`.
-    nonisolated private static func moveReplacing(_ destination: URL, with source: URL) throws {
-        if FileManager.default.fileExists(atPath: destination.path) {
-            _ = try FileManager.default.replaceItemAt(destination, withItemAt: source)
-        } else {
-            try FileManager.default.moveItem(at: source, to: destination)
         }
     }
 

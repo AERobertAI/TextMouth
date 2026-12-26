@@ -226,11 +226,7 @@ enum AudioEditBookRender {
             guard request.mayReplace() else { throw AudioEditError.bookIsOpen }
             do {
                 try SavedFile.flushAllToDisk(at: staged)
-                if FileManager.default.fileExists(atPath: destination.path) {
-                    _ = try FileManager.default.replaceItemAt(destination, withItemAt: staged)
-                } else {
-                    try FileManager.default.moveItem(at: staged, to: destination)
-                }
+                try SavedFile.moveReplacing(staged, destination)
             } catch {
                 let failure = error as NSError
                 throw AudioEditError.renderFailed("\(failure.domain) \(failure.code)")

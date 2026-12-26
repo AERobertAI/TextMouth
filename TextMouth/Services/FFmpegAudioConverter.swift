@@ -904,6 +904,7 @@ enum FFmpegAudioConverter {
         do {
             // A link would be copied as a link, and the write below would follow it into the file it names.
             try FileManager.default.copyItem(at: source.resolvingSymlinksInPath(), to: copy)
+            SavedFile.unlock(copy)
             let handle = try FileHandle(forWritingTo: copy)
             defer { try? handle.close() }
             try handle.seek(toOffset: count.offset)

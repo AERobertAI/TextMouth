@@ -372,7 +372,7 @@ package struct DAISYPackageInventory {
         for file in ordered {
             text += "\u{0}\(file.path)\u{0}\(file.size)"
         }
-        return Insecure.MD5.hash(data: Data(text.utf8)).map { String(format: "%02hhx", $0) }.joined()
+        return Insecure.MD5.hash(data: Data(text.utf8)).lowercaseHex
     }
 
     /// Copies every file of the book into `directory` at its path inside

@@ -1,5 +1,6 @@
 import CryptoKit
 import Foundation
+import TextMouthParsers
 
 // MARK: - Identity
 
@@ -25,6 +26,6 @@ package enum FeedItemIdentity {
             return "link:" + (link?.absoluteString ?? "") + "\u{1F}" + trimmedTitle
         }
         let digest = SHA256.hash(data: Data((summaryHTML ?? "").utf8))
-        return "summary:" + digest.prefix(16).map { String(format: "%02x", $0) }.joined()
+        return "summary:" + digest.prefix(16).lowercaseHex
     }
 }

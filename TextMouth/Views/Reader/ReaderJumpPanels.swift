@@ -58,8 +58,8 @@ enum JumpInputValidator {
     /// `raw` names: its label is `raw` once the spaces and line breaks
     /// around `raw` are set aside and case is ignored. More than one index is
     /// a label the book uses twice. The one rule `page(_:in:currentIndex:)`
-    /// takes its match by and `ReaderViewModel.goToPageLabelIsRepeated(_:)`
-    /// counts them by, so the two cannot disagree about what a label names.
+    /// takes its match by and `ReaderViewModel.occurrence(ofPageAt:)` counts
+    /// them by, so the two cannot disagree about what a label names.
     static func pageIndices(named raw: String, in pages: BookPages) -> [Int] {
         let typed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
         return pages.breaks.indices.filter {
@@ -183,11 +183,11 @@ enum JumpInputValidator {
 /// book's speech, and left a finished book short of its end (REV14). Go to
 /// Percent's moved the place by up to 0.05 percent of the book.
 ///
-/// Go to Page's field starts at the label of the page being read, and a
-/// label some other page of the book shares ("2" on the plates and again in
-/// the text) is a real answer on its own: Return on it goes to that label's
-/// next page, the only way to go on from one page of a label to the next
-/// without typing something else first (`submitsUnchanged`).
+/// Go to Page's field starts at the label of the page being read, which is
+/// an answer like any other (`submitsUnchanged`): Return goes to the page's
+/// first paragraph, as the user asked (B291), and where the book has several
+/// pages of that label ("2" on the plates and again in the text), to the
+/// next of them.
 enum JumpFieldOutcome: Equatable {
     /// The field holds the value it started at: nothing moves and nothing
     /// is said, and the panel closes as Cancel closes it.
@@ -279,9 +279,9 @@ struct JumpToTimePanel: View {
 /// numbers it ("12", "xii"), starting at the label of the page being read,
 /// which jumps to the start of the page typed. Go to Page… pressed again
 /// while the panel is open puts the keyboard back in the field
-/// (`focusRequests`). Return on the starting label when another page of the
-/// book carries it goes to that label's next page, so every page of a
-/// repeated label can be reached from the panel (`submitsUnchanged`).
+/// (`focusRequests`). Return on the starting label goes to the start of the
+/// page being read, or to the next page of a label that several carry, so
+/// that each of them can be reached from the panel (`submitsUnchanged`).
 struct JumpToPagePanel: View {
     @ObservedObject var viewModel: ReaderViewModel
     /// How many times Go to Page… was asked for
@@ -304,8 +304,7 @@ struct JumpToPagePanel: View {
             onJump: onJump,
             onCancel: onCancel,
             focusRequests: focusRequests,
-            // A label the book uses twice is an answer as it stands.
-            submitsUnchanged: viewModel.goToPageLabelIsRepeated(_:)
+            submitsUnchanged: true
         )
     }
 }
@@ -317,7 +316,7 @@ struct JumpToPagePanel: View {
 /// with a refused answer shown under the field and announced, so it can be
 /// corrected where it was typed. Jump on the value the field started at
 /// closes the panel as Cancel does, with nothing moved or said
-/// (`JumpFieldOutcome.unchanged`).
+/// (`JumpFieldOutcome.unchanged`), except in Go to Page (`submitsUnchanged`).
 ///
 /// ## A plain field
 /// Earlier panels layered auto-focus per field, character filtering, an
@@ -353,12 +352,10 @@ struct JumpFieldPanel: View {
     /// Go to Page… pressed again while its panel is open (PG03). The other
     /// panels leave it at 0.
     var focusRequests = 0
-    /// Whether Jump on `text`, which is the value the field started at, is
-    /// an answer to submit rather than no change: Go to Page's label that
-    /// another page carries too, whose next page Return goes to. The other
-    /// panels leave it at never, where the starting value is the place
-    /// itself and Jump on it moves nothing (`JumpFieldOutcome.unchanged`).
-    var submitsUnchanged: @MainActor (String) -> Bool = { _ in false }
+    /// Whether Jump on the value the field started at is an answer to submit,
+    /// as Go to Page's label is. The other panels round the place they start
+    /// at, so there it moves nothing (`JumpFieldOutcome.unchanged`).
+    var submitsUnchanged = false
 
     /// What is typed in the field.
     @State private var text: String = ""
@@ -451,7 +448,7 @@ struct JumpFieldPanel: View {
         switch JumpFieldOutcome.taking(
             text,
             startedAt: openingText,
-            submitsUnchanged: submitsUnchanged(text),
+            submitsUnchanged: submitsUnchanged,
             submit: submit
         ) {
         case .unchanged:

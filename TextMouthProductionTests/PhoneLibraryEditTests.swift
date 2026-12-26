@@ -991,6 +991,22 @@ extension PhoneLibraryEditTests {
         try store.erase(id)
         XCTAssertTrue(try store.entries().isEmpty)
     }
+
+    /// A folder from a CD, or a locked share, was as read-only in the
+    /// library, and nothing in such a folder could be deleted (B340).
+    func testABookInAReadOnlyFolderIsErased() throws {
+        let (store, book, _) = try removalFixture()
+        let id = try store.put(book, folderID: nil, retention: .month)
+        try store.commit(id)
+        let text = store.folder(id).appendingPathComponent(book.tmbDirectoryName).appendingPathComponent("Text", isDirectory: true)
+        XCTAssertEqual(chmod(text.path, 0o555), 0)
+        // Or the test's own folder would stay behind where this fails.
+        addTeardownBlock { _ = chmod(text.path, 0o755) }
+
+        try store.erase(id)
+
+        XCTAssertTrue(try store.entries().isEmpty)
+    }
 }
 
 extension PhoneLibraryEditTests {
