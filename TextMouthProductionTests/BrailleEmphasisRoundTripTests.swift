@@ -259,6 +259,33 @@ final class BrailleEmphasisRoundTripTests: XCTestCase {
         }
     }
 
+    /// Names marked separately keep their own signs (II §10b). Omit
+    /// redundant styling on a whole quotation (§10f) but keep a sign
+    /// inside plain quotes (§8). A partial word stays unmarked (§11a).
+    func testAmericanSeparateNamesAndQuotedWords() throws {
+        let work = try makeSandboxDirectory("BrailleNames")
+        var names = EmphasizedText()
+        for name in ["March", "April", "July", "June"] {
+            if !names.text.isEmpty { names.append(" ", []) }
+            names.append(contentsOf: name, .italic)
+        }
+        var quoted = EmphasizedText()
+        quoted.append(contentsOf: #""Stop!""#, .italic)
+        var inside = EmphasizedText("\"")
+        inside.append(contentsOf: "Stop", .italic)
+        inside.append(contentsOf: "!\"", [])
+        var partial = EmphasizedText()
+        partial.append(contentsOf: "read", .italic)
+        partial.append(contentsOf: "ing", [])
+        let inputs = [names, quoted, inside, partial]
+        for table in ["en-us-g1.ctb", "en_US.tbl"] {
+            let cells = try BrailleTranslator.translate(inputs, table: table, direction: .printToBraille, workingIn: work)
+            XCTAssertEqual(cells.map { $0.text.filter { $0 == "⠨" }.count }, [4, 0, 1, 0], table)
+            let back = try BrailleTranslator.translate(cells, table: table, direction: .brailleToPrint, workingIn: work)
+            XCTAssertEqual(back.map(\.text), inputs.map(\.text), table)
+        }
+    }
+
     /// The double sign repeats at each paragraph, with only one closing
     /// sign for the whole passage (BANA II §10c). The plain paragraph
     /// immediately afterwards cannot inherit emphasis.
