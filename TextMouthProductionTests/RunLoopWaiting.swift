@@ -71,6 +71,15 @@ extension XCTestCase {
         }
     }
 
+    /// `letTheMainQueueRun(for:)` for a test that is `async`.
+    @MainActor
+    func letTheMainQueueRunAsync(for seconds: TimeInterval) async {
+        await waitForMainQueueTurnAsync()
+        await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
+            DispatchQueue.main.asyncAfter(deadline: .now() + seconds) { continuation.resume() }
+        }
+    }
+
     /// Runs the main queue until it has done all it was given to do within
     /// the next `seconds`: now, in its next turn, or by `asyncAfter` with a
     /// delay of up to `seconds` that has begun by then.

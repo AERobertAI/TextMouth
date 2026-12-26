@@ -86,19 +86,21 @@ enum NextBookAsk {
 }
 
 extension XCTestCase {
-    /// Runs the main run loop for as long as an ask for a book already
+    /// Runs the main queue for as long as an ask for a book already
     /// announced, or a second one, could take to come from a reader that waits
-    /// `NextBookAsk.delay`: what was asked for afterwards is all there is.
+    /// `NextBookAsk.delay`: what was asked for afterwards is all there is. The
+    /// queue ends the wait, not the clock: a block that held the main thread
+    /// past the wait's end would keep an ask back that is still to come.
     @MainActor
     func waitOutAnotherAsk() {
-        spinMainRunLoop(for: NextBookAsk.longEnoughForAnother)
+        letTheMainQueueRun(for: NextBookAsk.longEnoughForAnother)
     }
 
     /// The same for an `async` test, which suspends: turning the run loop
     /// there would run the test's own main-actor work inside it.
     @MainActor
     func waitOutAnotherAskAsync() async {
-        try? await Task.sleep(for: .seconds(NextBookAsk.longEnoughForAnother))
+        await letTheMainQueueRunAsync(for: NextBookAsk.longEnoughForAnother)
     }
 }
 
