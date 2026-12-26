@@ -548,6 +548,61 @@ final class FormattedTextFollowingTests: XCTestCase {
         }
     }
 
+    /// The page's previous focus can be reported after a new skip, before
+    /// that skip has even asked for focus. Only the new landing may decide
+    /// whether the skip still needs to speak its sentence.
+    func testALateLandingDoesNotTakeTheNextSkipsWords() async throws {
+        let sample = Fixtures.sample()
+        let host = FormattedTextHost(chapters: [sample.chapter])
+        defer { host.takeDown() }
+        let text = host.coordinator
+        text.landingsAreTold = true
+        (text.landingDelay, text.landingAfterFocus, text.landingOnNewPage) = (3_600, 3_600, 3_600)
+        let spoken = sample.mark("second").lowerBound
+        guard await host.load(place(spoken)) else { return }
+        await moveVoiceOver(toBlock: 2, in: host)
+        host.focusIsInView = true
+
+        var said = 0
+        text.commandMoved(to: place(spoken + 3))
+        XCTAssertTrue(text.landsOnAnotherParagraph)
+        text.sayIfVoiceOverStays = { said += 1 }
+        text.voiceOverMovedInText()
+        XCTAssertEqual(text.focusedBlock, 2)
+        XCTAssertNotNil(text.sayIfVoiceOverStays)
+        XCTAssertEqual(said, 0)
+
+        // End the pause between presses. No landing is reported for the
+        // second paragraph, so the app says its words once.
+        (text.landingDelay, text.landingAfterFocus) = (0, 0)
+        text.skipPressedAgain()
+        let ended = await host.wait { text.focusedBlock == 8 && text.sayIfVoiceOverStays == nil }
+        XCTAssertTrue(ended)
+        XCTAssertEqual(said, 1)
+    }
+
+    /// A skip's words cannot be saved up for a later visit to the text.
+    func testLeavingOrGivingAnotherFocusCommandDropsTheWaitingSentence() async throws {
+        let host = FormattedTextHost(chapters: [Fixtures.sample().chapter])
+        defer { host.takeDown() }
+        let text = host.coordinator
+        guard await host.load(place(0)) else { return }
+        host.focusIsInView = true
+        text.landingDelay = 0
+        text.commandMoved(to: place(0))
+        text.sayIfVoiceOverStays = { XCTFail("spoke after the listener left") }
+        host.focusIsInView = false
+        await text.landing?.value
+        XCTAssertNil(text.sayIfVoiceOverStays)
+
+        host.focusIsInView = true
+        text.commandMoved(to: place(0))
+        text.sayIfVoiceOverStays = { XCTFail("spoke after a different command took over") }
+        text.focusLastOrSpokenBlock()
+        XCTAssertNil(text.landing)
+        XCTAssertNil(text.sayIfVoiceOverStays)
+    }
+
     /// A skip to another page: VoiceOver can't be on its paragraph already.
     /// However late it lands there, the landing is the one the app asked for,
     /// and the next one is the listener's own. What the skip left for

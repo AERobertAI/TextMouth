@@ -661,7 +661,13 @@ final class FormattedTextCoordinator: NSObject, ObservableObject, WKNavigationDe
     /// fetched back, and VoiceOver that is on the paragraph already stays.
     private func land() {
         landing = nil
-        guard holdsListener else { return }
+        // A previous paragraph may still be waiting for VoiceOver. Its
+        // timeout must not speak the sentence of this new request.
+        endWaitForVoiceOver()
+        guard holdsListener else {
+            sayIfVoiceOverStays = nil
+            return
+        }
         showSpokenPlace()
         // VoiceOver reads the paragraph as it comes to the page that loads now.
         if !isReady { sayIfVoiceOverStays = nil }
@@ -702,6 +708,9 @@ final class FormattedTextCoordinator: NSObject, ObservableObject, WKNavigationDe
     /// place of any focus that waited already, and of a skip's landing: the
     /// latest command decides.
     private func focus(_ target: FocusTarget, asASheetCloses: Bool = false) {
+        // An explicit focus command replaces a pending skip. A skip that
+        // is taking focus itself has already cleared its landing in land().
+        if landing != nil { sayIfVoiceOverStays = nil }
         endLanding()
         guard isReady || problem != nil else {
             focusWhenReady = (
@@ -781,7 +790,13 @@ final class FormattedTextCoordinator: NSObject, ObservableObject, WKNavigationDe
         pageIsNew = false
         let isOnThePagesFocus = voiceOverOnItsWay != nil
         endWaitForVoiceOver()
-        if isOnThePagesFocus { sayIfVoiceOverStays = nil } else { focusedBlock = nil }
+        if !isOnThePagesFocus {
+            focusedBlock = nil
+        } else if landing == nil {
+            // While another skip waits for quiet, this landing belongs
+            // to the previous paragraph. The new sentence is still owed.
+            sayIfVoiceOverStays = nil
+        }
         DiagnosticLog.event(.focus, "FORMATTED_FOCUS moved=\(isOnThePagesFocus ? "to the page's focus" : "by the listener")")
     }
 
@@ -800,11 +815,15 @@ final class FormattedTextCoordinator: NSObject, ObservableObject, WKNavigationDe
             try? await Task.sleep(for: .seconds(wait))
             guard !Task.isCancelled, let self else { return }
             self.voiceOverOnItsWay = nil
-            guard self.pageIsNew else {
+            let wasNew = self.pageIsNew
+            self.pageIsNew = false
+            // As for an actual landing, this deadline settles only the
+            // paragraph already asked for, never one still waiting.
+            guard self.landing == nil else { return }
+            guard wasNew else {
                 self.voiceOverStayed()
                 return
             }
-            self.pageIsNew = false
             self.sayIfVoiceOverStays = nil
             voiceOverFocusLog("FORMATTED_FOCUS untold=\(self.focusedBlock ?? -1)")
         }
