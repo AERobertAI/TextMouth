@@ -264,6 +264,8 @@ typedef struct {
 	/* Whose rules the table writes print by (`print_rules`), and whether it writes contractions (`writes_contractions`). */
 	int rules;
 	int is_written_contracted;
+	/* Only when reading Cantonese, where dot 6 may be a tone or an English capital. */
+	int reads_cantonese;
 	/* A single sign for every unknown character, or, in a few tables, different eight-dot
 	   signs for different characters. Both need the cells of liblouis's escapes. */
 	widechar unknown_sign;
@@ -4069,7 +4071,7 @@ sign_ellipsis(const widechar *cells, int start, int end, int n, int flag, cell_l
 	}
 }
 
-/* What `rewrite_words` writes a word with: `sign_dotted_letters`, `sign_ellipsis`, and `repeat_capitals`, which have
+/* What `rewrite_words` writes a word with: `sign_dotted_letters`, `sign_ellipsis`, `mark_cantonese_english` and `repeat_capitals`, which have
    no use for its `flag`; `sign_numbers`, whose `flag` says whether the table is contracted; or
    `fix_ebae_word`, whose says whether it reads ⠰ (`has_letter_sign`). */
 typedef void (*word_writer)(const widechar *cells, int start, int end, int n, int flag, cell_list *out);
@@ -5257,11 +5259,56 @@ read_ueb(const char *table, const table_emphasis *emphasis, const widechar *cell
 }
 
 /*
+ * Dot 6 ends a Cantonese syllable in the fifth tone (World Braille Usage, 3rd ed.,
+ * p. 170). Read it as an English capital sign only at the start of a word of
+ * letters, where it cannot be a tone. Without this, "Hello" reads as ",hel囉".
+ * For this call to liblouis only, use its computer capitals and tag lower case
+ * with dot 8 (`add_reading_rules`). Neither tag is ever written to a file.
+ */
+static void
+mark_cantonese_english(const widechar *cells, int start, int end, int n, int flag, cell_list *out) {
+	int first = start, stop = end, saved = out->count, capitals = 0;
+	(void)n;
+	(void)flag;
+	/* A pair of square brackets surrounds a word without blanks inside. */
+	if (end - start >= 4 && cells[start] == CELL_6 && cells[start + 1] == CELL_2356 &&
+			cells[end - 2] == CELL_2356 && cells[end - 1] == CELL_3) {
+		first += 2;
+		stop -= 2;
+	}
+	if (stop > first && cells[stop - 1] == CELL_46) stop--; /* English period */
+	if (first >= stop || cells[first] != CELL_6) goto unchanged;
+	put_cells(out, cells, start, first);
+	for (int i = first; i < stop; i++) {
+		int capital = capitals;
+		if (cells[i] == CELL_6) {
+			if (++i == stop) goto unchanged;
+			if (capitals && cells[i] == CELL_3) {
+				capitals = capital = 0;
+				i++;
+			} else {
+				capital = 1;
+				capitals = cells[i] == CELL_6;
+				if (capitals) i++;
+			}
+		}
+		if (i == stop || !is_letter_cell(cells[i])) goto unchanged;
+		put_cell(out, cells[i] | (capital ? D7 : D8));
+	}
+	put_cells(out, cells, stop, end);
+	return;
+unchanged:
+	/* A tone or the start of punctuation among the letters can belong to a Chinese word. */
+	out->count = saved;
+	put_cells(out, cells, start, end);
+}
+
+/*
  * Translates the braille `cells[0..n)` back to print into `*result`, as
  * `back` reads each record, reading its emphasis: through the pass of the
  * code the table writes its emphasis in (`read_ebae`, `read_ueb`), or
- * through liblouis alone, American and British braille with its initials in
- * capitals rewritten first (`sign_dotted_letters`). `result->typeform` holds the table's bits of
+ * through liblouis alone, first marking English words in Cantonese or the
+ * initials in American and British braille. `result->typeform` holds the table's bits of
  * every class; the caller keeps those of the readable ones. Returns 1, or
  * 0 when a translation fails.
  */
@@ -5269,8 +5316,11 @@ static int
 read_braille(const char *table, const table_emphasis *emphasis, const widechar *cells, int n,
 		translation *result) {
 	int has_initials = emphasis->rules == RULES_AMERICAN || emphasis->rules == RULES_BRITISH;
-	widechar *signed_cells = has_initials ? rewrite_words(cells, n, 0, sign_dotted_letters, &n) : NULL;
+	widechar *signed_cells = NULL;
 	int ok;
+	if (has_initials) signed_cells = rewrite_words(cells, n, 0, sign_dotted_letters, &n);
+	else if (emphasis->reads_cantonese && has_six_dots(cells, n))
+		signed_cells = rewrite_words(cells, n, 0, mark_cantonese_english, &n);
 	if (signed_cells != NULL) cells = signed_cells;
 	if (uses_code(emphasis, CODE_EBAE)) {
 		/* What liblouis misreads is rewritten in the cells first. A record
@@ -7555,6 +7605,12 @@ table_name(const char *table) {
 	return slash != NULL ? slash + 1 : table;
 }
 
+/* The Cantonese table and the wrapper macOS ships for it. */
+static int
+is_cantonese(const char *name) {
+	return strcmp(name, "zh-hk.ctb") == 0 || strcmp(name, "zh_HK.tbl") == 0;
+}
+
 /* Whether `table` is one of the language `code`, of two letters: "en" for "en-ueb-g1.ctb" and "en_US.tbl". liblouis's
    file names begin with the language, and the table's own comments, which name it too, are out of reach once it is
    loaded. */
@@ -7869,8 +7925,8 @@ look_up_unknown_sign(const char *table, table_emphasis *emphasis) {
 	if (t.length == 1 && (t.chars[0] & OWN_DOTS)) emphasis->unknown_sign = t.chars[0];
 	free_translation(&t);
 	/* The punctuation lists in World Braille Usage (3rd ed.), Ethiopia, p. 41,
-	   and Mandarin, p. 196, give no literary @ or ^ (B317). */
-	emphasis->spells_eight_dots = strcmp(name, "gez.tbl") == 0 || strcmp(name, "zh_CHN.tbl") == 0;
+	   Cantonese, p. 171, and Mandarin, p. 196, give no literary @ or ^ (B317). */
+	emphasis->spells_eight_dots = strcmp(name, "gez.tbl") == 0 || strcmp(name, "zh_CHN.tbl") == 0 || is_cantonese(name);
 	if (!emphasis->unknown_sign && !emphasis->spells_eight_dots) return 1;
 	if (!lou_charToDots(table, alphabet, dots, LETTERS, ucBrl)) return 0;
 	for (int i = 0; i < LETTERS; i++) {
@@ -7889,6 +7945,36 @@ look_up_unknown_sign(const char *table, table_emphasis *emphasis) {
 static int
 needs_code(const table_emphasis *emphasis, widechar cell) {
 	return emphasis->spells_eight_dots ? (cell & OWN_DOTS) != 0 && cell != CELL_ESCAPE : cell == emphasis->unknown_sign;
+}
+
+/*
+ * A Latin letter a table gave eight dots. World Braille Usage, third edition,
+ * Hong Kong (p. 52) refers to English (pp. 175-176). The Rules of Unified English
+ * Braille, 2024, §§8.3, 8.4 and 8.6: dot 6 for one capital, twice for a run,
+ * and 6-3 to end the run before a small letter. Keep the same alphabet as
+ * letter_cell, never assume that removing dots 7 and 8 gives a letter.
+ */
+static int
+put_latin_letter(const widechar *print, int at, int count, cell_list *out) {
+	widechar c = print[at];
+	widechar before = at > 0 ? print[at - 1] : 0;
+	widechar after = at + 1 < count ? print[at + 1] : 0;
+	int follows_capital = before >= 'A' && before <= 'Z';
+	if (c >= 'a' && c <= 'z') {
+		put_cell(out, letter_cell((char)c));
+		return 1;
+	}
+	if (c < 'A' || c > 'Z') return 0;
+	if (!follows_capital) {
+		put_cell(out, CELL_6);
+		if (after >= 'A' && after <= 'Z') put_cell(out, CELL_6);
+	}
+	put_cell(out, letter_cell((char)(c - 'A' + 'a')));
+	if (follows_capital && after >= 'a' && after <= 'z') {
+		put_cell(out, CELL_6);
+		put_cell(out, CELL_3);
+	}
+	return 1;
 }
 
 /*
@@ -7934,6 +8020,7 @@ spell_unknown_characters(const table_emphasis *emphasis, const widechar *print, 
 			put_cells(&out, t->chars, i, end);
 			continue;
 		}
+		if (emphasis->spells_eight_dots && put_latin_letter(print, at, count, &out)) continue;
 		character = (unsigned)print[at];
 		snprintf(code, sizeof code,
 				character < 0x10000 ? "'\\x%04x'" : character < 0x100000 ? "'\\y%05x'" : "'\\z%08x'", character);
@@ -8334,10 +8421,18 @@ static const char *const GREEK_MARKS[] = {
 	"noback always \\x201D 356-3",
 };
 
-/* Hebrew and Yiddish, and Ethiopic (World Braille Usage, 3rd ed., p. 41, brackets). */
+/* Hebrew and Yiddish, Ethiopic and Cantonese (World Braille Usage, 3rd ed., pp. 41, 171). */
 static const char *const SQUARE_BRACKETS[] = {
 	"noback always [ 6-2356",
 	"noback always ] 2356-3",
+};
+
+/* Cantonese, p. 171, notes 1 and 2. Leave a blank before an opening
+   bracket and after a closing bracket. Two adjacent brackets share one. */
+static const char *const CANTONESE_SPACING[] = {
+	"noback correct \"][\" \"]\\s[\"",
+	"noback correct _!$s[\"[\"] \"\\s[\"",
+	"noback correct [\"]\"]!$s \"]\\s\"",
 };
 
 /* Hungarian's: "’" that closes no word is its apostrophe, which the table writes as "'". */
@@ -8428,6 +8523,10 @@ add_rules(const char *table) {
 			{"he-IL.utb", RULES(SQUARE_BRACKETS)},
 			{"yi.utb", RULES(SQUARE_BRACKETS)},
 			{"gez.tbl", RULES(SQUARE_BRACKETS)},
+			{"zh-hk.ctb", RULES(SQUARE_BRACKETS)},
+			{"zh_HK.tbl", RULES(SQUARE_BRACKETS)},
+			{"zh-hk.ctb", RULES(CANTONESE_SPACING)},
+			{"zh_HK.tbl", RULES(CANTONESE_SPACING)},
 			/* The iPhone's two tables, and the names macOS has for them. */
 			{"hu-hu-g1.ctb", RULES(HUNGARIAN_MARKS)},
 			{"hu-hu-g2.ctb", RULES(HUNGARIAN_MARKS)},
@@ -8487,6 +8586,17 @@ add_reading_rules(const char *table) {
 #undef AFTER_LETTER
 	};
 	const char *name = table_name(table);
+	if (is_cantonese(name)) {
+		/* Keep a small English letter tagged by mark_cantonese_english from joining
+		   the next one as part of a Cantonese syllable. */
+		for (char c = 'a'; c <= 'z'; c++) {
+			char dots[7], rule[32];
+			name_dots(letter_cell(c), dots);
+			snprintf(rule, sizeof rule, "nofor always %c %s8", c, dots);
+			if (!lou_compileString(table, rule)) return 0;
+		}
+		return 1;
+	}
 	/* Without the pair in SQUARE_BRACKETS, each bracket reads as a 7 and a punctuation mark. */
 	if (strcmp(name, "gez.tbl") == 0)
 		return lou_compileString(table, "nofor always [ 6-2356") && lou_compileString(table, "nofor always ] 2356-3");
@@ -8544,6 +8654,7 @@ tmb_translate_stream(const char *table, tmb_mode mode, FILE *input, FILE *output
 	int status = TMB_EXIT_DONE;
 	if (mode != TMB_MODE_FORWARD && mode != TMB_MODE_BACK && mode != TMB_MODE_BACK_LIBLOUIS) return TMB_EXIT_USAGE;
 	look_up_emphasis(table, &emphasis);
+	emphasis.reads_cantonese = mode == TMB_MODE_BACK && is_cantonese(table_name(table));
 	/* Only these tables need the fallback. Reading and the English writing passes use no such sign. */
 	if (forward && emphasis.rules == RULES_OTHER && !look_up_unknown_sign(table, &emphasis)) return TMB_EXIT_TRANSLATION;
 	if (forward) look_up_typeset_marks(table, &emphasis);
