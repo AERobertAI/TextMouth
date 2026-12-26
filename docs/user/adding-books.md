@@ -270,7 +270,7 @@ Playlists, CUE sheets, and audio that TextMouth converts are in [Adding playlist
 - Adding from the share sheet (FR73) is not in this version yet.
 
 ## ZIP archives
-<!-- id: zip-archives; keys: archive, Create Folder, batch, textutil, braille helper, cancel; src: TextMouth/Services/ArchiveExtraction.swift, TextMouth/Services/FileImportService.swift, TextMouth/Parsers/BookFormat.swift -->
+<!-- id: zip-archives; keys: archive, Create Folder, batch, textutil, braille helper, cancel; src: TextMouth/Services/ArchiveExtraction.swift, TextMouth/Services/FileImportService.swift, TextMouth/Services/FileImportService+Collections.swift, TextMouth/Parsers/BookFormat.swift -->
 
 - A picture inside a ZIP of books, an audiobook's tracks, or a DAISY archive is not a book; a ZIP holding only pictures imports nothing (rename it to .cbz to read it as a comic), and a .cbz inside a ZIP of books imports as a comic.
 - Beside an audiobook's tracks, a picture, a comic, a spreadsheet, a caption file, or a FictionBook leaves the ZIP one audiobook.
@@ -285,6 +285,19 @@ Playlists, CUE sheets, and audio that TextMouth converts are in [Adding playlist
   - A rich text folder, a DAISY or a BARD book that came out of a ZIP of books stays without them.
     Import the ZIP again to get it whole, as a second copy.
 - A ZIP of several books imports each of them (an .rtfd folder inside is one book, not its separate files), and TextMouth offers to create a folder for them.
+- When TextMouth adds books separately from a ZIP, 7z or RAR archive, it keeps the archive and names the companion files it left out.
+  This also applies to an archive sent to the iPhone, even if another copy of a book arrives during the import.
+- If TextMouth skips a recording already in your library, it keeps the archive for a new or retimed transcript.
+  A transcript that another track took, or one whose words and times TextMouth could match to the same recording in your library, doesn't keep the archive.
+  A WavPack correction file (.wvc) or Kindle page file (.apnx) left behind does.
+- If you choose Replace Existing for a recording that came in an archive and TextMouth keeps your own transcript, the archive stays with the other one.
+- A cue sheet (.cue) or a cover picture left out of a batch also keeps the archive.
+  TextMouth counts a picture named cover, front or folder, or one named for a book in the same folder, such as Talk.jpg beside Talk.wav.
+  Other pictures and system files don't keep it.
+- A book in a format TextMouth can't read, such as a protected Audible file (.aax) or a DjVu document, keeps the archive too.
+- The alert names up to five of the files left out and counts the others.
+- With recordings in the batch, TextMouth also keeps the archive for manifest.json, podcastChapters.json, chapters.json, transcript.json, names ending in .chapters.json or .transcript.json, and a .json file named for a recording beside it.
+  A .txt file comes in as a separate book.
 - In a ZIP of several books, files in a DAISY book's folder that don't belong to the book aren't imported.
   The alert "Some Files Not Imported" gives the folder's name and theirs, and the ZIP is kept.
 - [Cancel Import](import-progress-and-errors.md#cancel-and-speaking-the-overlay) leaves books already imported in the library.

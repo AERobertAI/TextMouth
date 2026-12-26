@@ -552,7 +552,7 @@ final class ImportProgress: ObservableObject {
                 batch: subject,
                 imported: result.books.count,
                 skippedDuplicates: result.skippedDuplicates,
-                failed: result.failures.count
+                failed: result.failedCount
             )
             // Avoid formatting the entire failure report a second time.
             let hasAlert = result.hasSummary || result.foundNoNewBook

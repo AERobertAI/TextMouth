@@ -345,3 +345,12 @@ final class SevenZipImportTests: XCTestCase {
         XCTAssertEqual(result.books.map(\.title).sorted(), ["inside", "outside"])
     }
 }
+
+extension PhoneSentFilesTests {
+    /// Exercise the shared Inbox checks with the Mac test bundle's 7z writer.
+    func testSentSevenZipKeepsFilesBesideSkippedBooks() throws {
+        try verifySentArchive(named: "Notes.7z") { entries in
+            SevenZipBuilder.archive([.stored(entries)])
+        }
+    }
+}

@@ -352,8 +352,8 @@ final class LibraryViewModel: ObservableObject {
     var companionsLeftOut: ((_ source: URL, _ withItsBook: Bool) -> Void)?
 
     /// Tells `importEnded` that the import of `sources` ended, all of it in
-    /// `books`: none for a source whose books the library had before, and nil
-    /// if anything of it didn't come in.
+    /// `books`, including books skipped as duplicates. Pass nil if anything
+    /// is unaccounted for.
     /// - Returns: The files that stay on this device, for the alert that tells
     ///   of the end to offer again (`presentAlert(_:title:keeping:)`).
     @discardableResult

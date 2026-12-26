@@ -1,4 +1,5 @@
 import SwiftUI
+import TextMouthArchives
 import TextMouthBase
 import TextMouthParsers
 
@@ -102,7 +103,10 @@ extension LibraryViewModel {
         var match = LibraryChecksumMatch.none
         for book in books {
             switch checkChecksum(of: book) {
-            case .isTheFiles: match = .held
+            case .isTheFiles:
+                // Prefer a recording if another format happens to have the same bytes.
+                if case .heldAudio = match { break }
+                match = book.format.isAudio ? .heldAudio(book) : .held
             case .isUnproven, nil: if match == .none { match = .unproven }
             case .isAnothers: break
             }
@@ -607,7 +611,7 @@ extension LibraryViewModel {
             library.books.append(duplicate.book)
             save()
         }
-        finishKeeping(duplicate.book, from: duplicate, of: decision)
+        finishKeeping(duplicate.book, from: duplicate, originalURL: duplicate.originalURL, of: decision)
         return .success(nil)
     }
 
@@ -637,6 +641,7 @@ extension LibraryViewModel {
     private func finishKeeping(
         _ book: Book,
         from duplicate: ImportDecision.DuplicateBook,
+        originalURL: URL?,
         of decision: ImportDecision,
         offeringTranscription: Bool = true
     ) {
@@ -648,7 +653,7 @@ extension LibraryViewModel {
         addImportedBooksToReadingList([book], request: decision.request)
         finishAddedBook(
             book,
-            originalURL: duplicate.originalURL,
+            originalURL: originalURL,
             request: decision.request,
             followingAnswer: true,
             offeringTranscription: offeringTranscription
@@ -959,14 +964,27 @@ extension LibraryViewModel {
             // Nothing at such a place says that it isn't the one marked.
             tellOfImport(putNear)
         }
+        var originalURL = duplicate.originalURL
         if let unused = preparation.broughtTranscriptNotUsed {
             // The transcript file found beside the new copy's audio, which
             // the old copy's transcript took the place of, as the question
             // said, is named with the way to use it after all (B1).
-            tellOfImport(TranscriptionWording.broughtTranscriptNotUsed(fileName: unused.fileName))
+            var words = TranscriptionWording.broughtTranscriptNotUsed(fileName: unused.fileName)
+            // The listener can attach one that came in an archive only from there: its other copy is inside the book's
+            // package. So the archive stays (B284). A recording's own file may go: the transcript lies beside it.
+            if let original = originalURL, ArchiveInspection.isArchiveOrCompressedFile(named: original.lastPathComponent) {
+                originalURL = nil
+                if mayLetOriginalGo(decision.request) {
+                    words = SentenceWording.joined([words, ZipImportResult.originalKeptSentence])
+                }
+            }
+            tellOfImport(words)
             tellCompanionsLeftOut(of: duplicate.book, withItsBook: false)
         }
-        finishKeeping(preparation.book, from: duplicate, of: decision, offeringTranscription: !preparation.hasTranscript)
+        finishKeeping(
+            preparation.book, from: duplicate, originalURL: originalURL, of: decision,
+            offeringTranscription: !preparation.hasTranscript
+        )
         return .success(nil)
     }
 

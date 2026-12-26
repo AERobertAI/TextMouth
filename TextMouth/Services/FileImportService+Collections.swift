@@ -1,6 +1,7 @@
 import Foundation
 import TextMouthBase
 import TextMouthParsers
+import UniformTypeIdentifiers
 import ZIPFoundation
 
 // MARK: - Importing a Collection (FR65, FR66)
@@ -24,8 +25,86 @@ struct CollectionImportObservers {
     var batch: ((ZipImportProgress) -> Void)?
 }
 
-extension FileImportService {
+/// The files in an archive that belong beside its books, and those of them that the library has now: what an imported book
+/// took along, and a transcript that the library's copy of a recording has already (B284). The others keep the archive.
+struct ArchiveCompanions {
+    /// Every one that the search of the archive found, spelled as on the disk.
+    private let files: [URL]
+    /// The paths of those that the library has.
+    private var inLibrary: Set<String> = []
 
+    /// Begins with `files`, none of which the library has yet.
+    init(files: [URL]) { self.files = files }
+
+    /// Two files of one folder have the same stem when only their endings and capitals differ.
+    private static func stem(_ file: URL) -> String {
+        CompanionFiles.caseFolded(file.deletingPathExtension().path)
+    }
+
+    /// Notes what the library has of the files beside `file`, a book of the archive: all that its import takes when it
+    /// `cameIn`, by the lookups of the import itself, and otherwise the transcript that `copy`, the library's own, has too.
+    mutating func note(beside file: URL, cameIn: Bool, copy: Book? = nil) {
+        // An archive without any costs no look at the disk.
+        guard !files.isEmpty else { return }
+        let folder = file.deletingLastPathComponent()
+        let format = BookFormat.format(forExtension: file.pathExtension.lowercased())
+        if format == .audio, let caption = TranscriptPairing.besideFile(file).foundFile(forTrack: file.lastPathComponent),
+           cameIn || Self.holds(caption, in: copy) {
+            inLibrary.insert(folder.appendingPathComponent(caption.name).path)
+        }
+        guard cameIn, let other = format == .audio ? OwnAudioConverter.companion(of: file)
+            : format == .mobi ? KindlePageFile.companion(of: file) : nil else { return }
+        // The lookup can have found it under other capitals.
+        let name = (try? other.resourceValues(forKeys: [.nameKey]))?.name ?? other.lastPathComponent
+        inLibrary.insert(folder.appendingPathComponent(name).path)
+    }
+
+    /// The files that are only in the archive. One that a book refused has a notice of its own.
+    var leftOut: [ZipImportFailure] {
+        files.filter { !inLibrary.contains($0.path) }.map { ZipImportFailure.companion($0.lastPathComponent) }
+            .sortedStably { $0.fileName.localizedStandardCompare($1.fileName) == .orderedAscending }
+    }
+
+    /// Those of `extras`, the files that are no book TextMouth imports, that a batch must not lose, found beside `books`. It
+    /// imports each book by itself, so none takes the collection's cover, cue sheets or chapter list (B289). They count by
+    /// their usual names, or by a book's own. So does a book in a format that TextMouth can only refuse, as Audible's.
+    /// Anything else, such as a readme or a system file, goes with the archive.
+    static func recognized(among extras: [URL], beside books: [URL]) -> [URL] {
+        guard !extras.isEmpty else { return [] }
+        let audio = Set(BookFormat.audio.fileExtensions)
+        let recordings = Set(books.filter { audio.contains($0.pathExtension.lowercased()) }.map(stem))
+        let titles = Set(books.map(stem))
+        let covers = ["cover", "front", "folder"]
+        let chapterFiles = [AudioManifest.fileName, PackageFileNames.podcastChaptersFileName.lowercased(),
+                            PackageFileNames.transcriptFileName, "chapters.json"]
+        return extras.filter { file in
+            let name = file.lastPathComponent.lowercased()
+            let ending = file.pathExtension.lowercased()
+            if ending == "json" {
+                return !recordings.isEmpty && (chapterFiles.contains(name) || name.hasSuffix(".chapters.json")
+                    || name.hasSuffix(".transcript.json") || recordings.contains(stem(file)))
+            }
+            if UTType(filenameExtension: ending)?.conforms(to: .image) == true {
+                return covers.contains((name as NSString).deletingPathExtension) || titles.contains(stem(file))
+            }
+            return ending == KindlePageFile.fileExtension || ending == OwnAudioFormat.wavPack.companionExtension
+                || CueSheet.isCueSheet(file) || RefusedFormatAdvice.advice(forExtension: ending) != nil
+        }
+    }
+
+    /// Compare exactly what attaching the caption would store, including word timings.
+    /// A missing, damaged, truncated or stale transcript cannot prove a match.
+    private static func holds(_ caption: TranscriptPairing.FoundFile, in copy: Book?) -> Bool {
+        guard let copy, case .found(let transcript) = TranscriptStore.read(from: copy.tmbDirectory),
+              transcript.files.count == 1, let track = transcript.files.first,
+              track.fingerprint.digest == copy.md5Hash,
+              let document = try? TimedTextReader.read(fileAt: caption.url, as: caption.format),
+              document.skippedCueCount == 0, document.cutCueCount == 0 else { return false }
+        return track.sentences == document.sentences
+    }
+}
+
+extension FileImportService {
     /// Imports the archive `url` the person chose, a ZIP or RAR archive of
     /// one book or of many, made ready as `collection` (`CollectionArchive`:
     /// read as it is, its stand-in, or its plain copy), so that a protected

@@ -441,16 +441,19 @@ enum ImportProgressWording {
     /// book, and in which nothing failed, ends (`ZipImportResult
     /// .foundNoNewBook`): that its books were already in the library, or,
     /// when it found none, what the archive held instead
-    /// (`noBooksFound(in:holding:)`). `subject` is the archive's name.
+    /// (`noBooksFound(in:holding:)`). `subject` is the archive's name. Where
+    /// one of its books may not be in the library after all, it says too why
+    /// the archive stays (B254, B284).
     ///
     /// Until October 13, 2026 VoiceOver alone was told, and an
     /// announcement made while TextMouth had no window in front is never
     /// spoken, so an archive that took minutes to search could end with
     /// nothing said or shown at all.
     static func nothingImported(from subject: String, result: ZipImportResult) -> String {
-        result.skippedDuplicates > 0
-            ? noNewBooks(in: subject, alreadyInLibrary: result.skippedDuplicates)
-            : noBooksFound(in: subject, holding: result.nonBookFiles)
+        guard result.skippedDuplicates > 0 else { return noBooksFound(in: subject, holding: result.nonBookFiles) }
+        let alreadyThere = noNewBooks(in: subject, alreadyInLibrary: result.skippedDuplicates)
+        return result.skippedUnproven
+            ? SentenceWording.joined([alreadyThere, ZipImportResult.originalKeptUnprovenSentence]) : alreadyThere
     }
 
     /// That the archive `subject` holds no book TextMouth reads, and what

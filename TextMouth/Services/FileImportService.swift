@@ -650,6 +650,14 @@ struct ZipImportFailure: Equatable {
     /// For an incomplete book, what it is missing. A file that failed keeps
     /// the default, which nothing reads.
     var missing: Missing = .chapters
+
+    /// The summary groups companions so it gives the instructions just once.
+    var isCompanion = false
+
+    /// Name the file that stayed behind, never the book that was already in the library.
+    static func companion(_ name: String) -> Self {
+        Self(fileName: name, message: "", isCompanion: true)
+    }
 }
 
 /// Why a folder chosen to import holds no book to import as one (FR17):
@@ -776,6 +784,8 @@ struct ZipImportResult {
     /// the library or found earlier in the archive: none of them is
     /// imported, and none is a failure.
     var skippedDuplicates = 0
+    /// Library matches to recheck at insertion, excluding repeats within the batch.
+    var skippedLibraryHashes: Set<String> = []
     /// Whether one of those may not be there after all: the library's row has
     /// its checksum, and the book's files couldn't show that they are that
     /// file (B254); or it is a package, whose notes and places nothing has
@@ -788,6 +798,10 @@ struct ZipImportResult {
     /// then holds the only copy of (`ImportedBook.tookOnlyPartOfOriginal`):
     /// the ZIP is neither deleted nor offered for deletion.
     var tookOnlyPartOfABook = false
+
+    /// How many files failed to import, as the batch's end counts them. A
+    /// cover or a transcript that stayed in the archive didn't fail.
+    var failedCount: Int { failures.lazy.filter { !$0.isCompanion }.count }
 
     /// Whether the batch ran to its end without bringing a book into the
     /// library and without anything in it failing: every book it found was
@@ -829,7 +843,7 @@ struct ZipImportResult {
         func addSection(of entries: [ZipImportFailure], heading: (_ count: Int) -> String) {
             if !entries.isEmpty { sections.append(heading(entries.count) + "\n" + Self.lines(entries)) }
         }
-        addSection(of: failures) { count in
+        addSection(of: failures.filter { !$0.isCompanion }) { count in
             // Translators: Heading in the alert about a ZIP batch: how many files failed to import. One line for each file follows. %lld is the number of files.
             InterfaceText.line("zipImportResult.failureSummary.failed", "\(number: count) files failed:")
         }
@@ -860,12 +874,22 @@ struct ZipImportResult {
             sentences.append(ImportProgressWording.imported(books.count))
         }
         var lines = [SentenceWording.joined(sentences)] + ImportedBookNotice.lines(for: notices)
+        // A skipped companion did not fail to read. Say what was left out and
+        // how to get it, once for the whole batch, including unmatched captions.
+        // Each folder can hold a cover of one name, which is said once.
+        var seen: Set<String> = []
+        let names = failures.filter(\.isCompanion).map(\.fileName).filter { seen.insert($0).inserted }
+        if !names.isEmpty {
+            lines.append(ArchiveLeftoversWording.notImported(names))
+            if names.contains(where: { TimedTextFormat.cueFileFormat(forExtension: ($0 as NSString).pathExtension) != nil }) {
+                lines.append(TranscriptionWording.howToAttach())
+            }
+        }
         // The original's notice is a paragraph of its own.
-        if !incompleteBooks.isEmpty || lacksSound || cancellation != nil {
+        if !names.isEmpty || !incompleteBooks.isEmpty || lacksSound || cancellation != nil {
             lines.append(Self.originalKeptSentence)
         } else if skippedUnproven {
-            // Translators: Last sentence of the alert about a ZIP batch: the ZIP file was neither deleted nor offered for deletion, although the setting After Importing a Book asks for that, because a book in it was skipped as already in the library and TextMouth could not check that the library really has all of it.
-            lines.append(InterfaceText.line("zipImportResult.originalKeptUnproven", "The original file was kept, because TextMouth couldn't make sure that your library already has everything in it."))
+            lines.append(Self.originalKeptUnprovenSentence)
         }
         return lines.joined(separator: "\n")
     }
@@ -874,6 +898,12 @@ struct ZipImportResult {
     static var originalKeptSentence: String {
         // Translators: Sentence of an import's notice or alert: the original file was kept because something was left out of the book or the batch.
         InterfaceText.line("zipImportResult.originalKeptSentence", "The original file was kept.")
+    }
+
+    /// The sentence that says why an import kept the original file though it found all its books in the library.
+    static var originalKeptUnprovenSentence: String {
+        // Translators: Last sentence of the alert about a ZIP batch: the ZIP file was neither deleted nor offered for deletion, although the setting After Importing a Book asks for that, because a book in it was skipped as already in the library and TextMouth could not check that the library really has all of it.
+        InterfaceText.line("zipImportResult.originalKeptUnproven", "The original file was kept, because TextMouth couldn't make sure that your library already has everything in it.")
     }
 
     /// One "file: message" line per entry.
@@ -970,6 +1000,8 @@ struct ImportCandidates: Equatable {
     /// The archives inside that could not be searched, and the folders of
     /// DAISY books with files the batch passes over.
     var failures: [ZipImportFailure] = []
+    /// A companion stays unclaimed until an imported or verified book accounts for it.
+    var companions: [URL] = []
     /// The files passed over as no book TextMouth imports.
     var nonBookFiles = NonBookFiles()
 
@@ -977,6 +1009,7 @@ struct ImportCandidates: Equatable {
     /// `candidates`'.
     static func += (candidates: inout ImportCandidates, other: ImportCandidates) {
         candidates.books += other.books
+        candidates.companions += other.companions
         candidates.failures += other.failures
         candidates.nonBookFiles += other.nonBookFiles
     }
@@ -2894,6 +2927,8 @@ enum FileImportService {
         case .found(let candidates):
             let imported = importSupportedFiles(
                 candidates.books,
+                // An archive without any book stays anyway, and its alert says what it holds.
+                companionFiles: candidates.books.isEmpty ? [] : candidates.companions,
                 toFolder: folderPath,
                 existingHashes: existingHashes,
                 existingBookIDs: existingBookIDs,
@@ -2911,6 +2946,7 @@ enum FileImportService {
                 incompleteBooks: imported.incompleteBooks,
                 cancellation: imported.cancellation,
                 skippedDuplicates: imported.skippedDuplicates,
+                skippedLibraryHashes: imported.skippedLibraryHashes,
                 skippedUnproven: imported.skippedUnproven,
                 nonBookFiles: candidates.nonBookFiles,
                 tookOnlyPartOfABook: imported.tookOnlyPartOfABook
@@ -2975,6 +3011,7 @@ enum FileImportService {
         ) else { return ImportCandidates() }
 
         var found = ImportCandidates()
+        var extras: [URL] = []
         for case let url as URL in entries {
             if (try? url.resourceValues(forKeys: [.isDirectoryKey]))?.isDirectory == true {
                 if entries.skipFinderMetadataFolder(url, isDirectory: true) { continue }
@@ -3009,15 +3046,21 @@ enum FileImportService {
                 found.books.append(url)
             } else {
                 found.nonBookFiles.add(url)
+                extras.append(url)
             }
         }
         // A mixed ZIP is imported file by file. Each audio file will find
         // its own transcript, exactly as when both were picked together.
         let sources = TranscriptPairing.bookSources(found.books)
-        found.books = sources.books
-        for unused in sources.unmatched {
-            found.failures.append(ZipImportFailure(fileName: unused.lastPathComponent, message: TranscriptionWording.howToAttach()))
+        // Include every caption removed from the book list, even one the
+        // pairing lookup missed on a case-sensitive volume. A standalone
+        // caption remains a book. Nested batches already listed their own.
+        if sources.books.count != found.books.count {
+            let standalone = Set(sources.books)
+            found.companions += found.books.filter { !standalone.contains($0) }
         }
+        found.books = sources.books
+        found.companions += ArchiveCompanions.recognized(among: extras, beside: found.books)
         found.books.sortStably { $0.path.localizedStandardCompare($1.path) == .orderedAscending }
         found.failures.sortStably { $0.fileName.localizedStandardCompare($1.fileName) == .orderedAscending }
         return found
@@ -3072,6 +3115,8 @@ enum FileImportService {
     /// Library Only retained, by taking that one back where it is. A package
     /// that cannot be identified is listed among the failures.
     /// - Parameters:
+    ///   - companionFiles: the files that the search of the archive found
+    ///     to belong beside these books.
     ///   - existingHashes: the checksums of the books the library holds; a
     ///     file known by one of them is skipped as a duplicate.
     ///   - existingBookIDs: the books the library lists; a package whose
@@ -3100,6 +3145,7 @@ enum FileImportService {
     ///     given as each step on the book's package begins.
     static func importSupportedFiles(
         _ supportedFiles: [URL],
+        companionFiles: [URL] = [],
         toFolder folderPath: String,
         existingHashes: Set<String> = [],
         existingBookIDs: Set<UUID> = [],
@@ -3117,9 +3163,14 @@ enum FileImportService {
         var incompleteBooks: [ZipImportFailure] = []
         var notices: [ImportedBookNotice] = []
         var lacksSound = false
-        // The books skipped as duplicates, which the batch's end says when
-        // it brings no new book (FR10).
+        // A book's checksum covers none of the files beside it. Only a
+        // successful import can account for a shared companion (B284).
         var skippedDuplicates = 0
+        var skippedLibraryHashes: Set<String> = []
+        var companions = ArchiveCompanions(files: companionFiles)
+        // The library's recordings whose files were read, by checksum, for
+        // the transcripts beside further copies of them.
+        var verifiedAudio: [String: Book] = [:]
         // Whether one of them may not be in the library after all (B254).
         var skippedUnproven = false
         var tookOnlyPartOfABook = false
@@ -3132,6 +3183,23 @@ enum FileImportService {
         // naming one of them never becomes a second row of it.
         var seenBookIDs = existingBookIDs
 
+        /// Report every skipped companion before the extraction is removed,
+        /// even when cancellation stopped the batch at a later book.
+        func result(cancellation: ZipImportCancellation? = nil) -> ZipImportResult {
+            ZipImportResult(
+                books: books,
+                failures: failures + companions.leftOut,
+                notices: notices,
+                lacksSound: lacksSound,
+                incompleteBooks: incompleteBooks,
+                cancellation: cancellation,
+                skippedDuplicates: skippedDuplicates,
+                skippedLibraryHashes: skippedLibraryHashes,
+                skippedUnproven: skippedUnproven,
+                tookOnlyPartOfABook: tookOnlyPartOfABook
+            )
+        }
+
         // The size each book is timed by, which the estimate of the time
         // left weighs it by, read once for those who listen (FR10).
         if let progress {
@@ -3143,16 +3211,7 @@ enum FileImportService {
             // A cancelled batch stops before its next book. Each book is
             // published or discarded by its own import, so nothing is staged.
             if isCancelled() {
-                return ZipImportResult(
-                    books: books,
-                    failures: failures,
-                    notices: notices,
-                    lacksSound: lacksSound,
-                    incompleteBooks: incompleteBooks,
-                    cancellation: .afterBooks(completed: index, total: total),
-                    skippedDuplicates: skippedDuplicates,
-                    skippedUnproven: skippedUnproven
-                )
+                return result(cancellation: .afterBooks(completed: index, total: total))
             }
 
             // Tells the overlay that this book, numbered from 1, began
@@ -3185,14 +3244,17 @@ enum FileImportService {
             if let hash, unprovenHashes.remove(hash) != nil {
                 switch match(hash) {
                 case .held: break
+                case .heldAudio(let recording): verifiedAudio[hash] = recording
                 case .unproven: skippedUnproven = true
                 case .none:
                     seenHashes.remove(hash)
                     isKnownChecksum = false
                 }
+                if isKnownChecksum { skippedLibraryHashes.insert(hash) }
             }
             if isKnownChecksum || isListedBook {
                 skippedDuplicates += 1
+                companions.note(beside: fileURL, cameIn: false, copy: hash.flatMap { verifiedAudio[$0] })
                 // A package can hold another file of the listed book, and
                 // places, notes and an edited text of its own.
                 if package != nil { skippedUnproven = true }
@@ -3215,6 +3277,11 @@ enum FileImportService {
                 seenHashes.insert(imported.book.md5Hash)
                 seenBookIDs.insert(imported.book.id)
                 books.append(imported.book)
+                companions.note(beside: fileURL, cameIn: true)
+                // A second folder can hold the same recording and captions.
+                if imported.book.format.isAudio {
+                    verifiedAudio[imported.book.md5Hash] = imported.book
+                }
                 if imported.tookOnlyPartOfOriginal { tookOnlyPartOfABook = true }
                 if let left = imported.archiveLeftovers, !left.otherBooks.isEmpty {
                     failures.append(ZipImportFailure(
@@ -3242,16 +3309,7 @@ enum FileImportService {
                 // The reader cancelled while this book converted (a textutil
                 // child was killed): the batch stops here as it does between
                 // books, and this book, staged and removed, is no failure.
-                return ZipImportResult(
-                    books: books,
-                    failures: failures,
-                    notices: notices,
-                    lacksSound: lacksSound,
-                    incompleteBooks: incompleteBooks,
-                    cancellation: .afterBooks(completed: index, total: total),
-                    skippedDuplicates: skippedDuplicates,
-                    skippedUnproven: skippedUnproven
-                )
+                return result(cancellation: .afterBooks(completed: index, total: total))
             } catch {
                 // The summary names the file, so the message is the reason
                 // alone: the step that failed and why.
@@ -3265,16 +3323,7 @@ enum FileImportService {
             progress?(.importing(done: number, total: total))
         }
 
-        return ZipImportResult(
-            books: books,
-            failures: failures,
-            notices: notices,
-            lacksSound: lacksSound,
-            incompleteBooks: incompleteBooks,
-            skippedDuplicates: skippedDuplicates,
-            skippedUnproven: skippedUnproven,
-            tookOnlyPartOfABook: tookOnlyPartOfABook
-        )
+        return result()
     }
 
     /// Delete a book's entire .tmb package.

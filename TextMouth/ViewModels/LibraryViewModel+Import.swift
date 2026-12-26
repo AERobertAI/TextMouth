@@ -1177,7 +1177,7 @@ extension LibraryViewModel {
 
     /// Whether the "After Importing a Book" preference deletes the originals
     /// of `request` or asks about them, so that one kept has to be told of.
-    private func mayLetOriginalGo(_ request: ImportRequest) -> Bool {
+    func mayLetOriginalGo(_ request: ImportRequest) -> Bool {
         request.appliesAfterImportingBehavior && configService.config.importDeleteBehavior != .keepOriginal
     }
 
@@ -1214,19 +1214,31 @@ extension LibraryViewModel {
         }
         save()
         let acceptedIDs = Set(acceptedBooks.map(\.id))
-        // An archive stays that holds more than came in, or no book at all.
+        // A match at insertion proves nothing about the other copy's
+        // files. Its transcript may be only in the package we couldn't
+        // list (B284). Keep a sent archive just as we keep a chosen one.
+        let lateDuplicates = result.books.count - acceptedBooks.count
+        // A skipped book may have gone since verification. Record one current
+        // copy per checksum for the iPhone's Inbox check after a restart.
+        var missing = result.skippedLibraryHashes
+        var wholeIDs = acceptedIDs
+        for book in library.books where !book.isFeedItem {
+            if missing.isEmpty { break }
+            if missing.remove(book.md5Hash) != nil { wholeIDs.insert(book.id) }
+        }
+        let unproven = result.skippedUnproven || lateDuplicates > 0 || !missing.isEmpty
         let foundNothing = result.foundNoNewBook && result.skippedDuplicates == 0
+        let whole = !result.keepsOriginal && !foundNothing && !unproven
         let kept = endImport(
-            of: [originalURL] + request.laterVolumes, wholeIn: result.keepsOriginal || foundNothing ? nil : Array(acceptedIDs)
+            of: [originalURL] + request.laterVolumes, wholeIn: whole ? Array(wholeIDs) : nil
         )
-        // VoiceOver counts only the books that joined. Keep the original
-        // result for the file reports and the decision to retain the ZIP.
+        // VoiceOver counts only the books that joined.
         let progressResult = ZipImportResult(
             books: acceptedBooks, failures: result.failures,
             notices: result.notices.filter { acceptedIDs.contains($0.bookID) }, lacksSound: result.lacksSound,
             incompleteBooks: result.incompleteBooks, cancellation: result.cancellation,
-            skippedDuplicates: result.skippedDuplicates + (result.books.count - acceptedBooks.count),
-            skippedUnproven: result.skippedUnproven && (mayLetOriginalGo(request) || !kept.isEmpty),
+            skippedDuplicates: result.skippedDuplicates + lateDuplicates,
+            skippedUnproven: unproven && (mayLetOriginalGo(request) || !kept.isEmpty),
             nonBookFiles: result.nonBookFiles
         )
         progressResult.notices.forEach { $0.log() }
@@ -1248,8 +1260,7 @@ extension LibraryViewModel {
                 keeping: kept
             )
         }
-        if !result.keepsOriginal, !result.tookOnlyPartOfABook,
-           !acceptedBooks.isEmpty, acceptedBooks.count == result.books.count,
+        if whole, !result.tookOnlyPartOfABook, !acceptedBooks.isEmpty,
            let question = originalFileQuestion(for: originalURL, of: nil, request: request) {
             ask(question)
         }
