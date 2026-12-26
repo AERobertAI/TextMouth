@@ -236,6 +236,7 @@ final class PDFPageComposer {
         }
         try composer.compose(document)
         composer.endPage()
+        composer.structure.putCutContentInSpans()
         composer.addOutline()
         context.addDocumentMetadata(PDFDocumentMetadata.packet(for: document.book, outline: composer.outline) as CFData)
         return PDFDrawing(structure: composer.structure, outline: composer.outline)

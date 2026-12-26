@@ -142,6 +142,26 @@ final class PDFExportWriterTests: XCTestCase {
         XCTAssertGreaterThan(pdf.pageCount, 2)
     }
 
+    /// A paragraph that goes on over pages, with a link that does too, is one
+    /// paragraph and one link, whose words stand in a span on each page: words
+    /// that either held itself would not be read on the pages after the first.
+    func testAParagraphAndALinkOverPagesHaveASpanOnEach() throws {
+        let linked = counted(1200, "link")
+        let paragraph: [ExportRun] = [ExportRun("Before "), ExportRun(linked, link: "https://example.org/long"), ExportRun(" and after.")]
+        let blocks: [ExportBlock] = [.paragraph(paragraph), .paragraph([ExportRun("On one page.")])]
+        let pdf = try export(ExportDocument(book: ExportBookDetails(title: "Cut", language: "en"), blocks: blocks)).pdf
+
+        XCTAssertEqual(pdf.problems, [])
+        XCTAssertEqual(pdf.document.children.map { words($0.text) }, blocks.map { words($0.plainText) })
+        let cut = try XCTUnwrap(pdf.document.children.first)
+        XCTAssertEqual(cut.children.map(\.role), ["Span", "Link", "Span"])
+        let link = cut.children[1]
+        XCTAssertGreaterThan(link.pages.count, 1)
+        XCTAssertEqual(link.children.map(\.role), Array(repeating: "Span", count: link.pages.count))
+        XCTAssertEqual(link.children.map(\.pages), link.pages.sorted().map { [$0] })
+        XCTAssertEqual(pdf.document.children.last?.kids, [.content("On one page.", page: pdf.pageCount)], "a paragraph on one page holds its words itself")
+    }
+
     /// Code longer than a page is one code element whose words are the code,
     /// every line end kept, the one at the page's end too, and an empty line
     /// an empty line.
@@ -497,6 +517,12 @@ final class PDFExportWriterTests: XCTestCase {
         try PDFExportWriter().write(document, options: NoTextExportOptions(), to: url, cancellation: BookExportCancellation())
         XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: folder.path), ["\(name).pdf"], "the pages' own file is removed")
         return (url, try PDFStructureReader(contentsOf: url))
+    }
+
+    /// `count` words, each `word` and its number, apart by spaces: a text of
+    /// which it shows when a word is missing, said twice, or out of its place.
+    private func counted(_ count: Int, _ word: String) -> String {
+        (1...count).map { "\(word)\($0)" }.joined(separator: " ")
     }
 
     /// `text` as its words: what is between its white space.

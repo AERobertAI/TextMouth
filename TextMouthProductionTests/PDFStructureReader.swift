@@ -28,6 +28,11 @@ import Foundation
 ///   page follows the structure's tab order [28-004, 28-008, 28-011];
 /// - every font is in the file and its codes map to Unicode [31-009 to 31-027
 ///   in part].
+/// One rule more is not the standard's. Apple's own engine, which Preview and
+/// Safari show a PDF with and VoiceOver reads there, passes over words that are
+/// tagged as the standard allows (`Scripts/agents/probes/pdf-tags-probe.m`):
+/// - an element that holds content itself is read on that content's page alone,
+///   so nothing it holds, or an element under it holds, may be on another page.
 /// Rules that depend on the book are apart (`headingProblems`, `language`,
 /// `title`, `claimsStandard`), for a test to hold against its book.
 struct PDFStructureReader {
@@ -67,13 +72,26 @@ struct PDFStructureReader {
                 return nil
             }
         }
+
+        /// The pages of the content it holds itself, from 1.
+        var ownPages: Set<Int> {
+            Set(kids.compactMap { kid in
+                if case .content(_, let page) = kid { return page }
+                return nil
+            })
+        }
+
+        /// The pages of all its content, that of the elements under it included.
+        var pages: Set<Int> {
+            children.reduce(into: ownPages) { $0.formUnion($1.pages) }
+        }
     }
 
     /// One thing an element holds.
     indirect enum Kid: Equatable {
         case element(Element)
-        /// Content of a page: the words its glyphs show.
-        case content(String)
+        /// Content of a page: the words its glyphs show, and the page's number, from 1.
+        case content(String, page: Int)
         /// A link annotation: where it leads, and the words it is described by.
         case link(address: String?, contents: String?)
 
@@ -81,7 +99,7 @@ struct PDFStructureReader {
         var text: String {
             switch self {
             case .element(let element): return element.text
-            case .content(let text): return text
+            case .content(let text, _): return text
             case .link: return ""
             }
         }
@@ -309,7 +327,7 @@ struct PDFStructureReader {
             if owners.updateValue(holder, forKey: MarkKey(page: page, mark: mark)) != nil {
                 problems.append("page \(page + 1): content \(mark) is in two elements")
             }
-            return .content(text)
+            return .content(text, page: page + 1)
         }
 
         /// The element that `dictionary` is.
@@ -440,6 +458,9 @@ struct PDFStructureReader {
                 }
             }
             if !Self.standardRoles.contains(element.role) { problems.append("\(element.role) is no standard structure type") }
+            if let page = element.ownPages.min(), element.pages != [page] {
+                problems.append("a \(element.role) holds content of page \(page) itself and goes on over the page's end")
+            }
             switch element.role {
             case "Table": hold(["TR", "THead", "TBody", "TFoot", "Caption"])
             case "THead", "TBody", "TFoot": hold(["TR"])

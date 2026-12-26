@@ -167,9 +167,9 @@ struct PDFStructure: Equatable, Sendable {
     }
 
     /// Puts the content that is kid `place` of `element` into a span of its
-    /// own that says its exact words are `text`, for content whose glyphs do
-    /// not spell them in reading order.
-    mutating func wrapContent(at place: Int, of element: Int, inSpanSaying text: String) {
+    /// own, which says its exact words are `text` where its glyphs do not
+    /// spell them in reading order. A kid that is no content stays as it is.
+    mutating func wrapContent(at place: Int, of element: Int, inSpanSaying text: String? = nil) {
         guard elements[element].kids.indices.contains(place),
               case let .content(page, mark) = elements[element].kids[place] else { return }
         let span = elements.count
@@ -187,6 +187,39 @@ struct PDFStructure: Equatable, Sendable {
         elements.removeLast()
     }
 
+    /// Puts the content that an element holds itself into spans, for every
+    /// element that goes on over a page's end: called once, when the last page
+    /// is drawn. An element's own content is then all on one page.
+    ///
+    /// The standard lets an element hold content of several pages, but Apple's
+    /// engine, which Preview and Safari show a PDF with and VoiceOver reads
+    /// there, takes an element that holds content itself for one of that
+    /// content's page, and passes over all that it, or an element under it,
+    /// holds on another: half of every paragraph that a page's end cuts. An
+    /// element that holds nothing but elements is read on each of their pages
+    /// (`Scripts/agents/probes/pdf-tags-probe.m`, macOS 27.2.1).
+    mutating func putCutContentInSpans() {
+        // The first and the last page of what each element holds. An element
+        // comes before those under it, so going backwards theirs are known first.
+        var pagesHeld = [ClosedRange<Int>?](repeating: nil, count: elements.count)
+        for index in elements.indices.reversed() {
+            for kid in elements[index].kids {
+                let held: ClosedRange<Int>?
+                switch kid {
+                case .element(let child): held = pagesHeld[child]
+                case .content(let page, _), .annotation(let page, _): held = page...page
+                }
+                guard let held else { continue }
+                pagesHeld[index] = pagesHeld[index].map {
+                    min($0.lowerBound, held.lowerBound)...max($0.upperBound, held.upperBound)
+                } ?? held
+            }
+            if let held = pagesHeld[index], held.count > 1 {
+                for place in elements[index].kids.indices { wrapContent(at: place, of: index) }
+            }
+        }
+    }
+
     // MARK: Writing
 
     /// The object of the element `index`, whose own number is
@@ -201,22 +234,16 @@ struct PDFStructure: Equatable, Sendable {
         _ index: Int, firstObject: Int, root: Int, pageObjects: [Int], annotationObjects: [[Int]]
     ) -> String {
         let element = elements[index]
-        // The page of the element's first content is the page its other
-        // content is told apart from.
+        // The page of the content the element holds itself (`putCutContentInSpans()`).
         var ownPage: Int?
-        for kid in element.kids {
-            if case .content(let page, _) = kid {
-                ownPage = page
-                break
-            }
-        }
         var kids: [String] = []
         for kid in element.kids {
             switch kid {
             case .element(let child):
                 kids.append("\(firstObject + child) 0 R")
             case let .content(page, mark):
-                kids.append(page == ownPage ? String(mark) : "<< /Type /MCR /Pg \(pageObjects[page]) 0 R /MCID \(mark) >>") // l10n: no (PDF syntax)
+                ownPage = page
+                kids.append(String(mark))
             case let .annotation(page, annotation):
                 kids.append("<< /Type /OBJR /Pg \(pageObjects[page]) 0 R /Obj \(annotationObjects[page][annotation]) 0 R >>") // l10n: no (PDF syntax)
             }
