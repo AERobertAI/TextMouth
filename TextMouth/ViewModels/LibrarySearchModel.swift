@@ -14,7 +14,7 @@ struct LibrarySearchGroup: Identifiable, Equatable, Sendable {
     /// The book.
     var book: LibrarySearchBook
     /// The book's place in the list searched: books are listed in this order.
-    let order: Int
+    var order: Int
     /// How many matches the book holds, up to the limit counted.
     var matchCount: Int
     /// Whether the book holds more matches than `matchCount`.
@@ -282,6 +282,23 @@ final class LibrarySearchModel: ObservableObject {
     /// What the status line says.
     @Published private(set) var status: Status = .idle
 
+    /// A separate action after the local search, never triggered by
+    /// typing, changing scope or reopening the screen.
+    @Published private(set) var cloudAction: String?
+    private(set) var cloudProgress: String?
+    private var cloudOffer = LibrarySearchCloud.Offer()
+    private var cloudTally = LibrarySearchTally()
+    private var completedCloudBooks: Set<UUID> = []
+    private var pendingCloudGroups: [LibrarySearchGroup] = []
+    private var announceOnReturn = false
+    private let cloudService: @MainActor () -> LibrarySearchCloud
+
+    /// Command-period remains Stop for a local search and cancels a
+    /// requested transfer without closing the search.
+    var stopTitle: String {
+        cloudProgress == nil ? LibrarySearchWording.stopButton : AddToLibraryWording.cancel
+    }
+
     /// A scoped field must not promise to search every book. The
     /// whole-library field keeps its familiar prompt and hint.
     var fieldPrompt: String {
@@ -296,6 +313,7 @@ final class LibrarySearchModel: ObservableObject {
     /// Name the place even before results arrive. Finished and stopped
     /// searches already include it in the one announcement.
     var statusLine: String {
+        if let cloudProgress { return saidWithItsPlace(cloudProgress) }
         guard scope == .shownPlace, let shownPlace else { return status.text }
         switch status {
         case .idle:
@@ -404,6 +422,7 @@ final class LibrarySearchModel: ObservableObject {
     ///   - opener: Opens a match's book at the match.
     init(
         source: LibrarySearchSource,
+        cloudService: @escaping @MainActor () -> LibrarySearchCloud = LibrarySearchCloud.live,
         runner: @escaping Runner = LibrarySearchModel.engineRunner(store: .shared),
         sweep: @escaping Sweep = LibrarySearchModel.storeSweep(store: .shared),
         opener: @escaping Opener = LibrarySearchModel.openInReader,
@@ -411,6 +430,7 @@ final class LibrarySearchModel: ObservableObject {
         announce: @escaping @MainActor (String) -> Void
     ) {
         self.source = source
+        self.cloudService = cloudService
         self.runner = runner
         self.sweep = sweep
         self.opener = opener
@@ -461,6 +481,12 @@ final class LibrarySearchModel: ObservableObject {
     /// Stops any pending or running search, and any Show All, without
     /// publishing anything more.
     func cancelSearch() {
+        cloudAction = nil
+        cloudProgress = nil
+        cloudOffer = .init()
+        completedCloudBooks = []
+        pendingCloudGroups = []
+        announceOnReturn = false
         searchTask?.cancel()
         searchTask = nil
         stopShowAll()
@@ -484,6 +510,10 @@ final class LibrarySearchModel: ObservableObject {
     /// cut-off keeps only the rows it has listed again, so the list holds
     /// what the words count.
     func stopSearch() {
+        if cloudProgress != nil {
+            stopCloud(speaking: true)
+            return
+        }
         guard case .searching(let tally) = status, let running else { return }
         let batch = running.inbox.take()
         publish(batch, generation: generation, foundWith: running.found)
@@ -524,6 +554,10 @@ final class LibrarySearchModel: ObservableObject {
     func screenOpened(preparation: LibrarySearchPreparation = .shared) {
         preparation.searchWindowOpened()
         refreshShownPlace()
+        if announceOnReturn {
+            announceOnReturn = false
+            announceTheEnd()
+        }
         if searchWasCutOff {
             searchWasCutOff = false
             searchAgain()
@@ -576,7 +610,9 @@ final class LibrarySearchModel: ObservableObject {
     /// left on the screen to read the end of a search (`focusReadsTheEnd`).
     /// The preparation goes back to the background.
     func screenClosed(preparation: LibrarySearchPreparation = .shared) {
-        if searchTask != nil {
+        if cloudProgress != nil {
+            stopCloud(speaking: false)
+        } else if searchTask != nil {
             cancelSearch()
             searchWasCutOff = true
         } else {
@@ -677,12 +713,18 @@ final class LibrarySearchModel: ObservableObject {
             }
         }
         let outcome = await withTaskCancellationHandler {
-            await withCheckedContinuation { (continuation: CheckedContinuation<LibrarySearchOutcome, Never>) in
+            return await withCheckedContinuation { (continuation: CheckedContinuation<(LibrarySearchOutcome, LibrarySearchCloud.Offer), Never>) in
                 queue.async {
                     let outcome = runner(query, options, books, .library, { flag.isCancelled }, { result, tally in
                         inbox.add(result, tally)
                     })
-                    continuation.resume(returning: outcome)
+                    var offer = LibrarySearchCloud.Offer()
+                    if case .finished(let tally) = outcome, tally.booksInCloud > 0 {
+                        offer = LibrarySearchCloud.offer(for: books, skipped: tally.cloudOrders, files: MaintenanceFileAccess.live) {
+                            flag.isCancelled
+                        }
+                    }
+                    continuation.resume(returning: (outcome, offer))
                     // A search that went through every book of the library
                     // clears what the search texts keep for any other: books
                     // removed since, another data directory's, and partial
@@ -698,7 +740,9 @@ final class LibrarySearchModel: ObservableObject {
             flag.cancel()
         }
         publisher.cancel()
-        finish(outcome, last: inbox.take(), generation: generation, foundWith: found)
+        guard generation == self.generation else { return }
+        cloudOffer = outcome.1
+        finish(outcome.0, last: inbox.take(), generation: generation, foundWith: found)
     }
 
     /// What a search has found since the last batch: its new books' results
@@ -762,7 +806,8 @@ final class LibrarySearchModel: ObservableObject {
             (foundQuery, foundOptions) = found
             dropTheRowsNotListedAgain()
             if tally.booksWithMatches == 0 { groups = [] }
-            status = .finished(saidWithItsPlace(Self.finishedText(tally: tally, sections: sections)))
+            cloudTally = tally
+            showCloudOffer()
         case .invalidPattern(let reason):
             groups = []
             status = .invalidPattern(reason)
@@ -827,6 +872,203 @@ final class LibrarySearchModel: ObservableObject {
             + " " + finishedText(tally: tally, sections: sections)
     }
 
+    // MARK: Including the cloud books of the finished search
+
+    /// Offer only the books still missing, in the original scope and
+    /// order. Keep one copy of each reason, even after a large batch.
+    private func showCloudOffer(stopped: Bool = false) {
+        publishCloudGroups()
+        cloudOffer.items.removeAll { completedCloudBooks.contains($0.book.id) }
+        completedCloudBooks = []
+        cloudProgress = nil
+        if !cloudOffer.items.isEmpty {
+            cloudAction = LibrarySearchWording.cloudAction(count: cloudOffer.items.count, bytes: cloudOffer.bytes)
+        }
+        let summary = saidWithItsPlace(Self.finishedText(tally: cloudTally, sections: sections))
+        var lines = cloudOffer.failures.map(LibrarySearchWording.cloudReason).sorted()
+        if stopped { lines.insert(LibrarySearchWording.cloudStopped, at: 0) }
+        if let cloudAction { lines.append(cloudAction) }
+        status = .finished(lines.isEmpty ? summary : ImportProgressWording.spokenStatus(title: summary, lines: lines))
+    }
+
+    /// A cancelled batch never restarts on its own. The screen may
+    /// already be off the phone, in which case say so on returning.
+    private func stopCloud(speaking: Bool) {
+        searchTask?.cancel()
+        searchTask = nil
+        stopShowAll()
+        generation += 1
+        showCloudOffer(stopped: true)
+        if speaking { announceTheEnd() } else { announceOnReturn = true }
+    }
+
+    /// The first press checks only missing sizes. Once every size is
+    /// known the button names the cost and a press authorizes that batch.
+    func includeCloudText() {
+        guard cloudAction != nil, !cloudOffer.items.isEmpty, searchTask == nil else { return }
+        let checking = cloudOffer.bytes == nil
+        let indices = cloudOffer.items.indices.filter { !checking || cloudOffer.items[$0].bytes == nil }
+        let service = cloudService()
+        let generation = generation
+        cloudAction = nil
+        cloudOffer.failures = cloudOffer.failures.intersection([.noText, .tooLarge])
+        updateCloudProgress(done: 0, total: indices.count, checking: checking, elapsed: 0, speak: true)
+        searchTask = Task { [weak self] in
+            await self?.runCloud(service, indices: indices, checking: checking, generation: generation)
+        }
+    }
+
+    /// Even on a slow connection, don't speak at every book. The
+    /// summary speaks for the last one, however long it took.
+    static func shouldAnnounceCloudProgress(since: Duration, newBooks: Int, remaining: Int) -> Bool {
+        since >= .seconds(10) && newBooks >= 2 && remaining > 0
+    }
+
+    /// Limit outstanding transfers, including any that have arrived and
+    /// are waiting to be searched. As for local results, refresh the
+    /// list in batches so rapid arrivals don't keep rebuilding the rows.
+    private func runCloud(_ service: LibrarySearchCloud, indices: [Int], checking: Bool, generation: Int) async {
+        guard generation == self.generation else { return }
+        let start = ContinuousClock.now
+        var width = LibrarySearchCloud.width
+        #if DEBUG
+        // Only count timings, never a query, a title, a path or a book ID.
+        let trial = LibrarySearchCloud.measurementWidth(ProcessInfo.processInfo.environment)
+        width = trial ?? width
+        let before = cloudTally.booksSearched
+        var first: Double?
+        #endif
+        var lastAnnouncement = start
+        var lastCount = 0
+        var lastUpdate = start
+        let publisher = Task { [weak self] in
+            while !Task.isCancelled {
+                try? await Task.sleep(for: Self.publishInterval)
+                guard !Task.isCancelled, let self, generation == self.generation else { return }
+                publishCloudGroups()
+            }
+        }
+        defer { publisher.cancel() }
+        var pending = indices.makeIterator()
+        var done = 0
+        typealias Arrival = (Int, Result<LibrarySearchCloud.Item, LibrarySearchCloud.Failure>)
+        await withTaskGroup(of: Arrival.self) { group in
+            var active = 0
+            while !Task.isCancelled && generation == self.generation {
+                while active < width, let index = pending.next() {
+                    let item = cloudOffer.items[index]
+                    let current = currentBook(for: item.book, quietly: true) == item.book
+                    group.addTask {
+                        guard current else { return (index, .failure(.changed)) }
+                        do { return (index, .success(try await service.process(item, checking: checking))) }
+                        catch { return (index, .failure(.reason(error))) }
+                    }
+                    active += 1
+                }
+                guard let (index, arrival) = await group.next(), generation == self.generation else { break }
+                active -= 1
+                let item = cloudOffer.items[index]
+                switch arrival {
+                case .success(let checked):
+                    if checking, currentBook(for: item.book, quietly: true) != item.book {
+                        completedCloudBooks.insert(item.book.id)
+                        cloudOffer.failures.insert(.changed)
+                    } else if checking {
+                        cloudOffer.items[index] = checked
+                    } else {
+                        await searchArrival(checked, generation: generation)
+                    }
+                case .failure(let reason):
+                    cloudOffer.failures.insert(reason)
+                    if reason.stopsBatch {
+                        group.cancelAll()
+                        return
+                    }
+                    // A permanent refusal must not hold up the offer
+                    // for other books whose sizes did come through.
+                    completedCloudBooks.insert(item.book.id)
+                }
+                guard generation == self.generation else { break }
+                done += 1
+                let now = ContinuousClock.now
+                #if DEBUG
+                if first == nil && cloudTally.booksSearched > before { first = SyncFolderIO.seconds(of: now - start) }
+                #endif
+                let speak = Self.shouldAnnounceCloudProgress(
+                    since: now - lastAnnouncement, newBooks: done - lastCount, remaining: indices.count - done
+                )
+                guard speak || now - lastUpdate >= Self.publishInterval else { continue }
+                lastUpdate = now
+                if speak {
+                    lastAnnouncement = now
+                    lastCount = done
+                }
+                updateCloudProgress(done: done, total: indices.count, checking: checking,
+                                    elapsed: SyncFolderIO.seconds(of: now - start), speak: speak)
+            }
+        }
+        guard generation == self.generation else { return }
+        #if DEBUG
+        if let trial, !checking {
+            let elapsed = SyncFolderIO.seconds(of: ContinuousClock.now - start)
+            print("CLOUD SEARCH width \(trial), searched \(cloudTally.booksSearched - before) of \(indices.count), offered bytes \(cloudOffer.bytes ?? 0), first book seconds \(first ?? -1), total seconds \(elapsed)") // l10n: no (opt-in timing)
+        }
+        #endif
+        searchTask = nil
+        showCloudOffer()
+        announceTheEnd()
+    }
+
+    /// Fold one book into the original tally, keeping local rows and
+    /// any Show All expansion. Reject late results after deletion or Stop.
+    private func searchArrival(_ item: LibrarySearchCloud.Item, generation: Int) async {
+        let (outcome, result, changed) = await searchOne(item.book, limits: .library, pointer: item.version)
+        guard generation == self.generation else { return }
+        guard !changed, currentBook(for: item.book, quietly: true) == item.book else {
+            completedCloudBooks.insert(item.book.id)
+            cloudOffer.failures.insert(.changed)
+            return
+        }
+        guard case .finished(let one) = outcome, one.booksSearched == 1 else {
+            cloudOffer.failures.insert(.unavailable)
+            return
+        }
+        completedCloudBooks.insert(item.book.id)
+        cloudTally.booksInCloud = max(0, cloudTally.booksInCloud - 1)
+        cloudTally.booksSearched += 1
+        cloudTally.matches += one.matches
+        cloudTally.booksWithMatches += one.booksWithMatches
+        cloudTally.booksPastTheLimit += one.booksPastTheLimit
+        if let result {
+            var group = LibrarySearchGroup(result)
+            group.order = item.order
+            pendingCloudGroups.append(group)
+        }
+    }
+
+    /// Flush on the same interval as local results, and always before
+    /// counting visible matches for Stop or the finished status.
+    private func publishCloudGroups() {
+        guard !pendingCloudGroups.isEmpty else { return }
+        groups = Self.merged(groups, adding: pendingCloudGroups)
+        pendingCloudGroups = []
+    }
+
+    /// Give an estimate from elapsed wall time after the first wave,
+    /// including waits and parsing. Only the caller's spaced updates and
+    /// the final status are announced.
+    private func updateCloudProgress(done: Int, total: Int, checking: Bool, elapsed: Double, speak: Bool) {
+        let title = checking ? LibrarySearchWording.checkSizes : LibrarySearchWording.downloadText
+        var lines = [CountWording.part(done, of: CountWording.books(total))]
+        if done >= LibrarySearchCloud.width, done < total {
+            lines.append(ImportProgressWording.timeLeft(elapsed * Double(total - done) / Double(done)))
+        }
+        let words = ImportProgressWording.spokenStatus(title: title, lines: lines)
+        cloudProgress = words
+        status = .searching(LibrarySearchTally(booksGiven: total, booksSearched: done))
+        if speak { announce(words) }
+    }
+
     // MARK: The List
 
     /// What the window lists: each book's heading, the first of its matches,
@@ -864,7 +1106,7 @@ final class LibrarySearchModel: ObservableObject {
 
     /// Open and Show All follow the same ID, even after an episode has
     /// moved into the library. Never read its abandoned package.
-    private func currentBook(for book: LibrarySearchBook) -> LibrarySearchBook? {
+    private func currentBook(for book: LibrarySearchBook, quietly: Bool = false) -> LibrarySearchBook? {
         let current: LibrarySearchBook?
         if let lookup = source.currentBook {
             current = lookup(book.id)
@@ -873,7 +1115,7 @@ final class LibrarySearchModel: ObservableObject {
         } else {
             current = source.books(LibrarySearchRequest(includesFeeds: true)).first { $0.id == book.id }
         }
-        if current == nil { announce(LibrarySearchWording.bookGone(title: book.spokenTitle)) }
+        if current == nil && !quietly { announce(LibrarySearchWording.bookGone(title: book.spokenTitle)) }
         return current
     }
 
@@ -896,27 +1138,38 @@ final class LibrarySearchModel: ObservableObject {
         guard let group = groups.first(where: { $0.id == bookID }),
               let book = currentBook(for: group.book) else { return }
         let generation = generation
+        stopShowAll()
+        showAllTask = Task { [weak self] in
+            guard let self else { return }
+            let scan = await searchOne(book, limits: .wholeBook)
+            finishShowAll(of: group, outcome: scan.outcome, result: scan.result, generation: generation)
+        }
+    }
+
+    /// A downloaded book and Show All both search exactly one book on
+    /// the search queue. Neither may sweep the rest of the library.
+    private func searchOne(
+        _ book: LibrarySearchBook, limits: LibrarySearchLimits, pointer: ContentFileIdentity? = nil
+    ) async -> (outcome: LibrarySearchOutcome, result: LibrarySearchBookResult?, changed: Bool) {
         let query = foundQuery
         let options = foundOptions
         let runner = runner
         let queue = queue
-        stopShowAll()
         let flag = LibrarySearchCancellation()
-        showAllTask = Task { [weak self] in
-            let outcome: (LibrarySearchOutcome, LibrarySearchBookResult?) = await withTaskCancellationHandler {
-                await withCheckedContinuation { continuation in
-                    queue.async {
-                        let found = OSAllocatedUnfairLock<LibrarySearchBookResult?>(initialState: nil)
-                        let outcome = runner(query, options, [book], .wholeBook, { flag.isCancelled }, { result, _ in
-                            found.withLock { $0 = result }
-                        })
-                        continuation.resume(returning: (outcome, found.withLock { $0 }))
-                    }
+        return await withTaskCancellationHandler {
+            await withCheckedContinuation { continuation in
+                queue.async {
+                    let found = OSAllocatedUnfairLock<LibrarySearchBookResult?>(initialState: nil)
+                    let outcome = runner(query, options, [book], limits, { flag.isCancelled }, { result, _ in
+                        found.withLock { $0 = result }
+                    })
+                    // Check the version on this queue, never on the main actor.
+                    let changed = pointer.map { !book.stillNeedsText(for: $0) } ?? false
+                    continuation.resume(returning: (outcome, found.withLock { $0 }, changed))
                 }
-            } onCancel: {
-                flag.cancel()
             }
-            self?.finishShowAll(of: group, outcome: outcome.0, result: outcome.1, generation: generation)
+        } onCancel: {
+            flag.cancel()
         }
     }
 

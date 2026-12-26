@@ -662,13 +662,16 @@ package final class LibrarySearchTextSpace: Sendable {
     /// when `counting` and they fit.
     private func admits(_ bytes: Int64, in folder: URL, counting: Bool) -> Bool {
         let time = now()
-        let isFresh = reading.withLock { reading in
-            reading.map { time.timeIntervalSince($0.takenAt) < readingLifetime } ?? false
-        }
-        if !isFresh {
+        let previous = reading.withLock { $0?.takenAt }
+        if previous.map({ time.timeIntervalSince($0) >= readingLifetime }) ?? true {
             // Read outside the lock: the system can take a while to answer.
             let available = freeSpace(folder)
-            reading.withLock { $0 = Reading(available: available, takenAt: time) }
+            reading.withLock { current in
+                // A faster worker may already have refreshed the reading
+                // and reserved space. Never wipe out those reservations.
+                guard current?.takenAt == previous else { return }
+                current = Reading(available: available, takenAt: time)
+            }
         }
         return reading.withLock { reading in
             guard var current = reading, let available = current.available else { return true }

@@ -191,9 +191,11 @@ struct PhoneLibrarySearchView: View {
                 ProgressView(value: Double(tally.booksDone), total: Double(tally.booksGiven))
                     .accessibilityLabel(LibrarySearchWording.progressLabel)
                     .accessibilityFocused($focus, equals: PhoneLibrarySearchElement.progress)
-                PhoneActionButton(title: LibrarySearchWording.stopButton) { model.stopSearch() }
+                PhoneActionButton(title: model.stopTitle) { model.stopSearch() }
                     .accessibilityHint(LibrarySearchWording.stopHint)
                     .accessibilityFocused($focus, equals: PhoneLibrarySearchElement.stop)
+            } else if let action = model.cloudAction {
+                PhoneActionButton(title: action) { model.includeCloudText() }
             }
         }
     }

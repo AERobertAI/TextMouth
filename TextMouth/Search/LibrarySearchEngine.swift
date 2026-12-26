@@ -127,6 +127,9 @@ package struct LibrarySearchTally: Sendable, Equatable {
     /// The books not searched because their text is only in the cloud:
     /// reading it would download it.
     package var booksInCloud = 0
+    /// Positions skipped by the engine, only in its final tally. The
+    /// offer must never include a local book evicted after it matched.
+    package var cloudOrders: [Int] = []
     /// The books without a text to search: an audiobook not transcribed, or
     /// a book whose text was never extracted.
     package var booksWithoutText = 0
@@ -273,7 +276,9 @@ package enum LibrarySearchEngine {
         let workers = max(1, min(workerCount ?? (prefilter == nil ? min(cores, wholeChapterWorkers) : cores), max(1, books.count)))
 
         let next = OSAllocatedUnfairLock(initialState: 0)
-        let tally = OSAllocatedUnfairLock(initialState: LibrarySearchTally(booksGiven: books.count))
+        // Keep positions apart from progress snapshots, so appending a
+        // skipped book never copies all the positions found up to it.
+        let tally = OSAllocatedUnfairLock(initialState: (counts: LibrarySearchTally(booksGiven: books.count), orders: [Int]()))
         let gate = LibrarySearchPreparingGate(budget: preparingBudget)
         let reader = BookReader(matcher: matcher, prefilter: prefilter, limits: limits, store: store, fileAccess: fileAccess, gate: gate)
 
@@ -295,15 +300,19 @@ package enum LibrarySearchEngine {
                     result = placeAudio(matches, content)
                     guard !isCancelled() else { return }
                 }
-                let snapshot = tally.withLock { counts -> LibrarySearchTally in
-                    counts.add(read)
-                    return counts
+                let snapshot = tally.withLock { state -> LibrarySearchTally in
+                    state.counts.add(read)
+                    if case .inCloud = read.state { state.orders.append(index) }
+                    return state.counts
                 }
                 report(result, snapshot)
             }
         }
         if isCancelled() { return .cancelled }
-        return .finished(tally.withLock { $0 })
+        return .finished(tally.withLock { state in
+            state.counts.cloudOrders = state.orders.sorted()
+            return state.counts
+        })
     }
 }
 
@@ -497,7 +506,11 @@ extension LibrarySearchTextStore {
             return .inCloud
         }
         guard let identity = ContentFileIdentity(of: book.contentURL) else {
-            return .withoutText
+            guard let placeholder = fileAccess.placeholder(of: book) else { return .withoutText }
+            guard case .pointer(let version) = placeholder else { return .inCloud }
+            let key = LibrarySearchTextKey(content: version, bookTitle: book.title, tableReading: book.tableReading)
+            guard let file = open(bookID: book.id, key: key) else { return .inCloud }
+            return .stored(file, key: key)
         }
         let key = LibrarySearchTextKey(content: identity, bookTitle: book.title, tableReading: book.tableReading)
         if let file = open(bookID: book.id, key: key) {
@@ -535,16 +548,32 @@ extension LibrarySearchTextStore {
         guard let markdown = try? ContentMarkdown.cacheText(from: bytes, at: book.contentURL, tables: key.tableReading) else {
             return .unreadable
         }
-        let chapters = ContentMarkdown.parseMultiChapterMarkdown(
-            markdown, bookTitle: book.title, bookAuthor: book.author
-        ).chapters
-        let text = LibrarySearchTextBook(parsed: chapters)
+        let text = parsed(markdown, for: book)
         // A content.md that changed while it was read is used as read, and
         // not kept: the next look finds it changed and reads it again.
         if ContentFileIdentity(of: book.contentURL) == key.content {
             try? store(text, for: book.id, key: key)
         }
         return .prepared(text)
+    }
+
+    /// A search download keeps just the ordinary, atomically written
+    /// search text. Its key describes the local pointer, never a temporary
+    /// file. The caller serializes parses and removes the checked original.
+    package func cacheDownload(at url: URL, for book: LibrarySearchBook, version: ContentFileIdentity) throws {
+        let bytes = try Data(contentsOf: url, options: .mappedIfSafe)
+        let markdown = try ContentMarkdown.cacheText(from: bytes, at: url, tables: book.tableReading)
+        let text = parsed(markdown, for: book)
+        try Task.checkCancellation()
+        let key = LibrarySearchTextKey(content: version, bookTitle: book.title, tableReading: book.tableReading)
+        try store(text, for: book.id, key: key)
+    }
+
+    /// A downloaded text and one in the package must agree on offsets.
+    private func parsed(_ markdown: String, for book: LibrarySearchBook) -> LibrarySearchTextBook {
+        LibrarySearchTextBook(parsed: ContentMarkdown.parseMultiChapterMarkdown(
+            markdown, bookTitle: book.title, bookAuthor: book.author
+        ).chapters)
     }
 }
 

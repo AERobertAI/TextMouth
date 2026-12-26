@@ -460,6 +460,24 @@ final class LibrarySearchTextStoreTests: XCTestCase {
 
     // MARK: - Room on the Disk
 
+    /// Two cloud workers ask together. The second gets its reading and
+    /// reserves the only room before the first gets the same reading.
+    func testOverlappingSpaceReadingsCannotSpendTheReserveTwice() throws {
+        let folder = try makeSandboxDirectory("CloudSpace")
+        let other = OSAllocatedUnfairLock<LibrarySearchTextSpace?>(initialState: nil)
+        let space = LibrarySearchTextSpace(reserve: 100, freeSpace: { url in
+            // Interleave the calls without sleeping or racing test threads.
+            let next = other.withLock { waiting in
+                defer { waiting = nil }
+                return waiting
+            }
+            if let next { XCTAssertTrue(next.take(10, in: url)) }
+            return 110
+        }, now: { Date(timeIntervalSince1970: 1_800_000_000) })
+        other.withLock { $0 = space }
+        XCTAssertFalse(space.take(10, in: folder))
+    }
+
     /// A text is not kept, and nothing of it is written, when keeping it
     /// would leave less free on the disk than the app's reserve; with room,
     /// it is (the review of November 13, finding 10). The free space is read

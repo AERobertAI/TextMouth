@@ -8,6 +8,72 @@ import TextMouthParsers
 /// with English plural forms in the catalog, so each language counts by its
 /// own rules (FR34).
 enum LibrarySearchWording {
+    // MARK: - Including texts in the cloud
+
+    /// The first press for a placeholder with no list of files reads only
+    /// that list. The size and count precede any request for text.
+    static var checkSizes: String {
+        // Translators: Button in Search Library. Checks the sizes of cloud texts before offering to download them.
+        InterfaceText.line("librarySearch.cloudCheck", "Check Text Sizes")
+    }
+
+    /// The offer is read both on the button and after the local tally.
+    static var downloadText: String {
+        // Translators: Button in Search Library. Only the book text is downloaded, never the audio or the original book.
+        InterfaceText.line("librarySearch.cloudDownload", "Download Text and Search")
+    }
+
+    /// The provider cannot supply a separate text, for example when the
+    /// whole package is one cloud item or a protected book has no cache.
+    static var noSeparateText: String {
+        // Translators: Search Library cannot download just the text of every cloud book.
+        InterfaceText.line("librarySearch.cloudSeparate", "Some books have no separate text to download.")
+    }
+
+    /// One sentence covers a replacement, move or deletion during a wait.
+    static var bookChanged: String {
+        // Translators: A cloud book changed or left the library during a search.
+        InterfaceText.line("librarySearch.cloudChanged", "A book changed or left the library during the search.")
+    }
+
+    /// A cancellation leaves all results already displayed.
+    static var cloudStopped: String {
+        // Translators: Search Library stopped checking or downloading cloud texts after Cancel or when the screen closed.
+        InterfaceText.line("librarySearch.cloudStopped", "The cloud search stopped. Your results are still here.")
+    }
+
+    /// Keep the limit in sync with the parser's input bound.
+    static var tooLarge: String {
+        let size = ImportProgressWording.size(LibrarySearchCloud.maximumBytes)
+        // Translators: Reason for skipping a cloud text. %@ is the maximum size with units.
+        return InterfaceText.line("librarySearch.cloudLarge", "A text exceeds the search download limit of \(size).")
+    }
+
+    /// Name the action and its cost on the button, also when heard alone.
+    static func cloudAction(count: Int, bytes: Int64?) -> String {
+        let books = CountWording.books(count)
+        guard let bytes else { return SentenceWording.commaJoined([checkSizes, books]) }
+        return SentenceWording.commaJoined([downloadText, books, ImportProgressWording.size(bytes)])
+    }
+
+    /// Common download failures already have spoken sentences. Never
+    /// substitute a provider's raw error, which can contain a file path.
+    static func cloudReason(_ failure: LibrarySearchCloud.Failure) -> String {
+        switch failure {
+        case .noText: return noSeparateText
+        case .tooLarge: return tooLarge
+        case .changed: return bookChanged
+        case .offline: return BookCloudError.offline.explanation(in: nil)
+        case .stalled: return StoreBookStorage.stalledSentence(onCostlyPath: SyncActivity.pathIsCostly)
+        case .busy: return SyncWording.folderBusy
+        case .syncOff: return SyncWording.statusOff
+        case .missingFolder: return SyncWording.statusFolderMissing(device: SyncWording.thisDevice(isPhone: ThisDevice.isPhone))
+        case .laterVersion: return SyncWording.statusLaterVersion
+        case .full: return WebSourceWording.noRoom(bytes: nil)
+        case .damaged: return SyncWording.fetchDamaged
+        case .unavailable: return SyncWording.fetchIncomplete
+        }
+    }
 
     // MARK: - The Window
 

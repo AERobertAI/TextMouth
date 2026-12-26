@@ -36,12 +36,13 @@ final class MagicTapWindow: UIWindow {
         host?.press(PhoneShortcuts.settings, at: ProcessInfo.processInfo.systemUptime)
     }
 
-    /// Stop can scroll out of the list. Keep its key on the window while
-    /// Search Library is in front, including while the field has the keyboard.
+    /// Stop, which is Cancel while texts download (FR44), can scroll out of
+    /// the list. Keep its key on the window while Search Library is in front,
+    /// including while the field has the keyboard.
     /// A sheet over it keeps its own use of Command-Period (FR123).
     override var keyCommands: [UIKeyCommand]? {
         guard let search = frontSearch, search.status.isSearching else { return super.keyCommands }
-        let stop = Self.priorityCommand(PhoneShortcuts.stopSearch, title: LibrarySearchWording.stopButton,
+        let stop = Self.priorityCommand(PhoneShortcuts.stopSearch, title: search.stopTitle,
                                         action: #selector(stopLibrarySearch(_:)))
         return [stop] + (super.keyCommands ?? [])
     }
