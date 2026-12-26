@@ -244,7 +244,7 @@ package final class ODTContentReader: ODTXMLReader {
             // A shape with paragraphs of its own is read through them.
             if !anchored.isEmpty { anchored[anchored.count - 1].holdsWords = true }
             try beginParagraph(isHeading: name == "text:h", attributes)
-        case "text:span", "text:a": beginSpan(name, attributes)
+        case "text:span", "text:a", "draw:a": beginSpan(name, attributes)
         case "text:s":
             try writer.addLiteral(String(repeating: " ", count: min(max(attributes["text:c"].flatMap { Int($0) } ?? 1, 0), Self.mostSpaces)))
         case "text:tab": try writer.addLiteral("\t")
@@ -291,7 +291,7 @@ package final class ODTContentReader: ODTXMLReader {
     private func end(_ name: String) throws {
         switch name {
         case "text:p", "text:h": try writer.endParagraph()
-        case "text:span", "text:a": writer.endSpan()
+        case "text:span", "text:a", "draw:a": writer.endSpan()
         case "text:list", "text:ordered-list", "text:unordered-list", "text:numbered-paragraph": endList()
         case "text:list-item": consumeFirstParagraphOfListItem()
         case "svg:title", "svg:desc":
@@ -330,7 +330,10 @@ package final class ODTContentReader: ODTXMLReader {
             description: shape.description, title: shape.title, picture: shape.isDecoration ? nil : shape.picture
         )
         guard !words.isEmpty, !shape.holdsWords else { return }
-        writer.beginParagraph(kind: .body, run: OfficeRun())
+        // It stays part of the link around its anchor.
+        var run = OfficeRun()
+        run.link = writer.currentRun?.link
+        writer.beginParagraph(kind: .body, run: run)
         try writer.addPicture(words)
         try writer.endParagraph()
     }
@@ -411,8 +414,9 @@ package final class ODTContentReader: ODTXMLReader {
         )
     }
 
-    /// A span or link begins. The address lasts for the label, through any
-    /// spans of its own. A malformed nested link can't replace the outer one.
+    /// A span or link begins, a link of the text or around a frame. The
+    /// address lasts for the label, through any spans of its own. A malformed
+    /// nested link can't replace the outer one.
     private func beginSpan(_ name: String, _ attributes: [String: String]) {
         let style = sheet.properties(family: "text", name: attributes["text:style-name"])
         // Text whose style hides it is not read.
@@ -421,7 +425,7 @@ package final class ODTContentReader: ODTXMLReader {
             return skipSubtree()
         }
         guard var run = writer.currentRun?.applying(style) else { return }
-        if name == "text:a", run.link == nil { run.link = DocumentLink.destination(attributes["xlink:href"]) }
+        if name != "text:span", run.link == nil { run.link = DocumentLink.destination(attributes["xlink:href"]) }
         writer.beginSpan(run)
     }
 

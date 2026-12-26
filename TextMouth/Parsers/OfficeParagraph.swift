@@ -39,8 +39,9 @@ package enum OfficePiece {
     case text(String, OfficeRun)
     /// `text:line-break`.
     case lineBreak
-    /// A picture in the line, with the words it is read as (DR35).
-    case picture(String)
+    /// A picture in the line, with the words it is read as (DR35), and the
+    /// destination of the link around it.
+    case picture(String, link: String?)
     /// A page begins here (a hard break, or a break before the paragraph),
     /// and, if no letter or digit has been read, no page begins yet.
     case pageStart
@@ -211,7 +212,7 @@ package struct OfficeOpenParagraph {
     /// Adds a picture read as `words` where it stands.
     package mutating func addPicture(_ words: String) {
         guard !run.hidden else { return }
-        pieces.append(.picture(words))
+        pieces.append(.picture(words, link: run.link))
         followsSpace = false
     }
 

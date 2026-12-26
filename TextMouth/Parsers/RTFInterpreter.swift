@@ -576,7 +576,7 @@ package struct RTFInterpreter {
                 pendingBoxBlocks.removeLast()
             }
             try beginWords()
-            for words in words { try builder.appendPicture(words) }
+            for words in words { try builder.appendPicture(words, link: state.link) }
         }
     }
 
@@ -589,7 +589,7 @@ package struct RTFInterpreter {
     /// description.
     private static func isUnsaid(_ block: RTFBlock) -> Bool {
         guard case .paragraph(let paragraph) = block, paragraph.inlines.count == 1,
-              case .picture(let words) = paragraph.inlines[0] else { return false }
+              case .picture(let words, _) = paragraph.inlines[0] else { return false }
         return PictureMarkdown.isUnsaid(words)
     }
 
@@ -793,7 +793,7 @@ package struct RTFInterpreter {
             // The picture is known by the file's whole name, which tells it
             // from another of the same shown name, so that three of those are
             // not taken for one ornament shown three times.
-            try builder.appendPicture(PictureMarkdown.words(description: nil, picture: file))
+            try builder.appendPicture(PictureMarkdown.words(description: nil, picture: file), link: state.link)
         } else {
             // Spaces keep the line apart from the words around it.
             try builder.appendText(

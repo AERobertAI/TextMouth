@@ -43,8 +43,9 @@ package enum RTFInline: Equatable {
     /// The beginning of page `n`, written where the page's first letter or
     /// digit is (`TextutilPageBreaks`).
     case pageBreak(Int)
-    /// A picture, chart, or shape, with the words it is read as (DR35).
-    case picture(String)
+    /// A picture, chart, or shape, with the words it is read as (DR35), and
+    /// the destination of the link it is part of.
+    case picture(String, link: String? = nil)
 }
 
 /// A paragraph's content.

@@ -194,11 +194,11 @@ package struct RTFBlockBuilder {
         return breaks
     }
 
-    /// Adds a picture read as `words` where it stands, with the pages that
-    /// wait written before it, as before a word.
+    /// Adds a picture read as `words` where it stands, part of the link to
+    /// `link`, with the pages that wait written before it, as before a word.
     /// - Throws: `DocumentTooLargeError`.
-    package mutating func appendPicture(_ words: String) throws {
-        try spend(Int64(words.utf8.count) + Self.runAllowance)
+    package mutating func appendPicture(_ words: String, link: String?) throws {
+        try spend(Int64(words.utf8.count + (link?.utf8.count ?? 0)) + Self.runAllowance)
         resolveSectionBreak()
         closeRun()
         if firstCountedIndex(in: Substring(words)) != nil {
@@ -206,7 +206,7 @@ package struct RTFBlockBuilder {
             paragraph.inlines.append(contentsOf: takePendingBreaks())
             hasCountedText = true
         }
-        paragraph.inlines.append(.picture(words))
+        paragraph.inlines.append(.picture(words, link: link))
     }
 
     /// The index of the first letter or digit in `text`, or nil.
@@ -473,7 +473,7 @@ package struct RTFBlockBuilder {
             let inline = paragraph.inlines[index]
             let text: String
             switch inline {
-            case .text(let words, _, _, _, _), .picture(let words): text = words
+            case .text(let words, _, _, _, _), .picture(let words, _): text = words
             case .lineBreak, .pageBreak: continue
             }
             if text.contains(where: { !$0.isWhitespace }) { resolveSectionBreak() }

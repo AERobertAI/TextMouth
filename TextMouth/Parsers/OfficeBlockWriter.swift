@@ -275,7 +275,7 @@ package final class OfficeBlockWriter {
         }
         for piece in paragraph.pieces {
             switch piece {
-            case .text(let words, _), .picture(let words):
+            case .text(let words, _), .picture(let words, _):
                 let isCounted = words.unicodeScalars.contains(where: TextutilPageBreaks.isCounted)
                 // The pages that wait begin at the first letter or digit, a
                 // picture's words among them.
@@ -285,8 +285,8 @@ package final class OfficeBlockWriter {
                 }
                 if case .text(_, let run) = piece {
                     try flow.builder.appendText(words, bold: run.bold, italic: run.italic, size: run.size, link: run.link)
-                } else {
-                    try flow.builder.appendPicture(words)
+                } else if case .picture(_, let link) = piece {
+                    try flow.builder.appendPicture(words, link: link)
                 }
                 if isCounted, flow === main, anchoredDepth == 0, flow.listsOutsideTextBoxes.isEmpty { hasCountedText = true }
             case .lineBreak:

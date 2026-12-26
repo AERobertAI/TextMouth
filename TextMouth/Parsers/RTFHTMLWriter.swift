@@ -255,11 +255,11 @@ package enum RTFHTMLWriter {
                     html += "<br>"
                     last = nil
                     followsPicture = false
-                case .picture(let words):
-                    changeLink(to: nil)
+                case .picture(let words, let link):
                     // The note at one without a description brings its own spaces.
                     let isDescribed = !PictureMarkdown.isUnsaid(words)
                     if isDescribed, let last, !last.properties.isWhitespace { html += " " }
+                    changeLink(to: link)
                     html += PictureMarkdown.element(words)
                     if isDescribed { last = nil }
                     followsPicture = isDescribed

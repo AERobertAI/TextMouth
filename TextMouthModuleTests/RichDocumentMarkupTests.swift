@@ -382,6 +382,28 @@ final class RichDocumentMarkupTests: XCTestCase {
             """)
     }
 
+    /// A picture that is a link keeps its address, alone or among the link's
+    /// words. OpenDocument's stands after its paragraph, as every picture of
+    /// one does, whether the link is one of the text or of the frame.
+    func testALinkedPictureKeepsItsAddress() throws {
+        let address = "https://example.org/reef"
+        let drawing = "<w:r><w:drawing><wp:inline><wp:docPr id=\"1\" name=\"Picture 1\" descr=\"A reef knot\"/></wp:inline></w:drawing></w:r>"
+        let picture = #"{\*\shppict{\pict{\*\picprop{\sp{\sn wzDescription}{\sv A reef knot}}}\pngblip 00}}"#
+        /// The same line in a Word document and in rich text, with `before` in the link too.
+        func lines(_ before: String) throws -> [Sample] {
+            let runs = (before.isEmpty ? "" : docxRun(before)) + drawing
+            let word = "<w:p>" + docxRun("Tie ") + "<w:hyperlink r:id=\"rId5\">\(runs)</w:hyperlink>" + docxRun(" twice.") + "</w:p>"
+            let rich = #"Tie {\field{\*\fldinst HYPERLINK "\#(address)"}{\fldrslt "# + before + picture + #"}} twice.\par"#
+            return try [("Word document", docx(word, links: ["rId5": address])), ("rich text", rtf(rich))]
+        }
+        try check(lines(""), readAs: "Tie [![A reef knot](<>)](\(address)) twice.")
+        try check(lines("this"), readAs: "Tie [this ![A reef knot](<>)](\(address)) twice.")
+        let frame = "<draw:frame text:anchor-type=\"as-char\"><svg:desc>A reef knot</svg:desc></draw:frame>"
+        let linked = ["text:a", "draw:a"].map { "<\($0) xmlns:xlink=\"http://www.w3.org/1999/xlink\" xlink:href=\"\(address)\">\(frame)</\($0)>" }
+        try check(linked.map { ("OpenDocument", try makeODT(body: openParagraph("Tie \($0) twice."))) },
+                  readAs: "Tie twice.\n\n[![A reef knot](<>)](\(address))")
+    }
+
     // MARK: - Lines Between Sections
 
     /// The ways a line is drawn across the page: a border of a paragraph
