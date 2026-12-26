@@ -129,17 +129,23 @@ struct UnlockBookPanel: View {
                     .accessibilityIdentifier("unlock.failure")
             }
 
-            Toggle(ProtectionWording.showPassword, isOn: $showsPassword)
-                .accessibilityHint(ProtectionWording.showPasswordHint)
-                .accessibilityIdentifier("unlock.show")
-            Toggle(ProtectionWording.remember, isOn: $remembers)
-                .accessibilityHint(ProtectionWording.rememberHint)
-                .accessibilityIdentifier("unlock.remember")
-            if offersRemoval {
-                Toggle(ProtectionWording.removePassword, isOn: $removes)
-                    .accessibilityHint(ProtectionWording.removePasswordHint)
-                    .accessibilityIdentifier("unlock.remove")
+            Group {
+                Toggle(ProtectionWording.showPassword, isOn: $showsPassword)
+                    .accessibilityHint(ProtectionWording.showPasswordHint)
+                    .accessibilityIdentifier("unlock.show")
+                Toggle(ProtectionWording.remember, isOn: $remembers)
+                    .accessibilityHint(ProtectionWording.rememberHint)
+                    .accessibilityIdentifier("unlock.remember")
+                if offersRemoval {
+                    Toggle(ProtectionWording.removePassword, isOn: $removes)
+                        .accessibilityHint(ProtectionWording.removePasswordHint)
+                        .accessibilityIdentifier("unlock.remove")
+                }
             }
+            #if os(iOS)
+            // Keeps the switches 40 points apart, the app's rule (FU95).
+            .frame(minHeight: 28)
+            #endif
 
             buttonLayout {
                 Button(ProtectionWording.cancel, role: .cancel, action: onCancel)
