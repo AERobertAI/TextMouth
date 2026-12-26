@@ -67,7 +67,7 @@ final class PhoneFileEditorMemoryTests: XCTestCase {
     /// currently restores only text and gets no position from the reader,
     /// so the two opening positions exercise prospective handoffs.
     private enum Jump: String, CaseIterable {
-        case commandDown, voiceOver, find, restoredCaret, readingPlace
+        case lastCharacter, commandDown, voiceOver, find, restoredCaret, readingPlace
 
         /// A destination supplied when opening has no earlier edit.
         var onOpening: Bool { self == .restoredCaret || self == .readingPlace }
@@ -118,7 +118,7 @@ final class PhoneFileEditorMemoryTests: XCTestCase {
                 for usesTextKit2 in [PhoneFileEditorLimits.usesTextKit2, !PhoneFileEditorLimits.usesTextKit2] {
                     let isTheEditorsOwn = usesTextKit2 == PhoneFileEditorLimits.usesTextKit2
                     let measured = try measure(book, usingTextKit2: usesTextKit2, saving: isTheEditorsOwn,
-                                               jump: isTheEditorsOwn && !isPastTheLimit ? .commandDown : nil)
+                                               jump: isTheEditorsOwn && !isPastTheLimit ? .lastCharacter : nil)
                     let line = Self.line(for: measured, usingTextKit2: usesTextKit2, textBytes: try Self.textBytes(of: book))
                     lines.append(line)
                     // Into the test's log, where a train's run keeps it.
@@ -149,12 +149,37 @@ final class PhoneFileEditorMemoryTests: XCTestCase {
         let book = try importBook(ofAbout: PhoneFileEditorLimits.largestTextBytes)
         let size = try Self.textBytes(of: book)
         XCTAssertEqual(size, PhoneFileEditorLimits.largestTextBytes)
-        for jump in Jump.allCases where jump != .commandDown {
+        for jump in Jump.allCases where jump != .lastCharacter {
             let measured = try measure(book, usingTextKit2: PhoneFileEditorLimits.usesTextKit2, saving: true, jump: jump)
             let line = Self.line(for: measured, usingTextKit2: PhoneFileEditorLimits.usesTextKit2, textBytes: size)
             NSLog("%@ jump=%@", line, jump.rawValue)
+            if measured.peak > PhoneFileEditorLimits.memoryBudgetBytes {
+                try measureSmallerTexts(for: jump)
+            }
             XCTAssertLessThanOrEqual(measured.peak, PhoneFileEditorLimits.memoryBudgetBytes, "\(jump): \(line)")
         }
+    }
+
+    /// If a route exceeds the budget, record the first smaller whole MiB
+    /// that fits on this run. This is evidence for the listener's decision,
+    /// never a change to the limit or a substitute for the failed check.
+    private func measureSmallerTexts(for jump: Jump) throws {
+        let step = 1 << 20
+        for bytes in stride(from: PhoneFileEditorLimits.largestTextBytes - step, through: step, by: -step) {
+            let book = try importBook(ofAbout: bytes)
+            let own = PhoneFileEditorLimits.usesTextKit2
+            let measured = try measure(book, usingTextKit2: own, saving: true, jump: jump)
+            let line = Self.line(for: measured, usingTextKit2: own, textBytes: try Self.textBytes(of: book))
+            NSLog("%@ jump=%@ smaller", line, jump.rawValue)
+            if measured.peak <= PhoneFileEditorLimits.memoryBudgetBytes { return }
+        }
+    }
+
+    /// Q68 exposed the peak by revealing one character with the selection
+    /// still in the middle. Moving the caret first can hide that work.
+    private func revealLastCharacter(in view: UITextView) {
+        let end = view.textStorage.length
+        view.scrollRangeToVisible(NSRange(location: max(0, end - 1), length: min(1, end)))
     }
 
     /// Call the Swift Find protocol. UITextView also exposes the Objective-C
@@ -170,6 +195,9 @@ final class PhoneFileEditorMemoryTests: XCTestCase {
         let end = view.textStorage.length
         let target: Int
         switch jump {
+        case .lastCharacter:
+            target = max(0, end - 1)
+            revealLastCharacter(in: view)
         case .find:
             // Use UIKit's search-result reveal, the same callback Find
             // uses. No Find panel is presented by the current editor.
@@ -199,8 +227,13 @@ final class PhoneFileEditorMemoryTests: XCTestCase {
         }
         view.layoutIfNeeded()
         let animated = view.isScrollAnimating
-        waitForMainQueueTurn()
-        XCTAssertTrue(eventually(within: 120) { !view.isScrollAnimating }, "\(jump) did not finish")
+        // A dispatch turn can precede UIKit's frame. Wait for a display
+        // update and any scrolling it started, with the samplers running.
+        let frame = DisplayUpdate()
+        let link = CADisplayLink(target: frame, selector: #selector(DisplayUpdate.tick))
+        link.add(to: .main, forMode: .common)
+        defer { link.invalidate() }
+        XCTAssertTrue(eventually(within: 120) { frame.arrived && !view.isScrollAnimating }, "\(jump) did not finish")
         view.layoutIfNeeded()
         let position = try XCTUnwrap(view.position(from: view.beginningOfDocument, offset: target))
         let caret = view.caretRect(for: position)
@@ -208,7 +241,19 @@ final class PhoneFileEditorMemoryTests: XCTestCase {
         XCTAssertFalse(animated, "\(jump) animated across the entire document")
         let seconds = ProcessInfo.processInfo.systemUptime - began
         NSLog("PHONE_EDITOR_JUMP route=%@ offset=%ld seconds=%.3f", jump.rawValue, target, seconds)
-        return target
+        return jump == .lastCharacter ? end : target
+    }
+
+    /// A display update following the reveal, without a guessed sleep.
+    @MainActor
+    private final class DisplayUpdate: NSObject {
+        private(set) var arrived = false
+
+        /// Let the run loop finish this frame before checking the caret.
+        @objc func tick(_ link: CADisplayLink) {
+            arrived = true
+            link.invalidate()
+        }
     }
 
     /// The log's line for one run.
@@ -319,7 +364,7 @@ final class PhoneFileEditorMemoryTests: XCTestCase {
                 // Keep the historical comparison for the unused text system
                 // and the oversized book. Neither can occur in the editor.
                 destination = view.textStorage.length
-                view.scrollRangeToVisible(NSRange(location: max(0, destination - 1), length: min(1, destination)))
+                revealLastCharacter(in: view)
             }
             Self.type(Self.typed, at: destination, into: view)
             view.layoutIfNeeded()
@@ -352,7 +397,9 @@ final class PhoneFileEditorMemoryTests: XCTestCase {
                 throw NotTaken(found: "\(checked.found)")
             }
             defer { taken.textAside?.discard() }
-            measured.save = untilSaved.stop()
+            // For supported jumps keep sampling through release too. Q68
+            // caught delayed layout only once the view was going away.
+            if jump == nil { measured.save = untilSaved.stop() }
             endStep()
         }
         // Nothing of the run outlives it. The scroll's animation holds the view and its whole text until the run loop
@@ -364,6 +411,7 @@ final class PhoneFileEditorMemoryTests: XCTestCase {
             eventually(within: 120) { shownView == nil },
             "The run's text view outlived the run: something still holds it, and its text, and will work on it later"
         )
+        if jump != nil, saving { measured.save = untilSaved.stop() }
         return measured
     }
 

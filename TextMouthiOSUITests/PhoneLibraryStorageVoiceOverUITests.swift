@@ -33,6 +33,7 @@ extension FileEditorUITests {
         let end = XCTPerformanceMeasurementTimestamp()
         memory.didStopMeasuring?()
         let readings = try memory.reportMeasurements(from: start, to: end)
+        XCTAssertFalse(readings.isEmpty, "No app memory measurement for \(route)")
         let values = readings.map { "\($0.identifier)=\($0.doubleValue)\($0.unitSymbol)" }.joined(separator: " ")
         print("PHONE_EDITOR_UI route=\(route) seconds=\(end.date.timeIntervalSince(start.date)) \(values)")
     }
