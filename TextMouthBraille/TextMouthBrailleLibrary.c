@@ -7210,15 +7210,16 @@ opens_before_apostrophe(const widechar *print, int i, int count) {
 
 /*
  * The place of the mark that ends the quotation which `print[i]` opened, before
- * the next one opens: the first after a mark or after a word that has no
- * apostrophe at its end (`ends_with_apostrophe`), or else the last one after a
- * word, when a mark follows it or the quotation is short, "‘old Fireworks’ did it":
- * one that a paragraph leaves open has possessives too, "the horses’ heads". -1 when
- * there is none.
+ * the next one opens: the first after a mark, "‘You might ha’ been there,’"; or else
+ * the first after a word that has no apostrophe at its end (`ends_with_apostrophe`);
+ * or else the last one after a word, when a mark follows it or the quotation is
+ * short, "‘old Fireworks’ did it": one that a paragraph leaves open has possessives
+ * too, "the horses’ heads". -1 when there is none.
  */
 static int
 closing_quote(const widechar *print, int i, int count) {
 	enum { SHORT_WORDS = 4 };
+	int after_word = -1;
 	int last = -1;
 	int words = 1;
 	for (int k = i + 1; k < count && print[k] != OPENING_QUOTE && !opens_before_apostrophe(print, k, count); k++) {
@@ -7228,10 +7229,14 @@ closing_quote(const widechar *print, int i, int count) {
 			if (print[k] == '\'' && begins_quotation(print, k) && !begins_with_apostrophe(print, k, count)) break;
 			continue;
 		}
-		if (!is_word_character(print[k - 1]) || !ends_with_apostrophe(print, k)) return k;
-		if (words <= SHORT_WORDS || !(k + 2 < count && is_print_blank(print[k + 1]) && is_print_letter(print[k + 2]))) last = k;
+		if (!is_word_character(print[k - 1])) return k;
+		if (!ends_with_apostrophe(print, k)) {
+			if (after_word < 0) after_word = k;
+		} else if (words <= SHORT_WORDS || !(k + 2 < count && is_print_blank(print[k + 1]) && is_print_letter(print[k + 2]))) {
+			last = k;
+		}
 	}
-	return last;
+	return after_word < 0 ? last : after_word;
 }
 
 /*

@@ -1003,6 +1003,8 @@ final class BrailleExportSignsTests: XCTestCase {
             // A paragraph may leave a quotation open, which another one ends.
             ("‘he let all the dogs’ tails go", ",8HE LET ALL ! DOGS' TAILS G"),
             ("“’Twas so,” he said", "8',TWAS S10 HE SD"),
+            // The mark after punctuation ends the quotation, and one before it is a dropped letter's: that one ended it (B338).
+            ("‘You might ha’ been there,’ he said.", ",8,Y MI<T HA' BE5 \"!10' HE SD4"), ("‘A kind creetur’,’ he said.", ",8,A K9D CREETUR'10' HE SD4"),
             // A typed mark before an apostrophe opens a quotation. It was an apostrophe too, or ended the quotation before it (B324).
             ("he said, ''Twas nothing,' and", "HE SD1 ,8',TWAS NO?+10' &"), ("\"''Twill do,'\" he said", "8,8',TWILL D10'0 HE SD"),
             ("'Come on, he says. ''Ere yer are!'", ",8,-E ON1 HE SAYS4 ,8',]E Y] >E60'"),
