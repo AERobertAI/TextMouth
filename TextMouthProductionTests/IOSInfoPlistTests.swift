@@ -420,7 +420,7 @@ final class IOSInfoPlistTests: XCTestCase {
             named.subtracting(iOSDeclared), [], "Named by the import, and not declared for iOS"
         )
 
-        let importedAs = try matches(of: #"(?:UTType\(importedAs: |importedXMLTypes\()"([^"]+)""#, in: source)
+        let importedAs = try matches(of: #"(?:UTType\(importedAs: |imported(?:XML|File)Types\()"([^"]+)""#, in: source)
         XCTAssertFalse(importedAs.isEmpty, "Found no UTType(importedAs:) in the import's source")
         XCTAssertEqual(
             importedAs.subtracting(iOSDeclared), [], "UTType(importedAs:) with no declaration"
