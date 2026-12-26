@@ -444,6 +444,18 @@ final class FormattedTextCoordinator: NSObject, ObservableObject, WKNavigationDe
     /// goes in and out again).
     var owesFocus: Bool { focusWhenReady != nil }
 
+    /// A waiting focus counts as being in the text until a different
+    /// view takes the keyboard. Check again when a newer skip takes over
+    /// since that can be before or after the page finishes loading.
+    private var pendingFocusStands: Bool {
+        guard let pending = focusWhenReady else { return true }
+        return FormattedTextFollowPolicy.pendingFocusStands(
+            windowIsActive: windowIsActive(),
+            keyboardHolderAtRequest: pending.keyboardHolder,
+            keyboardHolderNow: keyboardHolderElsewhere()
+        )
+    }
+
     /// Whether the follow rules are passed over for one step, because a
     /// command of the person's own moves the view (`showSpokenPlace()`).
     private var commandMovesView = false
@@ -664,10 +676,12 @@ final class FormattedTextCoordinator: NSObject, ObservableObject, WKNavigationDe
         // A previous paragraph may still be waiting for VoiceOver. Its
         // timeout must not speak the sentence of this new request.
         endWaitForVoiceOver()
-        guard holdsListener else {
-            sayIfVoiceOverStays = nil
+        guard holdsListener, pendingFocusStands else {
+            focusWentElsewhere()
             return
         }
+        // The skip has taken over from any command waiting for a page.
+        focusWhenReady = nil
         showSpokenPlace()
         // VoiceOver reads the paragraph as it comes to the page that loads now.
         if !isReady { sayIfVoiceOverStays = nil }
@@ -905,14 +919,15 @@ final class FormattedTextCoordinator: NSObject, ObservableObject, WKNavigationDe
         // The view goes with VoiceOver only as speech itself moves: a
         // refresh that brings the same place again (a paused book's) leaves
         // a person who reads elsewhere, in another part, where they are.
-        // While presses go on it waits for their end (`commandMoved(to:)`).
-        let speechMoved = place != followedPlace && landing == nil
+        // Wait for the end of the presses even while an old page gives
+        // up focus and the new one has yet to take it.
+        let speechMoved = place != followedPlace
         followedPlace = place
-        let mayMove = commandMovesView || FormattedTextFollowPolicy.mayMove(
+        let mayMove = commandMovesView || (landing == nil && FormattedTextFollowPolicy.mayMove(
             focusIsInView: focusIsInView,
             movesVoiceOver: following.movesVoiceOver && speechMoved,
             secondsSinceScroll: lastScroll.map { now().timeIntervalSince($0) }
-        )
+        ))
         switch FormattedTextFollowPolicy.step(
             for: place, in: chapter.text, shown: shown, mayMove: mayMove, pages: reader.pages()
         ) {
@@ -1586,12 +1601,12 @@ final class FormattedTextCoordinator: NSObject, ObservableObject, WKNavigationDe
     /// tells a waiting test.
     private func settled() {
         if let pending = focusWhenReady {
-            focusWhenReady = nil
-            if FormattedTextFollowPolicy.pendingFocusStands(
-                windowIsActive: windowIsActive(),
-                keyboardHolderAtRequest: pending.keyboardHolder,
-                keyboardHolderNow: keyboardHolderElsewhere()
-            ) {
+            // A newer skip still waiting for quiet decides where to go.
+            // Keep the original keyboard holder until that decision.
+            if !pendingFocusStands {
+                focusWentElsewhere()
+            } else if landing == nil {
+                focusWhenReady = nil
                 focus(pending.target)
             }
         }

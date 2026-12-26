@@ -752,6 +752,40 @@ final class FormattedTextFollowingTests: XCTestCase {
         )
     }
 
+    /// A new skip can arrive while the page requested by the previous
+    /// command is loading. The old page must neither take focus nor end
+    /// the wait for the new skip. Moving to another control still wins.
+    func testALoadingPageCannotCancelANewerSkip() async throws {
+        for leaves in [false, true] {
+            let host = pagedHost()
+            defer { host.takeDown() }
+            guard await host.load(place(0)) else { return }
+            let text = host.coordinator
+            host.focusIsInView = true
+            text.goToSpokenPassage(at: place(3, chapter: 2))
+            XCTAssertTrue(text.owesFocus)
+
+            // The old page gives up the keyboard. No other view has it.
+            host.focusIsInView = false
+            text.landingDelay = 3_600
+            text.commandMoved(to: place(30, chapter: 2))
+            let loaded = await host.wait { host.settled.count >= 2 }
+            XCTAssertTrue(loaded)
+            XCTAssertEqual(text.shown?.window, 0..<22)
+            XCTAssertEqual(host.focusRequests, 0)
+            XCTAssertNotNil(text.landing)
+
+            if leaves { host.keyboardHolderElsewhere = ObjectIdentifier(host.window) }
+            text.landingDelay = 0
+            text.skipPressedAgain()
+            let ended = await host.wait { text.landing == nil && text.isReady }
+            XCTAssertTrue(ended)
+            XCTAssertEqual(text.shown?.window, leaves ? 0..<22 : 22..<39)
+            XCTAssertEqual(host.focusRequests, leaves ? 0 : 1)
+            XCTAssertFalse(text.owesFocus)
+        }
+    }
+
     /// VoiceOver outside the text is never brought in: not by a skip pressed
     /// on a button while the keyboard is still in the text, and not when it
     /// leaves the text before the landing.
