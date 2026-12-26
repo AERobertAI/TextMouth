@@ -134,7 +134,7 @@ These keep the interface tests short (TL93).
 - **Waits that look first.**
   XCUITest's own waits sleep a second before they look.
   Where a test touches something next or waits again, it asks with `appears(within:)` and `disappears(within:)`, which look at once.
-  What stood behind a sheet or an alert that is closing may not be back yet, and `disappears(within:)` would take it for gone: there a test uses XCUITest's own wait.
+  What stood behind a sheet or an alert that is closing may not be back yet, and `disappears(within:)` would take it for gone: there a test uses XCUITest's own wait, best after a button of the screen underneath can be pressed again.
 
 ## Storage and timer controls
 <!-- id: phone-storage-timer-ui; keys: duplicate, presets, restart, focus; src: TextMouthiOSUITests/PhoneLibraryStorageUITests.swift, TextMouthiOSUITests/RestartGestureUITests.swift, TextMouthiOSUITests/FeedInfoUITests.swift -->
