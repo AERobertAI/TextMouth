@@ -95,6 +95,8 @@ Tests that act as a person does find what tests of the parts miss.
   - `KeptCopiesUITests` (1 test, typed) puts a kept text back and deletes the copies, from a list that must stay open until Done.
   - `ScreenOpeningUITests` opens and leaves the screens no other test opens: Shortcuts with a command's own screen, Original audio, the menu of a view, "Search in", Export for checked books, and the list of shortcuts a hardware keyboard's Command-slash shows.
     Its other tests press Escape, which closes the front sheet alone and asks before it discards typed text, and the keys that the empty Bookmarks list and Add to Library name (B200).
+    The system keeps some keys to itself until the app has a command for them, as it did Command-Comma (FR123) and Command-Period (B332).
+    `testEveryDefaultKeyReachesTheApp` presses every other default key with Command or Control of the iPhone's screens, over the list of shortcuts, and names those that the app never hears of.
     A new screen needs a test here, or in a class of its own, before it is called done.
     A launch's first Command key goes through `typeCommandKey(_:in:)`: one that the system has too, such as Command-A, -B or -C, can otherwise go to the system instead of the app.
   - `CleanUpTranscriptUITests` (FR96) has Clean Up Transcript (Experimental)… over the reader: its order and audit, its rules, Escape from each, a typed rule applied and undone, and a cleanup that fails.
