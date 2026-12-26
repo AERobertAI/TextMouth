@@ -224,7 +224,10 @@ It prints their location and uses any copy already there, including one an older
 ## Continuing a list with newer tools
 <!-- id: shared-list-resume; keys: old sender, logs, --resume-at, sender.lock, pending.json; src: Scripts/agents/mac-list.py, Scripts/agents/github_run.py, Scripts/agents/tests/test_mac_list.py -->
 
-**If an older sender is still running**, leave it at work.
+**If an older sender is still running**, leave it at work, unless it can't mail new parts, as after a push of the workflow files (TL109).
+Then stop it and go on as for a sender that has stopped: the run doesn't notice, and the new sender mails what waits.
+The dry run refuses in that case, since it checks what a new run would need too, but the command itself takes over and pushes nothing but letters.
+
 If it keeps timing out on the same large download, use the new tools to bring that one part's logs into its run folder.
 For a part called `settings`, use this command.
 
