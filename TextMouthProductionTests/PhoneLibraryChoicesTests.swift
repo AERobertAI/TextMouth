@@ -8,7 +8,7 @@ import XCTest
 /// is current, and the Mac's words for each.
 @MainActor
 final class PhoneLibraryChoicesTests: XCTestCase {
-    /// In a folder with subfolders, Sort offers the six fields, the direction,
+    /// In a folder with subfolders, Sort offers the Mac's fields, the direction,
     /// and Apply Sort to All Subfolders, with the shown field current.
     func testSortInAFolderWithSubfolders() {
         let location = LibraryLocation(category: .folders, folderPath: "Fiction")
@@ -18,7 +18,8 @@ final class PhoneLibraryChoicesTests: XCTestCase {
 
         XCTAssertEqual(
             choices.map(\.label),
-            ["Title", "Author", "Date Added", "Last Opened", "File Size", "Manual Order", "Sort Descending", "Apply Sort to All Subfolders"]
+            ["Title", "Author", "Series", "Date Added", "Last Opened", "File Size", "Manual Order",
+             "Sort Descending", "Apply Sort to All Subfolders"]
         )
         XCTAssertTrue(choices.allSatisfy(\.isEnabled))
         XCTAssertEqual(PhoneLibraryChoices.currentSortChoice(at: location, sort: sort), .field(.author))
