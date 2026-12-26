@@ -230,7 +230,7 @@ UEB's have cures of their own for "ing" and the closing single quotation mark (`
 - `add_rules` gives a table rules of our own as it loads for writing, so that the vendored tables and macOS's stay as they are.
   A table that is read has none: liblouis would take each cell for a sign, and read Welsh "llyfr" as "£ly6r".
   - Every table: a braille cell in the print is written as itself (B283).
-  - Contracted British: the 33 shortforms keep their cells inside longer words, "greatest" and "afterwards", but where rule 8.7.3 spells them (B282).
+  - Contracted British: the 33 shortforms keep their cells inside longer words, "greatest" and "afterwards", but where rule 8.7.3 or the rule book's own list of words (Appendix III, "acrosses") spells them (B282).
     The two platforms' tables differed there.
   - Contracted American: "hafnium", and "Ch 5" without a period (B277).
 

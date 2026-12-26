@@ -446,6 +446,21 @@ final class BrailleExportSignsTests: XCTestCase {
         )
     }
 
+    /// The rule book's own list of words, Appendix III, against which the additions are measured: "acrosses" and "perhapses" are
+    /// spelled out, since `ACRES` is "acres", and so is the name "Goodge"; "musty", "suchlike", and "somesuch" are not. Each is
+    /// read back, as "afterword" is, which came back as "afword" (B282).
+    func testBritishShortformsFollowTheRuleBooksList() throws {
+        try skipWithoutBritishTables()
+        try assertWrites(
+            [
+                ("acrosses", "ACROSSES"), ("perhapses", "P]HAPSES"), ("Goodge", ",GOODGE"), ("Livingood", ",LIV9GD"), ("Hapgood", ",HAPGD"),
+                ("Osgood", ",OSGD"), ("belittle", "2LL"), ("belittled", "2LLD"), ("befriends", "2FRS"), ("befriended", "2FRI5D$"),
+                ("musts", "M/S"), ("musty", "M/Y"), ("mustiness", "M/I;S"), ("mustang", "MU/ANG"), ("muster", "MU/]"),
+                ("suchlike", "S*LIKE"), ("somesuch", "\"SS*"), ("nonesuch", "N\"OS*"), ("Afterword", ",AF^W"), ("colourblind", "COL\\RBL"),
+            ], british
+        )
+    }
+
     // MARK: - The Pound Sign
 
     /// £ is ⠇ right before a number, and ⠈⠇ alone or beside a word (the manual, 13.1b, 13.1e, and 13.1g). liblouis
