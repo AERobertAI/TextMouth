@@ -945,7 +945,7 @@ final class BrailleExportSignsTests: XCTestCase {
             ("wh-where", ":-:]E"), ("wh-which", ":-:I*"), ("m-m-m-mine", "M-M-M-M9E"), ("f-f-father", "F-F-FA!R"), ("st-st-stop", "/-/-/OP"),
             ("th-the way", "?-?E WAY"), ("c-c-can", "C-C-CAN"), ("d-d-do", "D-D-DO"), ("c-can't", "C-CAN'T"), ("w-was", "W-WAS"), ("g-good", "G-GD"),
             ("“W-what is it?”", "8,W-WHAT IS X80"), ("N-not I-I", ",N-NOT ,I-,I"), ("i-it's", "I-IT'S"), ("t-to work", "T-TO \"W"), ("i-into it", "I-INTO X"),
-            ("‘Y-you?’", ",8,Y-Y\\80'"),
+            ("‘Y-you?’", ",8,Y-Y\\80'"), ("c-come", "C-COME"), ("C-c-company", ",C-C-COMPANY"),
             // Speech hesitation and spelling (Rule II.13.b; British 5.6.11).
             ("we-e-ek", "WE-E-EK"), ("br-r-r", "BR-R-R"), ("c-h-e-e-s-e", "C-H-E-E-S-E"), ("S-T-O-P", ",S-,T-,O-,P"), ("w-i-n-d-o-w", "W-I-N-D-O-W"),
             // Compounds.

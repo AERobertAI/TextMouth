@@ -6996,9 +6996,9 @@ put_com(int i, int k, int length, translation *t) {
 
 /*
  * Writes each "com" of the print `print[0..count)` in letters in `t` whose sign touches a hyphen, a dash, or an apostrophe, as the
- * comment above says. Letters that a rule wrote with the mark, "-com", have its place and get their own here: the word would begin
- * after them, and its sign of italics too, "the book--.comp>atively" (XIII.44). Returns 1, or 0 when memory runs out,
- * leaving `t` empty.
+ * comment above says. Letters that a rule wrote with the mark, "-com", have its place and get their own here, for the passes after
+ * this one: the word would begin after them, its sign of italics too, "the book--.comp>atively" (XIII.44), and `mend_stammers`
+ * would write them again, "c-comcome". Returns 1, or 0 when memory runs out, leaving `t` empty.
  */
 static int
 spell_com(const widechar *print, int count, translation *t) {
@@ -7460,9 +7460,8 @@ mend(const char *table, const table_emphasis *emphasis, const widechar *print, i
 	case RULES_OTHER: return 1;
 	case RULES_UEB: return mend_ueb_cells(print, count, t);
 	default:
-		if (!mend_addresses(emphasis->rules, print, count, t)) return 0;
-		return mend_stammers(table, emphasis->is_written_contracted, print, count, t) && spell_com(print, count, t) &&
-				mend_cells(emphasis, print, count, t, starts);
+		if (!mend_addresses(emphasis->rules, print, count, t) || !spell_com(print, count, t)) return 0;
+		return mend_stammers(table, emphasis->is_written_contracted, print, count, t) && mend_cells(emphasis, print, count, t, starts);
 	}
 }
 
