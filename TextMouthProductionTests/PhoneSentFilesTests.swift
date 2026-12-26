@@ -252,7 +252,6 @@ final class PhoneSentFilesTests: XCTestCase {
             entries["Audio/Talk.VTT"] = Data("WEBVTT\n\n00:00.000 --> 00:00.800\nPlatform two.\n".utf8)
         }
         let archive = try makeTemporaryZip(prefix: "Timetable", entries: entries)
-        addTeardownBlock { try? FileManager.default.removeItem(at: archive) }
         return (archive, track)
     }
 
@@ -262,6 +261,7 @@ final class PhoneSentFilesTests: XCTestCase {
         useAfterImportingBehavior(.deleteAfterImport)
         let model = try makeLibrary()
         let (archive, track) = try mixedArchive(withTranscript: withTranscript)
+        defer { try? FileManager.default.removeItem(at: archive) }
         let existing = try FileImportService.importFile(from: track)
         model.library = Library(books: [existing])
         let original = try Data(contentsOf: archive)
@@ -311,9 +311,11 @@ final class PhoneSentFilesTests: XCTestCase {
     func testLateDuplicateKeepsTheSentArchiveWithItsTranscript() throws {
         let model = try makeLibrary()
         let (archive, track) = try mixedArchive(withTranscript: true)
+        defer { try? FileManager.default.removeItem(at: archive) }
         let result = try FileImportService.importZip(from: archive)
-        for book in result.books {
-            addTeardownBlock { try? FileManager.default.removeItem(at: book.tmbDirectory) }
+        // A rejected package never enters the library that makeLibrary cleans up.
+        defer {
+            for book in result.books { try? FileManager.default.removeItem(at: book.tmbDirectory) }
         }
         XCTAssertFalse(result.keepsOriginal)
         let incoming = try XCTUnwrap(result.books.first { $0.format == .audio })
