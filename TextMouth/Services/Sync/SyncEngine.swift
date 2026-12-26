@@ -69,7 +69,8 @@ private struct PendingChange {
     /// For the baseline alone, and sent to nobody: from a package older than this device's recorded checkpoint, or
     /// an option every new library starts with.
     var staysHere = false
-    /// For a mark the merge itself makes, the stamp of what it answers: it comes right after that.
+    /// For a mark the merge itself makes, and for a value read anew from the book's file, the stamp of what it answers: it
+    /// comes right after that.
     var answers: SyncStamp?
     /// Time of an earlier action, such as a backup scan or removal request.
     var reserved: SyncStamp?
@@ -409,10 +410,15 @@ actor SyncEngine {
             guard let presence = key.rowPresence, returned.contains(presence) else { return false }
             return key != presence || newRows.contains(presence)
         }
-        // A series or a narrator that this device read from the book's file, as the first launch of 0.6.13 does for every
-        // book, is no word of a person's: it must not bring back a book that another device removed meanwhile.
-        let isReadFromFile = { [baseline] (key: SyncKey) in
-            key.isDetail && !projection.byHand.contains(key) && baseline.values[key] == nil
+        // What this device read in a book's file by itself, as the first launch of 0.6.13 reads the series and narrator of
+        // every book and the title page of each in braille, is no word of a person's: it must not bring back a book that
+        // another device removed meanwhile. It comes right after the value it replaces, or, where the store has none that
+        // this device held, is as old as can be.
+        let isReadFromFile = { (key: SyncKey) in key.isReadFromFile && !projection.byHand.contains(key) }
+        let replaced = { [baseline, registers] (key: SyncKey) -> SyncStamp? in
+            guard isReadFromFile(key), let held = baseline.values[key], let entry = registers.entries[key],
+                  SyncValueCoding.isSame(held, entry.value, for: key) else { return nil }
+            return entry.stamp
         }
         let ordered = changes.sorted(byKey: \.key)
         // A removal is dated when the person asked for it. One that was held is asked for now, with Sync Now: what
@@ -421,11 +427,12 @@ actor SyncEngine {
             .subtracting(requested.keys.filter { !confirmedKeys.contains($0) })
         requested.merge(followingItsRow(askedNow), uniquingKeysWith: { _, now in now })
         let recorded = try append(ordered.map { key, value in
-            PendingChange(
+            let answers = replaced(key)
+            return PendingChange(
                 key: key, value: value, byHand: projection.byHand.contains(key),
                 recovering: joining || (joiningFeeds && key.feedID != nil) || (opening && isNewRow(key)) || isOfReturned(key)
-                    || isReadFromFile(key) || key.ruleList.map(joiningRules.contains) ?? false,
-                staysHere: staying.contains(key), reserved: requested[key]
+                    || (answers == nil && isReadFromFile(key)) || key.ruleList.map(joiningRules.contains) ?? false,
+                staysHere: staying.contains(key), answers: answers, reserved: requested[key]
             )
         }, updatingBaseline: true)
         if outbox.device.hasRecordedLibrary != true {

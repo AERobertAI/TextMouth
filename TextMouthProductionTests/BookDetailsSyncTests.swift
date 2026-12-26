@@ -260,6 +260,72 @@ final class BookDetailsSyncTests: XCTestCase {
         }
     }
 
+    /// A newer reader can read a book's title, author, publisher, date, or
+    /// narrator otherwise than the one before, as a braille title page. That
+    /// is no person's word either: a book removed on the other device stays
+    /// removed on both, and what was read of the other book reaches it.
+    func testATitleReadOtherwiseNeverBringsARemovedBookBack() async throws {
+        for hearsFirst in [false, true] {
+            let what = "the removal heard of \(hearsFirst ? "first" : "later")"
+            let gone = UUID(), stays = UUID()
+            let world = try SyncTwoDevices(sandbox: try makeSandboxDirectory("book-title-removed"))
+            var (onMac, onPhone) = try await plainLibraries(of: [gone, stays], in: world)
+            refresh(&onMac)
+            onMac = try await world.sync(world.mac.engine, holding: onMac).library
+            onPhone = try await world.sync(world.phone.engine, holding: onPhone).library
+            onMac.removeBook(id: gone)
+            onMac = try await world.sync(world.mac.engine, holding: onMac).library
+
+            if hearsFirst { _ = try await world.phone.engine.exchange(in: world.folder) }
+            readOtherwise(&onPhone)
+            onPhone = try await world.sync(world.phone.engine, holding: onPhone).library
+            onMac = try await world.sync(world.mac.engine, holding: onMac).library
+
+            for library in [onMac, onPhone] {
+                XCTAssertEqual(library.books.map(\.id), [stays], what)
+                let values = library.books.first.map { Book.MetadataField.values(in: $0.editableMetadata) } ?? [:]
+                XCTAssertEqual(values.filter { Self.readOtherwise[$0.key] != nil }, Self.readOtherwise, what)
+            }
+        }
+    }
+
+    /// A title the person typed wins over one a newer reader read later on
+    /// the other device, and one typed after the book was removed elsewhere
+    /// brings it back.
+    func testATypedTitleWinsAndBringsARemovedBookBack() async throws {
+        let renamed = UUID(), removed = UUID()
+        let world = try SyncTwoDevices(sandbox: try makeSandboxDirectory("book-title-typed"))
+        var (onMac, onPhone) = try await plainLibraries(of: [renamed, removed], in: world)
+        onMac.edit(renamed) { $0.applyMetadataEdit(Book.MetadataEdit(opened: [:], saved: [.title: "Harbour Tables"])) }
+        onMac.removeBook(id: removed)
+        onMac = try await world.sync(world.mac.engine, holding: onMac).library
+
+        readOtherwise(&onPhone)
+        onPhone.edit(removed) { $0.applyMetadataEdit(Book.MetadataEdit(opened: [:], saved: [.title: "Signal Flags"])) }
+        onPhone = try await world.sync(world.phone.engine, holding: onPhone).library
+        onMac = try await world.sync(world.mac.engine, holding: onMac).library
+
+        for library in [onMac, onPhone] {
+            let titles = Dictionary(library.books.map { ($0.id, $0.title) }, uniquingKeysWith: { first, _ in first })
+            XCTAssertEqual(titles, [renamed: "Harbour Tables", removed: "Signal Flags"])
+        }
+    }
+
+    /// What a newer reader reads of every book in `readOtherwise(_:)`.
+    private static let readOtherwise: Book.MetadataValues = [
+        .title: "Tide-Tables", .author: "O. Przybylski", .publisher: "Vandersloot & Daughters", .publicationDate: "1931",
+        .narrator: "Benedikt Vandersloot",
+    ]
+
+    /// What the launch refresh gives every book of `library` once a newer reader reads its file otherwise.
+    private func readOtherwise(_ library: inout Library) {
+        for id in library.books.map(\.id) {
+            library.edit(id) { book in
+                for (field, value) in Self.readOtherwise { field.set(value, in: &book) }
+            }
+        }
+    }
+
     /// Both devices' libraries once they share the books `ids`, which name no detail and whose files the Mac has sent.
     private func plainLibraries(of ids: [UUID], in world: SyncTwoDevices) async throws -> (mac: Library, phone: Library) {
         let plain = Fixtures.library(books: ids.map { Fixtures.book(id: $0) })
