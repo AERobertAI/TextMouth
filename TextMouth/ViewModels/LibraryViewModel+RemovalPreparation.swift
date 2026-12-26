@@ -60,6 +60,19 @@ extension LibraryViewModel {
         return playing != nil || !open.isEmpty
     }
 
+    /// What a feed's question says of a deletion besides what goes: whether
+    /// the files go to the Trash or for good, and whether the listener's
+    /// other devices follow. Either can change before the deed.
+    struct RemovalTerms: Equatable {
+        let mode: RemovalMode
+        let syncIsOn: Bool
+    }
+
+    /// The terms of a deletion now.
+    var removalTerms: RemovalTerms {
+        RemovalTerms(mode: removalPreferences.deletionMode, syncIsOn: SyncCenter.shared.maySendRemovals(from: self))
+    }
+
     /// What the removal of `books` stops: the one that plays, the others that
     /// are open, in a reader or the audio editor, and the conversions of the
     /// audio of any. None is of a book that stays for the work on it, or,

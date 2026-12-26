@@ -157,6 +157,39 @@ final class PhoneFeedDeletionTests: XCTestCase {
         }
     }
 
+    /// A deletion waits while a conversion ends, and the Trash setting can change meanwhile. Files that were to go to the
+    /// Trash then stay, rather than go for good, and an alert says why.
+    func testNoDeletionTakesForGoodWhatWasToGoToTheTrash() async throws {
+        let service = ConfigService.shared
+        let setting = service.config.moveToTrashInsteadOfDeleting
+        defer { service.config.moveToTrashInsteadOfDeleting = setting }
+        let commands: [(name: String, run: @MainActor (OpenEpisode) throws -> Void)] = [
+            ("Delete Download", { try $0.perform(.deleteDownload) }),
+            ("Delete Episode…", { episode in
+                try episode.perform(.deleteItem)
+                episode.presenter.confirm(try XCTUnwrap(episode.presenter.confirmation), in: episode.context)
+            }),
+            ("Delete Feed…", { episode in
+                let question = try XCTUnwrap(episode.presenter.deleteFeedConfirmation(for: episode.feed.id, in: episode.context))
+                episode.presenter.confirm(question, in: episode.context)
+            }),
+        ]
+        for (name, run) in commands {
+            let episode = try await OpenEpisode(self, label: "PhoneDeleteTrashChanges")
+            let library = episode.world.library
+            library.openBookIDs = []
+            service.config.moveToTrashInsteadOfDeleting = true
+            await startConversionUntilCancelled(of: episode.book, in: library) { service.config.moveToTrashInsteadOfDeleting = false }
+
+            try run(episode)
+
+            await waitFor("\(name) is refused") { episode.presenter.notice != nil }
+            XCTAssertEqual(episode.takeRefusal(), RemovalText.libraryChanged, name)
+            XCTAssertNotNil(library.bookByID(episode.book.id), name)
+            XCTAssertTrue(FileManager.default.fileExists(atPath: episode.book.filePath), name)
+        }
+    }
+
     // MARK: - The Questions
 
     /// Delete Download asks, as the other removals do, while the episode is open or plays, and nothing closes or goes before
