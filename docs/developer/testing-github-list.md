@@ -232,7 +232,8 @@ If `pending.json` still names a `commit`, its first parent is that original comm
     python3 -I -B Scripts/agents/mac-list.py send build/lists/NAME.json build/lists/NAME --resume-at COMMIT --dry-run
     python3 -I -B Scripts/agents/mac-list.py send build/lists/NAME.json build/lists/NAME --resume-at COMMIT
 
-Both commands check that the tree and list match the folder, allowing for parts added since.
+Both commands check the original version and parts against `list.json`, allowing for parts added since.
+If `pending.json` names a different tree or changes a part, both commands stop and leave the folder intact.
 The second collects any pending run and can start a new run for missing parts.
 Once GitHub confirms the commit, the sender continues in the latest run folder and checks earlier folders for results an older sender already collected.
 If two jobs did the same part, it still looks for the other result because a failure on either job counts.

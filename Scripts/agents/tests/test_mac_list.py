@@ -145,6 +145,32 @@ class OlderSenderTests(MacListCase):
         self.assertTrue((self.run / "a" / self.artifact / "part.log").is_file())
         self.assertEqual(self.pushed_refs(), {})
 
+    def test_resume_never_relabels_a_different_pending_run_as_this_lists(self):
+        """Even a genuine GitHub commit can be the wrong one for the folder. Keep the record for diagnosis."""
+        original = github_run.read_list(self.results)
+        other = self.commit("changed.txt")
+        pending = self.results / github_run.PENDING_FILE
+        different = {"list": [{**practice("a"), "request": {"seconds": 15}}]}
+        for version, request in ((other, original["request"]), (self.head, different)):
+            with self.subTest(version=version):
+                key = github_run.request_key(self.repo, version, request)
+                github_run.record_run(pending, key, remote_case.STARTED, version)
+                before = pending.read_bytes()
+                state = json.loads((self.gh.parent / "state.json").read_text())
+                state["view"] = [{"headSha": version, "status": "completed", "conclusion": "success"}]
+                self.gh_state(state)
+                status, said = self.do("logs", self.results, "a")
+                self.assertEqual(status, 1, said)
+                self.assertIn("another list or version", said)
+                for more in ([], ["--dry-run"]):
+                    status, said = self.do("send", self.results, "--resume-at", self.head, *more,
+                                           entries=original["request"]["list"])
+                    self.assertEqual(status, 1, said)
+                    self.assertIn("another list or version", said)
+                    self.assertEqual(pending.read_bytes(), before)
+                self.assertEqual(self.gh_calls(), [])
+                self.assertEqual(self.pushed_refs(), {})
+
     def test_logs_fit_the_live_senders_folder_without_touching_its_list_mail_or_lock(self):
         """One specific stuck part, no other download, no mail and no pushes from the helper."""
         records = [self.results / name for name in (github_run.PENDING_FILE, github_run.LIST_FILE)]

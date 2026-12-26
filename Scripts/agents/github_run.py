@@ -985,9 +985,9 @@ def latest_run(folder):
 def collect_logs(destination, name, progress=list_progress):
     """Help a sender started before TL104 get past a large download. Never mail, send or write its pending record."""
     destination = Path(destination)
-    if name not in {part.name for part in shared_list.parts(read_list(destination)["request"], most=None)}:
+    request, pending = check_list_folder(destination)
+    if name not in {part.name for part in shared_list.parts(request, most=None)}:
         raise RemoteFailure(f"the list has no part {name}")
-    pending = read_record(destination / PENDING_FILE)
     run = latest_run(destination)
     if not pending or not run:
         raise RemoteFailure("the list has no pending run")
@@ -1094,7 +1094,7 @@ def recorded_run(path, key, progress=None):
 
 
 def run_remotely(cwd, parent, request, destination, message, limit_minutes=None, progress=print, pending=None, reruns=RERUNS,
-                 collect=None):
+                 collect=None, *, resume_key=None):
     """Pushes `parent` plus `request` to TestBuild, waits for its run, and
     downloads the results into `destination`. Returns a dictionary with the
     pushed "commit", the run's "url", its "conclusion", the "minutes" from the
@@ -1116,10 +1116,11 @@ def run_remotely(cwd, parent, request, destination, message, limit_minutes=None,
     jobs that no runner took, as long as its place in line lasts: a sender by hand asks for more when runners are scarce.
     `collect` stands in for the download of the run's one artifact. It takes the run, its commit and whether the run still
     goes on, after each poll and once at the end. A shared list's Collector chooses its folder once the previous run has
-    been verified or ruled out."""
+    been verified or ruled out. Its `resume_key` is the checked request for the pending run, which can differ from the
+    parts that still need sending if that run is gone."""
     limit_minutes = RUN_LIMIT_MINUTES if limit_minutes is None else limit_minutes
     key = request_key(cwd, parent, request) if pending else None
-    run = recorded_run(pending, key, progress) if pending else None
+    run = recorded_run(pending, resume_key or key, progress) if pending else None
     collected = run is not None
     if isinstance(collect, Collector):
         collect.prepare(collected)
@@ -1474,21 +1475,34 @@ def run_list(cwd, parent, request, destination, message, progress=list_progress)
         return _send_until_done(cwd, parent, request, destination, message, progress)
 
 
-def check_list_folder(destination, key):
-    """An existing folder must belong to the same tree and request, apart from any parts added since the first send."""
+def check_list_folder(destination, key=None):
+    """Return the list and its checked pending record, allowing for added parts and parts already collected."""
+    destination = Path(destination)
     own = read_list(destination)
-    entries = [entry for entry in own["request"][shared_list.LIST_KEY] if entry in key["request"][shared_list.LIST_KEY]]
-    if {**own, "request": {**own["request"], shared_list.LIST_KEY: entries}} != key:
-        raise RemoteFailure(f"{destination} belongs to another list or version")
+    pending = read_record(destination / PENDING_FILE)
+    for source, record in ((destination, key), (destination / PENDING_FILE, pending)):
+        if record is None:
+            continue
+        # The logs helper can use an old run id alone. Resuming a send always needs the tree and its request.
+        if key is None and "tree" not in record and "request" not in record:
+            continue
+        request = record.get("request")
+        names = {part.name for part in shared_list.parts(request, most=None)}
+        if not names:
+            raise RemoteFailure(f"{source} has no list to resume")
+        # The previous request can be a subset, but each part's version, contents and order must still agree.
+        subset = [entry for entry in own["request"][shared_list.LIST_KEY] if entry["name"] in names]
+        if record.get("tree") != own.get("tree") or {**own["request"], shared_list.LIST_KEY: subset} != request:
+            raise RemoteFailure(f"{source} belongs to another list or version")
+    return own["request"], pending
 
 
 def _send_until_done(cwd, parent, request, destination, message, progress):
     """What run_list does once its request is known to be sound and the folder is its own."""
     key = request_key(cwd, parent, request)
-    if (destination / LIST_FILE).exists():
-        check_list_folder(destination, key)
-    else:
+    if not (destination / LIST_FILE).exists():
         write_list(destination, key)
+    _, left = check_list_folder(destination, key)
     runs, fruitless, stopped, mails = [], 0, False, True
     while True:
         request = read_list(destination)["request"]
@@ -1497,24 +1511,22 @@ def _send_until_done(cwd, parent, request, destination, message, progress):
         missing = [entry["name"] for entry in request[shared_list.LIST_KEY]
                    if entry["name"] not in done or entry["name"] in retry]
         # A pending run can have another job's result still to collect even when every part already has one.
-        left = read_record(destination / PENDING_FILE)
         if (not missing and not left) or stopped or len(runs) == LIST_ROUNDS or fruitless == MOST_FRUITLESS:
             return {"done": done, "missing": missing, "runs": runs}
         if missing:
             rest = {**request, shared_list.LIST_KEY: [entry for entry in request[shared_list.LIST_KEY] if entry["name"] in missing]}
-            if left:
-                # Some results of this same list came before the earlier send was cut off.
-                write_record(destination / PENDING_FILE, {**left, **request_key(cwd, parent, rest)})
             progress(f"asking for {len(missing)} of {len(request[shared_list.LIST_KEY])} parts: {', '.join(missing)}")
         else:
             # Verify the original record without rewriting it as a request for zero parts.
-            rest = left.get("request", request)
+            rest = left["request"]
             progress("checking for results still to come from the pending run")
         previous = latest_run(destination)
         folder = destination / f"run-{int(previous.name[4:]) + 1 if previous else 1}"
         collect = Collector(cwd, destination, folder, message, mails, progress, collect_only=not missing)
         result = run_remotely(cwd, parent, rest, folder, message, LIST_RUN_LIMIT_MINUTES, progress,
-                              pending=destination / PENDING_FILE, reruns=0, collect=collect)
+                              pending=destination / PENDING_FILE, reruns=0, collect=collect, resume_key=left)
+        # A completed collection consumes the checked record. A failed collection raises and leaves it for another send.
+        left = None
         runs.append(result["url"])
         if result["conclusion"] == "cancelled":
             stopped = "cancelled_by" not in result
