@@ -432,15 +432,15 @@ extension LibraryViewModel: SyncLibraryHost {
 
         // 5. Removals: a busy book, or one changed since the merge was made,
         // waits for a later sync.
-        // The phone saves the index synchronously at a package move.
-        // Commit all ordinary removals in one write, preserving the
-        // separate download operation and the Mac's existing path.
-        var phoneBooks: [Book] = []
+        // Check every owner before the first handover changes the next
+        // one's edit marker. Both platforms can then share one ownership
+        // snapshot and one final index write for the ordinary books.
+        var ordinaryBooks: [Book] = []
         for id in application.booksToRemove {
             guard let book = bookByID(id) else { continue }
             guard !isBookBusyForSync(id), startRows[id].map({ $0 == book }) ?? true else { failed.insert(id); continue }
-            if bin != nil, !book.isFeedItem {
-                phoneBooks.append(book)
+            if !book.isFeedItem {
+                ordinaryBooks.append(book)
                 continue
             }
             // The way a person's removal goes, for each kind of book: a feed
@@ -450,9 +450,9 @@ extension LibraryViewModel: SyncLibraryHost {
                 DiagnosticLog.event(.storage, "SYNC_MERGE: book \(id.uuidString.prefix(8)) could not be removed") // l10n: no (debug log, English)
             }
         }
-        if !phoneBooks.isEmpty, !removeBooksAndDeleteReturningOutcome(phoneBooks, fromSync: true).succeeded {
+        if !ordinaryBooks.isEmpty, !removeBooksAndDeleteReturningOutcome(ordinaryBooks, fromSync: true).succeeded {
             // A partial result still acknowledges every row that left.
-            failed.formUnion(phoneBooks.lazy.map(\.id).filter { self.bookByID($0) != nil })
+            failed.formUnion(ordinaryBooks.lazy.map(\.id).filter { self.bookByID($0) != nil })
         }
         if !application.booksToRemove.isEmpty { save() }
 

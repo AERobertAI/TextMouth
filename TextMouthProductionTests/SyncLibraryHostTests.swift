@@ -781,6 +781,24 @@ final class SyncLibraryHostTests: XCTestCase {
         XCTAssertFalse(FileManager.default.fileExists(atPath: book.tmbDirectory.path))
     }
 
+    /// Handing the first book's edit marker to the second is part of
+    /// this removal, not a newer local edit that should defer its key.
+    func testApplyRemovesBothOwnersEvenWhenTheFirstHasEditedText() async throws {
+        keepDeletionsOutOfTheTrash()
+        let model = LibraryViewModel(initializeServices: false)
+        var first = try makePlaceholder("Edited")
+        let second = first.withID(UUID())
+        first.editedText = EditedText(cacheDigest: "edited", takenAt: Date())
+        model.library = Library(books: [first, second])
+        let keys: Set<SyncKey> = [.book(first.id, .presence), .book(second.id, .presence)]
+        let applied = await model.applySync(
+            makeApplication(library: model.library, remove: [first.id, second.id], keys: keys)
+        )
+        XCTAssertTrue(model.library.books.isEmpty)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: first.tmbDirectory.path))
+        XCTAssertEqual(applied, keys)
+    }
+
     /// A book a person removed elsewhere is removed here, package and row;
     /// one open in a reader waits for the next sync and its key is not applied.
     func testApplyRemovesABookButNotAnOpenOne() async throws {
