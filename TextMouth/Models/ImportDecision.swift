@@ -367,13 +367,16 @@ struct ImportDecisionWording: Equatable {
     ///   - movesToTrash: Whether "Move to Trash instead of deleting" is on,
     ///     which decides the words of an original file's question, as it
     ///     decides where the file goes.
+    ///   - existingFilesStay: For a duplicate, whether another book uses the
+    ///     files of the library's copy, which then stay for it.
     init(
         for decision: ImportDecision,
         position: Int,
         total: Int,
         matchingTitle: String? = nil,
         matchingFormat: BookFormat? = nil,
-        movesToTrash: Bool
+        movesToTrash: Bool,
+        existingFilesStay: Bool = false
     ) {
         var keeps: ReplacementKeeps?
         switch decision.kind {
@@ -387,7 +390,7 @@ struct ImportDecisionWording: Equatable {
                 duplicate,
                 matchingTitle: matchingTitle ?? duplicate.existing.title,
                 matchingFormat: existingFormat,
-                movesToTrash: movesToTrash
+                replacedCopy: Self.replacedCopySentence(movesToTrash: movesToTrash, filesStay: existingFilesStay)
             )
             originalFile = nil
         case .originalFile(let original):
@@ -548,8 +551,13 @@ struct ImportDecisionWording: Equatable {
     /// record names the book the new copy now is, which no launch adopts a
     /// second time (`FileImportService.adoptOrphanedTMBPackages`), so the
     /// Trash's sentence says so rather than promise a recovery. Deleted,
-    /// the files go in a removal's own words (`RemovalMode`).
-    static func replacedCopySentence(movesToTrash: Bool) -> String {
+    /// the files go in a removal's own words (`RemovalMode`). Files that
+    /// another book uses stay for it (`filesStay`), whatever the setting.
+    static func replacedCopySentence(movesToTrash: Bool, filesStay: Bool = false) -> String {
+        guard !filesStay else {
+            // Translators: Part of the question asked about a duplicate book, when replacing the library's copy leaves its files on the disk: two books in the library are kept in one folder there, and the other one still needs them.
+            return InterfaceText.line("importDecision.replacedCopySentence.stay", "The existing copy's files stay because another book in your library uses them.")
+        }
         guard !movesToTrash else {
             // Translators: Part of the question asked about a duplicate book: where the library's copy goes when replaced and files go to the Trash.
             return InterfaceText.line("importDecision.replacedCopySentence.putting", "The existing copy's files go to the Trash, but putting them back won't return that copy to your library.")
@@ -560,16 +568,16 @@ struct ImportDecisionWording: Equatable {
 
     /// What a duplicate's question asks: which file matches which book, the
     /// choice, what Replace Existing keeps and does not (ST04), in the words
-    /// of both copies' kinds (the matching copy's is `matchingFormat`) and
-    /// of where the old copy goes, and, for an incomplete copy, what it
-    /// lacks, so it never replaces a complete copy unannounced. The new copy
-    /// is named by the file it came from, or by its title when it came from
-    /// no file.
+    /// of both copies' kinds (the matching copy's is `matchingFormat`),
+    /// where the old copy goes (`replacedCopy`), and, for an incomplete copy,
+    /// what it lacks, so it never replaces a complete copy unannounced. The
+    /// new copy is named by the file it came from, or by its title when it
+    /// came from no file.
     private static func duplicateMessage(
         _ duplicate: ImportDecision.DuplicateBook,
         matchingTitle: String,
         matchingFormat: BookFormat,
-        movesToTrash: Bool
+        replacedCopy: String
     ) -> String {
         let newCopy = duplicate.book.sourceFilePath
             .flatMap { $0.isEmpty ? nil : URL(fileURLWithPath: $0).lastPathComponent }
@@ -584,7 +592,7 @@ struct ImportDecisionWording: Equatable {
         )
         // Paragraphs: the choice, what is kept and where the old copy goes,
         // and, for an incomplete copy, what it lacks.
-        var paragraphs = [choice, SentenceWording.joined([kept, replacedCopySentence(movesToTrash: movesToTrash)])]
+        var paragraphs = [choice, SentenceWording.joined([kept, replacedCopy])]
         if let warning = duplicate.warning {
             // Translators: First sentence of the last paragraph of the question asked about a duplicate book whose new copy is missing chapters, pages, pictures, or its contents list. What it lacks follows.
             let incomplete = InterfaceText.line("importDecision.incomplete", "The copy just imported is incomplete.")
@@ -705,7 +713,7 @@ enum ArchiveLeftoversWording {
     /// asked, and the archive was kept: "The original file was kept:
     /// TextMouth imported the audio of “Harbour Pilots” from the archive
     /// “pilots.zip”, and the archive is the only copy of its text. Not
-    /// imported from the archive: “tides.epub”. To import the rest, unzip
+    /// imported from the archive: “tides.epub”. To import the rest, unpack
     /// the archive." The last two sentences are for an archive with other
     /// books, and a talking book with no text, in an archive of other books, says
     /// "TextMouth imported only the DAISY book “Harbour Pilots” from the
@@ -726,10 +734,10 @@ enum ArchiveLeftoversWording {
         return SentenceWording.joined(leftovers.otherBooks.isEmpty ? [lead] : [lead, notImported(leftovers.otherBooks)])
     }
 
-    /// What an archive holds beside the one book imported from it and
+    /// What an archive, a ZIP or any other, holds beside the one book imported from it and
     /// TextMouth didn't import, by `names`, the first few by name (`CountWording.quotedNames(_:)`).
     static func notImported(_ names: [String]) -> String {
-        // Translators: Two sentences about an archive that holds other files than the DAISY book or audiobook that was imported from it. %@ is one or more names of files or folders in curly quotes, listed as a sentence lists them. After importing one book, they follow the sentence that the original file was kept; in the alert about a ZIP batch, the name of the book's folder or file and a colon come first.
-        InterfaceText.line("daisyArchive.notImported", "Not imported from the archive: \(CountWording.quotedNames(names)). To import the rest, unzip the archive.")
+        // Translators: Two sentences about an archive (a ZIP, RAR, 7z or tar file) that holds other files than the DAISY book or audiobook that was imported from it. %@ is one or more names of files or folders in curly quotes, listed as a sentence lists them. After importing one book, they follow the sentence that the original file was kept; in the alert about a batch of books, the name of the book's folder or file and a colon come first. Unpacking takes the files out of the archive.
+        InterfaceText.line("daisyArchive.notImported", "Not imported from the archive: \(CountWording.quotedNames(names)). To import the rest, unpack the archive.")
     }
 }

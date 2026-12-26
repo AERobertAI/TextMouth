@@ -528,11 +528,31 @@ final class EmailParserTests: XCTestCase {
         XCTAssertThrowsError(try cut.decodedBody()) { XCTAssertTrue(ReaderRefusal.isLasting($0)) }
     }
 
-    /// Reject both one huge field and a whole block of small fields.
+    /// Reject both one huge field and a whole block of small fields. The
+    /// listener hears that the headers are too long, not the document.
     func testHeaderLimits() {
         for lines in [String(repeating: "x", count: 1_048_576), String(repeating: "\n xxxxxxxx", count: 30_000)] {
             XCTAssertThrowsError(try EmailPart(Data("Subject: \(lines)\n\nBody".utf8))) {
-                XCTAssertTrue($0 is DocumentTooLargeError)
+                XCTAssertEqual($0 as? EmailDamage, .headersTooLong)
+                XCTAssertEqual(
+                    $0.localizedDescription,
+                    "This email file has a message whose headers, such as its subject and sender, are longer than 262 KB, the most TextMouth reads."
+                )
+                XCTAssertTrue(ReaderRefusal.isLasting($0))
+            }
+        }
+    }
+
+    /// A mailbox may be far longer than one line may. The listener hears that
+    /// a line is too long, whether it ends or goes on and on.
+    func testMailboxLineLimit() throws {
+        let start = "From sender Tue Jun 16 09:10:11 2026\nSubject: Note\n\n"
+        let longest = String(repeating: "x", count: EmailMailbox.lineLimit)
+        XCTAssertNoThrow(try EmailParser.markdown(url: file(start + longest + "\nEnd", name: "Longest.mbox")))
+        for end in ["x\nEnd", String(repeating: "x", count: 100_000)] {
+            XCTAssertThrowsError(try EmailParser.markdown(url: file(start + longest + end, name: "Long.mbox"))) {
+                XCTAssertEqual($0 as? EmailDamage, .lineTooLong)
+                XCTAssertEqual($0.localizedDescription, "This mailbox file has a line longer than 1 MB, the most TextMouth reads in one line.")
             }
         }
     }

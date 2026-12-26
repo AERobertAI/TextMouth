@@ -113,7 +113,8 @@ Its rows come from the packages' records, no writer writes it while TextMouth ru
 The startup repair (migrateOldBooksIfNeeded) shelves every feed item's row first (Library.shelveFeedItems()), since its repairs reconcile the library's own books with the Library folder.
 And at its end joinFeedItems(journaled:access:skips:) takes the newer positions the checkpoint journal names from their records for every shelf row, and moves the rows whose files are here, or in the cloud, to books.
 A library.json row sharing a joining row's ID gives way to the feed item's, whose package is the one here, and a shelf row sharing a book's ID that stays is dropped.
-While library.json can't be read, the provisional library takes each feed's rows from its packages' records, and Try Again and the data directory's return keep the session's (carryingRecoverySessionState(from:into:), through feedItems(of:over:), in LibraryViewModel+IndexRecovery.swift).
+While library.json can't be read, the provisional library takes each feed's rows from its packages' records, and from its index only those this TextMouth can't read.
+Try Again and the data directory's return keep the session's (carryingRecoverySessionState(from:into:), through feedItems(of:over:), in LibraryViewModel+IndexRecovery.swift).
 Once the feed engine's records load (moveFeedDownloadsOnceRecordsLoad()), LibraryViewModel+FeedItemMove.swift moves the downloads made before FR11 that a feed's record names as downloaded (FeedItemState.bookID), subscribed to or not, into their feeds' folders.
 It does so through moveDownloadsIntoTheirFeeds(records:), holding the storage work as moving books between folders does.
 It leaves a book where it is when its row names no package the library manages (FileImportService.namesManagedPackage(_:), FEED_DOWNLOAD_MOVE_REFUSED).
@@ -143,7 +144,7 @@ A feed whose record is truly gone, lost outside TextMouth or deleted by an Unsub
 It runs through returnDownloadsOfFeedsWithoutRecords(knownFeeds:absence:removingWith:) and returnDownloads(ofFeed:toFolderID:removingWith:), holding the storage work as the move does:
 - each package moves to the library's top level in one rename (moveIntoTheLibrary(_:folderPath:root:));
 - library.json is written and waited for while the feed's index, which still lists them, is left alone (FeedShelf.leaveIndexAlone(of:));
-- only then do the packages kept for removed downloads go, through FeedEnvironment.removeItem, and, once no download stayed, the feed's folder with its index (forgetIndex(of:); FEED_DOWNLOADS_RETURNED, FEED_DOWNLOAD_RETURN_FAILED).
+- only then do the packages kept for removed downloads go, through FeedEnvironment.removeItem, and, once no download stayed, the feed's folder with its index (removeFeedFolder(of:root:besides:remove:); FEED_DOWNLOADS_RETURNED, FEED_DOWNLOAD_RETURN_FAILED).
 
 LibraryViewModel.feedsTakenForGone(knownFeeds:absence:) chooses those feeds, never one the listener unsubscribed from, which keeps its record.
 They are each feed whose folder was read while no record of it is loaded, only in the cloud, or in the Feeds folder, a sync service's placeholder of one counting as one (feedsWithoutRecords(knownFeeds:), FeedRecordAbsence.placeholderName(of:)).

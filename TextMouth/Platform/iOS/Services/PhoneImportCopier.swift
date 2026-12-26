@@ -64,13 +64,16 @@ final class PhoneImportCopier: ObservableObject {
     /// Returns VoiceOver to the button that opened that sheet (FR109). Nil when a keyboard shortcut opened it, and once
     /// something was chosen in it.
     private var returnToButton: (@MainActor () -> Void)?
+    /// The kept file whose row in Settings opened the alert about it, and what sends VoiceOver on when that row goes with
+    /// the file (B325). Nil when no row opened the alert, and once the row is known to stay.
+    private var askedRow: (file: PhoneSentFiles.Kept.ID, leave: @MainActor () -> Void)?
 
     /// The app's model.
     private let model: PhoneAppModel
     /// What is held, and when the last hand-off was.
     private var holding = PhoneImportHolding()
     /// The files other apps sent, and which of them the library has.
-    private var sentFiles = PhoneSentFiles(inbox: PhoneImportCopier.inboxFolder)
+    private var sentFiles: PhoneSentFiles
     /// Those of them that Cancel Import kept from the library, to be told of.
     private var stoppedFiles: [URL] = []
     /// Removes the app's own files, one removal after another, so that a list
@@ -93,9 +96,10 @@ final class PhoneImportCopier: ObservableObject {
     /// The observer of the library becoming available.
     private var availabilityObserver: NSObjectProtocol?
 
-    /// A copier over `model`'s library and session: the app's one, or a test's own.
-    init(model: PhoneAppModel) {
+    /// A copier over `model`'s library and session, and the files in `inbox`: the app's one, or a test's own.
+    init(model: PhoneAppModel, inbox: URL? = PhoneImportCopier.inboxFolder) {
         self.model = model
+        sentFiles = PhoneSentFiles(inbox: inbox)
     }
 
     /// The library imports go to.
@@ -345,6 +349,17 @@ final class PhoneImportCopier: ObservableObject {
 
     // MARK: - Files That Stay (B274)
 
+    /// Notes that the row of `file` in Settings was pressed, which opens the alert about it. Try Again and Remove take the
+    /// file off the list, and the row from under VoiceOver: `leave` runs then, and sends VoiceOver to another (B325).
+    func rowAsks(about file: PhoneSentFiles.Kept, leave: @escaping @MainActor () -> Void) {
+        askedRow = (file.id, leave)
+    }
+
+    /// The files of the alert stay, and so does the row that opened it, where VoiceOver returns by itself.
+    func keepSentFiles() {
+        askedRow = nil
+    }
+
     /// Imports `files` again, each still in the Inbox, as if just sent, with
     /// the files their import needs (`PhoneSentFiles.withCompanions(_:in:)`):
     /// once the alert that offered it has closed, which would cut off
@@ -362,27 +377,40 @@ final class PhoneImportCopier: ObservableObject {
     }
 
     /// Removes `files` for good, as the listener asked in the alert about
-    /// them, and says so in another if one can't be removed.
+    /// them. What is gone is said once the alert has closed (B325), and why
+    /// one couldn't be removed comes in an alert of its own.
     func removeSentFiles(_ files: [URL]) {
-        remove(sentFiles.stillHere(files)) { [weak self] error in
-            self?.library.presentAlert(error.localizedDescription)
+        remove(sentFiles.stillHere(files)) { [weak self] gone, problem in
+            if let words = PhoneImportWording.deleted(gone.map(\.lastPathComponent)) {
+                PhoneLibraryEdit.announceResult(words)
+            }
+            guard let problem else { return }
+            self?.keepSentFiles()
+            self?.library.presentAlert(problem.localizedDescription)
         }
     }
 
     /// Removes `items`, the app's own files, off the main thread, then lists
-    /// what stays in the Inbox. `failed` hears the first error, if any.
-    private func remove(_ items: [URL], failed: (@MainActor (Error) -> Void)? = nil) {
+    /// what stays in the Inbox. `then` hears which of them have gone, and the
+    /// first error, if any.
+    private func remove(_ items: [URL], then: (@MainActor (_ gone: [URL], _ problem: Error?) -> Void)? = nil) {
         let inbox = sentFiles.inbox
         removals.async { [weak self] in
+            var gone: [URL] = []
             var problems: [Error] = []
             for item in items {
-                do { try FileManager.default.removeItem(at: item) } catch { problems.append(error) }
+                do {
+                    try FileManager.default.removeItem(at: item)
+                    gone.append(item)
+                } catch {
+                    problems.append(error)
+                }
             }
             // Constants, for the closure that crosses to the main thread.
-            let (copier, problem, found) = (self, problems.first, PhoneSentFiles.list(in: inbox))
+            let (copier, removed, problem, found) = (self, gone, problems.first, PhoneSentFiles.list(in: inbox))
             DispatchQueue.main.async {
                 copier?.showKeptFiles(among: found)
-                if let problem { failed?(problem) }
+                then?(removed, problem)
             }
         }
     }
@@ -390,11 +418,16 @@ final class PhoneImportCopier: ObservableObject {
     /// The files waiting to be copied, being copied, or being imported, held ones aside.
     private var busyFiles: [URL] { waiting.flatMap(\.urls) + (run?.sources ?? []) + sentFiles.underWay }
 
-    /// Publishes the files of the Inbox, `found`, that nothing imports now.
+    /// Publishes the files of the Inbox, `found`, that nothing imports now. VoiceOver leaves the row that asked about a
+    /// file with that file.
     private func showKeptFiles(among found: [PhoneSentFiles.Kept]) {
         let names = Set((holding.heldFiles + busyFiles).map(\.lastPathComponent))
         let kept = found.filter { !names.contains($0.id) }
         if kept != keptFiles { keptFiles = kept }
+        if let row = askedRow, !kept.contains(where: { $0.id == row.file }) {
+            askedRow = nil
+            row.leave()
+        }
     }
 
     // MARK: - Copying

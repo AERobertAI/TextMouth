@@ -47,8 +47,9 @@ extension LibraryViewModel {
 
     /// The words the question sheet shows, and VoiceOver speaks, for the
     /// question being asked; nil while none is. A duplicate names the copy
-    /// it matches now, and an original file's question follows the Trash
-    /// preference in force, which its deletion reads too.
+    /// it matches now, and says so when its files stay for another book, as
+    /// `removeReplacedPackage(of:)` leaves them. An original file's question
+    /// follows the Trash preference in force, which its deletion reads too.
     var currentImportDecisionWording: ImportDecisionWording? {
         guard let decision = importDecisions.current else { return nil }
         var match: Book?
@@ -61,7 +62,8 @@ extension LibraryViewModel {
             total: importDecisions.total,
             matchingTitle: match?.title,
             matchingFormat: match?.format,
-            movesToTrash: removalPreferences.movesToTrash
+            movesToTrash: removalPreferences.movesToTrash,
+            existingFilesStay: match.map { allFilesStay(removing: [$0]) } ?? false
         )
     }
 

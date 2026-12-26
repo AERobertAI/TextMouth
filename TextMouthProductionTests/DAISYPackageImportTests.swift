@@ -452,7 +452,7 @@ final class DAISYPackageImportTests: XCTestCase {
             imported.originalKeptNotice,
             "The original file was kept: TextMouth imported the audio of “Ferry Timetables of the Outer Sound” "
                 + "from the archive “\(archive.lastPathComponent)”, and the archive is the only copy of its text. "
-                + "Not imported from the archive: “handout.pdf” and “reader.epub”. To import the rest, unzip the archive."
+                + "Not imported from the archive: “handout.pdf” and “reader.epub”. To import the rest, unpack the archive."
         )
     }
 
@@ -475,7 +475,7 @@ final class DAISYPackageImportTests: XCTestCase {
             imported.originalKeptNotice,
             "The original file was kept: TextMouth imported only the DAISY book “Ferry Timetables of the Outer Sound” "
                 + "from the archive “\(archive.lastPathComponent)”. "
-                + "Not imported from the archive: “reader.epub”. To import the rest, unzip the archive."
+                + "Not imported from the archive: “reader.epub”. To import the rest, unpack the archive."
         )
     }
 
@@ -512,7 +512,7 @@ final class DAISYPackageImportTests: XCTestCase {
 
             XCTAssertTrue(FileManager.default.fileExists(atPath: archive.path), "\(other) went with the archive")
             XCTAssertEqual(
-                model.errorMessage?.hasSuffix("Not imported from the archive: “\(name)”. To import the rest, unzip the archive."), true,
+                model.errorMessage?.hasSuffix("Not imported from the archive: “\(name)”. To import the rest, unpack the archive."), true,
                 "\(other): \(model.errorMessage ?? "nothing said")"
             )
         }
@@ -572,7 +572,7 @@ final class DAISYPackageImportTests: XCTestCase {
 
         XCTAssertFalse(imported.mayDeleteOriginal)
         XCTAssertEqual(
-            imported.originalKeptNotice?.hasSuffix("Not imported from the archive: “reader.epub”. To import the rest, unzip the archive."), true
+            imported.originalKeptNotice?.hasSuffix("Not imported from the archive: “reader.epub”. To import the rest, unpack the archive."), true
         )
     }
 
@@ -867,7 +867,7 @@ final class DAISYPackageImportTests: XCTestCase {
 
         let result = try FileImportService.importZip(from: archive, toFolder: folderPath)
 
-        let passedOver = "Not imported from the archive: “notes.txt” and “unused.mp3”. To import the rest, unzip the archive."
+        let passedOver = "Not imported from the archive: “notes.txt” and “unused.mp3”. To import the rest, unpack the archive."
         XCTAssertEqual(
             result.failures, ["Ferry Timetables", "Rope Splicing"].map { ZipImportFailure(fileName: $0, message: passedOver) }
         )

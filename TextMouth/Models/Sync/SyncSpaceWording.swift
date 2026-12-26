@@ -88,7 +88,7 @@ extension SyncWording {
 
     /// Downloads stopped for want of room, in the status's details.
     static func shortOfRoom(books: Int, device: String) -> String {
-        // Translators: A line of the sync status: this device has no room for books it would download. %1$@ is a count of books, such as "3 books"; %2$@ is "this Mac" or "this iPhone".
+        // Translators: A line of the sync status: this device has no room for books it would download. %1$@ is "this Mac" or "this iPhone"; %2$@ is a count of books, such as "3 books".
         InterfaceText.line("sync.status.shortOfRoom", "There isn't room on \(device) to download \(CountWording.books(books)). The books already here stay.")
     }
 

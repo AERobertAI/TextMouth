@@ -1051,6 +1051,13 @@ final class PhoneSentFilesTests: XCTestCase {
         )
     }
 
+    /// What Remove deleted is said by its name, and several files by their number (B325).
+    func testWhatRemoveDeletedIsSaid() {
+        XCTAssertEqual(PhoneImportWording.deleted(["Dune.epub"]), "Deleted “Dune.epub” permanently.")
+        XCTAssertEqual(PhoneImportWording.deleted(["Dune.epub", "Emma.epub"]), "Deleted 2 files permanently.")
+        XCTAssertNil(PhoneImportWording.deleted([]), "Words for files that were not deleted")
+    }
+
     /// The alert a row of Settings opens says the file's name once: its message begins with it, so its title is the
     /// heading's words and not the name again. The phone's view is read, since a Mac host can't show it.
     func testTheAlertFromSettingsSaysTheFilesNameOnce() throws {

@@ -271,6 +271,24 @@ final class ImportDecisionQueueTests: XCTestCase {
         XCTAssertEqual(ImportDecisionWording.replacedCopySentence(movesToTrash: true), Self.trashWords)
     }
 
+    /// Where another book uses the old copy's files, they stay for it, and
+    /// the question says neither that they go to the Trash nor that they are
+    /// deleted.
+    func testTheDuplicateQuestionSaysThatSharedFilesStay() {
+        for movesToTrash in [true, false] {
+            let wording = ImportDecisionWording(
+                for: Self.duplicateQuestion(), position: 1, total: 1, movesToTrash: movesToTrash, existingFilesStay: true
+            )
+            XCTAssertEqual(
+                wording.message,
+                "“Atlas of Tides” matches “Earlier Atlas”, already in your library. "
+                    + "Replace the existing copy, or keep both as separate books?"
+                    + "\n\n" + Self.textKeptWords
+                    + " The existing copy's files stay because another book in your library uses them."
+            )
+        }
+    }
+
     /// An audiobook's duplicate question says its transcript is kept only
     /// for the same audio, and that its audio edits are not kept (ST04).
     func testAnAudiobooksDuplicateQuestionSaysWhatReplacingKeeps() {

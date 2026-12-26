@@ -178,7 +178,7 @@ The class's other tests read the items' labels without VoiceOver.
   For VoiceOver at launch, launch once first with it off so a slow first start cannot exhaust the wait.
   After each step the test listens for four seconds, then moves forward and back to check focus.
   Look for `VOPROBE index-recovery` after Try Again, Continue Reading and Rebuild Library Index.
-- `PhoneLibraryStorageVoiceOverUITests` follows duplicate selection, preset edits and Redo Text Extraction through their questions, checking the return to the screen and the result.
+- `PhoneLibraryStorageVoiceOverUITests` follows duplicate selection, files not imported, preset edits and Redo Text Extraction through their questions, checking the return to the screen and the result.
 - `PhoneTimerAndMoveVoiceOverUITests` checks adding and removing steps, then in a separate test follows Move to Library back to Book Actions and the feed row.
   Its comparison takes the first 64 characters because the service truncates announcements.
   After Move it listens for 24 seconds: each of the two sentences waits for the end of what VoiceOver says before it.

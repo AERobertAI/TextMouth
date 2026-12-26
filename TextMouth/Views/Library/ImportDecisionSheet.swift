@@ -23,7 +23,7 @@ import TextMouthBase
 /// again, off the main actor): while it runs the choices are dimmed, so it
 /// cannot be given twice, a spinner beside the words "Replacing ..." shows
 /// that the sheet is working, and VoiceOver is told once if it is still
-/// working after a moment (`announcementDelay`).
+/// working after a moment (`OperationFailureNotice.run`).
 struct ImportDecisionSheet: View {
     /// The question asked.
     let decision: ImportDecision
@@ -174,21 +174,16 @@ struct ImportDecisionSheet: View {
     /// Gives `answer` to the question: the choices are dimmed and the last
     /// failure cleared while it is carried out, then the failure it ends in,
     /// if any, is shown and spoken (`OperationFailureNotice.run`). An answer
-    /// that takes a while, Replace Existing, says it is working, and tells
-    /// VoiceOver once if it is still working after `announcementDelay`.
+    /// that takes a while, Replace Existing, says it is working, to VoiceOver
+    /// too.
     private func give(_ answer: ImportDecisionAnswer) {
         guard !isAnswering else { return }
-        workLabel = answer == .replaceExisting ? replacingWords : nil
+        let words = answer == .replaceExisting ? replacingWords : nil
+        workLabel = words
         let onAnswer = onAnswer
-        OperationFailureNotice.run({ await onAnswer(answer) }, isWorking: $isAnswering, failureMessage: $failureMessage)
-        guard let words = workLabel else { return }
-        let announce = announce
-        Task { @MainActor in
-            try? await Task.sleep(for: .seconds(Self.announcementDelay))
-            if isAnswering {
-                announce(words)
-            }
-        }
+        OperationFailureNotice.run(
+            { await onAnswer(answer) }, isWorking: $isAnswering, failureMessage: $failureMessage, saying: words, announce: announce
+        )
     }
 
     /// What the sheet says while Replace Existing works, naming the book.
@@ -224,10 +219,6 @@ struct ImportDecisionSheet: View {
     /// How long after VoiceOver's move the question is announced: time for
     /// VoiceOver to land on the control and say its name.
     static let announcementLag: TimeInterval = 0.8
-
-    /// How long an answer may take before VoiceOver is told that the sheet is
-    /// working: an answer done sooner is heard only as its result.
-    static let announcementDelay: TimeInterval = 1.0
 }
 
 // MARK: - Choice Words

@@ -70,3 +70,4 @@ Such a book goes from this device alone, and sync may bring its row back.
 - `publishConvertedTracks(_:)` tells the other book's reader the new names of a folder's tracks before the old ones go.
 - A new file that a sync brings goes into each of those rows that has its format (`syncDidUpdateContent(bookID:content:outcome:)`).
 - Replace Existing, and a web book's reload, leave a package that another row names where it is (`isPackageNamed(like:)`, `DUPLICATE_REPLACED_SHARED` in the log): the two books have a package each from then on.
+  The duplicate's question says beforehand that the files stay (`replacedCopySentence(movesToTrash:filesStay:)`).

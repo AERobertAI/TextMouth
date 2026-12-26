@@ -40,15 +40,18 @@ struct PhoneLibraryStatistics: View {
 /// have, each with the space it takes, while there are any (B274). A press
 /// asks in the library's alert, as the failed import did, whether to try the
 /// file again, remove it or keep it.
-struct PhoneFilesNotImported: View {
+private struct PhoneFilesNotImported: View {
     /// The library whose alert asks.
     let library: LibraryViewModel
+    /// VoiceOver's focus, which the rows share with the commands under them.
+    let focus: AccessibilityFocusState<PhoneLibraryMaintenance.Target?>.Binding
     /// The importer, which knows the files.
     @ObservedObject private var copier = PhoneImportCopier.shared
 
-    /// Rows for `library`'s alert.
-    init(library: LibraryViewModel) {
+    /// Rows for `library`'s alert, bound to `focus`.
+    init(library: LibraryViewModel, focus: AccessibilityFocusState<PhoneLibraryMaintenance.Target?>.Binding) {
         self.library = library
+        self.focus = focus
     }
 
     var body: some View {
@@ -56,19 +59,35 @@ struct PhoneFilesNotImported: View {
             PhoneGroupHeading(PhoneImportWording.notImportedHeading)
             ForEach(copier.keptFiles) { file in
                 let size = ImportProgressWording.size(file.bytes)
-                // Under the heading's words: the message begins with the file's name, which a title would say twice.
-                Button { library.presentAlert("", title: PhoneImportWording.notImportedHeading, keeping: [file.url]) } label: {
+                Button { ask(about: file) } label: {
                     PhoneValueRow(name: file.id, value: size)
                 }
                 .accessibilityLabel(file.id)
                 .accessibilityValue(size)
                 .accessibilityHint(PhoneImportWording.notImportedHint)
+                .accessibilityFocused(focus, equals: .file(file.id))
             }
         }
     }
+
+    /// Asks what to do with `file`. Remove and Try Again take its row from under VoiceOver, which then goes to the row
+    /// after it, or before it, and after the last file to the heading that takes the rows' place (B325).
+    private func ask(about file: PhoneSentFiles.Kept) {
+        let rows = copier.keptFiles.map(\.id)
+        copier.rowAsks(about: file) {
+            let next = PhoneListFocus.fallback(
+                forGone: file.id, oldRows: rows, newRows: copier.keptFiles.map(\.id), otherwise: nil
+            )
+            PhoneListFocus.focus(next.map(PhoneLibraryMaintenance.Target.file) ?? .heading, state: focus)
+        }
+        // Under the heading's words: the message begins with the file's name, which a title would say twice.
+        library.presentAlert("", title: PhoneImportWording.notImportedHeading, keeping: [file.url])
+    }
 }
 
-/// Library Maintenance: Find Duplicate Books and Redo Text Extraction.
+/// Library Maintenance: Find Duplicate Books and Redo Text Extraction. Above
+/// its heading stand the files not imported, while there are any: as the last
+/// of them goes, VoiceOver goes to this heading, so they share one focus.
 ///
 /// **For VoiceOver and braille.** Each command is a button whose hint says
 /// what it does; the caption under it says the same for the eye alone. Redo
@@ -95,7 +114,10 @@ struct PhoneLibraryMaintenance: View {
     @AccessibilityFocusState private var focus: Target?
 
     /// The rows focus is sent to, or asked about.
-    private enum Target: Hashable {
+    enum Target: Hashable {
+        /// The row of a file not imported, by the file's name.
+        case file(PhoneSentFiles.Kept.ID)
+        case heading
         case findDuplicates
         case redoExtraction
         case progress
@@ -111,7 +133,9 @@ struct PhoneLibraryMaintenance: View {
     }
 
     var body: some View {
+        PhoneFilesNotImported(library: library, focus: $focus)
         PhoneGroupHeading(Words.libraryMaintenanceHeader)
+            .accessibilityFocused($focus, equals: .heading)
         PhoneActionButton(title: Words.findDuplicatesTitle) { isFindingDuplicates = true }
             .accessibilityLabel(Words.findDuplicatesLabel)
             .accessibilityHint(Words.findDuplicatesHint)

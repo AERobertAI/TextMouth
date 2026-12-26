@@ -24,9 +24,13 @@ import enum SwiftSoup.ExceptionType
 
 /// The text of each library case that is printed, by `print`, by `String(reflecting:)`, and in an array.
 final class CaseDescriptionTests: XCTestCase {
-    /// A refusal never includes a private message or a memory address.
+    /// Every case of `EmailDamage`, which prints its name. A refusal never includes a private message or a memory address.
     func testEmailDamage() {
-        assertText(EmailDamage.malformed, "malformed", "TextMouthParsers.EmailDamage")
+        assertNames(
+            [EmailDamage.malformed, .lineTooLong, .headersTooLong],
+            ["malformed", "lineTooLong", "headersTooLong"],
+            "TextMouthParsers.EmailDamage"
+        )
     }
 
     /// The libraries have no reflection metadata, which this suite tests with: a struct of a library shows

@@ -8,8 +8,9 @@ import Foundation
 package enum RTFDestination: Equatable {
     /// The body of the document: text becomes paragraphs.
     case body
-    /// Read by nobody: pictures, objects, headers, footers, footnote
-    /// separators, field instructions, and every `\*` destination not known here.
+    /// Read by nobody: objects, footnote separators, field instructions, and
+    /// every `\*` destination not known here. Headers, footers and comments
+    /// too, unless the reader was asked for them (`MarginReading`).
     case skipped
     /// A picture or file that Cocoa's writer attaches to the text
     /// (`\NeXTGraphic`, `\NeXTPlainFile`): read by nobody, and followed in
@@ -68,8 +69,9 @@ package enum RTFDestination: Equatable {
     case marginField
     case marginFieldCode
 
-    /// Whether the text of the destination is read by nobody: skipped
-    /// groups and attachments.
+    /// Whether the text of the destination itself is read by nobody: skipped
+    /// groups, attachments, and the data of shapes and pictures, whose text
+    /// boxes and descriptions are destinations of their own.
     package var isUnread: Bool {
         self == .skipped || self == .attachment || self == .shape || self == .picture
     }

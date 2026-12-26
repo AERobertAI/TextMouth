@@ -22,6 +22,7 @@ What a listener gets is in [the list of formats](../../user/formats-list.md).
 - Limits: 256 KB of headers, 1 MB for a mailbox's line, 12 levels of parts, 4,096 parts side by side, and 100,000 parts and 500,000 paragraphs in all.
   One message, and the text of the whole book, each stay within `DocumentByteLimit`.
 - What is damaged is refused as `EmailDamage`, whose log line quotes nothing of the message.
+  So is a line or a block of headers that is too long, each by a case of its own that names its limit, while a message that is too long is a `DocumentTooLargeError`.
 
 ## A mailbox that Mail exports
 <!-- id: exported-mailbox-folder; keys: Apple Mail, Export Mailbox, folder, table_of_contents, importSources, isFromFolder; src: TextMouth/Parsers/EmailMailbox.swift, TextMouth/Services/FileImportService.swift, TextMouth/ViewModels/LibraryViewModel+Import.swift, TextMouthProductionTests/EmailParserTests.swift -->

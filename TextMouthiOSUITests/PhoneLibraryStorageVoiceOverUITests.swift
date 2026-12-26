@@ -94,8 +94,8 @@ extension FileEditorUITests {
 /// types the two books before VoiceOver is on.
 ///
 /// Every call is written as it returns, on a line that begins
-/// `VOPROBE duplicates`, `VOPROBE presets`, `VOPROBE redo`, `VOPROBE scan`,
-/// or `VOPROBE scan-redo`
+/// `VOPROBE duplicates`, `VOPROBE not-imported`, `VOPROBE presets`,
+/// `VOPROBE redo`, `VOPROBE scan`, or `VOPROBE scan-redo`
 /// (`VoiceOverProbeRecord`). The service has no rotor, so the actions of a
 /// duplicate's row and of a preset's row stay hand checks.
 final class PhoneLibraryStorageVoiceOverUITests: TextMouthUITestCase {
@@ -209,6 +209,33 @@ final class PhoneLibraryStorageVoiceOverUITests: TextMouthUITestCase {
             app.buttons["Done"], called: "Done", until: { !finder.exists },
             leavesVoiceOverOn: StorageScreen.findDuplicates, record: record
         )
+    }
+
+    /// Files Not Imported, with two files (B325): Remove takes VoiceOver to
+    /// the other file's row, since the file's own goes with it, and after the
+    /// last file to the heading that takes the rows' place. Each time it is
+    /// heard that the file is gone.
+    func testRemovingAFileNotImportedIsHeardAndKeepsVoiceOversPlace() throws {
+        guard #available(iOS 27.0, *) else { throw VoiceOverProbeUITests.needsIOS27() }
+        try skipUnlessVoiceOverMayStart()
+        let words = Data("This is no EPUB.".utf8)
+        let broken = URL(fileURLWithPath: try writeFileToSend(named: "Broken Log.epub", data: words))
+        let torn = broken.deletingLastPathComponent().appendingPathComponent("Torn Chart.epub")
+        try words.write(to: torn)
+        let app = try launch(sendingBookAt: nil, environment: Self.inbox(of: broken))
+        openSettings(in: app)
+        try swipeSettings(to: app.buttons[broken.lastPathComponent], in: app)
+
+        let record = try turnOnVoiceOver(at: "not-imported")
+        let question = app.alerts["Files Not Imported"]
+        for (file, place) in [(broken, torn.lastPathComponent), (torn, StorageScreen.maintenance)] {
+            let name = file.lastPathComponent
+            try press(app.buttons[name], called: name, until: { question.exists }, record: record)
+            let heard = try press(
+                question.buttons["Remove"], called: "Remove", until: { !question.exists }, leavesVoiceOverOn: place, record: record
+            )
+            XCTAssertTrue(heard.contains { $0.contains("Deleted “\(name)” permanently") }, "After Remove, VoiceOver said: \(heard)")
+        }
     }
 
     /// Filter Presets: Cancel in a new preset's editor returns VoiceOver to

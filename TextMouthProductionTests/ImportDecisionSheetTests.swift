@@ -148,6 +148,32 @@ final class ImportDecisionSheetTests: XCTestCase {
         }
     }
 
+    /// Replace Existing that takes a while says so once, naming the book, after the question itself. The iPhone's sheet runs
+    /// its answers the same way (`PhoneImportQuestionTests`).
+    func testReplaceExistingSaysThatItWorks() throws {
+        let announced = CallLog<String>()
+        let words = DuplicateCopyWording.replacing(bookTitle: "Atlas of Tides")
+        let sheet = ImportDecisionSheet(
+            decision: Self.duplicateQuestion(),
+            wording: ImportDecisionWording(for: Self.duplicateQuestion(), position: 1, total: 1, movesToTrash: true),
+            voiceOverDelay: 0,
+            onAnswer: { _ in
+                // Until the words have come, or it gives up.
+                for _ in 0..<500 where !announced.calls.contains(words) { try? await Task.sleep(for: .milliseconds(10)) }
+                return .success(nil)
+            },
+            announce: { announced.record($0) }
+        )
+
+        try withHostedView(sheet, until: { !self.buttons(in: $0).isEmpty }) { hostingView in
+            XCTAssertTrue(waitUntil(timeout: 10) { !announced.calls.isEmpty }, "the question was never announced")
+            let replace = try XCTUnwrap(buttons(in: hostingView).first { $0.label == "Replace Existing" })
+            XCTAssertTrue(replace.element.accessibilityPerformPress())
+            XCTAssertTrue(waitUntil(timeout: 10) { announced.calls.count > 1 }, "nothing was said while the answer was carried out")
+            XCTAssertEqual(announced.calls.dropFirst(), [words])
+        }
+    }
+
     // MARK: - Fixtures
 
     /// A duplicate's question about books that exist only in memory.

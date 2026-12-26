@@ -329,7 +329,7 @@ struct PhoneSettingsView: View {
         case .storage:
             if let library {
                 PhoneLibraryStatistics(library: library, feeds: library.feeds.store)
-                PhoneFilesNotImported(library: library)
+                // With the files not imported above its heading, while there are any.
                 PhoneLibraryMaintenance(library: library)
             }
             // The import reads this same config setting. Changing it never visits old books.
