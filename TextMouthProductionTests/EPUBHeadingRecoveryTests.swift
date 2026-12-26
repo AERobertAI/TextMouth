@@ -157,28 +157,38 @@ final class EPUBHeadingRecoveryTests: XCTestCase {
         try assertOrderTestHeadings(of: book)
     }
 
-    /// An NCX nesting 5,000 entries, each labelled and naming the first
-    /// chapter but the innermost, which names the second, is read on a
-    /// worker thread's 512 KiB stack, where an import reads it: both
-    /// chapters keep their words, and the innermost entry names the second.
-    /// The NCX walk once called itself for every level, which overflowed
-    /// that stack and ended TextMouth during the import.
-    func testNCXNestedThousandsDeepIsReadOnAWorkerStack() throws {
-        let depth = 5_000
-        let outer = (0..<depth - 1).map {
-            "<navPoint><navLabel><text>Level \($0)</text></navLabel><content src='../Text/one.xhtml'/>"
+    /// An NCX whose entries nest as deep as TextMouth reads XML
+    /// (`PortableXMLDocument.maximumDepth`), each labelled and naming the
+    /// first chapter but the innermost, which names the second, names both
+    /// chapters. One that nests a level deeper, or 5,000, is passed over
+    /// (B300): both chapters keep their words, and are named by number. All
+    /// on a worker thread's 512 KiB stack, where an import reads them.
+    func testNCXIsReadAsDeepAsTheLimitAndPassedOverBeyondItOnAWorkerStack() throws {
+        /// The chapters of a book whose NCX nests `entries` entries.
+        func chapters(nesting entries: Int) throws -> [String]? {
+            let outer = (0..<entries - 1).map {
+                "<navPoint><navLabel><text>Level \($0)</text></navLabel><content src='../Text/one.xhtml'/>"
+            }
+            let ncx = "<ncx><navMap>" + outer.joined()
+                + "<navPoint><navLabel><text>Innermost entry</text></navLabel><content src='../Text/two.xhtml'/></navPoint>"
+                + String(repeating: "</navPoint>", count: entries - 1) + "</navMap></ncx>"
+            let url = try makeEPUB(
+                chapters: Self.depthTestChapters,
+                extraFiles: ["Navigation/toc.ncx": ncx],
+                manifest: "<item id='toc' href='../Navigation/toc.ncx' media-type='application/x-dtbncx+xml'/>",
+                spineAttributes: "toc='toc'"
+            )
+            return onWorkerSizedStack { EPUBHeadingRecoveryTests.chapterTitlesAndWords(of: url) }
         }
-        let ncx = "<ncx><navMap>" + outer.joined()
-            + "<navPoint><navLabel><text>Innermost entry</text></navLabel><content src='../Text/two.xhtml'/></navPoint>"
-            + String(repeating: "</navPoint>", count: depth - 1) + "</navMap></ncx>"
-        let url = try makeEPUB(
-            chapters: Self.depthTestChapters,
-            extraFiles: ["Navigation/toc.ncx": ncx],
-            manifest: "<item id='toc' href='../Navigation/toc.ncx' media-type='application/x-dtbncx+xml'/>",
-            spineAttributes: "toc='toc'"
-        )
-        let chapters = onWorkerSizedStack { EPUBHeadingRecoveryTests.chapterTitlesAndWords(of: url) }
-        XCTAssertEqual(chapters, ["Level 0: First chapter words.", "Innermost entry: Second chapter words."])
+        // The ncx and its navMap hold the entries, and an entry's label holds its text: four levels more.
+        let deepest = PortableXMLDocument.maximumDepth - 4
+        XCTAssertEqual(try chapters(nesting: deepest), ["Level 0: First chapter words.", "Innermost entry: Second chapter words."])
+        for entries in [deepest + 1, 5_000] {
+            XCTAssertEqual(
+                try chapters(nesting: entries), ["Chapter 1: First chapter words.", "Chapter 2: Second chapter words."],
+                "\(entries) entries"
+            )
+        }
     }
 
     /// A navigation document nesting 5,000 lists, whose outermost item
