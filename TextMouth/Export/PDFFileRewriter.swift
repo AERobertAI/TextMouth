@@ -294,12 +294,22 @@ struct PDFOutput {
 
 /// Makes the PDF that Core Graphics drew a tagged one (FMT49).
 ///
-/// Core Graphics' own tagging marks each piece of content in a page
-/// (`CGPDFContextBeginTag`), but what it writes around the marks leaves a
-/// screen reader little: no alternative text, language, or parent tree, no
-/// tie between a link and its words, and no way to mark an artifact before
-/// macOS 27. So TextMouth records the structure itself while it draws
-/// (`PDFStructure`) and writes the file once more:
+/// Core Graphics can tag a PDF itself, with either of two sets of calls.
+/// `Scripts/agents/probes/pdf-tags-probe.m` draws the same pages with both and
+/// prints what a reader gets; run it again on a later system. On macOS 27.2.1:
+///
+/// - `CGPDFContextBeginTag`, all that macOS 14 and iOS 26 have, loses the words
+///   beside a link in their paragraph and those after a page's end, names a
+///   parent tree that is not in the file, ties no link to its words, and can
+///   call nothing an artifact.
+/// - `CGPDFStructureElement`, new in macOS 27 and iOS 27, does all that right,
+///   and writes a picture's description under a key that no reader knows.
+/// - Neither says which cells a header cell heads, how a list is numbered, or
+///   what a link's annotation is, and neither gives the document its language,
+///   its tab order, or its title in the window's title bar.
+///
+/// So TextMouth records the structure itself while it draws (`PDFStructure`)
+/// and writes the file once more:
 ///
 /// - every object Core Graphics wrote is copied as it is, but for its own
 ///   structure elements, which are left out;

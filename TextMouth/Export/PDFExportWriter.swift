@@ -11,7 +11,7 @@ import TextMouthBase
 ///   a page ends inside it;
 /// - headings at their levels, and the same headings as the outline;
 /// - lists with their marks and bodies, block quotes, and code;
-/// - tables whose first row's cells head their columns;
+/// - tables whose first row's cells head their columns, on each page anew;
 /// - links that are tied to their words and lead to their addresses;
 /// - pictures with their descriptions, and nothing said for what only
 ///   decorates: a picture without a description, a table's rules, a thematic
@@ -21,9 +21,8 @@ import TextMouthBase
 ///
 /// Core Graphics draws the pages (`PDFPageComposer`) and embeds the fonts;
 /// TextMouth writes the structure into the drawn file itself
-/// (`PDFFileRewriter`), since Core Graphics' own tagging leaves out most of
-/// the list above on the systems TextMouth runs on. It reads the
-/// `ExportDocument` and never parses Markdown.
+/// (`PDFFileRewriter`, which says what Core Graphics' own tags leave out). It
+/// reads the `ExportDocument` and never parses Markdown.
 package struct PDFExportWriter: TextExportFileWriter {
     package let id = "pdf"
     package let name = "PDF" // l10n: no (a file format's name)
