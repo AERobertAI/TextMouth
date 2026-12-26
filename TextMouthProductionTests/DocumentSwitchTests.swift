@@ -607,6 +607,33 @@ final class DocumentSwitchTests: CloudMaintenanceTestCase {
 
     // MARK: - Two Devices
 
+    /// A reading sent for a different file must not change a book or
+    /// cause an extraction. Only the deck can take the choice to omit
+    /// slide numbers, and the row and record keep its new wording.
+    func testASyncedChoiceMustFitTheCurrentFormat() async throws {
+        let deck = try makeDeck(), report = try makeReport("Tolls")
+        let model = makeModel(with: [deck, report])
+        for (book, value) in [(deck, "comments"), (report, "skipSlideNumbers")] {
+            let result = await model.syncApplySharedValue(
+                SyncSharedValueUpdate(bookID: book.id, name: "marginReading", value: .string(value))
+            )
+            XCTAssertEqual(result, .left)
+            XCTAssertEqual(timesReadAgain(book), 0)
+            XCTAssertNil(model.bookByID(book.id)?.marginReading)
+            XCTAssertNil(try BookInfo.load(from: book.tmbDirectory).metadata.marginReading)
+        }
+        let result = await model.syncApplySharedValue(
+            SyncSharedValueUpdate(bookID: deck.id, name: "marginReading", value: .string("headersWithoutNumbers"))
+        )
+        XCTAssertEqual(result, .landed)
+        let saved = try XCTUnwrap(model.bookByID(deck.id))
+        XCTAssertEqual(saved.marginReading, .headersWithoutNumbers)
+        XCTAssertEqual(try BookInfo.load(from: deck.tmbDirectory).metadata.marginReading, .headersWithoutNumbers)
+        let words = try openedContent(of: saved).allText
+        XCTAssertTrue(words.contains("Harbour Pilot Briefing"))
+        XCTAssertFalse(words.contains("Slide 1: Harbour Pilot Briefing"))
+    }
+
     /// A report from another device keeps its headers when the listener
     /// changes slide numbers here, and when comments are added to the report.
     /// Only turning the header switch changes that part of its reading.

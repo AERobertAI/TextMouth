@@ -35,9 +35,9 @@ enum TextRereadChoice: Hashable, Sendable {
     /// where that switch was turned, or where Redo Text Extraction read its
     /// tables with commas (B26). No choice of Book Information's.
     case tableReading(TableReading)
-    /// A document's file read with this of its margins, its headers and
-    /// footers, its comments, both, or neither (`MarginReading`, DR15, DR16):
-    /// as the Documents switches now say
+    /// A document's file read with its own choices of headers and footers,
+    /// comments and slide numbers (`MarginReading`, DR15, DR16), as the
+    /// Documents switches now say
     /// (`LibraryViewModel.followDocumentSwitches`), or as they did on another
     /// of the listener's devices. No choice of Book Information's.
     case marginReading(MarginReading)
@@ -66,7 +66,12 @@ enum TextRereadChoice: Hashable, Sendable {
         // Any book with a text cache may hold a table. A protected book keeps no text to rewrite (FR41):
         // its re-read refuses, as every re-read of one does, without a look at its file here.
         if case .tableReading = self { return !book.format.isAudio && !book.isFeedItem }
-        if case .marginReading = self { return book.format.margins != .neither && !book.isFeedItem }
+        // Sync can deliver a reading for a previous copy of this book.
+        // Never save an option the current format cannot apply.
+        if case .marginReading(let reading) = self {
+            let supported = book.format.margins
+            return !book.isFeedItem && supported != .neither && reading.intersection(supported) == reading
+        }
         return isOffered(to: book)
     }
 
