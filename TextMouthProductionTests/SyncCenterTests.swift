@@ -576,6 +576,34 @@ final class SyncCenterTests: XCTestCase {
         XCTAssertEqual(try presence(of: kept, in: world), .bool(true), "no stale request or inferred deletion")
     }
 
+    /// No device may get a removal for either owner of a shared package,
+    /// even when both went at once. A separate book in the batch still syncs.
+    func testSharedPackageRemovalsStayLocalEvenAfterRecording() async throws {
+        let world = try makeWorld()
+        var book = SyncTestFixtures.book()
+        book.tmbDirectoryName += ".tmb"
+        let other = book.withID(UUID()), separate = SyncTestFixtures.book()
+        let model = LibraryViewModel(initializeServices: false)
+        model.library = library([book, other, separate, SyncTestFixtures.book()])
+        world.host.library = model.library
+        world.center.install(host: world.host, dataDirectory: world.dataDirectory)
+        try await world.center.setUp(in: world.parent)
+        await world.center.waitUntilIdle()
+        let files = SyncLocalFiles(dataDirectory: world.dataDirectory, storeID: try XCTUnwrap(world.center.storeID))
+        let shared = model.sharedPackages()
+        for row in [book, other, separate] {
+            try world.center.removing(row, from: world.host, shared: shared) {
+                world.host.library.removeBook(id: row.id)
+            }
+        }
+        XCTAssertEqual(try files.removalIDs().count, 1)
+        await world.center.recordNow()
+        XCTAssertEqual(try presence(of: separate, in: world), .null)
+        for row in [book, other] {
+            XCTAssertEqual(try presence(of: row, in: world), .bool(true))
+        }
+    }
+
     /// A book removed as the Library appears, while the launch still looks whether this library syncs, is removed on the
     /// other devices like any other. It got no receipt, so they kept it, and offered it to this device again (B228).
     func testARemovalRightAfterLaunchIsNoted() async throws {

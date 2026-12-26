@@ -130,7 +130,7 @@ extension LibraryViewModel {
             let isShared = shared.contains(RecentlyDeleted.Recovery.key(book)) && isPackageNamed(like: book, besides: book.id)
             do {
                 try requireNothingWrites(into: book)
-                let retirement = try SyncCenter.shared.removing(book.id, from: self) {
+                let retirement = try SyncCenter.shared.removing(book, from: self, shared: shared) {
                     isShared ? LibraryPersistenceService.leaveSharedPackage(of: book) : try LibraryPersistenceService.retirePackage(of: book)
                 }
                 if let error = retirement.recordDeletionError {
@@ -249,7 +249,7 @@ extension LibraryViewModel {
         var failures: [String] = []
         // Leave a refused book open. Close the others before reading
         // their rows, since a reader saves its place as it closes.
-        let shared = deletingPackages ? sharedPackages() : []
+        let shared = sharedPackages()
         // A conversion or an editor's question can keep Remove waiting. Check the very package
         // about to go, and never turn Delete Download into Remove Book after Move to Library.
         let allowed = books.compactMap { requested -> Book? in
@@ -279,7 +279,7 @@ extension LibraryViewModel {
             }
             do {
                 guard deletingPackages else {
-                    try SyncCenter.shared.removing(book.id, from: self) {}
+                    try SyncCenter.shared.removing(book, from: self, shared: shared, fromSync: fromSync) {}
                     library.removeBook(id: book.id)
                     removed.append(book)
                     continue

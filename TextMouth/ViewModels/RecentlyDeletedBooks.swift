@@ -117,6 +117,21 @@ final class RecentlyDeletedBooks: ObservableObject {
     }
 }
 
+extension SyncCenter {
+    /// A Mac on 0.6.12 deletes the whole package for a synced removal.
+    /// Withhold the receipt for every owner in the original batch, even the
+    /// last one. Sync may restore a missing row, but cannot infer a deletion
+    /// without a receipt (SyncEngine.record). Incoming removals already have
+    /// a stamp, so never issue them again.
+    func removing<T>(
+        _ book: Book, from source: any SyncLibraryHost, shared: Set<String>, fromSync: Bool = false,
+        perform: () throws -> T
+    ) throws -> T {
+        if fromSync || shared.contains(RecentlyDeleted.Recovery.key(book)) { return try perform() }
+        return try removing(book.id, from: source, perform: perform)
+    }
+}
+
 extension LibraryViewModel {
     /// A legacy package can still have two owners if launch could not
     /// separate it. Taking it with either book would take the other's only
@@ -233,12 +248,8 @@ extension LibraryViewModel {
         delete: (Book) throws -> Void = { try FileImportService.deleteBookPackage($0) }
     ) throws -> Bool {
         let filesStay = shared.contains(RecentlyDeleted.Recovery.key(book)) && isPackageNamed(like: book, besides: book.id)
-        if fromSync {
+        try SyncCenter.shared.removing(book, from: self, shared: shared, fromSync: fromSync) {
             try takePackage(book, leavingIt: filesStay, pending: &pending, delete: delete)
-        } else {
-            try SyncCenter.shared.removing(book.id, from: self) {
-                try takePackage(book, leavingIt: filesStay, pending: &pending, delete: delete)
-            }
         }
         removeDeletedBook(book)
         if filesStay { handOverPackage(of: book) }
