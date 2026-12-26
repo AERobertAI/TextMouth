@@ -581234,7 +581234,7 @@
       }
     },
     "phoneFileEditor.textLabel" : {
-      "comment" : "VoiceOver label of the large text field of the iPhone's editor screen, which holds the text being edited.",
+      "comment" : "The Text choice for reading the book's words with the listener's voice.\nVoiceOver label of the large text field of the iPhone's editor screen, which holds the text being edited.",
       "extractionState" : "manual",
       "localizations" : {
         "ar" : {
