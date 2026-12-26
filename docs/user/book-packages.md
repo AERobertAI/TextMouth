@@ -47,7 +47,8 @@ A downloaded episode's or article's record also names its feed and item, as its 
 ### A text book's encoding
 <!-- id: text-book-encoding; keys: text encoding, charset, Text Encoding pop-up, textEncoding; src: TextMouth/Models/TextEncodingRecord.swift, TextMouth/ViewModels/LibraryViewModel+TextEncoding.swift -->
 
-A plain text, Markdown, or HTML book whose encoding TextMouth guessed when it was added, or whose encoding you chose in Book Information (see [What TextMouth reads](reads-text-files.md)), keeps it in its row and in its record, by name, such as windows-1251, koi8-r, macintosh, or utf-8.
+A plain text, Markdown, HTML, CSV, TSV, WebVTT, SubRip, or LRC book can have an encoding that TextMouth guessed when it was added, or that you chose in Book Information (see [What TextMouth reads](reads-text-files.md)).
+It keeps the encoding in its row and in its record, by name, such as windows-1251, koi8-r, macintosh, or utf-8.
 Every later reading of the book's text, a rebuild of content.md included, uses it.
 A choice is recorded as chosen, in a second key beside it, textEncodingSource, whose value is "chosen", or "automatic" when you chose Automatic.
 A chosen encoding is read whatever the file's bytes say of themselves, and a guessed one only where they name no encoding.

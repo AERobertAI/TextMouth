@@ -25,7 +25,7 @@ An eBraille book's `EBrailleReader.markdown(of:table:)` writes both its cache an
 ## Encoding a text file is read in
 <!-- id: encoding-text-file-read; keys: character set, charset, mojibake, wrong characters, decoding failure, code page, UTF-8; src: TextMouth/Services/MarkdownCacheService.swift, TextMouth/Services/BookContentAnalysisService.swift, TextMouth/Parsers/BookParser.swift, TextMouth/Parsers/TextFileDecoder.swift, TextMouth/Models/Book.swift, TextMouth/Models/TextEncodingRecord.swift, TextMouth/Models/BookInfo.swift, TextMouth/ViewModels/LibraryViewModel+TextEncoding.swift -->
 
-The encoding a text file is read in (FMT16): a plain text, Markdown, or HTML book's content.md is built from its file, whose bytes may name no encoding.
+The encoding a text file is read in (FMT16): the content.md of a book that reads its file's text (`BookFormat.usesTextFileDecoder`: plain text, Markdown, HTML, CSV, and captions) is built from that file, whose bytes may name no encoding.
 Every build of it reads the file in the encoding the book recorded when it was imported, or that the listener chose (encodingchoice), so a rebuild never moves the text under the book's saved places (the guess and the choice, in [Imports](imports-text-encodings.md)).
 - Owner: the book, as Book.textEncodingRecord on its row (Book.textEncoding and textEncodingSource: the encoding, and who decided it) and BookMetadata.textEncodingRecord in its package record (Book.recordedTextEncodingRecord() gives the row's, else the record's).
   It is set by the import that guessed it, and again by the listener's re-read in another encoding.
