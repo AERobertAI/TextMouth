@@ -614,6 +614,21 @@ struct StoreFetch: Sendable {
               try FileDigest.sha256(of: url) == digest else { throw UpdateDeferred() }
     }
 
+    /// Fetches each of `files`, which the version `manifest` of the book `bookID` has, and keeps it as a copy beside what the
+    /// package at `package` has in use, for as long as `pointer` is the pointer there.
+    func keepCopies(
+        of files: [StoreManifest.File], from manifest: String, of bookID: UUID, in package: URL, holding pointer: StorePointer
+    ) async throws {
+        try FileManager.default.createDirectory(at: staging, withIntermediateDirectories: true)
+        for file in files {
+            try Task.checkCancellation()
+            let staged = try await stage(file, from: folder.bookFolder(bookID))
+            defer { try? FileManager.default.removeItem(at: staged) }
+            try Self.requirePackage(package, holding: pointer)
+            try keep(staged, digest: file.sha256, as: KeptCopyNote(path: file.path, version: manifest), in: package)
+        }
+    }
+
     /// Fetches the files of the package at `package` that aren't here yet.
     ///
     /// `progress` is told, after each file, how many files and bytes are here, and the totals, which the
@@ -642,16 +657,10 @@ struct StoreFetch: Sendable {
         let incoming = try await readManifest(named: pointer.manifest, for: pointer, in: package)
         let manifest = incoming.manifest
         try Self.requirePackage(package, holding: pointer)
-        try FileManager.default.createDirectory(at: staging, withIntermediateDirectories: true)
         // A failed download or copy must leave the old pointer in
         // charge. It is what tells a retry that the two versions differ.
-        for file in incoming.conflicts {
-            try Task.checkCancellation()
-            let staged = try await stage(file, from: bookFolder)
-            defer { try? FileManager.default.removeItem(at: staged) }
-            try Self.requirePackage(package, holding: pointer)
-            try keep(staged, digest: file.sha256, as: KeptCopyNote(path: file.path, version: pointer.manifest), in: package)
-        }
+        // This makes the staging folder, too, for what comes below.
+        try await keepCopies(of: incoming.conflicts, from: pointer.manifest, of: pointer.bookID, in: package, holding: pointer)
 
         // The pointer lists every file of the manifest before the first is fetched, each `onThisDevice: false` until it
         // lands, so a fetch that stops part way (Stop, Cancel, offline, a damaged file) always reads as missing files:
@@ -680,7 +689,7 @@ struct StoreFetch: Sendable {
         pointer.madeFrom = manifest.madeFrom
         // A track changed here stays in use while the missing ones come, so the next version still says what it was made
         // without (FU104).
-        if try pointer.madeWithout == nil || !Self.holdsOwnBookFile(pointer, in: package) { pointer.madeWithout = manifest.madeWithout }
+        if try pointer.madeWithout == nil || Self.changedBookFiles(pointer, in: package).isEmpty { pointer.madeWithout = manifest.madeWithout }
         pointer.unheld = incoming.unheld
         pointer.formatVersion = SyncFormats.currentVersion
         // From here the package holds this version's files. Taken for the one recorded before a stop (`afterStop`), they

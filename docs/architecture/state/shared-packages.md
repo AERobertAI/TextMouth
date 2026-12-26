@@ -53,13 +53,28 @@ When every file stays, the Mac offers only Remove from Library Only (`RemovalCho
 `packageRemovalRefusal(_:)` refuses a book for the work on it, never for sharing its files.
 
 ### With sync on
-<!-- id: shared-package-sync; keys: SyncCenter.removing, removal receipt, 0.6.12, staysLocal, applySync; src: TextMouth/ViewModels/RecentlyDeletedBooks.swift, TextMouth/ViewModels/LibraryViewModel+Sync.swift, TextMouth/Services/Sync/SyncCenter.swift, TextMouthProductionTests/SyncCenterTests.swift, TextMouthProductionTests/SyncLibraryHostTests.swift -->
+<!-- id: shared-package-sync; keys: SyncCenter.removing, removal receipt, 0.6.12, staysLocal, applySync, handOver, heir, booksInPackage; src: TextMouth/ViewModels/RecentlyDeletedBooks.swift, TextMouth/ViewModels/LibraryViewModel+Sync.swift, TextMouth/ViewModels/LibraryViewModel+Cloud.swift, TextMouth/Services/Sync/SyncCenter.swift, TextMouth/Services/Sync/StoreUpdate.swift, TextMouthProductionTests/SyncCenterTests.swift, TextMouthProductionTests/SyncChangedContentTests.swift, TextMouthProductionTests/StoreUpdateTests.swift, TextMouthProductionTests/SyncLibraryHostTests.swift -->
 
 A Mac on 0.6.12 deletes the whole package for a removal that comes by sync.
 So `SyncCenter.removing(_:from:shared:fromSync:perform:)` writes no [removal receipt](library-sync.md#book-removal-receipts) for any owner of a package that was shared as the command began, the last one included.
 Such a book goes from this device alone, and sync may bring its row back.
 
 `applySync` checks every book that a sync removes before it hands over a package, since a handover can change the next owner's edit mark, and with it the row.
+
+The package's pointer (`.storeCopy.json`) names one of its books, and only that one takes part in the sync (B328).
+
+- Once that book has gone, the next sync hands the pointer to the book that takes the record too (`heir`, `StoreFetch.handOver`).
+- If TextMouth was quit while a version of the former book came in, the rest of that version comes first.
+- What the package holds beyond the next book's version goes up as a change of that book.
+  Where another device may have made it, each device keeps the file it replaces.
+
+Every book of the package counts wherever its files could go or change (`Library.booksInPackage(of:)`, B342).
+
+- Remove Download, the removal of unopened downloads, and another device's version ask about each of them, so the files stay while one is open, in use or kept.
+- Remove Download proves the copy of the book that the pointer names, whichever was chosen (`SyncCenter.removeBookDownload`).
+  Each book of the package is then In Cloud, and freed on purpose.
+- A version leaves a file that another book opens, unless it has something at that name.
+- A download names a file only in the row of the book that the pointer names (`SyncCenter.fetchBook`).
 
 ## When the shared file changes
 <!-- id: shared-package-changes; keys: rowsSharingContent, haveSharingBooksFollow, publishConvertedTracks, isPackageNamed, DUPLICATE_REPLACED_SHARED, B321; src: TextMouth/ViewModels/RecentlyDeletedBooks.swift, TextMouth/ViewModels/LibraryViewModel+OggConversion.swift, TextMouth/ViewModels/LibraryViewModel+AudioEditing.swift, TextMouth/ViewModels/LibraryViewModel+Sync.swift, TextMouth/ViewModels/LibraryViewModel+Duplicates.swift, TextMouthProductionTests/OggBookCommitTests.swift, TextMouthProductionTests/AudioEditSaveTests.swift -->

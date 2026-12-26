@@ -529,6 +529,9 @@ final class LibraryCloudCommands {
     private(set) var booksDownloading: Set<UUID> = []
     /// The books whose downloads the list is removing now, by ID.
     private(set) var booksBeingRemoved: Set<UUID> = []
+    /// The books held busy while a download goes, by the ID of the book it is
+    /// removed for (`beginFreeing`).
+    private var booksHeld: [UUID: [UUID]] = [:]
     /// When each kept book whose last download failed may be downloaded
     /// again by a refresh, by ID. Books `All books` downloads wait the same way.
     private var keptBookRetryTimes: [UUID: Date] = [:]
@@ -905,10 +908,11 @@ final class LibraryCloudCommands {
     ///
     /// A book is left alone when `isProtected` says so (kept, listed, in use, a feed's, or busy), when it was
     /// opened, played, or arrived within the days, and whenever the proof of its copy in the sync folder falls
-    /// short (`StoreRemoval`): it then stays whole and the sweep counts it as waiting. The book is looked at
-    /// again right before its files go, with the setting, since the proof can take minutes (`FreeingCheck`): one
-    /// opened, kept, or edited meanwhile stays. The rows are recorded In Cloud, and VoiceOver hears one summary
-    /// for the whole sweep, never one for each book.
+    /// short (`StoreRemoval`): it then stays whole and the sweep counts it as waiting. So is one whose package is also
+    /// that of a book to be left alone, since the files are the same (B342). The book is looked at again right before its
+    /// files go, with the setting, since the proof can take minutes (`FreeingCheck`): one opened, kept, or edited
+    /// meanwhile stays. The rows are recorded In Cloud, and VoiceOver hears one summary for the whole sweep, never one
+    /// for each book.
     /// - Parameters:
     ///   - books: The library's books.
     ///   - library: The library, which the last look asks.
@@ -954,7 +958,8 @@ final class LibraryCloudCommands {
         for book in candidates {
             guard report.removed.count < Self.unopenedBooksPerSweep else { break }
             // Looked at now, as the library is now: a book opened or kept meanwhile stays.
-            guard !isProtected(book), !booksBeingRemoved.contains(book.id), states.canRemoveDownload(book) else {
+            guard !booksBeingRemoved.contains(book.id), states.canRemoveDownload(book),
+                  !library.library.booksInPackage(of: book.id).contains(where: { isProtected($0) }) else {
                 unopenedHeld.remove(book.id)
                 continue
             }
@@ -964,8 +969,7 @@ final class LibraryCloudCommands {
             let package = BookPackage(book)
             let arrival = packageArrival
             let arrived = await Task.detached(priority: .utility) { arrival(package.url) }.value
-            let lastInUse = SyncSpacePolicy.lastInUse(opened: book.lastOpened, played: book.lastPlaybackStopped, arrived: arrived, removalsBeganAt: began)
-            guard SyncSpacePolicy.isDue(lastInUse: lastInUse, days: days, now: time) else { continue }
+            guard library.library.booksInPackage(of: book.id).allSatisfy({ isStillDue($0, arrived: arrived) }) else { continue }
             // The last look asks again whether the book is due, as it is then: opened or played meanwhile, or the days
             // made longer, it stays.
             let lastLook = finalCheck(for: book.id, in: library, protecting: isProtected) { [weak self] current in
@@ -977,12 +981,12 @@ final class LibraryCloudCommands {
                 try await FreeingCheck.$current.withValue(lastLook) {
                     try await storage.removeDownloadAsync(of: package, mayDownload: mayDownload)
                 }
-                states.record(.inCloud, for: book.id)
+                recordFreed(book.id, in: library)
                 report.removed.append(book.id)
                 unopenedHeld.remove(book.id)
             } catch BookCloudError.syncRemoval(.nothingToRemove) {
                 // Away already, though no row said so: the row says it now, and nothing was removed.
-                states.record(.inCloud, for: book.id)
+                recordFreed(book.id, in: library)
                 unopenedHeld.remove(book.id)
             } catch BookCloudError.syncRemoval(.busy) {
                 // The last look said no (opened, kept, in use, or no longer due): the book stays as a protected book
@@ -1013,9 +1017,9 @@ final class LibraryCloudCommands {
     /// the removal's storage work, with the package about to change: the book is still in the library, and that
     /// package is still its own (a book moved to another folder meanwhile is not freed from its old place); nothing
     /// protects it now; sync is on and the library may change; for a sweep, the book is still due (`stillDue`); and no
-    /// reader has it open.
+    /// reader has it open. Any other book with that package is asked about in the same way, since its files go too (B342).
     ///
-    /// With `closingReader`, for a person's command on the iPhone, the book's reader is closed here, its place saved
+    /// The readers of the books in `closing`, for a person's command on the iPhone, are closed here, their places saved
     /// (B192): once nothing else says no, so that a book that stays plays on. A sweep never closes one.
     ///
     /// A yes holds the book busy at once, in the same step, until its row says what came of the removal
@@ -1023,18 +1027,21 @@ final class LibraryCloudCommands {
     private func finalCheck(
         for bookID: UUID,
         in library: LibraryViewModel,
-        closingReader: Bool = false,
+        closing: Set<UUID> = [],
         protecting isProtected: @escaping @MainActor @Sendable (Book) -> Bool,
         stillDue: (@MainActor @Sendable (Book) -> Bool)? = nil
     ) -> @MainActor @Sendable (URL) -> Bool {
         { [weak self, weak library] package in
             guard let self, let library, let book = library.bookByID(bookID) else { return false }
             guard BookPackage(book).url.standardizedFileURL.path == package.standardizedFileURL.path else { return false }
-            guard self.states.syncIsOn, library.maySyncNow, !isProtected(book) else { return false }
-            if let stillDue, !stillDue(book) { return false }
-            if closingReader { library.readerCloser(bookID) }
-            guard !library.isBookOpenNow(bookID) else { return false }
-            self.beginFreeing(bookID, in: library)
+            let books = library.library.booksInPackage(of: bookID)
+            guard self.states.syncIsOn, library.maySyncNow,
+                  !books.contains(where: { isProtected($0) || stillDue?($0) == false }) else { return false }
+            let open = books.map(\.id).filter { library.isBookOpenNow($0) }
+            guard closing.isSuperset(of: open) else { return false }
+            open.forEach { library.readerCloser($0) }
+            guard !open.contains(where: { library.isBookOpenNow($0) }) else { return false }
+            self.beginFreeing(books.map(\.id), for: bookID, in: library)
             return true
         }
     }
@@ -1050,21 +1057,32 @@ final class LibraryCloudCommands {
         return SyncSpacePolicy.isDue(lastInUse: lastInUse, days: days, now: now())
     }
 
-    /// Holds the book `bookID` busy while its files go (`BooksBeingFreed`): the editors, an export, a transcription,
-    /// and a sync's removal wait, and a reader's load waits for the package move it is bracketed as, then loads the
-    /// book from wherever it is, as one opened during any package move does.
-    private func beginFreeing(_ bookID: UUID, in library: LibraryViewModel) {
-        guard !library.booksBeingFreed.contains(bookID) else { return }
-        library.booksBeingFreed.begin(bookID)
-        library.bookUpdates.packagesWillMove([bookID])
+    /// Records the book `bookID` as In Cloud, whose files have gone, and with it every other book of its package: the
+    /// files were theirs too (B342). Recorded for the chosen one alone, the others went on saying that they are here.
+    /// - Returns: The books recorded, the chosen one first.
+    @discardableResult
+    private func recordFreed(_ bookID: UUID, in library: LibraryViewModel) -> [UUID] {
+        let books = [bookID] + library.library.booksInPackage(of: bookID).dropFirst().map(\.id)
+        books.forEach { states.record(.inCloud, for: $0) }
+        return books
+    }
+
+    /// Holds `books`, all those of the package whose files go with the book `bookID`, busy while they go
+    /// (`BooksBeingFreed`): the editors, an export, a transcription, and a sync's removal wait, and a reader's load waits
+    /// for the package move it is bracketed as, then loads the book from wherever it is, as one opened during any package
+    /// move does.
+    private func beginFreeing(_ books: [UUID], for bookID: UUID, in library: LibraryViewModel) {
+        booksHeld[bookID] = books
+        books.forEach { library.booksBeingFreed.begin($0) }
+        library.bookUpdates.packagesWillMove(books)
     }
 
     /// Ends what `beginFreeing` began for the book `bookID`, once its row says what came of the removal; nothing when
     /// the last look never said yes.
     private func endFreeing(_ bookID: UUID, in library: LibraryViewModel) {
-        guard library.booksBeingFreed.contains(bookID) else { return }
-        library.bookUpdates.packagesDidMove([bookID])
-        library.booksBeingFreed.end(bookID)
+        guard let books = booksHeld.removeValue(forKey: bookID) else { return }
+        library.bookUpdates.packagesDidMove(books)
+        books.forEach { library.booksBeingFreed.end($0) }
     }
 
     /// Whether looking at a book again is costly enough (its files were hashed, or read back) that a refusal
@@ -1521,7 +1539,8 @@ final class LibraryCloudCommands {
     /// reader, or one kept on this Mac, by the listener's choice or for the
     /// reading list, is refused at once, without asking the storage
     /// (`BookCloudError.bookIsOpen`, `.keptOnThisMac`,
-    /// `.keptForReadingList`), and the
+    /// `.keptForReadingList`). So is a book that shares its package with
+    /// such a one, whose files would go too (`.sharedFiles`, B342), and the
     /// storage refuses a book with changes not uploaded yet (`.notUploaded`);
     /// a refused book keeps its download. Nothing is deleted from the cloud,
     /// so nothing asks first. The removals read and change files, so they
@@ -1558,23 +1577,33 @@ final class LibraryCloudCommands {
         // the listener opens while its copy is checked stays, with its files.
         // Only a synced library's storage asks for the last look.
         let closing = syncIsOn && library.closesReaders ? library.openBookIDsNow.intersection(targetIDs) : []
-        // Each book's package, or why its download stays without asking the
-        // storage: the book is open in a reader, in use, or kept.
-        let requests = targets.map { book -> Result<BookPackage, BookCloudError> in
-            if library.isBookOpenNow(book.id), !closing.contains(book.id) { return .failure(.bookIsOpen) }
+        /// Why the files of `book` stay here, without asking the storage: it
+        /// is open in a reader, in use, or kept.
+        func refusal(for book: Book) -> BookCloudError? {
+            // The iPhone has no way to close a book that Remove Download isn't
+            // asked for, so there it is in use.
+            if library.isBookOpenNow(book.id), !closing.contains(book.id) { return library.closesReaders ? .bookInUse : .bookIsOpen }
             // In a synced library a book being exported, transcribed, edited,
             // or fetched keeps its files too, and a book kept on all devices.
             if syncIsOn {
-                if library.isBookAtWork(book.id) { return .failure(.bookInUse) }
-                if kept.isKeptOnAllDevices(book.id) { return .failure(.keptOnAllDevices) }
+                if library.isBookAtWork(book.id) { return .bookInUse }
+                if kept.isKeptOnAllDevices(book.id) { return .keptOnAllDevices }
             }
             // Both reasons are named at once, so the advice never leads to a
             // second refusal.
             switch (kept.contains(book.id), kept.isKeptForReadingList(book.id)) {
-            case (true, true): return .failure(.keptOnThisMacAndForReadingList)
-            case (true, false): return .failure(.keptOnThisMac)
-            case (false, true): return .failure(.keptForReadingList)
-            case (false, false): break
+            case (true, true): return .keptOnThisMacAndForReadingList
+            case (true, false): return .keptOnThisMac
+            case (false, true): return .keptForReadingList
+            case (false, false): return nil
+            }
+        }
+        // Each book's package, or why its download stays: for its own sake,
+        // or for that of another book with the same package (B342).
+        let requests = targets.map { book -> Result<BookPackage, BookCloudError> in
+            if let refusal = refusal(for: book) { return .failure(refusal) }
+            for other in library.library.booksInPackage(of: book.id).dropFirst() {
+                if let refusal = refusal(for: other) { return .failure(.sharedFiles(with: other.title, refusal)) }
             }
             return .success(BookPackage(book))
         }
@@ -1588,7 +1617,7 @@ final class LibraryCloudCommands {
         // files go (`FreeingCheck`).
         let mayDownload = !pathIsCostly()
         let lastLooks = targets.map {
-            finalCheck(for: $0.id, in: library, closingReader: closing.contains($0.id), protecting: { [weak self] book in
+            finalCheck(for: $0.id, in: library, closing: closing, protecting: { [weak self] book in
                 self?.isHeldByTheLibrary(book, in: library) ?? true
             })
         }
@@ -1602,13 +1631,20 @@ final class LibraryCloudCommands {
         // each waits on the network. Each book's row says In Cloud as soon as its own files are gone, which ends the
         // hold its last look began (`endFreeing`), so a book freed first is never held busy for the books after it.
         var failures: [BookCloudError?] = []
+        /// The books whose files have gone: those chosen, and in a synced library any that share a package with one (B342).
+        var freed: [UUID] = []
         for (request, lastLook) in zip(requests, lastLooks) {
             switch request {
             case .failure(let refusal):
                 failures.append(refusal)
+            case .success(let package) where freed.contains(package.bookID):
+                // Its files went with those of a book before it. There is no copy left to prove, and nothing to refuse.
+                failures.append(nil)
             case .success(let package):
                 let failure = await Self.removeDownload(of: package, with: storage, mayDownload: mayDownload, syncIsOn: syncIsOn, lastLook: lastLook)
-                if failure == nil { states.record(.inCloud, for: package.bookID) }
+                if failure == nil {
+                    if syncIsOn { freed += recordFreed(package.bookID, in: library) } else { states.record(.inCloud, for: package.bookID) }
+                }
                 endFreeing(package.bookID, in: library)
                 failures.append(failure)
             }
@@ -1624,10 +1660,11 @@ final class LibraryCloudCommands {
                 DiagnosticLog.event(.storage, "REMOVE_DOWNLOAD_REFUSED: \(book.title): \(failure.logReason)")
             } else {
                 removed.append(book.title)
-                // Under "All books" the next sync would download it again: it stays freed until it is opened.
-                if syncIsOn { freedOnPurpose().note(book.id, at: now()) }
             }
         }
+        // Under "All books" the next sync would download them again, and a package for any one of its books: each stays
+        // freed until it is opened.
+        for id in freed { freedOnPurpose().note(id, at: now()) }
         if !removed.isEmpty {
             refreshAfterRemoval()
         }

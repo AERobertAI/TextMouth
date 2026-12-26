@@ -30,6 +30,8 @@ Until then you can remove either one:
 - The files go with the last book that uses them.
 - With sync on, only this device removes such a book, so that no older TextMouth deletes the files on another.
   Sync may bring it back, as the question says.
+- With sync on, Remove Download works for either book, and both are then In Cloud.
+  It leaves the files on this device while the other book is open, in use or kept, and names that book.
 
 ## Removing a book that is in use
 <!-- id: removing-book-in-use; keys: open window, playing, conversion, unsaved audio edits, audio editor, transcription, export; src: TextMouth/ViewModels/LibraryViewModel+RemovalPreparation.swift, TextMouth/Platform/macOS/App/BookWindows.swift, TextMouth/Models/RemovalWording.swift -->
