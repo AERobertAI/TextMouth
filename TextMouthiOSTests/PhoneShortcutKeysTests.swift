@@ -404,7 +404,11 @@ final class PhoneShortcutKeysTests: XCTestCase {
         var commands = screen(.library, [])
         commands.cancelProgress = {
             guard isBusy else { return nil }
-            return { cancels += 1 }
+            return {
+                cancels += 1
+                // The next book's card follows at once.
+                isBusy = true
+            }
         }
         let window = try windowTakingKeys(of: commands)
         XCTAssertNil(stopCommand(of: window), "There is nothing to cancel")
