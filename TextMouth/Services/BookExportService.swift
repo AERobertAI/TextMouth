@@ -1113,18 +1113,27 @@ enum BookExportService {
             let stem = fileNameStem(for: book.title)
             let pictureSource = BookExportPictureSource(book)
             let bookFolder = foldersPerBook ? names.claim(stem, in: destination) : destination
+            let writesSheet = items.contains { $0.kind == .headings }
+                && conversions[.headings] != .chapterList(.audacityLabels, of: .headings)
             for item in items {
+                /// Only audio accompanying a CUE sheet needs a spelling
+                /// the sheet can name. Claim that spelling before numbering
+                /// collisions and keep the original as the lookup key.
+                func nameForDelivery(_ name: String) -> String {
+                    item.kind == .audio && writesSheet ? CueSheetWriter.fileName(name) : name
+                }
                 var folder = bookFolder
                 let itemFolder = becomesOneFile(item, by: conversions[item.kind]) ? nil : item.folderName
                 if !foldersPerBook, let folderName = itemFolder {
-                    folder = names.claim(folderName, in: destination)
+                    folder = names.claim(nameForDelivery(folderName), in: destination)
                 }
                 for file in files(of: item, for: book, conversions: conversions) {
                     // A file inside folders of its own keeps them, below a
                     // folder that is new; a name of its own is made unique.
-                    let target = file.path.contains("/")
-                        ? folder.appendingPathComponent(file.path)
-                        : names.claim(file.path, in: folder)
+                    let path = nameForDelivery(file.path)
+                    let target = path.contains("/")
+                        ? folder.appendingPathComponent(path)
+                        : names.claim(path, in: folder)
                     var plannedFile = PlannedFile(book: BookExportBookName(book), file: file, target: target, pictureSource: pictureSource)
                     if item.kind == .audio, kinds.contains(.headings) {
                         plannedFile.audioReference = (itemFolder.map { $0 + "/" } ?? "") + file.path

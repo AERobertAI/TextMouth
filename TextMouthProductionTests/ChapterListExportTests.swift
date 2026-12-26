@@ -140,6 +140,35 @@ final class ChapterListExportTests: XCTestCase {
         }
     }
 
+    /// The sheet cannot quote an embedded double quote, and the import
+    /// treats a backslash as a folder separator, even on a Mac.
+    func testCUEFilesCanNameAudioWithQuotesAndBackslashes() throws {
+        let world = try makeIntegrationWorld("CUE Punctuation")
+        let book = try world.makeSegmentedAudioBook(
+            title: #"Council "A" \ B"#, files: ["a.wav": 2, "b.wav": 1],
+            sections: [
+                AudioSegment(title: #"Say "yes" \ once"#, file: "a.wav", startTime: 0, endTime: 2),
+                AudioSegment(title: "Count", file: "b.wav", startTime: 0, endTime: 1),
+            ]
+        )
+        let offer = BookExportService.offer(for: book)
+        let destination = try makeSandboxDirectory("CUE Punctuation Destination")
+        let original = try XCTUnwrap(offer.item(.audio)?.files.first?.path)
+        let alone = BookExportService.plan([offer], kinds: [.audio], in: destination)
+        XCTAssertEqual(alone.files.first?.target.lastPathComponent, original)
+
+        let outcome = BookExportService.export([offer], kinds: [.audio, .headings], to: destination)
+        XCTAssertEqual(outcome.failures, [])
+        let sheet = try XCTUnwrap(outcome.exported.first { $0.pathExtension == "cue" })
+        let files = try CueSheet.read(at: sheet).files
+        XCTAssertEqual(files.count, 2)
+        for file in files {
+            XCTAssertFalse(file.contains("\\"))
+            XCTAssertFalse(file.contains("\""))
+            XCTAssertTrue(outcome.exported.contains(destination.appendingPathComponent(file)), file)
+        }
+    }
+
     /// A book of sections, as a DAISY audiobook is read, writes each section
     /// at its own start in the file it begins in.
     func testABookOfSectionsWritesEachSectionsStart() throws {

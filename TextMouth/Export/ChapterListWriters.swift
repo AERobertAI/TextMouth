@@ -191,13 +191,22 @@ package enum CueSheetWriter {
         value < 10 ? "0\(value)" : "\(value)"
     }
 
-    /// `text` as a sheet's quoted value: on one line, with its quotation
-    /// marks as apostrophes, which the format cannot escape.
+    /// A name a FILE line can reproduce. Players, including TextMouth,
+    /// take backslashes as folder separators even on a Mac.
+    package static func fileName(_ name: String) -> String {
+        oneLine(name).replacingOccurrences(of: "\\", with: "-", options: .literal)
+    }
+
+    /// A sheet has no escape for quotation marks inside a value.
     private static func quoted(_ text: String) -> String {
-        let oneLine = text.components(separatedBy: .newlines).joined(separator: " ")
-            .replacingOccurrences(of: "\"", with: "'")
+        "\"\(oneLine(text))\""
+    }
+
+    /// The words that fit between a sheet's quotation marks.
+    private static func oneLine(_ text: String) -> String {
+        text.components(separatedBy: .newlines).joined(separator: " ")
+            .replacingOccurrences(of: "\"", with: "'", options: .literal)
             .trimmingCharacters(in: .whitespaces)
-        return "\"\(oneLine)\""
     }
 
     /// The type a FILE line gives `file`, by its extension.
