@@ -147,11 +147,7 @@ final class FormattedTextCoordinator: NSObject, ObservableObject, WKNavigationDe
     @Published private(set) var problem: Problem?
 
     /// The web view, which each platform's view hosts.
-    #if os(macOS)
-    let webView: FormattedTextWebView
-    #else
     let webView: WKWebView
-    #endif
 
     /// The reader followed; nil shows nothing.
     var reader: Reader?
