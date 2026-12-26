@@ -121,7 +121,7 @@ Whatever the settings, some of your own commands take VoiceOver along while it i
 - Skip Forward and Skip Backward by any unit, and Next and Previous Heading, take it to the paragraph they move the speech to, half a second after your last press, so several quick presses move it once.
 - Go to Page… asked for from the text returns there after Jump, to the page's first paragraph.
 - Go Back, Next and Previous Bookmark, and a choice in a list don't take it along, and neither does a skip button you press with VoiceOver.
-- Known limit: where VoiceOver's own keys took it to a chapter's heading, or out of the text and back into it, TextMouth may take you to have left the text, and these commands leave VoiceOver there.
+- Known limit: where VoiceOver's own keys took it to a chapter's heading, or back into the text from something that isn't a control, such as the total time, TextMouth may take you to have left the text, and these commands leave VoiceOver there.
 
 A chapter of more than 200,000 characters shows one part at a time, whole paragraphs where it can, and every part of it can be reached.
 A part that does not begin the chapter starts with a Previous part button, and one that does not end it ends with a Next part button.

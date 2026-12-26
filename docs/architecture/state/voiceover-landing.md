@@ -146,13 +146,13 @@ It is in the page, and VoiceOver counts as there from the start:
 
 Any other landing is where AppKit says.
 So with VoiceOver on Skip Forward and the keyboard still in the page, a press of that button leaves it there.
-By this rule VoiceOver went along with 56 of 56 skips and 28 of 28 moves by heading (`inside-1`).
+By this rule VoiceOver went along with 99 of 99 skips and 50 of 50 moves by heading (`inside-1`, `inside-2`).
 Replayed over three runs, this told all of 182 landings in a page from 113 in a sheet over it, with WebKit's taking of the keyboard for the `focusin`, which the logs didn't hold.
-None of these landings was on a control beside a page that kept the keyboard, so that case is told by the unit tests alone.
+On the group "Playback controls", which leaves the keyboard in the page, VoiceOver stayed at a skip by the key, 14 of 14 (`inside-2`).
 
 VoiceOver's own way from a control back into the paragraph that it left brought no `focusin`, 28 of 28, and no landing in 16 of them (`inside-1`).
 The keyboard came back each time, 0.4 to 0.6 seconds before VoiceOver was on the paragraph.
-That `FormattedTextWebView` tells of it isn't measured with VoiceOver yet.
+Since `FormattedTextWebView` tells of it, a skip after that takes VoiceOver along, 14 of 14, and 0 of 14 without (`inside-2`).
 
 Known limits, where the landing is judged by AppKit's element, and the buttons of the title bar alone stand for the page:
 
