@@ -59,8 +59,14 @@ enum AudioFilterRunner {
     // MARK: Files
 
     /// `url` opened for reading as 32-bit float samples, one buffer a channel.
+    /// - Throws: `AudioEditError.unreadableAudio` when the file cannot be read
+    ///   or its decoder raises an Objective-C exception (B331).
     static func openInput(_ url: URL) throws -> AVAudioFile {
-        try AVAudioFile(forReading: url, commonFormat: .pcmFormatFloat32, interleaved: false)
+        do {
+            return try ObjCException.openAudioFile(forReading: url, commonFormat: .pcmFormatFloat32, interleaved: false)
+        } catch {
+            throw AudioEditError.unreadableAudio
+        }
     }
 
     /// A new CAF file at `url` taking buffers of `format`, stored as they are.

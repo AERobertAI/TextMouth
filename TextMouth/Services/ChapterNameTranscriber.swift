@@ -174,8 +174,7 @@ extension SpeechAnalyzerEngine {
     ) async throws -> AVAudioPCMBuffer? {
         let file: AVAudioFile
         do {
-            guard !ImportAudioConverter.isNeverDecodedInApp(url) else { throw CocoaError(.fileReadCorruptFile) }
-            file = try AVAudioFile(forReading: url)
+            file = try ObjCException.openAudioFile(forReading: url)
         } catch {
             throw TranscriptionError.unreadableFile(file: url.lastPathComponent, reason: TranscriptionError.unreadableAudioReason)
         }
