@@ -322,6 +322,91 @@ final class LibrarySearchModelTests: XCTestCase {
         }
     }
 
+    /// Use the real search engine with a test drive, even on a host
+    /// that hasn't installed the app's search access at launch.
+    private func cloudModel(_ cloud: LibrarySearchCloud, list: BookList, spoken: AnnouncementLog) -> LibrarySearchModel {
+        let source = LibrarySearchSource(
+            shownPlace: { nil }, books: { _ in list.books },
+            currentBook: { id in list.books.first { $0.id == id } }
+        )
+        return LibrarySearchModel(
+            source: source, cloudStore: cloud.store, cloudService: { cloud },
+            runner: LibrarySearchModel.engineRunner(store: cloud.store, preparer: nil, fileAccess: MaintenanceFileAccess.live),
+            sweep: { _ in }, debounceInterval: .zero, announce: spoken.record
+        )
+    }
+
+    /// Local hits are immediately useful. Checking sizes costs no text
+    /// transfer. A requested download adds hits in the original order,
+    /// and another query searches that text without asking the drive.
+    func testSearchCloudTextNeedsConsentAndKeepsLocalHits() async throws {
+        let (cloud, item, drive, blob) = try cloudFixture()
+        let package = try XCTUnwrap(item.book.packageURL).deletingLastPathComponent()
+        let local = LibrarySearchBook(id: UUID(), title: "Local", author: "", contentURL: package.appendingPathComponent("sample"),
+                                      packageURL: package, isAudiobook: false)
+        let wasOn = SyncActivity.isOn
+        SyncActivity.set(true)
+        defer { SyncActivity.set(wasOn) }
+        let spoken = AnnouncementLog()
+        let model = cloudModel(cloud, list: BookList([item.book, local]), spoken: spoken)
+        await searchAndWait(model)
+        XCTAssertEqual(model.groups.map(\.id), [local.id])
+        XCTAssertTrue(model.statusLine.contains("1 book in the cloud wasn't searched"))
+        XCTAssertEqual(model.cloudAction, "Check Text Sizes, 1 book")
+        XCTAssertTrue(drive.readNames.isEmpty)
+        model.includeCloudText()
+        await model.searchTask?.value
+        XCTAssertFalse(drive.readNames.contains(blob))
+        XCTAssertEqual(model.cloudAction, LibrarySearchWording.cloudAction(count: 1, bytes: 10))
+        XCTAssertEqual(spoken.messages.last, model.statusLine)
+        model.includeCloudText()
+        await model.searchTask?.value
+        XCTAssertEqual(model.groups.map(\.id), [item.book.id, local.id])
+        XCTAssertEqual(model.statusLine, "2 matches in 2 books")
+        XCTAssertNil(model.cloudAction)
+        XCTAssertEqual(spoken.messages.count, 5)
+        await searchAndWait(model, "one")
+        XCTAssertEqual(model.groups.count, 2)
+        XCTAssertEqual(drive.readNames.count, 2)
+    }
+
+    /// A cancelled check, a backgrounded phone and a deletion before
+    /// transfer cannot start or restart a download without permission.
+    func testStopLeaveAndDeletedBookDuringCloudSearch() async throws {
+        let (cloud, item, drive, blob) = try cloudFixture()
+        let wasOn = SyncActivity.isOn
+        SyncActivity.set(true)
+        defer { SyncActivity.set(wasOn) }
+        let spoken = AnnouncementLog()
+        let list = BookList([item.book])
+        let model = cloudModel(cloud, list: list, spoken: spoken)
+        await searchAndWait(model)
+        model.includeCloudText()
+        XCTAssertEqual(model.stopTitle, "Cancel")
+        let cancelled = model.searchTask
+        model.stopSearch()
+        await cancelled?.value
+        XCTAssertTrue(model.statusLine.contains(LibrarySearchWording.cloudStopped))
+        XCTAssertTrue(drive.readNames.isEmpty)
+        model.includeCloudText()
+        await model.searchTask?.value
+        model.includeCloudText()
+        let closing = model.searchTask
+        let before = spoken.messages.count
+        model.screenClosed()
+        await closing?.value
+        XCTAssertEqual(spoken.messages.count, before)
+        model.screenOpened()
+        XCTAssertEqual(spoken.messages.last, model.statusLine)
+        XCTAssertNil(model.searchTask)
+        list.books = []
+        model.includeCloudText()
+        await model.searchTask?.value
+        XCTAssertTrue(model.statusLine.contains(LibrarySearchWording.bookChanged))
+        XCTAssertFalse(drive.readNames.contains(blob))
+        XCTAssertTrue(model.groups.isEmpty)
+    }
+
     /// Keeps tests fast; tests about debouncing itself choose their own.
     private let quickDebounce: Duration = .milliseconds(10)
 
