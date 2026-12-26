@@ -308,6 +308,28 @@ final class DAISYPackageImportTests: XCTestCase {
             + "from the archive “\(archive.lastPathComponent)”, and the archive is the only copy of its text."
     }
 
+    /// A DTBook with real SMIL targets supplies a timed transcript while the
+    /// original archive (including untimed text) stays protected (FR113).
+    func testTalkingBookKeepsTimedTextWithTheRecording() throws {
+        var entries = try Self.talkingBookEntries()
+        entries["content/timetables.xml"] = Data("""
+        <dtbook><book><bodymatter><level1>
+        <p id="c1">The first crossing.</p><p>Unrecorded.</p>
+        <p id="c2">The return.</p>
+        </level1></bodymatter></book></dtbook>
+        """.utf8)
+        let archive = try makeArchive(entries)
+        let imported = try FileImportService.importDAISYAudioZipWithReport(from: archive, toFolder: folderPath)
+        XCTAssertFalse(imported.mayDeleteOriginal)
+        guard case .found(let transcript) = TranscriptStore.read(from: imported.book.tmbDirectory) else {
+            return XCTFail("Missing the DAISY transcript")
+        }
+        XCTAssertEqual(transcript.source, .daisyNarration)
+        let sentences = transcript.files.flatMap(\.sentences)
+        XCTAssertEqual(sentences.map(\.text), ["The first crossing.", "The return."])
+        XCTAssertEqual(sentences.map(\.startMilliseconds), [0, 1000])
+    }
+
     /// An archive holding a DAISY book with audio imports as its audio
     /// alone: its text, the DTBook a braille reader reads, stays in the
     /// archive, which is then its only copy. So the archive is never
