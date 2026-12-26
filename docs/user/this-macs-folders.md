@@ -18,6 +18,12 @@ Logs that earlier builds wrote only here stay here.
 
 ~/Library/Application Support/com.textmouth.TextMouth:
 
+### memory-quit.json
+<!-- id: local-memory-quit-json; keys: memory guard, quit to protect, runaway memory; src: TextMouth/Services/PlaybackMemoryGuard.swift, TextMouth/Base/MachineLocalPaths.swift -->
+
+When TextMouth quits to protect this Mac because it used too much memory, it writes memory-quit.json here.
+The next launch on this Mac reads the notice, tells you what happened, and removes it.
+
 ### Working Copies
 <!-- id: working-copies; keys: cloud audiobook, local copy, reader window; src: TextMouth/Services/ReaderWorkingCopy.swift -->
 
