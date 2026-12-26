@@ -302,6 +302,14 @@ final class BrailleExportSignsTests: XCTestCase {
             ], "el.ctb"
         )
     }
+
+    /// Greek's question mark, semicolon, dash and curled quotation marks as books type them were written as codes: "Τι;" ended
+    /// in '\x003b', cell for cell.
+    func testGreekMarksAsBooksTypeThem() throws {
+        try assertCells(
+            [("τι;", "⠞⠊⠢"), ("α\u{B7} β", "⠁⠆⠀⠃"), ("— α — β", "⠠⠤⠀⠁⠀⠠⠤⠀⠃"), ("α – β", "⠁⠀⠠⠤⠀⠃"), ("\u{201C}α;\u{201D}", "⠠⠦⠁⠢⠴⠄")], "el.ctb"
+        )
+    }
     #endif
 
     /// The other tables with eight dots for a mark in some places, or everywhere: Hungarian's "’" that closes no word, Hebrew's

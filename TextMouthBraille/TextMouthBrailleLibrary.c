@@ -7786,6 +7786,14 @@ static const char *const GREEK_MARKS[] = {
 	/* The straight quotation mark opens after a blank or an opening bracket, and closes elsewhere. */
 	"match %[^_]|[([{] \" %[a#.$] 6-236",
 	"noback always \" 356-3",
+	/* The marks as books have them. The table knows the Greek question mark and semicolon only as U+037E and U+0387, which
+	   Unicode takes for ";" and "·", the dash of dialogue only as "―", and no curled quotation marks. */
+	"noback always ; 26",
+	"noback always \\x00B7 23",
+	"noback always \\x2013 6-36",
+	"noback always \\x2014 6-36",
+	"noback always \\x201C 6-236",
+	"noback always \\x201D 356-3",
 };
 
 /* Hebrew's and Yiddish's, whose table has the other brackets' cells everywhere. */
