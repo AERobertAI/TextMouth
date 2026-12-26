@@ -123,11 +123,11 @@ An MP3 file TextMouth writes (FR04): an MP3 book's save, or an export.
 ## Markers in WAVE, AIFF, and CAF files, and label files
 <!-- id: wave-aiff-caf-markers-labels; keys: AudioMarkerList, holdsChapterMarkers, AUDIO_MARKERS_NOT_WRITTEN, chapterMarkersLeftOut, Audacity labels, FMT11, FMT06, DR29; src: TextMouth/Parsers/AudioMarkerList.swift, TextMouth/Services/AudioEditing/AudioEditRenderer.swift, TextMouth/ViewModels/AudioEditorModel+Saving.swift, TextMouth/Views/AudioEditor/AudioEditorWording.swift, TextMouth/Parsers/AudacityLabels.swift, TextMouth/Parsers/CAFMarkerReader.swift -->
 
-- AudioEditRenderer.render writes a render's chapters into an MPEG-4 file's chapter track and an MP3's chapter frames as it writes.
+- AudioEditRenderer.render writes a render's chapters into an MPEG-4 file's chapter track, an MP3's chapter frames, and a FLAC file's tags as it writes.
   Once the audio is written it writes them into a WAVE, AIFF, or CAF file's marker list (writeMarkers, AudioMarkerList.write, FMT11).
   Each is at its start, named by its title, the sound before the first included, so the chapters read back exactly (FileChapterReaders).
   Outcome.chapterMarkersLeftOut is true only when there were markers and the write failed; the file stays whole without them and AUDIO_MARKERS_NOT_WRITTEN says why, naming no folder.
-- AudioRenderFormat.holdsChapterMarkers is true for every format the editor writes (isMPEG4, MP3, isPCM), so AudioEditorWording.chaptersLeftOut never shows now.
+- AudioRenderFormat.holdsChapterMarkers is true for every format the editor writes (isMPEG4, MP3, FLAC, isPCM), so AudioEditorWording.chaptersLeftOut never shows now.
   It stays for a format that would not hold them.
   A saved WAVE, AIFF, or CAF book's markers read back as its chapters, a CAF's from its own bytes by CAFMarkerReader (see [Imports: chapters in audio files](imports-audio-chapters.md)), so a save in place says nothing of them.
   Core Audio reports an AIFF's marker list 8 bytes short (120 of 128), so AudioMarkerList counts it by the bytes allocated.

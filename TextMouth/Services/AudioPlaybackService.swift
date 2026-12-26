@@ -2013,10 +2013,11 @@ final class AudioPlaybackService: NSObject, ObservableObject, @unchecked Sendabl
         return metadata(tags, lasting: seconds.isFinite && seconds > 0 ? seconds : nil, fileFormat: result.fileFormat)
     }
 
-    /// The tags AVFoundation gives `asset` a common name for, each empty when
+    /// The tags in AVFoundation's common metadata of `asset`, each empty when
     /// the file has none or it can't be read; a creator stands in for an
-    /// artist that is missing. The details, none of which has such a name,
-    /// come from every tag the file has (`AudiobookTags`).
+    /// artist that is missing. A FLAC file's are left out there and come from
+    /// its comments (B302), and the details, which have no common name, from
+    /// every tag the file has (`AudiobookTags`).
     private static func commonTags(of asset: AVURLAsset) async -> OwnAudioTags {
         let items = (try? await asset.load(.commonMetadata)) ?? []
         /// The first text the file has under `identifier`.
@@ -2025,14 +2026,15 @@ final class AudioPlaybackService: NSObject, ObservableObject, @unchecked Sendabl
         }
         var artist = await text(.commonIdentifierArtist)
         if artist.isEmpty { artist = await text(.commonIdentifierCreator) }
-        return OwnAudioTags(
+        var tags = OwnAudioTags(
             title: await text(.commonIdentifierTitle),
             artist: artist,
             album: await text(.commonIdentifierAlbumName),
             genre: await text(.commonIdentifierType),
-            date: await text(.commonIdentifierCreationDate),
-            details: await AudiobookTags.details(ofAsset: asset, author: artist)
-        )
+            date: await text(.commonIdentifierCreationDate)
+        ).filling(from: await AudiobookTags.vorbisComments(ofAsset: asset))
+        tags.details = await AudiobookTags.details(ofAsset: asset, author: tags.artist)
+        return tags
     }
 
     /// The library's fields for `tags`, read from a file named with the

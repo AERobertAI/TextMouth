@@ -16,6 +16,20 @@ extension AudiobookTags {
         return details(of: tags, author: author)
     }
 
+    /// The title, author, album, genre, and date that `asset` names in Vorbis
+    /// comments, as a FLAC file does: AVFoundation reads the comments, but
+    /// leaves them out of its common metadata (B302). As in an Ogg file, a
+    /// name counts in any letter case, and the first of a name wins.
+    static func vorbisComments(ofAsset asset: AVAsset) async -> OwnAudioTags {
+        var values: [String: String] = [:]
+        for item in (try? await asset.load(.metadata)) ?? [] where item.identifier?.rawValue.hasPrefix("vorb/") == true {
+            for (name, value) in await tags(of: item) where values[name.uppercased()] == nil {
+                values[name.uppercased()] = value.trimmingCharacters(in: .whitespacesAndNewlines)
+            }
+        }
+        return OwnAudioTags(vorbisComments: values)
+    }
+
     /// The text tags `item` holds, by the name its own format gives them. An
     /// item's identifier is its key space and that name, "id3/TCOM".
     private static func tags(of item: AVMetadataItem) async -> [Tag] {

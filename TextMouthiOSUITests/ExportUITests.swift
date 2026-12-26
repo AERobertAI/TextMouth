@@ -3,8 +3,8 @@ import XCTest
 /// Export on the iPhone (FR31), as XCUITest reads it in the simulator: the
 /// sheet the reader's Export this book opens, in the Mac's words and in
 /// VoiceOver's order, with Apple's audit; the Library row's Export…; the
-/// Convert to choices and an export into a folder named at launch; and the
-/// sheet at the largest text size.
+/// Convert to choices and an export into a folder named at launch; an
+/// audiobook's audio converted; and the sheet at the largest text size.
 ///
 /// The tests read each element's label and value, in order. XCUITest cannot read an accessibility hint, so the
 /// hints are pinned where the sheet's words are decided, by plain-type tests the Mac's host runs
@@ -17,7 +17,7 @@ import XCTest
 /// the files go into a folder of the test's own, and spoken audio's Export is
 /// never pressed: it would speak (its rows are read, and audited, switched on).
 ///
-/// Four tests, since each interface test costs the planner 25 seconds, and a
+/// Five tests, since each interface test costs the planner 25 seconds, and a
 /// third iPhone job begins past 1,600 seconds of tests (`ios_ui_tests.py`).
 @MainActor
 final class ExportUITests: TextMouthUITestCase {
@@ -244,6 +244,49 @@ final class ExportUITests: TextMouthUITestCase {
         XCTAssertEqual(XCTWaiter().wait(for: [back], timeout: Self.patience), .completed, "The share sheet stayed open:\n\(app.debugDescription)")
         XCTAssertTrue(app.navigationBars[Self.sheetTitle].exists, "The export sheet closed with the share sheet")
         keepScreenshot(of: app, named: "Export done")
+    }
+
+    // MARK: - An Audiobook's Audio
+
+    /// An audiobook's Audio, switched on from the start, is followed by its Convert audio to row, valued Unchanged. It
+    /// opens the formats, Cancel first, which Cancel leaves with nothing chosen. Choosing FLAC puts FLAC in the row and
+    /// in the switch; a book of one file gets no switch for joining tracks. Export then writes that one file, named after
+    /// the book, into the folder named at launch, and the sheet says so. The book is silent, and is never played.
+    func testAnAudiobooksAudioIsConvertedToTheFormatChosen() throws {
+        let folder = FileManager.default.temporaryDirectory
+            .appendingPathComponent("ExportUITests-\(UUID().uuidString)", isDirectory: true)
+        addTeardownBlock { try? FileManager.default.removeItem(at: folder) }
+        let book = try writeSilentWAV(named: "\(Self.audiobookTitle).wav", seconds: 4)
+        let app = try launchIntoTheReader(sendingBookAt: book, environment: ["TEXTMOUTH_EXPORT_TO": folder.path])
+        _ = try openReaderSheet("Export this book", titled: "Export \(Self.audiobookTitle)", waitingFor: "Cancel", in: app)
+        XCTAssertTrue(kindSwitch("Audio", in: app).appears(within: Self.patience), "No Audio switch:\n\(app.debugDescription)")
+        let row = app.buttons["Convert audio to"]
+        XCTAssertTrue(row.appears(within: Self.patience), "No Convert audio to row:\n\(app.debugDescription)")
+        XCTAssertEqual(row.value as? String, "Unchanged")
+
+        tap(row, until: app.navigationBars["Convert audio to"], in: app, what: "the Convert audio to row")
+        XCTAssertTrue(app.buttons["MP3"].appears(within: Self.patience), "No MP3 among the formats:\n\(app.debugDescription)")
+        assertOrder(
+            ["Convert audio to", "Cancel", "Unchanged", "M4A (AAC)", "M4B Audiobook (AAC)", "Apple Lossless (M4A)", "FLAC", "WAV", "AIFF", "CAF", "MP3"],
+            in: try elementsOfSheet(titled: "Convert audio to", in: app)
+        )
+        app.navigationBars["Convert audio to"].buttons["Cancel"].tap()
+        XCTAssertTrue(app.navigationBars["Convert audio to"].waitForNonExistence(timeout: Self.patience), "Cancel left the formats open")
+        XCTAssertEqual(row.value as? String, "Unchanged", "Cancel chose a format")
+
+        tap(row, until: app.navigationBars["Convert audio to"], in: app, what: "the Convert audio to row")
+        app.buttons["FLAC"].tap()
+        XCTAssertTrue(app.navigationBars["Convert audio to"].waitForNonExistence(timeout: Self.patience), "The formats stayed open after a choice")
+        XCTAssertTrue(kindSwitch("Audio as FLAC", in: app).appears(within: Self.patience), "The switch does not name FLAC:\n\(app.debugDescription)")
+        XCTAssertEqual(row.value as? String, "FLAC")
+        XCTAssertFalse(app.switches["Join the tracks into one file"].exists, "A book of one file offers to join its tracks")
+
+        app.buttons["Export"].tap()
+
+        let done = app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH %@", "Exported 1 item to")).firstMatch
+        XCTAssertTrue(done.waitForExistence(timeout: Self.patience), "The sheet never said what the export did:\n\(app.debugDescription)")
+        XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: folder.path), ["\(Self.audiobookTitle).flac"])
+        keepScreenshot(of: app, named: "Audio export done")
     }
 
     // MARK: - The Largest Text

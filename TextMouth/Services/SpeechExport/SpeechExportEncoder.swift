@@ -78,10 +78,6 @@ struct SpeechExportChapterFile: Equatable, Sendable {
 /// within a fraction of a second of Stop, leaving nothing at its
 /// destination.
 enum SpeechExportEncoder {
-    /// How often a running encode looks at its cancellation: every tenth of
-    /// a second, so Stop ends it within a fraction of a second.
-    private static let cancellationCheckInterval: Duration = .milliseconds(100)
-
     /// Joins `chapters`, files in `folder` by their plain names, into one
     /// new file of `format` at `destination`: their sound one after another,
     /// with a chapter starting where each file does, titled as given, and
@@ -146,7 +142,7 @@ enum SpeechExportEncoder {
                 // names, which come from the scratch folder; a joined
                 // timeline has no takes, which would come from the package.
                 let sources = AudioEditComposition.Sources(base: loaded, package: folder, scratch: folder)
-                try await Self.run(stoppingAt: cancellation) {
+                try await cancellation.stopping {
                     _ = try await AudioEditRenderer.render(
                         timeline,
                         sources: sources,
@@ -163,36 +159,6 @@ enum SpeechExportEncoder {
             // encode never leaves one behind.
             try? FileManager.default.removeItem(at: destination)
             throw stop
-        }
-    }
-
-    /// Runs `work` until it ends or `cancellation` is set, whichever comes
-    /// first: beside it, a watch looks at the token every
-    /// `cancellationCheckInterval` and throws `CancellationError` once it is
-    /// set. The first of the two to end decides, with the work's own end or
-    /// error, or the watch's `CancellationError`; the other is then
-    /// cancelled. Both have ended when this returns or throws, so work that
-    /// follows its task's cancellation, as the renderer does, has cleaned up
-    /// by then.
-    private static func run(
-        stoppingAt cancellation: BookExportCancellation,
-        _ work: @escaping @Sendable () async throws -> Void
-    ) async throws {
-        try await withThrowingTaskGroup(of: Void.self) { group in
-            group.addTask(operation: work)
-            group.addTask {
-                while !cancellation.isCancelled {
-                    try await Task.sleep(for: Self.cancellationCheckInterval)
-                }
-                throw CancellationError()
-            }
-            // The first task to end: an error, the work's or the watch's, is
-            // thrown here, and throwing out of the group cancels the other
-            // task and waits for it.
-            _ = try await group.next()
-            // The work ended first: the watch is stopped, and the group waits
-            // for it as it leaves.
-            group.cancelAll()
         }
     }
 

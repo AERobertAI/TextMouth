@@ -1073,6 +1073,7 @@ enum AudioEditorWording {
         case .aacM4A: return AudioExportFormat.m4a.title
         case .aacM4B: return AudioExportFormat.m4b.title
         case .alacM4A: return AudioExportFormat.appleLossless.title
+        case .flac: return AudioExportFormat.flac.title
         case .pcmCAF: return AudioExportFormat.caf.title
         case .pcmWAV: return AudioExportFormat.wav.title
         case .pcmAIFF: return AudioExportFormat.aiff.title

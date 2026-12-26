@@ -39,11 +39,14 @@ extension AudioEditRenderer {
         to destination: URL,
         metadata: AudioRenderMetadata,
         route: MP3Route?,
+        fillingUpTo shortfall: TimeInterval = fillableShortfall,
         progress: (@Sendable (Double) -> Void)?
     ) async throws -> Outcome {
         switch route {
         case .builtIn:
-            return try await encodeMP3(timeline, sources: sources, to: destination, metadata: metadata, progress: progress)
+            return try await encodeMP3(
+                timeline, sources: sources, to: destination, metadata: metadata, fillingUpTo: shortfall, progress: progress
+            )
         case .ffmpeg(let ffmpeg):
             return try await renderMP3ThroughFFmpeg(
                 timeline,
@@ -83,6 +86,7 @@ extension AudioEditRenderer {
         sources: AudioEditComposition.Sources,
         to destination: URL,
         metadata: AudioRenderMetadata,
+        fillingUpTo shortfall: TimeInterval,
         progress: (@Sendable (Double) -> Void)?
     ) async throws -> Outcome {
         let settings = AudioRenderSettings.make(.mp3, for: sources.base)
@@ -105,8 +109,15 @@ extension AudioEditRenderer {
         // The floats of one buffer, reused for the next.
         var samples: [Float] = []
         do {
-            try await readStretches(pieces, timelineRate: timeline.sampleRate, settings: settings, progress: progress) {
-                try encode($0, channels: settings.channels, with: encoder, through: &samples)
+            try await readStretches(
+                pieces, timelineRate: timeline.sampleRate, settings: settings, fillingUpTo: shortfall, progress: progress
+            ) { sample in
+                let count = try copySamples(
+                    of: sample, channels: settings.channels, bytesPerSample: MemoryLayout<Float>.size, into: &samples, filler: 0
+                )
+                try samples.withUnsafeBufferPointer {
+                    try encoder.encode(interleaved: UnsafeBufferPointer(rebasing: $0[0..<count]))
+                }
             }
             try encoder.finish()
         } catch {
@@ -116,39 +127,34 @@ extension AudioEditRenderer {
         return Outcome(frames: timeline.length, copiedSamples: false)
     }
 
-    /// Copies the decoded, interleaved floats of `sample`, of `channels`
-    /// channels, into `samples`, grown as needed, and hands them to
-    /// `encoder`.
-    /// - Throws: `AudioEditError.renderFailed` when the floats can't be
-    ///   copied, or the encoder's errors.
-    private static func encode(
-        _ sample: CMSampleBuffer,
+    /// Copies the decoded, interleaved samples of `sample`, of `channels`
+    /// channels and `bytesPerSample` bytes each, into `elements`, grown with
+    /// `filler` as needed.
+    /// - Returns: How many elements they fill.
+    /// - Throws: `AudioEditError.renderFailed` when they can't be copied.
+    static func copySamples<Element>(
+        of sample: CMSampleBuffer,
         channels: Int,
-        with encoder: MP3Encoder,
-        through samples: inout [Float]
-    ) throws {
+        bytesPerSample: Int,
+        into elements: inout [Element],
+        filler: Element
+    ) throws -> Int {
         let frames = CMSampleBufferGetNumSamples(sample)
-        let count = frames * channels
-        guard count > 0 else { return }
-        if samples.count < count {
-            samples = [Float](repeating: 0, count: count)
+        let size = frames * channels * bytesPerSample
+        let count = size / MemoryLayout<Element>.stride
+        guard count > 0 else { return 0 }
+        if elements.count < count {
+            elements = [Element](repeating: filler, count: count)
         }
-        let status = samples.withUnsafeMutableBufferPointer { buffer -> OSStatus in
-            guard let base = buffer.baseAddress else { return kCMSampleBufferError_RequiredParameterMissing }
+        let status = elements.withUnsafeMutableBytes { buffer in
             var list = AudioBufferList(
                 mNumberBuffers: 1,
-                mBuffers: AudioBuffer(
-                    mNumberChannels: UInt32(channels),
-                    mDataByteSize: UInt32(count * MemoryLayout<Float>.size),
-                    mData: UnsafeMutableRawPointer(base)
-                )
+                mBuffers: AudioBuffer(mNumberChannels: UInt32(channels), mDataByteSize: UInt32(size), mData: buffer.baseAddress)
             )
             return CMSampleBufferCopyPCMDataIntoAudioBufferList(sample, at: 0, frameCount: Int32(frames), into: &list)
         }
         guard status == noErr else { throw AudioEditError.renderFailed("\(NSOSStatusErrorDomain) \(status)") }
-        try samples.withUnsafeBufferPointer {
-            try encoder.encode(interleaved: UnsafeBufferPointer(rebasing: $0[0..<count]))
-        }
+        return count
     }
 
     /// `error` as a render's error: LAME's, as a render failure naming what

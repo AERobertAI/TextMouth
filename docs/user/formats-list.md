@@ -200,7 +200,7 @@ A feed's episode becomes an audiobook, and its article an HTML book, so each is 
 ## What Export writes
 <!-- id: formats-list-export; keys: Export, Convert to, BRF, PEF, RTF, WebVTT, SubRip; src: TextMouth/Services/BookExportService.swift, TextMouth/Views/Export/TextExportWriter.swift, TextMouth/Export/TimedTextWriters.swift, TextMouth/Services/Export/BrailleExportWriters.swift, TextMouth/Services/SpeechExport/SpeechExportJob.swift -->
 
-Details: [Exporting books](exporting-books.md), [braille](exporting-braille.md), [captions](exporting-captions.md), and [spoken audio](exporting-spoken-audio.md).
+Details: [Exporting books](exporting-books.md), [braille](exporting-braille.md), [captions](exporting-captions.md), [audio](exporting-audio.md), and [spoken audio](exporting-spoken-audio.md).
 
 - A book's text, from the Convert to pop-up: Markdown, HTML, RTF, Word 97-2003 (.doc), EPUB 3, BRF, and PEF.
 - A book's own files: the original file as it was imported, an audiobook's audio, and a recording's original take.

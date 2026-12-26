@@ -102,11 +102,11 @@ Saving and exporting:
   In a book of several tracks, only those in the track saved move.
   A bookmark keeps its number and note.
 - Shift-Command-E exports to a file and a format you choose.
-- A save or an export writes the chapter markers into every format the editor writes: an MPEG-4 file's chapter track, an MP3's chapter frames, and a WAVE, AIFF, or CAF file's marker list.
+- A save or an export writes the chapter markers into every format the editor writes: an MPEG-4 file's chapter track, an MP3's chapter frames, a FLAC file's tags, and a WAVE, AIFF, or CAF file's marker list.
   - A WAVE, AIFF, or CAF file's markers are read back as the book's chapters.
   - If the markers can't be written into the file, the file keeps its audio without them, and the save says "Its 3 chapter markers couldn't be written into the file, so it has none."; the debug log records AUDIO_MARKERS_NOT_WRITTEN.
 - Option-Command-Z, after asking, reverts to the original audio, when the original is kept; Redo brings the edits back.
-- A save or an export into an MPEG-4 file or an MP3 keeps the narrator, series, and number in the series that the book's audio file names.
+- A save or an export into an MPEG-4 file, a FLAC file, or an MP3 keeps the narrator, series, and number in the series that the book's audio file names.
 - Command-I shows Audio Info: the length, the file, the format a save writes, the edits, whether the original is kept, and Original audio for this book, which gives the book a policy of its own (below).
 - Closing the window with edits not saved asks Save, Discard, or Cancel.
   Discard returns to the audio as saved, and the next time you edit the book, Redo brings the edits back.
@@ -148,7 +148,7 @@ Undo and redo go back through every edit of a file, across launches and Macs, si
 Saving writes the edits into the book's file, in its own format where TextMouth can write it: AAC in .m4a or .m4b, MP3, which TextMouth writes itself (below), Apple Lossless, WAVE, AIFF, or uncompressed CAF.
 An MP3 cut is saved with no short silence at the cut and without the occasional refusal ("The edited audio couldn't be written.") that earlier versions had.
 To remove an old gap from a book saved before, choose Revert to Original, redo the edits, and save.
-A FLAC book becomes Apple Lossless, and any other becomes AAC in .m4a.
+A FLAC book becomes Apple Lossless when saved, and any other becomes AAC in .m4a; Export also writes FLAC.
 Its chapters, length, and index are measured afresh.
 A book open in a reader can't be saved; close it there first.
 A 24-bit Apple Lossless or FLAC book keeps its 24 bits when saved, and so does a WAVE or AIFF export of it.

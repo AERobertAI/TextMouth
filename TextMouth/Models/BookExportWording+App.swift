@@ -98,7 +98,8 @@ extension BookExportWording {
     /// The name of the Convert to picker beside the checkbox of `kind`:
     /// "Convert transcript to" beside Transcript (FMT23) and "Convert
     /// headings to" beside Headings (FMT24), so no two pickers sound alike
-    /// when one export shows them, and `convertToLabel` beside any other.
+    /// when one export shows them, "Convert audio to" beside Audio (FMT30),
+    /// and `convertToLabel` beside any other.
     /// (Bookmarks, of one format, have no picker.)
     static func convertToLabel(for kind: BookExportKind) -> String {
         switch kind {
@@ -108,6 +109,7 @@ extension BookExportWording {
         case .headings:
             // Translators: The name of the picker beside the Headings checkbox in the Export dialog that chooses the format of the headings list.
             return InterfaceText.line("bookExport.convertToLabel.headings", "Convert headings to")
+        case .audio: return AudioExportWording.convertToLabel
         default: return convertToLabel
         }
     }
@@ -117,7 +119,7 @@ extension BookExportWording {
     /// (nil), keeps `name(of:)`.
     static func name(of kind: BookExportKind, convertedTo conversionName: String?) -> String {
         guard let conversionName else { return name(of: kind) }
-        if kind.writesChapterList {
+        if kind.writesChapterList || kind == .audio {
             return nameAs(name(of: kind), conversionName)
         }
         guard kind.convertsText else { return name(of: kind) }
@@ -126,7 +128,7 @@ extension BookExportWording {
     }
 
     /// `kindName` written as `conversionName`: "Headings as CUE sheet",
-    /// "Transcript as WebVTT".
+    /// "Transcript as WebVTT", "Audio as MP3".
     private static func nameAs(_ kindName: String, _ conversionName: String) -> String {
         // Translators: The name of a checkbox in the Export dialog while its list or transcript is written in a format. %1$@ is the checkbox's name, such as Headings or Transcript, and %2$@ the name of the format, such as CUE sheet or WebVTT.
         InterfaceText.line("bookExport.nameAs", "\(kindName) as \(conversionName)")
@@ -300,7 +302,8 @@ extension BookExportWording {
     /// file whose size is unknown until it is spoken (FMT43), says neither a
     /// size nor a file count: "Text as spoken audio", or "Text as spoken
     /// audio, in the cloud". Nor do an audiobook's headings, one file written
-    /// in the format chosen (FMT24): "Headings as CUE sheet".
+    /// in the format chosen (FMT24): "Headings as CUE sheet". Audio converted
+    /// (FMT30) says how many files it becomes: "Audio as MP3, 12 files".
     /// - Parameters:
     ///   - kind: The checkbox's kind.
     ///   - bookCount: How many books the dialog exports from.
@@ -332,7 +335,7 @@ extension BookExportWording {
         let transcriptConversion = kind == .transcript ? transcriptConversionName : nil
         // A chapter list (FMT24) is always written, never copied, so it has
         // no size before it is written either.
-        let converted = (conversionName != nil && kind.convertsText) || kind.writesChapterList || transcriptConversion != nil
+        let converted = (conversionName != nil && (kind.convertsText || kind == .audio)) || kind.writesChapterList || transcriptConversion != nil
         // Spoken audio is one file, whose size is unknown until it is spoken.
         let spoken = kind == .spokenAudio
         var parts = [transcriptConversion.map(transcriptName(as:)) ?? name(of: kind, convertedTo: conversionName)]
@@ -628,6 +631,7 @@ extension BookExportWording {
             sentences.append(InterfaceText.line("bookExport.finished.before", "The export was stopped before the rest."))
         }
         sentences += picturesLeftOut(outcome.pictureLosses)
+        sentences += chaptersLeftOut(outcome.chapterLosses)
         if let failures = failureSentence(outcome.failures) {
             sentences.append(failures)
         }
@@ -686,6 +690,27 @@ extension BookExportWording {
             // Translators: A sentence of what an export says once it ends: an exported file was written without some of the book's pictures, which are damaged, missing, or of a kind reading apps can't show. %1$lld is how many, %2$@ the exported file's name, and %3$@ the pictures' file names as a list, such as "map.tif and chart.bmp".
             return InterfaceText.line("bookExport.picturesLeftOut.named", "Left \(number: pictures.count) pictures out of \(loss.fileName): \(shortList(pictures.map(\.name))).")
         }
+    }
+
+    /// The sentences on the chapters converted audio files are without
+    /// (FMT30): one naming the files whose chapters couldn't be written, and
+    /// one for each, up to three, of a format that holds only so many.
+    static func chaptersLeftOut(_ losses: [BookExportChapterLoss]) -> [String] {
+        let without = losses.filter { $0.kept == 0 }.map(\.fileName)
+        let short = losses.filter { $0.kept > 0 }.prefix(namesGiven).map { loss in
+            // Translators: A sentence of what an export says once it ends: an audio format holds only so many chapters. %1$@ is the file's name, %2$@ how many chapters it has, such as 255, and %3$@ how many it was to have, always more than that.
+            InterfaceText.line("audioExport.chaptersLeftOut.some", "\(loss.fileName) has only the first \(loss.kept.interfaceFormatted()) of \(loss.total.interfaceFormatted()) chapters, the most its format holds.")
+        }
+        guard !without.isEmpty else { return short }
+        // Translators: A sentence of what an export says once it ends: audio files were written, but their chapters could not be. %@ is the files' names as a list, such as "A.wav, B.wav, C.wav, and 4 more".
+        return [InterfaceText.line("audioExport.chaptersLeftOut.all", "Couldn't write the chapters of \(shortList(without)).")] + short
+    }
+
+    /// The sentences on the `tracks` missing from an audiobook (B301), before its export: one for each, or, past
+    /// three, one that names the first three and counts the rest.
+    static func tracksMissing(_ tracks: [String]) -> String {
+        let named = tracks.count > namesGiven ? [shortList(tracks)] : tracks
+        return SentenceWording.joined(named.map { AudioExportError.missingTrack($0).localizedDescription })
     }
 
     /// `names` as a sentence lists them, "A, B, and C"; past three, the first three and how many more there are.
