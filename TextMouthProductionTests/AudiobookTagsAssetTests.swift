@@ -76,8 +76,7 @@ final class AudiobookTagsAssetTests: XCTestCase {
         XCTAssertEqual(tags.album, "Port Fees")
         XCTAssertEqual(tags.genre, "Audiobook")
         XCTAssertEqual(tags.year, "1999")
-        XCTAssertEqual(tags.details.series, "Harbour Notices")
-        XCTAssertEqual(tags.details.narrators, ["Ruth Matos"])
+        XCTAssertEqual(tags.details, NamedDetails(series: "Harbour Notices", narrators: ["Ruth Matos"]))
     }
 
     /// An MP3's texts, and its movement, whose frames AVFoundation gives as
