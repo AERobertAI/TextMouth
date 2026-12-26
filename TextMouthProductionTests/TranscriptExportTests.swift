@@ -2,6 +2,7 @@ import AppKit
 import XCTest
 import ZIPFoundation
 @testable import TextMouth
+@testable import TextMouthBase
 @testable import TextMouthExport
 @testable import TextMouthParsers
 
@@ -752,6 +753,36 @@ final class TranscriptExportTests: XCTestCase {
         }
     }
 
+    /// A timed export of a legacy file can use the matching local sentence
+    /// index, without replacing the book's text. A later save that no longer
+    /// matches the index must never be annotated with its old times.
+    func testLegacyExportUsesOnlyAnIndexForTheseWords() throws {
+        let world = try makeIntegrationWorld("Legacy transcript export")
+        let book = try makeTranscribedBook(in: world)
+        let cache = MarkdownCacheService.cacheURL(for: book)
+        let original = try String(contentsOf: cache, encoding: .utf8)
+        let plain = original.components(separatedBy: "\n").filter { !$0.hasPrefix("<!-- time: ") }.joined(separator: "\n")
+        try Data(plain.utf8).write(to: cache, options: .atomic)
+        var index = try XCTUnwrap(BookInfo.load(from: book.tmbDirectory).contentIndex)
+        index.transcript?.textCacheFingerprint.cache = try XCTUnwrap(FileFingerprint(of: cache, hasher: .md5))
+        try book.saveBookInfoThrowing(contentIndex: index)
+        let conversion = TextExportConversion(TranscriptTextWriter.timedPlain, options: NoTextExportOptions())
+        for matches in [true, false] {
+            let expected = matches ? plain : plain + " A correction."
+            if !matches { try Data(expected.utf8).write(to: cache, options: .atomic) }
+            let output = try makeSandboxDirectory("Legacy export \(matches)")
+            let outcome = BookExportService.export(
+                [BookExportService.offer(for: book)], kinds: [.transcript], conversions: [.transcript: .text(conversion)], to: output
+            )
+            XCTAssertEqual(outcome.failures, [])
+            let file = try XCTUnwrap(outcome.exported.first)
+            let text = try String(contentsOf: file, encoding: .utf8)
+            XCTAssertEqual(text.contains("00:00:03.000 The pilot"), matches)
+            XCTAssertEqual(text.contains("A correction."), !matches)
+            XCTAssertEqual(try String(contentsOf: cache, encoding: .utf8), expected)
+        }
+    }
+
     /// The Convert transcript to picker offers every text writer, EPUB 3
     /// among them, and the EPUB writer makes an e-book of the transcript's
     /// text alone, as every text writer does: one .epub, a sound package
@@ -1046,7 +1077,8 @@ final class TranscriptExportTests: XCTestCase {
             XCTAssertEqual(popUps(in: hostingView).first?.titleOfSelectedItem, "JSON and Markdown")
             XCTAssertEqual(
                 popUps(in: hostingView).first?.itemTitles,
-                ["JSON and Markdown"] + TextExportWriters.all.map { $0.name } + ["WebVTT", "SubRip"]
+                ["JSON and Markdown", "Markdown with times", "Plain Text", "Plain text with times"]
+                    + TextExportWriters.all.map { $0.name } + ["WebVTT", "SubRip"]
             )
 
             model.setConversionID("transcript-srt", for: .transcript)
