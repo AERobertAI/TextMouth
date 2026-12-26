@@ -34,7 +34,7 @@ enum TextEncodingSource: String, Codable, Equatable, Sendable {
 struct TextEncodingRecord: Equatable, Sendable {
     /// The encoding the file is read in when its bytes name none, or always
     /// for a choice, by its identifier: one of `TextEncodingCatalog`'s, or
-    /// UTF-8 (`TextFileDecoder.utf8Identifier`) for a choice; nil for none.
+    /// one of `TextFileDecoder.unicodeChoices` for a choice, nil for none.
     var identifier: String?
     /// Who decided it; nil for the import (FMT16).
     var source: TextEncodingSource?

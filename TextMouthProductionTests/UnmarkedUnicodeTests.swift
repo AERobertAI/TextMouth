@@ -1,5 +1,6 @@
 import XCTest
 @testable import TextMouth
+@testable import TextMouthBase
 @testable import TextMouthParsers
 
 /// The newer rules for UTF-16 without a byte-order mark: the scripts of India
@@ -65,10 +66,16 @@ final class UnmarkedUnicodeTests: XCTestCase {
         XCTAssertEqual(failures, [], "a column of single characters taken for unmarked Unicode")
     }
 
-    /// Book Information's Text Encoding pop-up, which both apps show, offers
-    /// both orders of UTF-16, so a missed guess can be put right.
-    func testBothOrdersOfUTF16AreOffered() {
-        XCTAssertTrue(TextEncodingChoices.options.contains(.encoding("utf-16le")))
-        XCTAssertTrue(TextEncodingChoices.options.contains(.encoding("utf-16be")))
+    /// A manual correction on one device must map back to the same menu
+    /// choice on the other, including the byte order.
+    func testBothOrdersOfUTF16AreOfferedAndAcceptedFromSync() {
+        let shared = BookSharedValues.textEncoding
+        for identifier in ["utf-16le", "utf-16be"] {
+            let option = TextEncodingOption.encoding(identifier)
+            let value = JSONValue.object(["encoding": .string(identifier), "source": .string("chosen")])
+            XCTAssertTrue(TextEncodingChoices.options.contains(option))
+            XCTAssertTrue(shared.isUsableHere(value))
+            XCTAssertEqual(shared.reread(value), .textEncoding(option))
+        }
     }
 }

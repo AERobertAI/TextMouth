@@ -17,7 +17,7 @@ final class TextEncodingChoiceModel: ObservableObject, BookRereadChoosing {
     enum Item: Hashable, Sendable {
         /// One of the options (`TextEncodingChoices.options`).
         case option(TextEncodingOption)
-        /// What the book is read in now, when no option names it (UTF-16, or
+        /// What the book is read in now, when no option names it (UTF-32, or
         /// an encoding an HTML file declares that the catalog lacks), or while
         /// that is not known. Listed last, so Automatic stays first; choosing
         /// it changes nothing.

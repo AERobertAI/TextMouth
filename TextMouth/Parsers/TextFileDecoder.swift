@@ -251,8 +251,8 @@ package enum TextFileDecoder {
         /// the bytes are not valid in, leaves them to the fallback.
         case recorded(String)
         /// Read every byte in the encoding the listener chose for the book in
-        /// Book Information (encodingchoice), by its identifier: UTF-8
-        /// (`utf8Identifier`) or one of the catalog's. Unlike every other
+        /// Book Information (encodingchoice), by its identifier in
+        /// `unicodeChoices` or the catalog. Unlike every other
         /// policy, this one overrules what the bytes say of themselves (a
         /// byte-order mark, valid UTF-8, an HTML declaration), since the
         /// listener chose it because the file was read wrong; and it is
@@ -500,33 +500,23 @@ package enum TextFileDecoder {
     /// which the decoder finds by its bytes.
     package static let utf8Identifier = "utf-8"
 
-    /// The identifiers a book records when the listener chooses UTF-16 in
-    /// Book Information (DR18), in the order it is offered, with their
-    /// encodings: the IANA names in lowercase. A wrong guess of the byte
-    /// order, or none, can then be put right by hand.
-    package static let utf16Choices: [(identifier: String, encoding: String.Encoding)] = [
+    /// Unicode encodings a listener can choose in Book Information, in menu
+    /// order. The lowercase IANA names also identify the choices in sync.
+    package static let unicodeChoices: [(identifier: String, encoding: String.Encoding)] = [
+        (utf8Identifier, .utf8),
         ("utf-16le", .utf16LittleEndian), ("utf-16be", .utf16BigEndian),
     ]
 
     /// The encoding a book chosen to be read in `identifier` is read in,
-    /// in any letter case: UTF-8 (`utf8Identifier`), UTF-16
-    /// (`utf16Choices`), or one of the catalog's; nil for one this TextMouth
-    /// does not know. The one place the Unicode identifiers are told from
-    /// the catalog's: everything that names or offers a choice goes through
-    /// it.
+    /// in any letter case, or nil for one this TextMouth does not know.
     package static func chosenEncoding(forIdentifier identifier: String) -> String.Encoding? {
         let key = identifier.lowercased()
-        if key == utf8Identifier {
-            return .utf8
-        }
-        if let choice = utf16Choices.first(where: { $0.identifier == key }) {
-            return choice.encoding
-        }
-        return TextEncodingCatalog.entry(forIdentifier: identifier)?.encoding
+        return unicodeChoices.first { $0.identifier == key }?.encoding
+            ?? TextEncodingCatalog.entry(forIdentifier: key)?.encoding
     }
 
     /// What a listener hears for the encoding a book is chosen to be read
-    /// in: "UTF-8", the catalog's name for one of its own ("Shift JIS
+    /// in: the Unicode name, the catalog's name for one of its own ("Shift JIS
     /// (Japanese)"), or the identifier itself for one it does not know, so
     /// that nothing recorded is ever left unnamed.
     package static func chosenEncodingName(forIdentifier identifier: String) -> String {
@@ -584,7 +574,7 @@ package enum TextFileDecoder {
         }
         // UTF-16 refuses an odd length and half of a surrogate pair, and a
         // replacement character in it is one the file holds.
-        if utf16Choices.contains(where: { $0.encoding == encoding }) {
+        if encoding == .utf16LittleEndian || encoding == .utf16BigEndian {
             return unicodeText(data, as: encoding)
         }
         if let grammar = TextEncodingByteGrammar.of(encoding), !grammar.admits(data) {

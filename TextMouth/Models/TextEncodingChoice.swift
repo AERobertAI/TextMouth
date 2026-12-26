@@ -12,8 +12,7 @@ enum TextEncodingOption: Hashable, Sendable {
     /// else Windows-1252 (`TextFileDecoder.EncodingPolicy.guess`).
     case automatic
     /// One encoding, by the identifier of the first catalog entry of its
-    /// name, or UTF-8 or UTF-16 (`TextFileDecoder.utf8Identifier`,
-    /// `utf16Choices`). The catalog names
+    /// name, or a Unicode choice (`TextFileDecoder.unicodeChoices`). The catalog names
     /// Windows' variant of an encoding and the standard it extends alike
     /// ("Shift JIS (Japanese)" for both CP932 and Shift_JIS), so one option
     /// stands for both (`TextEncodingChoices.identifiers(of:)`).
@@ -29,14 +28,13 @@ enum TextEncodingChoices {
         InterfaceText.line("textEncodingChoices.automaticName", "Automatic")
     }
 
-    /// Every option, in order: Automatic first, then UTF-8 and both orders of
-    /// UTF-16, then each name
-    /// of the catalog once, in the catalog's order and named exactly as the
+    /// Automatic first, then the Unicode choices, then each name of the
+    /// catalog once, in the catalog's order and named exactly as the
     /// catalog names it (`TextEncodingCatalog.entries`). A name the catalog
     /// gives two entries is offered once, by its first entry.
     static let options: [TextEncodingOption] = {
-        var options: [TextEncodingOption] = [.automatic, .encoding(TextFileDecoder.utf8Identifier)]
-        options += TextFileDecoder.utf16Choices.map { .encoding($0.identifier) }
+        var options: [TextEncodingOption] = [.automatic]
+        options += TextFileDecoder.unicodeChoices.map { .encoding($0.identifier) }
         var namesOffered: Set<TextEncodingCatalog.Label> = []
         for entry in TextEncodingCatalog.entries where namesOffered.insert(entry.label).inserted {
             options.append(.encoding(entry.identifier))
@@ -44,8 +42,7 @@ enum TextEncodingChoices {
         return options
     }()
 
-    /// The name the pop-up lists `option` by: "Automatic", "UTF-8", or the
-    /// catalog's name.
+    /// The name the pop-up lists `option` by, including the byte order for UTF-16.
     static func name(of option: TextEncodingOption) -> String {
         switch option {
         case .automatic:
@@ -56,7 +53,7 @@ enum TextEncodingChoices {
     }
 
     /// The option that stands for the encoding recorded as `identifier`, in
-    /// any letter case: UTF-8's, or the option of the catalog's name for it,
+    /// any letter case: a Unicode choice or the catalog's option for it,
     /// which may stand for another entry of the same name ("cp950" is offered
     /// as Big5's option, "big5"). Nil for an encoding no option names.
     static func option(forIdentifier identifier: String) -> TextEncodingOption? {
@@ -67,10 +64,7 @@ enum TextEncodingChoices {
     /// UTF-16's; nil for an encoding no option names (UTF-32, or one an HTML
     /// file declares that the catalog does not hold).
     static func option(for encoding: String.Encoding) -> TextEncodingOption? {
-        if encoding == .utf8 {
-            return .encoding(TextFileDecoder.utf8Identifier)
-        }
-        if let choice = TextFileDecoder.utf16Choices.first(where: { $0.encoding == encoding }) {
+        if let choice = TextFileDecoder.unicodeChoices.first(where: { $0.encoding == encoding }) {
             return .encoding(choice.identifier)
         }
         return TextEncodingCatalog.entry(for: encoding).flatMap { option(named: $0.label) }
@@ -88,8 +82,8 @@ enum TextEncodingChoices {
     /// The identifiers a choice of `option` is read in, tried in order until
     /// one reads every byte: every catalog entry of its name, in the
     /// catalog's order, so a Big5 file that uses Windows' extensions is read
-    /// in CP950 when Big5 itself refuses it. UTF-8 alone for UTF-8's; none
-    /// for Automatic, which does not choose.
+    /// in CP950 when Big5 itself refuses it. Each Unicode choice has one
+    /// identifier and Automatic has none.
     static func identifiers(of option: TextEncodingOption) -> [String] {
         guard case .encoding(let identifier) = option else { return [] }
         guard let entry = TextEncodingCatalog.entry(forIdentifier: identifier) else { return [identifier] }
