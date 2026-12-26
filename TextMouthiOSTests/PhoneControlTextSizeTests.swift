@@ -60,7 +60,7 @@ final class PhoneControlTextSizeTests: XCTestCase {
         window.rootViewController = controller
         window.isHidden = false
         defer { window.isHidden = true }
-        settle(controller.view)
+        settle(controller.view, passes: 3, of: 0.1)
 
         let button = try XCTUnwrap(
             first(PhoneControlButton.self, in: controller.view), "No PhoneControlButton on the hosted screen", file: file, line: line
@@ -69,7 +69,9 @@ final class PhoneControlTextSizeTests: XCTestCase {
         var shortfalls: [String] = []
         for size in Self.steps {
             window.traitOverrides.preferredContentSizeCategory = size
-            settle(controller.view)
+            // Each size's headline font has points of its own, so what the control held at the size before never passes
+            // for this one.
+            settle(controller.view, passes: 3, of: 0.1) { measure(button, at: size).isEmpty }
             shortfalls += measure(button, at: size)
         }
         XCTAssertTrue(shortfalls.isEmpty, "The control did not follow the text size: " + shortfalls.joined(separator: "; "), file: file, line: line)
@@ -102,16 +104,6 @@ final class PhoneControlTextSizeTests: XCTestCase {
             shortfalls.append("\(size.rawValue): the control is \(button.bounds.height) points tall for a title needing \(buttonNeeds)")
         }
         return shortfalls
-    }
-
-    /// Lays `view` out and lets SwiftUI and UIKit finish what a change set off: three passes, each with a tenth of a second
-    /// of the run loop.
-    private func settle(_ view: UIView) {
-        for _ in 0..<3 {
-            view.setNeedsLayout()
-            view.layoutIfNeeded()
-            RunLoop.main.run(until: Date().addingTimeInterval(0.1))
-        }
     }
 
     /// The first view of type `T` that `matches`, in `view`'s tree: `view` itself, then its subviews, depth first.
