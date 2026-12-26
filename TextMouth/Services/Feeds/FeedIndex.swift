@@ -178,7 +178,7 @@ enum FeedIndexFiles {
     /// atomically, so no reader ever finds half an index.
     static func write(_ index: EncodedIndex, in root: URL, fileManager: FileManager = .default) throws {
         try fileManager.createDirectory(at: FeedPaths.itemsFolder(of: index.feedID, in: root), withIntermediateDirectories: true)
-        try index.data.write(to: FeedPaths.indexFile(of: index.feedID, in: root), options: .atomic)
+        try SavedFile.write(index.data, to: FeedPaths.indexFile(of: index.feedID, in: root))
     }
 
     // MARK: Reading
