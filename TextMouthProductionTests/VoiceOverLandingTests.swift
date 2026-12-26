@@ -827,6 +827,25 @@ final class VoiceOverLandingTests: XCTestCase {
         XCTAssertTrue(FormattedTextView.voiceOverIsOutside(page), "A press of Skip Forward would take VoiceOver into the page")
     }
 
+    /// VoiceOver's own keys take it out of the page to a control, and the keyboard along, and back into the paragraph that it left. The page tells
+    /// of no focus then, and AppKit of no landing or of one on that control. But WebKit gives the page the keyboard, so VoiceOver is in the page,
+    /// and the next landing is where AppKit says (B287).
+    func testVoiceOverIsInThePageThatGetsTheKeyboardBack() throws {
+        for lands in [false, true] {
+            let (place, _) = try placeBesideAPage(), page = FormattedTextWebView(frame: NSRect(x: 0, y: 0, width: 50, height: 50))
+            defer { place.window.close() }
+            place.window.contentView?.addSubview(page)
+            XCTAssertTrue(place.window.makeFirstResponder(place.another))
+            XCTAssertTrue(FormattedTextView.voiceOverIsOutside(page), "VoiceOver is on the control")
+            XCTAssertTrue(place.window.makeFirstResponder(page))
+            if lands { VoiceOverLanding.shared.voiceOverLanded(on: place.another) }
+            XCTAssertFalse(FormattedTextView.voiceOverIsOutside(page), "A skip would leave VoiceOver behind, landing: \(lands)")
+            time += VoiceOverPageLandings.ownMove + 0.01
+            VoiceOverLanding.shared.voiceOverLanded(on: place.another)
+            XCTAssertTrue(FormattedTextView.voiceOverIsOutside(page), "A skip would pull VoiceOver off the control, landing: \(lands)")
+        }
+    }
+
     /// A skip, a heading or Go to Page brings VoiceOver to its paragraph: it counts as in the page at once, since AppKit may tell of no landing, and
     /// after one or two that name a control. The page's own word of the focus gives the landing its full time once more. The landing after these is
     /// where AppKit says (B287).

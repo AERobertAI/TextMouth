@@ -726,7 +726,7 @@ final class VoiceOverLanding: NSObject {
     }
 
     /// `page`, a web view, tells that the focus came to a place in it: the app put it there, or VoiceOver took it along, whose cursor moves
-    /// the focus as it moves in a page.
+    /// the focus as it moves in a page. Or it tells that it got the keyboard (`FormattedTextWebView`).
     ///
     /// WebKit may tell the same as the page's window comes back to the front, wherever VoiceOver is then. That is no move of VoiceOver's.
     func pageTookFocus(_ page: NSView) {

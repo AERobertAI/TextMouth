@@ -140,6 +140,7 @@ It is in the page, and VoiceOver counts as there from the start:
 
 - up to 0.5 seconds after the app has given the page the keyboard for one of its paragraphs (`voiceOverComes(into:)`), and so is a second one up to 0.1 seconds later;
 - once, up to 0.25 seconds after the page's `focusin`, since VoiceOver's own keys take the page's focus along (`pageTookFocus`); the message may come after the landing too;
+- in the same way after the page got the keyboard, which WebKit gives it as VoiceOver comes back from a control that had it (`FormattedTextWebView`);
 - as in the first case, when the window comes back to the front and VoiceOver was in the page as it went (`leftInPage`).
   WebKit may send a `focusin` then wherever VoiceOver is, so that alone counts for nothing in the first 0.5 seconds.
 
@@ -148,8 +149,15 @@ So with VoiceOver on Skip Forward and the keyboard still in the page, a press of
 Replayed over three runs, this told all of 182 landings in a page from 113 in a sheet over it, with WebKit's taking of the keyboard for the `focusin`, which the logs didn't hold.
 None of these landings was on a control beside a page that kept the keyboard, so that case is told by the unit tests alone.
 
-Known limit: VoiceOver's own keys took it to a chapter's heading without moving the page's focus, 1 of 1, so that landing is judged by AppKit's element.
-Of these the buttons of the title bar alone stand for the page.
+VoiceOver's own way from a control back into the paragraph that it left brought no `focusin`, 28 of 28, and no landing in 16 of them (`inside-1`).
+The keyboard came back each time, 0.4 to 0.6 seconds before VoiceOver was on the paragraph.
+That `FormattedTextWebView` tells of it isn't measured with VoiceOver yet.
+
+Known limits, where the landing is judged by AppKit's element, and the buttons of the title bar alone stand for the page:
+
+- VoiceOver's own keys took it to a chapter's heading without moving the page's focus, 1 of 1;
+- on the way back from a control a landing told as VoiceOver goes from the page on to its paragraph, 12 of 28, is no longer in the time after the keyboard;
+- by the code, from a group or a text beside the page, which leave the keyboard in the page, nothing tells of the way back.
 
 ## A field that a press draws on the Mac
 <!-- id: field-drawn-by-a-press; keys: B251, onAppear, FocusState, FocusState lost, accessibilityPerformPress, performClick, Edit Note, Rename; src: TextMouth/Views/Reader/BookmarkPanelView.swift, TextMouth/Views/AudioEditor/AudioEditorMarkersSheet.swift, TextMouthProductionTests/AccessibilityTestSupport.swift -->

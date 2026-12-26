@@ -76,6 +76,18 @@ enum ReaderControlsFocus {
     }
 }
 
+/// The Mac's web view of a formatted text. It tells when it gets the keyboard,
+/// which WebKit gives it as VoiceOver comes back into the page from a control
+/// that had it: 28 of 28 on GitHub's Mac. The page told of no focus then, and
+/// in 16 of the 28 AppKit of no landing (B287).
+final class FormattedTextWebView: WKWebView {
+    override func becomeFirstResponder() -> Bool {
+        guard super.becomeFirstResponder() else { return false }
+        VoiceOverLanding.shared.pageTookFocus(self)
+        return true
+    }
+}
+
 /// Hosts the coordinator's web view, and tells the coordinator where
 /// keyboard focus is: in the view while the window's first responder is the
 /// web view or a view inside it. By default VoiceOver's cursor and keyboard
