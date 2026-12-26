@@ -36,6 +36,7 @@ While the index is being recovered it could lack an owner, so nothing is removed
 <!-- id: shared-package-removal; keys: removeWithFiles, leaveSharedPackage, handOverPackage, RemovalSharing, stillHolds, filesStay, losesPlaces, offersDeletion; src: TextMouth/ViewModels/RecentlyDeletedBooks.swift, TextMouth/Services/LibraryPersistenceService.swift, TextMouth/ViewModels/LibraryViewModel+BookOperations.swift, TextMouth/ViewModels/LibraryViewModel+RemovalPreparation.swift, TextMouth/Models/RemovalWording.swift, TextMouth/Phone/PhoneLibraryEdit.swift, TextMouthProductionTests/PhoneLibraryEditTests.swift -->
 
 Every removal of a book with its files goes through `removeWithFiles(_:shared:removed:fromSync:pending:delete:)`, on both apps, and one that a sync brings does too.
+What a listener is asked first is in [Removing books](removals.md).
 
 - While another row needs the files, only the row goes.
   `LibraryPersistenceService.leaveSharedPackage(of:)` drops the saves queued for the book and any later one, and writes no marker.

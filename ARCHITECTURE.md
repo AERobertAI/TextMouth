@@ -25,6 +25,7 @@ Each entry names a kind of state, then its owner, who may write it, how others o
 
 - [The library index](docs/architecture/state/library-index.md)
   - [The reading list and feed items](docs/architecture/state/library-index-reading-feeds.md)
+  - [Removing books](docs/architecture/state/removals.md): the question, unsaved edits, conversions, and windows.
   - [Books that share a package](docs/architecture/state/shared-packages.md): two rows of one package.
 - [Package records](docs/architecture/state/package-records.md)
   - [Package records: places, transcripts, origin, manifests](docs/architecture/state/package-records-places-and-files.md)
