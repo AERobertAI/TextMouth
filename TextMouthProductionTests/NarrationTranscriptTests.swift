@@ -28,6 +28,24 @@ final class NarrationTranscriptTests: XCTestCase {
         }
     }
 
+    /// The notice about timed words must still name a neighbouring book.
+    /// Without a saved transcript the archive alone holds the DAISY text.
+    func testDAISYNoticeNamesOtherBooksWithOrWithoutTimedWords() {
+        var archive = ArchiveLeftovers(archiveName: "Talks.zip", holdsText: true, otherBooks: ["Notes.pdf"])
+        let other = " Not imported from the archive: “Notes.pdf”. To import the rest, unzip the archive."
+        XCTAssertEqual(
+            ArchiveLeftoversWording.originalKept(bookTitle: "Talks", leftovers: archive),
+            "The original file was kept: TextMouth imported the audio of “Talks” from the archive “Talks.zip”, "
+                + "and the archive is the only copy of its text." + other
+        )
+        archive.importedTimedText = true
+        XCTAssertEqual(
+            ArchiveLeftoversWording.originalKept(bookTitle: "Talks", leftovers: archive),
+            "TextMouth imported the audio of “Talks” with its timed text "
+                + "and kept the archive “Talks.zip” in case it holds more text." + other
+        )
+    }
+
     /// Both readers preserve the original tick while repeating a sentence
     /// and choose the first representable tick inside the next one (FR113).
     func testSpokenWordsAdvanceOnlyOnTheRecordingClock() {

@@ -19,24 +19,26 @@ enum NarrationTranscript {
     ///   `OutsideTranscript.transcript`, or the write throws.
     static func attach(_ narration: EPUBNarration, to staged: Book, index: BookContentIndex) throws {
         let phrases = phrases(of: narration, inFilesOf: index.restoredAudioSegments() ?? [])
-        try attach(phrases, source: .narration, to: staged, index: index)
+        _ = try attach(phrases, source: .narration, to: staged, index: index)
     }
 
     /// Match the names before audio conversion to those after it, just as
-    /// for a narrated EPUB. No text or no timing leaves an ordinary audiobook.
-    static func attach(_ conversion: DAISYAudioConversion, to staged: Book, index: BookContentIndex) throws {
-        guard !conversion.phrases.isEmpty else { return }
+    /// for a narrated EPUB. Tell the import whether any words were saved,
+    /// since a text reference alone doesn't give the book a transcript.
+    static func attach(_ conversion: DAISYAudioConversion, to staged: Book, index: BookContentIndex) throws -> Bool {
+        guard !conversion.phrases.isEmpty else { return false }
         let phrases = phrases(
             conversion.phrases, from: conversion.manifest.segments ?? [], inFilesOf: index.restoredAudioSegments() ?? []
         )
-        try attach(phrases, source: .daisyNarration, to: staged, index: index)
+        return try attach(phrases, source: .daisyNarration, to: staged, index: index)
     }
 
     /// Build the same timed transcript from either kind of SMIL narration.
+    /// Only a successful write of at least one sentence counts.
     private static func attach(
         _ phrases: [String?: [EPUBNarration.Phrase]], source: TranscriptSource,
         to staged: Book, index: BookContentIndex
-    ) throws {
+    ) throws -> Bool {
         let plan = try TranscriptionPlan.make(
             for: staged,
             index: index,
@@ -50,9 +52,10 @@ enum NarrationTranscript {
                 of: phrases[file.path] ?? [], fileLasting: file.duration, languageCode: languageCode
             )
         }
-        guard sentencesByFile.values.contains(where: { !$0.isEmpty }) else { return }
+        guard sentencesByFile.values.contains(where: { !$0.isEmpty }) else { return false }
         let transcript = try OutsideTranscript.transcript(sentencesByFile: sentencesByFile, plan: plan, source: source)
         try TranscriptStore.write(transcript, into: staged.tmbDirectory)
+        return true
     }
 
     /// The phrases of `narration` by the file that plays them in its
