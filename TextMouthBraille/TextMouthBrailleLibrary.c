@@ -7141,6 +7141,12 @@ ends_with_apostrophe(const widechar *print, int i) {
 	return is_listed(print, start, i, " an o th wi ol jus mos tho thro ");
 }
 
+/* Whether the typed ' at `print[i]`, where a word begins, opens a quotation that an apostrophe begins, "''Twas so,' he said". */
+static int
+opens_before_apostrophe(const widechar *print, int i, int count) {
+	return print[i] == '\'' && i + 2 < count && is_apostrophe(print[i + 1]) && is_word_character(print[i + 2]) && begins_quotation(print, i);
+}
+
 /*
  * The place of the mark that ends the quotation which `print[i]` opened, before
  * the next one opens: the first after a mark or after a word that has no
@@ -7154,7 +7160,7 @@ closing_quote(const widechar *print, int i, int count) {
 	enum { SHORT_WORDS = 4 };
 	int last = -1;
 	int words = 1;
-	for (int k = i + 1; k < count && print[k] != OPENING_QUOTE; k++) {
+	for (int k = i + 1; k < count && print[k] != OPENING_QUOTE && !opens_before_apostrophe(print, k, count); k++) {
 		words += is_print_blank(print[k]);
 		if (!is_apostrophe(print[k])) continue;
 		if (k + 1 < count && is_word_character(print[k + 1])) {
@@ -7183,7 +7189,8 @@ settle_quotes(int rules, widechar *print, int count) {
 		int is_after = i > 0 && is_word_character(print[i - 1]);
 		int is_before_dots = i + 1 < count && begins_quotation(print, i) &&
 				(print[i + 1] == ELLIPSIS || (print[i + 1] == '.' && i + 2 < count && print[i + 2] == '.'));
-		int is_before = is_before_dots || (i + 1 < count && is_word_character(print[i + 1]));
+		int is_doubled = opens_before_apostrophe(print, i, count);
+		int is_before = is_before_dots || is_doubled || (i + 1 < count && is_word_character(print[i + 1]));
 		if (print[i] == OPENING_QUOTE) {
 			end = closing_quote(print, i, count);
 		} else if (!is_apostrophe(print[i]) || is_in_address(print, i, count)) {
@@ -7198,6 +7205,8 @@ settle_quotes(int rules, widechar *print, int count) {
 			int is_opening = is_typed && !begins_with_apostrophe(print, i, count);
 			if (is_opening) end = closing_quote(print, i, count);
 			print[i] = is_opening ? OPENING_QUOTE : '\'';
+			/* The second mark is the apostrophe of the word. */
+			if (is_doubled) print[++i] = '\'';
 		} else if (is_before) {
 			/* "a.m.'s" */
 			print[i] = '\'';

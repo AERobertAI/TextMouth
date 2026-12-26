@@ -755,6 +755,9 @@ final class BrailleExportSignsTests: XCTestCase {
             // A paragraph may leave a quotation open, which another one ends.
             ("‘he let all the dogs’ tails go", ",8HE LET ALL ! DOGS' TAILS G"),
             ("“’Twas so,” he said", "8',TWAS S10 HE SD"),
+            // A typed mark before an apostrophe opens a quotation. It was an apostrophe too, or ended the quotation before it (B324).
+            ("he said, ''Twas nothing,' and", "HE SD1 ,8',TWAS NO?+10' &"), ("\"''Twill do,'\" he said", "8,8',TWILL D10'0 HE SD"),
+            ("'Come on, he says. ''Ere yer are!'", ",8,-E ON1 HE SAYS4 ,8',]E Y] >E60'"),
         ]
         try assertWrites(samples, contracted)
         // A number's sign goes before its apostrophe (the manual, 3.2b; British 6.1.2).
