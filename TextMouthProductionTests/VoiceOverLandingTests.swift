@@ -409,7 +409,7 @@ final class VoiceOverLandingTests: XCTestCase {
     }
 
     /// VoiceOver leaves a plain text only while it can't see it, so the text is hidden before Play is asked for. It comes back half a second after
-    /// VoiceOver's landing on Play, or on the controls that the listener goes on to: sooner could break off "Play button". If no landing is told, it
+    /// VoiceOver's landing on Play, or on the controls the listener goes on to. If no landing is reported,
     /// the fallback shows it 1.5 seconds after it was hidden (B249).
     func testAPlainTextIsHiddenUntilVoiceOverIsOnPlay() throws {
         // Deriving both the wait and its expected time from the same
@@ -1284,11 +1284,10 @@ final class VoiceOverLandingTests: XCTestCase {
         // in that interval. Measure from the actual keyboard move instead.
         let giveKeyboard = VoiceOverLanding.keyboardMover
         let ask = VoiceOverLanding.mover
-        let entering = DispatchTime.now()
+        var enteredAt: DispatchTime?
         var ledAt: DispatchTime?
         VoiceOverLanding.keyboardMover = { target, window in
             ledAt = .now()
-            XCTAssertGreaterThanOrEqual(DispatchTime.now(), entering + 0.5, "The keyboard moved too soon")
             giveKeyboard(target, window)
         }
         VoiceOverLanding.mover = { target, window in
@@ -1300,7 +1299,7 @@ final class VoiceOverLandingTests: XCTestCase {
             }
             ask(target, window)
         }
-        let (sheet, beneath) = sheetEnteredFromBeneath()
+        let (sheet, beneath) = sheetEnteredFromBeneath { enteredAt = .now() }
         defer {
             sheet.window.close()
             beneath.close()
@@ -1308,6 +1307,11 @@ final class VoiceOverLandingTests: XCTestCase {
         // The keyboard waits first, and VoiceOver has as long to follow it as it has to follow a request.
         letTheMainQueueRun(for: VoiceOverLanding.keyboardDelay)
         XCTAssertEqual(keyboardMoves, [sheet.marked])
+        if let enteredAt, let ledAt {
+            XCTAssertGreaterThanOrEqual(ledAt, enteredAt + 0.5, "The keyboard moved too soon")
+        } else {
+            XCTFail("A sheet entry or keyboard move went unobserved")
+        }
         letTheMainQueueRun(for: VoiceOverArrival.macRetryDelay + 0.05)
         XCTAssertEqual(moves, [sheet.marked], "A VoiceOver that does not follow the keyboard was never asked")
         XCTAssertEqual(told, [sheet.window])
@@ -1575,12 +1579,14 @@ final class VoiceOverLandingTests: XCTestCase {
     private static let aTurn: TimeInterval = 0.05
 
     /// A sheet that VoiceOver has just come into after it was seen on a control of the window beneath, and that window.
-    private func sheetEnteredFromBeneath() -> (sheet: Place, beneath: WindowBeneath) {
+    /// Take the start time at the landing itself, since making two windows can take longer than the delay being tested.
+    private func sheetEnteredFromBeneath(onEntry: () -> Void = {}) -> (sheet: Place, beneath: WindowBeneath) {
         let sheet = Place(), beneath = WindowBeneath(sheet: sheet.window)
         keyboardMoves = []
         VoiceOverLanding.shared.markedElementAppeared(in: sheet.window)
         VoiceOverLanding.shared.voiceOverLanded(on: beneath.skip)
         XCTAssertEqual(keyboardMoves, [], "The keyboard moved before VoiceOver had come into the sheet")
+        onEntry()
         VoiceOverLanding.shared.voiceOverLanded(on: sheet.other)
         return (sheet, beneath)
     }
