@@ -330,6 +330,10 @@ struct JumpToPagePanel: View {
 /// overridden value, so VoiceOver reads it as the edit text it is, its
 /// value whatever is typed. Validation runs once, on submit.
 struct JumpFieldPanel: View {
+    /// The accessibility identifier of everything in a panel, by which
+    /// VoiceOver is known to be in it.
+    nonisolated static let accessibilityID = "jump-panel"
+
     /// The field's name, shown before it and spoken as its label.
     let label: String
     /// What the field takes, spoken as its hint.
@@ -410,6 +414,7 @@ struct JumpFieldPanel: View {
         .padding(.horizontal)
         .padding(.vertical, 6)
         .background(Color.secondary.opacity(0.05))
+        .accessibilityIdentifier(Self.accessibilityID)
         .keepsWindowKeys(KeyBinding.buttonKeys)
         // The keyboard is in the field from the start.
         .escapeInFieldsPressesCancel()

@@ -595,8 +595,9 @@ final class VoiceOverLandingTests: XCTestCase {
             let area = addArea(holding: words, to: place)
             (moves, told) = ([], [])
             // The panel's field, which is about to go.
+            place.another.setAccessibilityIdentifier("panel")
             VoiceOverLanding.shared.voiceOverLanded(on: place.another)
-            VoiceOverLanding.shared.comeBack(into: "area", in: place.window)
+            VoiceOverLanding.shared.comeBack(from: "panel", into: "area", in: place.window)
             XCTAssertEqual(moves, [], "VoiceOver was asked before it had lost its place")
 
             VoiceOverLanding.shared.voiceOverLanded(on: place.other)
@@ -608,16 +609,18 @@ final class VoiceOverLandingTests: XCTestCase {
         }
     }
 
-    /// A VoiceOver that comes back into the text by itself is asked nothing. One that the listener takes elsewhere, after the first request or by a
-    /// key before it, stays there (B291).
+    /// A VoiceOver that comes back into the text by itself is asked nothing. One that the listener takes elsewhere, before the panel closes, after the
+    /// first request or by a key before it, stays there (B291).
     func testVoiceOverIsNotAskedBackWhereItIsNorFromWhereTheListenerGoes() {
-        for way in ["by itself", "moved on", "a key"] {
+        for way in ["by itself", "moved on", "a key", "gone before"] {
             let place = Place(marksControl: false)
             defer { place.window.close() }
             let area = addArea(holding: NSTextField(labelWithString: "The clerk copied the times out by hand."), to: place)
             moves = []
+            place.another.setAccessibilityIdentifier("panel")
             VoiceOverLanding.shared.voiceOverLanded(on: place.another)
-            VoiceOverLanding.shared.comeBack(into: "area", in: place.window)
+            if way == "gone before" { VoiceOverLanding.shared.voiceOverLanded(on: place.marked) }
+            VoiceOverLanding.shared.comeBack(from: "panel", into: "area", in: place.window)
             switch way {
             case "by itself":
                 VoiceOverLanding.shared.voiceOverLanded(on: area)
@@ -630,6 +633,27 @@ final class VoiceOverLandingTests: XCTestCase {
             }
             letTheMainQueueRun(for: VoiceOverArrival.macRetryDelay + 0.2)
             XCTAssertEqual(moves, way == "moved on" ? [area] : [], way)
+        }
+    }
+
+    /// A panel closes that the listener had opened by its button: VoiceOver is asked back to that button, also before it had come to the panel's field.
+    /// A button that has left the window meanwhile is not asked for, nor a VoiceOver that has gone on elsewhere (B291).
+    func testVoiceOverComesBackToTheButtonOfAPanel() throws {
+        for way in ["from the field", "quicker than VoiceOver", "without its button", "gone before"] {
+            let place = Place(marksControl: false)
+            defer { place.window.close() }
+            moves = []
+            place.another.setAccessibilityIdentifier("panel")
+            VoiceOverLanding.shared.voiceOverLanded(on: place.other)
+            let button = try XCTUnwrap(VoiceOverLanding.shared.element(in: place.window))
+            if way != "quicker than VoiceOver" { VoiceOverLanding.shared.voiceOverLanded(on: place.another) }
+            if way == "without its button" { place.other.removeFromSuperview() }
+            if way == "gone before" { VoiceOverLanding.shared.voiceOverLanded(on: place.marked) }
+            VoiceOverLanding.shared.comeBack(from: "panel", to: button, in: place.window)
+            XCTAssertEqual(moves, [], "asked before it had lost its place: \(way)")
+
+            VoiceOverLanding.shared.voiceOverLanded(on: place.marked)
+            XCTAssertEqual(moves, way == "from the field" || way == "quicker than VoiceOver" ? [place.other] : [], way)
         }
     }
 
