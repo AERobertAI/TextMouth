@@ -345,6 +345,9 @@ final class BrailleExportSignsTests: XCTestCase {
             latinCapitals + [
                 ("你好", "NH,HVA"), ("我", "GO,"), ("Hello World", ",HELLO ,WORLD"),
                 ("Hong Kong", ",HONG ,KONG"), ("你好 HK", "NH,HVA ,,HK"), ("Hi 你好", ",HI NH,HVA"),
+                ("iPhone", "I,PHONE"), ("macOS", "MAC,,OS"), ("aB", "A,B"), ("Hi 我", ",HI GO,"),
+                ("Hello, world!", ",HELLO, WORLD!"), ("Hi. 你", ",HI. NH,"), ("Hi?", ",HI?"), ("(HK)", "(,,HK)"),
+                ("U.S.", ",U.,S."), ("A-Z", ",A-,Z"), ("MP3", ",,MP3"), ("B2B", ",B2,B"),
             ], tableOfThisDevice("zh-hk.ctb")
         )
     }

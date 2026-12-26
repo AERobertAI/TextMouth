@@ -5260,28 +5260,76 @@ read_ueb(const char *table, const table_emphasis *emphasis, const widechar *cell
 }
 
 /*
- * Dot 6 ends a Cantonese syllable in the fifth tone (World Braille Usage, 3rd ed.,
- * p. 170). Read it as an English capital sign only at the start of a word of
- * letters, where it cannot be a tone. Without this, "Hello" reads as ",hel囉".
- * For this call to liblouis only, use its computer capitals and tag lower case
- * with dot 8 (`add_reading_rules`). Neither tag is ever written to a file.
+ * Dot 6 ends a Cantonese syllable in the fifth tone, so it can start an
+ * English word unambiguously. Inside a word prefer a possible Cantonese
+ * reading. World Braille Usage, 3rd ed., pp. 169-170: of the letter cells,
+ * the two sets below can be initials and finals. Only dot 1 and dot 6 can
+ * be tones among letters and capital signs. With no initial the first tone
+ * needs a blank. Keep all three possibilities at each cell, since the same
+ * cell can end one syllable or start the next.
+ */
+static int
+can_read_as_english(const widechar *cells, int first, int stop, int follows_english) {
+	int boundary = 1, after_initial = 0, after_final = 0, capital = 0;
+	if (first >= stop) return 0;
+	if (cells[first] == CELL_6) return 1;
+	for (int i = first; i < stop; i++) {
+		widechar c = cells[i];
+		int initial = boundary && is_one_of(c, "cfghjklmnpqrstwx");
+		int final = is_one_of(c, "bcefghijkmnopqrstuvwxyz");
+		int complete = (after_initial && final) || (after_final && (c == CELL_A || c == CELL_6));
+		/* Leave an adjoining Cantonese word before the first capital intact. */
+		if (!capital && c == CELL_6) {
+			if (boundary) return 0;
+			capital = 1;
+		}
+		after_final = (boundary || after_initial) && final;
+		after_initial = initial;
+		boundary = complete;
+	}
+	return !boundary && !after_final && (capital || follows_english);
+}
+
+/*
+ * Read a whole English word, including "iPhone" and the second word in
+ * "Hello, world!" which otherwise reads as "倭rld". For this call to liblouis
+ * only, use its computer capitals and tag the other English cells with dot 8
+ * (`add_reading_rules`). Neither tag is ever written to a file.
  */
 static void
 mark_cantonese_english(const widechar *cells, int start, int end, int n, int flag, cell_list *out) {
 	int first = start, stop = end, saved = out->count, capitals = 0;
+	int follows_english = saved >= 2 && (out->cells[saved - 2] & OWN_DOTS);
+	int parentheses = end - start >= 3 && cells[start] == letter_cell('(') &&
+			cells[start + 1] == CELL_6 && cells[end - 1] == letter_cell(')');
+	int punctuation;
 	(void)n;
 	(void)flag;
 	/* A pair of square brackets surrounds a word without blanks inside. */
-	if (end - start >= 4 && cells[start] == CELL_6 && cells[start + 1] == CELL_2356 &&
+	if (parentheses) {
+		first++;
+		stop--;
+	} else if (end - start >= 4 && cells[start] == CELL_6 && cells[start + 1] == CELL_2356 &&
 			cells[end - 2] == CELL_2356 && cells[end - 1] == CELL_3) {
 		first += 2;
 		stop -= 2;
 	}
-	if (stop > first && cells[stop - 1] == CELL_46) stop--; /* English period */
-	if (first >= stop || cells[first] != CELL_6) goto unchanged;
-	put_cells(out, cells, start, first);
+	/* A final comma must still be considered as a possible tone. */
+	punctuation = stop > first && is_one_of(cells[stop - 1], ".,!?:;");
+	if (punctuation) stop--;
+	if (first >= stop || !can_read_as_english(cells, first,
+			stop + (punctuation && cells[stop] == CELL_6), follows_english)) goto unchanged;
+	if (parentheses) put_cell(out, cells[start] | D8);
+	else put_cells(out, cells, start, first);
 	for (int i = first; i < stop; i++) {
 		int capital = capitals;
+		/* The punctuation in U.S. and A-Z, and the digits in MP3 and B2B. */
+		if (i > first && ((is_one_of(cells[i], ".-") && i + 1 < stop && cells[i + 1] == CELL_6) ||
+				(cells[first] == CELL_6 && is_one_of(cells[i], "0123456789")))) {
+			put_cell(out, cells[i] | D8);
+			capitals = 0;
+			continue;
+		}
 		if (cells[i] == CELL_6) {
 			if (++i == stop) goto unchanged;
 			if (capitals && cells[i] == CELL_3) {
@@ -5296,7 +5344,9 @@ mark_cantonese_english(const widechar *cells, int start, int end, int n, int fla
 		if (i == stop || !is_letter_cell(cells[i])) goto unchanged;
 		put_cell(out, cells[i] | (capital ? D7 : D8));
 	}
-	put_cells(out, cells, stop, end);
+	if (punctuation) put_cell(out, cells[stop++] | D8);
+	if (parentheses) put_cell(out, cells[stop] | D8);
+	else put_cells(out, cells, stop, end);
 	return;
 unchanged:
 	/* A tone or the start of punctuation among the letters can belong to a Chinese word. */
@@ -8783,12 +8833,12 @@ add_reading_rules(const char *table) {
 	};
 	const char *name = table_name(table);
 	if (computer_signs(table) == SIGNS_CANTONESE) {
-		/* Keep a small English letter tagged by mark_cantonese_english from joining
-		   the next one as part of a Cantonese syllable. */
-		for (char c = 'a'; c <= 'z'; c++) {
+		/* A letter or punctuation tagged by mark_cantonese_english cannot join the
+		   next cell as part of a Cantonese syllable, even the period and blank in "Hi. 你". */
+		for (const char *c = "abcdefghijklmnopqrstuvwxyz.,!?:;()-0123456789"; *c; c++) {
 			char dots[7], rule[32];
-			name_dots(letter_cell(c), dots);
-			snprintf(rule, sizeof rule, "nofor always %c %s8", c, dots);
+			name_dots(letter_cell(*c), dots);
+			snprintf(rule, sizeof rule, "nofor always %c %s8", *c, dots);
 			if (!lou_compileString(table, rule)) return 0;
 		}
 		return 1;
