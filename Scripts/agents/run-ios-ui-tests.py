@@ -31,6 +31,10 @@ minutes: it runs only for a request sent by hand whose KEYBOARD_PROBE_KEY says h
 (keyboard_probe_variables). A freeze ends the test host, so xcodebuild reports that test as crashed and goes on with the
 next; the probe's own lines begin KEYBOARDPROBE.
 
+**The large benchmarks.** A request sent by hand with "large_benchmarks": true, the key the Mac's runner reads too
+(run-on-runner.py), also runs the measurements that judge nothing, which no suite waits for: the figures another limit for
+the text editor would be chosen from (PhoneFileEditorMemoryTests).
+
 It writes these files into the output folder, which the workflow uploads (the result bundles only for a failed job):
 
   ios-ui-summary.txt   "iOS UI tests: PASSED", "FAILED", "NOT RUN" or "NOT ASKED", then the Executed line (both bundles),
@@ -153,6 +157,10 @@ RUNNER_SOUND_VARIABLE = "TEST_RUNNER_" + SOUND_VARIABLE
 KEYBOARD_PROBE_KEY = "keyboard_probe"
 KEYBOARD_PROBE_SECONDS = range(10, 231)
 RUNNER_KEYBOARD_PROBE_VARIABLE = "TEST_RUNNER_TEXTMOUTH_KEYBOARD_PROBE"
+# The request key that asks for the measurements that judge nothing, and their variable, both as the Mac's runner has them
+# (run-on-runner.py's runner_environment).
+LARGE_BENCHMARKS_KEY = "large_benchmarks"
+RUNNER_LARGE_BENCHMARKS_VARIABLE = "TEST_RUNNER_TEXTMOUTH_LARGE_BENCHMARKS"
 # The longest one xcodebuild run of the iPhone tests may take, in minutes; each run (the unit tests', then the interface
 # tests') has its own, within what the step leaves it (STEP_BUDGET_MINUTES). Five jobs of the whole suite hold up to
 # 28.6 minutes of interface tests each, by their mean times on the runner; 40 is that times INTERFACE_TIME_MARGIN, and the
@@ -604,13 +612,19 @@ def keyboard_probe_variables(request):
     return {RUNNER_KEYBOARD_PROBE_VARIABLE: str(seconds)} if asked else {}
 
 
+def large_benchmark_variables(request):
+    """The variable that lets the large benchmarks run, when `request` asks for them; else none."""
+    asked = isinstance(request, dict) and request.get(LARGE_BENCHMARKS_KEY)
+    return {RUNNER_LARGE_BENCHMARKS_VARIABLE: "1"} if asked else {}
+
+
 def test_environment(request=None):
     """The environment of the run: this process's own, plus the variable that lets the tests make sound and type, set here
     and nowhere else (see the module's comment), and, when `request` asks for a probe, that probe's variable: the VoiceOver
-    probe's, which lets VoiceOverProbeUITests turn VoiceOver on (runner_voiceover_probe.runner_variables), and the keyboard
-    probe's (keyboard_probe_variables)."""
+    probe's, which lets VoiceOverProbeUITests turn VoiceOver on (runner_voiceover_probe.runner_variables), the keyboard
+    probe's (keyboard_probe_variables), and the large benchmarks' (large_benchmark_variables)."""
     return {**os.environ, RUNNER_SOUND_VARIABLE: "1", **runner_voiceover_probe.runner_variables(request),
-            **keyboard_probe_variables(request)}
+            **keyboard_probe_variables(request), **large_benchmark_variables(request)}
 
 
 # One test's result in an xcodebuild log, in the two forms Xcode prints: the test process's own,

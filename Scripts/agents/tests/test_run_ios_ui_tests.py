@@ -1093,6 +1093,26 @@ class TheKeyboardProbeRuleTests(unittest.TestCase):
                                 "TextMouthiOSTests/KeyboardFreezeProbeTests.swift"])
 
 
+class TheLargeBenchmarksTests(unittest.TestCase):
+    """The measurements that judge nothing run only for a request that asks for them, by the Mac's key."""
+
+    def test_the_test_run_gets_the_variable_only_when_the_request_asks(self):
+        name = uitests.RUNNER_LARGE_BENCHMARKS_VARIABLE
+        self.assertEqual(uitests.test_environment({"large_benchmarks": True})[name], "1")
+        for request in (None, {}, {"full": True}, {"large_benchmarks": False}, {"keyboard_probe": 90}):
+            with self.subTest(request=request):
+                self.assertNotIn(name, uitests.test_environment(request))
+
+    def test_the_macs_runner_and_the_swift_test_name_the_same_key_and_variable(self):
+        variable = uitests.RUNNER_LARGE_BENCHMARKS_VARIABLE.removeprefix("TEST_RUNNER_")
+        swift = (ROOT / "TextMouthiOSTests" / "PhoneFileEditorMemoryTests.swift").read_text(encoding="utf-8")
+        self.assertIn(f'static let figuresVariable = "{variable}"', swift)
+        self.assertIn(f'\\"{uitests.LARGE_BENCHMARKS_KEY}\\": true', swift, "the skip says how to ask")
+        mac = (ROOT / "Scripts" / "agents" / "run-on-runner.py").read_text(encoding="utf-8")
+        self.assertIn(f'request.get("{uitests.LARGE_BENCHMARKS_KEY}")', mac)
+        self.assertIn(f'environment["{uitests.RUNNER_LARGE_BENCHMARKS_VARIABLE}"]', mac)
+
+
 class TheUnitTestsMakeNoSoundTests(unittest.TestCase):
     """The unit tests run in the same simulator as the interface tests, with no sound variable of their own: they must
     not play, speak, or record anything (the iPhone tests may make sound only where TEXTMOUTH_UI_SOUND allows it). The
