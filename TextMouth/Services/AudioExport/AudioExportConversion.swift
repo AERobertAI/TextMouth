@@ -1,5 +1,7 @@
 import Foundation
 import TextMouthBase
+import TextMouthExport
+import TextMouthParsers
 
 // MARK: - What Is Asked
 
@@ -13,9 +15,9 @@ struct AudioExportConversion: Equatable, Sendable {
     /// chapters; otherwise each track is converted into a file of its own. A
     /// book of one file is one either way.
     var joinsTracks = true
-    /// The one track a planned file is made of, by its path inside the book's
-    /// folder of tracks; nil for a file made of the whole book.
-    var track: String?
+    /// In a plan, the tracks and headings selected when the dialog opened.
+    /// Nil for the picker's choice or a book stored in one file.
+    var source: AudioExportSource?
 
     /// Whether `item`, a book's audio, becomes one file: every book but one
     /// whose tracks are converted each on its own.
@@ -57,13 +59,18 @@ struct AudioExportSource: Equatable, Sendable {
     struct Track: Equatable, Sendable {
         /// Its path inside `folder`.
         let path: String
+        /// The name of the plain copy and the title for a converted track.
+        let name: String
+        let title: String
         /// The item the listener was offered and the version of its contents.
         private let identity: BookExportService.ItemIdentity?
         private let stamp: FileStamp?
 
         /// Collect metadata without reading or downloading any sound.
-        init(path: String, in folder: URL) {
+        init(path: String, in folder: URL, name: String, title: String) {
             self.path = path
+            self.name = name
+            self.title = title
             let url = folder.appendingPathComponent(path)
             (identity, stamp) = DatalessFiles.withoutDownloading {
                 (BookExportService.ItemIdentity(ofItemAt: url), FileStamp(of: url))
@@ -102,6 +109,10 @@ struct AudioExportSource: Equatable, Sendable {
     let headings: [Heading]
     /// The file's title: the book's, or its track's.
     let title: String
+    /// The details from the same record as the headings.
+    var details = NamedDetails()
+    /// Only a joined file needs every named track.
+    var missingTracks: [String] = []
     /// The size of what the export of this book still converts after this
     /// file, in bytes: its later tracks. The first track's check of the disk
     /// then answers for them all.
@@ -110,6 +121,40 @@ struct AudioExportSource: Equatable, Sendable {
     /// Where `track` is.
     func url(of track: Track) -> URL {
         folder.appendingPathComponent(track.path)
+    }
+
+    /// Each track by itself, with its own headings and the total size of
+    /// the files after it. One pass backwards counts those bytes for every
+    /// track without re-reading the book's folder and index for each file.
+    func separateTracks() -> [AudioExportSource] {
+        let byTrack = Dictionary(grouping: headings, by: \.track)
+        var following: Int64 = 0
+        var separate = tracks.enumerated().reversed().map { index, track in
+            let own = (byTrack[index] ?? []).map { Heading(title: $0.title, track: 0, start: $0.start) }
+            defer { following = following.clampedPlus(track.byteCount) }
+            return AudioExportSource(
+                folder: folder, tracks: [track], headings: own, title: track.title,
+                details: details, bytesToFollow: following
+            )
+        }
+        separate.reverse()
+        return separate
+    }
+
+    /// Verify the offered tracks before reading and again before delivery.
+    /// The file may have changed or gone to the cloud during conversion.
+    func check(access: MaintenanceFileAccess, cancellation: BookExportCancellation) throws {
+        try cancellation.checkCancelled()
+        guard !access.isInCloud(folder) else { throw AudioEditError.audioInCloud }
+        if let missing = missingTracks.first {
+            throw AudioExportError.missingTrack((missing as NSString).lastPathComponent)
+        }
+        for track in tracks {
+            try cancellation.checkCancelled()
+            let file = url(of: track)
+            guard !access.isInCloud(file) else { throw AudioEditError.audioInCloud }
+            try access.read(file) { try track.check(at: file) }
+        }
     }
 }
 

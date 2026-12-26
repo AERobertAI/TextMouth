@@ -257,6 +257,77 @@ final class AudiobookAudioExportTests: XCTestCase {
         XCTAssertEqual(try Data(contentsOf: first), bytes)
     }
 
+    /// A sync can remove the index along with a track. Relisting the
+    /// folder would silently join a different set of tracks.
+    func testAJoinedBookCannotLoseATrackWhenItsIndexAlsoGoesAway() throws {
+        let world = try makeIntegrationWorld("Audio Sync")
+        let book = try world.makeSilentAudioBook(title: "Port Fees", trackDurations: [1, 1])
+        let offer = BookExportService.offer(for: book)
+        var record = try BookInfo.load(from: book.tmbDirectory)
+        record.contentIndex = nil
+        try record.save(to: book.tmbDirectory)
+        let folder = book.bookFileURL
+        try FileManager.default.moveItem(at: folder.appendingPathComponent("02.wav"), to: folder.appendingPathComponent("03.wav"))
+        let before = try contents(of: folder)
+        let destination = try makeSandboxDirectory("Audio Sync Result")
+
+        let outcome = BookExportService.export([offer], kinds: [.audio], conversions: conversions(.flac), to: destination)
+
+        XCTAssertEqual(outcome.failures.map(\.reason), [AudioExportError.missingTrack("02.wav").localizedDescription])
+        XCTAssertTrue(outcome.exported.isEmpty)
+        XCTAssertTrue(try names(in: destination).isEmpty)
+        XCTAssertEqual(try contents(of: folder), before)
+    }
+
+    /// The file changed after the scratch copy finished, before delivery.
+    /// The replacement is the other device's and must be left as it is.
+    func testASingleFileReplacedAtTheEndIsNotDelivered() throws {
+        let world = try makeIntegrationWorld("Audio Late Replacement")
+        let book = try world.makeSilentAudioFileBook(title: "Port Fees", duration: 1)
+        let source = book.bookFileURL
+        let replacement = ToneWriting.wave([.init(seconds: 1, frequency: 550, amplitude: 0.2)], sampleRate: 8_000)
+        let destination = try makeSandboxDirectory("Audio Late Result")
+
+        let outcome = BookExportService.export(
+            [BookExportService.offer(for: book)], kinds: [.audio], conversions: conversions(.wav), to: destination,
+            chapters: { report in
+                if report.audio == 1 {
+                    do { try replacement.write(to: source, options: .atomic) }
+                    catch { XCTFail("Could not replace the test file: \(error)") }
+                }
+            }
+        )
+
+        XCTAssertEqual(try Data(contentsOf: source), replacement)
+        XCTAssertEqual(outcome.failures.map(\.reason), [AudioExportError.changedSource(source.lastPathComponent).localizedDescription])
+        XCTAssertTrue(outcome.exported.isEmpty)
+        XCTAssertTrue(try names(in: destination).isEmpty)
+    }
+
+    /// Track-by-track conversion has one source per output. A late arrival
+    /// cannot reorder those sources, change the chapter titles or count
+    /// toward the first track's disk estimate.
+    func testEachPlannedConversionUsesItsOwnTrackAndFollowingByteCount() throws {
+        let world = try makeIntegrationWorld("Audio Plan")
+        let book = try world.makeSilentAudioBook(title: "Port Fees", trackDurations: [1, 2, 3])
+        let offer = BookExportService.offer(for: book)
+        let offered = try XCTUnwrap(offer.item(.audio)).files
+        try ToneWriting.writeWAVE([.silence(4)], to: book.bookFileURL.appendingPathComponent("00.wav"), sampleRate: 8_000)
+        let plan = BookExportService.plan(
+            [offer], kinds: [.audio], conversions: conversions(.flac, joined: false), in: try makeSandboxDirectory("Audio Plan Result")
+        )
+        XCTAssertEqual(plan.files.map { $0.file.source.url }, offered.map { $0.source.url })
+        for (index, planned) in plan.files.enumerated() {
+            guard case .converted(let file, _, .audio(let conversion)) = planned.file.source else {
+                return XCTFail("Expected a conversion")
+            }
+            let source = try XCTUnwrap(conversion.source)
+            XCTAssertEqual(source.tracks.map(\.path), [file.lastPathComponent])
+            XCTAssertEqual(source.headings.map(\.track), [0])
+            XCTAssertEqual(source.bytesToFollow, offered.dropFirst(index + 1).reduce(0) { $0 + $1.byteCount })
+        }
+    }
+
     /// Two tracks that each decode less than 0.2 seconds short can add
     /// up to more than the book may lose. Their padding used to hide the
     /// loss from the length check. Even a very short track must decode.
@@ -450,15 +521,23 @@ final class AudiobookAudioExportTests: XCTestCase {
         let book = try world.makeSilentAudioBook(title: "Tide Clock Recordings", trackDurations: [1, 1])
         let destination = try makeSandboxDirectory("Audio Cloud Folder")
         let access = MaintenanceFileAccess(isDataless: { $0.lastPathComponent == "02.wav" })
-
-        let outcome = BookExportService.export(
-            [BookExportService.offer(for: book, access: access)], kinds: [.audio], conversions: conversions(.m4b),
-            to: destination, access: access
-        )
-
-        XCTAssertEqual(outcome.booksInCloud.count, 1)
-        XCTAssertEqual(outcome.failures, [])
-        XCTAssertEqual(try names(in: destination), [])
+        let package = book.tmbDirectory
+        let indexAway = MaintenanceFileAccess(isDataless: { _ in false }, refusesRead: { $0 == package })
+        let late = MaintenanceFileAccess(isDataless: { _ in false }, refusesRead: { $0.lastPathComponent == "02.wav" })
+        let before = try contents(of: book.bookFileURL)
+        // A visible placeholder, a refused index, and a refused track read
+        // after a fully local offer must all keep the book in the cloud.
+        for (listing, writing) in [(access, access), (indexAway, indexAway), (MaintenanceFileAccess.live, late)] {
+            let outcome = BookExportService.export(
+                [BookExportService.offer(for: book, access: listing)], kinds: [.audio], conversions: conversions(.m4b),
+                to: destination, access: writing
+            )
+            XCTAssertEqual(outcome.booksInCloud.count, 1)
+            XCTAssertEqual(outcome.failures, [])
+            XCTAssertEqual(outcome.exported, [])
+            XCTAssertEqual(try names(in: destination), [])
+            XCTAssertEqual(try contents(of: book.bookFileURL), before)
+        }
     }
 
     /// An MP3 holds 255 chapters: of a book of 300 headings it keeps the first

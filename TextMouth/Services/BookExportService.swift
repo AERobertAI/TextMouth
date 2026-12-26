@@ -109,7 +109,8 @@ struct BookExportFile: Equatable, Sendable {
     /// it is made from, which the text comes close to; for spoken audio, 0,
     /// as its size is not known before it is spoken.
     let byteCount: Int64
-    /// For a plain audio copy, what occupied this path when Export opened.
+    /// For a plain audio copy or a one-file book, what occupied this path
+    /// when Export opened.
     var audioTrack: AudioExportSource.Track?
 }
 
@@ -133,10 +134,12 @@ struct BookExportItem: Equatable, Sendable {
     /// are refused as an item in the cloud is, never left out in silence
     /// (`BookExportService.plan`). Nil for every other item.
     var transcriptInCloud: URL? = nil
-    /// The audio files an audiobook's record names that are not in its folder
-    /// of tracks, by their paths inside it: the dialog names them, and so
-    /// does the end of an export without them (B301).
-    var missingTracks: [String] = []
+    /// The tracks of a folder, in the order and with the headings offered.
+    var audioSource: AudioExportSource?
+
+    /// Missing files named in the book's record, by their paths inside the
+    /// folder. The dialog and the export result both name them (B301).
+    var missingTracks: [String] { audioSource?.missingTracks ?? [] }
 
     /// A notice to keep in the offer when none of the tracks can be
     /// exported. Such an item contributes no checkbox or chapter list.
@@ -597,7 +600,9 @@ enum BookExportService {
         at file: URL, of book: Book, stem: String, isHere: Bool, access: MaintenanceFileAccess
     ) -> BookExportItem? {
         if isHere, !isFolder(file) {
-            let audio = audioCopy(file.lastPathComponent, in: file.deletingLastPathComponent(), as: file.lastPathComponent)
+            let folder = file.deletingLastPathComponent()
+            let track = AudioExportSource.Track(path: file.lastPathComponent, in: folder, name: file.lastPathComponent, title: book.title)
+            let audio = audioCopy(track, in: folder)
             return standaloneItem(.audio, files: [audio], access: access)
         }
         let listed: ListedTracks
@@ -612,26 +617,29 @@ enum BookExportService {
             guard !book.tmbDirectoryName.isEmpty else { return nil }
             listed = ListedTracks([])
         }
-        let index = savedContentIndex(inPackage: book.tmbDirectory, access: access)
-        let named = exportedTrackNames(listed: listed, index: index)
-        let missing = missingTracks(listed: listed, index: index)
-        guard !named.isEmpty || !missing.isEmpty else { return nil }
-        let files = named.map { audioCopy($0.path, in: file, as: $0.name) }
+        let record: BookInfo?
+        do {
+            record = try savedAudioRecord(inPackage: book.tmbDirectory, access: access)
+        } catch {
+            return BookExportItem(kind: .audio, folderName: stem, files: [], fileInCloud: book.tmbDirectory)
+        }
+        let source = folderSource(at: file, listed: listed, record: record, title: book.title)
+        guard !source.tracks.isEmpty || !source.missingTracks.isEmpty else { return nil }
+        let files = source.tracks.map { audioCopy($0, in: file) }
         return BookExportItem(
             kind: .audio,
             folderName: stem,
             files: files,
             fileInCloud: files.lazy.compactMap { access.itemInCloud($0.source.url) }.first,
-            missingTracks: missing
+            audioSource: source
         )
     }
 
     /// A track for a plain export. The offered file must remain the same
     /// through the copy even if a sync or edit replaces it in the meantime.
-    private static func audioCopy(_ path: String, in folder: URL, as name: String) -> BookExportFile {
-        let track = AudioExportSource.Track(path: path, in: folder)
-        return BookExportFile(
-            source: .copy(folder.appendingPathComponent(path)), path: name,
+    private static func audioCopy(_ track: AudioExportSource.Track, in folder: URL) -> BookExportFile {
+        BookExportFile(
+            source: .copy(folder.appendingPathComponent(track.path)), path: track.name,
             byteCount: track.byteCount, audioTrack: track
         )
     }
@@ -643,7 +651,7 @@ enum BookExportService {
     /// chapter that plays it, as in "01 - The Harbour.mp3". The one naming
     /// of the tracks, which the Audio item copies them under and a chapter
     /// list names them by (FMT24).
-    static func exportedTrackNames(listed: ListedTracks, index: BookContentIndex?) -> [(path: String, name: String)] {
+    static func exportedTrackNames(listed: ListedTracks, index: BookContentIndex?) -> [(path: String, name: String, title: String)] {
         let ordered = audioFileOrder(listed: listed, index: index)
         let width = max(2, String(ordered.count).count)
         return ordered.enumerated().map { number, entry in
@@ -652,7 +660,7 @@ enum BookExportService {
             let numberText = String(repeating: "0", count: max(0, width - String(number + 1).count)) + String(number + 1)
             let name = "\(numberText) - \(safeFileName(title, fallback: numberText))"
             let ext = (entry.path as NSString).pathExtension
-            return (path: entry.path, name: ext.isEmpty ? name : "\(name).\(ext)")
+            return (path: entry.path, name: ext.isEmpty ? name : "\(name).\(ext)", title: title)
         }
     }
 
@@ -834,10 +842,8 @@ enum BookExportService {
     /// its file, as `chapterListEntries` describes for headings.
     static func headingStarts(of index: BookContentIndex, audio: URL, access: MaintenanceFileAccess) throws -> [TimeInterval] {
         switch index.audioLayout {
-        case .segmented?:
-            return index.chapters.map { $0.audio?.startTime ?? 0 }
-        case .multiFile?:
-            return index.chapters.map { _ in 0 }
+        case .segmented?, .multiFile?:
+            return index.chapters.map { trackStart(of: $0, layout: index.audioLayout) }
         case .singleFile?, nil:
             let listed = try access.read(audio) {
                 try AsyncBridge.waitForResult(reading: audio, timeLimit: AsyncBridge.audioAnalysisTimeLimit) {
@@ -895,11 +901,17 @@ enum BookExportService {
         }
     }
 
-    /// The content index saved in the book's `package`, read with dataless
-    /// files left in the cloud; nil when there is none, or it cannot be
-    /// read here.
-    static func savedContentIndex(inPackage package: URL, access: MaintenanceFileAccess) -> BookContentIndex? {
-        (try? access.read(package) { try BookInfo.load(from: package) })?.contentIndex
+    /// An old book may have no record. A record in the cloud is different:
+    /// never silently substitute Finder order for a refused index read.
+    /// - Throws: The refusal to download a cloud file.
+    static func savedAudioRecord(inPackage package: URL, access: MaintenanceFileAccess) throws -> BookInfo? {
+        do {
+            return try access.read(package) { try BookInfo.load(from: package) }
+        } catch where DatalessFiles.isDownloadRefusal(error) {
+            throw error
+        } catch {
+            return nil
+        }
     }
 
     // MARK: Originals an Edit Kept
@@ -1495,6 +1507,7 @@ enum BookExportService {
                     url,
                     book: book,
                     by: conversion,
+                    single: planned.file.audioTrack,
                     to: planned.target,
                     access: access,
                     cancellation: cancellation,
