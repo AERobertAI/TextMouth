@@ -326,18 +326,24 @@ final class PDFPageComposer {
     /// Closes the sequence that is open, if one is. Content whose glyphs do
     /// not spell its words says them exactly: text written from right to
     /// left, whose glyphs are drawn in the order they are seen, not the order
-    /// they are read, and lines of code, whose ends no glyph shows.
+    /// they are read, and text with a line end inside it (a hard break, or
+    /// lines of code), which no glyph shows: there the words have a line feed.
     private func closeMark() {
         guard let mark = openMark else { return }
         CGPDFContextEndTag(context)
         openMark = nil
         guard let owner = mark.owner else { return }
         // The line end after the last line of code drawn is no part of the words.
-        let words = mark.text.hasSuffix("\n") ? String(mark.text.dropLast()) : mark.text
+        var words = mark.text.replacingOccurrences(of: Self.lineSeparator, with: "\n")
+        if words.hasSuffix("\n") { words.removeLast() }
         if words.unicodeScalars.contains(where: { $0.isWrittenFromTheRight || $0 == "\n" }) {
             structure.wrapContent(at: mark.place, of: owner, inSpanSaying: words)
         }
     }
+
+    /// What a hard break is laid out as: Unicode's line separator, which ends
+    /// a line and no paragraph.
+    private static let lineSeparator = "\u{2028}"
 
     // MARK: Blocks
 
@@ -707,9 +713,8 @@ final class PDFPageComposer {
                 let key = FontKey(
                     size: runStyle.size, isStrong: style.isStrong || run.isStrong, isEmphasis: run.isEmphasis, isCode: runStyle.isCode
                 )
-                // A hard break is a line separator, which ends a line and no paragraph.
                 text.append(NSAttributedString(
-                    string: run.text.replacingOccurrences(of: "\n", with: "\u{2028}"),
+                    string: run.text.replacingOccurrences(of: "\n", with: Self.lineSeparator),
                     attributes: attributes(font: font(key), segment: segment)
                 ))
             }

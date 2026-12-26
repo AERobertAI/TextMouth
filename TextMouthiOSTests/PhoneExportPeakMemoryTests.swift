@@ -96,6 +96,8 @@ final class PhoneExportPeakMemoryTests: XCTestCase {
             Measured(name: "docx", kind: .markdown, conversion: Self.text(DOCXExportWriter()), fixture: .prose, textBytes: largeText, writerID: DOCXExportWriter().id),
             Measured(name: "odt", kind: .markdown, conversion: Self.text(ODTExportWriter()), fixture: .prose, textBytes: largeText, writerID: ODTExportWriter().id),
             Measured(name: "epub", kind: .markdown, conversion: Self.text(EPUBExportWriter()), fixture: .prose, textBytes: largeText, writerID: EPUBExportWriter().id),
+            // A PDF of this text has well over a thousand pages, each laid out and drawn: half the text keeps the run short.
+            Measured(name: "pdf", kind: .markdown, conversion: Self.text(PDFExportWriter()), fixture: .prose, textBytes: mediumText, writerID: PDFExportWriter().id),
             Measured(name: "plain-text", kind: .plainText, conversion: nil, fixture: .prose, textBytes: mediumText, writerID: BookExportService.plainTextGuardID),
             Measured(name: "captions", kind: .transcript, conversion: .timedText(.webVTT), fixture: .transcript, textBytes: mediumText, writerID: BookExportService.captionsGuardID),
             Measured(name: "brf", kind: .markdown, conversion: brf, fixture: .prose, textBytes: brailleText, writerID: BRFExportWriter().id),

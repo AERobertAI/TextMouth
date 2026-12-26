@@ -29,6 +29,11 @@ struct PhoneExportMemoryCheck: Sendable {
     /// margin over the range of the runs, and `PhoneExportPeakMemoryTests` logs
     /// every run and fails past twice a figure: a figure is raised by its
     /// evidence, never left behind by a writer that grew.
+    ///
+    /// PDF is estimated with this figure too, which for PDF is a guess of
+    /// December 26, 2026 and no measurement yet: its writer holds the same
+    /// document, draws it a page at a time into a file, and keeps a record of
+    /// each paragraph beside it. The same test measures and logs it.
     static let peakBytesPerTextByte: UInt64 = 16
 
     /// The same for the braille writers, BRF and PEF, which translate the text and
