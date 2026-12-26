@@ -891,6 +891,22 @@ class ShardTests(RunnerTestCase):
         self.assertEqual(sorted(slices[0] + slices[1]), sorted(every))
         self.assertEqual(slices, gates)
 
+    def test_the_hosted_and_the_host_free_classes_are_each_dealt_evenly(self):
+        # A job runs the two beside each other, so it lasts as long as its hosted classes. One deal by the sum would give the
+        # job without LongModuleTests all the hosted classes but one.
+        folders = {**dict.fromkeys(["OneTests", "TwoTests", "ThreeTests", "FourTests"], "TextMouthProductionTests"),
+                   "LongModuleTests": "TextMouthModuleTests", "ShortModuleTests": "TextMouthModuleTests"}
+        known = {name: runner.testkit.HostedClass(name, f"{folder}/{name}.swift", 1, 1) for name, folder in folders.items()}
+        times = {**dict.fromkeys(["OneTests", "TwoTests", "ThreeTests", "FourTests"], 100.0), "LongModuleTests": 200.0}
+        with mock.patch.object(runner.testkit, "mac_test_classes", return_value=known), \
+                mock.patch.object(runner.shard, "load_times", return_value=times):
+            slices = runner.dealt(list(folders), 2)
+            pair = runner.dealt(["OneTests", "ShortModuleTests"], 2)
+        self.assertEqual(sorted(sum(slices, [])), sorted(folders), "every class once")
+        self.assertEqual([len([name for name in one if "Module" not in name]) for one in slices], [2, 2])
+        self.assertEqual([len([name for name in one if "Module" in name]) for one in slices], [1, 1])
+        self.assertEqual(pair, [["OneTests"], ["ShortModuleTests"]], "no job is left without a class")
+
     def test_one_shard_leaves_the_request_alone(self):
         request = {"areas": ["stats"], "classes": [], "full": True}
         self.assertIs(runner.sliced(request, 1, 1), request)

@@ -243,12 +243,24 @@ def classes_of(request):
     return list(dict.fromkeys(listed + list(request["classes"])))
 
 
+def dealt(names, count):
+    """The test classes `names` in `count` slices of about equal time, each class in one of them. The hosted classes and the
+    host-free ones are dealt apart: a job runs the two beside each other (bundles_beside.py) and lasts as long as the longer,
+    the hosted, so one deal by their sum gave a job with few host-free classes more to wait for. The host-free slices go to
+    the jobs from the last to the first, so that a request of one class of each kind fills two jobs."""
+    known = testkit.mac_test_classes(ROOT)
+    free = {name for name in names if testkit.bundle_of(name, known) == testkit.MODULE_TESTS_FOLDER}
+    times = shard.load_times()
+    hosted_slices = shard.split([name for name in names if name not in free], times, count)
+    return [sorted(hosted + beside) for hosted, beside in zip(hosted_slices, reversed(shard.split(free, times, count)))]
+
+
 def sliced(request, number, count):
     """The request narrowed to shard `number` of `count` (1-based): only that shard's classes, never
     the full-suite flag. With a count of 1 the request is returned as it is."""
     if count <= 1:
         return request
-    mine = shard.split(classes_of(request), shard.load_times(), count)[number - 1]
+    mine = dealt(classes_of(request), count)[number - 1]
     return {**request, "areas": [], "classes": mine, "full": False, "shard": f"{number} of {count}"}
 
 
