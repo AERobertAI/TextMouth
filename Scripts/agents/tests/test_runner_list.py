@@ -66,6 +66,10 @@ class KindTests(MacCase):
                                             "ROOT/build/list/machine-speed 4"])
         self.assertTrue((runner_list.ROOT / "Scripts/agents/probes/machine-speed.swift").is_file())
 
+    def test_sound_restarts_runs_its_measurement_script(self):
+        self.assertEqual(self.of("sound-restarts"), ["python3 -I -B ROOT/Scripts/agents/runner_sound_restarts.py"])
+        self.assertTrue((runner_list.ROOT / "Scripts/agents/runner_sound_restarts.py").is_file())
+
     def test_a_voiceover_part_is_the_bench_with_the_parts_request_and_share(self):
         self.assertEqual(self.of("voiceover", request={"a_place": {}}, slice=[2, 4], minutes=90),
                          ["python3 -I -B ROOT/Scripts/agents/run-on-runner.py --request REQUEST --out OUT --shard 2 --of 4 --limit-minutes 85"])
@@ -209,6 +213,11 @@ class ReadyTests(MacCase):
         killed = lines.index(kill_service)
         coreaudio = lines.index("sudo killall coreaudiod", erase)
         self.assertTrue(erase < killed < coreaudio, "end CoreSimulatorService after erase and before restarting coreaudiod")
+        # sound-restarts also boots a simulator, so make_ready cleans simulators after it too.
+        self.folder = self.folder / "third"
+        self.folder.mkdir()
+        world = self.work({"name": "sound", "kind": "sound-restarts"}, self.SPEED)
+        self.assertEqual(self.commands(world, "xcrun"), ["xcrun simctl shutdown all", "xcrun simctl erase all"])
 
     SHEETS = {"name": "sheets", "kind": "voiceover", "request": {"a_place": {}}}
 

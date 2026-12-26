@@ -929,7 +929,7 @@ class TheSoundRuleTests(unittest.TestCase):
     def test_every_helper_that_makes_sound_asks_first_and_no_test_file_makes_sound_by_hand(self):
         folder = ROOT / "TextMouthiOSUITests"
         base = (folder / "TextMouthUITestCase.swift").read_text()
-        for helper in ("pressPlay", "pressPause", "startSleepTimer", "type", "replaceText"):
+        for helper in ("pressPlay", "pressPause", "startSleepTimer", "type", "replaceText", "emptyText"):
             body = re.search(rf"func {helper}\([^{{]*\{{(.*?)\n    \}}\n", base, re.S)
             self.assertIsNotNone(body, f"the helper {helper} is not in TextMouthUITestCase")
             self.assertIn("try requireSound(", body.group(1).split("\n", 3)[1] + body.group(1).split("\n", 3)[2],

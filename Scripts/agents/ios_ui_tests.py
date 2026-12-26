@@ -167,12 +167,16 @@ ALLOWANCES = (SPEECH_WRITING, FILE_READING)
 NAMES_ONLY = {
     # The made-up book of the long lists' tests (B221), in a stopped reader over no file, whose speech is handed to nothing.
     "LongBookSupport.swift": ("ReaderViewModel",),
+    # AVMetadataItem's names of iTunes tags, which the conversion of an audio file writes; nothing is played.
+    "OwnAudioImportTests.swift": ("AVFoundation",),
     # A stopped reader held in memory, over a book without a file; what it would play is the test's own counter.
     "PhoneBookTextViewTests.swift": ("ReaderViewModel",),
     # The name of a source file, which the test reads as text.
     "PhoneLaunchRequestTests.swift": ("PhoneAppModel",),
     # The Library screen's model for a list of thousands of books (FU28): its sounds go to SilentSoundEffectPlayer, and it opens no book.
     "PhoneLongListTests.swift": ("PhoneAppModel",),
+    # The hook that takes what would be said in the place of the voice.
+    "PhoneSheetFarewellTests.swift": ("_whereAmIUtteranceRecorderForTesting",),
     # The Play or Pause command, a case of ShortcutAction: the test reads the words for its keys and runs no command.
     "PhoneShortcutKeysTests.swift": ("togglePlayback",),
     # What keeps a test silent (B53): extensions of the two types that hand their speech to nothing, by the hooks that take it.
