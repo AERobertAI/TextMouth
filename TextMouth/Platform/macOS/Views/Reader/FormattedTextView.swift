@@ -80,7 +80,28 @@ enum ReaderControlsFocus {
 /// which WebKit gives it as VoiceOver comes back into the page from a control
 /// that had it: 28 of 28 on GitHub's Mac. The page told of no focus then, and
 /// in 16 of the 28 AppKit of no landing (B287).
+///
+/// The app can hand it the keyboard without SwiftUI telling VoiceOver of the
+/// group around the page, which has no words (`takeKeyboard()`).
 final class FormattedTextWebView: WKWebView {
+    /// Whether the app is handing the keyboard over.
+    private var isHandedKeyboard = false
+
+    /// SwiftUI follows the keyboard to a view that Tab can reach, and tells
+    /// VoiceOver of the group it draws around that view. Tab still finds the
+    /// text, since it answers no only while the app hands the keyboard over.
+    override var canBecomeKeyView: Bool { !isHandedKeyboard && super.canBecomeKeyView }
+
+    /// Takes the keyboard for a paragraph that the page is about to focus.
+    /// Told of SwiftUI's group in the same moment, VoiceOver stayed on it in
+    /// 25 of 112 ways in on GitHub's Mac, and said "Book content" and no word
+    /// of the paragraph (B290).
+    func takeKeyboard() {
+        isHandedKeyboard = true
+        defer { isHandedKeyboard = false }
+        window?.makeFirstResponder(self)
+    }
+
     override func becomeFirstResponder() -> Bool {
         guard super.becomeFirstResponder() else { return false }
         VoiceOverLanding.shared.pageTookFocus(self)
@@ -102,7 +123,7 @@ struct FormattedTextView: NSViewRepresentable {
         coordinator.focusIsInView = { [weak webView] in Self.holdsFocus(webView) }
         coordinator.takeKeyboardFocus = { [weak webView] in
             guard let webView else { return }
-            webView.window?.makeFirstResponder(webView)
+            webView.takeKeyboard()
             VoiceOverLanding.shared.voiceOverComes(into: webView)
         }
         coordinator.pageTookFocus = { [weak webView] in

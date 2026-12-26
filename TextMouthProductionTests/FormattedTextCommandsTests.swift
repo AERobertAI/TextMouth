@@ -230,6 +230,27 @@ final class FormattedTextCommandsTests: XCTestCase {
         XCTAssertTrue(host.window.firstResponder === control, "the control lost the keyboard")
     }
 
+    /// While the app hands the text the keyboard, the text is no view that
+    /// Tab can reach, so SwiftUI doesn't follow it there and tell VoiceOver
+    /// of the wordless group around it (B290). SwiftUI looks as the window's
+    /// first responder changes, and so does this test. Before and after, Tab
+    /// finds the text.
+    func testSwiftUIDoesNotFollowTheKeyboardThatTheAppHandsToTheText() {
+        let host = FormattedTextHost(chapters: [Fixtures.sample().chapter])
+        defer { host.takeDown() }
+        let page = host.coordinator.webView
+        var isReachedByTab: [Bool] = []
+        let watch = host.window.publisher(for: \.firstResponder).dropFirst().sink { _ in isReachedByTab.append(page.canBecomeKeyView) }
+        defer { watch.cancel() }
+
+        XCTAssertTrue(page.canBecomeKeyView, "Tab can't reach the text")
+        page.takeKeyboard()
+        XCTAssertTrue(FormattedTextView.holdsFocus(page), "the text has no keyboard")
+        XCTAssertFalse(isReachedByTab.isEmpty, "the window told of no first responder")
+        XCTAssertFalse(isReachedByTab.contains(true), "SwiftUI would follow the keyboard")
+        XCTAssertTrue(page.canBecomeKeyView, "Tab no longer reaches the text")
+    }
+
     /// The view that holds the keyboard outside the text, which a focus
     /// waiting for a loading page compares on the Mac (B57): none while the
     /// window itself, the text, or a view inside the text (as WebKit's own
