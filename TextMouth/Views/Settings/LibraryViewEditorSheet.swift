@@ -130,10 +130,10 @@ struct LibraryViewEditorSheet: View {
                 Button(AudioEditorWording.discardButton, role: .destructive, action: onCancel)
                 Button(Wording.cancel, role: .cancel) {}
             }
-            .alert(model.problem ?? "", isPresented: Binding(
+            .alert(model.problem ?? "", isPresented: .droppingRepeats(
                 get: { model.problem != nil },
                 set: { if !$0 { model.problem = nil } }
-            ).droppingRepeats) {}
+            )) {}
         }
         .phoneSheetEscape(perform: leave)
         .interactiveDismissDisabled()

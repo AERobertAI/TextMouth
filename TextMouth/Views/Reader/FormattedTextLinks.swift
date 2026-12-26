@@ -76,10 +76,10 @@ private struct FormattedTextLinkQuestion: ViewModifier {
     /// Whether the alert is up. Cancel, Open, Escape, or the alert going away
     /// by itself makes it false, which ends the question.
     private var isAsking: Binding<Bool> {
-        Binding(
+        .droppingRepeats(
             get: { coordinator.linkQuestion != nil },
             set: { isAsking in if !isAsking { coordinator.endLinkQuestion() } }
-        ).droppingRepeats
+        )
     }
 }
 

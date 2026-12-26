@@ -279,7 +279,7 @@ private struct PhoneAudioEditorSheets: ViewModifier {
             .sheet(item: $model.sheet, onDismiss: { sheetClosed() }) { sheet in
                 sheetView(sheet)
             }
-            .alert(AudioEditorWording.revertQuestion, isPresented: $model.confirmingRevert.droppingRepeats) {
+            .alert(AudioEditorWording.revertQuestion, isPresented: .droppingRepeats(model, \.confirmingRevert)) {
                 Button(AudioEditorWording.revertButton, role: .destructive) {
                     Task { await model.revertToOriginal() }
                 }
@@ -289,7 +289,7 @@ private struct PhoneAudioEditorSheets: ViewModifier {
             }
             // Save, Discard, or Cancel, in the Mac's words.
             .alert(
-                AudioEditorWording.closeQuestion(book: model.bookTitle), isPresented: $hub.isAskingAboutUnsavedEdits.droppingRepeats
+                AudioEditorWording.closeQuestion(book: model.bookTitle), isPresented: .droppingRepeats(hub, \.isAskingAboutUnsavedEdits)
             ) {
                 Button(AudioEditorWording.saveButton) {
                     Task { await hub.answerUnsavedEdits(.save) }
