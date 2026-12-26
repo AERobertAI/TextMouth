@@ -87,11 +87,6 @@ enum BrailleLayout {
         static let ambiguousForCentered: Set<Int> = [heading3, heading4to6]
     }
 
-    /// The pages `blocks` make, with no print page among them.
-    static func pages(of blocks: [BrailleBlock], format: BraillePageFormat) -> [[String]] {
-        pages(of: blocks.map { BrailleLayoutBlock(block: $0) }, format: format)
-    }
-
     /// The pages `blocks` make at `format` (held to its ranges), each exactly
     /// `linesPerPage` rows. A row is its cells with no trailing blank cells,
     /// and "" for a blank row. No blocks give no pages; a block whose text is
