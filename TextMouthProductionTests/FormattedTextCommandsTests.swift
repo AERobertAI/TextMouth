@@ -183,9 +183,10 @@ final class FormattedTextCommandsTests: XCTestCase {
     }
 
     /// The page keeps its focus as the listener goes to the controls. Coming
-    /// back to the same paragraph, it tells of that focus again, which brings
-    /// VoiceOver there (B290). Asked for by a listener who is in the text, a
-    /// paragraph that has the focus tells of none: VoiceOver is on it.
+    /// back to the same paragraph, it tells of that focus again, for VoiceOver
+    /// to follow, which it doesn't always do (B290). Asked for by a listener
+    /// who is in the text, a paragraph that has the focus tells of none:
+    /// VoiceOver is on it.
     func testAParagraphTellsOfItsFocusEachTimeTheListenerComesIn() async {
         let host = FormattedTextHost(chapters: [Fixtures.sample().chapter])
         defer { host.takeDown() }
