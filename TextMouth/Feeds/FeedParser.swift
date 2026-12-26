@@ -506,9 +506,10 @@ package final class FeedDocumentReader {
     /// An element starts. Returns false to stop reading: at a root that is
     /// no feed's, or at an item past the limit.
     package func start(_ name: Name, attributes: [String: String]) -> Bool {
-        if var open = capture {
-            open.openTag(name.local, attributes: attributes)
-            capture = open
+        if capture != nil {
+            // Appending to a local copy duplicates the whole description
+            // so far at every inline tag. Grow the stored text in place.
+            capture?.openTag(name.local, attributes: attributes)
             stack.append(name)
             return true
         }
@@ -547,14 +548,15 @@ package final class FeedDocumentReader {
 
     /// An element ends.
     package func end(_ name: Name) {
-        if let open = capture {
-            if stack.count > open.depth {
+        // Keep just the depth while appending an inline closing tag.
+        // Take the whole capture only once, when the field itself ends.
+        if let depth = capture?.depth {
+            if stack.count > depth {
                 capture?.closeTag(name.local)
-                stack.removeLast()
-                return
+            } else if let completed = capture {
+                capture = nil
+                finish(completed)
             }
-            capture = nil
-            finish(open)
             stack.removeLast()
             return
         }
