@@ -400,10 +400,6 @@ typealias BookExportMemoryGuard = @Sendable (_ writerID: String, _ textBytes: In
 /// item with any file in the cloud is refused instead, named in the words
 /// the library list uses (`LibraryCloudWording.notDownloaded(titles:)`).
 enum BookExportService {
-    /// The extensions of the audio files an audiobook's folder of tracks
-    /// can hold: the formats TextMouth plays.
-    private static let audioExtensions = Set(BookFormat.audio.fileExtensions)
-
     /// What a `BookExportMemoryGuard` is given for the plain text of a book, which is no text writer's, and for a
     /// transcript's captions: names that no writer's `id` is.
     static let plainTextGuardID = "plain-text"
@@ -617,7 +613,7 @@ enum BookExportService {
     /// chapter that plays it, as in "01 - The Harbour.mp3". The one naming
     /// of the tracks, which the Audio item copies them under and a chapter
     /// list names them by (FMT24).
-    static func exportedTrackNames(listed: [String], index: BookContentIndex?) -> [(path: String, name: String)] {
+    static func exportedTrackNames(listed: ListedTracks, index: BookContentIndex?) -> [(path: String, name: String)] {
         let ordered = audioFileOrder(listed: listed, index: index)
         let width = max(2, String(ordered.count).count)
         return ordered.enumerated().map { number, entry in
@@ -635,8 +631,16 @@ enum BookExportService {
     /// left out. Lists with dataless files left in the cloud when the
     /// caller runs it so (`MaintenanceFileAccess.read`): a listing that
     /// would download throws.
-    static func audioFiles(in folder: URL) throws -> [String] {
-        try regularFiles(in: folder).filter { audioExtensions.contains(($0 as NSString).pathExtension.lowercased()) }
+    static func audioFiles(in folder: URL) throws -> ListedTracks {
+        // As on import, skip links and Finder metadata but keep formats that
+        // may only be copied unchanged. Looking up a name reads no audio.
+        let paths = try AudioBookParser.trackPaths(in: folder, scan: .importing)
+        return ListedTracks(paths) { named, listed in
+            DatalessFiles.withoutDownloading {
+                guard let item = ItemIdentity(ofItemAt: folder.appendingPathComponent(listed)) else { return false }
+                return ItemIdentity(ofItemAt: folder.appendingPathComponent(named)) == item
+            }
+        }
     }
 
     /// The files inside `folder`, at any depth, by their paths inside it, in
@@ -658,15 +662,14 @@ enum BookExportService {
     /// Files the index does not name follow, in Finder's order of their
     /// paths, with no title; with no index, every file does. A file the
     /// index names that is not listed, being gone, is left out.
-    static func audioFileOrder(listed: [String], index: BookContentIndex?) -> [(path: String, title: String?)] {
-        let tracks = ListedTracks(listed)
+    static func audioFileOrder(listed: ListedTracks, index: BookContentIndex?) -> [(path: String, title: String?)] {
         var ordered: [(path: String, title: String?)] = []
         var placed: Set<String> = []
         for named in namedAudioFiles(of: index) {
-            guard let found = tracks.file(named: named.path), placed.insert(found).inserted else { continue }
+            guard let found = listed.file(named: named.path), placed.insert(found).inserted else { continue }
             ordered.append((path: found, title: named.title))
         }
-        let rest = listed
+        let rest = listed.paths
             .filter { !placed.contains($0) }
             .sortedStably { $0.localizedStandardCompare($1) == .orderedAscending }
         return ordered + rest.map { (path: $0, title: nil) }
@@ -791,10 +794,9 @@ enum BookExportService {
             return { _ in name }
         }
         let listed = try access.read(audio) { try audioFiles(in: audio) }
-        let tracks = ListedTracks(listed)
         let names = Dictionary(exportedTrackNames(listed: listed, index: index).map { ($0.path, $0.name) }) { first, _ in first }
         return { path in
-            path.flatMap(tracks.file(named:)).flatMap { names[$0] }.map { "\(stem)/\($0)" }
+            path.flatMap(listed.file(named:)).flatMap { names[$0] }.map { "\(stem)/\($0)" }
         }
     }
 

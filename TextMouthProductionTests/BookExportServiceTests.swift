@@ -109,33 +109,64 @@ final class BookExportServiceTests: XCTestCase {
             ("Middle", "Disc 1/02.mp3", ["Disc 1/02.mp3", "Disc 2/10.mp3", "gone.mp3"]),
             ("", "Disc 1/01.mp3", []),
         ])
-        let listed = ["extra 10.mp3", "Disc 1/01.mp3", "extra 9.mp3", "Disc 1/02.mp3", "Disc 2/10.mp3"]
+        let listed = BookExportService.ListedTracks(["extra 10.mp3", "Disc 1/01.mp3", "extra 9.mp3", "Disc 1/02.mp3", "Disc 2/10.mp3"])
 
         let ordered = BookExportService.audioFileOrder(listed: listed, index: index)
 
         XCTAssertEqual(ordered.map(\.path), ["Disc 2/10.mp3", "Disc 1/02.mp3", "Disc 1/01.mp3", "extra 9.mp3", "extra 10.mp3"])
         XCTAssertEqual(ordered.map(\.title), ["Opening", "Middle", "", nil, nil])
         XCTAssertEqual(
-            BookExportService.audioFileOrder(listed: ["b.mp3", "a.mp3"], index: nil).map(\.path),
+            BookExportService.audioFileOrder(listed: .init(["b.mp3", "a.mp3"]), index: nil).map(\.path),
             ["a.mp3", "b.mp3"],
             "with no index, the files keep Finder's order"
         )
     }
 
-    /// A file the index names in another letter case or Unicode form is that
-    /// file, in its place and with its title, and isn't missing; one that is
-    /// gone is, once, however often the index names it (B301).
-    func testATrackNamedInAnotherLetterCaseIsNotMissing() {
+    /// Only a disk on which the two spellings reach the same file may supply
+    /// a track under another letter case. Unicode composition still matches,
+    /// and a missing clip is reported once even if named twice (B301).
+    func testATrackNamedInAnotherLetterCaseMustBeTheSameFile() {
         let index = Self.audioIndex(chapters: [
             ("Ebb", "Track02.MP3", []), ("Flood", "TRACK01.mp3", ["gone.mp3"]), ("Slack", "E\u{301}t\u{E9}.mp3", ["gone.mp3"]),
         ])
-        let listed = ["track01.mp3", "track02.mp3", "\u{C9}te\u{301}.mp3"]
+        let paths = ["track01.mp3", "track02.mp3", "\u{C9}te\u{301}.mp3"]
+        let listed = BookExportService.ListedTracks(paths) { _, _ in true }
 
         let ordered = BookExportService.audioFileOrder(listed: listed, index: index)
 
         XCTAssertEqual(ordered.map(\.path), ["track02.mp3", "track01.mp3", "\u{C9}te\u{301}.mp3"])
         XCTAssertEqual(ordered.map(\.title), ["Ebb", "Flood", "Slack"])
         XCTAssertEqual(BookExportService.missingTracks(listed: listed, index: index), ["gone.mp3"])
+
+        let separate = BookExportService.ListedTracks(paths) { _, _ in false }
+        XCTAssertEqual(BookExportService.missingTracks(listed: separate, index: index), ["Track02.MP3", "TRACK01.mp3", "gone.mp3"])
+        let remaining = BookExportService.audioFileOrder(listed: separate, index: index)
+        XCTAssertEqual(remaining.map(\.title), ["Slack", nil, nil])
+    }
+
+    /// An exact name wins in either order, and a third spelling cannot pick
+    /// one of two recordings by chance, even on a case-insensitive share.
+    func testTracksThatDifferOnlyInCapitalsNeverStandInForEachOther() {
+        let names = ["Disc/Track01.MP3", "Disc/track01.mp3"]
+        for paths in [names, Array(names.reversed())] {
+            let listed = BookExportService.ListedTracks(paths) { _, _ in true }
+            for path in names { XCTAssertEqual(listed.file(named: path), path) }
+            XCTAssertNil(listed.file(named: "disc/TRACK01.mp3"))
+        }
+    }
+
+    /// Test the live lookup too, on the test folder's actual filesystem.
+    /// A link inside the book isn't a track, even with a playable extension.
+    func testExportUsesOnlyTracksTheReaderCanFind() throws {
+        let folder = try makeSandboxDirectory("Export track spellings")
+        let file = folder.appendingPathComponent("track01.mp3")
+        try Data([1]).write(to: file)
+        try FileManager.default.createSymbolicLink(at: folder.appendingPathComponent("link.mp3"), withDestinationURL: file)
+        let listed = try BookExportService.audioFiles(in: folder)
+        XCTAssertEqual(listed.paths, ["track01.mp3"])
+        let alias = "Track01.MP3"
+        let reachesFile = FileManager.default.fileExists(atPath: folder.appendingPathComponent(alias).path)
+        XCTAssertEqual(listed.file(named: alias), reachesFile ? "track01.mp3" : nil)
     }
 
     /// A DAISY book kept as loose files offers every file of the book,
