@@ -177,8 +177,9 @@ final class LibraryIndexQuarantineTests: XCTestCase {
     // MARK: - What Is Written in Its Place (B333)
 
     /// Whoever owns a file that TextMouth writes over an unreadable one can read and write it, and nobody else can do more with it
-    /// than before. The kept copy stays the old file, bytes and permissions. No system's `.atomic` passes this by itself: macOS
-    /// 27.2.1 hands the old permissions on, and 27.0 lets everybody read the new file.
+    /// than before. The kept copy stays the old file, bytes and permissions. The exact permissions are asked for, so that no
+    /// system's `.atomic` passes by itself: 27.2.1 hands the old ones on, and one that doesn't gives those of any new file, which
+    /// others may read.
     func testWhatReplacesAnUnreadableFileCanBeReadAndWrittenByItsOwnerAlone() throws {
         for (old, new) in [(0o000, 0o600), (0o200, 0o600), (0o040, 0o640)] as [(mode_t, mode_t)] {
             let file = directory.appendingPathComponent("store \(old).json")
