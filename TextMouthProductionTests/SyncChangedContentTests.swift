@@ -304,6 +304,23 @@ final class SyncChangedContentTests: XCTestCase {
         return world
     }
 
+    /// A first backup finishes after the run sent the new row. The other device needs its content entry too, even
+    /// when the Mac quits before the next sync and the person never edited the new book (B299).
+    func testAQuitSendsTheFirstCopyOfANewBook() async throws {
+        let world = try await makeWorld()
+        let id = try importBook("Newly imported.", on: world.mac)
+        world.mac.center.libraryDidChange()
+        world.mac.center.moment(.active)
+        await world.mac.center.waitUntilIdle()
+        await world.mac.center.waitUntilBackupEnds()
+
+        let work = world.mac.center.quitWork()
+        if work.isRunning() { await QuitHold.end(work) }
+        await sync(world.phone)
+        let package = try await download(id, on: world.phone, from: world.folder)
+        XCTAssertEqual(text(of: Name.book, in: package), "Newly imported.")
+    }
+
     /// Another file of the same name comes for a book, and TextMouth is stopped before the library is saved, so the row still
     /// has the old file's checksum at the next launch, and its text is the old one (FU109). The sync tells the row then, once,
     /// whether the stop came before the library could be written or before anything was noted as taken.

@@ -1427,7 +1427,7 @@ struct SyncCenterEnvironment {
         }
         // Only blobs the drive reports uploaded are evicted; where it reports nothing the copy stays.
         if state == .uploaded { backup.evictBlobs(of: waiting.result, bookID: id) }
-        await self.bookBackedUp(id, isFirstCopy: waiting.replaces == nil)
+        await self.bookBackedUp(id, isFirstCopy: waiting.replaces == nil, with: engine)
     }
 
     /// Only the library which started this scan can finish it, and only while the book is still in `package`. Replace
@@ -1469,9 +1469,12 @@ struct SyncCenterEnvironment {
     /// changed book's next version (B37) makes a sync due as any change does, so its record reaches the
     /// other devices without waiting for the hour. The library is recorded before that sync, since places can have waited
     /// for the version (B250).
-    private func bookBackedUp(_ id: UUID, isFirstCopy: Bool) {
+    private func bookBackedUp(_ id: UUID, isFirstCopy: Bool, with engine: SyncEngine) {
+        guard self.engine === engine else { return }
         awaitingUpload[id] = nil
         if isFirstCopy {
+            // The row can already be in the folder when its first content entry is written. Send that at quit too.
+            needsCopy = true
             status.booksBackedUp = (status.booksBackedUp ?? 0) + 1
         } else {
             libraryDidChange()
