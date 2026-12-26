@@ -3,7 +3,8 @@
 
 Part of [TextMouth's documentation](../../README.md).
 
-The data directory holds:
+Two of its folders have pages of their own: Library, with [your books](book-packages.md), and Logs, with [the diagnostic logs](library-logs.md).
+The data directory also holds:
 
 ## library.json, the library index
 <!-- id: library-json-library-index; keys: library index, book rows, bookmarks, folders, reading list, compact JSON; src: TextMouth/Services/LibraryPersistenceService.swift, TextMouth/Models/Library.swift -->
@@ -205,6 +206,16 @@ reading_stats.json: listening statistics, kept by day, and the books finished, e
 
 Sessions: in a library on another drive or in a cloud folder, a small file for each Mac that has the library open, holding the computer's name, when TextMouth was last active there, and its version.
 TextMouth writes this Mac's when the library opens, refreshes it every minute, and removes it at quit, and it removes any left untouched for 30 days (see [Keeping your library in the cloud](cloud-library.md)).
+
+## memory-quit.json
+<!-- id: memory-quit-json; keys: memory guard, quit to protect, runaway memory; src: TextMouth/Services/PlaybackMemoryGuard.swift -->
+
+memory-quit.json: present only after TextMouth quit to protect your Mac; the next launch reads it, tells you, and removes it.
+
+## RecentlyDeleted, the iPhone's removed books
+<!-- id: recentlydeleted-iphone-removed-books; keys: Recently Deleted, Recover, removed book, iPhone; src: TextMouth/Services/RecentlyDeleted.swift -->
+
+RecentlyDeleted: on the iPhone, a folder for each book in [Recently Deleted](settings-storage.md#recently-deleted-on-the-iphone), with the book's package and its row in the library.
 
 ## Feeds, a feed's file and folder
 <!-- id: feeds-feed-file-folder; keys: Feeds folder, podcast, subscription, episodes, articles; src: TextMouth/Services/Feeds/FeedStore.swift, TextMouth/Services/Feeds/FeedIndex.swift, TextMouth/Services/Feeds/FeedItemPackage.swift -->
