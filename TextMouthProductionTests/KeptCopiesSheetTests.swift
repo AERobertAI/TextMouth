@@ -84,6 +84,36 @@ final class KeptCopiesSheetTests: XCTestCase {
         }
     }
 
+    /// What a command came to, or why it failed, is said only once the question or the folder panel before it has
+    /// closed. Said at once, as a deletion's was, VoiceOver's landing back in the list cuts it off.
+    func testAResultIsSaidOnlyOnceTheQuestionHasClosed() async throws {
+        let (world, book, _) = try makeBook("Kept Copies Said Later")
+        let model = KeptCopiesModel(book: book, library: world.library)
+        await model.reload()
+        let row = try XCTUnwrap(model.copies.first)
+        let saved = VoiceOverAnnouncer.poster
+        defer { VoiceOverAnnouncer.poster = saved }
+
+        // A result first, then a refusal, which the sheet shows too.
+        let commands: [(said: String, run: @MainActor () async -> String?)] = [
+            ("Deleted the copy.", { "Deleted the copy." }),
+            (BookExportWording.destinationInLibrary, { await model.export(row, to: TextMouthPaths.root) }),
+        ]
+        for command in commands {
+            var heard: [String] = []
+            let spoke = expectation(description: command.said)
+            spoke.assertForOverFulfill = false
+            VoiceOverAnnouncer.poster = { line, _ in
+                heard.append(line.message)
+                spoke.fulfill()
+            }
+            await KeptCopiesSheet.say(in: model, command.run).value
+            XCTAssertEqual(heard, [], "Said while the question was still closing")
+            await fulfillment(of: [spoke], timeout: 10)
+            XCTAssertEqual(heard, [command.said])
+        }
+    }
+
     /// The list opens from Book Information, with its heading and each copy whole in one control, whose actions are the
     /// menu's. Delete asks, and only its answer deletes. The list stays open without a copy, and Done closes it back to
     /// Book Information, which then offers none.

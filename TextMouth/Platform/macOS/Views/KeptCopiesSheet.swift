@@ -70,7 +70,8 @@ struct KeptCopiesSheet: View {
             await model.reload()
             // The last copy went since the row was drawn. After a deletion here, the list stays open.
             if model.copies.isEmpty, !Task.isCancelled {
-                VoiceOverAnnouncer.announce(Words.unavailable)
+                // Said once the list has closed: VoiceOver's return to Book Information would cut it off.
+                VoiceOverAnnouncer.announceAfterSheetCloses(Words.unavailable, from: nil)
                 dismiss()
             }
         }
@@ -79,7 +80,7 @@ struct KeptCopiesSheet: View {
             isPresented: Binding(get: { model.question != nil }, set: { if !$0 { model.question = nil } }),
             cancel: LibraryWindowWording.cancel, answer: model.question?.answer ?? "", isDestructive: model.question?.isDeleting ?? false
         ) { [model, request = model.question] in
-            if let request { say { await model.carryOut(request) } }
+            if let request { Self.say(in: model) { await model.carryOut(request) } }
         }
     }
 
@@ -109,7 +110,7 @@ struct KeptCopiesSheet: View {
         let panel = BookExportModel.makeDestinationPanel(startingIn: BookExportModel.defaultDestination).makePanel()
         let take: (NSApplication.ModalResponse) -> Void = { [model] response in
             guard response == .OK, let folder = panel.url else { return }
-            say { await model.export(copy, to: folder) }
+            Self.say(in: model) { await model.export(copy, to: folder) }
         }
         if let window = NSApp.keyWindow {
             panel.beginSheetModal(for: window, completionHandler: take)
@@ -118,14 +119,19 @@ struct KeptCopiesSheet: View {
         }
     }
 
-    /// Runs `command`, and has VoiceOver say what it came to. A failure is said as the sheet shows it, and the list is
-    /// looked at again, since a copy may have changed or gone.
-    private func say(_ command: @escaping @MainActor () async -> String?) {
-        Task { [model] in
+    /// Runs `command` on `model`'s copies, and has VoiceOver say what it came to. A failure is said as the sheet shows it,
+    /// and the list is looked at again, since a copy may have changed or gone.
+    ///
+    /// Every command here follows a question or a folder panel, and a deletion is over before that has closed. VoiceOver's
+    /// landing back in the list would cut off words said at once (REV11 F6), so they wait for it, as the iPhone's do.
+    /// - Returns: The work, for a test to wait for.
+    @discardableResult
+    static func say(in model: KeptCopiesModel, _ command: @escaping @MainActor () async -> String?) -> Task<Void, Never> {
+        Task {
             if let said = await command() {
-                VoiceOverAnnouncer.announce(said)
+                VoiceOverAnnouncer.announceAfterSheetCloses(said, from: nil)
             } else if let problem = model.problem {
-                VoiceOverAnnouncer.announce(problem)
+                VoiceOverAnnouncer.announceAfterSheetCloses(problem, from: nil)
                 await model.reload()
             }
         }
