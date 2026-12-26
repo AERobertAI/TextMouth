@@ -1367,17 +1367,20 @@ class Collector:
             new = mail(self.cwd, run_id, commit, listed, shared_list.results(self.destination), self.message)
         except (RemoteFailure, ValueError, OSError) as error:
             self._trouble(error)
-            return
+            return []
         self.seen = listed
         if new:
             self.mailed += new
             pending = read_record(self.destination / PENDING_FILE)
             if pending and pending.get("run_id") == run_id:
                 mailed = list(dict.fromkeys([*pending.get("mailed", []), *self.mailed]))
+                # An explicit empty record keeps status from inferring a refusal from older results (legacy senders).
+                pending.setdefault("mail_refused", {})
                 write_record(self.destination / PENDING_FILE, {**pending, "mailed": mailed})
             self.progress(f"mailed to the run: {', '.join(new)}")
+        return new
 
-    def _check_mail_refusals(self, run_id, collected):
+    def _check_mail_refusals(self, run_id, collected, just_mailed):
         """Records and logs any mail refusal seen in `collected` parts, and clears refused parts once they end."""
         done = shared_list.results(self.destination)
         pending = read_record(self.destination / PENDING_FILE)
@@ -1386,17 +1389,13 @@ class Collector:
         if same_run and isinstance(pending.get("mail_refused"), dict):
             kept = [name for name in pending["mail_refused"].get("parts", []) if name not in done]
             if kept != pending["mail_refused"].get("parts", []):
-                updated = {**pending}
-                if kept:
-                    updated["mail_refused"] = {**pending["mail_refused"], "parts": kept}
-                else:
-                    updated.pop("mail_refused", None)
-                write_record(self.destination / PENDING_FILE, updated)
-                pending = updated
+                pending["mail_refused"] = {**pending["mail_refused"], "parts": kept} if kept else {}
+                write_record(self.destination / PENDING_FILE, pending)
         for content in collected:
             if not content.get("mail"):
                 continue
-            refused = [name for name in mailed if name not in done]
+            # A job reads mail before beginning its part. An already waiting result predates this poll's letter.
+            refused = [name for name in mailed if name not in done and name not in just_mailed]
             if not refused:
                 continue
             reason = str(content["mail"]).removeprefix("mail not taken: ").rstrip(".")
@@ -1411,11 +1410,11 @@ class Collector:
     def __call__(self, run, commit, going):
         """Mail first, even if GitHub can't list artifacts. Never mail a finished run."""
         run_id = run["databaseId"]
-        collected = []
+        collected, just_mailed = [], []
         try:
             listed = read_list(self.destination)["request"][shared_list.LIST_KEY]
             if going and self.mails and listed != self.seen:
-                self._mail(run_id, commit, listed)
+                just_mailed = self._mail(run_id, commit, listed)
             wanted = {entry["name"] for entry in listed} - self.here
             for folder in download_parts(run_id, self.folder, wanted, self._trouble if going else None, progress=self.progress):
                 for content in shared_list.results(folder).values():
@@ -1427,7 +1426,7 @@ class Collector:
             self._trouble(trouble)
         finally:
             if collected:
-                self._check_mail_refusals(run_id, collected)
+                self._check_mail_refusals(run_id, collected, just_mailed)
         return bool(shared_list.results(self.folder))
 
 

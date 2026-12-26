@@ -342,6 +342,23 @@ class SendTests(MacListCase):
             self.assertRegex(line, rf"^\d\d:\d\d .*attempt {attempt} of {github_run.GH_ATTEMPTS}")
         self.assertIn("b: PASSED in 2 minutes", said)
 
+    def test_a_refusal_in_a_waiting_result_cannot_name_a_letter_just_sent(self):
+        """Mail goes first now. A result already waiting at that poll can report only earlier letters."""
+        self.results.mkdir()
+        listed = [practice(name) for name in ("ready", "new")]
+        github_run.write_list(self.results, {"request": {"list": listed}})
+        pending = self.results / github_run.PENDING_FILE
+        github_run.write_record(pending, RUN)
+        result = {"name": "ready", "verdict": "PASSED", "job": 1, "mail": "mail not taken: fetch failed"}
+        self.gh_state({"artifacts": {"7001": {"part-ready.1.1.1.1": {"part.json": json.dumps(result)}}}})
+        self.patch_github(mail=lambda *args: ["new"])
+        said = []
+        collector = github_run.Collector(self.repo, self.results, self.results / "run-1", "letter", True, said.append)
+        self.assertTrue(collector(remote_case.STARTED, self.head, True))
+        self.assertIn("mailed to the run: new", said)
+        self.assertFalse(any("mail refused by" in line for line in said), said)
+        self.assertEqual(mac_list.mail_refusal(self.results, github_run.read_record(pending), ["new"]), ([], ""))
+
     def test_a_dry_run_sends_nothing_and_refuses_what_a_send_would(self):
         entries = [{"name": "mac", "kind": "mac-tests", "request": {"classes": ["OneTests"]}}]
         self.assertEqual(self.do("send", self.results, "--dry-run", entries=entries), (1, "mac-list: no such test class: OneTests\n"))
