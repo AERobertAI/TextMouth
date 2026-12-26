@@ -351,9 +351,9 @@ enum TranscriptTextLoader {
     ///   The loader passes the app's; an install, which pauses the session
     ///   first, passes none.
     ///
-    /// When a copy is needed and `keepCopy` cannot make it,
-    /// `TranscriptTextError.textNotKept` is thrown before anything is
-    /// written: content.md stays as it was.
+    /// An existing item that cannot be read as a regular file, or text
+    /// that `keepCopy` cannot preserve, stops the write before anything
+    /// replaces content.md.
     /// - Throws: `TranscriptTextError.textOnlyInCloud` or `.textNotKept`, or
     ///   why content.md or the fingerprints could not be written.
     static func writeText(
@@ -383,7 +383,7 @@ enum TranscriptTextLoader {
             let bytes = Data(text.markdown.utf8)
             // Nothing is read until content.md is known to be on this Mac.
             try requireTextOnThisMac(at: cacheURL, isDataless: isDataless)
-            let existing = try? Data(contentsOf: cacheURL)
+            let existing = try existingText(at: cacheURL)
             if existing != bytes {
                 if let existing,
                    unwrittenTextNeedsKeeping(
@@ -484,6 +484,23 @@ enum TranscriptTextLoader {
     /// missing file is not in the cloud.
     static func requireTextOnThisMac(at url: URL, isDataless: (URL) -> Bool) throws {
         if isDataless(url) { throw TranscriptTextError.textOnlyInCloud }
+    }
+
+    /// Read content.md only if the item we would replace is a regular
+    /// file. A read follows a link while a rename replaces the link itself.
+    /// Only a missing name means there is no earlier text to protect.
+    private static func existingText(at url: URL) throws -> Data? {
+        var status = stat()
+        guard lstat(url.path, &status) == 0 else {
+            if errno == ENOENT { return nil }
+            throw TranscriptTextError.textNotKept
+        }
+        guard status.st_mode & S_IFMT == S_IFREG else { throw TranscriptTextError.textNotKept }
+        switch SavedFile.read(url, using: SavedFile.readWithoutDownloading) {
+        case .contents(let bytes): return bytes
+        case .inCloud: throw TranscriptTextError.textOnlyInCloud
+        case .missing, .unreadable: throw TranscriptTextError.textNotKept
+        }
     }
 
     /// Whether the content.md `existing`, about to be replaced by `text`,

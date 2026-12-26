@@ -1045,6 +1045,45 @@ final class TranscriptTextTests: XCTestCase {
         XCTAssertEqual(keptCopies(of: book), [])
     }
 
+    /// An existing content.md can be unreadable in a writable folder.
+    /// Rebuilding a transcript must leave a hand edit there for the listener.
+    func testRebuildingCannotReplaceUnreadableText() throws {
+        let world = try makeIntegrationWorld("Unreadable Transcript Text")
+        let (book, transcript) = try makeEditedTranscribedBook(in: world)
+        var audio = try savedIndex(of: book)
+        audio.transcript = nil
+        let cache = MarkdownCacheService.cacheURL(for: book)
+        let edit = Data("A correction made outside the app.".utf8)
+        try edit.write(to: cache)
+        try FileManager.default.setAttributes([.posixPermissions: 0o000], ofItemAtPath: cache.path)
+
+        XCTAssertThrowsError(try TranscriptTextLoader.writeText(
+            of: transcript, for: book, over: audio, hasher: .md5
+        )) { XCTAssertEqual($0 as? TranscriptTextError, .textNotKept) }
+
+        try FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: cache.path)
+        XCTAssertEqual(try Data(contentsOf: cache), edit)
+    }
+
+    /// A missing destination does not mean the name is free. Even a link
+    /// to a file still waiting for sync belongs to the listener.
+    func testRebuildingCannotReplaceALinkToMissingText() throws {
+        let world = try makeIntegrationWorld("Linked Transcript Text")
+        let (book, transcript) = try makeEditedTranscribedBook(in: world)
+        var audio = try savedIndex(of: book)
+        audio.transcript = nil
+        let cache = MarkdownCacheService.cacheURL(for: book)
+        let manager = FileManager.default
+        try manager.moveItem(at: cache, to: book.tmbDirectory.appendingPathComponent("saved.md"))
+        try manager.createSymbolicLink(atPath: cache.path, withDestinationPath: "coming.md")
+
+        XCTAssertThrowsError(try TranscriptTextLoader.writeText(
+            of: transcript, for: book, over: audio, hasher: .md5
+        )) { XCTAssertEqual($0 as? TranscriptTextError, .textNotKept) }
+
+        XCTAssertEqual(try manager.destinationOfSymbolicLink(atPath: cache.path), "coming.md")
+    }
+
     /// A copy that cannot be kept stops the text being written: content.md
     /// is exactly as it was, and the copy was asked for with its bytes.
     func testTextThatCannotBeKeptIsNotWrittenOver() throws {
