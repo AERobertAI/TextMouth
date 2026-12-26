@@ -17,6 +17,7 @@ import time
 import unittest
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
+from unittest import mock
 
 # remote_case puts the scripts' folder on the path, so it is imported first.
 from remote_case import (FAILING_LOG, FAILING_SUMMARY, PASSING_LOG, PASSING_SUMMARY, STARTED, RemoteTestCase,
@@ -425,6 +426,62 @@ class LostConnectionTests(RemoteTestCase):
         self.assertFalse(github_run.download(7001, self.folder / "out"))
         self.assertEqual(len(self.gh_calls()), 1)
         self.assertEqual(self.pauses, [])
+
+
+class PartDownloadTests(RemoteTestCase):
+    """TL104: limits follow the bytes actually requested. No test moves a large file or waits on a real transfer."""
+
+    def test_a_range_has_a_size_dependent_timeout_and_gets_exactly_its_binary_bytes(self):
+        """The end of an HTTP byte range is inclusive. A transfer at 100 kB/s has to fit."""
+        seen = []
+
+        def answer(command, *, timeout, stdout):
+            """Write exact binary data as gh would, including bytes which text mode would change."""
+            first, last = map(int, command[-1].removeprefix("Range: bytes=").split("-"))
+            seen.append((command, timeout))
+            stdout.write(b"\xff\r\n\x00" * ((last - first + 1) // 4))
+            return subprocess.CompletedProcess(command, 0)
+
+        self.patch_github(call=answer)
+        self.assertEqual(github_run.part_range(71, 17, 21), b"\xff\r\n\x00")
+        self.assertEqual(len(github_run.part_range(71, 17, 1_000_017)), 1_000_000)
+        self.assertEqual(seen[0][0], [str(self.gh), "api", f"repos/{github_run.REPO}/actions/artifacts/71/zip",
+                                     "-H", "Range: bytes=17-20"])
+        self.assertLess(seen[0][1], seen[1][1])
+        self.assertGreater(seen[1][1], 1_000_000 / 100_000)
+        self.assertGreater(github_run.download_seconds(115_000_000), 115_000_000 / 100_000)
+
+    def test_a_range_that_stalls_during_a_run_waits_for_the_next_poll(self):
+        """During collection one hanging request must not use up the final download's four attempts."""
+        attempts = []
+
+        def broken(command, *, timeout, stdout):
+            """Fail after a partial response to make the next attempt start from an empty file."""
+            attempts.append(timeout)
+            stdout.write(b"x")
+            if len(attempts) == 3:
+                stdout.write(b"yz")
+            return subprocess.CompletedProcess(command, 0)
+
+        self.patch_github(call=broken)
+        with self.assertRaisesRegex(github_run.RemoteFailure, "bytes"):
+            github_run.part_range(11, 7, 10, retry=False)
+        self.assertEqual((len(attempts), self.pauses), (1, []))
+        self.assertEqual(github_run.part_range(11, 7, 10), b"xyz")
+        self.assertEqual((len(attempts), self.pauses), (3, [github_run.GH_RETRY_SECONDS]))
+
+    def test_a_timeout_names_the_limit_that_the_process_got(self):
+        """An ordinary poll still has its old limit. A stalled transfer reports its own."""
+        def hang(command, **options):
+            """Let the timeout arrive immediately."""
+            raise subprocess.TimeoutExpired(command, options["timeout"])
+
+        with mock.patch.object(subprocess, "run", side_effect=hang) as run:
+            for size in (None, 50_001):
+                seconds = github_run.CALL_SECONDS if size is None else github_run.download_seconds(size)
+                with self.subTest(size=size), self.assertRaisesRegex(github_run.RemoteFailure, f"in {seconds} seconds"):
+                    github_run.gh_call(["api", "test"], retry=False, byte_count=size)
+                self.assertEqual(run.call_args.kwargs["timeout"], seconds)
 
 
 class CollectingARecordedRunTests(RemoteTestCase):

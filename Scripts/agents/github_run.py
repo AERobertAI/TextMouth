@@ -126,8 +126,11 @@ LOCK_POLL_SECONDS = 2
 # How many times in all a failed `gh` call that asks GitHub about runs is made, and the pause between them.
 GH_ATTEMPTS = 4
 GH_RETRY_SECONDS = 15
-# How long one `gh` or `git` call may take before it counts as failed.
+# How long one ordinary `gh` or `git` call may take before it counts as failed.
 CALL_SECONDS = 120
+# A range of a part's ZIP gets time for the connection, then for the bytes it asks for. Allow half the 100 kB/s seen in TL104.
+CONNECT_SECONDS = 20
+DOWNLOAD_BYTES_PER_SECOND = 50_000
 # The conclusions of a run that ended without a verdict on its tests (a cancelled run's results are partial, and none is
 # collected later). build-train.py and run_suite.py judge a finished run by this list too.
 UNFINISHED_RUNS = ("cancelled", "timed_out", "startup_failure", "skipped", "stale", "action_required")
@@ -173,14 +176,14 @@ class ListFull(ValueError):
     """The shared list has no room right now for the parts to be added (at most shared_list.MOST_PARTS unfinished)."""
 
 
-def call(command, cwd=None, env=None, input_text=None):
-    """Runs `command` with a time limit and returns the finished process, text
-    mode. A program that is missing, hangs, or cannot start is a RemoteFailure."""
+def call(command, cwd=None, env=None, input_text=None, *, timeout=None, stdout=subprocess.PIPE):
+    """Run a command with a time limit. Read its output as text unless stdout goes straight to a file."""
+    seconds = CALL_SECONDS if timeout is None else timeout
     try:
-        return subprocess.run(command, cwd=cwd, env=env, input=input_text, capture_output=True, text=True,
-                              timeout=CALL_SECONDS)
+        return subprocess.run(command, cwd=cwd, env=env, input=input_text, stdout=stdout, stderr=subprocess.PIPE, text=True,
+                              timeout=seconds)
     except subprocess.TimeoutExpired:
-        raise RemoteFailure(f"`{' '.join(command[:3])}` did not finish in {CALL_SECONDS} seconds")
+        raise RemoteFailure(f"`{' '.join(command[:3])}` did not finish in {seconds} seconds")
     except OSError as error:
         raise RemoteFailure(f"could not start `{command[0]}`: {error}")
 
@@ -538,20 +541,40 @@ def _send(cwd, commit, idle_minutes, progress, description, limit_minutes=None, 
         yield began, deadline
 
 
-def gh_call(args, final=lambda result: False):
+def download_seconds(size):
+    """A connection allowance plus the transfer time for `size` bytes, rounded up to the next second."""
+    return CONNECT_SECONDS + (size + DOWNLOAD_BYTES_PER_SECOND - 1) // DOWNLOAD_BYTES_PER_SECOND
+
+
+def _binary_call(command, byte_count):
+    """Keep binary output out of the text decoder. A server that ignores Range must not put the whole ZIP in memory."""
+    with tempfile.TemporaryFile() as output:
+        result = call(command, timeout=download_seconds(byte_count), stdout=output)
+        if result.returncode == 0:
+            received = output.tell()
+            if received != byte_count:
+                raise RemoteFailure(f"asked for {byte_count} bytes, received {received}")
+            output.seek(0)
+            result.stdout = output.read()
+        return result
+
+
+def gh_call(args, final=lambda result: False, *, retry=True, byte_count=None):
     """Runs `gh` with `args`; returns the finished process of the first call that succeeded or that `final` says no retry
     will change. A call that fails is tried again up to GH_ATTEMPTS times in all, GH_RETRY_SECONDS apart, since a
     connection to api.github.com drops now and then (it ended a wait for a pushed run on November 10, 2026, which was
     going well), and so does one that hangs or cannot start (call() raises RemoteFailure for it): only the last failure
-    counts, as the last process, or as the RemoteFailure raised when the last call itself failed."""
-    for attempt in range(1, GH_ATTEMPTS + 1):
+    counts, as the last process, or as the RemoteFailure raised when the last call itself failed.
+    With `byte_count` expect that many binary bytes. Without `retry` the next poll takes the place of another try."""
+    attempts = GH_ATTEMPTS if retry else 1
+    for attempt in range(1, attempts + 1):
         try:
-            result = call([GH, *args])
+            result = call([GH, *args]) if byte_count is None else _binary_call([GH, *args], byte_count)
         except RemoteFailure:
-            if attempt == GH_ATTEMPTS:
+            if attempt == attempts:
                 raise
         else:
-            if result.returncode == 0 or final(result) or attempt == GH_ATTEMPTS:
+            if result.returncode == 0 or final(result) or attempt == attempts:
                 return result
         SLEEP(GH_RETRY_SECONDS)
 
@@ -823,6 +846,15 @@ def artifacts_of(run_id):
         if len(found) < 100:
             return artifacts
         page += 1
+
+
+def part_range(artifact_id, start, stop, *, retry=True):
+    """The bytes [start, stop) of one part's ZIP. GitHub wants the last byte included in the range."""
+    result = gh_call(["api", f"repos/{REPO}/actions/artifacts/{artifact_id}/zip", "-H", f"Range: bytes={start}-{stop - 1}"],
+                     retry=retry, byte_count=stop - start)
+    if result.returncode:
+        raise RemoteFailure(f"could not read bytes {start} to {stop - 1}: {result.stderr.strip()[:300]}")
+    return result.stdout
 
 
 def download_parts(run_id, destination, names, on_error=None):
