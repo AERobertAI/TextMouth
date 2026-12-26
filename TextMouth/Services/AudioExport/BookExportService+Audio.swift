@@ -29,7 +29,9 @@ extension BookExportService {
                 item.kind == .audio || item.kind.writesChapterList
             }
             var items = fresh.items.filter { !followsAudio($0) }
-            if offered.book.bookFileURL == fresh.book.bookFileURL {
+            // The package tells us which index to use, independently
+            // of the path to the recording inside it.
+            if offered.book.fileLocation == fresh.book.fileLocation {
                 items += offered.items.filter(followsAudio)
                 items.sort { $0.kind.order < $1.kind.order }
             } else {

@@ -414,15 +414,22 @@ final class AudiobookAudioExportTests: XCTestCase {
         let book = try world.makeSilentAudioBook(title: "Port Fees", trackDurations: [1, 1])
         let chosen = BookExportService.offer(for: book)
         let destination = try makeSandboxDirectory("Audio Moved Result")
-        var moved = book
-        moved.tmbDirectoryName = "Moved.tmb"
-        XCTAssertNotEqual(moved.bookFileURL, book.bookFileURL)
-        let relocated = BookExportOffer(book: moved, items: [], isPackageInCloud: false)
-        let refused = BookExportService.export(
-            [relocated], kinds: [.audio, .headings], to: destination, asOffered: [chosen]
-        )
-        XCTAssertEqual(refused.failures.map(\.reason), [AudioExportError.changedSource(book.title).localizedDescription])
-        XCTAssertTrue(refused.exported.isEmpty)
+        // The library stores these paths independently. A change to
+        // either one invalidates the earlier pairing of sound and index.
+        var movedPackage = book
+        movedPackage.tmbDirectoryName = "Moved.tmb"
+        var movedAudio = book
+        movedAudio.filePath = book.tmbDirectory.appendingPathComponent("New Tracks").path
+        XCTAssertEqual(movedPackage.bookFileURL, book.bookFileURL)
+        XCTAssertNotEqual(movedAudio.bookFileURL, book.bookFileURL)
+        for changed in [movedPackage, movedAudio] {
+            let relocated = BookExportOffer(book: changed, items: [], isPackageInCloud: false)
+            let refused = BookExportService.export(
+                [relocated], kinds: [.audio, .headings], to: destination, asOffered: [chosen]
+            )
+            XCTAssertEqual(refused.failures.map(\.reason), [AudioExportError.changedSource(book.title).localizedDescription])
+            XCTAssertTrue(refused.exported.isEmpty)
+        }
 
         let away = BookExportOffer(book: book, items: [], isPackageInCloud: true)
         let skipped = BookExportService.export([away], kinds: [.audio], to: destination, asOffered: [chosen])
