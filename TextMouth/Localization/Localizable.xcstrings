@@ -216217,6 +216217,318 @@
         }
       }
     },
+    "email.headersTooLong" : {
+      "comment" : "Why an email file could not be imported. Headers are the lines at the start of a message that give its subject, its sender and the way it came. %@ is the most TextMouth reads of them, with its unit, such as \"262 KB\".",
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "يحتوي ملف البريد الإلكتروني هذا على رسالة تتجاوز ترويساتها، مثل الموضوع والمرسل، %@، وهو أقصى ما يقرؤه TextMouth."
+          }
+        },
+        "bn" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "এই ইমেল ফাইলে এমন একটি বার্তা আছে যার হেডার, যেমন বিষয় ও প্রেরক, %@-এর চেয়ে দীর্ঘ, যা TextMouth সর্বোচ্চ পড়ে।"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Diese E-Mail-Datei enthält eine Nachricht, deren Kopfzeilen, etwa Betreff und Absender, länger sind als %@, das Maximum, das TextMouth liest."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This email file has a message whose headers, such as its subject and sender, are longer than %@, the most TextMouth reads."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Este archivo de correo contiene un mensaje cuyos encabezados, como el asunto y el remitente, ocupan más de %@, el máximo que TextMouth lee."
+          }
+        },
+        "fa" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "این فایل ایمیل پیامی دارد که سرآیندهای آن، مانند موضوع و فرستنده، از %@ بلندترند، که بیشترین مقداری است که TextMouth می‌خواند."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Ce fichier de messagerie contient un message dont les en-têtes, comme l’objet et l’expéditeur, dépassent %@, le maximum que TextMouth lit."
+          }
+        },
+        "he" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "בקובץ הדואר האלקטרוני הזה יש הודעה שהכותרות שלה, כמו הנושא והשולח, ארוכות מ־%@, הכמות המרבית ש־TextMouth קורא."
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "इस ईमेल फ़ाइल में एक ऐसा संदेश है जिसके हेडर, जैसे विषय और प्रेषक, %@ से लंबे हैं, जो TextMouth द्वारा पढ़ी जाने वाली अधिकतम लंबाई है।"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "File email ini berisi pesan yang headernya, seperti subjek dan pengirim, lebih panjang dari %@, batas terbesar yang dibaca TextMouth."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Questo file di posta contiene un messaggio le cui intestazioni, come l’oggetto e il mittente, superano %@, il massimo che TextMouth legge."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "このメールファイルには、件名や差出人などのヘッダが%@を超えるメッセージがあります。TextMouth はそれ以上のヘッダは読み取りません。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "이 이메일 파일에는 제목과 보낸 사람 같은 헤더가 %@보다 긴 메시지가 있습니다. TextMouth는 헤더를 이보다 많이 읽지 않습니다."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Dit e-mailbestand bevat een bericht waarvan de kopregels, zoals het onderwerp en de afzender, langer zijn dan %@, het maximum dat TextMouth leest."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Ten plik poczty zawiera wiadomość, której nagłówki, takie jak temat i nadawca, są dłuższe niż %@, czyli maksimum, które odczytuje TextMouth."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Este arquivo de e-mail tem uma mensagem cujos cabeçalhos, como o assunto e o remetente, passam de %@, o máximo que o TextMouth lê."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "В этом файле электронной почты есть письмо, заголовки которого, например тема и отправитель, длиннее %@ — это предел того, что читает TextMouth."
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Den här e-postfilen innehåller ett meddelande vars brevhuvud, med bland annat ämne och avsändare, är längre än %@, det mesta TextMouth läser."
+          }
+        },
+        "th" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "ไฟล์อีเมลนี้มีข้อความที่ส่วนหัว เช่น หัวเรื่องและผู้ส่ง ยาวเกิน %@ ซึ่งเป็นขนาดสูงสุดที่ TextMouth อ่าน"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Bu e-posta dosyasında, konu ve gönderen gibi üstbilgileri %@ değerinden uzun bir ileti var; bu, TextMouth'un okuduğu en fazla miktardır."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "У цьому файлі електронної пошти є лист, заголовки якого, як-от тема й відправник, довші за %@ — це найбільше, що читає TextMouth."
+          }
+        },
+        "ur" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "اس ای میل فائل میں ایک ایسا پیغام ہے جس کے ہیڈرز، جیسے موضوع اور بھیجنے والا، %@ سے لمبے ہیں، جو TextMouth کے پڑھنے کی زیادہ سے زیادہ حد ہے۔"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Tệp email này có một thư mà phần đầu thư, như chủ đề và người gửi, dài hơn %@, mức tối đa TextMouth đọc."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "此邮件文件中有一封邮件的标头（例如主题和发件人）超过 %@，这是 TextMouth 读取的上限。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "此郵件檔案中有一封郵件的標頭（例如主旨和寄件者）超過 %@，這是 TextMouth 讀取的上限。"
+          }
+        }
+      }
+    },
+    "email.lineTooLong" : {
+      "comment" : "Why a mailbox, a file with several email messages, could not be imported: a single line in it is too long. %@ is the longest line TextMouth reads, with its unit, such as \"1 MB\".",
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "يحتوي ملف صندوق البريد هذا على سطر أطول من %@، وهو أقصى ما يقرؤه TextMouth في سطر واحد."
+          }
+        },
+        "bn" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "এই মেলবক্স ফাইলের একটি লাইন %@-এর চেয়ে দীর্ঘ, যা TextMouth এক লাইনে সর্বোচ্চ পড়ে।"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Diese Postfachdatei enthält eine Zeile, die länger ist als %@, das Maximum, das TextMouth in einer Zeile liest."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This mailbox file has a line longer than %@, the most TextMouth reads in one line."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Este archivo de buzón tiene una línea de más de %@, el máximo que TextMouth lee en una línea."
+          }
+        },
+        "fa" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "این فایل صندوق پستی سطری بلندتر از %@ دارد، که بیشترین مقداری است که TextMouth در یک سطر می‌خواند."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Ce fichier de boîte aux lettres contient une ligne de plus de %@, le maximum que TextMouth lit sur une ligne."
+          }
+        },
+        "he" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "בקובץ תיבת הדואר הזה יש שורה ארוכה מ־%@, הכמות המרבית ש־TextMouth קורא בשורה אחת."
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "इस मेलबॉक्स फ़ाइल की एक पंक्ति %@ से लंबी है, जो TextMouth द्वारा एक पंक्ति में पढ़ी जाने वाली अधिकतम लंबाई है।"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "File kotak surat ini memiliki baris yang lebih panjang dari %@, batas terbesar yang dibaca TextMouth dalam satu baris."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Questo file di casella di posta ha una riga più lunga di %@, il massimo che TextMouth legge in una riga."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "このメールボックスファイルには%@を超える行があります。TextMouth は1行からそれ以上は読み取りません。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "이 메일상자 파일에는 %@보다 긴 줄이 있습니다. TextMouth는 한 줄에서 이보다 많이 읽지 않습니다."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Dit postbusbestand bevat een regel van meer dan %@, het maximum dat TextMouth in één regel leest."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Ten plik skrzynki pocztowej zawiera wiersz dłuższy niż %@, czyli maksimum, które TextMouth odczytuje w jednym wierszu."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Este arquivo de caixa de correio tem uma linha com mais de %@, o máximo que o TextMouth lê em uma linha."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "В этом файле почтового ящика есть строка длиннее %@ — это предел того, что TextMouth читает в одной строке."
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Den här brevlådefilen har en rad som är längre än %@, det mesta TextMouth läser på en rad."
+          }
+        },
+        "th" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "ไฟล์เมลบ็อกซ์นี้มีบรรทัดที่ยาวเกิน %@ ซึ่งเป็นขนาดสูงสุดที่ TextMouth อ่านในหนึ่งบรรทัด"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Bu posta kutusu dosyasında %@ değerinden uzun bir satır var; bu, TextMouth'un tek bir satırda okuduğu en fazla miktardır."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "У цьому файлі поштової скриньки є рядок, довший за %@ — це найбільше, що TextMouth читає в одному рядку."
+          }
+        },
+        "ur" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "اس میل باکس فائل کی ایک سطر %@ سے لمبی ہے، جو TextMouth کے ایک سطر میں پڑھنے کی زیادہ سے زیادہ حد ہے۔"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Tệp hộp thư này có một dòng dài hơn %@, mức tối đa TextMouth đọc trong một dòng."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "此邮箱文件中有一行超过 %@，这是 TextMouth 在一行中读取的上限。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "此信箱檔案中有一行超過 %@，這是 TextMouth 在一行中讀取的上限。"
+          }
+        }
+      }
+    },
     "email.noSubject" : {
       "comment" : "Heading of a message without a subject line.",
       "extractionState" : "manual",
