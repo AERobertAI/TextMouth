@@ -600,6 +600,8 @@ struct StoreFetch: Sendable {
             defer { try? FileManager.default.removeItem(at: temporary) }
             try FileManager.default.copyItem(at: url, to: temporary)
             guard try FileDigest.sha256(of: temporary) == digest else { throw UpdateDeferred() }
+            // The note can't be put on a read-only copy (B340).
+            SavedFile.unlock(temporary)
             note.write(on: temporary)
             // The file it was made from goes next, and a power cut must not leave this name over no bytes (B174).
             try SavedFile.flushAllToDisk(at: temporary)
@@ -1105,11 +1107,7 @@ struct StoreFetch: Sendable {
             }
         }
         try SavedFile.flushAllToDisk(at: staged)
-        if FileManager.default.fileExists(atPath: destination.path) {
-            _ = try FileManager.default.replaceItemAt(destination, withItemAt: staged)
-        } else {
-            try FileManager.default.moveItem(at: staged, to: destination)
-        }
+        try SavedFile.moveReplacing(staged, destination)
     }
 
     /// A file's modification time in milliseconds, as a pointer records it; 0 when it can't be told.

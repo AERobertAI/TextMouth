@@ -991,6 +991,7 @@ extension LibraryViewModel {
             // of, so the file and the row agree once the save is done.
             var edited = row
             edited.applyMetadataEdit(edit)
+            Self.makeWritable([row.bookFileURL], of: row)
             do {
                 // The new hash describes the written file, so it is recorded
                 // only once the write has succeeded.

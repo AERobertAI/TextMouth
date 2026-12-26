@@ -327,6 +327,28 @@ final class AppleConvertedInAppTests: XCTestCase {
         XCTAssertEqual(chapters.map(\.title), ["Ebb", "Flood"])
     }
 
+    /// A book's file from a locked share, or from a CD by way of a Mac, was as
+    /// read-only in its package, and couldn't be replaced (B340). It is
+    /// converted like any other.
+    @MainActor
+    func testAReadOnlyBookOfOpusIsConvertedInItsPlace() async throws {
+        let source = try movie(.coded(opus: true, sound(opus: true)))
+        let made = makeLibrary(holding: source, converting: try bundledFFmpegTool())
+        var book = made.book
+        let package = book.tmbDirectory, file = package.appendingPathComponent(source.lastPathComponent)
+        addTeardownBlock { try? FileManager.default.removeItem(at: package) }
+        try FileManager.default.createDirectory(at: package, withIntermediateDirectories: true)
+        try FileManager.default.moveItem(at: source, to: file)
+        XCTAssertEqual(chmod(file.path, 0o444), 0)
+        book.filePath = file.path
+        made.library.library = Library(books: [book])
+
+        let result = await made.library.convertOggBookAudio(ofBook: book.id, holding: ImportAudioConverter.isNeverDecodedInApp)
+
+        XCTAssertEqual(result, .converted(tracks: 1))
+        XCTAssertEqual(try M4ASampleEntry.read(file)?.codec, "aac")
+    }
+
     /// When the decoder refuses part of the sound, the listener is told, and
     /// the file as it was, which may be its only copy, stays in the package
     /// though Settings keeps no originals.
