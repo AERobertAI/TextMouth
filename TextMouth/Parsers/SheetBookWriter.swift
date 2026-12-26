@@ -88,6 +88,17 @@ package final class SheetBookWriter {
     private let limits: SheetLimits
     /// The most bytes of Markdown written, the limit of any document's text.
     private let byteLimit: Int64
+    /// A track list needs the visible cells before a row becomes a line of
+    /// text. A doubled space in a file name and a comma in a title matter.
+    private let receiveRow: ((_ sheet: Int, _ cells: [String]) throws -> Void)?
+    /// A book can read a damaged row as far as it goes. Using it to
+    /// reorder tracks or match a file name would be a guess.
+    var requiresCompleteRows: Bool { receiveRow != nil }
+    /// The bytes of cells sent in place of Markdown, under the same limit.
+    private var bytesSent: Int64 = 0
+    /// A reader of rows must be able to decline a list that lost rows
+    /// or columns on any sheet.
+    private(set) var cutShort = false
 
     /// The Markdown so far.
     private var markdown = ""
@@ -112,11 +123,16 @@ package final class SheetBookWriter {
     /// The open sheet's rows as lines.
     private var rowLines = SheetRowLines()
 
-    /// A writer held to `limits` and to `byteLimit` bytes of Markdown (the
-    /// limits in force, unless a test gives others).
-    package init(limits: SheetLimits = .current, byteLimit: Int64 = DocumentByteLimit.current) {
+    /// A writer held to `limits` and `byteLimit`. With `receiveRow`, give
+    /// the caller each visible row and its sheet number (from 1) instead
+    /// of writing Markdown. No sheet's rows are held here.
+    package init(
+        limits: SheetLimits = .current, byteLimit: Int64 = DocumentByteLimit.current,
+        receiveRow: ((_ sheet: Int, _ cells: [String]) throws -> Void)? = nil
+    ) {
         self.limits = limits
         self.byteLimit = byteLimit
+        self.receiveRow = receiveRow
     }
 
     // MARK: Sheets
@@ -158,6 +174,8 @@ package final class SheetBookWriter {
         guard isInSheet else { return }
         isInSheet = false
         guard let rows = isCut ? rowsWritten : rowsGiven else { return }
+        cutShort = true
+        guard receiveRow == nil else { return }
         writePendingHeading()
         appendParagraph(MarkdownLiteral.escaped(SheetBookWording.rowLimitNotice(rows: rows)))
     }
@@ -172,20 +190,34 @@ package final class SheetBookWriter {
 
     // MARK: Rows
 
+    /// Check the column limit where the reader can still skip the cell.
+    /// Record a cut here too. Otherwise a list could silently lose its
+    /// order column before the writer sees the row.
+    func takesColumn(_ index: Int) -> Bool {
+        guard index < limits.columnsPerRow else {
+            cutShort = true
+            return false
+        }
+        return index >= 0
+    }
+
     /// Adds the row at `index` (counted from 0, for the merged ranges) of
     /// the open sheet, whose cells are `cells`: each a column, counted from
     /// 0, and its text. The cells may come in any order and skip columns;
-    /// a column given twice keeps its last text.
+    /// a column given twice keeps its last text for speech but makes a
+    /// track list ambiguous.
     /// - Throws: `DocumentTooLargeError` when the text passes the byte
     ///   limit, and `ImportCancelled` when the import was cancelled.
     package func addRow(index: Int, cells: [(column: Int, text: String)]) throws {
         guard wantsMoreRows else { return }
         var row: [String] = []
-        for cell in cells where cell.column >= 0 && cell.column < limits.columnsPerRow {
+        for cell in cells where takesColumn(cell.column) {
             guard !cell.text.isEmpty, !hiddenColumns.contains(cell.column),
                   !merges.covers(row: index, column: cell.column) else { continue }
             if cell.column >= row.count {
                 row.append(contentsOf: repeatElement("", count: cell.column - row.count + 1))
+            } else if requiresCompleteRows, !row[cell.column].isEmpty {
+                throw SheetReadError()
             }
             row[cell.column] = cell.text
         }
@@ -205,23 +237,48 @@ package final class SheetBookWriter {
     /// - Throws: As `addRow(index:cells:)`.
     package func addRow(_ texts: [String]) throws {
         guard wantsMoreRows else { return }
+        if texts.count > limits.columnsPerRow { cutShort = true }
         try write(Array(texts.prefix(limits.columnsPerRow)))
     }
 
-    /// Writes one row's paragraph, or nothing for a row with no words.
+    /// Write one paragraph or pass on the separate cells. Skip empty rows
+    /// in either case, counting only the rows that actually reached the reader.
     private func write(_ texts: [String]) throws {
         try ImportCancellation.throwIfCancelled()
-        var cells = texts.map { Self.singleLine(String($0.prefix(limits.charactersPerCell))) }
+        // Do not expand the row past a track list's limit. Even a stored
+        // value of just spaces can repeat a billion times in OpenDocument.
+        // A book still looks for another spoken row before adding a notice.
+        if requiresCompleteRows, rowsWritten >= limits.rowsPerSheet {
+            isCut = texts.contains { !$0.isEmpty }
+            return
+        }
+        var cells = try texts.map { text in
+            guard requiresCompleteRows else {
+                return Self.singleLine(String(text.prefix(limits.charactersPerCell)))
+            }
+            // Charge repeated cells before making any copies, even those
+            // that contain only spaces. Decline a clipped file name or title.
+            bytesSent += Int64(text.utf8.count) + 1
+            guard bytesSent <= byteLimit else { throw DocumentTooLargeError(limit: byteLimit) }
+            guard text.prefix(limits.charactersPerCell).endIndex == text.endIndex else { throw SheetReadError() }
+            // The list knows which column holds a path. Even its leading
+            // spaces may be part of the name of a different recording.
+            return text.nonBlank ?? ""
+        }
         while cells.last?.isEmpty == true { cells.removeLast() }
         guard !cells.isEmpty else { return }
         guard rowsWritten < limits.rowsPerSheet else {
             isCut = true
             return
         }
-        writePendingHeading()
-        appendParagraph(MarkdownLiteral.escaped(rowLines.line(of: cells)))
+        if let receiveRow {
+            try receiveRow(sheetCount, cells)
+        } else {
+            writePendingHeading()
+            appendParagraph(MarkdownLiteral.escaped(rowLines.line(of: cells)))
+            try checkSize()
+        }
         rowsWritten += 1
-        try checkSize()
     }
 
     /// A sheet's heading and any printed words come before its rows.

@@ -166,10 +166,12 @@ The keys held are forgotten when the last keyboard goes (`forgetKeysWithTheKeybo
 The scrub goes straight to the sheet's action.
 
 ### Command-Period on the iPhone
-<!-- id: phone-command-period; keys: B332, buildMenu, menuCommands, stopTitle, Stop, Cancel, held key, wantsPriorityOverSystemBehavior; src: TextMouth/Platform/iOS/App/MagicTapWindow.swift, TextMouth/Platform/iOS/App/TextMouthAppDelegate.swift, TextMouth/Platform/iOS/App/PhoneShortcuts.swift, TextMouthiOSTests/PhoneShortcutKeysTests.swift -->
+<!-- id: phone-command-period; keys: B332, UIKeyInputEscape, isTyping, menuCommands, stopTitle, Stop, Cancel, held key; src: TextMouth/Platform/iOS/App/MagicTapWindow.swift, TextMouth/Platform/iOS/App/TextMouthAppDelegate.swift, TextMouth/Platform/iOS/App/PhoneShortcuts.swift, TextMouth/Views/Library/LibraryTitleTyping.swift, TextMouthiOSTests/PhoneShortcutKeysTests.swift -->
 
-iOS never gives the app a plain press of Command-Period (10 of 10 tries on iOS 27.2), only a command that the app has for the key (B332).
-So the app's main menu has one, beside Command-Comma's (`TextMouthAppDelegate.buildMenu(with:)`, `MagicTapWindow.menuCommands`).
+iOS 27.2 gives a press of Command-Period as the key Period with Escape's name, `UIKeyInputEscape`, and without Command (B332), so `KeyBinding.phoneKey` can't tell it.
+The app's main menu has a command for it instead, beside Command-Comma's (`TextMouthAppDelegate.buildMenu(with:)`, `MagicTapWindow.menuCommands`).
+UIKit runs that command only once `MagicTapWindow.pressesBegan` has passed the press on.
+Such a name is no title typed in the Library, as Page Down's and F5's aren't either (`LibraryTitleTyping.isTyping`).
 A command among the window's `keyCommands` isn't enough: it runs only while something has the keyboard, such as a field.
 The window takes the command (`canPerformAction`) and names it (`validate`) while the screen in front does something at it:
 - Stop in Search Library, even scrolled away or while the field has the keyboard;

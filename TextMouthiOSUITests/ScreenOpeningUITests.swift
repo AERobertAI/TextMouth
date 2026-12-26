@@ -477,8 +477,8 @@ final class ScreenOpeningUITests: TextMouthUITestCase {
         assertSearchStopped(in: app)
     }
 
-    /// iOS keeps some keys for itself unless the app has a command for them, and tells nobody: Command-Comma (FR123) and
-    /// Command-Period (B332) did nothing until the app had one. So every other key with Command or Control that a screen
+    /// Some keys do nothing unless the app's menu has a command for them, and nothing tells of it: Command-Comma (FR123)
+    /// and Command-Period (B332) did nothing until it had one. So every other key with Command or Control that a screen
     /// of the iPhone has by default is pressed here once, and the app must hear of it, under its own name. The Library's
     /// list of shortcuts is in front, where none of them does anything.
     func testEveryDefaultKeyReachesTheApp() throws {

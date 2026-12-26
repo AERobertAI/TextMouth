@@ -262,6 +262,7 @@ Playlists, CUE sheets, and audio that TextMouth converts are in [Adding playlist
 - An audiobook's ZIP is kept when it also holds a comic, a FictionBook, a spreadsheet, another archive, or a transcript that TextMouth didn't attach.
   Where After Importing a Book would have deleted the ZIP or asked, the alert "Book Imported" says "The original file was kept: TextMouth imported only the audiobook “Harbour Pilots” from the archive “pilots.zip”."
   It also names what wasn't imported, such as “Extras.cbz”, and says to unpack the archive for the rest.
+  A spreadsheet that arranged the tracks is named as their [track list](audiobook-manifest.md#a-spreadsheet-as-a-track-list).
   Pictures, playlists, cue sheets, and attached transcripts don't keep it.
 - A file name with accents in a ZIP is read right whichever program packed it, the Mac's own zip and ditto among them.
   Version 0.6.10 and earlier misread some of these names, so a book they added can lack the files so named:

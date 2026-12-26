@@ -479,15 +479,18 @@ stop_catalog_check() {
 # remove_earlier_builds: removes the compiled code earlier builds left, so
 # every source compiles in this run, and the Release log and app an earlier
 # build left, so no warning or size check can read them. A dry run only says
-# what it would remove.
+# what it would remove. Finder can write a .DS_Store into a folder that rm has
+# just emptied, and rm then fails (TL107), so it gets three tries.
 remove_earlier_builds() {
-  local removed="$EARLIER_XCODE_BUILD and $EARLIER_RUNNER_BUILD"
+  local removed="$EARLIER_XCODE_BUILD and $EARLIER_RUNNER_BUILD" tries=3
   if (( dry_run )); then
     detail "would remove the compiled code of earlier builds: $removed"
     return 0
   fi
-  rm -rf "$EARLIER_XCODE_BUILD" "$EARLIER_RUNNER_BUILD" "$RELEASE_BUILD_LOG" "$RELEASE_APP" ||
-    fail "step $step_number of $STEP_COUNT ($step_title): cannot remove the compiled code of earlier builds: $removed"
+  until rm -rf "$EARLIER_XCODE_BUILD" "$EARLIER_RUNNER_BUILD" "$RELEASE_BUILD_LOG" "$RELEASE_APP"; do
+    (( tries -= 1 )) ||
+      fail "step $step_number of $STEP_COUNT ($step_title): cannot remove the compiled code of earlier builds: $removed"
+  done
   detail "removed the compiled code of earlier builds, so every source compiles: $removed"
 }
 

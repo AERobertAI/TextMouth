@@ -119,8 +119,7 @@ final class ProgressOverlayTests: XCTestCase {
         let cancels = CancelCounter()
         let overlay = Self.extractingOverlay(onCancel: cancels.cancel)
 
-        // The spinner is a view of AppKit's, which can come a layout after the button.
-        withHostedView(overlay, until: { !self.buttons(in: $0).isEmpty && !self.progressNames(in: $0).isEmpty }) { hostingView in
+        withHostedView(overlay, until: { !self.buttons(in: $0).isEmpty }) { hostingView in
             let found = buttons(in: hostingView)
             XCTAssertEqual(found.map(\.label), [ProgressOverlay.cancelButtonLabel])
             XCTAssertEqual(found.first?.hint, ProgressOverlay.cancelButtonHint)
@@ -195,7 +194,7 @@ final class ProgressOverlayTests: XCTestCase {
 
         let size = NSSize(width: 600, height: 640)
         let stack = LibraryWindowView.progressOverlays(for: library).frame(width: size.width, height: size.height)
-        try withHostedView(stack, size: size, until: { self.buttons(in: $0).count >= 2 && self.progressNames(in: $0).count >= 2 }) { host in
+        try withHostedView(stack, size: size, until: { self.buttons(in: $0).count >= 2 }) { host in
             let found = buttons(in: host)
             XCTAssertEqual(found.map(\.label), ["Cancel Import", "Cancel Audio Conversion"])
             XCTAssertEqual(progressNames(in: host), ["Importing Books", "Converting Audio"])
@@ -270,9 +269,10 @@ final class ProgressOverlayTests: XCTestCase {
         accessibleControls(in: root).filter { $0.role == .button }
     }
 
-    /// Each bar names its operation, even when the Library shows several together.
+    /// Each bar and each spinner names its operation, even when the Library shows several together. macOS calls a spinner a
+    /// busy indicator, and only a bar a progress indicator.
     private func progressNames(in root: NSView) -> [String] {
-        accessibleControls(in: root).filter { $0.role == .progressIndicator }.map(\.label)
+        accessibleControls(in: root).filter { [.progressIndicator, .busyIndicator].contains($0.role) }.map(\.label)
     }
 }
 

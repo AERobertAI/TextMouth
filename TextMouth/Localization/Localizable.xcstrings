@@ -3589,6 +3589,162 @@
         }
       }
     },
+    "audioArchive.originalKept.trackList" : {
+      "comment" : "A spreadsheet supplied the audiobook's track list. The original archive was kept so the listener can still read the entire spreadsheet. %1$@ is the spreadsheet file, %2$@ the book title and %3$@ the archive file.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "استخدم TextMouth ملف «%1$@» كقائمة مقاطع لكتاب «%2$@» واحتفظ بالأرشيف «%3$@» لتتمكن من قراءة جدول البيانات بالكامل."
+          }
+        },
+        "bn" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth “%2$@”-এর ট্র্যাক তালিকা হিসেবে “%1$@” ব্যবহার করেছে এবং পুরো স্প্রেডশিটটি যাতে পড়তে পারেন, সে জন্য “%3$@” আর্কাইভটি রেখে দিয়েছে।"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth hat „%1$@“ als Trackliste für „%2$@“ verwendet und das Archiv „%3$@“ behalten, damit du die ganze Tabelle lesen kannst."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "TextMouth used “%@” as the track list for “%@” and kept the archive “%@” so you can read the whole spreadsheet."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth usó “%1$@” como lista de pistas de “%2$@” y conservó el archivo comprimido “%3$@” para que puedas leer toda la hoja de cálculo."
+          }
+        },
+        "fa" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth از «%1$@» به‌عنوان فهرست تراک‌های «%2$@» استفاده کرد و آرشیو «%3$@» را نگه داشت تا بتوانید کل صفحه‌گسترده را بخوانید."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth a utilisé « %1$@ » comme liste des pistes de « %2$@ » et a conservé l’archive « %3$@ » pour que vous puissiez lire tout le classeur."
+          }
+        },
+        "he" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth השתמש ב״%1$@״ כרשימת הרצועות של ״%2$@״ ושמר את הארכיון ״%3$@״ כדי לאפשר לך לקרוא את כל הגיליון האלקטרוני."
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth ने “%2$@” की ट्रैक सूची के लिए “%1$@” का इस्तेमाल किया और आर्काइव “%3$@” को रख लिया ताकि आप पूरी स्प्रेडशीट पढ़ सकें।"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth menggunakan “%1$@” sebagai daftar trek untuk “%2$@” dan menyimpan arsip “%3$@” agar Anda dapat membaca seluruh lembar kerja."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth ha usato “%1$@” come elenco delle tracce di “%2$@” e ha conservato l’archivio “%3$@” per consentirti di leggere l’intero foglio di calcolo."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth は「%1$@」を「%2$@」のトラックリストとして使用し、スプレッドシート全体を読めるようにアーカイブ「%3$@」を保持しました。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth가 “%1$@”을 “%2$@”의 트랙 목록으로 사용하고, 스프레드시트 전체를 읽을 수 있도록 압축 파일 “%3$@”을 보관했습니다."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth heeft ‘%1$@’ gebruikt als tracklijst voor ‘%2$@’ en het archief ‘%3$@’ bewaard zodat je de hele spreadsheet kunt lezen."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth użył pliku „%1$@” jako listy ścieżek książki „%2$@” i zachował archiwum „%3$@”, aby można było przeczytać cały arkusz kalkulacyjny."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "O TextMouth usou “%1$@” como lista de faixas de “%2$@” e manteve o arquivo compactado “%3$@” para que você possa ler a planilha inteira."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth использовал файл «%1$@» как список дорожек книги «%2$@» и сохранил архив «%3$@», чтобы вы могли прочитать всю таблицу."
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth använde ”%1$@” som spårlista för ”%2$@” och behöll arkivet ”%3$@” så att du kan läsa hela kalkylbladet."
+          }
+        },
+        "th" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth ใช้ “%1$@” เป็นรายการแทร็กของ “%2$@” และเก็บไฟล์เก็บถาวร “%3$@” ไว้เพื่อให้คุณอ่านสเปรดชีตได้ทั้งไฟล์"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth, “%2$@” için parça listesi olarak “%1$@” dosyasını kullandı ve hesap tablosunun tamamını okuyabilmeniz için “%3$@” arşivini sakladı."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth використав файл «%1$@» як список доріжок книги «%2$@» і зберіг архів «%3$@», щоб ви могли прочитати всю таблицю."
+          }
+        },
+        "ur" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth نے “%2$@” کی ٹریک فہرست کے لیے “%1$@” استعمال کی اور آرکائیو “%3$@” محفوظ رکھا تاکہ آپ پوری اسپریڈشیٹ پڑھ سکیں۔"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth đã dùng “%1$@” làm danh sách bản âm thanh cho “%2$@” và giữ lại tệp lưu trữ “%3$@” để bạn có thể đọc toàn bộ bảng tính."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth 已将“%1$@”用作“%2$@”的音轨列表，并保留了归档“%3$@”，以便你阅读完整的电子表格。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth 已將「%1$@」用作「%2$@」的音軌列表，並保留了封存檔「%3$@」，方便你閱讀整份試算表。"
+          }
+        }
+      }
+    },
     "audioBuiltInFilter.ownLoudnormNormalizes" : {
       "comment" : "What the loudnorm filter's linear option accepts, said at the end of a refusal such as \"The loudnorm filter's linear can't be “false”: <this>.\" Written without its full stop.",
       "extractionState" : "manual",
@@ -92821,6 +92977,162 @@
         }
       }
     },
+    "bookExport.pdfCouldNotBeWritten" : {
+      "comment" : "Why the export of a PDF failed, after the file's name in a failure sentence such as \"Couldn't export Moby-Dick - Text.pdf: ...\". \"Tags\" is PDF's own word for the marks that tell a screen reader what is a heading, a list, or a table. EPUB and Word are choices of the same picker as PDF.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "تعذّرت كتابة ملف PDF مع وسومه الخاصة بقارئات الشاشة. اختر EPUB أو Word بدلاً من ذلك."
+          }
+        },
+        "bn" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "স্ক্রিন রিডারের জন্য ট্যাগসহ PDF লেখা যায়নি। এর বদলে EPUB বা Word বেছে নিন।"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Das PDF konnte nicht mit seinen Tags für Screenreader geschrieben werden. Wähle stattdessen EPUB oder Word."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The PDF could not be written with its tags for screen readers. Choose EPUB or Word instead."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "No se pudo escribir el PDF con sus etiquetas para lectores de pantalla. Elige EPUB o Word en su lugar."
+          }
+        },
+        "fa" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "PDF با برچسب‌هایش برای صفحه‌خوان‌ها نوشته نشد. به‌جای آن EPUB یا Word را انتخاب کنید."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Le PDF n’a pas pu être écrit avec ses balises pour les lecteurs d’écran. Choisissez plutôt EPUB ou Word."
+          }
+        },
+        "he" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "לא ניתן היה לכתוב את ה-PDF עם התגים שלו לקוראי מסך. יש לבחור במקום זאת EPUB או Word."
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "स्क्रीन रीडर के लिए टैग के साथ PDF लिखा नहीं जा सका। इसकी जगह EPUB या Word चुनें।"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "PDF tidak dapat ditulis dengan tag untuk pembaca layar. Pilih EPUB atau Word sebagai gantinya."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Non è stato possibile scrivere il PDF con i suoi tag per gli screen reader. Scegli invece EPUB o Word."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "スクリーンリーダー用のタグを付けた PDF を書き込めませんでした。代わりに EPUB か Word を選んでください。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "화면 낭독기용 태그가 있는 PDF를 쓸 수 없습니다. 대신 EPUB 또는 Word를 선택하십시오."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "De PDF kon niet worden geschreven met zijn tags voor schermlezers. Kies in plaats daarvan EPUB of Word."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Nie udało się zapisać pliku PDF ze znacznikami dla czytników ekranu. Zamiast tego wybierz EPUB lub Word."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Não foi possível gravar o PDF com suas tags para leitores de tela. Em vez disso, escolha EPUB ou Word."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Не удалось записать PDF с тегами для программ экранного доступа. Выберите вместо него EPUB или Word."
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "PDF-filen kunde inte skrivas med sina taggar för skärmläsare. Välj EPUB eller Word i stället."
+          }
+        },
+        "th" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "ไม่สามารถเขียน PDF พร้อมแท็กสำหรับโปรแกรมอ่านหน้าจอได้ ให้เลือก EPUB หรือ Word แทน"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "PDF, ekran okuyucular için etiketleriyle yazılamadı. Bunun yerine EPUB veya Word seçin."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Не вдалося записати PDF із тегами для програм екранного доступу. Натомість виберіть EPUB або Word."
+          }
+        },
+        "ur" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "PDF کو اسکرین ریڈرز کے لیے اس کے ٹیگز کے ساتھ لکھا نہیں جا سکا۔ اس کے بجائے EPUB یا Word منتخب کریں۔"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Không thể ghi PDF cùng các thẻ dành cho trình đọc màn hình. Hãy chọn EPUB hoặc Word thay thế."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "无法写入带有屏幕阅读器标签的 PDF。请改为选取 EPUB 或 Word。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "無法寫入帶有螢幕閱讀器標籤的 PDF。請改為選擇 EPUB 或 Word。"
+          }
+        }
+      }
+    },
     "bookExport.picturesLeftOut.files" : {
       "comment" : "A sentence of what an export says once it ends: several exported files were written without some of their books' pictures. %@ is the files' names as a list, such as \"A.epub, B.epub, C.epub, and 4 more\".",
       "extractionState" : "manual",
@@ -158282,7 +158594,7 @@
       }
     },
     "common.none" : {
-      "comment" : "A choice of the Rewind on Resume unit picker: playback resumes where it stopped, with no rewinding.\nChoice in a Sound Effects pop-up button of Settings: no sound plays for the event.\nShown in place of a keyboard shortcut when an action has none.",
+      "comment" : "A choice of the Rewind on Resume unit picker: playback resumes where it stopped, with no rewinding.\nChoice in a Sound Effects pop-up button of Settings: no sound plays for the event.",
       "extractionState" : "manual",
       "localizations" : {
         "ar" : {
@@ -582321,6 +582633,162 @@
           "stringUnit" : {
             "state" : "machine_translated",
             "value" : "請儲存一份沒有密碼的副本，然後輸入該副本。"
+          }
+        }
+      }
+    },
+    "pdfExportWriter.hint" : {
+      "comment" : "The hint of the Convert to picker in the Export dialog while PDF is chosen. \"Tagged\" is PDF's own word for a file that marks its headings, lists, and tables for screen readers.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "ملف PDF موسوم للطباعة والمشاركة. تجد قارئات الشاشة عناوينه الرئيسية وقوائمه وجداوله وروابطه وأوصاف صوره، وعناوينه الرئيسية هي مخططه التفصيلي."
+          }
+        },
+        "bn" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "ছাপা ও শেয়ার করার জন্য ট্যাগযুক্ত PDF। স্ক্রিন রিডার এর হেডিং, তালিকা, টেবিল, লিংক ও ছবির বর্ণনা খুঁজে পায়, আর এর হেডিংগুলোই এর আউটলাইন।"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Ein PDF mit Tags zum Drucken und Teilen. Screenreader finden seine Überschriften, Listen, Tabellen, Links und Bildbeschreibungen, und seine Überschriften bilden seine Gliederung."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "A tagged PDF for printing and sharing. Screen readers find its headings, lists, tables, links, and picture descriptions, and its headings are its outline."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Un PDF etiquetado para imprimir y compartir. Los lectores de pantalla encuentran sus encabezados, listas, tablas, enlaces y descripciones de imágenes, y sus encabezados forman su esquema."
+          }
+        },
+        "fa" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "PDF برچسب‌دار برای چاپ و هم‌رسانی. صفحه‌خوان‌ها سرفصل‌ها، فهرست‌ها، جدول‌ها، پیوندها و توصیف‌های تصویر آن را پیدا می‌کنند و سرفصل‌هایش طرح کلی آن هستند."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Un PDF balisé pour l’impression et le partage. Les lecteurs d’écran y trouvent les en-têtes, les listes, les tableaux, les liens et les descriptions d’images, et ses en-têtes forment son plan."
+          }
+        },
+        "he" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "PDF מתויג להדפסה ולשיתוף. קוראי מסך מוצאים בו את הכותרות, הרשימות, הטבלאות, הקישורים ותיאורי התמונות, והכותרות שלו הן המתאר שלו."
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "छापने और साझा करने के लिए टैग वाला PDF। स्क्रीन रीडर इसकी हेडिंग, सूचियाँ, तालिकाएँ, लिंक और चित्रों के वर्णन पाते हैं, और इसकी हेडिंग ही इसकी आउटलाइन हैं।"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "PDF bertag untuk dicetak dan dibagikan. Pembaca layar menemukan tajuk, daftar, tabel, tautan, dan deskripsi gambarnya, dan tajuknya menjadi kerangkanya."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Un PDF con tag per la stampa e la condivisione. Gli screen reader ne trovano intestazioni, elenchi, tabelle, link e descrizioni delle immagini, e le intestazioni ne formano la struttura."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "印刷や共有に向いたタグ付き PDF です。スクリーンリーダーは見出し、リスト、表、リンク、画像の説明を見つけられ、見出しがそのままアウトラインになります。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "인쇄와 공유를 위한 태그 지정 PDF입니다. 화면 낭독기가 표제, 목록, 표, 링크, 이미지 설명을 찾을 수 있으며, 표제가 개요가 됩니다."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Een getagde PDF om af te drukken en te delen. Schermlezers vinden de koppen, lijsten, tabellen, links en beschrijvingen van afbeeldingen, en de koppen vormen het overzicht."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Plik PDF ze znacznikami, do drukowania i udostępniania. Czytniki ekranu znajdują jego nagłówki, listy, tabele, łącza i opisy obrazów, a jego nagłówki tworzą jego konspekt."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Um PDF com tags para imprimir e compartilhar. Os leitores de tela encontram seus cabeçalhos, listas, tabelas, links e descrições de imagens, e seus cabeçalhos formam sua estrutura de tópicos."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "PDF с тегами для печати и отправки. Программы экранного доступа находят в нём заголовки, списки, таблицы, ссылки и описания изображений, а его заголовки образуют его структуру."
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "En taggad PDF för utskrift och delning. Skärmläsare hittar dess rubriker, listor, tabeller, länkar och bildbeskrivningar, och rubrikerna är dess disposition."
+          }
+        },
+        "th" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "PDF ที่ติดแท็กสำหรับพิมพ์และแชร์ โปรแกรมอ่านหน้าจอจะพบหัวข้อ รายการ ตาราง ลิงก์ และคำบรรยายรูปภาพ และหัวข้อเหล่านั้นเป็นโครงร่างของไฟล์"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Yazdırmak ve paylaşmak için etiketli bir PDF. Ekran okuyucular başlıklarını, listelerini, tablolarını, bağlantılarını ve resim betimlemelerini bulur; başlıkları aynı zamanda anahattıdır."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "PDF із тегами для друку та поширення. Програми екранного доступу знаходять у ньому заголовки, списки, таблиці, посилання й описи зображень, а його заголовки утворюють його структуру."
+          }
+        },
+        "ur" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "چھاپنے اور شیئر کرنے کے لیے ٹیگ شدہ PDF۔ اسکرین ریڈرز اس کی سرخیاں، فہرستیں، جدولیں، لنکس اور تصاویر کی تفصیلات تلاش کر لیتے ہیں، اور اس کی سرخیاں ہی اس کی آؤٹ لائن ہیں۔"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "PDF được gắn thẻ để in và chia sẻ. Trình đọc màn hình tìm thấy các đề mục, danh sách, bảng, liên kết và mô tả hình ảnh trong đó, và các đề mục cũng là đề cương của tệp."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "带标签的 PDF，适合打印和共享。屏幕阅读器可找到其中的章节标题、列表、表格、链接和图片描述，章节标题同时构成其大纲。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "帶標籤的 PDF，適合列印和分享。螢幕閱讀器可找到其中的標題、列表、表格、連結和圖片描述，標題同時構成其大綱。"
           }
         }
       }

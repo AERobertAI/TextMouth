@@ -1323,8 +1323,7 @@ struct RenameFolderSheet: View {
                     OperationFailureNotice.run(onRename, isWorking: $isWorking, failureMessage: $failureMessage)
                 }
                 .keyboardShortcut(.return, modifiers: [])
-                .disabled(BookFolder.normalizedName(newName) == nil
-                          || BookFolder.normalizedName(newName) == currentName)
+                .disabled(!BookFolder.canRename(to: newName, from: currentName))
             }
             .disabled(isWorking)
         }

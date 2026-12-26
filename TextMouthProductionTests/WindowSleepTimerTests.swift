@@ -961,6 +961,6 @@ final class TestReaderWindow {
 /// A window that says it is the key window, without being on screen: the
 /// window a menu command and a gesture with no one named follow, so a test
 /// can tell the focused reader from one in a window that is not key.
-final class KeyStubWindow: NSWindow {
+final class KeyStubWindow: SilentTestWindow {
     override var isKeyWindow: Bool { true }
 }

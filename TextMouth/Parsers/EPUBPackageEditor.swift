@@ -352,9 +352,9 @@ package enum EPUBPackageEditor {
         var changes: [Change] = []
 
         /// Whether `element` reads as `value` already, apart from the white
-        /// space around either.
+        /// space around either, comparing stored Unicode scalars (B339).
         func reads(_ element: XMLElement, as value: String) -> Bool {
-            trimmed(element.stringValue ?? "") == trimmed(value)
+            trimmed(element.stringValue ?? "").hasSameSpelling(as: trimmed(value))
         }
 
         /// Plans `value` for the first element named `name`, or for a new
@@ -379,7 +379,7 @@ package enum EPUBPackageEditor {
         let namesNoOne = AuthorPlaceholder.isUnknownAuthor(author)
         let readsAsTyped: Bool
         if let read = EPUBParser.authorName(in: document, index: index) {
-            readsAsTyped = trimmed(read) == author
+            readsAsTyped = trimmed(read).hasSameSpelling(as: author)
         } else {
             readsAsTyped = namesNoOne
         }

@@ -4,6 +4,161 @@ Part of [TextMouth's documentation](../../README.md).
 
 Every version of TextMouth, newest first, and what changed for you in each.
 
+## 0.6.14 (December 26, 2026)
+
+Update TextMouth on every device together.
+Your braille books, and books of rich text with attachments, are read once more after the update. Bookmarks and notes keep their places.
+
+### New
+
+- Export a book as a Word (.docx) or OpenDocument (.odt) document whose headings you can move through with your screen reader.
+- Export converts an audiobook to M4B, MP3, FLAC and other formats, as one file with chapters or track by track.
+- Open saved emails and mailboxes as books, on the Mac and the iPhone.
+  Each message has a heading, its attachments are named, quoted replies are read as they were written, and pictures on the internet are never fetched.
+  A mailbox exported from Apple Mail is a folder: add it with Import Folder.
+- Reading, in Book Information, offers Narrator and Text for a narrated EPUB or a DAISY audio book.
+  Text reads the book's words in your own voice instead of its recording, without losing your place.
+  Narrator is the choice at first, for each book, and each device keeps its own.
+  Add a DAISY book again if you added it before this version, to have its text.
+- TextMouth can read the headers and footers of documents, slides and spreadsheets, once where they begin or change: turn on Read headers and footers in Settings.
+  Read comments, also off at first, reads a document's comments after its text, with the name of who wrote each. It doesn't read those of slides or sheets.
+  Turn Read slide numbers off to hear a slide's heading without its number.
+- Search Library can download the text of your books in the cloud when you ask for it, without their audio or originals.
+  It shows matches as they arrive and keeps them when you cancel.
+- Export a transcript as Markdown or plain text with each paragraph's start time.
+- On the iPhone, a RAR archive in several volumes can be imported.
+  Choose all its volumes together, or send them from another app. If one is missing, TextMouth names it.
+
+### VoiceOver
+
+- On the Mac, Control-Tab takes VoiceOver from Plain Text to Play and back again.
+- In Formatted Text on the Mac, VoiceOver goes along when you skip, press Next or Previous Heading, or use Go to Page from inside the text. Before, it did so only some of the time.
+- In Formatted Text on the iPhone, a skip to another place in the same paragraph brings VoiceOver back to that paragraph while the book plays, if you had swiped on.
+- VoiceOver reads the paragraph at your place as it comes to Formatted Text on the Mac. Before, it often said only "Book content web content group", or read another place.
+- In Kept Copies on the Mac, the result is spoken once the question has closed, and is no longer cut off.
+- In the Library, VoiceOver names each progress bar for its work, such as an import or a conversion.
+
+### Library
+
+- Sort by Series keeps each series together in number order. Books in no series follow by title.
+- Library views can ask for a series or a narrator, and Speak Full Info says both.
+- Show the narrator of audiobooks adds the narrator to an audiobook's row. It is off at first, in Settings under Titles, which on the Mac is in the Library tab.
+- Search Library says how many books it skipped because they have a password, and a locked book's row says Locked as soon as the book is added.
+- Find Duplicate Books on the Mac says which copy you are reading, as on the iPhone.
+
+### Books and files
+
+- Also write to the library's copy of the EPUB file, in Book Information, writes the series too.
+- An audiobook's manifest.json can name the series, its number and the narrator.
+- When you edit an audiobook's audio, its file keeps the narrator, series and number, where other apps read them.
+  So does a book converted from WavPack, Monkey's Audio, True Audio, Windows Media or Speex as you add it.
+- A FLAC file you add keeps the title and author from its tags.
+- Adding several protected books asks for their password once, when the import ends.
+- A UTF-16 text file that doesn't say so is recognized far more often, in the scripts of India and in short Chinese, Japanese and Korean texts.
+  Text Encoding in Book Information now offers UTF-16.
+- On the Mac, the title, author and table of contents of an EPUB in an older encoding keep their accented letters.
+- Rich text with attachments reads its pictures and names its other attached files where they stand.
+- A playlist you add goes from track to track without the quarter-second pause that TextMouth added before. Playlists you already have keep it.
+- On the iPhone, Book Information says where an audiobook's transcript came from, as on the Mac.
+- On the Mac, Finder offers TextMouth for PLS and XSPF playlists, and for a WavPack correction file (.wvc), which opens with its recording.
+- A damaged feed, or a damaged OPML file, keeps the titles, paragraphs and spaces of what can be read.
+- Some damaged documents and feeds, and a damaged picture mark in a book's text, could close TextMouth. They no longer do.
+  A book that closes it while it is being brought up to date is left as it was until the next version, and TextMouth names it once.
+- An OpenDocument spreadsheet (.ods) with a huge run of hidden cells opens at once.
+- On the iPhone, Import Folder keeps links, and files that iCloud hasn't downloaded yet, in their own places. Until now the first tracks of two discs could meet in one.
+  If it can't open a folder inside the one you chose, it names that folder and imports nothing. Until now that folder's files were missing from the book without a word.
+
+### Scanned PDFs
+
+- When a scanned book is read again and some pages come back with less text, TextMouth says how many and asks: Use Better Pages, Use All New Text, or Change Nothing.
+- When you open a scanned PDF that an earlier version read, TextMouth asks whether to read its pages again. You can press Play at once.
+
+### Exporting
+
+- Exporting an audiobook's audio tells you which tracks are missing from the book, before the export and at its end.
+- Braille exports show the printed book's page numbers, and web page exports mark where each page begins.
+- A CUE sheet exported with the audio names the files as they were saved, with any number added to their names.
+- If something you checked is gone by the time you press Export, the end says so, and the rest is exported.
+- The audio editor's Export can write FLAC files with the title, author and chapters.
+- Reset All to Defaults in Filter Presets asks first on the Mac too.
+
+### Braille
+
+- Braille exports write raised and lowered figures, as in m², H₂O and note numbers, by each code's rules.
+  American and British braille also write × and −, and American braille § and ¶.
+- American braille exports keep italic and bold where the words read back unchanged, and more emphasized words are read without stray periods.
+- British contracted braille follows the rule book's word list more closely, and words such as "afterword" and "colourblind" read back correctly.
+- Contracted American and British braille exports write a word drawn out, as in "so-o-o", without its whole-word sign, as the rules ask.
+- American and British braille exports open the quotation in "''Twas nothing,' he said", typed with straight marks. 0.6.13 wrote two apostrophes.
+- Contracted Korean braille exports keep "com" in an English word after a dash. Until now it was lost.
+- Braille exports write the hyphens, dashes and quotation marks of typeset books in every language that has a typed one.
+  "well‐known" with such a hyphen, or "«Oui»", had a code such as '\x2010' in American braille, German braille and many others.
+- Books in contracted American and British braille read the hyphen before a name, as in "-John". Until now it was read as "com".
+- Books in Bashkir, Hungarian, Hebrew, Swedish and Lithuanian, and on the iPhone in Greek, can be exported to braille whatever quotation marks, brackets or emoji they have.
+- A book's own braille characters are exported as themselves with nearly every braille table.
+- Books in contracted American and British braille read words such as "aftermath", "armchair" and "Lloyd" correctly.
+
+### Audio and the sleep timer
+
+- With the iPhone locked or another app open, the gesture that restarts the timer says "Timer restarted: 30 minutes." in the book's voice before the book goes on.
+- While the audio editor is open on the iPhone, Next, Previous and the skip buttons of the lock screen and AirPods move 10 seconds in the edited audio, never in the paused book.
+- After you cancel a conversion in the reader, VoiceOver goes to Play if Play started it.
+- An audiobook whose conversion a full disk stops stays as it was. Before, it could play nothing afterwards.
+
+### Keys on the iPhone
+
+- Command-Comma opens Settings from the Library.
+  Command-Period stops a library search, and cancels an import or conversion in the Library, or a download or conversion in the reader.
+  Command-Return saves Book Information.
+- With a US keyboard on the iPhone, Command-Plus makes the speech faster. It did nothing.
+- With a hardware keyboard on the iPhone, Command-Period stops a recording in New Recording, as its hint says. It did nothing.
+- Page Down, Home, F5 and other keys that type nothing no longer count as the start of a title in the Library. TextMouth answered them with "No matches".
+- Keys such as the one for Speak Import Progress work in a sheet over a folder you have just renamed.
+
+### Removing books
+
+- You can remove a book while its audio is being converted. The question says that this stops the conversion.
+- Removing a book closes its windows and saves your place, and the question says so. On the Mac, unsaved audio edits are asked about first.
+- A removal takes only what its question named, and in the way it said.
+  If sync or the Trash setting changed while it waited, nothing goes, and TextMouth asks you to try again.
+- Deleting a folder with its books takes only those that were there when TextMouth asked, and names one that came or changed since.
+- Two books that share their files can be deleted one by one. The files stay until the last one goes.
+
+### Nothing gets lost
+
+- Any archive now stays after its import when it holds something that didn't get into your library, such as another book or a transcript, and TextMouth names it.
+- On the Mac, the volumes of a RAR archive go to the Trash or are deleted together. If one was renamed, moved, changed or is locked, all stay.
+- A file sent to the iPhone stays until your library has all of it.
+  If its import fails you can try again, remove it or keep it, and Settings lists it under Storage.
+- When two Macs share a library folder and one saves over the other's list of books, TextMouth keeps a copy of that list, and tells you where it is the next time it opens.
+- TextMouth's own cleanup leaves a podcast episode alone while its audio is being converted or its transcript changed.
+- Replace Existing keeps a file that another book still uses.
+- Delete Feed and Rebuild Library Index keep what a newer version of TextMouth added.
+- On the iPhone, Save in Edit Text keeps the earlier text in Kept Copies until the new one is taken, in case TextMouth closes meanwhile.
+  If you go on typing while it saves, the editor stays open on the newer text. Until now that typing was lost.
+- If TextMouth isn't allowed to read one of its own files, it can read the new one that it writes in its place.
+  On macOS 27.2.1 it couldn't, so a library whose index you had rebuilt asked for it again at every launch.
+
+### Sync
+
+- When you quit TextMouth on the Mac, your place goes to the sync folder right away, so your iPhone can pick up where you stopped.
+  On both, a book that is still downloading no longer holds your place back when you quit or leave TextMouth.
+- If a device's clock is ahead, editing a book's audio on another device no longer brings the book back after you removed it.
+- A new title or author of an audiobook of tracks no longer turns back into the old one on your other devices.
+- A bookmark you rename or remove stays so when the book's audio is edited on another device, even if a device's clock is ahead.
+- A damaged text file in the sync folder no longer keeps a book from downloading.
+- Text you changed with Edit Text in TextMouth 0.6.9 or earlier is kept when another device downloads the book for the first time.
+- A book that another device changed is counted in the sync's status when the new version doesn't fit on the disk. Before, nothing told you.
+- Sync Now reads your other devices' changes before it sends removals it had held back, and says why when it can't.
+- On the iPhone, sync leaves an audiobook alone while you have its manifest open in Edit Manifest.
+
+### Known
+
+- On the Mac, after you have moved VoiceOver with its own keys to a chapter's heading, or back into the text from something that isn't a control, the next skip can leave it there.
+- In Formatted Text, a choice in Headings, Bookmarks or Search in Book still moves only the speech, and VoiceOver stays on its paragraph.
+- A narrated book's passages that weren't recorded are not read yet.
+- What another Mac writes into a shared library folder in the same instant as yours can still be lost.
+
 ## 0.6.13 (December 26, 2026)
 
 Update TextMouth on every device together.

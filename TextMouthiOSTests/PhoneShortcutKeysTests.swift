@@ -396,8 +396,8 @@ final class PhoneShortcutKeysTests: XCTestCase {
         XCTAssertTrue(isBusy)
     }
 
-    /// iOS gives the app Command-Period only as a command. The window has one, ahead of the system's, only while a card
-    /// of the Library in front can be cancelled. A held key comes again at once, and must not cancel the next book.
+    /// Command-Period comes as a command of the menu. The window takes it, ahead of the system, only while a card of
+    /// the Library in front can be cancelled. A held key comes again at once, and must not cancel the next book.
     func testTheWindowTakesCommandPeriodForACardOfTheLibrary() throws {
         var isBusy = false
         var cancels = 0
@@ -425,6 +425,19 @@ final class PhoneShortcutKeysTests: XCTestCase {
         XCTAssertTrue(host.press(PhoneShortcuts.help, at: 1))
         XCTAssertTrue(waitUntil(within: 20) { !host.belongsToFrontScreen })
         XCTAssertNil(stopCommand(of: window), "The sheet in front lost its own use of the key")
+    }
+
+    /// UIKit names the keys that type nothing in words, and Command-Period as Escape. The Library took those words for a
+    /// title: it kept Command-Period from its card, and said "No matches" at Page Down (B332).
+    func testAKeyThatTypesNothingIsNoTitle() {
+        let named = [
+            UIKeyCommand.inputEscape, UIKeyCommand.inputDelete, UIKeyCommand.inputPageUp, UIKeyCommand.inputPageDown,
+            UIKeyCommand.inputHome, UIKeyCommand.inputEnd, UIKeyCommand.inputUpArrow, UIKeyCommand.inputDownArrow,
+            UIKeyCommand.inputLeftArrow, UIKeyCommand.inputRightArrow, UIKeyCommand.f1, UIKeyCommand.f12,
+        ]
+        for name in named {
+            XCTAssertFalse(LibraryTitleTyping.isTyping(name, modifiers: []), "\(name.debugDescription) types a title")
+        }
     }
 
     /// Stop in New Recording has the same key, and needs the same command while something records. One that UIKit held
