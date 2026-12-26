@@ -367,7 +367,7 @@ The Book menu holds:
 - Clean Up Transcript (Experimental)… and Delete Transcript…, for a transcribed one,
 - [Describe Pictures…](describing-pictures.md), for an EPUB,
 - Edit Audio…, for an audiobook other than a feed's episode (see [Editing audio](editing-audio.md)),
-- Move to Library…, for an episode or article downloaded in its feed (see [Podcasts and article feeds](feed-commands.md)),
+- Move to Library…, for an episode or article downloaded in its feed (see [Feed, episode, and article commands](feed-commands.md)),
 - [Reload from Web](book-information.md#web-address-and-reading), for a book added from a web address,
 - and last Remove Password…, for a book you unlocked with its password (see [Documents protected by a password](import-progress-and-errors.md#documents-protected-by-a-password)).
 
