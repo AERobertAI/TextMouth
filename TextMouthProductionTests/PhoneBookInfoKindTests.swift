@@ -1,4 +1,3 @@
-import Combine
 import XCTest
 import TextMouthBase
 @testable import TextMouth
@@ -121,36 +120,6 @@ extension PhoneBookInfoKindTests {
             } else {
                 XCTAssertThrowsError(try copy.text(in: folder))
             }
-        }
-    }
-
-    /// Closing a question or problem twice publishes once. The next question still
-    /// carries its own choice, and even the same problem can be reported again.
-    @MainActor
-    func testKeptCopyAlertsIgnoreOnlyRepeatedDismissals() throws {
-        let folder = try makeSandboxDirectory("Kept Alert")
-        try Data("Notes".utf8).write(to: folder.appendingPathComponent("content.md.edited-1"))
-        let copy = try XCTUnwrap(PhoneKeptCopy.list(in: folder).first)
-        let model = KeptCopiesModel(book: episode, library: LibraryViewModel(initializeServices: false))
-        var changes = 0
-        let watch = model.objectWillChange.sink { changes += 1 }
-        defer { watch.cancel() }
-
-        for deleting in [false, true] {
-            changes = 0
-            model.question = .init(copy: copy, isDeleting: deleting)
-            XCTAssertEqual(model.question?.isDeleting, deleting)
-            model.question = nil
-            model.question = nil
-            XCTAssertNil(model.question)
-            XCTAssertEqual(changes, 2)
-
-            changes = 0
-            model.problem = "No space."
-            model.problem = nil
-            model.problem = nil
-            XCTAssertNil(model.problem)
-            XCTAssertEqual(changes, 2)
         }
     }
 

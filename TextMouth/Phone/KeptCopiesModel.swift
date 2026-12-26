@@ -29,27 +29,10 @@ final class KeptCopiesModel: ObservableObject {
     @Published private(set) var copies: [Copy] = []
     /// Whether a copy is being deleted, put back or handed out. The list takes no other command meanwhile.
     @Published private(set) var isWorking = false
-    // SwiftUI can send a second dismissal during a view update. Its binding can still
-    // see the old value, so discard repeated dismissals at the model.
-    @Published private var pendingQuestion: Question?
-    @Published private var reportedProblem: String?
-
-    /// The question on show. Even another question with the same title owns its own copy.
-    var question: Question? {
-        get { pendingQuestion }
-        set {
-            if newValue != nil || pendingQuestion != nil { pendingQuestion = newValue }
-        }
-    }
-
-    /// Why the last command did nothing, cleared once the listener dismisses it or another command begins.
-    var problem: String? {
-        get { reportedProblem }
-        set {
-            if newValue != nil || reportedProblem != nil { reportedProblem = newValue }
-        }
-    }
-
+    /// The question on show, if any.
+    @Published var question: Question?
+    /// Why the last command did nothing; nil once another begins.
+    @Published var problem: String?
     /// Whether the book has text of its own or a transcript's, and whether the editor can take it.
     private var hasTranscript = false, hasCache = false
 

@@ -604,12 +604,6 @@ extension Binding where Value == Bool {
     static func droppingRepeats<Model: AnyObject>(_ model: Model, _ flag: ReferenceWritableKeyPath<Model, Bool>) -> Binding {
         .droppingRepeats(get: { model[keyPath: flag] }, set: { model[keyPath: flag] = $0 })
     }
-
-    /// For a binding already made. Its setter must still handle a dismissal during a view update.
-    @MainActor
-    var droppingRepeats: Binding {
-        .droppingRepeats(get: { wrappedValue }, set: { wrappedValue = $0 })
-    }
 }
 
 // MARK: - Operation Failure Notice
