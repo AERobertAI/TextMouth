@@ -938,13 +938,15 @@ final class StoreUpdateTests: XCTestCase {
             let world = try await makeWorld()
             let next = try nextVersion(world) { package in
                 if dropped {
+                    // Both go: a plan reads the files that stay first, and the descriptions must come after the book's file.
                     try FileManager.default.moveItem(
                         at: package.appendingPathComponent(Name.book), to: package.appendingPathComponent("edition.txt")
                     )
+                    try FileManager.default.removeItem(at: package.appendingPathComponent(Name.descriptions))
                 } else {
                     try self.write("Their edition", as: Name.book, in: package)
+                    try self.write("New descriptions", as: Name.descriptions, in: package)
                 }
-                try self.write("New descriptions", as: Name.descriptions, in: package)
             }
             // The descriptions are read after the book's file, and are the same before and after, with the pipe's date.
             let book = world.second.appendingPathComponent(Name.book)
