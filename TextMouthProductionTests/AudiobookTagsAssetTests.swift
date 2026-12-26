@@ -48,6 +48,38 @@ final class AudiobookTagsAssetTests: XCTestCase {
         }
     }
 
+    /// Only after reading ARTIST does the reader know the performer is
+    /// the author again. The composer then supplies the narrator. Replace
+    /// comments in the fixture without changing a block's byte count.
+    func testFLACUsesTheAuthorWhenItChoosesTheNarrator() async throws {
+        let folder = try makeSandboxDirectory("FLAC details")
+        let file = folder.appendingPathComponent("Spoken.flac")
+        var bytes = try Data(contentsOf: FLACCueSheetReaderTests.sample)
+        for (old, replacement) in [
+            ("CHAPTER001=00:00:00.000", "GENRE=Audiobook"),
+            ("CHAPTER002=00:00:01.500", "ALBUM=Port Fees"),
+            ("CHAPTER003=00:00:03.000", "DATE=1999"),
+            ("CHAPTER002NAME=Tone 660 Hz - second", "PERFORMER=TextMouth Test"),
+            ("CHAPTER001NAME=Tone 440 Hz", "COMPOSER=Ruth Matos"),
+            ("CHAPTER003NAME=Tone 880 Hz (café)", "SERIES=Harbour Notices"),
+        ] {
+            let range = try XCTUnwrap(bytes.range(of: Data(old.utf8)), old)
+            let padded = replacement.padding(toLength: range.count, withPad: " ", startingAt: 0)
+            guard padded.utf8.count == range.count, padded.hasPrefix(replacement) else {
+                return XCTFail("The comment doesn't fit the fixture")
+            }
+            bytes.replaceSubrange(range, with: padded.utf8)
+        }
+        try bytes.write(to: file)
+        let tags = await AudioPlaybackService.extractFullMetadata(from: file)
+        XCTAssertEqual(tags.artist, "TextMouth Test")
+        XCTAssertEqual(tags.album, "Port Fees")
+        XCTAssertEqual(tags.genre, "Audiobook")
+        XCTAssertEqual(tags.year, "1999")
+        XCTAssertEqual(tags.details.series, "Harbour Notices")
+        XCTAssertEqual(tags.details.narrators, ["Ruth Matos"])
+    }
+
     /// An MP3's texts, and its movement, whose frames AVFoundation gives as
     /// bytes alone.
     func testAnMP3NamesThem() async throws {

@@ -207,7 +207,7 @@ package enum OwnAudioTagReader {
     /// named (`TXXX`), such as SERIES. None for every other frame.
     ///
     /// Not private: AVFoundation gives a movement's frames as bytes alone
-    /// (`AudiobookTags.details(ofAsset:author:)`).
+    /// (`AudiobookTags.filling(_:from:)`).
     package static func detailTags(forFrame identifier: String, holding content: ArraySlice<UInt8>) -> [AudiobookTags.Tag] {
         var texts = id3v2Texts(content)
         let name: String
