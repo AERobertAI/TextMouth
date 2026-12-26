@@ -261,13 +261,50 @@ final class DOCXMarginTests: XCTestCase {
         XCTAssertTrue(damage.first?.contains("word/a.xml") == true, "\(damage)")
     }
 
-    /// A file made to say two long headers by turns, in thousands of sections,
+    /// Several relationships can name the same part. The first actual
+    /// use should pay for it once. After the budget is spent the reader
+    /// can still inherit it, but must open no more parts.
+    func testOneReadPerPartAndNonePastTheBudget() throws {
+        var visited: [String] = []
+        var decoded: [String] = []
+        var reader = DOCXMarginReader(part: { path, limit in
+            if path == DOCXParser.Part.settings { return nil }
+            visited.append(path)
+            XCTAssertEqual(limit, visited.count == 1 ? 6 : 3)
+            return Data("abc".utf8)
+        }, lines: { _, path in
+            decoded.append(path)
+            return ([path], nil)
+        })
+        var first = DOCXSection()
+        first.margins.add(.header, ["r:id": "a"])
+        first.margins.add(.footer, ["r:id": "b"])
+        first.margins.add(.header, ["r:id": "unused", "w:type": "even"])
+        var second = DOCXSection()
+        second.margins.add(.header, ["r:id": "c"])
+        var third = DOCXSection()
+        third.margins.add(.header, ["r:id": "d"])
+        let targets = ["a": "same.xml", "b": "./same.xml", "c": "next.xml", "d": "past.xml", "unused": "unused.xml"]
+        let result = try reader.margins(of: [first, second, third, DOCXSection()], targets: targets, limit: 6)
+        XCTAssertEqual(visited, ["word/same.xml", "word/next.xml"])
+        XCTAssertEqual(decoded, visited)
+        XCTAssertEqual(result.map { $0.map { $0.line(page: nil) } }, [
+            ["Header: word/same.xml", "Footer: word/same.xml"],
+            ["Header: word/next.xml", "Footer: word/same.xml"],
+            ["Footer: word/same.xml"], ["Footer: word/same.xml"],
+        ])
+    }
+
+    /// A file made to say two long headers by turns, in hundreds of sections,
     /// adds no more than the most the headers of a book may.
     func testHeadersCannotFillTheBook() throws {
-        let long = String(repeating: "tide ", count: 4_000)
+        // Each must fit in a single margin, or none will be read and
+        // even a reader with no whole-book bound would pass.
+        let long = String(repeating: "tide ", count: 1_500)
         let margins = ["a": marginXML(docxParagraph(docxRun("A \(long)"))), "b": marginXML(docxParagraph(docxRun("B \(long)")))]
         let body = (0..<400).map { endOfSection("Words", reference("header", $0.isMultiple(of: 2) ? "a" : "b")) }.joined()
         let read = try markdown(body, margins: margins, as: .headersAndFooters)
+        XCTAssertGreaterThan(read.utf8.count, 900_000)
         XCTAssertLessThan(read.utf8.count, 1_100_000)
         XCTAssertEqual(try heard(read).filter { $0 == "Words" }.count, 400)
     }

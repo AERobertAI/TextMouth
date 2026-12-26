@@ -163,7 +163,7 @@ package enum DOCXParser {
         var margins: [[MarginText]] = []
         if reading.readsHeadersAndFooters {
             var reader = DOCXMarginReader(
-                part: { try extractOptionalData(from: archive, path: $0) },
+                part: { try extractOptionalData(from: archive, path: $0, limit: $1) },
                 lines: { [styles] data, path in
                     try DOCXToMarkdownConverter(
                         data: data, file: path, styles: styles, numbering: numbering, relationships: [:], readsMargin: true
@@ -362,10 +362,13 @@ package enum DOCXParser {
     ///   more than `ArchiveEntryLimits.current` allows, or when the entry
     ///   exists but cannot be unpacked (the ZIP damage is then said in plain
     ///   words, and ZIPFoundation's own error is logged as `DOCX_ZIP_ERROR`).
-    private static func extractOptionalData(from archive: IndexedArchive, path: String) throws -> Data? {
+    private static func extractOptionalData(from archive: IndexedArchive, path: String, limit: Int64? = nil) throws -> Data? {
         guard let entry = archive[path] else { return nil }
         do {
-            return try ArchiveEntryReader.read(entry, in: archive.archive).data
+            // A margin also has a shared budget across its parts. Keep
+            // the ordinary limit for this entry even when that is lower.
+            let bound = limit.map { min($0, ArchiveEntryLimits.current.limit(forEntryAt: entry.path)) }
+            return try ArchiveEntryReader.read(entry, in: archive.archive, limit: bound).data
         } catch let overflow as ArchiveEntryOverflow {
             throw DOCXParserError.malformedXML(file: path, reason: overflow.reason)
         } catch {

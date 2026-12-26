@@ -83,7 +83,15 @@ package struct MarginText: Equatable, Sendable {
     private static let pageStart = Unicode.Scalar(0xFDD2 as UInt32) ?? "\u{FFFD}"
     private static let pageEnd = Unicode.Scalar(0xFDD3 as UInt32) ?? "\u{FFFD}"
 
-    package let kind: Kind
+    package private(set) var kind: Kind
+
+    /// A Word part can be referenced as either margin, even both. Reuse
+    /// the normalized text and key when only its label changes.
+    func labelled(_ kind: Kind) -> Self {
+        var copy = self
+        copy.kind = kind
+        return copy
+    }
     /// What stands apart in it, in order: its paragraphs, the cells of a
     /// table, and the words at the left, in the middle, and at the right of
     /// one line, which a tab parts.
@@ -227,6 +235,9 @@ package struct MarginTracker {
     /// A section begins, on whose pages `texts` stand: what waited for the
     /// words of the section before it, which had none, is forgotten.
     package mutating func begin(_ texts: [MarginText], readsSeparatePage: Bool = true) {
+        // Once a book has used the allowance, changing sections should
+        // no longer format, hash or allocate lines that cannot be heard.
+        guard bytesLeft > 0 else { return }
         section = texts.filter(\.hasWords)
         separatePage = readsSeparatePage && !section.contains(where: \.namesPage)
             ? texts.lazy.compactMap(\.separatePage).first : nil
