@@ -920,6 +920,14 @@ final class LibrarySearchModel: ObservableObject {
     private func runCloud(_ service: LibrarySearchCloud, indices: [Int], checking: Bool, generation: Int) async {
         guard generation == self.generation else { return }
         let start = ContinuousClock.now
+        var width = LibrarySearchCloud.width
+        #if DEBUG
+        // Only count timings, never a query, a title, a path or a book ID.
+        let trial = LibrarySearchCloud.measurementWidth(ProcessInfo.processInfo.environment)
+        width = trial ?? width
+        let before = cloudTally.booksSearched
+        var first: Double?
+        #endif
         var lastAnnouncement = start
         var pending = indices.makeIterator()
         var done = 0
@@ -927,7 +935,7 @@ final class LibrarySearchModel: ObservableObject {
         await withTaskGroup(of: Arrival.self) { group in
             var active = 0
             while !Task.isCancelled && generation == self.generation {
-                while active < LibrarySearchCloud.width, let index = pending.next() {
+                while active < width, let index = pending.next() {
                     let item = cloudOffer.items[index]
                     let current = currentBook(for: item.book, quietly: true) == item.book
                     group.addTask {
@@ -960,6 +968,9 @@ final class LibrarySearchModel: ObservableObject {
                 guard generation == self.generation else { break }
                 done += 1
                 let now = ContinuousClock.now
+                #if DEBUG
+                if first == nil && cloudTally.booksSearched > before { first = SyncFolderIO.seconds(of: now - start) }
+                #endif
                 let speak = done < indices.count && now - lastAnnouncement >= .seconds(10)
                 if speak { lastAnnouncement = now }
                 updateCloudProgress(done: done, total: indices.count, checking: checking,
@@ -967,6 +978,12 @@ final class LibrarySearchModel: ObservableObject {
             }
         }
         guard generation == self.generation else { return }
+        #if DEBUG
+        if let trial, !checking {
+            let elapsed = SyncFolderIO.seconds(of: ContinuousClock.now - start)
+            print("CLOUD SEARCH width \(trial), searched \(cloudTally.booksSearched - before) of \(indices.count), offered bytes \(cloudOffer.bytes ?? 0), first book seconds \(first ?? -1), total seconds \(elapsed)") // l10n: no (opt-in timing)
+        }
+        #endif
         searchTask = nil
         showCloudOffer()
         announceTheEnd()

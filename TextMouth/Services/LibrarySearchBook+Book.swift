@@ -59,6 +59,15 @@ struct LibrarySearchCloud: Sendable {
     static let maximumBytes: Int64 = 32 * 1_048_576
     static let wait: Duration = .seconds(60)
 
+    /// To time real searches on either device, launch a Debug build
+    /// with TEXTMOUTH_MEASURE_CLOUD_SEARCH set to 1 or 3. Use comparable
+    /// uncached selections. Never evict a real book to repeat a trial.
+    static func measurementWidth(_ environment: [String: String]) -> Int? {
+        guard let value = environment["TEXTMOUTH_MEASURE_CLOUD_SEARCH"],
+              let count = Int(value), count == 1 || count == width else { return nil }
+        return count
+    }
+
     /// Keep only the identity and the file to fetch, never a library's
     /// worth of manifests or the bytes of a book on the main actor.
     struct Item: Sendable {

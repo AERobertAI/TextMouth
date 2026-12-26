@@ -241,6 +241,16 @@ private final class OpenLog {
 /// runners that report results made up in the test from a search thread.
 @MainActor
 final class LibrarySearchModelTests: XCTestCase {
+    /// Timing cannot raise the production transfer limit on either device.
+    func testTimingOnlySelectsSerialOrNormalSearches() {
+        let key = "TEXTMOUTH_MEASURE_CLOUD_SEARCH"
+        XCTAssertNil(LibrarySearchCloud.measurementWidth([:]))
+        XCTAssertNil(LibrarySearchCloud.measurementWidth([key: "0"]))
+        XCTAssertNil(LibrarySearchCloud.measurementWidth([key: "772"]))
+        XCTAssertEqual(LibrarySearchCloud.measurementWidth([key: "1"]), 1)
+        XCTAssertEqual(LibrarySearchCloud.measurementWidth([key: "3"]), LibrarySearchCloud.width)
+    }
+
     /// The bytes that would be expensive or private never have to exist.
     /// Only the manifest and the text blob can satisfy a read in this drive.
     private func cloudFixture(
