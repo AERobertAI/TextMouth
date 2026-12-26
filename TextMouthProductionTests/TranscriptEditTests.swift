@@ -188,12 +188,15 @@ final class TranscriptEditTests: XCTestCase {
         let plain = original.components(separatedBy: "\n").filter { !$0.hasPrefix("<!-- time: ") }.joined(separator: "\n")
         try Data(plain.utf8).write(to: cache)
         let baseline = try BookTextEditSessions.baseline(of: book, access: .live).get()
-        let edit = replacing(" Rope coils", with: "\n\n<!-- time: 7ms -->\nRope coils", in: plain)
+        // Keep the editor's exact Markdown, including a soft line break.
+        let wrapped = replacing("Gannet wings fold", with: "**Gannet** wings\nfold", in: plain)
+        let edit = replacing(" Rope coils", with: "\n \n<!-- time: 7ms -->\nRope coils", in: wrapped)
         try Data(edit.utf8).write(to: cache)
         let texts = ReadingTextCache(folder: try makeSandboxDirectory("Edited transcript cache"))
         let checked = BookTextEditSessions.check(book, against: baseline, access: .live, readingTexts: texts)
         guard case .adopted(let taken) = checked.found else { return XCTFail("Edit refused") }
-        let expected = replacing(" Rope coils", with: "\n\n<!-- time: 1500ms -->\nRope coils", in: original)
+        let formatted = replacing("Gannet wings fold", with: "**Gannet** wings\nfold", in: original)
+        let expected = replacing(" Rope coils", with: "\n \n<!-- time: 1500ms -->\nRope coils", in: formatted)
         XCTAssertEqual(try String(contentsOf: cache, encoding: .utf8), expected)
         XCTAssertEqual(taken.markedBytes, Data(expected.utf8))
         let after = try XCTUnwrap(checked.baseline)

@@ -253,10 +253,13 @@ enum TranscriptTextBuilder {
     ) -> String {
         guard chapters.count == sentences.count, chapters.count == audio.chapters.count else { return markdown }
         var lines = markdown.components(separatedBy: "\n").compactMap(MarkdownTranscriptTime.contentLine)
+        // Keep blank lines exactly as an editor saved them.
+        func isBlank(_ line: String) -> Bool { line.utf8.allSatisfy { $0 == 32 || $0 == 9 } }
+        let chapterPrefix = "<!-- chapter: "
         var cursor = 0
         for (number, chapter) in chapters.enumerated() {
             let start = Transcript.milliseconds(AudioBookParser.time(forCharacterOffset: audio.chapters[number].startCharacterOffset))
-            guard lines.indices.contains(cursor), lines[cursor].hasPrefix("<!-- chapter: ") else { return markdown }
+            guard lines.indices.contains(cursor), lines[cursor].hasPrefix(chapterPrefix) else { return markdown }
             cursor += 1
             var offset = 0
             for (part, words) in chapter.text.components(separatedBy: "\n\n").enumerated() {
@@ -265,15 +268,17 @@ enum TranscriptTextBuilder {
                 if part == 0 {
                     guard line.hasPrefix("# ") else { return markdown }
                 } else {
-                    guard RawChapterLines.unescaped(line.trimmingCharacters(in: .whitespaces)).utf8.elementsEqual(words.utf8) else {
-                        return markdown
+                    let first = cursor
+                    while cursor + 1 < lines.count, !isBlank(lines[cursor + 1]), !lines[cursor + 1].hasPrefix(chapterPrefix) {
+                        cursor += 1
                     }
+                    guard isParagraph(lines[first...cursor], reading: words) else { return markdown }
                     let time = TranscriptText.chapterTime(atTextOffset: offset, among: sentences[number])
-                    lines[cursor] = MarkdownTranscriptTime.marker(start.clampedPlus(Transcript.milliseconds(time))) + "\n" + line
+                    lines[first] = MarkdownTranscriptTime.marker(start.clampedPlus(Transcript.milliseconds(time))) + "\n" + line
                 }
                 offset += words.utf16.count + 2
                 cursor += 1
-                while lines.indices.contains(cursor), lines[cursor].isEmpty { cursor += 1 }
+                while lines.indices.contains(cursor), isBlank(lines[cursor]) { cursor += 1 }
             }
         }
         guard cursor == lines.count else { return markdown }
@@ -286,6 +291,20 @@ enum TranscriptTextBuilder {
             pair.0.text.utf8.elementsEqual(pair.1.text.utf8) && pair.0.headings == pair.1.headings
         }) else { return markdown }
         return marked
+    }
+
+    /// Most paragraphs are still one line of literal words. For a hand
+    /// edit with emphasis, smart punctuation or wrapping, ask the parser
+    /// whether the lines still form one paragraph. The final read above
+    /// checks the words and offsets in the context of the whole chapter.
+    private static func isParagraph(_ lines: ArraySlice<String>, reading words: String) -> Bool {
+        if lines.count == 1, let line = lines.first, RawChapterLines.unescaped(line).utf8.elementsEqual(words.utf8) {
+            return true
+        }
+        let single = try? MarkdownTree.read(lines.joined(separator: "\n"), within: MarkupGuard.limits) { document in
+            document.firstChild?.kind == .paragraph && document.firstChild?.next == nil
+        }
+        return single == true
     }
 
     // MARK: - The Index
