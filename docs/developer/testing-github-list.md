@@ -101,6 +101,7 @@ A `voiceover` part's request names the versions of the app to measure, and they 
 - The iPhone's suite in pieces is `iphone-tests` with `{"ios_ui": true}`, in **four pieces** of 70 minutes (five on older versions whose runner holds a 1.25 margin for the interface tests ahead of the unit tests).
   Its runner gives the unit tests their recorded time with a margin before holding back the interface tests' 1.25 margin, keeps the late runs' recorded time and start-up, and stops any run at 40 minutes (`DEFAULT_LIMIT_MINUTES` in `run-ios-ui-tests.py`).
   `send` and `add` ask the version's runner whether each piece fits, refuse a part whose interface, total, or unit tests would be cut off, and say how many pieces fit (older versions without the limits pass with a warning).
+  They count the recorded times 1.1 times over (`ESTIMATE_MARGIN` in `dealt_classes.py`), since the 40 minutes hold the run's start too.
 
 ## How the jobs share a list
 <!-- id: shared-list-marks; keys: mark, artifact name, same name, claim, race, turn, done twice, 330 minutes; src: .github/actions/next-part/action.yml, Scripts/agents/shared_list.py, Scripts/agents/runner_list.py -->

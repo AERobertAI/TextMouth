@@ -22,7 +22,8 @@ The runs are listed in the report of the `cisuite` branch (`ci/suite-clean`).
     Before that, an unchanged file got one fixed time and a changed file kept its checkout time, which the cached build recorded and no later run could give back: a tree with nothing new recompiled 154 files, and a day's changes 1,562 (387 s).
     With 7 files changed, 4 compiled and the build took 109 s, and the full-suite iPhone build fell from 7.3 to 3.5 minutes.
     Putting the time back to one fixed value fails `test_the_same_text_has_the_same_time_whichever_run_it_is_checked_out_in`.
-  - The shards are dealt out by the times in `class-times.json` (refreshed: 3 shards of about 574 seconds each, one shard per 600 seconds of tests).
+  - The shards are dealt out by the times in `class-times.json`, one shard per 600 seconds of tests.
+    WAIT (TL93): the number of shards of a whole suite and each one's minutes, by the final tree's recorded times.
   - **Building once and sharing the products** would not help: a build is now 2 to 3 minutes, and uploading and downloading the products would cost as much.
 - **The iPhone job** (beside the shards): the build takes 3.5 minutes and the simulator's set-up 5.8 (its first boot about 5.7), so it is on the longest path whenever it runs the interface tests.
   - **Three cuts** after run 43716590818, whose two jobs spent 11.6 and 8.2 minutes building and 3.6 and 3.4 setting up the simulator.
@@ -30,7 +31,8 @@ The runs are listed in the report of the `cisuite` branch (`ci/suite-clean`).
     `Scripts/agents/ios-class-times.json` held measured times, so the full suite stayed two iPhone jobs of about 26 minutes (its tests have grown tenfold since: [five jobs](testing-iphone-jobs.md#how-many-iphone-jobs)).
   - **The interface tests add the most.**
     A launch of the app takes 10 to 15 seconds on the runner's three slow cores, and the tests wait for screens.
-    In a whole suite they take 139 minutes over all jobs, and the unit tests 22.
+    In a whole suite they take most of the iPhone jobs' time.
+    WAIT (TL93): the minutes of the interface tests and of the unit tests over all jobs, by the final tree's recorded times.
     So the interface tests, not the unit tests, are what to split, and the iPhone job is the longest of a full run.
   - **Two cuts that were tried.**
     Looking with `exists` before a wait (`XCUIElement.appears(within:)`), the keyboard's one-time page checked with `exists`, and the timer test waiting for its value to change cost nothing and saved time.

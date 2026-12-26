@@ -44,6 +44,8 @@ The repository is public (`github.com/AERobertAI/TextMouth`), the runners are fr
    - generates the project, and
    - runs its share of the classes through `Scripts/agents/run-on-runner.py`, which takes the same test command the train and `run_suite.py` use from `Scripts/agents/test_command.py` and adds a 2-minute limit for any one test and the tests left out.
 
+   The host-free tests run beside the hosted ones (`Scripts/agents/bundles_beside.py`), and the two kinds are dealt to the jobs apart, each evenly.
+   In a job with both kinds, a class that was asked for and never ran fails the job, unless a test of it is left out by name.
    Each uploads its log and summary as `shard-results-N`.
    When the request has `"no_warnings": true`, as the merge gate's full suite (`run_suite.py --remote`) and `check.yml` send, a shard whose build shows a Swift warning fails by `make check`'s rule, though every test passed.
 4. **Size** (macOS, beside the shards), when the request asks for `ios_size`, `mac_size`, or both: it measures each app asked for as it ships (see [the iPhone app's size](building-ios.md#the-iphone-apps-size) and [the Mac app's size](building-release.md#the-mac-apps-size-on-github)).

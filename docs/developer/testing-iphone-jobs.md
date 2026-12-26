@@ -32,24 +32,27 @@ The interface run writes `ios-ui-result.xcresult` and the unit runs `ios-unit-re
 With a run of its own for the voice tests, the early and voice runs write `ios-unit-early.xcresult` and `ios-unit-voice.xcresult`, which `xcresulttool merge` joins into `ios-unit-result.xcresult`.
 A `RESULT_BUNDLES` line says what the merge held, or why the first bundle stands alone (the two stay beside it, not uploaded).
 A test past its time allowance is failed in the summary even when it printed "passed" after, as is any test in xcodebuild's closing `Failing tests:` list.
-Each run's `-only-testing` names come from one reading of each bundle's sources (`ios_ui_tests.bundles_of`): read again for each class, a job's 70 to 75 classes took 5 to 6.4 minutes after the boot (train 1201-0330).
+The test sources are read once, before the simulator boots (`ios_ui_tests.one_reading`): read again for each class, a job's 70 to 75 classes took 5 to 6.4 minutes after the boot (train 1201-0330).
+After a failed test xcodebuild collects the simulator's diagnostics, for up to 35 seconds, and the unit run's limit allows for it.
 
 ## How many iPhone jobs
 <!-- id: iphone-job-count; keys: MAX_SHARDS_INTERFACE, CALM_BY_MINUTES, INTERFACE_TIME_MARGIN, ios_shards, slice_for, TL93; src: Scripts/agents/ios_ui_tests.py, Scripts/agents/plan_shards.py, Scripts/agents/tests/test_plan_shards.py, Scripts/agents/ios-class-times.json -->
 
 The planner splits interface work across five jobs at the most (`MAX_SHARDS_INTERFACE`), and a request may ask for up to eleven itself (`ios_shards`).
 Interface tests are dealt to the jobs by themselves, the unit tests after them, because only what waits for a calm simulator decides when a job ends (`slice_for`).
-Five jobs of the whole suite leave each simulator 11 minutes after its boot to become calm (`CALM_BY_MINUTES` in `test_plan_shards.py`), six leave 17, and seven 21.
+The fewer jobs a whole suite gets, the less time each simulator has after its boot to become calm.
+`test_plan_shards.py` fails when a job of the whole suite would leave it less than 11 minutes, by the recorded times (`CALM_BY_MINUTES`).
+WAIT (TL93): the minutes that five, six, and seven jobs leave, by the final tree's recorded times.
 Without its idle services the simulator was calm after 7.7 to 10.8 minutes (four jobs of run 51537469925).
-A job that is not calm by then begins its interface tests anyway.
-That start is no worse than before: the load at minute 11 was 22 to 39 in those four jobs, and the ten jobs of run 51380092372, with every service on, passed with peaks of 92 to 301 during their interface tests.
-A job of five is stopped, and fails, when its interface tests take 1.25 to 1.3 times their recorded times; the slowest of 34 jobs took 1.15 times.
+A job whose time to become calm runs out begins its interface tests anyway.
+That start is no worse than before the services were off: the load at minute 11 was 22 to 39 in those four jobs, and the ten jobs of run 51380092372, with every service on, passed with peaks of 92 to 301 during their interface tests.
+A job that waited to the end of that time is stopped, and fails, when its interface tests take 1.25 to 1.3 times their recorded times; the slowest of 34 jobs took 1.15 times.
 Send the classes that a stopped job did not run again as a new request.
-Five jobs leave room for only about a minute of new interface tests.
-When new ones make that test fail, raise the number of jobs, or the step's limit, which takes a push of main (the workflow guard).
+WAIT (TL93): the minutes of new interface tests that five jobs still have room for.
+When new interface tests make `test_plan_shards.py` fail, raise the number of jobs, or the step's limit, which takes a push of main (the workflow guard).
 A sixth job waits for one of the 5 machines, so the whole suite then takes two rounds.
 The whole suite's last run in ten jobs took 38 to 47 minutes a job (run 51380092372).
-Five jobs should take 37 to 45 each, an estimate until a whole run has measured it.
+WAIT (TL93): the minutes that each of five jobs takes in a whole run of the final tree.
 
 ## The simulator's services that are off
 <!-- id: simulator-idle-services; keys: ios_services, QUIET_SERVICES, BUSIEST, PosterBoard, launchd, disabled.plist, simslim; src: Scripts/agents/quiet_simulator.py, Scripts/agents/run-ios-ui-tests.py, Scripts/agents/tests/test_quiet_simulator.py -->
