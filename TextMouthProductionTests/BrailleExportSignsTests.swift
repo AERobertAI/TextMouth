@@ -342,7 +342,9 @@ final class BrailleExportSignsTests: XCTestCase {
             [own, own.lowercased(), "Һәм Өфө", "БАШҠОРТ", "5 Ҡ"], table: bashkir, direction: .printToBraille, workingIn: work
         )
         XCTAssertEqual(cells, ["⠜⠣⠩⠻⠌⠬⠧⠽⠹", "⠜⠣⠩⠻⠌⠬⠧⠽⠹", "⠧⠜⠍⠀⠣⠋⠣", "⠃⠁⠱⠩⠕⠗⠞", "⠼⠑⠀⠩"])
-        try assertCells([("Łódź", "⠨⠇⠪⠙⠣"), ("\u{2512}\u{2571}", "⠶⠢")], tableOfThisDevice("hu-hu-g2.ctb"))
+        try assertCells(
+            [("Łódź", "⠇⠪⠙⠣"), ("Łódź–Warszawa", "⠇⠪⠙⠣⠤⠤⠺⠁⠗⠱⠁⠺⠁"), ("\u{2512}\u{2571}", "⠶⠢")], tableOfThisDevice("hu-hu-g2.ctb")
+        )
     }
 
     /// The other tables with eight dots for a mark in some places, or everywhere: Hungarian's "’" that closes no word, Hebrew's
