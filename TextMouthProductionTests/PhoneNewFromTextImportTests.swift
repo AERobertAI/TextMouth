@@ -157,6 +157,37 @@ final class PhoneNewFromTextImportTests: XCTestCase {
         XCTAssertNil(remaining)
     }
 
+    /// A later background write at the first suspension of Save must
+    /// survive even if validation refuses the submitted text. A new
+    /// draft timer might never run before the system ends the process.
+    @MainActor
+    func testBackgroundDraftDuringSaveKeepsTheNewerTyping() async throws {
+        let folder = try makeSandboxDirectory("LaterEditorDraft")
+        let drafts = PhoneFileEditorDrafts(folder: { folder })
+        let kind = PhoneFileEditorDocument.Kind.bookText(UUID())
+        let original = "At nine."
+        let submitted = "At ten."
+        let latest = "At ten, in the hall."
+        // This main-actor task cannot run until Save yields. Use the
+        // same synchronous write the background notification requests.
+        let background = Task { @MainActor in
+            drafts.keepNow(latest, openedDigest: PhoneFileEditorDrafts.digest(of: original), for: kind)
+        }
+        let document = PhoneFileEditorDocument(
+            kind: kind, title: "Meeting", text: original,
+            save: { _ in
+                await background.value
+                return .refused("Try again.")
+            },
+            close: {}
+        )
+        let model = PhoneFileEditorModel(document: document, drafts: drafts, announce: { _ in }, finished: { _, _ in })
+        await model.save(submitted)
+        XCTAssertFalse(model.isClosed)
+        let draft = await drafts.draft(for: kind)
+        XCTAssertEqual(draft?.text, latest)
+    }
+
     /// Stop after the atomic rename and before validation, where the parse
     /// and diff could end the process (B75). Lose the session, including
     /// its place snapshot, and recover through Kept Copies on disk alone.

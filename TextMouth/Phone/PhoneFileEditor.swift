@@ -319,9 +319,11 @@ final class PhoneFileEditorModel: ObservableObject, Identifiable {
         // before starting a book's expensive check, so an interruption
         // leaves both the edit and the previous text recoverable (B75).
         if let drafts, case .bookText = document.kind {
-            let kind = document.kind
-            let digest = openedDigest
-            await OffMainWork.run { drafts.keepNow(text, openedDigest: digest, for: kind) }
+            // Enqueue before yielding. Hopping to a global queue first
+            // could put this older draft behind a newer background write.
+            await withCheckedContinuation { continuation in
+                drafts.keep(text, openedDigest: openedDigest, for: document.kind) { continuation.resume() }
+            }
         }
         let outcome = await document.save(text)
         isSaving = false
