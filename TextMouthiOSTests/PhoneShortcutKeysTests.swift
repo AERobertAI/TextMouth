@@ -413,6 +413,36 @@ final class PhoneShortcutKeysTests: XCTestCase {
         XCTAssertEqual(heard, [played, sped, played, sped, played])
     }
 
+    /// After Delete Everything is confirmed, closing the sheet cannot call
+    /// off the work. Try its Escape while the removal is still under way,
+    /// using a stand-in that touches neither a file nor a book.
+    func testEscapeCannotDismissAConfirmedFolderRemovalInProgress() async throws {
+        let library = LibraryViewModel(initializeServices: false)
+        let folder = BookFolder(name: "Accounts")
+        library.library.folders = [folder, BookFolder(name: "Receipts", parentPath: folder.name)]
+        var operations = PhoneFolderOperations.calling(library)
+        weak var escape: PhoneSheetEscapeHost?
+        operations.removeFolderAndEverything = { _ in
+            guard let press = escape?.action else { return XCTFail("No Escape during removal") }
+            press()
+        }
+        let model = PhoneFolderSheetModel(task: .deleteFolder(folder), library: library, operations: operations)
+        var finishes = 0
+        let screen = UIHostingController(rootView: NavigationStack {
+            PhoneFolderDeleteQuestion(model: model) { _ in finishes += 1 }
+        })
+        let window = try keyWindow(showing: screen)
+        XCTAssertTrue(waitUntil(within: 20) {
+            escape = self.firstView(PhoneSheetEscapeHost.self, in: window)
+            return escape?.action != nil
+        })
+
+        _ = await model.deleteEverything()
+        XCTAssertEqual(finishes, 0, "The sheet answered Cancel while Delete Everything was still running")
+        try XCTUnwrap(escape?.action)()
+        XCTAssertEqual(finishes, 1, "Escape stopped working when the operation ended")
+    }
+
     // MARK: - Helpers
 
     /// A screen of `kind` that takes `actions`, in front, each doing nothing.
