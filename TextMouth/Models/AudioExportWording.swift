@@ -70,6 +70,26 @@ enum AudioExportWording {
         InterfaceText.line("audioExport.changed", "“\(name)” changed. Close this dialog and try again.")
     }
 
+    /// A failure is spoken after its output name. When that name
+    /// already identifies the track, avoid reading it twice. A joined
+    /// book or a renamed file still needs the source name in the reason.
+    static func reason(for error: AudioExportError, after name: String) -> String {
+        let file = (name as NSString).lastPathComponent
+        switch error {
+        case .missingTrack(let track) where track == file:
+            // Translators: After the name of an audio track Export could not write because it is missing.
+            return InterfaceText.line("audioExport.named.missing", "The track is missing from the book.")
+        case .changedSource(let source) where source == file:
+            // Translators: After the name of an audio file or book that changed while the Export dialog was open.
+            return InterfaceText.line("audioExport.named.changed", "The audio changed. Close this dialog and try again.")
+        case .unreadableTrack(let track) where track == file:
+            // Translators: After the name of an audio file. Unchanged is the first option of Convert audio to.
+            return InterfaceText.line("audioExport.named.unreadable", "This file can't be converted. Export the audio unchanged instead.")
+        default:
+            return error.localizedDescription
+        }
+    }
+
     /// The progress of an export while its one audio file is converted.
     static var converting: String {
         // Translators: The progress of an export while an audiobook's audio is converted to another format.

@@ -36,9 +36,7 @@ extension BookExportService {
                 items.sort { $0.kind.order < $1.kind.order }
             } else {
                 let error = AudioExportError.changedSource(fresh.book.title)
-                failures.append(BookExportFailure(
-                    name: original.suggestedName, reason: error.localizedDescription, logReason: error.logDescription
-                ))
+                failures.append(BookExportFailure(name: original.suggestedName, error: error))
             }
             return BookExportOffer(book: fresh.book, items: items, isPackageInCloud: false)
         }
@@ -108,7 +106,7 @@ extension BookExportService {
             tracks.map { track in
                 let error = AudioExportError.missingTrack(track)
                 let name = offers.count > 1 ? "\(fileNameStem(for: book.title))/\(track)" : track
-                return BookExportFailure(name: name, reason: error.localizedDescription, logReason: error.logDescription)
+                return BookExportFailure(name: name, error: error)
             }
         }
     }

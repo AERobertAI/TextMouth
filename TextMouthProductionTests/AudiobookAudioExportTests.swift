@@ -19,6 +19,9 @@ final class AudiobookAudioExportTests: XCTestCase {
     /// Only these encoders can change the level of a generated tone by
     /// more than the rounding error of the measurement.
     private static let lossyFormats: Set<AudioExportFormat> = [.m4a, .m4b, .mp3]
+    /// The shorter reasons when the file name is already spoken.
+    private static let changed = "The audio changed. Close this dialog and try again."
+    private static let missing = "The track is missing from the book."
 
     // MARK: - One File of a Book of Tracks
 
@@ -369,7 +372,7 @@ final class AudiobookAudioExportTests: XCTestCase {
         let destination = try makeSandboxDirectory("Audio In Place Result")
         for choices in [[:], conversions(.wav)] {
             let outcome = BookExportService.export([offer], kinds: [.audio], conversions: choices, to: destination)
-            XCTAssertEqual(outcome.failures.map(\.reason), [AudioExportError.changedSource(file.lastPathComponent).localizedDescription])
+            XCTAssertEqual(outcome.failures, [BookExportFailure(name: file.lastPathComponent, reason: Self.changed)])
             XCTAssertTrue(outcome.exported.isEmpty)
             XCTAssertTrue(try names(in: destination).isEmpty)
             XCTAssertEqual(try Data(contentsOf: file), edited)
@@ -428,7 +431,7 @@ final class AudiobookAudioExportTests: XCTestCase {
         let ended = await model.export()
         let outcome = try XCTUnwrap(ended)
 
-        XCTAssertEqual(outcome.failures.map(\.reason), [AudioExportError.changedSource(source.lastPathComponent).localizedDescription])
+        XCTAssertEqual(outcome.failures, [BookExportFailure(name: source.lastPathComponent, reason: Self.changed)])
         XCTAssertEqual(outcome.exported.count, 1)
         XCTAssertEqual(try Data(contentsOf: XCTUnwrap(outcome.exported.first)), other)
         XCTAssertEqual(try Data(contentsOf: source), replacement)
@@ -458,7 +461,7 @@ final class AudiobookAudioExportTests: XCTestCase {
             let refused = BookExportService.export(
                 [relocated], kinds: [.audio, .headings], to: destination, asOffered: [chosen]
             )
-            XCTAssertEqual(refused.failures.map(\.reason), [AudioExportError.changedSource(book.title).localizedDescription])
+            XCTAssertEqual(refused.failures, [BookExportFailure(name: book.title, reason: Self.changed)])
             XCTAssertTrue(refused.exported.isEmpty)
         }
 
@@ -490,7 +493,7 @@ final class AudiobookAudioExportTests: XCTestCase {
         )
 
         XCTAssertEqual(try Data(contentsOf: source), replacement)
-        XCTAssertEqual(outcome.failures.map(\.reason), [AudioExportError.changedSource(source.lastPathComponent).localizedDescription])
+        XCTAssertEqual(outcome.failures, [BookExportFailure(name: source.lastPathComponent, reason: Self.changed)])
         XCTAssertTrue(outcome.exported.isEmpty)
         XCTAssertTrue(try names(in: destination).isEmpty)
     }
@@ -593,7 +596,7 @@ final class AudiobookAudioExportTests: XCTestCase {
         XCTAssertEqual(refused.failures.map(\.reason), [sentence])
         XCTAssertEqual(try names(in: joined), [])
         for (outcome, how) in [(partly, "converted"), (copied, "copied")] {
-            XCTAssertEqual(outcome.failures.map(\.reason), [sentence], how)
+            XCTAssertEqual(outcome.failures, [BookExportFailure(name: "02.wav", reason: Self.missing)], how)
             XCTAssertEqual(outcome.exported.count, 2, how)
         }
         XCTAssertEqual(try contents(of: book.bookFileURL), before)
@@ -622,16 +625,15 @@ final class AudiobookAudioExportTests: XCTestCase {
         XCTAssertFalse(BookExportModel.didEverything(outcome))
         XCTAssertEqual(
             model.summary,
-            "Exported 2 items to \(BookExportWording.folderName(of: folder)). Couldn't export 02.wav: The track “02.wav” is missing from the book."
+            "Exported 2 items to \(BookExportWording.folderName(of: folder)). Couldn't export 02.wav: The track is missing from the book."
         )
 
         let both = BookExportModel(books: [book, whole], destination: folder)
         await both.load()
         XCTAssertEqual(both.notice, "Tide Clock Recordings: \(sentence)")
         let offers = [book, whole].map { BookExportService.offer(for: $0) }
-        XCTAssertEqual(
-            BookExportService.missingTracks(offers, kinds: [.audio], conversions: [:]).map(\.name), ["Tide Clock Recordings/02.wav"]
-        )
+        let missing = BookExportService.missingTracks(offers, kinds: [.audio], conversions: [:])
+        XCTAssertEqual(missing, [BookExportFailure(name: "Tide Clock Recordings/02.wav", reason: Self.missing)])
         XCTAssertEqual(BookExportService.missingTracks(offers, kinds: [.headings], conversions: [:]).count, 0)
 
         let alone = BookExportModel(books: [whole], destination: folder)
@@ -642,6 +644,18 @@ final class AudiobookAudioExportTests: XCTestCase {
             BookExportWording.tracksMissing(["1.mp3", "2.mp3", "3.mp3", "4.mp3", "5.mp3"]),
             "The tracks 1.mp3, 2.mp3, 3.mp3, and 2 more are missing from the book."
         )
+    }
+
+    /// Only an exact file name in the spoken label replaces the name in
+    /// the reason. Keep the source when the target has another extension.
+    func testAnAudioFailureNamesItsTrackOnceAndKeepsTheDiagnostic() {
+        let error = AudioExportError.unreadableTrack("02.wav")
+        let same = BookExportFailure(name: "02.wav", error: error)
+        XCTAssertEqual(same.reason, "This file can't be converted. Export the audio unchanged instead.")
+        XCTAssertEqual(same.logReason, error.logDescription)
+        let other = BookExportFailure(name: "02.m4b", error: error)
+        XCTAssertEqual(other.reason, error.localizedDescription)
+        XCTAssertEqual(other.logReason, error.logDescription)
     }
 
     /// A track that isn't audio, and an Ogg one, which TextMouth never hands

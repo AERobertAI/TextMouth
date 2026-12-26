@@ -198,6 +198,14 @@ struct BookExportFailure: Equatable, Sendable {
         self.logReason = logReason ?? reason
     }
 
+    /// A failure reported beside its file name. The log always gets
+    /// the full diagnostic, even when the spoken reason can be shorter.
+    init(name: String, error: Error) {
+        let audio = error as? AudioExportError
+        let reason = audio.map { AudioExportWording.reason(for: $0, after: name) } ?? error.localizedDescription
+        self.init(name: name, reason: reason, logReason: Self.logReason(of: error))
+    }
+
     /// Two failures are the same when they name the same file and give the
     /// same reason; the log's wording of it does not tell them apart.
     static func == (lhs: BookExportFailure, rhs: BookExportFailure) -> Bool {
@@ -1584,10 +1592,7 @@ enum BookExportService {
         } catch where DatalessFiles.isDownloadRefusal(error) || error as? AudioEditError == .audioInCloud {
             outcome.noteInCloud(planned.book)
         } catch {
-            outcome.failures.append(BookExportFailure(
-                name: planned.target.lastPathComponent, reason: error.localizedDescription,
-                logReason: BookExportFailure.logReason(of: error)
-            ))
+            outcome.failures.append(BookExportFailure(name: planned.target.lastPathComponent, error: error))
         }
     }
 
