@@ -128,12 +128,12 @@ private struct PhoneButtonKey: View {
 
 /// Holds the view that tells which screen a key's button is on.
 @MainActor
-private final class PhoneButtonPlace {
+final class PhoneButtonPlace {
     weak var view: UIView?
 }
 
 /// Puts an empty view where the button is, for `PhoneButtonPlace`.
-private struct PhoneButtonPlaceReader: UIViewRepresentable {
+struct PhoneButtonPlaceReader: UIViewRepresentable {
     let place: PhoneButtonPlace
 
     /// The view takes no touch and is no element.
