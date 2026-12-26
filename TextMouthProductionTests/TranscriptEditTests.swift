@@ -208,6 +208,24 @@ final class TranscriptEditTests: XCTestCase {
         }
     }
 
+    /// Losing just the closing angle bracket makes the rest of the chapter
+    /// an HTML comment. Those sentences must not be taken as deletions.
+    func testUnclosedTimeCommentKeepsTheEditAndTheOriginalSentences() async throws {
+        let world = try makeIntegrationWorld("Damaged transcript time")
+        let book = try world.makeSilentAudioBook(title: "Tickets", trackDurations: [3, 2])
+        let transcript = try TranscriptFixtures.transcript(of: book, sentences: TranscriptionUIScripts.twoTracks)
+        try TranscriptStore.install(transcript, for: book)
+        let original = try String(contentsOf: MarkdownCacheService.cacheURL(for: book), encoding: .utf8)
+        let damaged = replacing("<!-- time: 0ms -->", with: "<!-- time: 0ms --", in: original)
+        let parsed = MarkdownCacheService.parseMultiChapterMarkdown(damaged, bookTitle: book.title, bookAuthor: book.author)
+        XCTAssertEqual(parsed.chapters.first?.text, "01", "The parser alone cannot distinguish hidden words from deletions")
+
+        _ = try await saveAndCheck(
+            damaged, refusal: .failed(BookTextEditWording.transcriptUnindexable), of: book, in: world
+        )
+        XCTAssertEqual(TranscriptStore.read(from: book.tmbDirectory), .found(transcript))
+    }
+
     /// Even a save racing the rename itself wins. No temporary copy
     /// remains and no marker fingerprint is returned for the newer words.
     func testNewerSaveWinsDuringTimeLineExchange() throws {

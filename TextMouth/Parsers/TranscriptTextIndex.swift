@@ -12,6 +12,16 @@ package enum MarkdownTranscriptTime {
         prefix + String(milliseconds) + suffix
     }
 
+    /// An HTML comment missing its closing bracket can swallow every
+    /// sentence up to the next marker. Check the source before the edit
+    /// treats those missing words as deliberate deletions.
+    package static func hasUnclosedMarker(in markdown: String) -> Bool {
+        markdown.utf8.split(whereSeparator: { $0 == 10 || $0 == 13 }).contains { line in
+            let start = line.drop(while: { $0 == 32 || $0 == 9 })
+            return start.starts(with: prefix.utf8) && start.firstRange(of: "-->".utf8) == nil
+        }
+    }
+
     /// Undo one generated prefix, keeping any words that an editor has
     /// joined to its line. Drop only a line holding just the comment.
     package static func contentLine(_ line: String) -> String? {

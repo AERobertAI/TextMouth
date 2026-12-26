@@ -213,6 +213,11 @@ extension TranscriptStore {
         isDataless: (URL) -> Bool = DatalessFiles.isDataless,
         hasher: FingerprintHasher = .md5
     ) throws -> TakenEdit? {
+        // Refuse before alignment or any file write. The editing session
+        // keeps the person's full Markdown beside the book for correction.
+        guard !MarkdownTranscriptTime.hasUnclosedMarker(in: markdown) else {
+            throw TranscriptEditError.unindexable("unclosed time comment")  // l10n: no (debug log)
+        }
         guard case .found(let transcript) = read(from: book.tmbDirectory) else {
             throw TranscriptEditError.transcriptUnavailable
         }
