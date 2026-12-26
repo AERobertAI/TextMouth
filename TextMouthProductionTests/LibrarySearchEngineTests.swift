@@ -205,11 +205,11 @@ final class LibrarySearchEngineTests: XCTestCase {
     /// searched (FU10). The search takes the answer an earlier look kept.
     func testABookWithAPasswordIsCountedAsLocked() throws {
         let made = try makeLibrary([("Words", "a fox"), ("Missing", "x"), ("Sealed", "x")])
-        var books = made.books
-        for book in books.dropFirst() { try FileManager.default.removeItem(at: book.contentURL) }
+        for book in made.books.dropFirst() { try FileManager.default.removeItem(at: book.contentURL) }
         let row = Book(title: "Sealed", format: .pdf, filePath: try makeLockedPDF().path, md5Hash: "sealed")
-        books[2].ownFileURL = LibrarySearchBook(row).ownFileURL
-        let library = Library(books: books, store: made.store)
+        var sealed = try made.book(2)
+        sealed.ownFileURL = LibrarySearchBook(row).ownFileURL
+        let library = Library(books: made.books.dropLast() + [sealed], store: made.store)
         XCTAssertEqual(search("fox", TextSearchOptions(), in: library).tally?.booksLocked, 0, "the search read the file itself")
 
         XCTAssertNotNil(row.protectionScheme, "the launch's look found no password")

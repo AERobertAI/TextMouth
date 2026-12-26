@@ -452,7 +452,7 @@ final class ProtectedImportTests: XCTestCase {
         // Listed now, since a test may take one out of the library.
         let packages = library.library.books.map(\.tmbDirectory)
         addTeardownBlock { packages.forEach { try? FileManager.default.removeItem(at: $0) } }
-        XCTAssertEqual(packages.count, 2)
+        _ = try XCTUnwrap(packages.count == 2 ? packages : nil, "\(packages.count) books came in")
         return library
     }
 
@@ -571,6 +571,7 @@ final class ProtectedImportTests: XCTestCase {
     func testEscapeWhileThePasswordIsSavedLeavesNone() throws {
         try prepare()
         let store = SlowCredentialStore()
+        store.isAsked.assertForOverFulfill = false
         let restore = CredentialStores.use(store)
         addTeardownBlock { @MainActor in restore() }
         let library = LibraryViewModel(initializeServices: false)
