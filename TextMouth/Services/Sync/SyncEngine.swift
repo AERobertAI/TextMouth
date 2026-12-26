@@ -915,7 +915,4 @@ actor SyncEngine {
 
     /// Whether registers hold an entry for `key`: for tests and the center.
     func entry(for key: SyncKey) -> SyncEntry? { registers.entries[key] }
-
-    /// The cursors, for tests.
-    func currentCursors() -> SyncCursors { cursors }
 }

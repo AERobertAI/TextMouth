@@ -279,7 +279,6 @@ final class ImportAndShortcutPolicyTests: XCTestCase {
         manager.updateBindings(for: .whereAmI, to: [])
 
         XCTAssertTrue(manager.bindingsFor(.whereAmI).isEmpty)
-        XCTAssertEqual(manager.primaryDisplayString(for: .whereAmI), "None")
         XCTAssertEqual(manager.allDisplayStrings(for: .whereAmI), "No shortcut")
     }
 

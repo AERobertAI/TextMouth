@@ -1296,8 +1296,6 @@ final class SpeechService: NSObject, ObservableObject, @unchecked Sendable {
 
     var minimumWPM: Double { 50 }
     var maximumWPM: Double { 650 }
-    var minimumPitch: Double { 0.5 }
-    var maximumPitch: Double { 2.0 }
 
     // MARK: - Playback
 

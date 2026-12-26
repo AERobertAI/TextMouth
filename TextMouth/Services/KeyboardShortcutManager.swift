@@ -464,11 +464,6 @@ final class KeyboardShortcutManager: ObservableObject {
         bindings[action] ?? []
     }
 
-    /// Display string for the primary binding of an action
-    func primaryDisplayString(for action: ShortcutAction) -> String {
-        bindings[action]?.first?.displayString ?? ShortcutAction.noneName
-    }
-
     /// An action's keys in force in words, as VoiceOver and a braille
     /// display take them: "Space or K", or "No shortcut".
     func allDisplayStrings(for action: ShortcutAction) -> String {
@@ -631,13 +626,6 @@ final class KeyboardShortcutManager: ObservableObject {
         eventMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
             guard let self = self else { return event }
             return self.handleKeyEvent(event, before: NSApp.mainMenu) ? nil : event
-        }
-    }
-
-    private func stopMonitoring() {
-        if let monitor = eventMonitor {
-            NSEvent.removeMonitor(monitor)
-            eventMonitor = nil
         }
     }
 

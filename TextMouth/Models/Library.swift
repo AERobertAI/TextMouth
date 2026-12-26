@@ -1155,8 +1155,4 @@ struct Library: Codable, Equatable, KeepsUnknownKeys {
     func subfolders(of parentPath: String) -> [BookFolder] {
         folders.filter { $0.parentPath == parentPath }.sortedStably { $0.name < $1.name }
     }
-
-    func bookByHash(_ hash: String) -> Book? {
-        books.first { $0.md5Hash == hash }
-    }
 }

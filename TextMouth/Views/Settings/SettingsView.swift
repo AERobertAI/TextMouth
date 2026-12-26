@@ -787,23 +787,6 @@ extension PlaybackSettingsView {
     }
 }
 
-struct ShortcutRow: View {
-    let key: String
-    let action: String
-
-    var body: some View {
-        HStack {
-            Text(action)
-            Spacer()
-            Text(key)
-                .font(.system(.body, design: .monospaced))
-                .foregroundColor(.secondary)
-        }
-        .accessibilityElement(children: .combine)
-        .accessibilityLabel(SentenceWording.labelled(action, key))
-    }
-}
-
 // MARK: - The Words
 
 /// The words of the Settings window's tab names and its Voice and Playback

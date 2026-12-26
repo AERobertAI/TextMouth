@@ -18,17 +18,6 @@ package enum RARDecoderVersion: Equatable {
     /// RAR 7: RAR 5's compression with larger dictionaries.
     case v70
 
-    /// The unpack version the headers write, for a refusal's message.
-    package var headerNumber: Int {
-        switch self {
-        case .v15: return 15
-        case .v20: return 20
-        case .v29: return 29
-        case .v50: return 50
-        case .v70: return 70
-        }
-    }
-
     /// Whether one decoder object reads both versions, as it must for the
     /// members of one solid run.
     package func sharesDecoder(with other: RARDecoderVersion) -> Bool {
