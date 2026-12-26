@@ -458,7 +458,9 @@ final class ScreenOpeningUITests: TextMouthUITestCase {
     func testCommandReturnSavesBookInformation() throws {
         try requireSound("Typing a title")
         let file = try writeFileToSend(named: "Harbour Notes.txt", data: Data("The ferry leaves the north pier at seven.\n".utf8))
-        let app = try launchIntoTheReader(sendingBookAt: file)
+        let notes = try noteFolder()
+        var read = Set<URL>()
+        let app = try launchIntoTheReader(sendingBookAt: file, environment: ["TEXTMOUTH_UI_KEYS": notes.path])
         let sheet = app.navigationBars["Book Information"]
         /// The title's field, a text view or a text field, edited by hand or not.
         func title() -> XCUIElement {
@@ -466,11 +468,19 @@ final class ScreenOpeningUITests: TextMouthUITestCase {
             let area = app.textViews.matching(named).firstMatch
             return area.exists ? area : app.textFields.matching(named).firstMatch
         }
-        /// Presses Command-Return once the screen is still.
+        /// Typist sent only Command for typeKey(.return) on iOS 27.2.
+        /// Send Return as a hardware usage, as the web link test does.
+        /// Even when Save must do nothing, prove that the chord arrived.
         func pressSave() throws {
             try waitUntilStill(app)
             app.typeKey("y", modifierFlags: .command)
-            app.typeKey(.return, modifierFlags: .command)
+            try pressHardwareKey(.keyboardReturnOrEnter, called: "Command-Return", modifiers: .command)
+            #if targetEnvironment(simulator)
+            let met = try newNotes(in: notes, since: &read)
+            print("FR123 Command-Return met \(met)")
+            XCTAssertTrue(met.contains { $0.hasPrefix("Command + Return:") },
+                          "No Command-Return reached TextMouth. The app noted \(met):\n\(app.debugDescription)")
+            #endif
         }
 
         _ = try openReaderSheet("Book Info", titled: "Book Information", waitingFor: "Cancel", in: app)
@@ -489,6 +499,8 @@ final class ScreenOpeningUITests: TextMouthUITestCase {
         try pressSave()
         assertStaysOpen(sheet, in: app)
         try type("Pier Notes", into: field, named: "book's title", in: app)
+        try waitForValue("Pier Notes", of: field, in: app)
+        XCTAssertTrue(save.isEnabled, "Save stayed dimmed with a title:\n\(app.debugDescription)")
         try pressSave()
         XCTAssertTrue(sheet.waitForNonExistence(timeout: Self.patience), "Command-Return left the sheet open:\n\(app.debugDescription)")
 
@@ -696,10 +708,10 @@ extension TextMouthUITestCase {
         try pressHardwareKey(.keyboardEscape, called: "Escape")
     }
 
-    /// A single down and up of `key` alone, on the keyboard's usage page,
+    /// A single down and up of `key`, on the keyboard's usage page,
     /// 7. `name` is the key's name in a failure. Check both the runner's
     /// answer and the screen.
-    func pressHardwareKey(_ key: UIKeyboardHIDUsage, called name: String) throws {
+    func pressHardwareKey(_ key: UIKeyboardHIDUsage, called name: String, modifiers: XCUIElement.KeyModifierFlags = []) throws {
         try requireSound("Sending a keyboard \(name)")
         let type: AnyClass = try XCTUnwrap(NSClassFromString("XCDeviceEvent"))
         let create = #selector(KeyboardTestEvent.makeTestKey(page:usage:duration:))
@@ -712,7 +724,13 @@ extension TextMouthUITestCase {
         }
         let event = try XCTUnwrap((type as AnyObject).makeTestKey?(page: 7, usage: UInt32(key.rawValue), duration: 0.1))
         var reason: NSError?
-        let sent = (XCUIDevice.shared as AnyObject).performTestKey?(event, error: &reason)
+        var sent: Bool?
+        /// Only the key itself belongs inside the modifier hold.
+        func send() {
+            sent = (XCUIDevice.shared as AnyObject).performTestKey?(event, error: &reason)
+        }
+        if modifiers.isEmpty { send() }
+        else { XCUIElement.perform(withKeyModifiers: modifiers, block: send) }
         XCTAssertEqual(sent, true, "Sending \(name) failed. \(reason?.localizedDescription ?? "No response from XCTest.")")
     }
 }
