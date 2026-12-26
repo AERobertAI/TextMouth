@@ -408,17 +408,24 @@ final class OwnAudioImportTests: XCTestCase {
                 // may not name (the iPhone's tests name no audio framework), so only the Mac's host does.
                 #if os(macOS)
                 let written = try samplesOfConvertedFile(at: conversion.converted)
-                let expected = try samplesToBeWritten(of: sample.path)
-                XCTAssertEqual(written.count, expected.count, sample.path)
-                XCTAssertTrue(written == expected, "\(sample.path): the .m4a's samples differ from the source's")
-                // Whole numbers of one or two channels are written as they
-                // are, so the .m4a is compared with the source recording's
-                // own digest too, which no reader of TextMouth's had a hand
-                // in: a reader and the converter cannot be wrong together
-                // (as they were of 20 bits in 24, each sample 16 times too large).
                 if let digest = sample.digest, !sample.isFloat, sample.channels <= 2 {
-                    let narrowed = written.map { $0 >> Int32(32 - sample.bits) }
-                    XCTAssertEqual(sha256(of: waveBytes(of: narrowed, bits: sample.bits)), digest, sample.path)
+                    // Whole numbers of one or two channels are written as
+                    // they are, at the top of 32 bits with nothing below
+                    // them, so the .m4a is compared with the source
+                    // recording's own digest, which no reader of TextMouth's
+                    // had a hand in: a reader and the converter cannot be
+                    // wrong together (as they were of 20 bits in 24, each
+                    // sample 16 times too large). Decoding the source here
+                    // again would say nothing more, and takes as long as the
+                    // conversion.
+                    let unused = Int32(32 - sample.bits)
+                    XCTAssertEqual(written.count, sample.frames * sample.channels, sample.path)
+                    XCTAssertTrue(written.allSatisfy { ($0 >> unused) << unused == $0 }, "\(sample.path): bits below the source's depth")
+                    XCTAssertEqual(sha256(of: waveBytes(of: written.map { $0 >> unused }, bits: sample.bits)), digest, sample.path)
+                } else {
+                    let expected = try samplesToBeWritten(of: sample.path)
+                    XCTAssertEqual(written.count, expected.count, sample.path)
+                    XCTAssertTrue(written == expected, "\(sample.path): the .m4a's samples differ from the source's")
                 }
                 #endif
                 // The source is left as it was.
