@@ -197,7 +197,8 @@ package final class SheetBookWriter {
     /// Adds the row at `index` (counted from 0, for the merged ranges) of
     /// the open sheet, whose cells are `cells`: each a column, counted from
     /// 0, and its text. The cells may come in any order and skip columns;
-    /// a column given twice keeps its last text.
+    /// a column given twice keeps its last text for speech but makes a
+    /// track list ambiguous.
     /// - Throws: `DocumentTooLargeError` when the text passes the byte
     ///   limit, and `ImportCancelled` when the import was cancelled.
     package func addRow(index: Int, cells: [(column: Int, text: String)]) throws {
@@ -208,6 +209,8 @@ package final class SheetBookWriter {
                   !merges.covers(row: index, column: cell.column) else { continue }
             if cell.column >= row.count {
                 row.append(contentsOf: repeatElement("", count: cell.column - row.count + 1))
+            } else if requiresCompleteRows, !row[cell.column].isEmpty {
+                throw SheetReadError()
             }
             row[cell.column] = cell.text
         }

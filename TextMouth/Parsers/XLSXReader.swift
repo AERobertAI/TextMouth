@@ -426,6 +426,9 @@ package final class XLSXSheetReader: XLSXPartReader {
     /// The row being read, counted from 0; a row without a reference
     /// follows the one before it.
     private var rowIndex = -1
+    /// A row without a number may take it from its first addressed cell.
+    /// The other cells must then agree for a track list to use that row.
+    private var needsRowNumber = false
     /// The column of the cell being read, counted from 0; a cell without a
     /// reference follows the one before it.
     private var columnIndex = -1
@@ -462,13 +465,28 @@ package final class XLSXSheetReader: XLSXPartReader {
             // number follows the one before it, and never counts past
             // `lastRow`: the largest number an Int holds, then two rows
             // without one, would otherwise overflow the count and trap.
-            rowIndex = attributes["r"].flatMap { Int($0) }.flatMap { $0 >= 1 && $0 - 1 <= Self.lastRow ? $0 - 1 : nil }
-                ?? min(rowIndex + 1, Self.lastRow)
+            let explicit = attributes["r"].flatMap { Int($0) }.flatMap { $0 >= 1 && $0 - 1 <= Self.lastRow ? $0 - 1 : nil }
+            needsRowNumber = attributes["r"] == nil
+            // Never infer playing order from a repeated, invalid or
+            // backwards row number. A book can still read the physical rows.
+            if writer.requiresCompleteRows, !needsRowNumber {
+                guard let explicit, explicit > rowIndex else { return fail(unreadable) }
+            }
+            rowIndex = explicit ?? min(rowIndex + 1, Self.lastRow)
             columnIndex = -1
             cells.removeAll(keepingCapacity: true)
             if Self.isTrue(attributes["hidden"]) { skipSubtree() }
         case "c":
-            columnIndex = attributes["r"].flatMap { SheetCellReference.position(of: Substring($0))?.column } ?? columnIndex + 1
+            let address = attributes["r"].flatMap { SheetCellReference.position(of: Substring($0)) }
+            if writer.requiresCompleteRows, attributes["r"] != nil {
+                guard let address else { return fail(unreadable) }
+                if needsRowNumber, address.row >= rowIndex {
+                    rowIndex = address.row
+                    needsRowNumber = false
+                }
+                guard address.row == rowIndex else { return fail(unreadable) }
+            }
+            columnIndex = address?.column ?? columnIndex + 1
             cellType = attributes["t"] ?? "n"
             cellStyle = attributes["s"].flatMap { Int($0) }
             value = ""

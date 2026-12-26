@@ -226,6 +226,31 @@ final class AudioTrackListTests: XCTestCase {
         XCTAssertEqual(try list(in: workbook(with: other))?.tracks, [.track(AudioManifestTrack(file: "b.wav"))])
     }
 
+    /// The Excel book reader recovers missing coordinates and keeps the
+    /// last value of a cell. A list must not choose a file or a playing
+    /// order when two addresses disagree.
+    func testExcelTrackAddressesMustAgree() throws {
+        /// Try each set of cells after the same File heading.
+        func workbook(_ body: String) throws -> URL {
+            let rows = "<row>\(xlsxText("A1", "File"))</row>" + body
+            let parts = xlsxParts(sheets: [XLSXTestSheet(name: "Index", rows: rows)])
+            return try makeSheetPackage(named: "Coordinates.xlsx", parts: parts)
+        }
+        let sparse = try workbook("<row>\(xlsxText("A4", "b.wav"))</row>")
+        XCTAssertEqual(try list(in: sparse)?.tracks, [.track(AudioManifestTrack(file: "b.wav"))])
+        let duplicate = try workbook("<row>\(xlsxText("A2", "a.wav"))\(xlsxText("A2", "b.wav"))</row>")
+        XCTAssertNil(try list(in: duplicate))
+        XCTAssertEqual(try sheetLines(of: duplicate), ["# Index", "File", "b.wav"])
+        for body in [
+            "<row r=\"2\">\(xlsxText("A3", "b.wav"))</row>",
+            "<row>\(xlsxText("A0", "b.wav"))</row>",
+            "<row r=\"0\">\(xlsxText("A2", "b.wav"))</row>",
+            "<row r=\"3\">\(xlsxText("A3", "b.wav"))</row><row r=\"2\">\(xlsxText("A2", "a.wav"))</row>"
+        ] {
+            XCTAssertNil(try list(in: workbook(body)), body)
+        }
+    }
+
     /// An older Excel workbook may refer to a lost heading or assign two
     /// names to one cell. The ordinary reader salvages what it can. Neither
     /// the surviving order nor the last name can safely arrange a recording.
