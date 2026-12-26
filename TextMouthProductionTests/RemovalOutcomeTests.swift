@@ -165,6 +165,18 @@ final class RemovalOutcomeTests: XCTestCase {
         XCTAssertEqual(model.library.books, [replacement])
     }
 
+    /// A feed download uses its own shelf. Deleting a batch of downloads
+    /// by sync must not index every book's package once per episode.
+    func testDownloadRemovalSkipsLibraryPackageLookup() {
+        var book = unpackagedBook("Volume")
+        book.tmbDirectoryName = "Volume.tmb"
+        var download = unpackagedBook("Dispatch")
+        download.feedLink = FeedBookLink(feedID: UUID(), itemID: "dispatch")
+        let library = Library(books: [book, book.withID(UUID())])
+        XCTAssertNil(RemovalPackages(library, removing: [download]).key(book))
+        XCTAssertTrue(RemovalPackages(library, removing: [book, download]).wasShared(book))
+    }
+
     /// Move to Library keeps the ID. An earlier offer to delete a download cannot authorize removing
     /// the library book, even if the confirmation was still open in another window.
     func testRemovingADownloadCannotRemoveTheBookItBecame() {

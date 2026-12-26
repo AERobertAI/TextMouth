@@ -199,7 +199,10 @@ extension LibraryViewModel {
         fromSync: Bool = false,
         deletePackage: ((Book) throws -> Void)? = nil
     ) -> OperationOutcome {
-        removeBooksReturningOutcome(books, deletingPackages: true, fromSync: fromSync, deletePackage: deletePackage)
+        removeBooksReturningOutcome(
+            books, deletingPackages: true, shared: RemovalPackages(library, removing: books),
+            fromSync: fromSync, deletePackage: deletePackage
+        )
     }
 
     /// Internal helper to remove books with optional .tmb deletion. Books
@@ -217,10 +220,13 @@ extension LibraryViewModel {
         deleteTMB: Bool,
         deletePackage: ((Book) throws -> Void)? = nil
     ) -> String? {
-        let leavesFiles = deleteTMB && !removalSharing(books).local.isEmpty
+        // The spoken result and the deletion use the same metadata scan.
+        let shared = RemovalPackages(library, removing: books)
+        let leavesFiles = deleteTMB && books.contains(where: shared.wasShared)
         let outcome = removeBooksReturningOutcome(
             books,
             deletingPackages: deleteTMB,
+            shared: shared,
             deletePackage: deletePackage
         )
         presentFailure(of: outcome)
@@ -245,6 +251,7 @@ extension LibraryViewModel {
     private func removeBooksReturningOutcome(
         _ books: [Book],
         deletingPackages: Bool,
+        shared: RemovalPackages,
         fromSync: Bool = false,
         deletePackage: ((Book) throws -> Void)?
     ) -> OperationOutcome {
@@ -256,7 +263,6 @@ extension LibraryViewModel {
         var failures: [String] = []
         // Leave a refused book open. Close the others before reading
         // their rows, since a reader saves its place as it closes.
-        let shared = RemovalPackages(library)
         // A conversion or an editor's question can keep Remove waiting. Check the very package
         // about to go, and never turn Delete Download into Remove Book after Move to Library.
         let allowed = books.compactMap { requested -> Book? in

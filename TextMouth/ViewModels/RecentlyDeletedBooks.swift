@@ -131,7 +131,10 @@ struct RemovalPackages {
 
     /// Resolve the parent once per folder. Only a symbolic link or a
     /// malformed component needs a second resolution for the package.
-    init(_ library: Library) {
+    init(_ library: Library, removing books: [Book]? = nil) {
+        // Feed downloads live outside the library. A stale download
+        // request is refused if the book has since moved into it.
+        if let books, books.allSatisfy(\.isFeedItem) { return }
         let root = TextMouthPaths.libraryDir.resolvingSymlinksInPath()
         var folders = ["": root]
         let kept = library.keptRowPackages
