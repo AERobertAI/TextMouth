@@ -45,7 +45,7 @@ Replace on a duplicate gives the new copy the old one's place on the reading lis
 ### The options above the list
 <!-- id: options-above-list; keys: options bar, When a book ends, Skip finished books, EndOfBookRule; src: TextMouth/Views/Library/ReadingListOptionsBar.swift, TextMouth/Models/ReadingListWording.swift, TextMouth/Models/EndOfBookRule.swift -->
 
-Above the list, When a book ends chooses what a book opened from the list does at its end: Play the book below, the default, Play the book above, or Stop (see [Reader windows](reader-book-end.md)).
+Above the list, When a book ends chooses what a book opened from the list does at its end: Play the book below, the default, Play the book above, or Stop (see [When a book ends, and your saved places](reader-book-end.md)).
 Skip finished books, checked unless you clear it, passes over the books Books Finished counts, in the Stats tab of Settings: a book joins them when it is played or read to its end and doesn't start again, and stays when you read it again.
 The list can also have [a voice, speed, and pitch of its own](own-voice-and-speed.md).
 
@@ -64,7 +64,7 @@ Mark Unplayed lets an episode still waiting to leave stay, and puts none back.
 Checking it takes off none of the books already finished; only books finished from then on leave.
 A rewind's replay of a book's end tells nothing, so a book that stayed on the list stays, and Books Finished counts a book only once.
 A book that is not on the list is not touched.
-The sleep timer, Where Am I?, and Next in Reading List are unchanged, though a book that has left the list reads as any book from then on (see [Reader windows](reader-book-end.md)).
+The sleep timer, Where Am I?, and Next in Reading List are unchanged, though a book that has left the list reads as any book from then on (see [When a book ends, and your saved places](reader-book-end.md)).
 
 ### The options bar in a cloud library and a narrow window
 <!-- id: options-bar-cloud-library-narrow; keys: Keep these books on this Mac, kept books, iCloud, narrow window; src: TextMouth/Views/Library/ReadingListOptionsBar.swift, TextMouth/Models/ReadingListWording.swift, TextMouth/ViewModels/LibraryViewModel+ReadingList.swift -->

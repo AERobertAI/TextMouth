@@ -14,14 +14,15 @@ That is the list's own letter navigation, and no shortcut takes such a key there
 Shortcuts that are a letter alone, W, J, K, L, F, and B by default, work in reader windows only.
 Space is not a letter, so Play / Pause keeps it, except while you type a title that goes on with a space, in the two choices of the Leading articles setting that pass over articles when typing (next).
 A letter with Shift, Option, Command, or Control still runs its shortcut in a Library window, as a Shift-R you gave Release Media Controls does.
-Shift-J and Shift-L do not fall back to the actions of J and L there, so the list takes them (see the Shortcuts tab, in [Settings](settings-shortcuts.md)).
+Shift-J and Shift-L do not fall back to the actions of J and L there, so the list takes them (see [Settings: the Shortcuts tab](settings-shortcuts.md)).
 Speak Info and Speak Full Info do not use the letter I alone, or I pressed twice; unless you changed their keys, they follow the defaults described under Speak Info, below.
 
 ## Leading articles
 <!-- id: leading-articles; keys: The Hobbit, articles, Titles section, leadingArticles, partOfTitle, config.json; src: TextMouth/Models/LeadingArticleWording.swift, TextMouth/Models/LeadingArticles.swift, TextMouth/Models/TitleTyping.swift, TextMouth/Views/Library/LibraryTitleTyping.swift, TextMouth/ViewModels/LibraryListCache.swift -->
 
 Leading articles.
-The Library tab of Settings has a Titles section whose Leading articles pop-up chooses what the words The, A, and An, and a book's own language's articles, at the start of a title do in the Library's lists (see [Settings](settings-library.md) for the choices, the languages, and config.json).
+The Library tab of Settings has a Titles section whose Leading articles pop-up chooses what the words The, A, and An, and a book's own language's articles, at the start of a title do in the Library's lists.
+[Settings: the Library tab](settings-library.md) has the choices, the languages, and config.json.
 It changes nothing in a title: Book Information, a reader window, Now Playing, Speak Info, and Export keep each title as written.
 
 - Part of the Title, the default, leaves everything as described above: the list's own letter navigation finds titles as they are written, and The Hobbit is among the T's.
@@ -89,7 +90,7 @@ In reading list, 3 of 12.
 42 percent.
 2 hours, 5 minutes remaining."
 A folder's gives its name, "Folder", its books, in it and in every folder inside it, with how many are unopened, and its feeds, when it holds any.
-A feed's gives its title, "Feed", "Unsubscribed" while you are unsubscribed from it, "Folder missing" when its folder is gone, and its items counted as its row counts them (see Feeds in the library, under [Podcasts and article feeds](feeds.md)).
+A feed's gives its title, "Feed", "Unsubscribed" while you are unsubscribed from it, "Folder missing" when its folder is gone, and its items counted as its row counts them (see [Feeds in the library](feeds.md#feeds-in-the-library)).
 It also gives its last check, or, for a feed you unsubscribed from, since when it hasn't been checked, as in "Finish It!.
 Feed.
 Unsubscribed.
