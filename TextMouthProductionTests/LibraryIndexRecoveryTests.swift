@@ -902,41 +902,56 @@ final class LibraryIndexRecoveryTests: XCTestCase {
     }
 
     /// Each part of the arrangement comes from the session when the session
-    /// holds it, the index's bytes read only for a part it does not hold;
-    /// a part neither gives is named as not kept.
+    /// holds it, and else from the index's bytes; a part neither gives is
+    /// named as not kept.
     func testEachPartComesFromTheSessionWhenItHoldsOne() throws {
         let book = UUID()
         let sessionList = ReadingList(bookIDs: [book])
         let sessionSorts = ["Essays": FolderSortSetting(sortField: .author, sortAscending: false)]
         let indexSorts = ["Poems": FolderSortSetting(sortField: .dateAdded, sortAscending: true)]
         let indexBytes = try LibraryIndexSandbox.encoded(Library(folderSortSettings: indexSorts))
-        var reads = 0
-        func bytes(_ data: Data?) -> () -> Data? {
-            { reads += 1; return data }
-        }
 
         let both = LibraryViewModel.recoveredArrangement(
             session: Library(folderSortSettings: sessionSorts, readingList: sessionList),
-            unreadableIndex: bytes(indexBytes)
+            unreadableIndex: indexBytes
         )
         XCTAssertEqual(both, .init(readingList: sessionList, sortSettings: sessionSorts, notKept: []))
-        XCTAssertEqual(reads, 0, "the index was read though the session held both parts")
 
         let listOnly = LibraryViewModel.recoveredArrangement(
             session: Library(readingList: sessionList),
-            unreadableIndex: bytes(indexBytes)
+            unreadableIndex: indexBytes
         )
         XCTAssertEqual(listOnly, .init(readingList: sessionList, sortSettings: indexSorts, notKept: []))
 
-        let nothing = LibraryViewModel.recoveredArrangement(session: Library(), unreadableIndex: bytes(nil))
+        let nothing = LibraryViewModel.recoveredArrangement(session: Library(), unreadableIndex: nil)
         XCTAssertEqual(nothing, .init(readingList: ReadingList(), sortSettings: [:], notKept: [.readingList, .sortSettings]))
 
         let sortsHeld = LibraryViewModel.recoveredArrangement(
             session: Library(folderSortSettings: sessionSorts),
-            unreadableIndex: bytes(nil)
+            unreadableIndex: nil
         )
         XCTAssertEqual(sortsHeld, .init(readingList: ReadingList(), sortSettings: sessionSorts, notKept: [.readingList]))
-        XCTAssertEqual(reads, 3)
+    }
+
+    /// The rows a newer TextMouth wrote (V03) come from the unreadable index
+    /// even beside a session that kept some: no session changes one, so what
+    /// the newer TextMouth wrote last is the latest. The session's stand in
+    /// when the index's list of books can't be read.
+    func testTheRowsOfANewerTextMouthComeFromTheIndexFirst() throws {
+        let readBefore = UnreadableLibraryRow(json: .object(["title": .string("Read Before")]))
+        let addedSince = UnreadableLibraryRow(json: .object(["title": .string("Added Since")]))
+        let session = Library(
+            folderSortSettings: ["Essays": FolderSortSetting(sortField: .author, sortAscending: false)],
+            readingList: ReadingList(bookIDs: [UUID()]),
+            unreadableRows: [readBefore]
+        )
+        func rows(in index: Data?) -> [UnreadableLibraryRow] {
+            LibraryViewModel.recoveredArrangement(session: session, unreadableIndex: index).unreadableRows
+        }
+
+        XCTAssertEqual(rows(in: try LibraryIndexSandbox.encoded(Library(unreadableRows: [addedSince]))), [addedSince])
+        XCTAssertEqual(rows(in: Data("{ \"books\": 7 }".utf8)), [readBefore])
+        XCTAssertEqual(rows(in: nil), [readBefore])
     }
 
     /// The Rebuild Library Index choice says what it keeps and what is

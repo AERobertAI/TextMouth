@@ -574,6 +574,32 @@ final class NewerLibraryRowsTests: XCTestCase {
 
         model.reloadLibraryAfterDataDirectoryReturned()
 
+        try assertARebuildKeeps(kept, beside: shown, in: model)
+    }
+
+    /// So does Rebuild Library Index at a launch, when no session has read
+    /// the row before: an index whose folders are in a later layout can't be
+    /// read as a whole, yet its list of books still gives the row.
+    @MainActor
+    func testRebuildLibraryIndexAtLaunchTakesTheKeptRowFromTheUnreadableIndex() throws {
+        let sandbox = try captureLibraryIndex()
+        let kept = try makeKeptPackage(in: TextMouthPaths.libraryDir)
+        let shown = try writePackage(title: "Shown Book", in: TextMouthPaths.libraryDir)
+        var index = try jsonObject(LibraryPersistenceService.encodedIndex(Library(books: [shown], unreadableRows: [kept.row])))
+        index["folders"] = "in a later layout"
+        try JSONSerialization.data(withJSONObject: index).write(to: sandbox.indexURL)
+        let model = LibraryViewModel(initializeServices: false)
+
+        model.loadLibraryIndex()
+
+        try assertARebuildKeeps(kept, beside: shown, in: model)
+    }
+
+    /// Rebuilds the index of `model`, which recovers from an unreadable one,
+    /// and checks that it holds `shown`, read from its package, and the kept
+    /// row once, as it was, with no book made of that row's package.
+    @MainActor
+    private func assertARebuildKeeps(_ kept: KeptPackage, beside shown: Book, in model: LibraryViewModel) throws {
         XCTAssertNotNil(model.indexRecovery)
         XCTAssertTrue(model.library.books.contains { $0.id == shown.id }, "read from its package")
         XCTAssertFalse(model.library.books.contains { $0.tmbDirectoryName == kept.book.tmbDirectoryName })
@@ -627,6 +653,30 @@ final class NewerLibraryRowsTests: XCTestCase {
         let written = try decodeLibrary(Data(contentsOf: destination.appendingPathComponent("library.json")))
         XCTAssertEqual(written.unreadableRows, [kept.row])
         XCTAssertEqual(written.books.map(\.id), [shown.id])
+    }
+
+    /// Renaming a folder moves the packages of its books and leaves a kept
+    /// row's in the folder of the old name, which the row still names: the
+    /// row leads to its book as before, though the book no longer goes along
+    /// with its folder. Moving a folder takes the same way
+    /// (`performLibraryTransition`).
+    @MainActor
+    func testRenamingAFolderLeavesAKeptRowLeadingToItsPackage() async throws {
+        _ = try captureLibraryIndex()
+        let parent = makeIntegrationLibraryFolder("NewerRowsRename")
+        let shelf = BookFolder(name: "Shelf", parentPath: parent.path)
+        let kept = try makeKeptPackage(folder: shelf.fullPath, in: TextMouthPaths.libraryDir)
+        let shown = try writePackage(title: "Shown Book", folder: shelf.fullPath, in: TextMouthPaths.libraryDir)
+        let model = LibraryViewModel(initializeServices: false)
+        model.library = Library(books: [shown], folders: [BookFolder(name: parent.path), shelf], unreadableRows: [kept.row])
+
+        let outcome = await model.renameFolderReturningOutcome(shelf, to: "Stacks")
+
+        XCTAssertTrue(outcome.succeeded, outcome.message ?? "")
+        XCTAssertEqual(model.library.books.map(\.folderPath), ["\(parent.path)/Stacks"])
+        XCTAssertEqual(model.library.unreadableRows, [kept.row])
+        XCTAssertEqual(kept.row.folderPath, shelf.fullPath)
+        XCTAssertEqual(try snapshot(of: kept.package), kept.before)
     }
 
     // MARK: - Delete Folder keeps them (stable020 review, finding 1)
@@ -934,6 +984,19 @@ final class NewerLibraryRowsTests: XCTestCase {
         XCTAssertNotNil(contents.indexBytes, "the index was usable")
         XCTAssertFalse(contents.isLeftAlone)
         XCTAssertTrue(LibraryIndexQuarantine.existingCopies(of: fixture.indexURL).isEmpty, "not preserved aside")
+    }
+
+    /// While the library index is recovered, a feed's rows come from its
+    /// packages, but for the one this version cannot read, which only the
+    /// index holds: it is kept, and no row is made of its package.
+    func testARecoveryKeepsTheRowOnlyTheFeedsIndexHolds() throws {
+        let fixture = try makeFeedRowsFixture()
+
+        let contents = FeedIndexFiles.read(feedID: fixture.feedID, in: fixture.root, fromPackages: true)
+
+        XCTAssertEqual(contents.rows.map(\.id), [fixture.readable.id])
+        XCTAssertEqual(contents.unreadableRows.map(\.id), [Optional(fixture.unreadable.id)])
+        XCTAssertNil(contents.indexBytes, "the rows are not the index's")
     }
 
     /// The kept row is written back, equal to the original, at the next
