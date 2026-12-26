@@ -7,18 +7,23 @@ import Foundation
 package enum BIFFRecordType {
     package static let formula = 0x0006
     package static let endOfSubstream = 0x000A
+    package static let header = 0x0014
+    package static let footer = 0x0015
     package static let dateMode = 0x0022
     package static let filePass = 0x002F
     package static let continuation = 0x003C
     package static let codePage = 0x0042
     package static let columnInfo = 0x007D
     package static let boundSheet = 0x0085
+    package static let setup = 0x00A1
     package static let multipleRK = 0x00BD
     package static let richString = 0x00D6
     package static let extendedFormat = 0x00E0
     package static let mergedCells = 0x00E5
     package static let sharedStrings = 0x00FC
     package static let labelSST = 0x00FD
+    package static let userViewBegin = 0x01AA
+    package static let userViewEnd = 0x01AB
     package static let number = 0x0203
     package static let label = 0x0204
     package static let booleanOrError = 0x0205
@@ -27,6 +32,7 @@ package enum BIFFRecordType {
     package static let rk = 0x027E
     package static let format = 0x041E
     package static let beginningOfSubstream = 0x0809
+    package static let headerFooter = 0x089C
 }
 
 // MARK: - One Record

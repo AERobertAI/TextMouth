@@ -69,7 +69,9 @@ package enum LegacyExcelSheets {
                 lastRow: range.rows.upperBound, lastColumn: range.columns.upperBound
             )
         }
-        writer.beginSheet(named: sheet.name, hiddenColumns: hiddenColumns, merges: merges)
+        writer.beginSheet(
+            named: sheet.name, hiddenColumns: hiddenColumns, merges: merges, margins: sheet.printMargins.lines(for: sheet.name)
+        )
         var rowsFed = 0
         for row in sheet.rows where !sheet.hiddenRows.contains(row.index) {
             guard writer.wantsMoreRows else { break }
@@ -96,5 +98,58 @@ package enum LegacyExcelSheets {
         case .error(let code):
             return .error(code)
         }
+    }
+}
+
+// MARK: - The Print Settings of One Sheet
+
+extension ExcelPrintMargins {
+    /// Read just this record. A print header is at most 255 characters
+    /// and never needs a continuation into a later record's data.
+    mutating func read(
+        _ record: BIFFRecord, in stream: BIFFRecordStream, version: LegacyExcelWorkbook.Version, codePage: Int
+    ) throws {
+        var data = BIFFContinuedData(bytes: stream.bytes, segments: [record.dataRange], offsetAfterLastSegment: record.nextOffset)
+        switch record.type {
+        case BIFFRecordType.setup:
+            // Setup.iPageStart is signed. Only fUsePage makes it a choice
+            // the file records, as opposed to the printer's own numbering.
+            try data.skip(4)
+            let first = Int16(truncatingIfNeeded: try data.u16())
+            try data.skip(4)
+            if try data.u16() & 0x0080 != 0 { firstPage = String(first) }
+        case BIFFRecordType.header, BIFFRecordType.footer:
+            // BIFF5 stores a byte string with a one-byte length. BIFF8
+            // stores a Unicode string with a two-byte length (MS-XLS Header).
+            guard !data.isAtEnd else { return }
+            let count = version == .biff8 ? try data.u16() : try data.u8()
+            guard count > 0, count <= 255 else { return }
+            let slot: Slot = record.type == BIFFRecordType.header ? .oddHeader : .oddFooter
+            text[slot] = version == .biff8
+                ? try BIFFStrings.unicodeString(count: count, from: &data)
+                : RTFEncodings.decode(try data.plainBytes(count), codePage: codePage)
+        case BIFFRecordType.headerFooter:
+            try readPageVariants(from: &data)
+        default: break
+        }
+    }
+
+    /// MS-XLS HeaderFooter gives up to four strings for the first and
+    /// even pages. A nonzero view identifier belongs to a custom view.
+    private mutating func readPageVariants(from data: inout BIFFContinuedData) throws {
+        guard try data.u16() == BIFFRecordType.headerFooter else { return }
+        try data.skip(10)
+        guard try data.plainBytes(16).allSatisfy({ $0 == 0 }) else { return }
+        let flags = try data.u16()
+        let slots: [Slot] = [.evenHeader, .evenFooter, .firstHeader, .firstFooter]
+        let counts = try slots.map { _ in try data.u16() }
+        var found: [Slot: String] = [:]
+        for (slot, count) in zip(slots, counts) where count > 0 {
+            guard count <= 255, try data.u16() == count else { return }
+            found[slot] = try BIFFStrings.unicodeString(count: count, from: &data)
+        }
+        differentEven = flags & 1 != 0
+        differentFirst = flags & 2 != 0
+        text.merge(found) { _, saved in saved }
     }
 }

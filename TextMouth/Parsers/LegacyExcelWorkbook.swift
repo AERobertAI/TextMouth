@@ -68,6 +68,8 @@ package struct LegacyExcelWorkbook: Equatable, Sendable {
         package var hiddenColumns: [ClosedRange<Int>] = []
         /// The merged blocks.
         package var mergedRanges: [MergedRange] = []
+        /// The active print margins, empty unless the listener asks for them.
+        var printMargins = ExcelPrintMargins()
         /// Whether the reading stopped before the sheet's end, at
         /// `LegacyExcelWorkbook.maximumCells` values in the sheet.
         package var isCutShort = false
@@ -434,6 +436,8 @@ package struct LegacyExcelWorkbookReader {
         // The values by row, in the order the records give them.
         var cellsByRow: [Int: [LegacyExcelWorkbook.Cell]] = [:]
         var pending: PendingFormulaString?
+        let readsMargins = MarginReading.current.readsHeadersAndFooters
+        var inCustomView = false
         var depth = 1
         var offset = first.nextOffset
 
@@ -477,6 +481,16 @@ package struct LegacyExcelWorkbookReader {
             if sheet.isCutShort { break records }
 
             switch record.type {
+            case BIFFRecordType.userViewBegin:
+                inCustomView = true
+            case BIFFRecordType.userViewEnd:
+                inCustomView = false
+            case BIFFRecordType.header, BIFFRecordType.footer, BIFFRecordType.headerFooter, BIFFRecordType.setup:
+                // A custom view can have unrelated headers. A damaged
+                // optional margin must never cost a sheet its cells.
+                if readsMargins, !inCustomView, record.length <= ExcelPrintMargins.byteLimit {
+                    try? sheet.printMargins.read(record, in: stream, version: workbook.version, codePage: codePage)
+                }
             case BIFFRecordType.labelSST where record.length >= 10:
                 // A cell that holds shared string number isst.
                 let index = try bytes.u32(start + 6)
