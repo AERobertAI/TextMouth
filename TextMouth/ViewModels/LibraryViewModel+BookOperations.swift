@@ -88,6 +88,8 @@ extension LibraryViewModel {
                 continue
             }
             library.removeBook(id: book.id)
+            // The pending choices live outside the package, which the listener asked to keep.
+            HeldTextReadings.remove(book.id)
             removedAny = true
         }
         if removedAny { saveRemoval([]) }

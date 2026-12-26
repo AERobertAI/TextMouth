@@ -245,6 +245,19 @@ final class HeldTextReadingTests: ScanReadingTestCase {
         XCTAssertNil(question)
     }
 
+    /// The package stays after Remove from Library Only. The proposed readings outside it
+    /// belong to the old library entry and must not follow a later import of that package.
+    func testLibraryOnlyRemovalDropsPendingReadingsAndKeepsTheBook() async throws {
+        let book = try makeScan()
+        let model = await redone([book])
+        XCTAssertNotNil(HeldTextReadings.reading(of: book.id))
+        model.removeBooksFromLibraryOnly([book])
+        XCTAssertNil(model.bookByID(book.id))
+        XCTAssertNil(HeldTextReadings.reading(of: book.id))
+        XCTAssertTrue(FileManager.default.fileExists(atPath: book.filePath))
+        XCTAssertEqual(try text(of: book), markdown(Self.words))
+    }
+
     /// The launch forgets the readings of books that left the library with
     /// their packages kept, and no others.
     func testTheLaunchForgetsTheReadingsOfBooksThatAreGone() async throws {
