@@ -262,6 +262,27 @@ final class PhoneFileEditorDraftsTests: XCTestCase {
 
     // MARK: - Closing
 
+    /// A Save pressed before the timer fires must already have put the
+    /// submitted text on disk when the document starts checking it.
+    func testBookSaveKeepsTheLatestDraftBeforeChecking() async throws {
+        let drafts = try makeDrafts()
+        let kind = PhoneFileEditorDocument.Kind.bookText(UUID())
+        drafts.keepNow("An older draft", openedDigest: "old", for: kind)
+        let document = PhoneFileEditorDocument(
+            kind: kind, title: "Logbook", text: Self.savedText,
+            save: { text in
+                XCTAssertEqual(self.textOnDisk(of: kind, in: drafts), text)
+                return .refused("No chapter")
+            },
+            close: {}
+        )
+        let model = PhoneFileEditorModel(document: document, drafts: drafts, announce: { _ in }, finished: { _, _ in })
+        await model.save(Self.editedText)
+        let draft = await drafts.draft(for: kind)
+        XCTAssertEqual(draft?.text, Self.editedText)
+        XCTAssertEqual(draft?.openedDigest, PhoneFileEditorDrafts.digest(of: Self.savedText))
+    }
+
     /// A save taken removes the draft: its text is the saved text now.
     func testASaveTakenRemovesTheDraft() async throws {
         let drafts = try makeDrafts()

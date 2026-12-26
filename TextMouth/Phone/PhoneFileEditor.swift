@@ -80,6 +80,10 @@ struct PhoneFileEditorDocument {
 ///   advantage that shows in the peak, and TextKit 2, the system's own,
 ///   stays.
 ///
+/// The original figures excluded deferred layout at the end of a long
+/// scroll (Q68). B75 measures the destination before saving and checks
+/// each route against the same budget. The original calculation follows.
+///
 /// 8 MB stays the limit: at the worst factor measured (24.5) its peak is
 /// 205 MB, 51 MB (20%) under `memoryBudgetBytes`, a margin that the 7%
 /// spread of the factor across the three sizes does not use up. 10 MB
@@ -303,6 +307,14 @@ final class PhoneFileEditorModel: ObservableObject, Identifiable {
         }
         isSaving = true
         hasSaved = true
+        // Save can beat the draft timer. Keep exactly the submitted edit
+        // before starting a book's expensive check, so an interruption
+        // leaves both the edit and the previous text recoverable (B75).
+        if let drafts, case .bookText = document.kind {
+            let kind = document.kind
+            let digest = openedDigest
+            await OffMainWork.run { drafts.keepNow(text, openedDigest: digest, for: kind) }
+        }
         let outcome = await document.save(text)
         isSaving = false
         switch outcome {
