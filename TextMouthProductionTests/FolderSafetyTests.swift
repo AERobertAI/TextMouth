@@ -288,7 +288,9 @@ final class FolderSafetyTests: XCTestCase {
         XCTAssertTrue(BookFolder.canRename(to: "fiction", from: "Fiction"))
         XCTAssertFalse(BookFolder.canRename(to: "", from: "Fiction"))
         XCTAssertFalse(BookFolder.canRename(to: "Notes.tmb", from: "Fiction"))
-        XCTAssertFalse(BookFolder.canRename(to: "All Books", from: "Fiction"))
+        // The library keeps its own views' sort under this one, so no folder may have it. "All Books" is free.
+        XCTAssertFalse(BookFolder.canRename(to: "__allItems__", from: "Fiction"))
+        XCTAssertTrue(BookFolder.canRename(to: "All Books", from: "Fiction"))
     }
 
     /// Moving beside an equivalent name is refused only where the volume
