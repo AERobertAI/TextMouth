@@ -28,11 +28,11 @@ sys.dont_write_bytecode = True
 
 # The functions of ios_ui_tests.py that read the test folders or times file, which takes most of the time.
 READERS = ("unit_counts", "test_counts", "shared_classes", "voice_classes", "load_times")
-# ios-class-times.json overestimates real times on the quiet simulator: in the two-piece run, 87 of 111 interface tests
-# from a 67-minute estimate ran in 40 minutes (~0.76 of the estimate). This margin of ours leaves about a quarter of headroom
-# above that for a slower Mac (~0.76 * 1.25 = 0.95), so four pieces of the suite pass (30 to 34 minutes of interface tests
-# against the 40-minute limit) while two (64 to 68) and three (41 to 45) are refused.
-ESTIMATE_MARGIN = 0.95
+# What a part's recorded times are multiplied by. They are real ones: the interface tests of a whole suite on December 26, 2026 took
+# 7,853 seconds, recorded 7,828. But the 40 minutes a run may take hold its start as well, 3.5 minutes at the most
+# (ios_ui_tests.LATE_RUN_START_MINUTES), so 36.4 recorded minutes are as many as fit. Four pieces of the suite pass (29 minutes of
+# interface tests at the most, TL93), and two (57) and three (38) are refused.
+ESTIMATE_MARGIN = 1.1
 # The attributes ios_ui_tests must hold for the iPhone time-limit check.
 IPHONE_FIT_TOOLS = ("wanted", "slice_for", "estimated_seconds", "ui_classes")
 # The largest slice denominator a part may ask for (shared_list.read_part).
