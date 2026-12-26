@@ -172,7 +172,7 @@ final class RTFMarginTests: XCTestCase {
         for path in ["rtf/word-styles.rtf", "rtf/page-breaks.rtf", "rtf/libreoffice-tdf108055.rtf", "rtf/libreoffice-tdf108123.rtf"] {
             let bytes = try Data(contentsOf: try copyOfFormatSample(path))
             let read = { reading in
-                try officeHeard(try MarginReading.$current.withValue(reading) { try RTFDocumentReader.html(from: bytes, includesPages: true) })
+                try self.officeHeard(try MarginReading.$current.withValue(reading) { try RTFDocumentReader.html(from: bytes, includesPages: true) })
             }
             XCTAssertEqual(try read(.both), (margins[path] ?? []) + (try read(.neither)), path)
         }
