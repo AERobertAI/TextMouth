@@ -907,13 +907,7 @@ extension PhoneImportCopyTests {
     /// Follow a real selection into the library and an Open In request into
     /// the reader recorder. The chapter names must come from the lists.
     func testPickerAndOpenInPublishOnlyTheListedBooksWithTheirChapters() throws {
-        let sandbox = try LibraryIndexSandbox.capture()
-        let model = LibraryViewModel(initializeServices: false)
-        model.library = Library()
-        defer {
-            sandbox.restore()
-            for book in model.library.books { try? FileManager.default.removeItem(at: book.tmbDirectory) }
-        }
+        let model = try makeLibraryForImports()
         let opened = OpenedBooks(recordingFor: model)
         let folder = try makeSandboxDirectory("PhoneListChapters")
         let first = folder.appendingPathComponent("one.wav")

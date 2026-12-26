@@ -309,7 +309,7 @@ final class PhoneSentFilesTests: XCTestCase {
     /// The library tells how each import ended, and its alert about the one that failed has the file that stays, for its
     /// buttons. The next alert, about something else, has none.
     func testTheAlertAboutAFailedFileOffersIt() throws {
-        let model = try makeLibrary()
+        let model = try makeLibraryForImports()
         let folder = try makeSandboxDirectory("copies")
         let (broken, sound) = (folder.appendingPathComponent("Broken Log.epub"), folder.appendingPathComponent("Deck Notes.txt"))
         try Data("This is no EPUB.".utf8).write(to: broken)
@@ -356,7 +356,7 @@ final class PhoneSentFilesTests: XCTestCase {
     private func importDuplicateTrack(withTranscript: Bool, existingEnd: String? = nil) throws {
         keepDeletionsOutOfTheTrash()
         useAfterImportingBehavior(.deleteAfterImport)
-        let model = try makeLibrary()
+        let model = try makeLibraryForImports()
         let (archive, track) = try mixedArchive(withTranscript: withTranscript)
         defer { try? FileManager.default.removeItem(at: archive) }
         // Same recording and words. Even a one millisecond change matters.
@@ -424,7 +424,7 @@ final class PhoneSentFilesTests: XCTestCase {
     func testRemovingASkippedBookKeepsTheZIP() throws {
         keepDeletionsOutOfTheTrash()
         useAfterImportingBehavior(.deleteAfterImport)
-        let model = try makeLibrary()
+        let model = try makeLibraryForImports()
         let source = try makeSandboxDirectory("Shelf").appendingPathComponent("Guide.txt")
         let text = Data("Where to change trains.".utf8)
         try text.write(to: source)
@@ -453,7 +453,7 @@ final class PhoneSentFilesTests: XCTestCase {
     /// one file goes missing. Only the copy checked on disk can stand for a
     /// book skipped in the ZIP. Losing that copy must keep the ZIP (B312).
     func testAnUnreadableRowCannotStandInForTheVerifiedTextBook() async throws {
-        let model = try makeLibrary()
+        let model = try makeLibraryForImports()
         let source = try makeSandboxDirectory("TwoCopies").appendingPathComponent("Guide.txt")
         let text = Data("Change at the second stop.".utf8)
         try text.write(to: source)
@@ -491,7 +491,7 @@ final class PhoneSentFilesTests: XCTestCase {
 
     /// Keep Both permits two rows with identical audio. Only one holds the ZIP's captions.
     private func checkSkippedRecording(removedBeforeInsertion: Bool) throws {
-        let model = try makeLibrary()
+        let model = try makeLibraryForImports()
         let (archive, track) = try mixedArchive(withTranscript: true)
         defer { try? FileManager.default.removeItem(at: archive) }
         let other = try FileImportService.importFile(from: track)
@@ -531,7 +531,7 @@ final class PhoneSentFilesTests: XCTestCase {
     /// A sent archive can go even when nothing was added. If the sole
     /// match disappeared, the alert must explain why the file stayed.
     func testMissingOnlyBookKeepsTheSentZIP() throws {
-        let model = try makeLibrary()
+        let model = try makeLibraryForImports()
         let source = try makeSandboxDirectory("Only").appendingPathComponent("Guide.txt")
         let text = Data("Change here.".utf8)
         try text.write(to: source)
@@ -581,7 +581,7 @@ final class PhoneSentFilesTests: XCTestCase {
     /// Another copy joins after extraction, before the new books are listed.
     /// Its checksum says nothing about the transcript in the rejected package.
     func testLateDuplicateKeepsTheSentArchiveWithItsTranscript() throws {
-        let model = try makeLibrary()
+        let model = try makeLibraryForImports()
         let (archive, track) = try mixedArchive(withTranscript: true)
         defer { try? FileManager.default.removeItem(at: archive) }
         let result = try FileImportService.importZip(from: archive)
@@ -666,7 +666,7 @@ final class PhoneSentFilesTests: XCTestCase {
     private func checkMixedArchive(extras: [String]) throws {
         keepDeletionsOutOfTheTrash()
         useAfterImportingBehavior(.deleteAfterImport)
-        let model = try makeLibrary()
+        let model = try makeLibraryForImports()
         model.offersTranscription = { _ in false }
         let track = try makeSandboxDirectory("Concert").appendingPathComponent("Track.wav")
         try ToneWriting.writeWAVE([.silence(1)], to: track, sampleRate: 8_000)
@@ -782,7 +782,7 @@ final class PhoneSentFilesTests: XCTestCase {
         }
         XCTAssertEqual(result.skippedDuplicates, 2)
         XCTAssertEqual(result.failures.count, 3)
-        let model = try makeLibrary()
+        let model = try makeLibraryForImports()
         try verifyArchiveStays(copy, after: result, in: model)
         let message = try XCTUnwrap(model.errorMessage)
         for companion in ["Talk.vtt", "Talk.wvc", "Notes.apnx", TranscriptionWording.howToAttach()] {
@@ -795,7 +795,7 @@ final class PhoneSentFilesTests: XCTestCase {
     /// An archive stays when a file in it failed, when it was cancelled, and when it held no book: the alert offers it. One
     /// whose books are all in the library, new or not, doesn't.
     func testAnArchiveStaysUnlessTheLibraryHasItsBooks() throws {
-        let model = try makeLibrary()
+        let model = try makeLibraryForImports()
         let archive = URL(fileURLWithPath: "/tmp/PhoneImport/A/Shelf.zip")
         let kept = URL(fileURLWithPath: "/tmp/Inbox/Shelf.zip")
         var ended: [UUID]?
@@ -829,7 +829,7 @@ final class PhoneSentFilesTests: XCTestCase {
     /// the file, where the Mac says of the last only what the "After Importing a Book" preference asks for. A whole
     /// book's file goes, and nothing is said.
     func testABookWithoutAllItsFileHoldsKeepsTheFile() throws {
-        let model = try makeLibrary()
+        let model = try makeLibraryForImports()
         let kept = URL(fileURLWithPath: "/tmp/Inbox/Harbour Log.zip")
         var ended: [UUID]?
         model.importEnded = { _, books in
@@ -887,7 +887,7 @@ final class PhoneSentFilesTests: XCTestCase {
     /// How each file's import ended, by its name, and the alerts that told of it, of `names` in `folder` chosen together.
     /// `offered` are the files that the alerts offer.
     private func importing(_ names: [String], in folder: URL) throws -> (ends: [String: Bool], alerts: [String], offered: Set<String>) {
-        let model = try makeLibrary()
+        let model = try makeLibraryForImports()
         var ends: [String: Bool] = [:]
         model.importEnded = { sources, books in
             for source in sources { ends[source.lastPathComponent] = books != nil }
@@ -957,7 +957,7 @@ final class PhoneSentFilesTests: XCTestCase {
         let set = (1...3).map { "encrypted_multivol.part\($0).rar" }
         let folder = try makeSandboxDirectory("locked volumes")
         for name in set { try FileManager.default.copyItem(at: RARSamples.url(name), to: folder.appendingPathComponent(name)) }
-        let model = try makeLibrary()
+        let model = try makeLibraryForImports()
         model.importEnded = { sources, _ in
             XCTFail("an end was told of \(sources.map(\.lastPathComponent))")
             return []
@@ -978,20 +978,6 @@ final class PhoneSentFilesTests: XCTestCase {
         let settled = try XCTUnwrap(sent.settle { true })
         XCTAssertEqual(settled.whole, [])
         XCTAssertEqual(names(settled.untold), set)
-    }
-
-    /// A library of no books of the test's own, whose alerts show at once.
-    private func makeLibrary() throws -> LibraryViewModel {
-        let sandbox = try LibraryIndexSandbox.capture()
-        let model = LibraryViewModel(initializeServices: false)
-        model.library = Library()
-        model.listenerPlace = { .library }
-        model.isScreenCovered = { false }
-        addTeardownBlock { @MainActor in
-            sandbox.restore()
-            for book in model.library.books { try? FileManager.default.removeItem(at: book.tmbDirectory) }
-        }
-        return model
     }
 
     // MARK: - After TextMouth Closed
