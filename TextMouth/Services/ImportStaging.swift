@@ -84,8 +84,8 @@ final class ImportStaging {
     /// staged package exists before anything is copied, so the import
     /// names it to the step that copies, as every other import's copy is
     /// named (REV13). A copy that fails partway leaves what it copied for
-    /// `discard()`; the source is never changed. What is locked in it is
-    /// not in the staged package (B205).
+    /// `discard()`; the source is never changed. What is locked or read-only
+    /// in it is not in the staged package (B205, B340).
     func copyContents(of source: URL) throws {
         let items = try FileManager.default.contentsOfDirectory(at: source, includingPropertiesForKeys: nil, options: [])
         for item in items {
@@ -220,9 +220,10 @@ final class ImportStaging {
         // A removal that succeeds, or finds nothing to remove, is done.
         if (try? fileManager.removeItem(at: directory)) != nil { return true }
         guard fileManager.fileExists(atPath: directory.path) else { return true }
-        // Something inside refused to go: make everything removable and
-        // try once more.
-        makeRemovable(directory)
+        // Something inside refused to go: make everything removable, the
+        // package itself first so that it can be listed, and try once more.
+        SavedFile.unlock(directory)
+        SavedFile.unlockAll(in: directory)
         do {
             try fileManager.removeItem(at: directory)
             return true
@@ -233,26 +234,6 @@ final class ImportStaging {
                     + error.localizedDescription
             )
             return false
-        }
-    }
-
-    /// Gives write permission back to `directory` and to every directory
-    /// inside it, and unlocks every item, so the whole package can be
-    /// deleted. Symbolic links are neither followed nor changed: their
-    /// targets may lie outside the package.
-    private static func makeRemovable(_ directory: URL) {
-        let fileManager = FileManager.default
-        // The package itself first, so its contents can be listed and changed.
-        chmod(directory.path, 0o755)
-        let keys: [URLResourceKey] = [.isDirectoryKey, .isSymbolicLinkKey]
-        guard let items = fileManager.enumerator(at: directory, includingPropertiesForKeys: keys) else { return }
-        for case let item as URL in items {
-            let values = try? item.resourceValues(forKeys: Set(keys))
-            guard values?.isSymbolicLink != true else { continue }
-            SavedFile.unlock(item)
-            if values?.isDirectory == true {
-                chmod(item.path, 0o755)
-            }
         }
     }
 }

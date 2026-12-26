@@ -363,6 +363,19 @@ final class LegacyBookMigrationTests: XCTestCase {
         XCTAssertFalse(FileManager.default.fileExists(atPath: sandbox.usualPackage(for: book).path))
     }
 
+    /// An original that came from a CD is read-only. Its copy in the package
+    /// isn't, or it could never be replaced (B340).
+    func testTheCopyOfAReadOnlyOriginalIsWritable() throws {
+        let sandbox = makeSandbox()
+        let original = try sandbox.makeFile("book.txt", contents: "Pressed in an edition of forty.")
+        let book = try sandbox.legacyBook("Read-Only Original", original: original)
+        setPermissions(of: original, to: 0o444, restoringTo: 0o644)
+
+        let migration = try FileImportService.migrateBookToTMB(book)
+
+        XCTAssertTrue(FileManager.default.isWritableFile(atPath: migration.book.filePath))
+    }
+
     /// An original that cannot be read cannot have its copy verified, so it
     /// is kept, nothing is created, and the failure names the file.
     func testUnreadableOriginalIsKeptAndReported() throws {
