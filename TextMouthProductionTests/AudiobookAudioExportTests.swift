@@ -334,9 +334,10 @@ final class AudiobookAudioExportTests: XCTestCase {
         let alone = BookExportModel(books: [whole], destination: folder)
         await alone.load()
         XCTAssertNil(alone.notice)
+        XCTAssertEqual(BookExportWording.tracksMissing(["1.mp3", "2.mp3"]), "The tracks 1.mp3 and 2.mp3 are missing from the book.")
         XCTAssertEqual(
             BookExportWording.tracksMissing(["1.mp3", "2.mp3", "3.mp3", "4.mp3", "5.mp3"]),
-            "The track “1.mp3, 2.mp3, 3.mp3, and 2 more” is missing from the book."
+            "The tracks 1.mp3, 2.mp3, 3.mp3, and 2 more are missing from the book."
         )
     }
 
@@ -525,7 +526,9 @@ final class AudiobookAudioExportTests: XCTestCase {
         XCTAssertEqual(choices.map(\.name), ["Unchanged"] + AudioExportFormat.allCases.map(\.title))
         XCTAssertEqual(Set(choices.map(\.id)).count, choices.count)
         XCTAssertTrue(choices.dropFirst().allSatisfy { $0.hint.localizedCaseInsensitiveContains("chapters") }, "\(choices)")
+        XCTAssertEqual(choices.first { $0.id == AudioExportFormat.flac.choiceID }?.hint, "Large files with at most 999 chapters each.")
         XCTAssertEqual(BookExportWording.convertToLabel(for: .audio), "Convert audio to")
+        XCTAssertEqual(AudioExportError.changedSource("02.wav").localizedDescription, "“02.wav” changed. Close this dialog and try again.")
         XCTAssertEqual(model.conversionID(for: .audio), AudioExportFormat.unchangedChoiceID)
         XCTAssertNil(model.conversions[.audio])
         XCTAssertFalse(model.offersJoiningTracks)

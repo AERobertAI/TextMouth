@@ -95,6 +95,8 @@ struct AudioExportSource: Equatable, Sendable {
 enum AudioExportError: LocalizedError, LogDescribing, Equatable {
     /// A track the book's record names is not in its folder: its file name.
     case missingTrack(String)
+    /// The file or book is no longer the one offered to the listener.
+    case changedSource(String)
     /// A file that can't be read as audio, or that TextMouth never decodes
     /// itself (Ogg): its file name.
     case unreadableTrack(String)
@@ -109,6 +111,8 @@ enum AudioExportError: LocalizedError, LogDescribing, Equatable {
         case .missingTrack(let name):
             // Translators: Why an audiobook's audio could not be converted by an export: a track of the book isn't in its folder. %@ is the track's file name.
             return InterfaceText.line("audioExportError.missingTrack", "The track “\(name)” is missing from the book.")
+        case .changedSource(let name):
+            return AudioExportWording.changed(name)
         case .unreadableTrack(let name):
             // Translators: Why an audiobook's audio could not be converted by an export: one of its files can't be read as audio. %@ is the file's name. "Unchanged" is the first choice of the Convert audio to picker.
             return InterfaceText.line("audioExportError.unreadableTrack", "“\(name)” can't be converted. Export the audio unchanged instead.")
@@ -125,6 +129,7 @@ enum AudioExportError: LocalizedError, LogDescribing, Equatable {
     var logDescription: String {
         switch self {
         case .missingTrack: return "a track is missing" // l10n: no (debug log, stays English)
+        case .changedSource: return "the offered audio changed" // l10n: no (debug log, stays English)
         case .unreadableTrack: return "a track can't be read as audio" // l10n: no (debug log, stays English)
         case .tooLarge(let format, let needed): return "too large for \(format.rawValue): \(needed) bytes" // l10n: no (debug log, stays English)
         case .notConverted(let reason): return "the audio couldn't be converted: \(reason)" // l10n: no (debug log, stays English)
