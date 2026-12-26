@@ -114,9 +114,14 @@ struct PDFStructureReader {
     private(set) var problems: [String] = []
     /// The words of each page's artifacts, in the order drawn.
     private(set) var artifactText: [String] = []
-    /// How many times each page painted something that is no text (a picture,
-    /// a rule) inside real content, by page.
+    /// How many times something that is no text (a picture, a rule) was
+    /// painted inside real content.
     private(set) var picturesInContent = 0
+    /// How many characters this reader left out of the words, because their
+    /// font's codes are those of one of Adobe's character collections for
+    /// Chinese, Japanese, and Korean, which only a PDF engine's own tables
+    /// map to Unicode. A test of such text asks PDFKit for the page's words.
+    private(set) var charactersLeftToCollections = 0
 
     /// Whether the metadata says the file is a PDF/UA-1 file.
     var claimsStandard: Bool {
@@ -196,6 +201,7 @@ struct PDFStructureReader {
             problems += scan.problems
             artifactText.append(scan.artifactText)
             picturesInContent += scan.picturesInContent
+            charactersLeftToCollections += scan.charactersLeftToCollections
         }
 
         guard let root = Self.dictionary(catalog, "StructTreeRoot") else {
@@ -538,6 +544,8 @@ private final class PageScan {
     var artifactText = ""
     /// How many pictures and paths were painted inside real content.
     var picturesInContent = 0
+    /// How many characters were left out because only a character collection's tables map them.
+    var charactersLeftToCollections = 0
     var problems: [String] = []
     /// The sequences that are open, the innermost last.
     private var open: [Mark] = []
@@ -701,7 +709,11 @@ private final class PageScan {
         // Glyphs whose words their sequence has said add none.
         if case .replaced? = open.last { return }
         let (words, unknown) = font.decode(codes)
-        if unknown > 0 { problems.append("page \(number): \(unknown) codes of a font map to no character") }
+        if font.usesCharacterCollection {
+            charactersLeftToCollections += unknown
+        } else if unknown > 0 {
+            problems.append("page \(number): \(unknown) codes of a font map to no character")
+        }
         note(words)
     }
 
@@ -735,6 +747,12 @@ private struct FontDecoder {
     private var characters: [Int: String] = [:]
     /// The encoding of a simple font's codes without a map.
     private var encoding: String.Encoding?
+    /// Whether the font's codes are those of one of Adobe's character
+    /// collections for Chinese, Japanese, and Korean, which a PDF engine maps
+    /// to Unicode by tables of its own, so the font needs no map (ISO
+    /// 14289-1, 7.21.7). This reader has no such tables: it leaves those
+    /// characters out and counts them (`PDFStructureReader.charactersLeftToCollections`).
+    private(set) var usesCharacterCollection = false
     /// What is wrong with the font, for a file that is to be accessible.
     private(set) var problems: [String] = []
 
@@ -749,6 +767,11 @@ private struct FontDecoder {
            CGPDFArrayGetDictionary(descendants, 0, &descendant), let descendant {
             described = descendant
             codeLength = 2
+            if let system = PDFStructureReader.dictionary(descendant, "CIDSystemInfo"),
+               PDFStructureReader.string(system, "Registry") == "Adobe",
+               ["Japan1", "GB1", "CNS1", "Korea1"].contains(PDFStructureReader.string(system, "Ordering") ?? "") {
+                usesCharacterCollection = true
+            }
         }
         if subtype != "Type3" {
             let descriptor = PDFStructureReader.dictionary(described, "FontDescriptor")
@@ -772,7 +795,8 @@ private struct FontDecoder {
             switch PDFStructureReader.name(font, "Encoding") {
             case "MacRomanEncoding": encoding = .macOSRoman
             case "WinAnsiEncoding": encoding = .windowsCP1252
-            default: problems.append("the font has neither a ToUnicode map nor a standard encoding")
+            default:
+                if !usesCharacterCollection { problems.append("the font has neither a ToUnicode map nor a standard encoding") }
             }
         }
     }

@@ -323,15 +323,19 @@ final class PDFPageComposer {
         openMark = OpenMark(owner: nil)
     }
 
-    /// Closes the sequence that is open, if one is. Content that holds text
-    /// written from right to left says its exact words, since its glyphs are
-    /// drawn in the order they are seen, not the order they are read.
+    /// Closes the sequence that is open, if one is. Content whose glyphs do
+    /// not spell its words says them exactly: text written from right to
+    /// left, whose glyphs are drawn in the order they are seen, not the order
+    /// they are read, and lines of code, whose ends no glyph shows.
     private func closeMark() {
         guard let mark = openMark else { return }
         CGPDFContextEndTag(context)
         openMark = nil
-        if let owner = mark.owner, mark.text.unicodeScalars.contains(where: \.isWrittenFromTheRight) {
-            structure.wrapContent(at: mark.place, of: owner, inSpanSaying: mark.text)
+        guard let owner = mark.owner else { return }
+        // The line end after the last line of code drawn is no part of the words.
+        let words = mark.text.hasSuffix("\n") ? String(mark.text.dropLast()) : mark.text
+        if words.unicodeScalars.contains(where: { $0.isWrittenFromTheRight || $0 == "\n" }) {
+            structure.wrapContent(at: mark.place, of: owner, inSpanSaying: words)
         }
     }
 
@@ -375,7 +379,11 @@ final class PDFPageComposer {
         case .paragraph(let runs):
             let items = inlineItems(of: runs, style: TextStyle(), width: width, tallest: PDFPageLook.textHeight)
             guard !items.isEmpty else { return }
-            try place(items, owner: structure.addElement(.paragraph, in: parent), left: left)
+            let paragraph = structure.addElement(.paragraph, in: parent)
+            try place(items, owner: paragraph, left: left)
+            closeMark()
+            // A paragraph of nothing but a picture that says nothing is no element.
+            structure.removeElementIfEmpty(paragraph)
             addSpace(PDFPageLook.paragraphSpace)
 
         case .list(let list):

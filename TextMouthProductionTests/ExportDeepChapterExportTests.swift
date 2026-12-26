@@ -210,6 +210,15 @@ final class ExportDeepChapterExportTests: XCTestCase {
             XCTAssertFalse(reading.words.contains { $0.contains("<!--") || $0.contains("\\") }, name)
             XCTAssertEqual(reading.pages.count, 1, "\(name): the page marker is a page, not words: \(reading.pages)")
             XCTAssertTrue(reading.pages.first?.hasPrefix("12@") == true, name)
+        case "pdf":
+            // The PDF's own structure is read back: the words are in its
+            // elements, and a chapter written as written holds no quote.
+            let pdf = try PDFStructureReader(contentsOf: file)
+            XCTAssertEqual(pdf.problems, [], name)
+            let read = pdf.document.text
+            XCTAssertTrue(read.contains(words), "\(name): \(read)")
+            XCTAssertFalse(read.contains("\\,") || read.contains("<!--") || read.contains("page: 12"), name)
+            XCTAssertEqual(pdf.document.all.contains { $0.role == "BlockQuote" }, !isDeep, name)
         case "brf", "pef":
             if isDeep {
                 try checkCells(of: file, writer: writer, line: line, world: world, conversion: conversion, name: name)

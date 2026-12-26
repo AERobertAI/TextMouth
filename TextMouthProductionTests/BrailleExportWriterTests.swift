@@ -344,17 +344,17 @@ final class BrailleExportWriterTests: XCTestCase {
 
     // MARK: - Registration and Wording
 
-    /// The registry lists BRF and PEF last, after Word 97-2003 and EPUB, and
+    /// The registry lists BRF and PEF last, after Word 97-2003, EPUB, and PDF, and
     /// finds both by their ids, with the names, hints, and extensions the
     /// picker shows.
     func testTheWritersAreRegisteredAfterWord() throws {
         let ids = TextExportWriters.all.map(\.id)
         XCTAssertEqual(Array(ids.suffix(2)), ["brf", "pef"], "braille comes last")
         #if os(macOS)
-        XCTAssertEqual(Array(ids.suffix(4)), ["odt", "epub", "brf", "pef"], "OpenDocument, then EPUB, then braille")
+        XCTAssertEqual(Array(ids.suffix(5)), ["odt", "epub", "pdf", "brf", "pef"], "OpenDocument, EPUB, and PDF, then braille")
         #else
         // The iPhone has no Word 97-2003 writer (it needs AppKit's .docFormat).
-        XCTAssertEqual(Array(ids.suffix(3)), ["epub", "brf", "pef"], "EPUB, then braille")
+        XCTAssertEqual(Array(ids.suffix(4)), ["epub", "pdf", "brf", "pef"], "EPUB and PDF, then braille")
         XCTAssertFalse(ids.contains("doc"))
         #endif
         let brf = try XCTUnwrap(TextExportWriters.writer(id: "brf"))

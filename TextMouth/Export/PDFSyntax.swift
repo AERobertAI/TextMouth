@@ -195,6 +195,8 @@ enum PDFSyntax {
         while capacity <= 1 << 30 {
             var inflated = [UInt8](repeating: 0, count: capacity)
             let count = compression_decode_buffer(&inflated, capacity, deflated, deflated.count, nil, COMPRESSION_ZLIB)
+            // Nothing comes out of a stream that holds nothing, and of one that is none.
+            if count == 0, deflated.starts(with: emptyDeflateBlock) { return [] }
             guard count > 0 else { throw PDFSyntaxError("a Flate stream does not inflate") } // l10n: no (log text)
             // A buffer filled to its end may have been too small: try a larger one.
             if count < capacity {
@@ -206,14 +208,20 @@ enum PDFSyntax {
         throw PDFSyntaxError("a Flate stream is too large") // l10n: no (log text)
     }
 
+    /// The deflate data that holds no byte: one last block of fixed codes,
+    /// which ends at once.
+    private static let emptyDeflateBlock: [UInt8] = [0x03, 0x00]
+
     /// `bytes` as a Flate stream with its zlib header and checksum.
     /// - Throws: `PDFSyntaxError` when the system's encoder gives nothing.
     static func deflate(_ bytes: [UInt8]) throws -> [UInt8] {
+        // The system's encoder gives nothing for nothing; the checksum of nothing is 1.
+        guard !bytes.isEmpty else { return [0x78, 0x9C] + emptyDeflateBlock + [0, 0, 0, 1] }
         // Deflate never grows its input by more than a few bytes in a block.
         let capacity = bytes.count + bytes.count / 8 + 256
         var deflated = [UInt8](repeating: 0, count: capacity)
         let count = compression_encode_buffer(&deflated, capacity, bytes, bytes.count, nil, COMPRESSION_ZLIB)
-        guard count > 0 || bytes.isEmpty else { throw PDFSyntaxError("a stream does not deflate") } // l10n: no (log text)
+        guard count > 0 else { throw PDFSyntaxError("a stream does not deflate") } // l10n: no (log text)
         // Adler-32 of the bytes before compression ends the stream (RFC 1950).
         var (low, high): (UInt32, UInt32) = (1, 0)
         for byte in bytes {

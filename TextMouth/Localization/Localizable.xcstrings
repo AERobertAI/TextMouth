@@ -91261,6 +91261,18 @@
         }
       }
     },
+    "bookExport.pdfCouldNotBeWritten" : {
+      "comment" : "Why the export of a PDF failed, after the file's name in a failure sentence such as \"Couldn't export Moby-Dick - Text.pdf: ...\". \"Tags\" is PDF's own word for the marks that tell a screen reader what is a heading, a list, or a table.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The PDF could not be written with its tags for screen readers."
+          }
+        }
+      }
+    },
     "bookExport.picturesLeftOut.files" : {
       "comment" : "A sentence of what an export says once it ends: several exported files were written without some of their books' pictures. %@ is the files' names as a list, such as \"A.epub, B.epub, C.epub, and 4 more\".",
       "extractionState" : "manual",
@@ -578541,6 +578553,18 @@
           "stringUnit" : {
             "state" : "machine_translated",
             "value" : "請儲存一份沒有密碼的副本，然後輸入該副本。"
+          }
+        }
+      }
+    },
+    "pdfExportWriter.hint" : {
+      "comment" : "The hint of the Convert to picker in the Export dialog while PDF is chosen. \"Tagged\" is PDF's own word for a file that marks its headings, lists, and tables for screen readers.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "A tagged PDF for printing and sharing. Screen readers find its headings, lists, tables, links, and picture descriptions, and its headings are its outline."
           }
         }
       }

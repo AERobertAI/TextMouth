@@ -178,6 +178,15 @@ struct PDFStructure: Equatable, Sendable {
         pages[page].contentOwners[mark] = span
     }
 
+    /// Removes `element` when it is the element added last and holds
+    /// nothing: what a block whose every part turned out an artifact leaves.
+    mutating func removeElementIfEmpty(_ element: Int) {
+        guard element == elements.count - 1, element != Self.document, elements[element].kids.isEmpty,
+              let parent = elements[element].parent, elements[parent].kids.last == .element(element) else { return }
+        elements[parent].kids.removeLast()
+        elements.removeLast()
+    }
+
     // MARK: Writing
 
     /// The object of the element `index`, whose own number is
