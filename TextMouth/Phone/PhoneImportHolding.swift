@@ -110,8 +110,8 @@ struct PhoneImportRecord: Codable, Equatable {
         /// The name, in the Inbox, of the file another app sent; absent for
         /// one that was picked (B274).
         var sentFile: String?
-        /// The books that brought in all that the sent file holds, once they
-        /// had; none for one whose books the library had before.
+        /// The books that account for the sent file. Older records list
+        /// only new books, so a file of duplicates could have an empty list.
         var wholeIn: [UUID]?
         /// The names, in the Inbox, of an archive's later volumes that these
         /// books were read from too; absent for any other file (B281).

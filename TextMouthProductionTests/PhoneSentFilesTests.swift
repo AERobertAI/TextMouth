@@ -655,12 +655,14 @@ final class PhoneSentFilesTests: XCTestCase {
             (ZipImportResult(books: [book], failures: [failure]), false),
             (ZipImportResult(books: [], failures: [], cancellation: .whileExtracting), false),
             (ZipImportResult(books: [], failures: []), false),
-            (ZipImportResult(books: [], failures: [], skippedDuplicates: 2), true),
+            // The first batch added this book despite its neighbour's failure.
+            // Two copies in a later ZIP need its ID just once at the next launch.
+            (ZipImportResult(books: [], failures: [], skippedDuplicates: 2, skippedLibraryHashes: [book.md5Hash]), true),
         ] {
             model.completeZIPImport(
                 result, originalURL: archive, folderPath: "", request: ImportRequest(appliesAfterImportingBehavior: false)
             )
-            XCTAssertEqual(ended, isWhole ? [] : nil)
+            XCTAssertEqual(ended, isWhole ? [book.id] : nil)
             XCTAssertTrue(eventually { model.showError }, "no alert")
             XCTAssertEqual(model.errorFiles, isWhole ? [] : [kept])
             model.showError = false
