@@ -95,11 +95,16 @@ package enum XLSXReader {
         if !styles.data.isEmpty { try styles.read() }
         let formatter = SheetCellFormatter(epoch: SheetEpoch(uses1904: workbook.usesDate1904))
 
+        // A book allows the full limit per part. A track list is read
+        // automatically inside another archive, so all its worksheets
+        // share that allowance, even those holding no visible cells.
+        var sheetByteLimit = DocumentByteLimit.current
         for sheet in workbook.sheets where !sheet.isHidden && writer.wantsMoreSheets {
             // A chart sheet, a dialog sheet, and a macro sheet have no cells,
             // and a relationship that leads outside the package names no part.
             guard let path = relationships.part(for: sheet.relationshipID, ofKind: RelationshipType.worksheet),
-                  let data = try package.part(path) else { continue }
+                  let data = try package.part(path, limit: sheetByteLimit) else { continue }
+            if writer.requiresCompleteRows { sheetByteLimit -= Int64(data.count) }
             let layout = XLSXSheetLayoutReader(data: data, file: path)
             try layout.read()
             writer.beginSheet(named: sheet.name, hiddenColumns: layout.hiddenColumns, merges: layout.merges)

@@ -129,6 +129,25 @@ final class AudioTrackListTests: XCTestCase {
         XCTAssertNil(try read(other))
     }
 
+    /// The ZIP and each sheet fit separately, and the visible cells are
+    /// tiny. Only the automatic read caps the sum of the expanded sheets.
+    func testExcelTrackListSharesItsLimitAcrossWorksheets() throws {
+        let padding = String(repeating: " ", count: 16_384)
+        let rows = "<row>\(xlsxText("A1", "File"))</row><row>\(xlsxText("A2", "b.wav"))</row>"
+        let index = XLSXTestSheet(name: "Tracks", rows: padding + rows)
+        let notes = XLSXTestSheet(name: "Notes", rows: padding + "<row>\(xlsxText("A1", "Read me"))</row>")
+        let url = try makeSheetPackage(named: "Names.xlsx", parts: xlsxParts(sheets: [index, notes]))
+        /// The same list under the normal limit and a smaller test limit.
+        func read() throws -> AudioManifest? {
+            try AudioTrackList.manifest(at: url, named: url.lastPathComponent, tracks: ["a.wav", "b.wav"])
+        }
+        XCTAssertEqual(try read()?.tracks, [.track(AudioManifestTrack(file: "b.wav"))])
+        try DocumentByteLimit.$current.withValue(24 * 1024) {
+            XCTAssertNil(try read())
+            XCTAssertEqual(try sheetLines(of: url), ["# Tracks", "File", "b.wav", "# Notes", "Read me"])
+        }
+    }
+
     /// OpenDocument uses the same visible cells, without going through
     /// Markdown where punctuation and cell boundaries would be lost.
     func testOpenDocumentKeepsCellPunctuation() throws {
