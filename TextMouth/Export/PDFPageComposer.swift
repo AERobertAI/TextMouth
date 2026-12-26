@@ -48,6 +48,10 @@ enum PDFPageLook {
     /// some megabytes of memory.
     static let mostPicturePixels = 1600
 
+    /// The most characters of a link's words that describe its annotations. It
+    /// has one on every line, and a link may be as long as a chapter.
+    static let longestLinkName = 200
+
     /// The size of a heading of `level`.
     static func headingSize(level: Int) -> CGFloat {
         CGFloat(WordProcessorLook.headingSizes[WordProcessorLook.headingLevel(level) - 1]) / 2
@@ -169,7 +173,7 @@ final class PDFPageComposer {
     private struct LinkSegment {
         /// Where it leads.
         var url: URL
-        /// Its words, which describe its annotation.
+        /// Its words, as many as describe its annotations.
         var words: String
     }
 
@@ -178,16 +182,17 @@ final class PDFPageComposer {
     private final class TextPiece {
         /// The text.
         let string: NSString
-        /// Its links: the segment attribute's value n names `links[n - 1]`.
-        let links: [LinkSegment]
+        /// What each segment of it is, in reading order: a link, or nil for plain
+        /// words. The segment attribute's value is a place here.
+        let segments: [LinkSegment?]
         /// The element made for each link drawn so far, by its segment, so
         /// that a link over two lines or two pages is one element.
         var linkElements: [Int: Int] = [:]
 
-        /// A piece of `string` with `links`.
-        init(string: NSString, links: [LinkSegment]) {
+        /// A piece of `string` made up of `segments`.
+        init(string: NSString, segments: [LinkSegment?]) {
             self.string = string
-            self.links = links
+            self.segments = segments
         }
     }
 
@@ -200,8 +205,8 @@ final class PDFPageComposer {
             /// text written from the right, its baseline `ascent` below its top.
             case line(CTLine, piece: TextPiece, ascent: CGFloat, descent: CGFloat, offset: CGFloat)
             /// A picture of `size`, described by `alternativeText`, which is
-            /// empty for one that says nothing.
-            case picture(CGImage, size: CGSize, alternativeText: String)
+            /// empty for one that says nothing, and the link it stands in, if any.
+            case picture(CGImage, size: CGSize, alternativeText: String, link: LinkSegment?)
             /// Nothing but its height.
             case space
         }
@@ -212,7 +217,7 @@ final class PDFPageComposer {
     }
 
     /// The name of the attribute that says which segment of its piece a
-    /// stretch of text is: 0 for plain text, n for the piece's nth link.
+    /// stretch of text is (`TextPiece.segments`).
     private static let segmentAttribute = NSAttributedString.Key("TextMouthPDFSegment") // l10n: no (an attribute's name)
 
     // MARK: Drawing a Document
@@ -585,25 +590,31 @@ final class PDFPageComposer {
     /// Draws `item` with its top at `top` and its left edge at `left`, as
     /// content of `owner`: a line's plain words as the owner's own content,
     /// each of its links as a link element of the owner, and a picture as a
-    /// figure element of the owner, or as an artifact when it says nothing.
+    /// figure element of the owner or of the link it stands in, or as an
+    /// artifact when it says nothing.
     private func draw(_ item: Item, owner: Int, left: CGFloat, top: CGFloat) {
         switch item.content {
         case .space:
             break
 
-        case let .picture(image, size, alternativeText):
+        case let .picture(image, size, alternativeText, link):
             let box = CGRect(x: left, y: top - size.height, width: size.width, height: size.height)
-            if XMLEscaping.hasVisibleText(alternativeText) {
-                let figure = structure.addElement(
-                    .figure, in: owner, alternativeText: alternativeText, attribute: .figure(box: box)
-                )
-                closeMark()
-                openContent(of: figure)
-            } else {
+            guard XMLEscaping.hasVisibleText(alternativeText) else {
                 openArtifact()
+                context.draw(image, in: box)
+                closeMark()
+                return
             }
+            let holder = link == nil ? owner : structure.addElement(.link, in: owner)
+            openContent(of: structure.addElement(
+                .figure, in: holder, alternativeText: alternativeText, attribute: .figure(box: box)
+            ))
             context.draw(image, in: box)
             closeMark()
+            if let link {
+                context.setURL(link.url as CFURL, for: box)
+                structure.addAnnotation(to: holder, contents: link.words.isEmpty ? alternativeText : link.words)
+            }
 
         case let .line(line, piece, ascent, descent, offset):
             let baseline = top - (item.height - ascent - descent) / 2 - ascent
@@ -612,15 +623,17 @@ final class PDFPageComposer {
                 draw(label, baseline: baseline)
             }
             let origin = CGPoint(x: left + offset, y: baseline)
-            // The runs are drawn in the order they are read, which for text
-            // written from the right is not the order they are seen.
-            let runs = ((CTLineGetGlyphRuns(line) as NSArray) as? [CTRun] ?? [])
-                .sorted { CTRunGetStringRange($0).location < CTRunGetStringRange($1).location }
-            for run in runs {
-                let range = CTRunGetStringRange(run)
-                let attributes = CTRunGetAttributes(run) as NSDictionary
-                let segment = (attributes[Self.segmentAttribute.rawValue] as? Int) ?? 0
-                let link = piece.links.indices.contains(segment - 1) ? piece.links[segment - 1] : nil
+            // The line's segments are drawn in the order they are read, and
+            // the runs of each from left to right, the order Core Text gives
+            // them in. For text written from the right that is not the order
+            // they are read: a run drawn to the left of the one before it is
+            // a new line to Apple's engine, which then reads every word of
+            // the line as a line of its own.
+            let runs = Dictionary(grouping: (CTLineGetGlyphRuns(line) as NSArray) as? [CTRun] ?? []) { run in
+                ((CTRunGetAttributes(run) as NSDictionary)[Self.segmentAttribute.rawValue] as? Int) ?? 0
+            }
+            for (segment, runs) in runs.sorted(by: { $0.key < $1.key }) {
+                let link = piece.segments.indices.contains(segment) ? piece.segments[segment] : nil
                 var element = owner
                 if link != nil {
                     // A link in a table's header row is drawn again on the next page, as another cell's.
@@ -636,41 +649,60 @@ final class PDFPageComposer {
                     openMark?.text += String(repeating: "\n", count: pendingLineFeeds)
                     pendingLineFeeds = 0
                 }
-                // The run's own stretch of the text, held within the text whatever Core Text says.
-                let stretch = NSIntersectionRange(
-                    NSRange(location: range.location, length: range.length), NSRange(location: 0, length: piece.string.length)
-                )
-                openMark?.text += piece.string.substring(with: stretch)
+                openMark?.text += Self.words(of: runs, in: piece.string)
                 context.setFillColor(link == nil ? Self.textColor : Self.linkColor)
-                context.textPosition = origin
-                CTRunDraw(run, context, CFRange(location: 0, length: 0))
+                for run in runs {
+                    context.textPosition = origin
+                    CTRunDraw(run, context, CFRange(location: 0, length: 0))
+                }
                 if let link {
-                    annotate(run, of: link, element: element, origin: origin, ascent: ascent, descent: descent)
+                    annotate(runs, of: link, element: element, origin: origin, ascent: ascent, descent: descent)
                 }
             }
         }
     }
 
-    /// Makes the place where `run`, a part of `link`, was drawn a link to its
-    /// address, underlines it, and records the annotation as the link
-    /// element's. Each call makes one annotation, so that the rewriter finds
-    /// the page's annotations in the order recorded.
+    /// The words of `runs`, a line's part of one segment of `text`, in the
+    /// order they are read: the stretch of the text from the first of them to
+    /// the last, held within the text whatever Core Text says.
+    private static func words(of runs: [CTRun], in text: NSString) -> String {
+        let ranges = runs.map(CTRunGetStringRange)
+        guard let start = ranges.map(\.location).min(), let end = ranges.map({ $0.location + $0.length }).max() else { return "" }
+        let stretch = NSRange(location: start, length: end - start)
+        return text.substring(with: NSIntersectionRange(stretch, NSRange(location: 0, length: text.length)))
+    }
+
+    /// Makes the place where `runs`, a line's part of `link`, were drawn a
+    /// link to its address, underlines it, and records its annotation as the
+    /// link element's, in the order made, so that the rewriter finds the
+    /// page's annotations in the order recorded. Runs side by side are one
+    /// place: a link with a word of it in bold is met once, not three times.
     private func annotate(
-        _ run: CTRun, of link: LinkSegment, element: Int, origin: CGPoint, ascent: CGFloat, descent: CGFloat
+        _ runs: [CTRun], of link: LinkSegment, element: Int, origin: CGPoint, ascent: CGFloat, descent: CGFloat
     ) {
-        var first = CGPoint.zero
-        CTRunGetPositions(run, CFRange(location: 0, length: 1), &first)
-        let width = CGFloat(CTRunGetTypographicBounds(run, CFRange(location: 0, length: 0), nil, nil, nil))
-        let box = CGRect(x: origin.x + first.x, y: origin.y - descent, width: width, height: ascent + descent)
-        guard width > 0 else { return }
+        var boxes: [CGRect] = []
+        for run in runs {
+            var first = CGPoint.zero
+            CTRunGetPositions(run, CFRange(location: 0, length: 1), &first)
+            let width = CGFloat(CTRunGetTypographicBounds(run, CFRange(location: 0, length: 0), nil, nil, nil))
+            guard width > 0 else { continue }
+            let box = CGRect(x: origin.x + first.x, y: origin.y - descent, width: width, height: ascent + descent)
+            if let last = boxes.last, abs(box.minX - last.maxX) < 1 {
+                boxes[boxes.count - 1] = last.union(box)
+            } else {
+                boxes.append(box)
+            }
+        }
         context.setStrokeColor(Self.linkColor)
         context.setLineWidth(0.5)
-        context.move(to: CGPoint(x: box.minX, y: origin.y - 1.5))
-        context.addLine(to: CGPoint(x: box.maxX, y: origin.y - 1.5))
-        context.strokePath()
+        for box in boxes {
+            context.move(to: CGPoint(x: box.minX, y: origin.y - 1.5))
+            context.addLine(to: CGPoint(x: box.maxX, y: origin.y - 1.5))
+            context.strokePath()
+            context.setURL(link.url as CFURL, for: box)
+            structure.addAnnotation(to: element, contents: link.words)
+        }
         context.setStrokeColor(Self.textColor)
-        context.setURL(link.url as CFURL, for: box)
-        structure.addAnnotation(to: element, contents: link.words)
     }
 
     /// Draws a list item's mark with its baseline at `baseline`, as the
@@ -712,26 +744,27 @@ final class PDFPageComposer {
     private func inlineItems(of runs: [ExportRun], style: TextStyle, width: CGFloat, tallest: CGFloat) -> [Item] {
         var items: [Item] = []
         let text = NSMutableAttributedString()
-        var links: [LinkSegment] = []
+        var segments: [LinkSegment?] = []
         /// Lays out the text gathered so far, and begins anew.
         func flushText() {
             // A copy: the lines keep their text after the gathering begins anew.
-            items += lines(of: NSAttributedString(attributedString: text), links: links, width: width)
+            items += lines(of: NSAttributedString(attributedString: text), segments: segments, width: width)
             text.setAttributedString(NSAttributedString())
-            links = []
         }
         for group in runs.linkGroups {
             // An address that is no URL leaves its words without the link.
-            let url = group.link.flatMap(EPUBLinkAddress.url(from:)).flatMap(URL.init(string:))
-            var segment = 0
-            if let url {
-                links.append(LinkSegment(url: url, words: Self.oneLine(group.runs.filter { $0.picture == nil }.plainText)))
-                segment = links.count
+            let link = group.link.flatMap(EPUBLinkAddress.url(from:)).flatMap(URL.init(string:)).map { url in
+                let words = Self.oneLine(group.runs.filter { $0.picture == nil }.plainText)
+                return LinkSegment(url: url, words: String(words.prefix(PDFPageLook.longestLinkName)))
             }
+            // Plain words side by side are one segment, whatever their styles.
+            if link != nil || segments.last.map({ $0 != nil }) ?? true { segments.append(link) }
             for run in group.runs where !run.isPlace {
                 if let picture = run.picture, let (image, size) = image(of: picture, widest: width, tallest: tallest) {
                     flushText()
-                    items.append(Item(content: .picture(image, size: size, alternativeText: run.text), height: size.height))
+                    items.append(Item(
+                        content: .picture(image, size: size, alternativeText: run.text, link: link), height: size.height
+                    ))
                     continue
                 }
                 var runStyle = style
@@ -741,7 +774,7 @@ final class PDFPageComposer {
                 )
                 text.append(NSAttributedString(
                     string: run.text.replacingOccurrences(of: "\n", with: Self.lineSeparator),
-                    attributes: attributes(font: font(key), segment: segment)
+                    attributes: attributes(font: font(key), segment: segments.count - 1)
                 ))
             }
         }
@@ -751,9 +784,9 @@ final class PDFPageComposer {
 
     /// The lines `text` breaks into in `width`. Text that opens with a letter
     /// written from the right is set against the right edge.
-    private func lines(of text: NSAttributedString, links: [LinkSegment], width: CGFloat) -> [Item] {
+    private func lines(of text: NSAttributedString, segments: [LinkSegment?], width: CGFloat) -> [Item] {
         guard text.length > 0 else { return [] }
-        let piece = TextPiece(string: NSString(string: text.string), links: links)
+        let piece = TextPiece(string: NSString(string: text.string), segments: segments)
         let isFromTheRight = ExportTextDirection.opensFromTheRight(text.string)
         let typesetter = CTTypesetterCreateWithAttributedString(text)
         var items: [Item] = []

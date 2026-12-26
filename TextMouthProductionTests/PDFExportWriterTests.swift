@@ -193,6 +193,7 @@ final class PDFExportWriterTests: XCTestCase {
         XCTAssertGreaterThan(link.pages.count, 1)
         XCTAssertEqual(link.children.map(\.role), Array(repeating: "Span", count: link.pages.count))
         XCTAssertEqual(link.children.map(\.pages), link.pages.sorted().map { [$0] })
+        XCTAssertTrue(link.kids.contains(.link(address: "https://example.org/long", contents: String(linked.prefix(200)))), "each line's annotation is named by the link's first words")
         XCTAssertEqual(pdf.document.children.last?.kids, [.content("On one page.", page: pdf.pageCount)], "a paragraph on one page holds its words itself")
     }
 
@@ -323,6 +324,34 @@ final class PDFExportWriterTests: XCTestCase {
         XCTAssertEqual(pdf.pageCount, 1, "a picture larger than the page is made to fit its cell")
     }
 
+    // MARK: - Links
+
+    /// A link is met once on a line, also with a word of it in bold. One with a
+    /// picture in it leads somewhere before, at, and after the picture, and one
+    /// of a picture alone is described by what the picture shows.
+    func testALinkWithABoldWordOrAPictureInIt() throws {
+        let address = "https://example.org/knots"
+        let picture = ExportPicture(number: 1, kind: .png) { Self.picture(width: 40, height: 40) }
+        let blocks: [ExportBlock] = [
+            .paragraph([
+                ExportRun("See "), ExportRun("the ", link: address), ExportRun("knot", isStrong: true, link: address),
+                ExportRun(" index", link: address), ExportRun("."),
+            ]),
+            .paragraph([ExportRun("before ", link: address), ExportRun("A coil", link: address, picture: picture), ExportRun("after", link: address)]),
+            .paragraph([ExportRun("A coil", link: address, picture: picture)]),
+        ]
+        let pdf = try export(ExportDocument(book: ExportBookDetails(title: "Links", language: "en"), blocks: blocks)).pdf
+
+        XCTAssertEqual(pdf.problems, [])
+        let links = pdf.document.all.filter { $0.role == "Link" }
+        XCTAssertEqual(links.map { $0.children.map(\.alternativeText) }, [[], [], ["A coil"], [], ["A coil"]])
+        XCTAssertEqual(links.map(\.text), ["the knot index", "before ", "", "after", ""])
+        XCTAssertEqual(
+            links.map { Array($0.kids.dropFirst()) },
+            ["the knot index", "before after", "before after", "before after", "A coil"].map { [.link(address: address, contents: $0)] }
+        )
+    }
+
     // MARK: - Language and Direction
 
     /// Text written from right to left: every paragraph says its exact words
@@ -340,7 +369,7 @@ final class PDFExportWriterTests: XCTestCase {
             .paragraph([ExportRun(long)]),
             .paragraph([ExportRun("Left to right, then \u{5E2}\u{5D5}\u{5DC}\u{5DD}, then left again.")]),
         ]
-        let pdf = try export(ExportDocument(book: ExportBookDetails(title: "\u{5E9}\u{5DC}\u{5D5}\u{5DD}", language: "he"), blocks: blocks)).pdf
+        let (url, pdf) = try export(ExportDocument(book: ExportBookDetails(title: "\u{5E9}\u{5DC}\u{5D5}\u{5DD}", language: "he"), blocks: blocks))
 
         XCTAssertEqual(pdf.problems, [])
         XCTAssertEqual(pdf.language, "he")
@@ -350,6 +379,11 @@ final class PDFExportWriterTests: XCTestCase {
         XCTAssertEqual(pdf.outline.map(\.title), ["\u{5E9}\u{5DC}\u{5D5}\u{5DD}"])
         // The words are said by the element, not left to the order of the glyphs.
         XCTAssertEqual(pdf.document.children.dropFirst().first?.children.first?.actualText, hebrew)
+        // Apple's engine asks the glyphs all the same: drawn from left to right, a line is a line to it, and not one for each word.
+        let copied = try XCTUnwrap(PDFDocument(url: url)?.string)
+        for phrase in ["\u{5E9}\u{5DC}\u{5D5}\u{5DD} \u{5E2}\u{5D5}\u{5DC}\u{5DD}", arabic, "Left to right, then \u{5E2}\u{5D5}\u{5DC}\u{5DD}, then left again."] {
+            XCTAssertTrue(copied.contains(phrase), "PDFKit copies \(phrase) out of: \(copied)")
+        }
     }
 
     /// The characters copy out right: a ligature's glyph as its letters,
