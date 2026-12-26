@@ -120,6 +120,12 @@ package struct ListLevelFormat {
         guard let value, let number = Int(value) else { return nil }
         return min(max(number, 0), largestNumber)
     }
+
+    /// The number after `previous`, held to the largest a Markdown list
+    /// item can show, or `start` when the level has not counted yet.
+    static func number(after previous: Int?, start: Int) -> Int {
+        previous.map { $0 < largestNumber ? $0 + 1 : largestNumber } ?? start
+    }
 }
 
 /// How a list instance overrides one level of its abstract definition
@@ -190,7 +196,7 @@ package struct DOCXListCounter {
 
         var marker = DOCXListMarker.bullet
         if let format = numbering.levelFormat(numId: numId, level: level), format.listType == .numbered {
-            let number = Self.number(after: levels[level], start: format.start)
+            let number = ListLevelFormat.number(after: levels[level], start: format.start)
             levels[level] = number
             marker = .number(number)
         }
@@ -203,7 +209,7 @@ package struct DOCXListCounter {
     /// style counts as a list of one level, from 1.
     package mutating func marker(numberedStyle styleId: String) -> DOCXListMarker {
         let key = "style:" + styleId
-        let number = Self.number(after: counts[key]?[0], start: 1)
+        let number = ListLevelFormat.number(after: counts[key]?[0], start: 1)
         counts[key] = [0: number]
         return .number(number)
     }
@@ -252,12 +258,6 @@ package struct DOCXListCounter {
                 levels[deeper] = nil
             }
         }
-    }
-
-    /// The number after `previous`, held to the largest a list item can
-    /// show, or `start` when the level has not counted since it started.
-    private static func number(after previous: Int?, start: Int) -> Int {
-        previous.map { min($0 + 1, ListLevelFormat.largestNumber) } ?? start
     }
 }
 

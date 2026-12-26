@@ -147,6 +147,54 @@ final class FlatODTReaderTests: XCTestCase {
         XCTAssertEqual(chapter.text, "Wide" + String(repeating: "\n\nShort", count: 100))
     }
 
+    /// A Writer list may set the start on the style or on any item.
+    /// The header and a second paragraph take no number. The heading
+    /// takes one, while still standing in the list of headings.
+    func testListStartsRestartsAndContinuesAfterItsOtherParagraphs() throws {
+        let styles = """
+            <text:list-style style:name="N">\
+            <text:list-level-style-number text:level="1" style:num-format="1" text:start-value="5"/>\
+            <text:list-level-style-number text:level="2" style:num-format="a" text:start-value="3"/>\
+            </text:list-style>
+            """
+        let words = """
+            <text:list text:style-name="N"><text:list-header><text:p>Header</text:p></text:list-header>\
+            <text:list-item><text:p>Five</text:p><text:list><text:list-item><text:p>Inside</text:p></text:list-item></text:list>\
+            <text:p>More</text:p></text:list-item><text:list-item><text:p>Six</text:p></text:list-item>\
+            <text:list-item text:start-value="11"><text:h text:outline-level="2">Heading</text:h></text:list-item>\
+            <text:list-item><text:p>Twelve</text:p></text:list-item>\
+            <text:list-item text:start-value="0"><text:p>Zero</text:p></text:list-item>\
+            <text:list-item><text:p>One</text:p></text:list-item></text:list>\
+            <text:list text:style-name="N"><text:list-item><text:p>Five again</text:p></text:list-item></text:list>
+            """
+        let xml = flat("<office:automatic-styles>\(styles)</office:automatic-styles>", body(words))
+        for url in try [file(Data(xml.utf8)), makeODT(body: words, automaticStyles: styles)] {
+            let markdown = try TextutilDocumentReader.extractMarkdown(from: url, bookFormat: .odt)
+            for item in ["5. Five", "3. Inside", "6. Six", "12. Twelve", "0) Zero", "1) One", "5. Five again"] {
+                XCTAssertTrue(markdown.contains(item), markdown)
+            }
+            let chapter = try MarkdownDocParser.parseChapter(markdown: markdown)
+            XCTAssertEqual(chapter.headings.map(\.text), ["Heading"])
+            XCTAssertEqual(chapter.text, "Header\n\nFive\n\nInside\n\nMore\n\nSix\n\nHeading\n\nTwelve\n\nZero\n\nOne\n\nFive again")
+        }
+    }
+
+    /// Even a damaged list cannot put ten digits into a Markdown marker
+    /// and have them read as the first word. A bullet ignores a start.
+    func testListNumbersFitMarkdownAndLeaveBulletsAlone() throws {
+        let words = """
+            <text:ordered-list><text:list-item text:start-value="1000000000"><text:p>Large</text:p></text:list-item>\
+            <text:list-item><text:p>Next</text:p></text:list-item></text:ordered-list>\
+            <text:unordered-list><text:list-item text:start-value="6"><text:p>Bullet</text:p></text:list-item></text:unordered-list>
+            """
+        let url = try file(Data(flat(body(words)).utf8))
+        let markdown = try TextutilDocumentReader.extractMarkdown(from: url, bookFormat: .odt)
+        XCTAssertTrue(markdown.contains("999999999. Large"), markdown)
+        XCTAssertTrue(markdown.contains("999999999) Next"), markdown)
+        XCTAssertTrue(markdown.contains("- Bullet"), markdown)
+        XCTAssertEqual(try MarkdownDocParser.parseChapter(markdown: markdown).text, "Large\n\nNext\n\nBullet")
+    }
+
     /// The flat sample is the package sample in one file, with what is never
     /// read around it, so both make the same HTML, names and pages included.
     /// It alone has a picture, without a description, which is passed on (FR62).

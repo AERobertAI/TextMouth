@@ -95,7 +95,7 @@ package struct ODTStyleProperties: Equatable {
 /// How a level of a list is marked.
 package enum ODTListMarker: Equatable {
     /// Numbered (`text:list-level-style-number`).
-    case number
+    case number(start: Int)
     /// Bulleted (`text:list-level-style-bullet` and `-image`).
     case bullet
     /// A level that shows no mark: a number style whose format is empty.
@@ -266,7 +266,8 @@ package final class ODTStyleCollector {
         case "text:list-level-style-number":
             // An empty format shows no number.
             let empty = attributes["style:num-format"]?.isEmpty == true
-            addLevel(attributes, empty ? .none : .number)
+            let start = ListLevelFormat.number(attributes["text:start-value"]) ?? 1
+            addLevel(attributes, empty ? .none : .number(start: start))
         case "text:list-level-style-bullet", "text:list-level-style-image":
             addLevel(attributes, .bullet)
         default:

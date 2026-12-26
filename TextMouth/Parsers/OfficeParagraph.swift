@@ -278,6 +278,10 @@ package struct OfficeOpenList {
     /// that paragraph is the item's; the item's others are paragraphs of
     /// the text.
     package var awaitsFirstParagraph = false
+    /// The restart written on this item and the most recent number in
+    /// this list. Other paragraphs and nested lists use neither up.
+    var itemStart: Int?
+    var lastNumber: Int?
 }
 
 /// Where paragraphs are being collected: the main text, or the notes that

@@ -251,7 +251,10 @@ package final class ODTContentReader: ODTXMLReader {
         // Lists
         case "text:list", "text:ordered-list", "text:unordered-list": beginList(name, attributes)
         case "text:list-item":
-            if let last = writer.flow.lists.indices.last { writer.flow.lists[last].awaitsFirstParagraph = true }
+            if let last = writer.flow.lists.indices.last {
+                writer.flow.lists[last].awaitsFirstParagraph = true
+                writer.flow.lists[last].itemStart = ListLevelFormat.number(attributes["text:start-value"])
+            }
         case "text:list-header":
             if let last = writer.flow.lists.indices.last { writer.flow.lists[last].awaitsFirstParagraph = false }
         // Tables
@@ -386,7 +389,8 @@ package final class ODTContentReader: ODTXMLReader {
         if isHeading || styleLevel != nil {
             let level = attributes["text:outline-level"].flatMap { Int($0) } ?? styleLevel
             kind = .heading(min(max(level ?? 1, 1), 6))
-            consumeFirstParagraphOfListItem()
+            // The heading stands on its own, but takes the item's number.
+            _ = itemKind(style)
         } else {
             kind = itemKind(style) ?? .body
         }
@@ -451,16 +455,23 @@ package final class ODTContentReader: ODTXMLReader {
         consumeFirstParagraphOfListItem()
         let list = writer.flow.lists[last]
         let level = last
+        let styled = sheet.marker(ofList: list.styleName ?? style.listStyleName, level: level + 1)
+        // An old ordered or unordered list names its kind directly. A
+        // missing style usually means a bullet. A restart on an otherwise
+        // unstyled list supplies the missing evidence of a number.
         let marker: ODTListMarker
-        if let isNumbered = list.isNumbered {
-            marker = isNumbered ? .number : .bullet
-        } else {
-            // The level's style, else a bullet: a list that names none
-            // shows its items as bullets.
-            marker = sheet.marker(ofList: list.styleName ?? style.listStyleName, level: level + 1) ?? .bullet
+        switch list.isNumbered {
+        case false: marker = .bullet
+        case true:
+            if case .number(let start) = styled { marker = .number(start: start) } else { marker = .number(start: 1) }
+        case nil:
+            marker = styled ?? (list.itemStart == nil && list.lastNumber == nil ? .bullet : .number(start: 1))
         }
         switch marker {
-        case .number: return .listItem(level: level, numbered: true)
+        case .number(let start):
+            let number = list.itemStart ?? ListLevelFormat.number(after: list.lastNumber, start: start)
+            writer.flow.lists[last].lastNumber = number
+            return .listItem(level: level, numbered: true, number: number)
         case .bullet: return .listItem(level: level, numbered: false)
         case .none: return nil
         }

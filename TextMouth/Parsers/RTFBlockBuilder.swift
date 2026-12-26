@@ -21,7 +21,8 @@ package struct RTFBlockBuilder {
         /// A heading at this level, 1 to 6.
         case heading(Int)
         /// An item of a list, at this depth (0 is the outermost list).
-        case listItem(level: Int, numbered: Bool)
+        /// A known number can restart a list or resume it after a break.
+        case listItem(level: Int, numbered: Bool, number: Int? = nil)
     }
 
     // MARK: State
@@ -320,7 +321,7 @@ package struct RTFBlockBuilder {
     /// - Throws: `DocumentTooLargeError`.
     package mutating func finishParagraph(_ kind: Kind, inTable: Bool) throws {
         closeRun()
-        let finished = paragraph
+        var finished = paragraph
         paragraph = RTFParagraph()
         paragraphBreakCounted = false
         settleParagraphBreak(of: finished)
@@ -334,7 +335,9 @@ package struct RTFBlockBuilder {
         switch kind {
         case .body: blocks.append(.paragraph(finished))
         case .heading(let level): blocks.append(.heading(finished, level: level))
-        case .listItem(let level, let numbered): blocks.append(.listItem(finished, level: level, numbered: numbered))
+        case .listItem(let level, let numbered, let number):
+            finished.listNumber = number
+            blocks.append(.listItem(finished, level: level, numbered: numbered))
         }
     }
 
@@ -442,9 +445,10 @@ package struct RTFBlockBuilder {
     /// `paragraph` for a table's cell: when it is a list item, carrying its
     /// place in the list (a heading or body paragraph carries nothing).
     private static func markingListItem(_ paragraph: RTFParagraph, as kind: Kind) -> RTFParagraph {
-        guard case .listItem(let level, let numbered) = kind else { return paragraph }
+        guard case .listItem(let level, let numbered, let number) = kind else { return paragraph }
         var marked = paragraph
         marked.listItem = RTFListPosition(level: level, numbered: numbered)
+        marked.listNumber = number
         return marked
     }
 

@@ -156,10 +156,12 @@ final class ODTExportWriterTests: XCTestCase {
 
     /// A list that begins at 5 says so at its first item, and one whose numbers run on from 1 says nothing.
     func testNumbersOfLists() throws {
-        let five = try Support.part("content.xml", of: Support.document("5. Five\n6. Six"), by: writer)
+        let document = try Support.document("5. Five\n6. Six")
+        let five = try Support.part("content.xml", of: document, by: writer)
         XCTAssertEqual(five.components(separatedBy: "text:start-value=").count - 1, 1, five)
         XCTAssertTrue(five.contains("<text:list-item text:start-value=\"5\">"), five)
         XCTAssertFalse(try Support.part("content.xml", of: Support.document("1. One\n2. Two"), by: writer).contains("start-value"))
+        XCTAssertEqual(try outlineReadBack(from: document), Support.outline(of: document))
     }
 
     /// A list's item can't hold a table in this format, so the list ends before the table and goes on after it: the text
@@ -171,6 +173,7 @@ final class ODTExportWriterTests: XCTestCase {
         XCTAssertTrue(text.contains("<text:list-item text:start-value=\"2\">"), text)
         let words = try XMLDocument(xmlString: text).nodes(forXPath: "//*[local-name()='p']").compactMap(\.stringValue)
         XCTAssertEqual(words, ["One", "A", "b", "After.", "Two"])
+        XCTAssertEqual(try outlineReadBack(from: document), Support.outline(of: document))
     }
 
     // MARK: - Hard Text

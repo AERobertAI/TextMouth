@@ -440,7 +440,7 @@ final class ODTReaderTests: XCTestCase {
         XCTAssertEqual(lines, [
             "<ol>", "<li>one<ul>", "<li>sub</li>", "</ul>", "</li>", "</ol>",
             "<h3>numbered heading</h3>",
-            "<ol>", "<li>two</li>", "</ol>",
+            "<ol start=\"3\">", "<li>two</li>", "</ol>",
             "<p>Between</p>",
             "<ol>", "<li>old ordered</li>", "</ol>",
             "<p>Between</p>",
