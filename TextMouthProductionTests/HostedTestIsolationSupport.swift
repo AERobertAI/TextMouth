@@ -122,7 +122,10 @@ struct UserPreferenceFingerprint: Equatable, CustomStringConvertible {
         "pictureDescriptionInstructions",
         "namesSpreadsheetColumns",
         "showsNarratorInLibraryRows",
-        "spreadsheetColumnNamesProgress"
+        "spreadsheetColumnNamesProgress",
+        "readsHeadersAndFooters",
+        "readsDocumentComments",
+        "documentReadingProgress"
     ]
 
     /// Each key's digest, or "absent" when the user has no value for it.

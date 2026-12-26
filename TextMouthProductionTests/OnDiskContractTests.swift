@@ -293,7 +293,7 @@ final class OnDiskContractTests: XCTestCase {
             "feedRefreshAlert", "feedNotifications", "logLocation", "transcriptionLocale",
             "offerTranscriptionAfterImport", "brailleTable", "brailleFileCode",
             "leadingArticles", "pictureReading", "pictureDescriptionInstructions", "namesSpreadsheetColumns",
-            "showsNarratorInLibraryRows",
+            "showsNarratorInLibraryRows", "readsHeadersAndFooters", "readsDocumentComments",
         ]
         XCTAssertEqual(
             Set(object.keys),
@@ -358,6 +358,11 @@ final class OnDiskContractTests: XCTestCase {
             // key, read leniently; an older TextMouth keeps it among a row's unknown keys (V04), and
             // reads the book's tables with spaces whenever it reads the book's file again.
             "tableReading",
+            // DR15 and DR16: what is read of a document's margins ("headersAndFooters", "comments", "both", or
+            // "neither"), written only for a document read with a switch on, or read again since. An optional
+            // key, read leniently; an older TextMouth keeps it among a row's unknown keys (V04), and reads the
+            // text alone whenever it reads the book's file again.
+            "marginReading",
             // FR110 and FR114: the book's series, its number there, and its narrator, with the names of those
             // the person typed, written only for a book that has one. An optional key, read leniently; an
             // older TextMouth from 0.5.0 on keeps it among a row's unknown keys (V04) and shows none of it.
@@ -402,6 +407,8 @@ final class OnDiskContractTests: XCTestCase {
             "htmlReading", "webSource",
             // B26: how the book's tables are read, as in a library row.
             "tableReading",
+            // DR15 and DR16: what is read of its margins, as in a library row.
+            "marginReading",
             // FR110 and FR114: the series, its number, and the narrator, as in a library row.
             "details",
             // Risk 4 of the local-first research: Move to Library's note,
@@ -497,6 +504,8 @@ final class OnDiskContractTests: XCTestCase {
             // B26: how a book's tables were read, so that a book added back reads them as it did, though
             // its content.md were gone. An optional key, read leniently; an older TextMouth ignores it.
             "tableReading",
+            // DR15 and DR16: what was read of its margins, for the same reason and read the same way.
+            "marginReading",
             // FR110 and FR114: the series, its number, and the narrator, so that a book added back keeps what
             // the person typed. An optional key, read leniently; an older TextMouth ignores it.
             "details",
@@ -938,6 +947,8 @@ final class OnDiskContractTests: XCTestCase {
         config.offerTranscriptionAfterImport = true
         config.pictureDescriptionInstructions = "Keep it short."
         config.namesSpreadsheetColumns = true
+        config.readsHeadersAndFooters = true
+        config.readsDocumentComments = true
         config.showsNarratorInLibraryRows = true
         config.libraryViews = LibraryViewDefinitionList.shipped.fileEntries
         return config
@@ -1012,6 +1023,7 @@ final class OnDiskContractTests: XCTestCase {
             brailleTableOrigin: .guessed,
             htmlReading: .article,
             tableReading: .commas,
+            marginReading: .both,
             webSource: WebSource(address: URL(fileURLWithPath: "/Users/reader/web/book.html"))
         )
     }

@@ -73,7 +73,7 @@ final class SpreadsheetColumnNamesTests: CloudMaintenanceTestCase {
     /// as read in `reading`, nil as every spreadsheet was before the switch,
     /// with its text cache committed.
     private func makeWorkbook(reading: TableReading? = nil, hash: String = UUID().uuidString) throws -> Book {
-        var book = try makeSpreadsheet("Goods") { try writeWorkbook(of: Self.goods, to: $0) }
+        var book = try makePackagedFile("Goods", format: .spreadsheet, fileExtension: "xlsx") { try writeWorkbook(of: Self.goods, to: $0) }
         book.md5Hash = hash
         book.tableReading = reading
         return try commitCache(of: book)
@@ -267,7 +267,7 @@ final class SpreadsheetColumnNamesTests: CloudMaintenanceTestCase {
     func testTheFirstReadingOverAnotherDevicesTextKeepsEveryPlaceInItsCell() async throws {
         let spots = try spots()
         for (here, there, atLaunch) in [(TableReading.columnNames, TableReading.commas, false), (.commas, .columnNames, true)] {
-            var arrived = try makeSpreadsheet("Goods") { try writeWorkbook(of: Self.goods, to: $0) }
+            var arrived = try makePackagedFile("Goods", format: .spreadsheet, fileExtension: "xlsx") { try writeWorkbook(of: Self.goods, to: $0) }
             arrived.cacheFormatVersion = nil
             arrived.tableReading = there
             let fetched = try XCTUnwrap(MarkdownCacheService.extractedMarkdown(for: arrived, includesPages: true))
@@ -378,7 +378,7 @@ final class SpreadsheetColumnNamesTests: CloudMaintenanceTestCase {
     /// A spreadsheet locked with a password keeps no text here: it is read
     /// anew each time it is opened, as its book records.
     func testAProtectedSpreadsheetReadsAsItsBookRecords() throws {
-        var book = try makeLockedWorkbook()
+        var book = try makeLockedBook(of: copyOfFormatSample("xlsx/inventory.xlsx"), format: .spreadsheet)
         try UnlockedSources.unlock(fileAt: book.bookFileURL, format: .spreadsheet, password: Secret("secret"))
         defer { UnlockedSources.release(book.bookFileURL) }
 
@@ -390,42 +390,5 @@ final class SpreadsheetColumnNamesTests: CloudMaintenanceTestCase {
             let text = allText(of: try openedContent(of: book))
             XCTAssertTrue(text.components(separatedBy: "\n").contains(row), text)
         }
-    }
-}
-
-// MARK: - Spreadsheets in Packages
-
-extension CloudMaintenanceTestCase {
-    /// A spreadsheet in a package of its own in this test's folder, whose
-    /// file, with the extension `fileExtension`, `write` puts at the address
-    /// it is given; not read yet. Its title begins with `name` and is its
-    /// own, so the debug log's lines that name it are this test's.
-    func makeSpreadsheet(
-        _ name: String, format: BookFormat = .spreadsheet, fileExtension: String = "xlsx", _ write: (URL) throws -> Void
-    ) throws -> Book {
-        let title = "\(name) \(UUID().uuidString.prefix(8))"
-        let package = TextMouthPaths.tmbPath(folderPath: folderPath, tmbName: "\(title).tmb")
-        try FileManager.default.createDirectory(at: package, withIntermediateDirectories: true)
-        let file = package.appendingPathComponent("\(title).\(fileExtension)")
-        try write(file)
-        return Book(
-            title: title, format: format, filePath: file.path, md5Hash: UUID().uuidString, folderPath: folderPath,
-            tmbDirectoryName: "\(title).tmb", sourceFilePath: "/Users/reader/Documents/\(title).\(fileExtension)", cacheFormatVersion: "3.0.3"
-        )
-    }
-
-    /// The inventory sample locked with the password "secret", in a package
-    /// of its own.
-    func makeLockedWorkbook() throws -> Book {
-        let plain = try Data(contentsOf: copyOfFormatSample("xlsx/inventory.xlsx"))
-        let made = TestOfficeEncryptor.agile(
-            package: plain, password: "secret", hash: "SHA512", spinCount: 100, padInfoTo: 4200, padPackageTo: 4200
-        )
-        let locked = TestCompoundFileWriter.file(
-            streams: [("EncryptionInfo", Data(made.info)), ("EncryptedPackage", Data(made.package))]
-        )
-        let book = try makeSpreadsheet("Locked") { try locked.write(to: $0) }
-        XCTAssertTrue(book.isPasswordProtected, "the workbook needs no password")
-        return book
     }
 }

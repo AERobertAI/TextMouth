@@ -8,10 +8,11 @@ import Foundation
 enum SyncTestFixtures {
     /// A text book with a made-up file and hash.
     static func book(
-        id: UUID = UUID(), title: String = "A Book", author: String = "An Author", md5: String? = nil, folderPath: String = ""
+        id: UUID = UUID(), title: String = "A Book", author: String = "An Author", format: BookFormat = .epub, md5: String? = nil,
+        folderPath: String = ""
     ) -> Book {
         Book(
-            id: id, title: title, author: author, format: .epub, filePath: "/Users/reader/\(id.uuidString).epub",
+            id: id, title: title, author: author, format: format, filePath: "/Users/reader/\(id.uuidString).\(format.rawValue)",
             md5Hash: md5 ?? id.uuidString, folderPath: folderPath,
             dateAdded: Date(timeIntervalSince1970: 1_000), tmbDirectoryName: id.uuidString
         )
