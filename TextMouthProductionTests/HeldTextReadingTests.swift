@@ -52,7 +52,7 @@ final class HeldTextReadingTests: ScanReadingTestCase {
             XCTAssertEqual(answered, .success(choice.said))
             XCTAssertEqual(try text(of: book), markdown(choice.pages))
             for saved in [try XCTUnwrap(model.bookByID(book.id)), try recordedBook(like: book)] {
-                try assertPlacesFollowTheirWords(in: saved)
+                try assertPlacesFollowTheirWords(in: saved, expectsMonday: choice.text != .whole)
                 XCTAssertEqual(saved.pageReaderVersion, PageReaderVersions.current(for: .pdf))
             }
             XCTAssertFalse(snapshotsHoldACopy(of: book))

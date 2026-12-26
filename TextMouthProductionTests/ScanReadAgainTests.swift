@@ -274,7 +274,7 @@ final class ScanReadAgainTests: ScanReadingTestCase {
 
             XCTAssertEqual(try text(of: book), markdown(pages))
             XCTAssertEqual(reader.lastAnnouncement, choice == nil ? nil : "1 book now has the new text.")
-            try assertPlacesFollowTheirWords(in: try recordedBook(like: book))
+            try assertPlacesFollowTheirWords(in: try recordedBook(like: book), expectsMonday: choice != .whole)
             let again = await model.scanQuestion(about: book.id)
             XCTAssertNil(again)
         }
