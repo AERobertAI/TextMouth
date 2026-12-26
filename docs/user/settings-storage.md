@@ -72,6 +72,18 @@ On the iPhone, the Storage section of Settings has the same switch and caption, 
 The switch affects future conversions only.
 An original goes with its book's package, so export it first if you will delete the book or replace it with a new copy.
 
+## Removal Behavior and Library Statistics
+<!-- id: removal-behavior-statistics; keys: Confirm before removing a book, Move to Trash instead of deleting, Remove from Library Only, confirmBeforeDelete, moveToTrashInsteadOfDeleting, Library Statistics; src: TextMouth/Views/Settings/StorageSettingsView.swift, TextMouth/Models/RemovalWording.swift -->
+
+On the Mac, the Storage tab's Removal Behavior group has two checkboxes, both on by default:
+
+- Confirm before removing a book asks first, and offers Remove from Library Only, which keeps the files.
+  When it is off, removing a book deletes its files at once, as the next checkbox says.
+- Move to Trash instead of deleting sends a deleted book's files to the Trash.
+  When it is off, they are deleted permanently and cannot be recovered.
+
+Library Statistics, on the Mac and the iPhone, counts the library's books, its feeds, when there are any, its folders, and the books kept in packages.
+
 ## Find Duplicate Books
 <!-- id: find-duplicate-books; keys: duplicates, MD5, same ISBN, same title, same author, Scan for Duplicates, Next Groups, skipped in the cloud; src: TextMouth/Views/Settings/DuplicateFinderView.swift, TextMouth/ViewModels/DuplicateFinderModel.swift, TextMouth/ViewModels/LibraryViewModel+Duplicates.swift, TextMouth/Views/Settings/StorageSettingsView.swift -->
 
@@ -140,7 +152,7 @@ When that would replace text you changed with Edit Text, the question says in ho
 TextMouth saves your text under [Kept Copies](kept-copies.md) first.
 What it did stays under its button until the next time, also once Settings has been closed.
 On the iPhone, locking it or switching apps may pause the work until you return, and if TextMouth quits, you run it again; the books already done keep their new text.
-It also shows its progress (see [Where TextMouth keeps your library](book-packages.md), under content.md, and [Editing a book's text](editing-book-text.md) for what it does to text you edited).
+It also shows its progress (see [A book's package](book-packages.md), under content.md, and [Editing a book's text](editing-book-text.md) for what it does to text you edited).
 VoiceOver calls the button "Redo text extraction".
 When some pages of a scanned PDF, a picture, or a comic come back with clearly fewer words than before, the book stays as it was until you choose its text.
 TextMouth says how many pages, and in which books, and offers three buttons:
@@ -154,7 +166,7 @@ Until you answer, the new text waits in [Held Text Readings](this-macs-folders.m
 If any books couldn't be read again, the status line gives the count, the first three titles at most and how many more there are.
 A title over 60 characters keeps its beginning and end.
 Those books keep their text, and the debug log says why for each.
-It waits while TextMouth reads any book's file again in another encoding, with the Text Encoding pop-up in Book Information (see [The Library window](book-information.md)).
+It waits while TextMouth reads any book's file again in another encoding, with the Text Encoding pop-up in Book Information (see [Book Information](book-information.md)).
 It starts nothing, and the status line under its button says, and VoiceOver announces once, "TextMouth is reading “Moby-Dick” again in another encoding.
 Try again when that finishes.", naming that book.
 Choose it again once the re-read has ended.
