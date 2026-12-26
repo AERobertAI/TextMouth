@@ -101,11 +101,12 @@ enum AudioExportJob {
 
         let timeline = try timeline(of: source, tracks: tracks, base: base)
         let settings = AudioRenderSettings.make(format.renderFormat, for: base)
-        let needed = SpeechExportSpace.bytes(forSeconds: timeline.duration, at: Int64(settings.estimatedBytesPerSecond))
+        let perSecond = Int64(exactly: settings.estimatedBytesPerSecond.rounded(.up)) ?? .max
+        let needed = SpeechExportSpace.bytes(forSeconds: timeline.duration, at: perSecond)
         try checkSize(needed, of: format)
         // The tracks still to come are taken to grow, or shrink, as this one does.
-        let growth = Double(needed) / Double(max(1, source.tracks.reduce(0) { $0 + $1.byteCount }))
-        let following = Int64(clamping: UInt64((Double(source.bytesToFollow) * growth).rounded()))
+        let bytes = source.tracks.reduce(Int64(0)) { $0.clampedPlus($1.byteCount) }
+        let following = estimatedBytes(for: source.bytesToFollow, growingFrom: bytes, to: needed)
         try checkRoom(for: needed, and: following, writing: scratch, in: room)
 
         let outcome = try await AudioEditRenderer.render(
@@ -218,6 +219,14 @@ enum AudioExportJob {
     }
 
     // MARK: Checks
+
+    /// Estimate the rest of the tracks by the current file's change in
+    /// size. An estimate above the largest representable size should fail
+    /// the disk check, even if it would also overflow an unsigned integer.
+    static func estimatedBytes(for following: Int64, growingFrom original: Int64, to converted: Int64) -> Int64 {
+        let growth = Double(converted) / Double(max(1, original))
+        return Int64(exactly: (Double(following) * growth).rounded(.up)) ?? .max
+    }
 
     /// Checks that a file of `format` can be about `needed` bytes large.
     /// - Throws: `AudioExportError.tooLarge`.

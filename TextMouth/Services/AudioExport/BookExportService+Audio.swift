@@ -170,7 +170,7 @@ extension BookExportService {
             tracks: tracks,
             headings: headings,
             title: conversion.track == nil ? title : ordered[first].title?.nonBlank ?? fileName(ordered[first].path),
-            bytesToFollow: conversion.track == nil ? 0 : all.dropFirst(first + 1).reduce(0) { $0 + $1.byteCount }
+            bytesToFollow: conversion.track == nil ? 0 : all.dropFirst(first + 1).reduce(0) { $0.clampedPlus($1.byteCount) }
         )
     }
 

@@ -106,7 +106,7 @@ struct BookExportChoice: Equatable, Identifiable {
             bookCount: bookCount,
             availableItemCount: available.count,
             fileCount: isJoined ? available.count : available.reduce(0) { $0 + $1.files.count },
-            byteCount: available.reduce(0) { $0 + $1.byteCount },
+            byteCount: available.reduce(0) { $0.clampedPlus($1.byteCount) },
             inCloudCount: inCloudCount,
             convertedTo: conversionName,
             transcriptAs: transcriptConversionName

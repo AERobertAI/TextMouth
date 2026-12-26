@@ -48,22 +48,38 @@ final class AudioExportTests: XCTestCase {
         XCTAssertEqual(AudioRenderFormat.pcmAIFF.fileName(replacing: "Weir.aif"), "Weir.aif")
     }
 
-    /// At the rate of a stereo introduction, 6,000 short mono clips would
-    /// each round up a third of a frame. That would add a quarter second.
-    func testTrackBoundariesRoundOnceForTheAudioAndItsChapterList() throws {
-        let clip = AudioEditBase(
+    /// The measured shape of a short track. The tests only do arithmetic.
+    private static var shortClip: AudioEditBase {
+        AudioEditBase(
             url: URL(fileURLWithPath: "/clip.wav"), sampleRate: 48_000, channelCount: 1,
             frames: 1_000, format: AudioStreamBasicDescription(), bitRate: nil, chapters: []
         )
+    }
+
+    /// At the rate of a stereo introduction, 6,000 short mono clips would
+    /// each round up a third of a frame. That would add a quarter second.
+    func testTrackBoundariesRoundOnceForTheAudioAndItsChapterList() throws {
+        let clip = Self.shortClip
         let spans = try AudioExportJob.spans(of: Array(repeating: clip, count: 6_000), at: Self.rate)
         XCTAssertEqual(spans.count, 6_000)
         let last = try XCTUnwrap(spans.last)
         XCTAssertEqual(last.start + last.length, 1_000_000)
         XCTAssertEqual(spans.prefix(3).map(\.start), [0, 167, 333])
-        // An invalid rate or a track shorter than half a frame cannot
-        // silently drop a whole track or trap a numeric conversion.
+        // A track shorter than half a frame cannot silently disappear.
         XCTAssertThrowsError(try AudioExportJob.spans(of: [clip], at: 1))
+    }
+
+    /// A corrupt length or an estimate beyond the largest integer can
+    /// trap the host if converted without a range check.
+    func testImpossibleAudioLengthsAndDiskEstimatesCannotOverflow() throws {
+        try TestMachine.skipUnlessGitHubRunner("A regression in numeric bounds could stop the test host")
+        let clip = Self.shortClip
         XCTAssertThrowsError(try AudioExportJob.spans(of: [clip], at: .infinity))
+        XCTAssertEqual(AudioExportJob.estimatedBytes(for: 10, growingFrom: 3, to: 1), 4)
+        XCTAssertEqual(AudioExportJob.estimatedBytes(for: .max, growingFrom: 1, to: 8), .max)
+        let file = BookExportFile(source: .copy(clip.url), path: "clip.wav", byteCount: .max)
+        let item = BookExportItem(kind: .audio, folderName: "Audio", files: [file, file], fileInCloud: nil)
+        XCTAssertEqual(item.byteCount, .max)
     }
 
     /// Model two readers each delivering 0.12 seconds less than promised.

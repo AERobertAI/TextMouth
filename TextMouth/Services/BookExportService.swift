@@ -144,7 +144,7 @@ struct BookExportItem: Equatable, Sendable {
 
     /// The item's size in bytes: its files' sizes together.
     var byteCount: Int64 {
-        files.reduce(0) { $0 + $1.byteCount }
+        files.reduce(0) { $0.clampedPlus($1.byteCount) }
     }
 
     /// Whether the item is only in the cloud, in part or in whole.
