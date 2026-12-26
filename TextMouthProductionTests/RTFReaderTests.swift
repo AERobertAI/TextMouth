@@ -139,8 +139,9 @@ final class RTFReaderTests: XCTestCase {
         XCTAssertTrue(try body.select("p").array().map { try $0.text() }.contains("After the table."))
     }
 
-    /// with-image.rtfd: the package's TXT.rtf is read and its picture is not.
-    func testRTFDSampleReadsItsTextWithoutThePicture() throws {
+    /// with-image.rtfd: the package's TXT.rtf is read, and its picture is one
+    /// picture without a description, whose file's name is no word of the text.
+    func testRTFDSampleReadsItsTextAndItsPicture() throws {
         let html = try rtfSampleHTML("rtfd/with-image.rtfd", as: .rtfd)
         let text = try rtfBody(html).text()
         XCTAssertTrue(text.contains("The Pier"), text)
@@ -149,6 +150,7 @@ final class RTFReaderTests: XCTestCase {
         XCTAssertFalse(text.contains("Attachment"), text)
         XCTAssertFalse(text.contains("NeXTGraphic"), text)
         XCTAssertFalse(text.contains("\u{FFFC}"), text)
+        XCTAssertEqual(try rtfBody(html).select("img").array().map { try $0.attr("src") }, ["Attachment.png"])
         XCTAssertEqual(try rtfHeadings(html), ["1: The Pier"])
     }
 

@@ -45,11 +45,14 @@ final class RTFTextutilComparisonTests: XCTestCase {
         markdown.replacingOccurrences(of: "<!--[\\s\\S]*?-->", with: " ", options: .regularExpression)
     }
 
-    /// The words of `markdown`: runs of letters and digits, in order.
+    /// The words of `markdown`: runs of letters and digits, in order. A
+    /// picture with no description is left out: textutil has none, and its
+    /// address is no words.
     private func words(of markdown: String) -> [String] {
         var words: [String] = []
         var current = ""
-        for scalar in withoutComments(markdown).unicodeScalars {
+        let text = withoutComments(markdown).replacingOccurrences(of: "!\\[\\]\\(<[^>]*>\\)", with: " ", options: .regularExpression)
+        for scalar in text.unicodeScalars {
             if TextutilPageBreaks.isCounted(scalar) {
                 current.unicodeScalars.append(scalar)
             } else if !current.isEmpty {

@@ -66,6 +66,21 @@ final class TextEncodingChoiceDecoderTests: XCTestCase {
         XCTAssertEqual(TextFileDecoder.utf8Identifier, "utf-8")
     }
 
+    /// Both UTF-16 choices read even a word too short to guess. A literal
+    /// replacement character is valid, but a broken code unit or pair is not.
+    func testUTF16ChoicesReadOnlyCompleteCharacters() throws {
+        let cases: [(String, String.Encoding, [UInt8], [UInt8])] = [
+            ("utf-16be", .utf16BigEndian, [0x00, 0x41, 0x0C, 0x05, 0xFF, 0xFD], [0xD8, 0x00, 0x00, 0x41]),
+            ("utf-16le", .utf16LittleEndian, [0x41, 0x00, 0x05, 0x0C, 0xFD, 0xFF], [0x00, 0xD8, 0x41, 0x00]),
+        ]
+        for (identifier, encoding, bytes, brokenPair) in cases {
+            let decoded = try decode(bytes, chosen: identifier)
+            XCTAssertEqual(decoded, DecodedText(text: "A\u{0C05}\u{FFFD}", encoding: encoding, basis: .chosen))
+            XCTAssertThrowsError(try decode(Array(bytes.dropLast()), chosen: identifier))
+            XCTAssertThrowsError(try decode(brokenPair, chosen: identifier))
+        }
+    }
+
     /// Windows-1252, chosen, reads every byte, the five Windows leaves
     /// undefined included, as the fallback does.
     func testWindows1252ChosenReadsEveryByte() throws {

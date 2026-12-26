@@ -113,10 +113,10 @@ Text you typed or pasted with New from Text…, a feed's article, a book of any 
 ### The Text Encoding items
 <!-- id: text-encoding-items; keys: Automatic, UTF-8, Windows-1252, Shift JIS, GBK, Big5, EUC-KR; src: TextMouth/Parsers/TextEncodingCatalog.swift, TextMouth/Models/TextEncodingChoice.swift -->
 
-Its items are "Automatic", "UTF-8", "Windows-1252 (Western European)", and then the encodings TextMouth guesses among, named and ordered as [What TextMouth reads](reads-text-files.md) lists them.
+Its items are "Automatic", "UTF-8", "UTF-16 (little-endian)", "UTF-16 (big-endian)" (both since 0.6.14), "Windows-1252 (Western European)", and then the encodings TextMouth guesses among, named and ordered as [What TextMouth reads](reads-text-files.md) lists them.
 Automatic reads the file as TextMouth reads a file you add, so it takes back a choice.
-UTF-16 and UTF-32 have no item of their own: Automatic finds them by their byte order mark, and by the pattern of their bytes when they have none (see [What TextMouth reads](reads-text-files.md)).
-A short Chinese, Japanese, or Korean UTF-16 file with few spaces, digits, or line ends is not found that way, and cannot be set right here.
+A UTF-16 item reads the file only when every byte of it is UTF-16 in that order; choose one when Automatic did not find the file (see [What TextMouth reads](reads-text-files.md)).
+UTF-32 has no item of its own: Automatic finds it by its byte order mark, or by the pattern of its bytes when it has none.
 Shift JIS, GBK, Big5, and EUC-KR are one item each, though each stands for two encodings, Windows' variant and the standard it extends, and a choice reads the file in whichever of the two reads every byte.
 
 ### What the selected encoding says
@@ -142,7 +142,7 @@ The item selected is the encoding the book is read in now, and its name says wha
 ### When no item names the encoding
 <!-- id: when-no-item-names-encoding; keys: UTF-32, extra item, unknown encoding, Checking the file; src: TextMouth/Models/TextEncodingChoice.swift, TextMouth/ViewModels/TextEncodingChoiceModel.swift -->
 
-When no item names the encoding, as with UTF-16 and UTF-32, or while it is checked or not known, one more item stands last in the list, selected, and says so.
+When no item names the encoding, as with UTF-32, or while it is checked or not known, one more item stands last in the list, selected, and says so.
 Choosing it, or the item already selected, changes nothing.
 
 ### Choosing another encoding
