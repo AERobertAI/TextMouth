@@ -21,9 +21,9 @@ enum WordProcessorExportTestSupport {
     }
 
     /// Writes `document` with `writer` to a new file, hands it to `body`, and removes it.
-    static func withFile<Result>(
-        of document: ExportDocument, by writer: some TextExportFileWriter<NoTextExportOptions>, _ body: (URL) throws -> Result
-    ) throws -> Result {
+    static func withFile<Writer: TextExportFileWriter, Result>(
+        of document: ExportDocument, by writer: Writer, _ body: (URL) throws -> Result
+    ) throws -> Result where Writer.Options == NoTextExportOptions {
         let url = FileManager.default.temporaryDirectory
             .appendingPathComponent("WordProcessorExport-\(UUID().uuidString).\(writer.fileExtension)")
         defer { try? FileManager.default.removeItem(at: url) }
@@ -32,9 +32,9 @@ enum WordProcessorExportTestSupport {
     }
 
     /// The parts of the ZIP file `writer` makes of `document`, in the file's order.
-    static func parts(
-        of document: ExportDocument, by writer: some TextExportFileWriter<NoTextExportOptions>
-    ) throws -> [(path: String, text: String, isStored: Bool)] {
+    static func parts<Writer: TextExportFileWriter>(
+        of document: ExportDocument, by writer: Writer
+    ) throws -> [(path: String, text: String, isStored: Bool)] where Writer.Options == NoTextExportOptions {
         try withFile(of: document, by: writer) { url in
             let archive = try Archive(url: url, accessMode: .read)
             return try archive.map { entry in
@@ -46,10 +46,9 @@ enum WordProcessorExportTestSupport {
     }
 
     /// The text of the part at `path`, checked to be XML.
-    static func part(
-        _ path: String, of document: ExportDocument, by writer: some TextExportFileWriter<NoTextExportOptions>,
-        file: StaticString = #filePath, line: UInt = #line
-    ) throws -> String {
+    static func part<Writer: TextExportFileWriter>(
+        _ path: String, of document: ExportDocument, by writer: Writer, file: StaticString = #filePath, line: UInt = #line
+    ) throws -> String where Writer.Options == NoTextExportOptions {
         let text = try XCTUnwrap(try parts(of: document, by: writer).first { $0.path == path }?.text, path, file: file, line: line)
         XCTAssertNoThrow(try XMLDocument(xmlString: text), path, file: file, line: line)
         return text
