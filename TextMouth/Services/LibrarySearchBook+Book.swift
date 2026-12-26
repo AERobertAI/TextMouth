@@ -109,12 +109,12 @@ struct LibrarySearchCloud: Sendable {
     /// ends the batch too, so the next book doesn't meet the same problem.
     enum Failure: Error, Hashable {
         case noText, changed, offline, stalled, full, damaged, unavailable, tooLarge
-        case busy, missingFolder, laterVersion
+        case busy, missingFolder, laterVersion, syncOff
 
         /// Don't keep trying the same unavailable folder for every book.
         var stopsBatch: Bool {
             switch self {
-            case .offline, .stalled, .full, .busy, .missingFolder, .laterVersion: true
+            case .offline, .stalled, .full, .busy, .missingFolder, .laterVersion, .syncOff: true
             case .noText, .changed, .damaged, .unavailable, .tooLarge: false
             }
         }
@@ -140,6 +140,16 @@ struct LibrarySearchCloud: Sendable {
     let store: LibrarySearchTextStore
     let storeID: UUID?
     let access: (any SyncFolderAccess)?
+    /// A standalone test drive has no SyncCenter. The app checks its
+    /// current store before each read through the batch's saved bookmark.
+    var activeStoreID: (@MainActor @Sendable () -> UUID?)?
+
+    /// Turning off sync or joining another folder ends the old batch.
+    private func requireActiveStore() async throws {
+        guard let activeStoreID else { return }
+        guard let current = await activeStoreID() else { throw Failure.syncOff }
+        guard current == storeID else { throw Failure.missingFolder }
+    }
 
     /// The usual sweep has already checked openings, plays, the date
     /// removals began and the protected books. Count the cache write as
@@ -159,7 +169,8 @@ struct LibrarySearchCloud: Sendable {
     @MainActor static func live() -> Self {
         let id = SyncCenter.shared.storeID
         let bookmark = id == nil ? nil : SyncPreferences.bookmark.read(from: TextMouthRuntime.current.preferences)
-        return Self(store: .shared, storeID: id, access: bookmark.map { SyncFolderAccessFactory.make($0) })
+        return Self(store: .shared, storeID: id, access: bookmark.map { SyncFolderAccessFactory.make($0) },
+                    activeStoreID: { SyncCenter.shared.storeID })
     }
 
     /// Inspect local metadata only, after a search that skipped cloud
@@ -218,6 +229,7 @@ struct LibrarySearchCloud: Sendable {
             if !checking { try await bringDatalessFile(item) }
             return item
         }
+        try await requireActiveStore()
         guard let access, let storeID else { throw Failure.missingFolder }
         let book = item.book
         guard let current = book.searchPointer(), current.version == version,
@@ -257,6 +269,8 @@ struct LibrarySearchCloud: Sendable {
                 result.file = file
             }
             guard !checking, let file = result.file else { return result }
+            // A manifest read may itself have waited for a minute.
+            try await requireActiveStore()
             try Task.checkCancellation()
             // Reserve for both the provider's copy and staging. The
             // search store separately charges its finished file.

@@ -312,6 +312,25 @@ final class LibrarySearchModelTests: XCTestCase {
         XCTAssertEqual(item.book.searchPointer()?.version, item.version)
     }
 
+    /// Turning off sync after consenting must stop later reads through a
+    /// bookmark captured for this batch, even with the manifest in hand.
+    func testLeavingSyncWithdrawsAccessToTheRemainingTexts() async throws {
+        let (cloud, item, drive, blob) = try cloudFixture()
+        let checked = try await cloud.process(item, checking: true)
+        var stopped = cloud
+        stopped.activeStoreID = { nil }
+        do {
+            _ = try await stopped.process(checked, checking: false)
+            XCTFail("A batch continued to use the old sync folder")
+        } catch {
+            let failure = LibrarySearchCloud.Failure.reason(error)
+            XCTAssertTrue(failure.stopsBatch)
+            XCTAssertEqual(LibrarySearchWording.cloudReason(failure), SyncWording.statusOff)
+        }
+        XCTAssertFalse(drive.readNames.contains(blob))
+        XCTAssertEqual(item.book.searchPointer()?.version, item.version)
+    }
+
     /// A manifest can't substitute the original audio for a text. A
     /// real content.md that arrives after a check wins without a fetch.
     func testCloudSearchRejectsAudioAndDefersToANewLocalText() async throws {

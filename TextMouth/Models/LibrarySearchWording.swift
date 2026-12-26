@@ -66,6 +66,7 @@ enum LibrarySearchWording {
         case .offline: return BookCloudError.offline.explanation(in: nil)
         case .stalled: return StoreBookStorage.stalledSentence(onCostlyPath: SyncActivity.pathIsCostly)
         case .busy: return SyncWording.folderBusy
+        case .syncOff: return SyncWording.statusOff
         case .missingFolder: return SyncWording.statusFolderMissing(device: SyncWording.thisDevice(isPhone: ThisDevice.isPhone))
         case .laterVersion: return SyncWording.statusLaterVersion
         case .full: return WebSourceWording.noRoom(bytes: nil)
