@@ -467,16 +467,17 @@ enum MarkdownCacheService {
         let edits = BookTextEditSessions.shared
         // A switch checks the journal's bytes below instead. Copying an
         // edit aside is only for a replacement the listener requested.
-        let dropsEdit = batch?.leavesEditedText == true ? false : try edits.permitTextRebuild(of: book, writing: bytes)
+        let followsSwitch = batch?.leavesEditedText == true
+        let dropsEdit = followsSwitch ? false : try edits.permitTextRebuild(of: book, writing: bytes)
         // Recovery and the committed index must describe exactly the same bytes.
         let digest = FingerprintHasher.md5.digestOfData(bytes)
         try batch?.begin(book, cache: cachePath, digest: digest)
         // The book's places are copied aside with the old text, so they can
         // be moved to the new one; a failed write leaves no copy behind.
-        let snapshot = keptPlaceSnapshot(of: book, replacing: cachePath, with: bytes)
+        let snapshot = keptPlaceSnapshot(of: book, replacing: cachePath, with: bytes, verifiedText: followsSwitch)
         var movedPlaces: MovedPlaces?
         do {
-            if let batch, batch.leavesEditedText {
+            if let batch, followsSwitch {
                 // Include the cell map in the same move as the words.
                 var next = parsed
                 next.sheetCells = sheetCells
@@ -511,7 +512,7 @@ enum MarkdownCacheService {
         logIncompleteContent(extracted.report, of: book)
         // A switch already moved these before writing. An ordinary rebuild
         // can go ahead even if the old text is unavailable.
-        if batch?.leavesEditedText != true { movedPlaces = snapshot?.movePlaces(to: content) }
+        if !followsSwitch { movedPlaces = snapshot?.movePlaces(to: content) }
         // A run for the pages that failed records no pages as read (PG16),
         // and neither do pictures or a PDF of which a page keeps its earlier
         // text (B56, B225), nor a reading that recognition stopped in (B252).
@@ -751,7 +752,9 @@ enum MarkdownCacheService {
     ///   another device (`Book.recordsNoReadingHere`), whose rows may read the
     ///   other way (FR58): lining the two texts up would guess between cells
     ///   that say the same. The places stay as that device saved them, and
-    ///   opening the book finds each in its cell (`sheetCells(of:in:)`);
+    ///   opening the book finds each in its cell (`sheetCells(of:in:)`).
+    ///   A switch has already verified the bytes against a local fingerprint
+    ///   (`BatchWrite.begin`), even when only the package still holds it;
     /// - the book is not held by an Edit Text session, whose places that
     ///   session moves;
     /// - the old content.md exists and is on this Mac: one only in the cloud
@@ -759,11 +762,13 @@ enum MarkdownCacheService {
     /// - the old content.md differs from `newBytes`: an unchanged text moves
     ///   nothing.
     /// A failure to read or copy the old text is logged once as
-    /// `PLACES_NOT_KEPT` and gives nil; the rebuild goes on, and the places
-    /// stay at their numbers, as before branch D.
-    private static func keptPlaceSnapshot(of book: Book, replacing cacheURL: URL, with newBytes: Data) -> PlaceSnapshot? {
+    /// `PLACES_NOT_KEPT` and gives nil. A switch then waits. An ordinary
+    /// rebuild goes on and the places stay at their numbers.
+    private static func keptPlaceSnapshot(
+        of book: Book, replacing cacheURL: URL, with newBytes: Data, verifiedText: Bool
+    ) -> PlaceSnapshot? {
         guard book.holdsPlacesToMove,
-              !(book.format.isSpreadsheet && book.recordsNoReadingHere),
+              verifiedText || !book.format.isSpreadsheet || !book.recordsNoReadingHere,
               !BookTextEditSessions.shared.isEditing(book.id),
               FileManager.default.fileExists(atPath: cacheURL.path),
               !DatalessFiles.isDataless(cacheURL)

@@ -212,6 +212,32 @@ final class SpreadsheetColumnNamesTests: CloudMaintenanceTestCase {
         try assertPlaces(of: recordedBook(like: book), are: places, in: .commas, "record")
     }
 
+    /// The package still records a local reading even if the row lost
+    /// its analysis. A switch from another device can move these places,
+    /// including one without words, instead of waiting for a first opening.
+    func testSyncMovesPlacesInAWorkbookReadHereDespiteItsRow() async throws {
+        let places = try spots()
+        var book = try saving(places, in: .commas, wordless: 4, on: makeWorkbook(withHeader: true))
+        book.cacheFormatVersion = nil
+        book.textCacheFingerprint = nil
+        XCTAssertTrue(book.recordsNoReadingHere)
+        XCTAssertNotNil(book.ownStoredRecord()?.state.textCacheFingerprint)
+
+        let model = makeModel(with: [book])
+        let result = await model.syncApplySharedValue(
+            SyncSharedValueUpdate(bookID: book.id, name: "marginReading", value: .string("headersAndFooters"))
+        )
+        XCTAssertEqual(result, .landed)
+        let added = "Header: Storage\n\n"
+        let expected = places.compactMap { $0[.commas] }.map { $0 + added.utf16.count }
+        for saved in [try XCTUnwrap(model.bookByID(book.id)), try recordedBook(like: book)] {
+            XCTAssertEqual(saved.marginReading, .headersAndFooters)
+            XCTAssertEqual(saved.readingPosition?.characterOffset, expected.first)
+            XCTAssertEqual(saved.bookmarks.map(\.characterOffset), Array(expected.dropFirst()))
+            XCTAssertEqual(saved.bookmarks.map(\.label), book.bookmarks.map(\.label))
+        }
+    }
+
     /// Both settings reach the same workbook. Even if the listener turns
     /// both before the first pass starts, each one finishes in order and
     /// neither is postponed to the next launch.
