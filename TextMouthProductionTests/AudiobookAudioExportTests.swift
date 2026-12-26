@@ -1,4 +1,5 @@
 import AVFoundation
+import os
 import XCTest
 @testable import TextMouth
 @testable import TextMouthExport
@@ -348,23 +349,36 @@ final class AudiobookAudioExportTests: XCTestCase {
         XCTAssertThrowsError(try edits.padding(for: 8_000, decoded: 7_040, rate: 8_000))
     }
 
-    /// Stop during a conversion leaves nothing in the folder chosen, and is no
-    /// failure.
+    /// Stop at the halfway progress report. Before Stop and afterwards the
+    /// only file under the chosen folder must be its previous occupant.
     func testStopLeavesNothing() throws {
         let world = try makeIntegrationWorld("Audio Stopped")
         let book = try world.makeSilentAudioBook(title: "Tide Clock Recordings", trackDurations: [60, 60])
         let destination = try makeSandboxDirectory("Audio Stopped Folder")
+        let before = try contents(of: book.bookFileURL)
+        let name = "Tide Clock Recordings.m4b"
+        let old = Data("earlier export".utf8)
+        try old.write(to: destination.appendingPathComponent(name))
         let stop = BookExportCancellation()
+        let stoppedAt = OSAllocatedUnfairLock<Double?>(initialState: nil)
 
         let outcome = BookExportService.export(
             [BookExportService.offer(for: book)], kinds: [.audio], conversions: conversions(.m4b), to: destination,
-            cancellation: stop, chapters: { if $0.audio != nil { stop.cancel() } }
+            cancellation: stop, chapters: { report in
+                guard let fraction = report.audio, fraction >= 0.5, !stop.isCancelled else { return }
+                stoppedAt.withLock { $0 = fraction }
+                XCTAssertEqual(try? FileManager.default.contentsOfDirectory(atPath: destination.path), [name])
+                stop.cancel()
+            }
         )
 
+        let fraction = try XCTUnwrap(stoppedAt.withLock { $0 })
+        XCTAssertLessThan(fraction, 1)
         XCTAssertTrue(outcome.wasCancelled)
         XCTAssertEqual(outcome.failures, [])
         XCTAssertEqual(outcome.exported, [])
-        XCTAssertEqual(try names(in: destination), [])
+        XCTAssertEqual(try contents(of: destination), [name: old])
+        XCTAssertEqual(try contents(of: book.bookFileURL), before)
     }
 
     /// A track that is gone refuses the joined file, which would lack a part
@@ -375,6 +389,7 @@ final class AudiobookAudioExportTests: XCTestCase {
         let world = try makeIntegrationWorld("Audio Missing")
         let book = try world.makeSilentAudioBook(title: "Tide Clock Recordings", trackDurations: [1, 1, 1])
         try FileManager.default.removeItem(at: book.bookFileURL.appendingPathComponent("02.wav"))
+        let before = try contents(of: book.bookFileURL)
         let joined = try makeSandboxDirectory("Audio Missing Joined")
         let apart = try makeSandboxDirectory("Audio Missing Apart")
         let sentence = "The track “02.wav” is missing from the book."
@@ -391,6 +406,7 @@ final class AudiobookAudioExportTests: XCTestCase {
             XCTAssertEqual(outcome.failures.map(\.reason), [sentence], how)
             XCTAssertEqual(outcome.exported.count, 2, how)
         }
+        XCTAssertEqual(try contents(of: book.bookFileURL), before)
     }
 
     /// The dialog, the Mac's and the iPhone's, names a missing track before
@@ -456,21 +472,71 @@ final class AudiobookAudioExportTests: XCTestCase {
         }
     }
 
-    /// A disk without room for the file refuses it before anything is written.
+    /// Check the estimate before encoding. Two mono seconds at 8 kHz and
+    /// 16 bits need about 32,000 bytes. On one volume the phone needs room
+    /// for the scratch file and its copy, the Mac only for the file.
     func testADiskWithoutRoomIsToldOfFirst() throws {
         let world = try makeIntegrationWorld("Audio No Room")
         let book = try world.makeSilentAudioBook(title: "Tide Clock Recordings", trackDurations: [1, 1])
         let destination = try makeSandboxDirectory("Audio No Room Folder")
+        let before = try contents(of: book.bookFileURL)
         var speech = SpeechExportContext.live
         speech.environment.freeSpace = { _ in 1_000 }
+        speech.environment.sameVolume = { _, _ in true }
+        for delivery in [BookExportDelivery.moving, .coordinatedCopy] {
+            let outcome = BookExportService.export(
+                [BookExportService.offer(for: book)], kinds: [.audio], conversions: conversions(.wav), to: destination,
+                chapters: { _ in XCTFail("Encoding started without room for the file") },
+                speech: speech, delivery: delivery
+            )
+            let reason = SpeechExportError.notEnoughSpace(needed: delivery.copies ? 64_000 : 32_000).localizedDescription
+            XCTAssertTrue(reason.contains("needs about"), reason)
+            XCTAssertEqual(outcome.failures.map(\.reason), [reason])
+            XCTAssertEqual(outcome.exported, [])
+            XCTAssertEqual(try names(in: destination), [])
+            XCTAssertEqual(try contents(of: book.bookFileURL), before)
+        }
+    }
+
+    /// The disk can also fill after a successful render. Let the regular
+    /// exclusive copy create the final name and write a prefix, then fail.
+    /// Its partial file and the scratch copy must both disappear.
+    func testADiskThatFillsDuringDeliveryKeepsOnlyTheEarlierFile() throws {
+        let world = try makeIntegrationWorld("Audio Delivery Full")
+        let book = try world.makeSilentAudioBook(title: "Port Fees", trackDurations: [1, 1])
+        let before = try contents(of: book.bookFileURL)
+        let destination = try makeSandboxDirectory("Audio Delivery Full Folder")
+        let old = Data("earlier export".utf8)
+        try old.write(to: destination.appendingPathComponent("Port Fees.flac"))
+        let staging = try makeSandboxDirectory("Audio Delivery Staging")
+        let wrotePrefix = OSAllocatedUnfairLock(initialState: false)
+        let delivery = BookExportDelivery(copies: true, makeScratchFolder: { _ in
+            let folder = staging.appendingPathComponent("partial", isDirectory: true)
+            try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: false)
+            return folder
+        }, deliver: { scratch, target, _ in
+            try BookExportService.copyExclusively(scratch, to: target, copyContents: { source, _, descriptor in
+                guard let descriptor else { throw CocoaError(.fileWriteUnknown) }
+                let bytes = try Data(contentsOf: source)
+                guard bytes.count > 32 else { throw CocoaError(.fileReadCorruptFile) }
+                let handle = FileHandle(fileDescriptor: descriptor, closeOnDealloc: false)
+                try handle.write(contentsOf: bytes.prefix(32))
+                wrotePrefix.withLock { $0 = true }
+                throw CocoaError(.fileWriteOutOfSpace)
+            })
+        })
 
         let outcome = BookExportService.export(
-            [BookExportService.offer(for: book)], kinds: [.audio], conversions: conversions(.m4b), to: destination, speech: speech
+            [BookExportService.offer(for: book)], kinds: [.audio], conversions: conversions(.flac), to: destination,
+            delivery: delivery
         )
 
-        XCTAssertEqual(outcome.failures.count, 1)
+        XCTAssertTrue(wrotePrefix.withLock { $0 })
+        XCTAssertEqual(outcome.failures.map(\.reason), [CocoaError(.fileWriteOutOfSpace).localizedDescription])
         XCTAssertEqual(outcome.exported, [])
-        XCTAssertEqual(try names(in: destination), [])
+        XCTAssertEqual(try names(in: staging), [])
+        XCTAssertEqual(try contents(of: destination), ["Port Fees.flac": old])
+        XCTAssertEqual(try contents(of: book.bookFileURL), before)
     }
 
     /// A Mac left idle is kept awake while audio is converted, once for each
