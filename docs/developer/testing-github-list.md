@@ -37,7 +37,7 @@ A list's Macs build from nothing once and keep what they built.
 
        python3 -I -B Scripts/agents/mac-list.py add build/lists/MORE.json build/lists/NAME --before PART
 
-6. **Read each result as it comes**, in the folder `part-PART…` in `build/lists/NAME/run-1/PART/`; a second run's are in `run-2`.
+6. **[Read each result as it comes](#the-logs-and-the-recording)** in the folder `part-PART…` in `build/lists/NAME/run-1/PART/`, or in `run-2` for the second run.
    `part.json` has the verdict, what ran before it on that Mac (`after`), and what couldn't be put back (`ready`), and `part.log` what its commands said.
    `FAILED: ran no test` means that everything ended well, but no test ran or all were skipped.
    `FAILED: gave up after N windows` is the VoiceOver bench's: 5 windows in a row told nothing, and `run.log` says what they lacked.
@@ -183,15 +183,56 @@ Builds stay, so parts that need the same version compile it once.
 ## Sending a list
 <!-- id: shared-list-send; keys: run_list, missing parts, rounds, resume, part.json; src: Scripts/agents/github_run.py, Scripts/agents/tests/test_list_sender.py -->
 
-`mac-list.py send` (`github_run.run_list`) sends the list, and the missing parts again until every part ran to its end.
-It downloads each part's results while the run goes on, about half a minute after they were uploaded.
+`mac-list.py send` (`github_run.run_list`) sends the list and asks again for missing parts until every part has run to its end.
+It waits 30 seconds between polls.
+While the run goes on, the sender mails new parts first, then collects each result that has come in.
+It still collects if the letter fails, and goes on to the other results if a download fails.
+For each failed letter or download, the sender prints the time and the reason and tries again at the next poll.
+At the end it collects once more and keeps `pending.json` for [another send](#continuing-a-list-with-newer-tools) if a download still fails.
 
-- A part that failed counts as done: a pass on a second try would hide the failure.
+- A part that failed counts as done because a pass on a second try would hide the failure.
 - It stops after 12 runs, after two in a row that had a Mac and brought nothing, or when somebody cancelled a run.
 - Each run's results are in a folder of their own, `run-1` and so on.
 - Called again with the same folder, it goes on where it stopped, and collects a run that is still going.
-- To go over to newer tools, send a new list with a new folder while the old run still works.
-  Its sender waits in the line and has the next turn; the old one can be stopped once its run has ended and its last results are there.
+
+## The logs and the recording
+<!-- id: shared-list-recording; keys: TL104, Range, ZIP, xcresult, .recording.json, download timeout; src: Scripts/agents/mac-list.py, Scripts/agents/github_run.py, Scripts/agents/part_archive.py, Scripts/agents/tests/test_part_archive.py, .github/actions/next-part/action.yml -->
+
+Each part's ZIP holds the verdict, logs and any Xcode recordings (`.xcresult` bundles).
+The sender reads the index and the ranges it needs for the logs and verdict, leaving the recordings on GitHub.
+Each request gets 20 seconds to connect plus time for its bytes at 50 kB a second.
+When all the logs have arrived, the result folder appears and the part frees its place on the list.
+
+For a failed part, `status` prints the path of that folder and says when a recording is available.
+To get it, give `recording` that path, including all four numbers, within five days of the upload.
+
+    python3 -I -B Scripts/agents/mac-list.py recording build/lists/NAME/run-1/settings/part-settings.1.1.1.2
+
+The command reads `.recording.json` beside the logs and puts the bundles in `recording/` there.
+It prints their location and uses any copy already there, including one an older sender brought with the logs.
+
+## Continuing a list with newer tools
+<!-- id: shared-list-resume; keys: old sender, logs, --resume-at, sender.lock, pending.json; src: Scripts/agents/mac-list.py, Scripts/agents/github_run.py, Scripts/agents/tests/test_mac_list.py -->
+
+**If an older sender is still running**, leave it at work.
+If it keeps timing out on the same large download, use the new tools to bring that one part's logs into its run folder.
+For a part called `settings`, use this command.
+
+    python3 -I -B Scripts/agents/mac-list.py logs build/lists/NAME settings
+
+This waits for the sender's own attempt to end before putting the logs in place.
+The sender can then skip that download and mail any new parts on its next poll.
+Neither `logs` nor `recording` sends a request to start a run or mails a letter.
+
+**If the sender has stopped**, give `send` the original list file and folder.
+From a newer checkout, name the original commit with `--resume-at`.
+If `pending.json` still names a `commit`, its first parent is that original commit.
+
+    python3 -I -B Scripts/agents/mac-list.py send build/lists/NAME.json build/lists/NAME --resume-at COMMIT --dry-run
+    python3 -I -B Scripts/agents/mac-list.py send build/lists/NAME.json build/lists/NAME --resume-at COMMIT
+
+Both commands check that the tree and list match the folder, allowing for parts added since.
+The second collects any pending run and can start a new run for missing parts.
 
 ## Known limits
 <!-- id: shared-list-limits; keys: workaround, sent twice, idle, take back, workflow guard, SSH, tmate, terms; src: Scripts/agents/runner_list.py, Scripts/agents/github_run.py -->
