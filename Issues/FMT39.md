@@ -26,3 +26,11 @@ labels:
 ### 2026-11-16, issuelib, 1 line
 
 Moved from TODO-2026-09-04.md, line 5872 of the version this import read, where it was an open item; the description is its text as it was.
+
+### 2026-12-25, audio-export, at d87682cc4 (feature/0614-audio-export), 5 lines
+
+Built on feature/0614-audio-export; the tests have not run yet.
+
+The FFmpeg built in has no encoders, so it can't write FLAC. `FLACEncoder` takes the frames from Core Audio and writes the blocks before them: STREAMINFO with the length and the MD5, and a Vorbis comment (`FLACTag`) with title, artist, narrator, series, number, and CHAPTERnnn with CHAPTERnnnNAME, at most 999.
+FLAC is in the audio editor's Export and in the Export dialog's Convert audio to, on the Mac and the iPhone. Samples are 16 or 24 bits; Core Audio's encoder refuses 32.
+Saving a FLAC book in place still makes it Apple Lossless, as before.
