@@ -123,6 +123,7 @@
 #define CELL_THE CELL(D2 | D3 | D4 | D6)           /* ⠮ "the" */
 #define CELL_WITH CELL(D2 | D3 | D4 | D5 | D6)     /* ⠾ "with" */
 #define CELL_A CELL(D1)                            /* ⠁ "a" */
+#define CELL_ESCAPE CELL(D1 | D2 | D5 | D6 | D7)   /* ⡳ the backslash of a character's code, which the files hold as ⠳ */
 
 /*
  * TextMouth's own cells have dots 7 and 8, which six-dot braille never has, or dot 8
@@ -238,6 +239,8 @@ typedef struct {
 	/* Whose rules the table writes print by (`print_rules`), and whether it writes contractions (`writes_contractions`). */
 	int rules;
 	int is_written_contracted;
+	/* The table's sign for every character it doesn't know, when that has eight dots; otherwise 0 (`eight_dot_unknown_sign`). */
+	widechar unknown_sign;
 } table_emphasis;
 
 /* The EBAE signs, as indexes of `table_emphasis.strippable`: italic's word
@@ -7475,6 +7478,62 @@ check_readable(const char *table, table_emphasis *emphasis) {
 }
 
 /*
+ * The one cell that `table` writes for each character it doesn't know, when that has dot 7 or 8, as Swedish's ⣤ and
+ * Lithuanian's ⢄ have; otherwise 0: most tables write the character's code, and Danish's and others a question mark.
+ */
+static widechar
+eight_dot_unknown_sign(const char *table) {
+	/* No character of Unicode, so no table has a rule for it; U+FFFF is liblouis's own end of a segment. */
+	static const widechar unknown[] = {0xFDD0};
+	translation t;
+	widechar sign;
+	if (!translate(table, 1, unknown, NULL, 1, 0, &t)) return 0;
+	sign = t.length == 1 && (t.chars[0] & OWN_DOTS) != 0 ? t.chars[0] : 0;
+	free_translation(&t);
+	return sign;
+}
+
+/*
+ * Writes the code of its character for each `sign` in `t` (`eight_dot_unknown_sign`), made from `print`: '\x2610' for "☐",
+ * '\y1f642' for "🙂", cell for cell as liblouis writes it with a table that has no such sign. No file of TextMouth's holds
+ * eight dots, so one emoji failed the export of the whole book. Returns 1, or 0 when memory runs out.
+ */
+static int
+spell_unknown_characters(widechar sign, const widechar *print, translation *t) {
+	/* '\z0010fffd', the longest code. */
+	enum { MOST_CELLS = 12 };
+	/* The cells of the digits 0 to 9, by the letters they share them with. */
+	static const char DIGITS[] = "jabcdefghi";
+	int unknown = 0;
+	cell_list out = {0};
+	for (int i = 0; sign != 0 && i < t->length; i++) unknown += t->chars[i] == sign;
+	if (unknown == 0) return 1;
+	out.cells = malloc(((size_t)t->length + (size_t)unknown * MOST_CELLS) * sizeof(widechar));
+	if (out.cells == NULL) return 0;
+	for (int i = 0; i < t->length; i++) {
+		char code[MOST_CELLS];
+		unsigned character;
+		if (t->chars[i] != sign) {
+			put_cell(&out, t->chars[i]);
+			continue;
+		}
+		character = (unsigned)print[t->input_pos[i]];
+		snprintf(code, sizeof code, character < 0x10000 ? "x%04x" : character < 0x100000 ? "y%05x" : "z%08x", character);
+		put_cell(&out, CELL_3);
+		put_cell(&out, CELL_ESCAPE);
+		for (const char *c = code; *c != '\0'; c++) put_cell(&out, letter_cell(*c >= '0' && *c <= '9' ? DIGITS[*c - '0'] : *c));
+		put_cell(&out, CELL_3);
+	}
+	free(t->chars);
+	t->chars = out.cells;
+	t->length = out.count;
+	/* The places in the print are those of the cells before. */
+	free(t->input_pos);
+	t->input_pos = NULL;
+	return 1;
+}
+
+/*
  * Reads the table's bit for each class of EMPHASIS_CLASSES into `emphasis`,
  * the code it writes each in (`detect_codes`), and which classes liblouis
  * reads back exactly (`check_readable`), the only ones either direction
@@ -7490,6 +7549,7 @@ look_up_emphasis(const char *table, table_emphasis *emphasis) {
 	emphasis->signs_numbers = uses_code(emphasis, CODE_EBAE) && reads_signed_numbers(table);
 	emphasis->rules = print_rules(table, emphasis);
 	emphasis->is_written_contracted = (emphasis->rules == RULES_AMERICAN || emphasis->rules == RULES_BRITISH) && writes_contractions(table);
+	emphasis->unknown_sign = eight_dot_unknown_sign(table);
 }
 
 /*
@@ -7511,7 +7571,8 @@ settle_arabic_marks(const char *table, widechar *print, int count) {
 /*
  * Translates the print `*print`, `count` characters with the bits `*typeform` or NULL, to braille in
  * `*result`: first what `settle_print` and `settle_quotes` settle in it, which may put new arrays in
- * place of both, then liblouis's braille, with some characters' `stand_in`s, and that `mend`ed. Returns 1, or 0 when that fails or memory runs out.
+ * place of both, then liblouis's braille, with some characters' `stand_in`s, and that `mend`ed,
+ * and last the codes of characters the table doesn't know. Returns 1, or 0 when that fails or memory runs out.
  */
 static int
 write_braille(const char *table, const table_emphasis *emphasis, widechar **print, formtype **typeform, int count, translation *result) {
@@ -7543,7 +7604,8 @@ write_braille(const char *table, const table_emphasis *emphasis, widechar **prin
 		if (stand_ins == NULL) return 0;
 		for (int i = 0; i < count; i++) stand_ins[i] = stand_in(rules, *print, i, count);
 	}
-	ok = translate(table, 1, has_stand_ins ? stand_ins : *print, *typeform, count, 0, result) && mend(table, emphasis, *print, count, result);
+	ok = translate(table, 1, has_stand_ins ? stand_ins : *print, *typeform, count, 0, result) && mend(table, emphasis, *print, count, result) &&
+			spell_unknown_characters(emphasis->unknown_sign, *print, result);
 	free(stand_ins);
 	return ok;
 }
@@ -7704,6 +7766,76 @@ static const char *const AMERICAN_WORDS[] = {
 	"match %[^_~]%<* ch %[^_] 14-125",
 };
 
+/* MARK: - Marks without a word */
+
+/*
+ * What the tables are given that have six-dot cells for a mark only where it opens or closes a word or a number, and an
+ * eight-dot cell for it everywhere else: Greek's "(" in "(%)", "(...)" and "f(x)", Hungarian's "’" in "O’Neill". No file of
+ * TextMouth's holds eight dots, so one such mark failed the export of the whole book. Everywhere else, too, each is written
+ * with the cells the same table has for it: an opening mark's as it opens, a closing one's as it closes.
+ */
+static const char *const GREEK_MARKS[] = {
+	"noback always ( 2356",
+	"noback always ) 2356",
+	"noback always [ 12356",
+	"noback always ] 23456",
+	"noback always { 12346",
+	"noback always } 13456",
+	"noback always \\x00AB 236",
+	"noback always \\x00BB 356",
+	/* The straight quotation mark opens after a blank or an opening bracket, and closes elsewhere. */
+	"match %[^_]|[([{] \" %[a#.$] 6-236",
+	"noback always \" 356-3",
+	/* The marks as books have them. The table knows the Greek question mark and semicolon only as U+037E and U+0387, which
+	   Unicode takes for ";" and "·", the dash of dialogue only as "―", and no curled quotation marks. */
+	"noback always ; 26",
+	"noback always \\x00B7 23",
+	"noback always \\x2013 6-36",
+	"noback always \\x2014 6-36",
+	"noback always \\x201C 6-236",
+	"noback always \\x201D 356-3",
+};
+
+/* Hebrew's and Yiddish's, whose table has the other brackets' cells everywhere. */
+static const char *const HEBREW_MARKS[] = {
+	"noback always [ 6-2356",
+	"noback always ] 2356-3",
+};
+
+/* Hungarian's: "’" that closes no word is its apostrophe, which the table writes as "'". */
+static const char *const HUNGARIAN_MARKS[] = {
+	"noback always \\x2018 236",
+	"noback always \\x2019 6-3",
+	"noback always \\x201E 236",
+	/* Between a letter and a dash the table takes a mark's own cell, a bracket's too, whatever the rules above say. */
+	"noback pass2 [@23567]@36-36 @236",
+	"noback pass2 [@47]@36-36 @6-3",
+	"noback pass2 [@1268]@36-36 @236",
+	"noback pass2 [@123567]@36-36 @46-2346",
+	"noback pass2 [@234567]@36-36 @46-1356",
+};
+
+/* The hyphen at which no line may end, for the tables that write it with an eight-dot cell: it is a hyphen. */
+static const char *const FIRM_HYPHEN[] = {
+	"noback hyphen \\x2011 36",
+};
+
+/*
+ * Swedish's angle quotation marks, with the cells of liblouis 3.39's plain Swedish: macOS's older tables know none of the
+ * four, and those of 3.39 that write foreign letters exactly have eight dots for "‹" and "›".
+ */
+static const char *const SWEDISH_MARKS[] = {
+	"noback always \\x00AB 56",
+	"noback always \\x00BB 2356-12",
+	"noback always \\x2039 5",
+	"noback always \\x203A 5",
+};
+
+/* A raised 1 in macOS's Norwegian, of liblouis 3.34; these are the cells of 3.39's. */
+static const char *const NORWEGIAN_RAISED_ONE[] = {
+	"noback pass2 @1-27 @46-1",
+};
+
 /* The dots of `cell`, one of the 64 of six dots, as a rule of liblouis's names them, "1234", or "0" for none, in `names`. */
 static void
 name_dots(widechar cell, char names[7]) {
@@ -7720,7 +7852,7 @@ name_dots(widechar cell, char names[7]) {
  * but liblouis still notes each cell as a sign, and then read Welsh ⠇⠄, "l'", as "£'".
  * - Every table writes a braille cell in the print as itself, as most do by liblouis's braille-patterns.cti, whose rules
  *   these are. Some sixty, Akkadian's among them, have none, and wrote the code of a character they lack (B283).
- * - Contracted British and American braille have rules of their own, above.
+ * - Contracted British and American braille have rules of their own, above, and so have the marks of some tables.
  */
 static int
 add_rules(const char *table) {
@@ -7729,8 +7861,33 @@ add_rules(const char *table) {
 		const char *const *rules;
 		size_t count;
 	} added[] = {
-			{"en_GB.tbl", BRITISH_SHORTFORMS, sizeof BRITISH_SHORTFORMS / sizeof BRITISH_SHORTFORMS[0]},
-			{"en_US.tbl", AMERICAN_WORDS, sizeof AMERICAN_WORDS / sizeof AMERICAN_WORDS[0]},
+#define RULES(list) list, sizeof list / sizeof list[0]
+			{"en_GB.tbl", RULES(BRITISH_SHORTFORMS)},
+			{"en_US.tbl", RULES(AMERICAN_WORDS)},
+			{"el.ctb", RULES(GREEK_MARKS)},
+			{"he-IL.utb", RULES(HEBREW_MARKS)},
+			{"yi.utb", RULES(HEBREW_MARKS)},
+			/* The iPhone's two tables, and the names macOS has for them. */
+			{"hu-hu-g1.ctb", RULES(HUNGARIAN_MARKS)},
+			{"hu-hu-g2.ctb", RULES(HUNGARIAN_MARKS)},
+			{"hu.tbl", RULES(HUNGARIAN_MARKS)},
+			{"ckb.tbl", RULES(FIRM_HYPHEN)},
+			{"en-gb-g1.utb", RULES(FIRM_HYPHEN)},
+			{"en_GB.tbl", RULES(FIRM_HYPHEN)},
+			{"sl.tbl", RULES(FIRM_HYPHEN)},
+			{"sv-g0.utb", RULES(SWEDISH_MARKS)},
+			{"sv-g1.ctb", RULES(SWEDISH_MARKS)},
+			{"sv-g2.ctb", RULES(SWEDISH_MARKS)},
+			{"sv-6g0d.utb", RULES(SWEDISH_MARKS)},
+			{"sv-6g0p.utb", RULES(SWEDISH_MARKS)},
+			{"sv-6g1d.ctb", RULES(SWEDISH_MARKS)},
+			{"sv-6g2d.ctb", RULES(SWEDISH_MARKS)},
+			{"no-no-g0.utb", RULES(NORWEGIAN_RAISED_ONE)},
+			{"no-no-g1.ctb", RULES(NORWEGIAN_RAISED_ONE)},
+			{"no-no-g2.ctb", RULES(NORWEGIAN_RAISED_ONE)},
+			{"no-no-g3.ctb", RULES(NORWEGIAN_RAISED_ONE)},
+			{"no.tbl", RULES(NORWEGIAN_RAISED_ONE)},
+#undef RULES
 	};
 	for (widechar cell = 0x2800; cell < 0x2840; cell++) {
 		char dots[7];

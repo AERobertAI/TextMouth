@@ -703,7 +703,7 @@ private struct PhoneExportQuestionAlert: ViewModifier {
                 isPresented: Binding(
                     get: { prompt.pending != nil },
                     set: { if !$0 { prompt.dismiss() } }
-                ),
+                ).droppingRepeats,
                 presenting: prompt.pending
             ) { question in
                 ForEach(question.choices, id: \.self) { choice in

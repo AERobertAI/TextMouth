@@ -200,6 +200,22 @@ final class SheetEscapeTests: XCTestCase {
         }
     }
 
+    /// What makes `droppingRepeats` needed: as an alert closes, SwiftUI writes false into its binding though it is false already.
+    /// Through it, a model gets the two writes that change something.
+    func testSwiftUIWritesFalseAgainAsAnAlertCloses() throws {
+        try TestMachine.skipUnlessGitHubRunner(Self.reason)
+        for dropsRepeats in [false, true] {
+            let question = CountedQuestion()
+            try withWindowOnScreen(WindowUnderAnAlert(question: question, dropsRepeats: dropsRepeats)) { window in
+                question.isAsked = true
+                XCTAssertTrue(waitUntil(timeout: 20) { window.attachedSheet != nil }, "No alert came")
+                question.isAsked = false
+                XCTAssertTrue(waitUntil(timeout: 20) { window.attachedSheet == nil }, "The alert stayed")
+                XCTAssertEqual(waitUntil(timeout: 2) { question.writes > 2 }, !dropsRepeats, "\(question.writes) writes")
+            }
+        }
+    }
+
     // MARK: - Windows Never Shown
 
     /// Escape in each field of a sheet or panel presses its own Cancel, or Done, once, and never comes to the window, where SwiftUI
@@ -441,6 +457,28 @@ final class SheetEscapeTests: XCTestCase {
 
     /// The shortcuts, with the keys they have by default, which nobody hears.
     private lazy var shortcuts = quietShortcuts("sheet-escape")
+}
+
+/// Whether a test's alert is asked, and how often that was written.
+@MainActor
+private final class CountedQuestion: ObservableObject {
+    /// Whether the alert is up.
+    @Published var isAsked = false { didSet { writes += 1 } }
+    /// How often `isAsked` was written, whether or not that changed it.
+    private(set) var writes = 0
+}
+
+/// A window's content, over which `question` is asked.
+private struct WindowUnderAnAlert: View {
+    @ObservedObject var question: CountedQuestion
+    /// Whether the alert is bound as the app binds its own.
+    let dropsRepeats: Bool
+
+    var body: some View {
+        Text("A page")
+            .frame(width: 300, height: 100)
+            .alert("Delete the page?", isPresented: dropsRepeats ? $question.isAsked.droppingRepeats : $question.isAsked) {}
+    }
 }
 
 /// Whether a test's sheet stands, and how often something closed it other than the test.

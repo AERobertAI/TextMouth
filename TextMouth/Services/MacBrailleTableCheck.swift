@@ -258,18 +258,18 @@ enum MacBrailleTableCheck {
     /// eight-dot tables its first words found eight dots in 50 (digits
     /// alone, in 33). Review R1 added typographic punctuation (’ ‘ “ ” „ « »
     /// – — …), each standing alone and in the places it takes in a text,
-    /// such as the apostrophe in "it’s": the Mac's Hungarian tables write
-    /// ’ and ‘ with eight dots (⡈ and ⡶) alone or inside a word, but not
-    /// around one, and its Chinese tables for Hong Kong and Taiwan write
-    /// eight-dot cells too.
+    /// such as the apostrophe in "it’s": the Mac's Chinese tables for Hong
+    /// Kong and Taiwan write eight-dot cells there, and its Hungarian ones
+    /// did until TextMouth's helper gave them six-dot cells (`add_rules` in
+    /// `TextMouthBrailleLibrary.c`).
     ///
     /// The sample decides only whether a table is offered. Each book is
     /// decided at its export: an eight-dot cell a table makes from an
     /// ordinary character fails that book's export, naming the character
     /// (`BrailleDocumentWriter`, review R1c), so nothing is ever written
     /// wrong silently. The sample therefore holds the letters, digits, and
-    /// punctuation of ordinary text, and no rarer symbol such as @, [, ], ^,
-    /// or the non-breaking hyphen: a table that writes one of those in
+    /// punctuation of ordinary text, and no rarer symbol such as @, [, ],
+    /// or ^: a table that writes one of those in
     /// eight-dot computer braille stays offered, for reading braille files
     /// too, where eight dots never arise, and a book holding one fails its
     /// export by name (the coordinator's decision on review F5).
