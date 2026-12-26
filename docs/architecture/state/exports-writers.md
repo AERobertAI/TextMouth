@@ -27,9 +27,14 @@ What each format keeps and leaves out is in [Exporting books](../../user/exporti
   ExportContentsItem is one entry of the contents, a heading or a target.
   All three are read where the reader reads them.
 - ExportDocumentWalker, the one walk of content.md, which reads cmark-gfm's own tree (MarkdownTree), since Markdown stays the base.
-  It joins the parts of a numbered list that counts backwards or jumps (NumberedListParts) into one ExportList, whose items keep their numbers (ExportListItem.number): HTML and EPUB write them as `value`, RTF and braille as words (`ExportList.numbers`), and Markdown writes the parts again.
+  It joins the parts of a numbered list that counts backwards or jumps (NumberedListParts) into one ExportList, whose items keep their numbers (ExportListItem.number).
+  HTML and EPUB write them as `value`, Word and OpenDocument as numbering of their own, RTF and braille as words (`ExportList.numbers`), and Markdown writes the parts again.
   It splits the text into chapters at the markers exactly as the reader does, so text before the first marker is left out, as the reader leaves it out.
-  ExportWalkOptions says what the walk keeps besides the words: keepsChapters, keepsPageMarkers, and keepsPictures, off in .plain (HTML, RTF, Word, and braille get the document they always did) and on in .bookStructure, which a writer asks for in TextExportWriter.walkOptions.
+  ExportWalkOptions says what the walk keeps besides the words, and a writer asks for it in TextExportFileWriter.walkOptions:
+  - .plain keeps nothing more (Markdown, RTF, Word, and OpenDocument);
+  - .pages the page markers (HTML, BRF, and PEF, PG15);
+  - .bookStructure the chapters, page markers, navigation targets, and pictures (EPUB).
+
   The decoding of a marker line is MarkdownMarker (Parsers/MarkdownMarker.swift), shared with the reader and the exporters; the walk keeps the words that follow a marker on the same line.
   A target in a table cell is a place before the table; a page that starts in a cell stays in it.
   The walk holds the reader's nesting limit, 128 quotes or lists and 272 levels of tree ([MarkdownNesting](../shared-helpers-values.md#markdownnesting)), and runs on MarkupGuard.onLargeStack, since content.md is untrusted: Edit Text and a file's own text can put any depth in it.
@@ -42,14 +47,46 @@ What each format keeps and leaves out is in [Exporting books](../../user/exporti
 - HTMLExportWriter with XMLEscaping, RTFExportWriter, and WordDocExportWriter, which is Apple's .docFormat from TextMouth's RTF.
   HTMLExportWriter and EPUBExportWriter write their blocks through XHTMLMarkup (Export/XHTMLMarkup.swift), so a heading, a list, or a table is written once.
   They write their contents lists through ExportContentsList (the same file): one list for each item, a heading that rises out of a skipped level joining its sibling's list and an entry above the outermost level lowering it.
-  ExportBookDetails.languageTag accepts a language only if it is a well-formed BCP 47 tag, for HTML, PEF, and EPUB.
+  Both write a page's start through XHTMLMarkup.pageBreakMarkup(_:): an empty `span` with the role `doc-pagebreak`, named by the page's label, and in an EPUB its `epub:type` too.
+  ExportBookDetails.languageTag accepts a language only if it is a well-formed BCP 47 tag, for HTML, PEF, and EPUB; knownLanguage leaves out "und" too, for Word and OpenDocument.
+
+### Word (.docx) and OpenDocument
+<!-- id: docx-odt-writers; keys: DOCXExportWriter, DOCXBody, ODTExportWriter, ODTBody, WordProcessorLook, outlineLvl, startOverride, list-header; status: incomplete; issues: FR47; src: TextMouth/Export/DOCXExportWriter.swift, TextMouth/Export/DOCXBody.swift, TextMouth/Export/ODTExportWriter.swift, TextMouth/Export/ODTBody.swift, TextMouth/Export/WordProcessorLook.swift, TextMouth/Export/ExportTextDirection.swift, TextMouthModuleTests/DOCXExportWriterTests.swift, TextMouthModuleTests/ODTExportWriterTests.swift -->
+
+TextMouth writes both formats itself (FMT29), on both platforms, since Apple's writers make a heading only larger bold text.
+
+- DOCXExportWriter and ODTExportWriter write the package's parts and the styles; DOCXBody and ODTBody make the text, a block at a time.
+  Both bodies are iterators and structs, so ExportZIPFile can go through the text twice, and they collect what the other parts must declare: links and numberings in a .docx, automatic styles in an .odt.
+- WordProcessorLook holds the sizes and indents that RTF shares with them, so a book looks alike in all three.
+- Headings: styles named "heading 1" to "heading 6" with `w:outlineLvl` in a .docx, and `text:h` with `text:outline-level` in an .odt.
+- Lists, .docx: each ordered list, and each part of one whose numbers jump, has a `w:num` of its own that begins again with `w:startOverride`.
+  Past 2,000 of them, or a first number above 32,767, an item's number is text: caution, since Word's notes name no limit.
+- Lists, .odt: an item whose number isn't the next has `text:start-value`.
+  An item can't hold a table, so the open lists end before it and go on in a `text:list-header`, which has no number.
+- Tables: Word joins two that meet and wants a paragraph at the document's end, so DOCXBody writes an empty one there.
+- Direction: the book's language decides, and in a book with none each paragraph's first letter (ExportTextDirection, which the EPUB's direction uses too).
+- A page's start and a contents place write nothing, and a picture is its alternative text.
+- The .doc is still Apple's writer's, on the Mac alone; a writer of TextMouth's own is FR47.
+
+### The ZIP file of an export
+<!-- id: export-zip-file; keys: ExportZIPFile, FailureWording, verify, CRC, two passes, chunk, disk full, afterEachFile; src: TextMouth/Export/ExportZIPFile.swift, TextMouthModuleTests/ExportZIPFileTests.swift -->
+
+EPUB, Word, and OpenDocument exports are written through ExportZIPFile.write(to:date:wording:cancellation:afterEachFile:addFiles:).
+
+- It refuses a file already there, writes the parts, and opens the ZIP again in verify(_:holds:cancellation:), which checks the entries, their order, and each one's checksum: ZIPFoundation's extract returns it and leaves its caller to compare.
+  Any failure, or Stop, removes the file.
+- Archive.ArchiveError and Data.DataError become a sentence of the writer's FailureWording: not written whole, a full disk, or the system's own words for a read-only volume or a missing permission.
+- add(_:opening:pieces:closing:) writes a long part without holding it whole.
+  A ZIP names a part's size ahead of its bytes, so the pieces are made twice, once to be counted.
+  A chunk shorter than ZIPFoundation asks for ends the part, so chunks are filled up from piece to piece.
+- `afterEachFile` exists only so a test can stop or fail the export after a given file.
 
 ### The EPUB package
 <!-- id: epub-package; keys: EPUB export, OPF, nav document, EPUB 3, ZIP, right to left, accessibility metadata, file splitting; src: TextMouth/Export/EPUBExportWriter.swift, TextMouth/Export/EPUBPackageBuilder.swift, TextMouth/Export/XHTMLMarkup.swift, TextMouth/Views/Export/TextExportWriter.swift -->
 
-- EPUBExportWriter (FMT28, 0.4.1), registered after WordDocExportWriter and before BRFExportWriter in TextExportWriters.all.
+- EPUBExportWriter (FMT28, 0.4.1), registered after ODTExportWriter and before BRFExportWriter in TextExportWriters.all.
   An existing test pins the first choices.
-  The order is html, rtf, doc, epub, brf, pef, and without the Word writer, which iOS lacks, html, rtf, epub, brf, pef.
+  The order is html, rtf, docx, doc, odt, epub, brf, pef; iOS lacks doc alone.
   It asks for .bookStructure and writes the package through EPUBPackageBuilder:
   - `mimetype`, stored and first, and META-INF/container.xml.
   - OEBPS/images/picture-N for each picture kept, stored ([below](#an-epubs-pictures)).
@@ -65,7 +102,7 @@ What each format keeps and leaves out is in [Exporting books](../../user/exporti
     - The accessibility metadata, which the summary follows by the entries written.
     - The words the writer writes itself (the contents and page-list headings, the accessibility summary) are in the interface language at the time of the export, marked with `lang` and `xml:lang` of EPUBPackageBuilder.ownLanguage, which is the app's first preferred localization, or "en".
       The book's own `dc:language` is the book's, never the interface's.
-    - page-progression-direction="rtl" with dir="rtl" for a right-to-left language or script (EPUBPackageBuilder.isWrittenRightToLeft: the script subtag when there is one, else the language, ku, sd, ks, and ug being assumed neither way).
+    - page-progression-direction="rtl" with dir="rtl" for a right-to-left language or script (ExportTextDirection.isRightToLeft(language:): the script subtag when there is one, else the language, ku, sd, ks, and ug being assumed neither way).
 
 ### An EPUB's pictures
 <!-- id: epub-pictures-writer; keys: ExportPictureFinder, keepsPictures, BookExportPictures, pictureLosses, alternativeText, isStill, 64 MB, DR22; src: TextMouth/Export/ExportPicture.swift, TextMouth/Services/Export/BookExportPictures.swift, TextMouth/Parsers/KindlePictures.swift, TextMouth/Export/ExportDocumentWalker.swift, TextMouth/Export/EPUBPackageBuilder.swift, TextMouth/Services/BookExportService.swift, TextMouthProductionTests/BookExportPictureTests.swift, TextMouthProductionTests/EPUBExportPictureTests.swift, TextMouthProductionTests/ExportPictureTests.swift, TextMouthProductionTests/KindlePictureTests.swift -->
@@ -97,16 +134,11 @@ A walk with `keepsPictures` gives each picture that its `ExportPictureFinder` ha
   - A heading of only forbidden or zero-width characters is a target, named "Untitled".
 
 ### EPUB writing and checking
-<!-- id: epub-writing-checking; keys: ZIPFoundation, checksum, verify, write failure, disk full, read-only volume, EPUBCheck; src: TextMouth/Export/EPUBExportWriter.swift, TextMouthProductionTests/EPUBCheckRunner.swift -->
+<!-- id: epub-writing-checking; keys: ExportZIPFile, failureWording, write failure, EPUBCheck, Apple Books; src: TextMouth/Export/EPUBExportWriter.swift, TextMouthProductionTests/EPUBCheckRunner.swift -->
 
-- EPUBExportWriter, writing and checking:
-  - write(_:options:to:cancellation:) refuses a file already there, writes the package, and opens it again in verify(_:holds:).
-  - verify checks the entries and their order, and each entry's checksum, which ZIPFoundation's extract returns and leaves its caller to compare.
-    Any failure removes the file.
-  - Archive.ArchiveError and Data.DataError become "The EPUB file could not be written." or, from writeFailureSentence(errno:), a sentence naming a full disk or the system's own words for a read-only volume or a missing permission.
-  - `afterEachFile` exists only so a test can stop or fail the export after a given file.
-  - Nothing is checked in Apple Books or by VoiceOver.
-    EPUBCheck 5.2.1 reports nothing on the exports of the test books.
+- EPUBExportWriter writes and checks the file through [ExportZIPFile](#the-zip-file-of-an-export), with sentences of its own (failureWording).
+- Nothing is checked in Apple Books or by VoiceOver.
+  EPUBCheck 5.2.1 reports nothing on the exports of the test books.
 
 ### The Markdown writer, and adding a writer
 <!-- id: markdown-writer-adding-writer; keys: Markdown export, md, escaping, backslash, content.md, new writer, picker order; src: TextMouth/Export/MarkdownExportWriter.swift, TextMouth/Views/Export/TextExportWriter.swift, TextMouth/Parsers/MarkdownLiteral.swift, TextMouth/Parsers/MarkdownEmphasis.swift -->
@@ -137,6 +169,9 @@ A walk with `keepsPictures` gives each picture that its `ExportPictureFinder` ha
     - a code block is a paragraph for each of its lines that has text;
     - a table is a paragraph for each row, its cells joined by semicolons;
     - a thematic break is nothing.
+  - Pages (PG15): each block has the labels of the pages that begin before its text (BraillePrintBlock.pagesBefore).
+    A page that begins between two words of a block cuts it in two, the second marked isContinuation; one inside a word begins after it, but for Chinese and kana, which have no spaces.
+    The blocks have none when BrailleExportOptions.showsPrintPages is off, or when the book came from a braille file (ExportBookDetails.isMadeFromBraille), whose pages are mostly braille pages.
   - Writing: BrailleExportWriting.write checks the cancellation.
     It binds BookExportCancellation.childProcesses, the ImportCancellation that Stop sets with the export's own flag, as ImportCancellation.current around the translation.
     So Stop kills the braille helper at once instead of waiting for a translation that can run for up to a minute on a long book (TODO 3985).
@@ -186,10 +221,14 @@ UEB's have cures of their own for "ing" and the closing single quotation mark (`
   - Contracted American: "hafnium", and "Ch 5" without a period (B277).
 
 ### Braille layout and options
-<!-- id: braille-layout-options; keys: BrailleLayout, BraillePageFormat, cells per line, BrailleLineEnd, BrailleFileCode, replacedTable, BrailleTablePicker; src: TextMouth/Services/BrailleLayout.swift, TextMouth/Services/BrailleDocumentWriter.swift, TextMouth/Views/Export/BrailleExportOptionsView.swift, TextMouth/ViewModels/BookExportModel.swift, TextMouth/Views/Export/BookExportSheet.swift -->
+<!-- id: braille-layout-options; keys: BrailleLayout, BraillePageFormat, BraillePrintPageNumber, showsPrintPages, BrailleLineEnd, BrailleFileCode, replacedTable, BrailleTablePicker; src: TextMouth/Services/BrailleLayout.swift, TextMouth/Services/BraillePrintPageNumber.swift, TextMouth/Services/BrailleDocumentWriter.swift, TextMouth/Views/Export/BrailleExportOptionsView.swift, TextMouth/ViewModels/BookExportModel.swift, TextMouth/Views/Export/BookExportSheet.swift -->
 
 - Layout: BrailleLayout is pure Swift over translated cells: BANA's margins, each list set apart by blank lines (setListsApart), pagination (Paginator), and the cuts of a word too long for a line (cutLength(of:room:)).
-- Options: BrailleExportOptions (a BraillePageFormat with the cells per line, 18 to 80, the lines per page, 4 to 50, and whether pages are numbered; the table; the BRF's BrailleLineEnd, and the BRF's fileCode, a BrailleFileCode) is the two writers' Options.
+- Print pages (PG15): BrailleLayoutBlock carries the pages that begin with a block, and Paginator shows them by Braille Formats 2016, §1.11, whose sections the code cites.
+  The number ends line 1, which LineFiller fills that much shorter; a page that begins further down has a line of dots 3-6; and a page that goes on has a letter before its number.
+  BraillePrintPageNumber turns a label into cells, all labels of a book at once, since "6-12" beside "6-11" is page 12 of chapter 6 and "44-45" beside "46" is two pages.
+  A label it doesn't know has no number, and its page the line of dots 3-6 alone.
+- Options: BrailleExportOptions (a BraillePageFormat with the cells per line, 18 to 80, the lines per page, 4 to 50, and whether pages are numbered; whether print pages are shown; the table; the BRF's BrailleLineEnd, and the BRF's fileCode, a BrailleFileCode) is the two writers' Options.
   It is started by BrailleExportOptions.standard() from BraillePreferences.importTable() and, for the file code, the Braille setting's, BraillePreferences.importFileCode() (never Unicode braille patterns, which the Export dialog offers but the setting does not).
   Or it is started from the default table, with replacedTable set, when that is one of this Mac's tables (BrailleTableCatalog.readsFromMacFolder).
   That is when this Mac does not offer it for export or a kept verdict refused it this session (BrailleDocumentWriter.exportCannotStart(from:); a too-slow refusal and a check that could not be made are not kept).
@@ -222,6 +261,8 @@ UEB's have cures of their own for "ing" and the closing single quotation mark (`
   The picker lists BookExportConversionChoice values: Markdown (BookExportWording.markdownChoiceName and markdownChoiceHint, which is also the Text as Markdown checkbox's hint while Markdown is chosen: hint(for:)), then each writer's name and hint.
 - Tests:
   - the export area of Scripts/test/areas.conf (`python3 Scripts/test/run-area.py export`), with the dialog's sheet in the sheets area and the braille writers also in the braille area.
+  - The host-free bundle has the Word and OpenDocument writers' tests, which read every file back with TextMouth's own readers, ExportZIPFileTests, and ExportPageMarkersTests (the pages in the walk, HTML, and the braille blocks).
+    BraillePrintPageNumberTests and BrailleLayoutPrintPageTests hold Braille Formats' own examples.
   - The EPUB writer's tests are:
     - ExportPictureTests, EPUBExportPictureTests, BookExportPictureTests, and KindlePictureTests (the pictures: the walk, the package, the finder, and a KF8 book's records),
     - EPUBExportWriterTests (the package, with the clock fixed so the bytes are the same each run, the failures, and, in EPUBExportWriterNavigationTests, its contents and page list),

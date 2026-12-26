@@ -21,10 +21,10 @@ A book exported before version 0.6.13 keeps its old braille, and one before 0.6.
 A PEF is XML that holds the same pages as Unicode braille, for embossers; its head names the book's title, its author when the library has one, its language (English when the book names none), a unique identifier, and the date it was made.
 
 ## The braille options
-<!-- id: export-braille-options; keys: Cells per line, Lines per page, Line ends, Braille file characters, CR LF, stepper; src: TextMouth/Views/Export/BrailleExportOptionsView.swift, TextMouth/Models/BookExportWording+App.swift -->
+<!-- id: export-braille-options; keys: Cells per line, Lines per page, Print page numbers, Line ends, Braille file characters, CR LF, stepper; src: TextMouth/Views/Export/BrailleExportOptionsView.swift, TextMouth/Models/BookExportWording+App.swift -->
 
 While BRF or PEF is chosen, options sit under the Convert to pop-up (see [Exporting books](exporting-books.md)), in the order below.
-They start from the Braille setting (see [Settings](settings-braille.md)), at 40 cells by 25 lines with page numbers on and, for a BRF, CR LF line ends and the braille file characters of the Braille tab.
+They start from the Braille setting (see [Settings](settings-braille.md)), at 40 cells by 25 lines with both kinds of page numbers on and, for a BRF, CR LF line ends and the braille file characters of the Braille tab.
 The dialog keeps them until it closes, and they are dimmed while an export runs.
 Each is read as its label, its value, and its hint:
 
@@ -40,6 +40,9 @@ Each is read as its label, its value, and its hint:
   Its hint is "How many lines each braille page holds, from 4 to 50."
 - "Braille page numbers", a checkbox.
   Its hint is "Whether each page's last line carries its braille page number."
+- "Print page numbers", a checkbox.
+  Its hint is "Whether the braille shows where each page of the printed book begins, for a book that has page numbers."
+  It is checked until you uncheck it, and does nothing for a book without page numbers.
 - "Line ends", for BRF only, a pop-up with "CR LF" and "LF".
   Its hint is "CR LF suits most braille displays and embossers."
   A PEF always ends a row with a line feed.
@@ -106,6 +109,22 @@ The layout:
   An item that runs over starts on a page with room for its first two lines.
   An ordered list's items begin with their number and a period.
 - When "Braille page numbers" is checked, a page's last line carries its braille page number at the right, so a page holds one line of text fewer than "Lines per page" says.
+
+## The pages of the printed book
+<!-- id: export-braille-print-pages; keys: print page numbers, page change, dots 3-6, continuation letter, BANA 1.11, Roman numerals, combined pages; src: TextMouth/Services/BraillePrintPageNumber.swift, TextMouth/Services/BrailleLayout.swift, TextMouth/Export/BrailleExportBlocks.swift -->
+
+When "Print page numbers" is checked and the book has page numbers, the braille shows them as section 1.11 of Braille Formats (2016) says:
+
+- The number of the printed page stands at the right end of line 1, with at least three blank cells before it.
+- A printed page that begins further down has a line of dots 3-6 across the braille page, which ends in its number.
+  That line is never the last text on a braille page.
+- A printed page that goes on to more braille pages has a letter before its number there: "a" on the first, "b" on the second.
+- Printed pages with no text, such as a picture's, are told with the next that has some, as in "4-5".
+- A page whose name is no number, such as "Cover", has the line of dots 3-6 alone.
+- Roman numerals, a chapter's number before the page's as in "6-12", and a letter after the number are written by the same rules.
+- A page that begins in the middle of a word begins after that word.
+
+A book you imported from a braille file has no print page numbers in its export, since the pages TextMouth knows of it are mostly braille pages.
 
 ## Quotes, code, tables, and links in braille
 <!-- id: export-braille-blocks; keys: quote, code block, table rows, thematic break, link text; src: TextMouth/Services/Export/BrailleExportWriters.swift -->
