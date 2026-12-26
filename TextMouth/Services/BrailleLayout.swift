@@ -539,20 +539,6 @@ enum BrailleLayout {
         }
     }
 
-    /// The letter that `page` braille pages after the one a print page began
-    /// on stand before its number (§1.11.7): "an unspaced a for the first
-    /// continued page, b for the second, etc.", and "double letters, aa, bb,
-    /// etc., when the continuation page number goes beyond z". Nil past zz,
-    /// the last the rule names: no page of print fills 53 braille pages, so
-    /// the book's file gives only some of its pages, and the number of the
-    /// last one it gave would not be true.
-    private static func continuationLetters(forPage page: Int) -> Row? {
-        let (rounds, letter) = (page - 1).quotientAndRemainder(dividingBy: 26)
-        guard rounds < 2 else { return nil }
-        let cell = BrailleCells.cell(forASCII: UInt8(ascii: "A") + UInt8(letter)) ?? BrailleCells.blank
-        return Row(repeating: cell, count: rounds + 1)
-    }
-
     // MARK: Placing blocks on pages
 
     /// Places laid-out blocks on pages, one row at a time.
@@ -697,7 +683,7 @@ enum BrailleLayout {
                 return shown
             }
             continuations += 1
-            return BrailleLayout.continuationLetters(forPage: continuations).map { $0 + continued } ?? []
+            return BraillePageNumbers.continuationLetters(forPage: continuations).map { Row($0.unicodeScalars) + continued } ?? []
         }
 
         // MARK: Rows

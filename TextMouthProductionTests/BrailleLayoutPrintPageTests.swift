@@ -238,6 +238,79 @@ final class BrailleLayoutPrintPageTests: XCTestCase {
         XCTAssertEqual(read.pages.first?.printPageNumber, brailleCells("#A"))
     }
 
+    /// Plain words at the margin and a few hyphens before a letter do
+    /// not establish a Roman number. Check older English codes as well.
+    func testWordsThatCouldBeRomanNumbersStayInTheText() throws {
+        let format = BraillePageFormat(cellsPerLine: 20, linesPerPage: 4)
+        for code: EnglishBrailleCode? in [.unified, .american, .british, nil] {
+            for word in ["I", "XII", "DIV", "FIX", "SIX"] {
+                let first = "  WORD".padding(toLength: format.cellsPerLine - word.count, withPad: " ", startingAt: 0) + word
+                let rows = [first, "---I", "LEFT", "                  #A"].map(brailleCells)
+                let read = try readBoth([rows], format: format, code: code)
+                XCTAssertEqual(read.blocks.map { brailleASCII($0.text) }, ["WORD \(word) ---I LEFT"])
+                XCTAssertNil(read.pages.first?.printPageNumber, word)
+                XCTAssertEqual(read.pages.first?.printPageChanges, [], word)
+            }
+        }
+    }
+
+    /// The same hyphen that joins numbers on a change line can join
+    /// Roman numbers at the top of the page (§1.11.8).
+    func testCombinedRomanPagesReadBackAtTheTopAndInTheMiddle() throws {
+        let blocks = [
+            paragraph("NORTH", pages: ["i", "ii"]), paragraph("SOUTH", pages: ["iii", "iv"]),
+            paragraph("EAST", pages: ["v"]), paragraph("WEST", pages: ["vi"]),
+        ]
+        let format = BraillePageFormat(cellsPerLine: 20, linesPerPage: 4)
+        let read = try readBoth(BrailleLayout.pages(of: blocks, format: format), format: format)
+        XCTAssertEqual(read.blocks, blocks.map(\.block))
+        XCTAssertEqual(read.pages.compactMap(\.printPageNumber).map(brailleASCII), ["I-II", ";V"])
+        XCTAssertEqual(read.pages.flatMap(\.printPageChanges).map(brailleASCII), ["III-IV", "VI"])
+    }
+
+    /// The letters before ix form real words at f and s. The preceding
+    /// pages establish the sequence right through z and the double letters.
+    func testRomanContinuationLettersAreReadOnlyInSequence() throws {
+        let blocks = [paragraph("FIRST", pages: ["ix"])] + Array(repeating: paragraph("AGAIN"), count: 3 * 53 - 1)
+        let format = BraillePageFormat(cellsPerLine: 20, linesPerPage: 4)
+        let read = try readBoth(BrailleLayout.pages(of: blocks, format: format), format: format)
+        XCTAssertEqual(read.blocks, blocks.map(\.block))
+        let numbers = read.pages.compactMap(\.printPageNumber).map(brailleASCII)
+        XCTAssertEqual(numbers.count, 53)
+        XCTAssertEqual(numbers.dropFirst(6).first, "FIX")
+        XCTAssertEqual(numbers.dropFirst(19).first, "SIX")
+        XCTAssertEqual(numbers.last, "ZZIX")
+    }
+
+    /// Sample i–v and av of §1.11.8a. The continuation makes the v
+    /// part of a word, so it can come without a grade 1 indicator.
+    func testContinuedRomanNumberMayLoseItsGradeOneIndicator() throws {
+        let format = BraillePageFormat(cellsPerLine: 20, linesPerPage: 4)
+        let rows = [
+            ["  NORTH         I-;V", "", "", "                  #A"],
+            ["  SOUTH           AV", "", "", "                  #B"],
+        ].map { $0.map(brailleCells) }
+        let read = try readBoth(rows, format: format)
+        XCTAssertEqual(read.blocks.map { brailleASCII($0.text) }, ["NORTH", "SOUTH"])
+        XCTAssertEqual(read.pages.compactMap(\.printPageNumber).map(brailleASCII), ["I-;V", "AV"])
+    }
+
+    /// The layout of a book of several volumes must count the same
+    /// Roman print numbers as a volume read on its own.
+    func testRomanPagesCountInTheLayoutOfSeveralVolumes() throws {
+        let rows = [
+            ["  NORTH          III", "", "", "                  #A"],
+            ["  SOUTH           IV", "--------------------", "  EAST", "                  #B"],
+        ].map { $0.map(brailleCells) }
+        var book = BrailleFilePages(kind: .brf)
+        try book.append(volume: BrailleFilePages(kind: .brf, pages: rows))
+        let next = ["  WEST", "", "", "                  #C"].map(brailleCells)
+        try book.append(volume: BrailleFilePages(kind: .brf, pages: [next]))
+        let read = BraillePageAnalyzer.structure(of: book, code: .unified)
+        XCTAssertEqual(read.blocks.map { brailleASCII($0.text) }, ["NORTH", "SOUTH", "EAST", "WEST"])
+        XCTAssertEqual(read.pages.compactMap(\.printPageNumber).map(brailleASCII), ["III", "IV"])
+    }
+
     /// TextMouth's own reader takes the numbers and the lines of dots 3-6 for page numbers and not for text: the paragraphs
     /// read back as they were, and each numbered page is found where it begins, the front matter's Roman numerals and a
     /// number of two pages among them.
