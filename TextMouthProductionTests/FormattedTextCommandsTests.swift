@@ -182,6 +182,32 @@ final class FormattedTextCommandsTests: XCTestCase {
         XCTAssertEqual(state["active"] as? String, "b0")
     }
 
+    /// The page keeps its focus as the listener goes to the controls. Coming
+    /// back to the same paragraph, it tells of that focus again, which brings
+    /// VoiceOver there (B290). Asked for by a listener who is in the text, a
+    /// paragraph that has the focus tells of none: VoiceOver is on it.
+    func testAParagraphTellsOfItsFocusEachTimeTheListenerComesIn() async {
+        let host = FormattedTextHost(chapters: [Fixtures.sample().chapter])
+        defer { host.takeDown() }
+        guard await host.load(place(0)) else { return }
+        var told = 0
+        host.coordinator.pageTookFocus = { told += 1 }
+
+        for (isInText, expected) in [(false, 1), (false, 2), (true, 2)] {
+            host.focusIsInView = isInText
+            host.coordinator.focusLastOrSpokenBlock()
+            let state = await host.coordinator.scriptState()
+            XCTAssertEqual(state["active"] as? String, "b0")
+            XCTAssertEqual(told, expected, isInText ? "from inside the text" : "from outside the text")
+        }
+
+        // VoiceOver's own keys can leave the keyboard in the text.
+        host.voiceOverIsElsewhere = true
+        host.coordinator.focusLastOrSpokenBlock()
+        _ = await host.coordinator.scriptState()
+        XCTAssertEqual(told, 3, "from a control, with the keyboard in the text")
+    }
+
     /// Control-Tab moves the window's first responder out of the web view,
     /// toward Play, and back into it. Play is the element marked for
     /// VoiceOver's focus; a plain button stands in for it here.
