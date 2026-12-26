@@ -66,7 +66,7 @@ Every format TextMouth reads, with how well each is tested, is in [the list of f
 - No helper process runs.
 - A rich text or Word 97-2003 book already in your library was read again once, at the first launch of version 0.3.1, so that it gained its headings and pages.
 - Every rich text, rich text with attachments, Word 97-2003, Word, OpenDocument text, and Word 2003 XML book is read again once more, at the first launch of version 0.4.0, for what the readers now find.
-  See What every document reader reads, below, [Pages](reads-pages-and-limits.md), and [Where TextMouth keeps your library](book-packages.md).
+  See What every document reader reads, below, [Pages](reads-pages-and-limits.md), and [A book's package](book-packages.md).
   Your place follows its words, and text you changed with Edit Text is kept as it is.
 - At the first launch of version 0.4.1 every .doc book is read again once more, for Word 6 and Word 95 documents and for symbols, and every .docx and .wordml book once more, for hidden text, in the same way.
 - At the first launch of version 0.4.2 every .docx and .wordml book is read again once more, for the symbols they now read (see Other limits of each, below), in the same way.
@@ -105,7 +105,6 @@ Every format TextMouth reads, with how well each is tested, is in [the list of f
 - In a Word 97-2003 document, a paragraph that begins with a bullet character and a space is a bulleted item (a dash or an asterisk counts only before a tab).
   A paragraph that Word numbers or bullets through its own list definitions is a real list item too, numbered or bulleted as the list says, with its number in the book's stored text, so an export shows it.
 - As in every format, the number is not read aloud, and a numbered heading reads its words alone.
-- Whether Word 97-2003 numbers should be read aloud is a question for you that is still open.
 - A table is a table, read a row at a time (see [Tables](reads-pages-and-limits.md)).
   In a nested table, the words stay in the cell around it.
 - A picture, chart, or shape is read as its description, or its title if it has no description (see What every document reader reads, below).
@@ -270,7 +269,7 @@ Rich text, Word 97-2003, Word, OpenDocument text, and Word 2003 XML documents fo
 - It converts the document once for each import, and the book's title and author come from that same run.
   A second run reads the page breaks (see [Pages](reads-pages-and-limits.md)).
 - Cancel in the import overlay stops it at once (see [Adding books](import-progress-and-errors.md)).
-- [Where TextMouth keeps your library](helper-programs.md) gives the limits of time, memory, and processor time at which TextMouth stops it, where it writes, and what stops one that a crash left behind.
+- [Helper programs](helper-programs.md#textutil-for-the-oldest-word-documents) gives the limits of time, memory, and processor time at which TextMouth stops it, where it writes, and what stops one that a crash left behind.
 
 ### Headings in a document textutil reads
 <!-- id: headings-document-textutil-reads; keys: font size, bold, heading guess, textutil HTML; src: TextMouth/Parsers/TextutilHTMLStructure.swift, TextMouth/Parsers/TextutilDocumentReader.swift -->
