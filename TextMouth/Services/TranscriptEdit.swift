@@ -265,10 +265,9 @@ extension TranscriptStore {
             let url = MarkdownCacheService.cacheURL(for: book)
             let original = PackageFileBeforeInstall(url)
             let bytes = Data(marked.utf8)
-            if original.keptBytes == Data(markdown.utf8), cache.stamp == FileStamp(of: url) {
-                try bytes.write(to: url, options: .atomic)
+            if let edited = original.keptBytes, edited.elementsEqual(markdown.utf8),
+               let stamp = try installTimeLines(bytes, over: edited, stamped: cache.stamp, for: book) {
                 replacement = (original, bytes)
-                guard let stamp = FileStamp(of: url) else { throw TranscriptTextError.notFingerprinted }
                 fingerprint = FileFingerprint(stamp: stamp, digest: hasher.digestOfData(bytes))
             }
         }
@@ -294,5 +293,38 @@ extension TranscriptStore {
         saved = true
         return TakenEdit(committed: committed, text: TranscriptText(chapters: chapters, index: layer),
                          source: source, markedBytes: replacement?.bytes)
+    }
+
+    /// Exchange a complete marked file for the edit and check what we
+    /// actually displaced. A save during the exchange goes right back for
+    /// the next check. A volume without atomic exchange keeps the edit as is.
+    /// Stamp the staged bytes so a later save can never acquire their digest.
+    static func installTimeLines(
+        _ marked: Data, over edit: Data, stamped stamp: FileStamp, for book: Book,
+        swap: (URL, URL) -> Int32? = SavedFile.swapItems
+    ) throws -> FileStamp? {
+        let url = MarkdownCacheService.cacheURL(for: book)
+        // A stop just after the exchange leaves a normal local kept copy,
+        // never a loose file that sync might publish as part of the book.
+        let name = url.lastPathComponent + TextMouthPaths.keptTextCopyMarker + UUID().uuidString
+        let staged = url.deletingLastPathComponent().appendingPathComponent(name)
+        try marked.write(to: staged, options: .withoutOverwriting)
+        defer {
+            // A third save or a failed exchange back must not cost either
+            // edit. Remove only a known duplicate or our own staged bytes.
+            if let bytes = try? SavedFile.readWithoutDownloading(staged), bytes == marked || bytes == edit {
+                try? FileManager.default.removeItem(at: staged)
+            } else {
+                Task { @MainActor [title = book.title] in
+                    VoiceOverAnnouncer.announce(SentenceWording.labelled(title, KeptCopyWording.kept))
+                }
+            }
+        }
+        guard let written = FileStamp(of: staged), FileStamp(of: url) == stamp, swap(staged, url) == nil else { return nil }
+        if (try? SavedFile.readWithoutDownloading(staged)) != edit {
+            guard FileStamp(of: url) == written, swap(staged, url) == nil else { return written }
+            return nil
+        }
+        return written
     }
 }

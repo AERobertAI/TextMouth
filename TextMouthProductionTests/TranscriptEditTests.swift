@@ -205,6 +205,30 @@ final class TranscriptEditTests: XCTestCase {
         }
     }
 
+    /// Even a save racing the rename itself wins. No temporary copy
+    /// remains and no marker fingerprint is returned for the newer words.
+    func testNewerSaveWinsDuringTimeLineExchange() throws {
+        let world = try makeIntegrationWorld("Transcript time exchange")
+        let book = try world.makeSilentAudioBook(title: "Tickets", trackDurations: [3, 2])
+        let cache = MarkdownCacheService.cacheURL(for: book)
+        let first = Data("First edit".utf8)
+        let later = Data("Next edit".utf8)
+        try first.write(to: cache)
+        let stamp = try XCTUnwrap(FileStamp(of: cache))
+        var swaps = 0
+        let installed = try TranscriptStore.installTimeLines(Data("Marked".utf8), over: first, stamped: stamp, for: book) { staged, url in
+            if swaps == 0 {
+                do { try later.write(to: url, options: .atomic) } catch { XCTFail(error.localizedDescription) }
+            }
+            swaps += 1
+            return SavedFile.swapItems(staged, url)
+        }
+        XCTAssertEqual(swaps, 2)
+        XCTAssertNil(installed)
+        XCTAssertEqual(try Data(contentsOf: cache), later)
+        XCTAssertTrue(LibraryIndexQuarantine.existingCopies(of: cache, marker: TextMouthPaths.keptTextCopyMarker).isEmpty)
+    }
+
     /// The record goes away after transcript.json was written. A save from
     /// another editor in that gap must survive the failed commit (B124).
     func testRefusedTranscriptEditKeepsALaterSave() async throws {
