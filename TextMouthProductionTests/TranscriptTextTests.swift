@@ -591,8 +591,12 @@ final class TranscriptTextTests: XCTestCase {
         XCTAssertEqual(FileFingerprint(of: cache, hasher: .md5), fingerprint)
         let legacy = try XCTUnwrap(load.text)
         XCTAssertEqual(legacy.chapters.map(\.text), installation.text.chapters.map(\.text))
-        XCTAssertEqual(legacy.index.chapters, installation.text.index.chapters)
-        XCTAssertEqual(legacy.index.totalWordCount, installation.text.index.totalWordCount)
+        // Rebuild the old positions independently. A comparison of two
+        // loaded indexes could pass just because the same one was reused.
+        let rebuilt = BookContentIndex.build(fromChapters: legacy.chapters, format: .markdown)
+        XCTAssertEqual(rebuilt.chapters, installation.text.index.readingIndex.chapters)
+        XCTAssertEqual(rebuilt.totalWordCount, installation.text.index.totalWordCount)
+        XCTAssertEqual(rebuilt.totalCharacterCount, installation.text.index.totalCharacterCount)
         XCTAssertFalse(StoreBackup.travels(cache.lastPathComponent))
         XCTAssertTrue(StoreBackup.travels(TextMouthPaths.transcriptFileName))
     }

@@ -65,6 +65,18 @@ final class PhoneExportOfferTests: XCTestCase {
         XCTAssertNil(MarkdownTranscriptTime.milliseconds(in: "<!-- time: 1ms --> after"))
     }
 
+    /// Removing the line break after a time in Edit Text must not silence
+    /// the rest of the paragraph, including its inline Markdown.
+    func testWordsJoinedToATimeAreStillReadAndExported() throws {
+        let joined = "<!-- time: 3000ms --> The **pilot** boarded."
+        let chapter = try MarkdownDocParser.parseChapter(markdown: joined, title: "Tickets")
+        XCTAssertEqual(chapter.text, "The pilot boarded.")
+        let exported = try ExportDocumentWalker.document(fromMarkdown: joined, book: ExportBookDetails(title: "Tickets"))
+        XCTAssertEqual(exported.blocks.map(\.plainText), [chapter.text])
+        XCTAssertEqual(RawChapterLines.readingText(of: joined), "The **pilot** boarded.")
+        XCTAssertEqual(MarkdownTranscriptTime.contentLine(joined), " The **pilot** boarded.")
+    }
+
     // MARK: - The Stages
 
     /// Each phase of the model is one stage of the sheet.

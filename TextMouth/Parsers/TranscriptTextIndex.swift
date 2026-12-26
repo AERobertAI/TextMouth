@@ -4,12 +4,21 @@ import Foundation
 /// comment on its own line is silent even in readers predating the marker.
 /// Keep integer milliseconds, as in the sentence index and transcript.json.
 package enum MarkdownTranscriptTime {
-    private static let prefix = "<!-- time: "
+    package static let prefix = "<!-- time: "
     private static let suffix = "ms -->"
 
     /// The line immediately before a paragraph of transcript text.
     package static func marker(_ milliseconds: Int) -> String {
         prefix + String(milliseconds) + suffix
+    }
+
+    /// Undo one generated prefix, keeping any words that an editor has
+    /// joined to its line. Drop only a line holding just the comment.
+    package static func contentLine(_ line: String) -> String? {
+        guard line.hasPrefix(prefix), let close = line.firstRange(of: "-->"),
+              milliseconds(in: String(line[..<close.upperBound])) != nil else { return line }
+        let rest = line[close.upperBound...]
+        return rest.isEmpty ? nil : String(rest)
     }
 
     /// Accept just the writer's spelling, including zero. A hand-written

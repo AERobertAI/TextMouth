@@ -1929,7 +1929,7 @@ enum BookExportService {
     private static func timedTranscriptBytes(_ bytes: Data, at source: URL, access: MaintenanceFileAccess) -> Data {
         let package = source.deletingLastPathComponent()
         let url = TextMouthPaths.contentIndexPath(in: package)
-        guard bytes.range(of: Data("<!-- time: ".utf8)) == nil,
+        guard bytes.range(of: Data(MarkdownTranscriptTime.prefix.utf8)) == nil,
               !access.isInCloud(url),
               let index = try? access.read(url, { try BookInfo.load(from: package).contentIndex }),
               let layer = index.transcript, layer.validationFailure(against: index) == nil,

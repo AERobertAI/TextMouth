@@ -252,7 +252,7 @@ enum TranscriptTextBuilder {
         in markdown: String, chapters: [Chapter], sentences: [[BookContentSentenceIndex]], audio: BookContentIndex
     ) -> String {
         guard chapters.count == sentences.count, chapters.count == audio.chapters.count else { return markdown }
-        var lines = markdown.components(separatedBy: "\n").filter { MarkdownTranscriptTime.milliseconds(in: $0) == nil }
+        var lines = markdown.components(separatedBy: "\n").compactMap(MarkdownTranscriptTime.contentLine)
         var cursor = 0
         for (number, chapter) in chapters.enumerated() {
             let start = Transcript.milliseconds(AudioBookParser.time(forCharacterOffset: audio.chapters[number].startCharacterOffset))
@@ -265,7 +265,9 @@ enum TranscriptTextBuilder {
                 if part == 0 {
                     guard line.hasPrefix("# ") else { return markdown }
                 } else {
-                    guard RawChapterLines.unescaped(line).utf8.elementsEqual(words.utf8) else { return markdown }
+                    guard RawChapterLines.unescaped(line.trimmingCharacters(in: .whitespaces)).utf8.elementsEqual(words.utf8) else {
+                        return markdown
+                    }
                     let time = TranscriptText.chapterTime(atTextOffset: offset, among: sentences[number])
                     lines[cursor] = MarkdownTranscriptTime.marker(start.clampedPlus(Transcript.milliseconds(time))) + "\n" + line
                 }
