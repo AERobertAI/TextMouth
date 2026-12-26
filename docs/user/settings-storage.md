@@ -137,6 +137,7 @@ Its question ends by saying what [stops or closes](library-window.md#removing-a-
 
 The Storage tab's Redo Text Extraction…, in its Library Maintenance group, and in the Storage section of the iPhone's Settings, reads every text book's file again after asking first.
 When that would replace text you changed with Edit Text, the question says in how many books: "The changes you made with Edit Text in 2 books are replaced by the text of the books' files."
+TextMouth saves your text under [Kept Copies](kept-copies.md) first.
 What it did stays under its button until the next time, also once Settings has been closed.
 On the iPhone, locking it or switching apps may pause the work until you return, and if TextMouth quits, you run it again; the books already done keep their new text.
 It also shows its progress (see [Where TextMouth keeps your library](book-packages.md), under content.md, and [Editing a book's text](editing-book-text.md) for what it does to text you edited).
