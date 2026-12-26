@@ -137,6 +137,35 @@ final class PhoneFolderSheetModelTests: XCTestCase {
         XCTAssertNil(model.destinationLabel)
     }
 
+    /// An older folder whose accent is stored decomposed can be renamed to its
+    /// composed spelling, while a folder already stored composed treats either
+    /// typed form as unchanged because folder names normalize to composed form
+    /// (B339).
+    func testRenameEnablesForAFolderWhoseAccentIsStoredDecomposed() {
+        let composed = "Caf\u{00E9}"
+        let decomposed = "Cafe\u{0301}"
+        XCTAssertEqual(composed, decomposed, "precondition: Swift equality treats both forms as equal")
+        XCTAssertFalse(BookFolder.spellingsMatch(composed, decomposed))
+
+        let oldFolder = BookFolder(name: decomposed)
+        let oldLibrary = Self.library(folders: [])
+        oldLibrary.library.folders = [oldFolder]
+        let oldModel = PhoneFolderSheetModel(task: .renameFolder(oldFolder), library: oldLibrary)
+        oldModel.name = composed
+        XCTAssertTrue(oldModel.canConfirm, "re-spelling a decomposed folder name as composed must enable Rename")
+        oldModel.name = decomposed
+        XCTAssertTrue(oldModel.canConfirm, "normalizedName composes the typed form, which differs from the stored decomposed scalars")
+
+        let currentFolder = BookFolder(name: composed)
+        let currentLibrary = Self.library(folders: [])
+        currentLibrary.library.folders = [currentFolder]
+        let currentModel = PhoneFolderSheetModel(task: .renameFolder(currentFolder), library: currentLibrary)
+        currentModel.name = composed
+        XCTAssertFalse(currentModel.canConfirm)
+        currentModel.name = decomposed
+        XCTAssertFalse(currentModel.canConfirm, "normalizedName composes the typed form to match the stored composed scalars")
+    }
+
     /// Rename renames through the library's call and closes with the folder
     /// at its new path, saying nothing after, as on the Mac.
     func testRenameClosesWithTheFolderAtItsNewPath() async {

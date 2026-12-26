@@ -2403,16 +2403,20 @@ extension Book {
         /// editor typed it, so a field of nothing but blanks over an empty
         /// one is no change, and "Press " is saved as "Press". A field is
         /// a change only when what was typed differs from what the editor
-        /// opened with, and so does the trimmed value: a value the editor
-        /// opened with and the user left alone is never rewritten, even
-        /// when it keeps blanks an earlier version saved.
+        /// opened with, and so does the trimmed value, comparing stored
+        /// Unicode scalars so an accent changed between composed and
+        /// decomposed forms is kept (B339): a value the editor opened with
+        /// and the user left alone is never rewritten, even when it keeps
+        /// blanks an earlier version saved.
         var changes: MetadataValues {
             var changed: MetadataValues = [:]
             for (field, typed) in saved {
                 if field == .title, Self.isBlank(typed) { continue }
                 let before = opened[field] ?? ""
                 let value = Self.trimmed(typed)
-                if typed != before, value != before { changed[field] = value }
+                if !BookFolder.spellingsMatch(typed, before), !BookFolder.spellingsMatch(value, before) {
+                    changed[field] = value
+                }
             }
             return changed
         }
