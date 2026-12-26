@@ -37,6 +37,94 @@ final class DAISYAudioFileTests: XCTestCase {
         XCTAssertEqual(parser.pages.map(\.href), ["one.smil#preface", "two.smil#number", "two.smil#plate"])
     }
 
+    /// Both navigation formats find the same page times. The second phrase
+    /// joins the first, the plate is silent, the narration revisits a track,
+    /// and a page can begin in the following section. The broken links, and
+    /// the silence after all narration, supply no stop.
+    func testPrintedPagesFollowTheirOwnPhrasesThroughJoiningAndSilence() throws {
+        for version in Self.versions {
+            let book = try pagedBook(version)
+            let manifest = try XCTUnwrap(AudioManifest.read(inAudioFolder: book)?.manifest)
+            let sections = try XCTUnwrap(manifest.segments)
+            XCTAssertEqual(sections.map(\.title), ["Binding", "Sewing"], "\(version)")
+            XCTAssertEqual(sections.first?.clips.map(\.file), ["a.mp3", "b.mp3", "a.mp3"], "\(version)")
+            XCTAssertEqual(sections.first?.pages, [
+                .init(label: "iv", clipIndex: 0, startTime: 2),
+                .init(label: "84", clipIndex: 0, startTime: 5.5),
+                .init(label: "Plate A", clipIndex: 1, startTime: 4),
+                .init(label: "84", clipIndex: 2, startTime: 13)
+            ], "\(version)")
+            XCTAssertEqual(sections.last?.pages, [.init(label: "85", clipIndex: 0, startTime: 17)], "\(version)")
+        }
+    }
+
+    /// A talking book converted into its audio folder, with stand-in files
+    /// that need no decoder. Read the manifest back as the app does.
+    private func pagedBook(_ version: DAISYVersion) throws -> URL {
+        let targets = [
+            ("normal", "Page 84", "one%20part.smil#t84"),
+            ("normal", "86", "one%20part.smil#missing"),
+            ("front", "iv", "one%20part.smil#opening"),
+            ("special", "Plate A", "one%20part.smil#silent"),
+            ("normal", "84", "one%20part.smil#return"),
+            ("normal", "85", "one%20part.smil#pause"),
+            ("normal", "87", "two.smil#end"),
+            ("normal", "88", "missing.smil#opening"),
+            ("normal", "89", "two.smil")
+        ]
+        var files = [
+            "a.mp3": "first track", "b.mp3": "second track",
+            "one part.smil": """
+            <smil><body><seq>
+            <par id="opening"><audio src="a.mp3" clip-begin="npt=2s" clip-end="npt=5.5s"/></par>
+            <par><audio src="a.mp3" clipBegin="0:00:05.500" clipEnd="0:00:09.250"/><text id="t84" src="ncc.html#p"/></par>
+            <par id="silent"><audio src="a.mp3" clipBegin="0s" clipEnd="0s"/></par>
+            <par><audio src="b.mp3" clipBegin="4s"/></par>
+            <par id="return"><audio src="a.mp3" clipBegin="13s" clipEnd="17s"/></par>
+            <par id="pause"><audio src="a.mp3" clipBegin="17s" clipEnd="17s"/></par>
+            </seq></body></smil>
+            """,
+            "two.smil": """
+            <smil><body><seq>
+            <par id="sewing"><audio src="a.mp3" clipBegin="17s" clipEnd="21s"/></par>
+            <par id="end"><text src="ncc.html#end"/></par>
+            </seq></body></smil>
+            """
+        ]
+        switch version {
+        case .daisy202:
+            let spans = targets.map { type, label, href in
+                "<span class=\"page-\(type)\"><a href=\"\(href)\">\(label)</a></span>"
+            }
+            files["ncc.html"] = """
+            <html><body><h1><a href="one%20part.smil#opening">Binding</a></h1>
+            \(spans.joined())<h1><a href="two.smil#sewing">Sewing</a></h1></body></html>
+            """
+        case .daisy3:
+            let entries = targets.map { type, label, href in
+                "<pageTarget type=\"\(type)\"><navLabel><text>\(label)</text></navLabel><content src=\"\(href)\"/></pageTarget>"
+            }
+            files["book.opf"] = """
+            <package><manifest><item id="a" href="one%20part.smil" media-type="application/smil"/>
+            <item id="b" href="two.smil" media-type="application/smil"/></manifest>
+            <spine><itemref idref="a"/><itemref idref="b"/></spine></package>
+            """
+            files["book.ncx"] = """
+            <ncx><navMap>
+            <navPoint><navLabel><text>Binding</text></navLabel><content src="one%20part.smil#opening"/></navPoint>
+            <navPoint><navLabel><text>Sewing</text></navLabel><content src="two.smil#sewing"/></navPoint>
+            </navMap><pageList>\(entries.joined())</pageList></ncx>
+            """
+        }
+        let zip = try makeTemporaryZip(prefix: "DAISYPages", entries: files.mapValues { Data($0.utf8) })
+        addTeardownBlock { try? FileManager.default.removeItem(at: zip) }
+        let provider = try ArchiveFileProvider(wholeArchive: Archive(url: zip, accessMode: .read), holdingToDeclaredSizes: true)
+        let folder = try makeSandboxDirectory("DAISYPages")
+        let manifest = try DAISYAudioConverter.convertToAudioBook(from: provider, version: version, toDirectory: folder)
+        try JSONEncoder().encode(manifest).write(to: folder.appendingPathComponent(AudioManifest.fileName))
+        return folder
+    }
+
     // MARK: - Finding a Track
 
     /// A book whose tracks have accents in their names converts whole, however

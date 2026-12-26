@@ -282,11 +282,14 @@ package struct DAISYPlaybackSequence {
         /// Where the clip ends in its file, in seconds; 0 plays to the end
         /// of the file.
         package var endTime: Double
+        /// An explicit zero-length clip at 0 is silent too. Only a missing
+        /// end uses 0 to mean "play to the end of the file".
+        var hasNoLength = false
 
         /// Whether the clip plays anything: it plays to its file's end, or
         /// ends after it starts. A SMIL file can hold a clip of no length,
         /// as for an element read in no time.
-        package var playsSomething: Bool { endTime == 0 || endTime > startTime }
+        package var playsSomething: Bool { !hasNoLength && (endTime == 0 || endTime > startTime) }
     }
 
     /// The clips, in the order the book plays them.
@@ -309,7 +312,8 @@ package struct DAISYPlaybackSequence {
                 Clip(
                     audioPath: DAISYAudioConverter.resolvedAudioPath(for: clip, smilPath: path),
                     startTime: clip.startTime,
-                    endTime: clip.endTime
+                    endTime: clip.endTime,
+                    hasNoLength: clip.hasNoLength
                 )
             }
         }
@@ -326,6 +330,35 @@ package struct DAISYPlaybackSequence {
         guard let first = firstClipOfFile[reference.smilPath],
               let parsed = parsedFiles[reference.smilPath] else { return nil }
         return first + (parsed.clipPosition(forFragment: reference.fragment) ?? 0)
+    }
+
+    /// Printed labels by the first phrase heard on each page. A page must
+    /// name a real SMIL element, with no heading's fallback to clip zero.
+    /// Do not open files just for a page. Only clips the book plays count.
+    func pageLabels(_ pages: [NCCPage], in navigationFile: String) -> [Int: [String]] {
+        guard !pages.isEmpty else { return [:] }
+        // A silent marker falls on the next audible phrase, even across a
+        // section or file boundary. Walk a run of silent clips only once,
+        // however many pages link to it and in whatever order.
+        var afterSilence: [Int: Int] = [:]
+        var next = clips.count
+        for index in clips.indices.reversed() {
+            if clips[index].playsSomething { next = index }
+            else { afterSilence[index] = next }
+        }
+        var labels: [Int: [String]] = [:]
+        for (index, page) in pages.prefix(MarkdownPageMarker.maximumPagesPerBook).enumerated() {
+            let href = page.href.trimmingCharacters(in: .whitespacesAndNewlines)
+            guard let path = try? DAISYPackageInventory.packagePath(of: href, in: navigationFile),
+                  let first = firstClipOfFile[path],
+                  let position = parsedFiles[path]?.clipPosition(forFragment: ParserUtilities.splitFragment(href).fragment)
+            else { continue }
+            let start = first + position
+            let heard = afterSilence[start] ?? start
+            guard heard < clips.count else { continue }
+            labels[heard, default: []].append(MarkdownPageMarker(label: page.label, ordinal: index + 1).label)
+        }
+        return labels
     }
 
     /// What a reference of the book's navigation makes in its audio
@@ -448,7 +481,8 @@ package enum DAISYAudioConverter {
         guard let ncxPath = allFiles.first(where: { $0.lowercased().hasSuffix(".ncx") }) else {
             throw DAISYParserError.missingContent("No NCX file found")
         }
-        let navPoints = try DAISYNCXParser(path: ncxPath, in: provider).parse()
+        let ncx = try DAISYNCXParser(path: ncxPath, in: provider)
+        let navPoints = try ncx.parse()
 
         let (segments, phrases) = try sectionSegments(
             for: navPoints.map {
@@ -456,6 +490,7 @@ package enum DAISYAudioConverter {
                     title: $0.label, target: $0.contentSrc, in: ncxPath, level: $0.level, labelAudio: $0.labelAudio
                 )
             },
+            pages: ncx.pages, navigationFile: ncxPath,
             readingOrder: spineSMILPaths(of: opfResult, opfPath: opfPath),
             provider: provider,
             toDirectory: audioDir
@@ -506,6 +541,7 @@ package enum DAISYAudioConverter {
             for: nccResult.headings.map {
                 DAISYNavigationReference(title: $0.text, target: $0.href, in: nccPath, level: $0.level)
             },
+            pages: nccResult.pages, navigationFile: nccPath,
             readingOrder: [],
             provider: provider,
             toDirectory: audioDir
@@ -547,6 +583,8 @@ package enum DAISYAudioConverter {
     ///   an audio file that a section plays and the book lacks (B189).
     package static func sectionSegments(
         for references: [DAISYNavigationReference],
+        pages: [NCCPage],
+        navigationFile: String,
         readingOrder: [String],
         provider: DAISYFileProvider,
         toDirectory audioDir: URL
@@ -577,6 +615,7 @@ package enum DAISYAudioConverter {
         }
 
         let sequence = DAISYPlaybackSequence(playing: playbackOrder, parsedFiles: parsedFiles)
+        let labels = sequence.pageLabels(pages, in: navigationFile)
         var copiedAudioFileNamesByPath: [String: String] = [:]
         var usedAudioFileNames: Set<String> = []
         // The files the package holds, which a name clip must name: a label's
@@ -626,10 +665,16 @@ package enum DAISYAudioConverter {
             case .opens(let later):
                 openingReferences[later, default: []].append(reference)
             case .section(let section):
-                // The section's clips as its SMIL files list them, a phrase
-                // of the narration each, before the joining.
-                let phrases = section.filter(\.playsSomething)
-                let clips = try joiningContinuousClips(phrases).map(copiedClip)
+                // Keep a page's original start inside the joined clip. Its
+                // file alone cannot tell us which visit to a track this is.
+                let first = sequence.position(of: reference)
+                var pageStarts: [AudioSegment.Page] = []
+                let clips = try joiningContinuousClips(section) { phrase, joined in
+                    guard let first, let names = labels[first + phrase] else { return }
+                    for name in names {
+                        pageStarts.append(.init(label: name, clipIndex: joined, startTime: section[phrase].startTime))
+                    }
+                }.map(copiedClip)
                 // The clip that speaks the heading's name: its label's audio,
                 // or else the narrator's first phrase at the heading. Every
                 // heading's audio begins there: a DAISY 2.02 SMIL file begins
@@ -639,7 +684,7 @@ package enum DAISYAudioConverter {
                 // `par` can hold its whole section, minutes of phrases joined
                 // into one stretch, of which only the first phrase or two
                 // speak the heading.
-                let nameClip = try labelClip(of: reference) ?? phrases.first.map(copiedClip)
+                let nameClip = try labelClip(of: reference) ?? section.first(where: \.playsSomething).map(copiedClip)
                 // A heading that opens the section is named by its label's
                 // audio alone: the narrator's first phrase at their shared
                 // place is the section's own heading's name clip.
@@ -661,6 +706,7 @@ package enum DAISYAudioConverter {
                     segment.headingsBefore[position].title = countedTitle(segment.headingsBefore[position].title)
                 }
                 segment.title = countedTitle(segment.title)
+                segment.pages = pageStarts
                 segments.append(segment)
             }
         }
@@ -750,9 +796,11 @@ package enum DAISYAudioConverter {
     /// phrase. A clip that plays to the end of its file continues into
     /// nothing. With an `overlap`, in seconds, a clip that starts no more than
     /// that before the one before it ends, and plays on past that end,
-    /// continues it too, and what the two share is heard once.
+    /// continues it too, and what the two share is heard once. For each
+    /// audible input clip, report its index and its place after joining.
     package static func joiningContinuousClips(
-        _ clips: [DAISYPlaybackSequence.Clip], overlappingUpTo overlap: TimeInterval = 0
+        _ clips: [DAISYPlaybackSequence.Clip], overlappingUpTo overlap: TimeInterval = 0,
+        placing: (_ original: Int, _ joined: Int) -> Void = { _, _ in }
     ) -> [DAISYPlaybackSequence.Clip] {
         /// The longest overlap `clip` may have with `last` and continue it:
         /// more than the tolerance only when all of it was heard in `last`,
@@ -763,7 +811,7 @@ package enum DAISYAudioConverter {
         }
 
         var joined: [DAISYPlaybackSequence.Clip] = []
-        for clip in clips {
+        for (index, clip) in clips.enumerated() where clip.playsSomething {
             if var last = joined.last,
                last.audioPath == clip.audioPath,
                last.endTime != 0,
@@ -773,6 +821,7 @@ package enum DAISYAudioConverter {
             } else {
                 joined.append(clip)
             }
+            placing(index, joined.count - 1)
         }
         return joined
     }

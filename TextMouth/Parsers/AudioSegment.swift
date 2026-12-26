@@ -58,6 +58,18 @@ package struct AudioSegment: Hashable, Sendable {
     /// navigation made for another recording
     /// (`AudioParseError.sectionStartsBeforeEarlierSection`).
     package var goesBack = false
+    /// The printed pages that begin in this section. A clip and a time in
+    /// its file survive track renaming and let an open-ended earlier clip
+    /// take its measured length before the reader counts tenths (PG14).
+    package var pages: [Page] = []
+
+    /// A DAISY page as the manifest keeps it. A repeated stretch of the
+    /// same file can occur at different places, so keep the clip's index.
+    package struct Page: Codable, Hashable, Sendable {
+        package var label: String
+        package var clipIndex: Int
+        package var startTime: TimeInterval
+    }
 
     /// The levels a heading may have: those HTML and Markdown define, which
     /// the book's content index accepts (`BookContentIndex.headingLevels`).
@@ -148,7 +160,7 @@ package struct AudioSectionHeading: Hashable, Sendable {
 extension AudioSegment: Codable {
     /// The keys of a section in manifest.json.
     private enum CodingKeys: String, CodingKey {
-        case title, file, startTime, endTime, clips, level, nameClip, headingsBefore, bookTitle, goesBack
+        case title, file, startTime, endTime, clips, level, nameClip, headingsBefore, bookTitle, goesBack, pages
     }
 
     /// Read a section as manifest.json stores it. `clips`, when present
@@ -177,6 +189,8 @@ extension AudioSegment: Codable {
         headingsBefore = (try? container.decodeIfPresent([AudioSectionHeading].self, forKey: .headingsBefore)) ?? []
         bookTitle = try? container.decodeIfPresent(String.self, forKey: .bookTitle)
         goesBack = (try? container.decodeIfPresent(Bool.self, forKey: .goesBack)) ?? false
+        // A missing or unreadable optional page list costs no audio.
+        pages = (try? container.decodeIfPresent([Page].self, forKey: .pages)) ?? []
     }
 
     /// Write a section for manifest.json: its first clip as `file`,
@@ -205,6 +219,9 @@ extension AudioSegment: Codable {
         try container.encodeIfPresent(bookTitle, forKey: .bookTitle)
         if goesBack {
             try container.encode(goesBack, forKey: .goesBack)
+        }
+        if !pages.isEmpty {
+            try container.encode(pages, forKey: .pages)
         }
     }
 }
