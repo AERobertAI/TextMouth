@@ -83,12 +83,20 @@ final class ExportZIPFileTests: XCTestCase {
         XCTAssertFalse(FileManager.default.fileExists(atPath: failed.path))
     }
 
+    /// Foundation can return an NSError that does not cast back to CocoaError.
+    /// Both the domain and the code must identify a name already in use.
+    private func checkNameTaken(_ error: Error, file: StaticString = #filePath, line: UInt = #line) {
+        let failure = error as NSError
+        XCTAssertEqual(failure.domain, NSCocoaErrorDomain, file: file, line: line)
+        XCTAssertEqual(failure.code, CocoaError.Code.fileWriteFileExists.rawValue, file: file, line: line)
+    }
+
     /// A file already at the place is an error, and is left as it was.
     func testAFileAlreadyThereIsLeftAlone() throws {
         let url = newURL()
         try Data("the user's own".utf8).write(to: url)
         XCTAssertThrowsError(try write(to: url) { try $0.add("first.txt", "first") }) {
-            XCTAssertEqual(($0 as? CocoaError)?.code, .fileWriteFileExists)
+            checkNameTaken($0)
         }
         XCTAssertEqual(try Data(contentsOf: url), Data("the user's own".utf8))
     }
@@ -107,7 +115,7 @@ final class ExportZIPFileTests: XCTestCase {
                 if fail {
                     XCTAssertTrue(error is Failure, "\(error)")
                 } else {
-                    XCTAssertEqual((error as? CocoaError)?.code, .fileWriteFileExists)
+                    checkNameTaken(error)
                 }
             }
             XCTAssertEqual(try Data(contentsOf: url), other)
@@ -121,7 +129,7 @@ final class ExportZIPFileTests: XCTestCase {
         let missing = newURL()
         try FileManager.default.createSymbolicLink(at: url, withDestinationURL: missing)
         XCTAssertThrowsError(try write(to: url) { try $0.add("first.txt", "first") }) {
-            XCTAssertEqual(($0 as? CocoaError)?.code, .fileWriteFileExists)
+            checkNameTaken($0)
         }
         XCTAssertEqual(try FileManager.default.destinationOfSymbolicLink(atPath: url.path), missing.path)
         XCTAssertFalse(FileManager.default.fileExists(atPath: missing.path))
