@@ -211,6 +211,18 @@ final class AudioTrackListTests: XCTestCase {
         XCTAssertNil(try read(other))
     }
 
+    /// A blank template and a filled-in tab give the same single list
+    /// whichever one comes first in the workbook.
+    func testAnEmptyListTemplateDoesNotCompeteWithARecording() throws {
+        let header = "<row>\(xlsxText("A1", "File"))</row>"
+        let template = XLSXTestSheet(name: "Template", rows: header)
+        let index = XLSXTestSheet(name: "Index", rows: header + "<row>\(xlsxText("A2", "b.wav"))</row>")
+        for sheets in [[template, index], [index, template]] {
+            let url = try makeSheetPackage(named: "Lists.xlsx", parts: xlsxParts(sheets: sheets))
+            XCTAssertEqual(try list(in: url)?.tracks, [.track(AudioManifestTrack(file: "b.wav"))])
+        }
+    }
+
     /// A lost shared string in the middle of the header can turn Order
     /// into an unnamed column. Row order would then play the book backwards.
     func testMissingExcelHeadingCannotReverseTheTracks() throws {

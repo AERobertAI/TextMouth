@@ -145,6 +145,7 @@ package enum AudioTrackList {
     private struct ListReader {
         let files: Files
         var sheet = 0
+        var sheetWithTracks: Int?
         var columns: [Column: Int]?
         var width = 0
         var rows: [Row] = []
@@ -162,10 +163,13 @@ package enum AudioTrackList {
                 let bareFile = cells.count == 1 && cells.first.flatMap(files.track(named:)) != nil
                 columns = header ?? (bareFile ? [.file: 0] : nil)
                 width = cells.count
-                guard columns == nil || rows.isEmpty else { throw Unclear.competingSheets }
                 if !bareFile { return }
             }
             guard let columns else { return }
+            // A header alone is no competing list, whether a blank
+            // template comes before the filled sheet or after it.
+            if let sheetWithTracks, sheetWithTracks != sheet { throw Unclear.competingSheets }
+            sheetWithTracks = sheet
             // An extra field can be a comma missing its quotes. A bare
             // column of names must stay a single column all the way down.
             guard cells.count <= width else { throw Unclear.columns }
