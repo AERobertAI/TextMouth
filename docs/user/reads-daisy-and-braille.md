@@ -19,7 +19,7 @@ Every format TextMouth reads, with how well each is tested, is in [the list of f
 - A DTBook file on its own (.xml) imports as a book too, and so does a NIMAS package, which is a DTBook with its package file.
 - A DAISY 3 book that holds several DTBook files is read in one order every time (since version 0.4.7): the package's reading order, else the order its SMIL files point at the files, else the order the package lists them.
   A file that none of these places comes last.
-- In a DAISY 3 book a picture is read by its description, a link by its words, and a caption as a paragraph of its own.
+- In a DAISY 3 book a picture is read by its description or [the note that it has none](describing-pictures.md#where-a-description-shows), a link by its words, and a caption as a paragraph of its own.
 - A DAISY 3 book's words are read as its file has them, so a number or a sign at the start of a paragraph is there.
   A numbered list reads each item's number, letter, or Roman numeral.
 - What a DAISY 3 book's producer added, such as a picture's description, is read where it stands, after the picture and its caption.
@@ -45,8 +45,8 @@ Every format TextMouth reads, with how well each is tested, is in [the list of f
 - It translates them to print with liblouis, using the braille code chosen in the Braille tab of Settings (see [Settings](settings-braille.md)), and the print becomes a text book like any other, so it reopens, searches, and keeps its place, bookmarks, and skipped headings.
 - A book keeps the code it was imported with, through Remove from Library Only and adding it back too, so changing the setting never changes what an imported book says.
 - A book read with one of this Mac's tables (see [Settings](settings-braille.md)) also keeps the liblouis version of this Mac's tables, and if a macOS update changes them, TextMouth refuses to rebuild that book's text and keeps the text as it was, with this sentence.
-  "This Mac's braille table “mac:fr-bfu-g2.ctb” has changed since the book was read with it, from liblouis 3.34.0 to 3.35.0, so TextMouth keeps the book's text as it was."
-- When this Mac's tables name no version now, it says the table "may have changed since the book was read with liblouis 3.34.0" instead.
+  "This Mac's braille table “mac:fr-bfu-g2.ctb” changed from liblouis 3.34.0 to 3.35.0 since the book was read, so TextMouth keeps the book's text as it was."
+- When this Mac's tables name no version now, it says the table "may have changed since liblouis 3.34.0 read the book" instead.
 - A book that recorded no version is never refused for this.
 - Each device keeps the version of the liblouis it read the book with, and is held to it.
   A table both apps carry, the four English ones, keeps none, and neither does British braille, which is read with one of them (below).
@@ -338,5 +338,5 @@ Uncontracted British braille is read the same way, with the uncontracted America
 ### The braille helper process
 <!-- id: braille-helper-process; keys: TextMouthBraille, helper, separate process, timeout, hang; src: TextMouth/Services/BrailleTranslator.swift, TextMouthBraille/main.c -->
 
-- liblouis runs in a separate process that TextMouth watches, never inside TextMouth, so a hang or a crash in liblouis costs that process and never TextMouth or the import.
-- [Where TextMouth keeps your library](helper-programs.md) gives its limits.
+- On the Mac, liblouis runs in a separate process that TextMouth watches, never inside TextMouth, so a hang or a crash in liblouis costs that process and never TextMouth or the import.
+- [Helper programs](helper-programs.md) gives its limits.
