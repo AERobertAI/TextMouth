@@ -86,6 +86,23 @@ final class AudioExportTests: XCTestCase {
         XCTAssertEqual(item.byteCount, .max)
     }
 
+    /// The MPEG-4 tag pass reopens the base independently of the reader.
+    /// Lose the file after measuring it. An unchecked open used to pass
+    /// the path to the framework and silently return a title alone.
+    func testTheTagReaderChecksTheFileAgainBeforeOpeningIt() async throws {
+        let (sources, folder) = try await makeSources(seconds: 1)
+        let original = sources.base.url
+        try FileManager.default.moveItem(at: original, to: folder.appendingPathComponent("Moved.caf"))
+        do {
+            _ = try await AudioEditRenderer.metadataItems(
+                from: original, overriding: AudioRenderMetadata(title: "Canal Survey", author: nil)
+            )
+            XCTFail("The missing base was accepted for tags")
+        } catch AudioEditError.missingAudio(let name) {
+            XCTAssertEqual(name, original.lastPathComponent)
+        }
+    }
+
     /// The renderer can open a book's tracks one at a time after the
     /// export has measured them. With a missing second file the first
     /// must already have reached the scratch output. A render replacing

@@ -47,6 +47,16 @@ struct AudioEditBase: Sendable {
         guard !ImportAudioConverter.isNeverDecodedInApp(url) else { throw AudioEditError.unreadableAudio }
     }
 
+    /// Ask again just before each open, even for metadata. A file can
+    /// change while the renderer is measuring the rest of a book. Precise
+    /// timing measures a variable-rate MP3 from all its frames. Reading
+    /// common tags alone needs no duration.
+    static func checkedAsset(at url: URL, name: String, preciseTiming: Bool = true) throws -> AVURLAsset {
+        try requireOpenable(url, name: name)
+        let options = preciseTiming ? [AVURLAssetPreferPreciseDurationAndTimingKey: true] : nil
+        return AVURLAsset(url: url, options: options) // lint-ok: requireOpenable refuses Ogg by name and content above.
+    }
+
     /// A file's length or a chapter time as a frame number. Both the
     /// frame and the timescale used by the renderer must fit Core Media.
     /// A finite time can still overflow after multiplication by the rate.
@@ -62,10 +72,7 @@ struct AudioEditBase: Sendable {
     /// - Throws: as `requireOpenable(_:name:)` does, and `.unreadableAudio`
     ///   for a file AVFoundation can't read.
     static func load(_ url: URL, name: String) async throws -> AudioEditBase {
-        try requireOpenable(url, name: name)
-        // Precise timing measures a VBR MP3 by decoding its frames rather than
-        // estimating from its first ones, so its length is its real length.
-        let asset = AVURLAsset(url: url, options: [AVURLAssetPreferPreciseDurationAndTimingKey: true])
+        let asset = try checkedAsset(at: url, name: name)
         guard let track = try? await asset.loadTracks(withMediaType: .audio).first,
               let loaded = try? await track.load(.timeRange, .formatDescriptions, .estimatedDataRate) else {
             throw AudioEditError.unreadableAudio
@@ -281,8 +288,7 @@ struct AudioEditStretchSound {
     /// its first audio track, and where that track ends.
     private mutating func open(_ url: URL, name: String) async throws -> (asset: AVURLAsset, track: AVAssetTrack, end: CMTime) {
         if let known = opened[url] { return known }
-        try AudioEditBase.requireOpenable(url, name: name)
-        let asset = AVURLAsset(url: url, options: [AVURLAssetPreferPreciseDurationAndTimingKey: true])
+        let asset = try AudioEditBase.checkedAsset(at: url, name: name)
         guard let track = try? await asset.loadTracks(withMediaType: .audio).first,
               let range = try? await track.load(.timeRange) else {
             throw AudioEditError.unreadableAudio

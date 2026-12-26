@@ -623,7 +623,7 @@ enum AudioEditRenderer {
         // filter's stretch, MP3's intermediate file) is no file anyone keeps,
         // and gets none.
         let markers = format.isPCM && requested == nil ? chapterList(of: timeline, leadingTitle: metadata.title) : []
-        let tags = format.isMPEG4 ? await metadataItems(from: sources.base.url, overriding: metadata) : []
+        let tags = format.isMPEG4 ? try await metadataItems(from: sources.base.url, overriding: metadata) : []
         let pieces = try await RenderInput(timeline, sources: sources, to: destination, bookLimit: shortfall)
         // Samples are copied only under the format's own settings, never under
         // those a caller asked for (a filter's input, a copy's stretch, MP3's
@@ -777,11 +777,12 @@ enum AudioEditRenderer {
     /// The tags of the file at `base`, as common metadata, with the title
     /// and, when given, the author of `metadata` in place of its own, and the
     /// narrator, series, and number, which have no common name (FU121).
-    private static func metadataItems(from base: URL, overriding metadata: AudioRenderMetadata) async -> [AVMetadataItem] {
+    static func metadataItems(from base: URL, overriding metadata: AudioRenderMetadata) async throws -> [AVMetadataItem] {
         var replaced: Set<AVMetadataKey> = [.commonKeyTitle]
         if metadata.author != nil { replaced.insert(.commonKeyArtist) }
         var items: [AVMetadataItem] = []
-        let common = (try? await AVURLAsset(url: base).load(.commonMetadata)) ?? []
+        let asset = try AudioEditBase.checkedAsset(at: base, name: base.lastPathComponent, preciseTiming: false)
+        let common = (try? await asset.load(.commonMetadata)) ?? []
         for item in common {
             guard let key = item.commonKey, !replaced.contains(key),
                   let value = try? await item.load(.value) else { continue }
