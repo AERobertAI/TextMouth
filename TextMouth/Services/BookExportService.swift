@@ -2022,15 +2022,20 @@ enum BookExportService {
 
     /// `chapters` as plain text, as TextMouth reads them: each chapter's
     /// text under its title, the chapters apart by two blank lines, ending
-    /// with a line break. A chapter whose text already begins with its
-    /// title, as one opening with its heading does, is not given it again,
-    /// and a chapter with no words is left out.
+    /// with a line break. A chapter that opens with its title on a line
+    /// of its own is not given it again. A chapter with no words is left out.
     static func plainText(of chapters: [Chapter]) -> String {
         let blocks = chapters.compactMap { chapter -> String? in
             let text = chapter.text.trimmingCharacters(in: .whitespacesAndNewlines)
             let title = chapter.title.trimmingCharacters(in: .whitespacesAndNewlines)
             guard !text.isEmpty else { return nil }
-            guard !title.isEmpty, !text.hasPrefix(title) else { return text }
+            guard !title.isEmpty else { return text }
+            if text.hasPrefix(title) {
+                // Stop at the first extra word, even on a very long line.
+                // A title of "1" still belongs above "10 tickets remain."
+                let restOfLine = text.dropFirst(title.count).lazy.prefix(while: { !$0.isNewline })
+                if restOfLine.allSatisfy(\.isWhitespace) { return text }
+            }
             return "\(title)\n\n\(text)"
         }
         return blocks.isEmpty ? "" : blocks.joined(separator: "\n\n\n") + "\n"

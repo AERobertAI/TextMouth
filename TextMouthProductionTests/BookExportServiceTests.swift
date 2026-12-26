@@ -746,6 +746,22 @@ final class BookExportServiceTests: XCTestCase {
         XCTAssertEqual(BookExportService.plainText(of: []), "")
     }
 
+    /// A chapter number or the first word of a sentence can happen to be
+    /// the title. Only a title on a line of its own counts as the heading.
+    func testPlainTextKeepsATitleThatOnlyStartsTheFirstLine() {
+        let chapters = [
+            Chapter(title: "1", text: "10 tickets remain."),
+            Chapter(title: "Terms", text: "Terms of payment apply."),
+            Chapter(title: "Notes", text: "Notes \t\r\nChanges agreed."),
+            Chapter(title: "Appendix", text: "Appendix"),
+        ]
+
+        XCTAssertEqual(
+            BookExportService.plainText(of: chapters),
+            "1\n\n10 tickets remain.\n\n\nTerms\n\nTerms of payment apply.\n\n\nNotes \t\r\nChanges agreed.\n\n\nAppendix\n"
+        )
+    }
+
     /// A title becomes a safe name: no slash or colon, no control
     /// character, no leading dot, no run of spaces, and no more bytes than a
     /// name has room for, cut between characters.
