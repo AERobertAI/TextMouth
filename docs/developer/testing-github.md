@@ -74,7 +74,7 @@ The repository is public (`github.com/AERobertAI/TextMouth`), the runners are fr
      - a request for the area `phone` or `all`, or
      - a request that names a class of either bundle in `classes` (`ReaderUITests`, `SearchUITests`, `PhoneValueRowTests`, and so on; the Mac's runner moves those names aside, since `run-area.py` does not know them, and a request that names classes runs those classes alone, each in its own bundle).
 
-     The unit tests run first, and the interface tests wait out [a new simulator's first minutes](testing-iphone.md#a-new-simulators-first-minutes).
+     The unit tests run first, and the interface tests wait out [a new simulator's first minutes](testing-iphone-jobs.md#a-new-simulators-first-minutes).
      `"ios": false` leaves the whole iPhone job out, and `"ios_ui": false` only the tests.
      `"ios_ui": true` runs every iPhone class, but only when the request names none: with one named, it runs the named ones alone.
      The job restarts the audio service as the shards do.
@@ -98,7 +98,7 @@ The repository is public (`github.com/AERobertAI/TextMouth`), the runners are fr
      Each bundle's count is checked on its own, from the sources (`ios_ui_tests.counts_by_bundle`, which reads each folder's Swift files and subfolders as `project.yml` compiles them).
      The methods inside `#if DEBUG` count, and so do tests written with attributes (`@MainActor func testA()`) or in an extension of a test class.
      A Python test fails if any `func test` in either folder is left uncounted, which is how a test class that inherits another test class, not `XCTestCase` or `TextMouthUITestCase` itself, would show up, since the counter recognizes only those two parents.
-     The run's page (`summary.md`), a train's result, and `run_suite.py --remote` show `iOS UI tests: ...`, the Executed line with each bundle's count, each failed test, and each that passed on [a second try](testing-iphone.md#springboards-crash-and-the-second-try).
+     The run's page (`summary.md`), a train's result, and `run_suite.py --remote` show `iOS UI tests: ...`, the Executed line with each bundle's count, each failed test, and each that passed on [a second try](testing-iphone-jobs.md#springboards-crash-and-the-second-try).
 
 ### Collecting and reading the results
 <!-- id: run-collect-results; keys: merge_shards, test-build-results, run-summary, artifact, summary.md, Run on GitHub; src: Scripts/agents/merge_shards.py, Scripts/agents/run_suite.py, Scripts/agents/github_run.py, Scripts/agents/build-train.py -->
@@ -210,44 +210,6 @@ These limits and what follows were seen on the `macos-26` image (macOS 26.7.2), 
   Every hosted test reads the window through the accessibility server, as VoiceOver does, so none skips for want of a client; only those that open a pop-up's menu run solely on the runner (see [Tests that skip](testing.md#tests-that-skip-in-an-ordinary-run)).
 - A test must not pin a limit that depends on a machine's speed: a search time tuned on the runner, and AppKit's type-select wait (under 1.0 s on this Mac, 1.2 to 1.3 s on the runner), each failed on the other machine.
   Pin margins every Mac meets.
-
-## Time
-<!-- id: time; keys: duration, how long, speed, performance, cache, bootstatus, simctl, minutes; src: TextMouthiOSUITests/TextMouthUITestCase.swift, .github/workflows/tests.yml, Scripts/agents/class-times.json, Scripts/agents/run-ios-ui-tests.py -->
-
-Measured on the `macos-26` runner (Xcode 26.0.1), not yet on `xcode-27`.
-The runs are listed in the report of the `cisuite` branch (`ci/suite-clean`).
-
-- **Build:** about 8 minutes from nothing, and about 2 minutes on a Mac job with the last run's products restored (the 640 MB cache restores in 15 to 20 seconds); the iPhone app builds in 3.5.
-  Package resolution takes about 20 seconds, a rebuild with no change 8 to 11, and a one-file edit 40 to 45.
-  The runner has 3 cores (M1) and 7 GB, and a free account runs 5 macOS jobs at once.
-- **A few areas:** 8 to 10 minutes from the push to the downloaded results on a cold cache; a train of a few classes is 3 to 4 minutes on a warm one.
-- **The full suite:** 12,468 tests took 26.3 minutes from the push to the downloaded results (run 43696270961, no failure): 3 Mac shards of 12.9, 13.8, and 14.9 minutes, and the iPhone job of 25.4.
-  A train of 3 classes took 8.9 minutes (the Mac 3.6, the iPhone job 7.8).
-  - A machine is ready 2 to 5 seconds after the job is queued, and setup (Xcode, XcodeGen, the cache) takes about 30 seconds.
-  - **A cached build compiles only the files whose text changed.**
-    `Scripts/agents/restore_mtimes.py` gives every tracked file a modification time taken from its own git blob hash, so the same text has the same time in every run, whichever run built the cached products.
-    Before that, an unchanged file got one fixed time and a changed file kept its checkout time, which the cached build recorded and no later run could give back: a tree with nothing new recompiled 154 files, and a day's changes 1,562 (387 s).
-    With 7 files changed, 4 compiled and the build took 109 s, and the full-suite iPhone build fell from 7.3 to 3.5 minutes.
-    Putting the time back to one fixed value fails `test_the_same_text_has_the_same_time_whichever_run_it_is_checked_out_in`.
-  - The shards are dealt out by the times in `class-times.json` (refreshed: 3 shards of about 574 seconds each, one shard per 600 seconds of tests).
-  - **Building once and sharing the products** would not help: a build is now 2 to 3 minutes, and uploading and downloading the products would cost as much.
-- **The iPhone job** (beside the shards): the build takes 3.5 minutes and the simulator's set-up 5.8 (its first boot about 5.7), so it is on the longest path whenever it runs the interface tests.
-  - **Three cuts** after run 43716590818, whose two jobs spent 11.6 and 8.2 minutes building and 3.6 and 3.4 setting up the simulator.
-    The build names one architecture, since 1,086 files had been compiled twice; the keyboard settings are no longer written (the typing tests dismiss its first-use page).
-    `Scripts/agents/ios-class-times.json` held measured times, so the full suite stayed two iPhone jobs of about 26 minutes (its tests have grown tenfold since: [five jobs](testing-iphone.md#how-many-iphone-jobs)).
-  - **The interface tests add the most.**
-    A launch of the app takes 10 to 15 seconds on the runner's three slow cores, and the tests wait for screens.
-    In a whole suite they take 139 minutes over all jobs, and the unit tests 22.
-    So the interface tests, not the unit tests, are what to split, and the iPhone job is the longest of a full run.
-  - **Two cuts that were tried.**
-    Looking with `exists` before a wait (`XCUIElement.appears(within:)`), the keyboard's one-time page checked with `exists`, and the timer test waiting for its value to change cost nothing and saved time.
-    Starting the simulator while the app builds was tried and taken out: the runs that did it found `bootstatus` still waiting after 300 seconds, so did one with the change undone, and the next booted in 2.5 minutes; the cause is not known.
-    A boot that never finishes stopped the interface tests of four runs (42976557216, 42979000712, 42982618359 and 43005173856), `bootstatus` printing "Waiting on BackBoard" for the whole 300 seconds.
-    So the first boot is waited for 180 seconds; a device that has not booted by then is shut down, a new one is made and booted (300 seconds); and a boot that still does not finish is a failure whose message holds what `simctl` had printed and the booted devices.
-  - **So a request for the phone area or a full suite waits for the iPhone job**, not for the shards.
-    A request that names no interface test class and no phone area pays nothing.
-- **What this Mac spends:** a merge, a push, and a wait.
-  No build, no test host, no heavy-work lock.
 
 ## Rules the runner's failures led to
 <!-- id: runner-failure-rules; keys: cancellation, hang, timeScale, time scale, deadline, flaky, race; src: TextMouth/Services/VoiceCatalog.swift, TextMouthProductionTests/HostedTestIsolationSupport.swift, TextMouthProductionTests/EpisodeDownloadContinuationTests.swift, TextMouthProductionTests/PreRenderedSpeechInvalidationTests.swift, TextMouthProductionTests/ReadingListReaderTests.swift, TextMouth/Parsers/AudioMediaProbe.swift, TextMouth/Parsers/XMLInputGuard.swift, TextMouth/Parsers/PackageSAXParser.swift, TextMouthProductionTests/VoiceCatalogTests.swift, TextMouthProductionTests/OfficeXMLGuardTests.swift, TextMouthProductionTests/OwnReaderCancellationTests.swift, TextMouthProductionTests/XMLInputGuardTests.swift, TextMouthModuleTests/KF8HostileFileTests.swift, TextMouthModuleTests/MOBIHostileFileTests.swift, TextMouthProductionTests/SpeechBufferSynthesizerTests.swift, TextMouthProductionTests/AudioEngineBehaviorTests.swift, Scripts/agents/run-on-runner.py -->

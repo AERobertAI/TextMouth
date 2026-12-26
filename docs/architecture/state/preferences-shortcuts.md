@@ -189,4 +189,4 @@ On iOS 27.2, XCTest's `typeKey(.escape)` sent no Escape to the app (run 50719219
 `ScreenOpeningUITests` sends the keyboard's usage code 41 through XCTest's device event instead.
 The test checks the two selectors and their signatures first.
 Only the interface test bundle uses this undocumented part of XCTest.
-In the simulator the three-sheet test also [counts the actions](../../developer/building-ios.md#installing-launching-and-the-launch-variables) to catch two answers to one press.
+In the simulator the three-sheet test also [counts the actions](../../developer/launching-in-simulator.md#installing-launching-and-the-launch-variables) to catch two answers to one press.

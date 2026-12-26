@@ -92,6 +92,7 @@ ARCHITECTURE.md, in the same folder, is the index of the pages explaining how th
 
 - [Building TextMouth](docs/developer/building.md): make targets, versions, and the check gate.
   - [Building the iOS app](docs/developer/building-ios.md): type-checks, GitHub builds, the simulator.
+  - [Launching in the simulator](docs/developer/launching-in-simulator.md): installing, the launch variables, and sound.
   - [The heavy-work lock](docs/developer/heavy-work-lock.md): one heavy job at a time, and its guards.
   - [Release builds](docs/developer/building-release.md): the size settings, their profiles, and the Release golden tests.
 - [Testing TextMouth](docs/developer/testing.md): the hosted suite and baselines.
@@ -105,9 +106,11 @@ ARCHITECTURE.md, in the same folder, is the index of the pages explaining how th
   - [Tar and Zstandard tests](docs/developer/testing-tar.md): the `tar` and `zstd` areas and samples.
   - [Formatted Book content tests](docs/developer/testing-formatted-text.md): the `formatted` area and its printed lines.
   - [Tests on GitHub Actions](docs/developer/testing-github.md): the runner, and how it differs.
+  - [Tests on GitHub Actions: time](docs/developer/testing-github-time.md): how long a run takes, and why.
   - [Tests on GitHub Actions: a shared list](docs/developer/testing-github-list.md): several Macs, one list.
   - [Tests on GitHub Actions: safety](docs/developer/testing-github-safety.md): what the workflow may read and push.
   - [Testing the iPhone app](docs/developer/testing-iphone.md): the phone area, the two iOS test targets.
+  - [The iPhone's test jobs](docs/developer/testing-iphone-jobs.md): the simulator's first minutes, and how many jobs.
   - [Mac tests the iPhone shares](docs/developer/testing-iphone-shared.md): shared test files, fences, the iPhone-only classes.
   - [VoiceOver tests on GitHub](docs/developer/testing-voiceover.md): what runs, what works, never on this Mac.
   - [Testing library sync](docs/developer/testing-sync.md): two devices, the log, real cloud drives.

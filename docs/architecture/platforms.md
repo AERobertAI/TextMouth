@@ -249,7 +249,7 @@ The reader handles [Search in Book](platforms-phone-reader.md#search-in-book) an
 - It exists in debug builds only (0.4.3).
   - The whole of `PhoneLaunchRequest.swift` is inside `#if DEBUG`.
     So are its tests: `PhoneLaunchRequestTests` on the Mac, and the two tests of `IOSRuntimeTests` that read it.
-  - The [debug launch variables](../developer/building-ios.md#installing-launching-and-the-launch-variables) also supply an export folder, feed audio, a missing speech model, a draft or a damaged index.
+  - The [debug launch variables](../developer/launching-in-simulator.md#installing-launching-and-the-launch-variables) also supply an export folder, feed audio, a missing speech model, a draft or a damaged index.
   - No variable fills Search in Book.
   - The Mac's Release build was not checked for it by a build.
     By reading, the Mac's Release code never names it.
