@@ -1036,6 +1036,16 @@ final class DOCXStructureTests: XCTestCase {
         """)
     }
 
+    /// One very wide row cannot multiply the size of many short ones, which a
+    /// Markdown table pads to its width: such a table is read by its rows.
+    func testOneWideRowCannotMultiplyAllTheOtherRows() throws {
+        let wide = Self.row(Self.textCell("Wide"), String(repeating: Self.textCell(""), count: 100))
+        let short = String(repeating: Self.row(Self.textCell("Short")), count: 100)
+        let reading = try read(body: [Self.table(wide, short)])
+        XCTAssertFalse(reading.markdown.contains("|"), String(reading.markdown.prefix(150)))
+        XCTAssertEqual(reading.spoken, "Wide" + String(repeating: "\n\nShort", count: 100))
+    }
+
     /// A document cut off inside a nested table keeps everything read before
     /// the cut: the nested table, its row, and the table holding it close
     /// as their end tags would have closed them, and the damage is reported

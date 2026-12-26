@@ -291,6 +291,8 @@ package enum HTMLToMarkdownConverter {
         /// Where the page markers that end the buffer being written begin; a
         /// buffer of its own has a `TrailingMarkers` of its own.
         var trailing = TrailingMarkers()
+        /// Inside a cell of a `DocumentTable`.
+        var insideCell = false
         /// Inside a link. Markdown cannot nest links, so a link here keeps
         /// only its words.
         var insideLink = false
@@ -443,8 +445,9 @@ package enum HTMLToMarkdownConverter {
                 PictureMarkdown.image(core, source: source, isDecoration: alt != nil && core.allSatisfy(\.isWhitespace))
             }
 
-        // Lists
-        case "ul", "ol":
+        // Lists. A cell of a rich text or OpenDocument table fits on one
+        // line, so a list in it gives its items' words alone, as Word's does.
+        case "ul" where !context.insideCell, "ol" where !context.insideCell:
             convertListItems(element, ordered: tag == "ol", into: &result, context: context)
 
         // Blockquotes
@@ -478,10 +481,9 @@ package enum HTMLToMarkdownConverter {
             }
             appendSpaced(HTMLReadingText.inlineText(of: element), to: &result, context: context, codeSpan(_:after:))
 
-        // Keep a table of text cells, including those holding inline
-        // pictures and links, in the same form as a Word document's.
+        // A rich text or OpenDocument table has the form of a Word document's.
         case "table" where context.fromRichDocument:
-            convertDocumentTable(element, into: &result, context: context)
+            result += documentTable(element, context: context).markdown ?? ""
 
         // Convert a cell on its own so the paragraph wrappers Word and
         // rich text put inside it do not put every cell on another line.
@@ -563,35 +565,32 @@ package enum HTMLToMarkdownConverter {
         return "recindex:" + number // l10n: no (an address in the stored text)
     }
 
-    /// `RTFHTMLWriter` writes rows of cells that hold paragraphs or lists.
-    /// SwiftSoup may put the rows in a `tbody`. A list needs its own lines,
-    /// so a table containing one keeps the usual reading of its blocks.
-    /// Decide before converting any cell, since conversion emits pages once.
-    private static func convertDocumentTable(_ table: Element, into result: inout String, context: Context) {
+    /// A table that `RTFHTMLWriter` wrote, read as a Word document's is:
+    /// the Markdown of each cell, and the tables nested in it. SwiftSoup may
+    /// put the rows in a `tbody`. Each cell is converted once, since
+    /// conversion emits pages once.
+    private static func documentTable(_ table: Element, context: Context) -> DocumentTable {
         let rows = table.children().array().flatMap { child in
             child.tagName() == "tr" ? [child] : child.children().array()
-        }.map { $0.children().array() }
-
-        // Do not let one very wide row multiply the work of padding many
-        // short ones. A cell cost 64 bytes in the reader. At three bytes
-        // per empty cell, even sixteen places fit within that allowance.
-        let cells = rows.reduce(0) { $0 + $1.count }
-        let budget = min(cells * 16, MarkupGuard.limits.mostMemoryUnits)
-        guard let width = rows.map(\.count).max(), width <= Int(UInt16.max), width <= budget / rows.count,
-              rows.joined().allSatisfy({ $0.children().array().allSatisfy { $0.tagName() == "p" } }) else {
-            convertNode(table, into: &result, context: context)
-            return
         }
-
-        let written = rows.map { row in
-            row.map { cell in
-                var markdown = ""
-                convertNode(cell, into: &markdown, context: context.forPart())
-                return DocumentTableMarkdown.cell([markdown])
+        return DocumentTable(rows: rows.map { row in
+            row.children().array().map { cell in
+                var contents: DocumentTable.Cell = []
+                var words = ""
+                var local = context.forPart()
+                local.insideCell = true
+                for child in cell.getChildNodes() {
+                    if let nested = child as? Element, nested.tagName() == "table" {
+                        contents += [.text(DocumentTable.line(of: [words])), .table(documentTable(nested, context: context))]
+                        words = ""
+                        local = local.forPart()
+                    } else {
+                        convertChild(child, into: &words, context: local)
+                    }
+                }
+                return contents + [.text(DocumentTable.line(of: [words]))]
             }
-        }
-        TableExtraction.current?.noteTable()
-        if let markdown = DocumentTableMarkdown.write(written) { result += markdown }
+        })
     }
 
     /// Write one row of a table read with commas (B26). Each cell is

@@ -1419,30 +1419,11 @@ package class DOCXToMarkdownConverter: DOCXSAXParser {
 
     // MARK: - Table Processing
 
-    /// What a table cell holds, in reading order: the text of its paragraphs,
-    /// and any tables nested in it.
-    private enum CellContent {
-        case text(String)
-        case table(ReadTable)
-    }
-
-    /// A table read from the document.
-    private struct ReadTable {
-        /// One cell: the text and nested tables it holds, in reading order.
-        typealias Cell = [CellContent]
-        /// One row: its cells, in reading order.
-        typealias Row = [Cell]
-
-        var rows: [Row] = []
-        /// Whether a cell holds a table, which a Markdown table cannot hold.
-        var nestsTables = false
-    }
-
     /// A table being read: the table so far, and its row and cell in progress.
     private struct TableInProgress {
-        var table = ReadTable()
-        var row: ReadTable.Row?
-        var cell: ReadTable.Cell?
+        var table = DocumentTable()
+        var row: DocumentTable.Row?
+        var cell: DocumentTable.Cell?
         /// The table's style (`w:tblStyle`), empty when it names none.
         var style = ""
         /// How many tables past `maximumNestedTables` are open inside this one.
@@ -1505,7 +1486,7 @@ package class DOCXToMarkdownConverter: DOCXSAXParser {
         let finished = tables.removeLast().table
         if tables.isEmpty {
             if capture != nil {
-                capture?.append(contentsOf: Self.rowParagraphs(of: finished))
+                capture?.append(contentsOf: finished.rowParagraphs)
             } else {
                 writeTable(finished)
                 writeTrailingTableMarker()
@@ -1519,11 +1500,8 @@ package class DOCXToMarkdownConverter: DOCXSAXParser {
     /// its cell in progress, or else as a cell of its own in the row in
     /// progress, or else as a row of its own. Content a malformed table
     /// holds outside its cells thus keeps its place in reading order.
-    private func appendToTable(_ content: CellContent) {
+    private func appendToTable(_ content: DocumentTable.Content) {
         guard let innermost = tables.indices.last else { return }
-        if case .table = content {
-            tables[innermost].table.nestsTables = true
-        }
         if tables[innermost].cell != nil {
             tables[innermost].cell?.append(content)
         } else if tables[innermost].row != nil {
@@ -1533,77 +1511,12 @@ package class DOCXToMarkdownConverter: DOCXSAXParser {
         }
     }
 
-    /// Write a finished outermost table, which ends any list before it. A
-    /// table of text cells is written as a Markdown table, as it always has
-    /// been. A Markdown table cannot hold a table in a cell, so a table that
-    /// nests one is written as paragraphs instead.
-    private func writeTable(_ table: ReadTable) {
-        let written = table.nestsTables ? Self.paragraphMarkdown(of: table) : Self.markdownTable(of: table)
-        guard let written else { return }
+    /// Write a finished outermost table, which ends any list before it.
+    private func writeTable(_ table: DocumentTable) {
+        guard let written = table.markdown else { return }
         paragraph.openListItems.removeAll()
         writeWaitingMargins()
         markdown += written
-    }
-
-    /// A table of text cells as a Markdown table, its first row the header
-    /// and every row padded to the widest; nil when it has no cells.
-    private static func markdownTable(of table: ReadTable) -> String? {
-        DocumentTableMarkdown.write(table.rows.map { row in row.map(cellText) })
-    }
-
-    /// The paragraphs of a text cell, including any Word line breaks.
-    private static func cellText(_ cell: ReadTable.Cell) -> String {
-        DocumentTableMarkdown.cell(cell.compactMap { content -> String? in
-            if case .text(let text) = content {
-                return text
-            }
-            return nil
-        })
-    }
-
-    /// A table that holds tables, as paragraphs (see `rowParagraphs(of:)`)
-    /// separated by blank lines; nil when it holds no words.
-    private static func paragraphMarkdown(of table: ReadTable) -> String? {
-        TableExtraction.current?.noteTable()
-        let paragraphs = rowParagraphs(of: table)
-        guard !paragraphs.isEmpty else { return nil }
-        return "\n" + paragraphs.map { $0 + "\n" }.joined(separator: "\n") + "\n"
-    }
-
-    /// The paragraphs `table` reads as, by the rule HTML tables are read by
-    /// (TODO T03), applied at every depth: each row is one paragraph of its
-    /// cells' words joined by commas or, for an older book, spaces. A
-    /// table nested in a cell puts its own rows, each a paragraph, between
-    /// the words of its row that come before it and those after it, so all
-    /// of it reads in source order and its rows stay apart from the row
-    /// holding it.
-    private static func rowParagraphs(of table: ReadTable) -> [String] {
-        var paragraphs: [String] = []
-        for row in table.rows {
-            var words: [String] = []
-            let separator = TableExtraction.current == nil ? " " : SheetBookWriter.cellSeparator
-            // Paragraphs within a cell stay space-separated. A nested
-            // table interrupts the row and starts paragraphs of its own.
-            for cell in row {
-                var parts: [String] = []
-                for content in cell {
-                    switch content {
-                    case .text(let text):
-                        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
-                        if !trimmed.isEmpty { parts.append(trimmed) }
-                    case .table(let nested):
-                        if !parts.isEmpty { words.append(parts.joined(separator: " ")) }
-                        if !words.isEmpty { paragraphs.append(words.joined(separator: separator)) }
-                        parts = []
-                        words = []
-                        paragraphs += rowParagraphs(of: nested)
-                    }
-                }
-                if !parts.isEmpty { words.append(parts.joined(separator: " ")) }
-            }
-            if !words.isEmpty { paragraphs.append(words.joined(separator: separator)) }
-        }
-        return paragraphs
     }
 
     // MARK: - Whitespace Normalization

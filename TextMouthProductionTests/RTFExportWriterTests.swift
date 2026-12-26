@@ -376,9 +376,10 @@ final class RTFExportWriterTests: XCTestCase {
         XCTAssertEqual(chapter.text, "Name | alias, Note, Room\n\nA [B], 9\n\nC")
     }
 
-    /// An ordered list needs lines of its own. Putting its marks inside
-    /// one Markdown table line would make the numbers part of the words.
-    func testAListInATableStillHasItemsOnImport() throws {
+    /// A cell of a Markdown table is one line, where a list's marks would be
+    /// words. So a list in a cell is read by its words, as in a Word document,
+    /// and the table is a table.
+    func testAListInATableIsReadByItsWords() throws {
         let source = #"""
             {\rtf1\ansi\trowd\cellx3000\cellx6000
             \pard\intbl{\listtext 1.\tab}First\par
@@ -390,9 +391,8 @@ final class RTFExportWriterTests: XCTestCase {
         let markdown = try TableExtraction.$current.withValue(TableExtraction()) {
             try TextutilDocumentReader.extractMarkdown(from: url, bookFormat: .rtf)
         }
-        XCTAssertTrue(markdown.contains("1. First"), markdown)
-        XCTAssertTrue(markdown.contains("2. Second"), markdown)
-        XCTAssertEqual(try MarkdownDocParser.parseChapter(markdown: markdown).text, "First\n\nSecond\n\nAfter")
+        XCTAssertTrue(markdown.contains("| First Second | After |\n| --- | --- |"), markdown)
+        XCTAssertEqual(try MarkdownDocParser.parseChapter(markdown: markdown, usesTableCommas: true).text, "First Second, After")
     }
 
     /// A table of 64 columns is written as paragraphs with tabs, since Word allows 63.

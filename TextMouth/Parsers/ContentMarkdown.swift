@@ -65,28 +65,50 @@ package final class TableExtraction: Sendable {
     }
 }
 
-/// The Markdown table shared by Word, rich text and OpenDocument. Its
-/// cells are already Markdown, so links, pictures, pages and emphasis stay
-/// in their cells. The reader chooses the book's separators when it reads.
-enum DocumentTableMarkdown {
-    /// A row fits on one line. A paragraph or line break in a cell becomes
-    /// a space, or the rest of the cell would begin a row of its own.
-    static func cell(_ paragraphs: [String]) -> String {
-        paragraphs.flatMap { $0.split(whereSeparator: \.isNewline) }
-            .map { $0.trimmingCharacters(in: .whitespaces) }
-            .filter { !$0.isEmpty }
-            .joined(separator: " ")
-            .trimmingCharacters(in: .whitespacesAndNewlines)
+/// A table read from a Word, rich text or OpenDocument document, and the
+/// one place where such a table becomes Markdown. Its cells are already
+/// Markdown, so links, pictures, pages and emphasis stay in them. The
+/// reader chooses the book's separators when it reads.
+struct DocumentTable {
+    /// What a cell holds, in reading order: the Markdown of its paragraphs,
+    /// and any tables nested in it.
+    enum Content {
+        case text(String)
+        case table(DocumentTable)
+    }
+    typealias Cell = [Content]
+    typealias Row = [Cell]
+
+    var rows: [Row] = []
+
+    /// The table's Markdown, a Markdown table where one can hold it, and
+    /// otherwise a paragraph for each row (`rowParagraphs`). A table with no
+    /// words (every word hidden, say) writes nothing.
+    var markdown: String? {
+        guard let written = fitsMarkdownTable ? barredRows : separateRows else { return nil }
+        TableExtraction.current?.noteTable()
+        return written
     }
 
-    /// The first row is the header. Every row, including the first, has
-    /// the width of the widest, or Markdown would drop its extra cells.
-    /// A table with no words (every word hidden, say) writes nothing.
-    static func write(_ rows: [[String]]) -> String? {
-        guard rows.contains(where: { $0.contains { !$0.isEmpty } }),
-              let width = rows.map(\.count).max() else { return nil }
+    /// The rows as paragraphs, nil without words. The marker of a page that
+    /// begins with a row stands before the row's paragraph, not in it.
+    private var separateRows: String? {
+        let paragraphs = rowParagraphs.map { paragraph in
+            let (markers, words) = TableRowMarkdown.leadingMarkers(of: paragraph)
+            return (markers + [words]).joined(separator: "\n\n") + "\n"
+        }
+        return paragraphs.isEmpty ? nil : "\n" + paragraphs.joined(separator: "\n") + "\n"
+    }
+
+    /// The rows as a Markdown table, nil without words. The first is the
+    /// header. Every row, including the first, has the width of the widest,
+    /// or Markdown would drop its extra cells.
+    private var barredRows: String? {
+        let lines = rows.map { $0.map(Self.line(of:)) }
+        guard lines.contains(where: { $0.contains { !$0.isEmpty } }) else { return nil }
+        let width = width
         var written = "\n"
-        for (index, row) in rows.enumerated() {
+        for (index, row) in lines.enumerated() {
             let cells = row + Array(repeating: "", count: width - row.count)
             written += "| " + cells.joined(separator: " | ") + " |\n"
             if index == 0 {
@@ -94,6 +116,80 @@ enum DocumentTableMarkdown {
             }
         }
         return written + "\n"
+    }
+
+    /// The cells of the widest row.
+    private var width: Int { rows.lazy.map(\.count).max() ?? 0 }
+
+    /// Whether a Markdown table can hold it: a cell of one cannot hold a
+    /// table, nor a row more cells than Markdown counts. Nor may one very
+    /// wide row multiply the size of many short ones, which are all padded to
+    /// its width: past 4,096 places, each cell pays for sixteen at most.
+    private var fitsMarkdownTable: Bool {
+        let cells = rows.reduce(0) { $0 + $1.count }
+        guard width <= Int(UInt16.max), width * rows.count <= max(cells * 16, 4_096) else { return false }
+        return !rows.joined().joined().contains { if case .table = $0 { true } else { false } }
+    }
+
+    /// A text cell on one line, which a row must fit on.
+    private static func line(of cell: Cell) -> String {
+        line(of: cell.map { if case .text(let text) = $0 { text } else { "" } })
+    }
+
+    /// `paragraphs` on one line. A paragraph or line break in a cell becomes
+    /// a space, or the rest of the cell would begin a row of its own.
+    static func line(of paragraphs: [String]) -> String {
+        /// Whether `line` ends with a word, which a page marker is no part of.
+        func endsWithAWord(_ line: String) -> Bool {
+            var words = line[...]
+            while words.hasSuffix("-->"), let marker = words.range(of: "<!--", options: .backwards) {
+                words = words[..<marker.lowerBound]
+            }
+            return words.last.map { $0 != " " } ?? false
+        }
+        var line = ""
+        for part in paragraphs.lazy.flatMap({ $0.split(whereSeparator: \.isNewline) }) {
+            let words = part.trimmingCharacters(in: .whitespaces)
+            if !words.isEmpty, endsWithAWord(line) { line += " " }
+            line += words
+        }
+        return line
+    }
+
+    /// The paragraphs the table reads as, by the rule HTML tables are read
+    /// by (TODO T03), applied at every depth: each row is one paragraph of
+    /// its cells' words joined by commas or, for an older book, spaces. A
+    /// table nested in a cell puts its own rows, each a paragraph, between
+    /// the words of its row that come before it and those after it, so all
+    /// of it reads in source order and its rows stay apart from the row
+    /// holding it.
+    var rowParagraphs: [String] {
+        var paragraphs: [String] = []
+        let separator = TableExtraction.current == nil ? " " : SheetBookWriter.cellSeparator
+        for row in rows {
+            var words: [String] = []
+            // Paragraphs within a cell stay space-separated. A nested
+            // table interrupts the row and starts paragraphs of its own.
+            for cell in row {
+                var parts: [String] = []
+                for content in cell {
+                    switch content {
+                    case .text(let text):
+                        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+                        if !trimmed.isEmpty { parts.append(trimmed) }
+                    case .table(let nested):
+                        if !parts.isEmpty { words.append(parts.joined(separator: " ")) }
+                        if !words.isEmpty { paragraphs.append(words.joined(separator: separator)) }
+                        parts = []
+                        words = []
+                        paragraphs += nested.rowParagraphs
+                    }
+                }
+                if !parts.isEmpty { words.append(parts.joined(separator: " ")) }
+            }
+            if !words.isEmpty { paragraphs.append(words.joined(separator: separator)) }
+        }
+        return paragraphs
     }
 }
 
@@ -226,7 +322,7 @@ package struct TableRowMarkdown {
     /// The markers of ours that `cell` begins with, in order and as written,
     /// and the Markdown after them, without the whitespace (Unicode
     /// White_Space) at either end.
-    private static func leadingMarkers(of cell: String) -> (markers: [String], words: String) {
+    fileprivate static func leadingMarkers(of cell: String) -> (markers: [String], words: String) {
         var markers: [String] = []
         var rest = Substring(cell)
         while true {
