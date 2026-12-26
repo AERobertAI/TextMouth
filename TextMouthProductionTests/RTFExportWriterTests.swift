@@ -229,6 +229,57 @@ final class RTFExportWriterTests: XCTestCase {
 
     // MARK: - Links
 
+    /// The file the writer makes of a single link with several styles has
+    /// one link again after import. Its destination is never a spoken word.
+    func testRichTextReadsBackOneLinkAcrossStyles() throws {
+        let address = "https://example.org/café(a)?x=1&b=2"
+        let blocks: [ExportBlock] = [.paragraph([
+            ExportRun("See "), ExportRun("the ", link: address), ExportRun("index", isStrong: true, link: address), ExportRun(" here.")
+        ])]
+        let text = try readBack(blocks)
+        XCTAssertTrue(text.contains("[the **index**](<\(address)>)"), text)
+        XCTAssertEqual(try MarkdownDocParser.parseChapter(markdown: text).text, "See the index here.")
+    }
+
+    /// Word splits the instruction across groups and adds switches. A
+    /// Cocoa field can put the address in a group of its own. Writer also
+    /// emits unquoted addresses. A change of formatting ends none of them.
+    func testFieldInstructionsStayInsideTheirField() throws {
+        let source = #"""
+            {\rtf1\ansi\cocoartf2700\pard See\~
+            {\field\fldedit{\*\fldinst {\ltrch HYPER}{\lang1033 LINK "https://example.org/a(b)?x=1&y=2" \\l "part" \\o "a tip" \\* MERGEFORMAT }}
+            {\fldrslt{\ul the {\b map}}}} and {\field{\*\fldinst{HYPERLINK "mailto:desk@example.org"}}{\fldrslt{\ul mail}}}\~
+            {\field{\fldinst hyperlink https://example.org/caf\'e9}{\fldrslt{\plain another}}}\~
+            {\field{\*\fldinst HYPERLINK \\l "section"}{\fldrslt here}} too.\par}
+            """#
+        let html = try RTFDocumentReader.html(from: Data(source.utf8), includesPages: false)
+        let text = try HTMLToMarkdownConverter.convert(html)
+        XCTAssertTrue(text.contains("[the **map**](<https://example.org/a(b)?x=1&y=2#part>)"), text)
+        XCTAssertTrue(text.contains("[mail](<mailto:desk@example.org>)"), text)
+        XCTAssertTrue(text.contains("[another](<https://example.org/café>)"), text)
+        XCTAssertTrue(text.contains("[here](<#section>)"), text)
+        XCTAssertEqual(try MarkdownDocParser.parseChapter(markdown: text).text, "See the map and mail another here too.")
+    }
+
+    /// No instruction, nested result in an instruction or hidden link can
+    /// put a word into the body. A bad address leaves the result untouched.
+    func testInvalidAndUnrelatedFieldsHaveOnlyTheirVisibleResult() throws {
+        let tooLong = "https://example.org/" + String(repeating: "x", count: 20_000)
+        for instruction in [
+            "PAGE", #"IF {\field{\*\fldinst HYPERLINK "https://example.org"}{\fldrslt inside}} = 1"#,
+            #"HYPERLINK "javascript:alert(1)""#, #"HYPERLINK "https://example.org/unclosed"#,
+            #"HYPERLINK \\o "https://example.org/tip""#, "HYPERLINK " + tooLong
+        ] {
+            let source = #"""
+                {\rtf1 A {\field{\*\fldinst \#(instruction)}{\fldrslt visible}}\~
+                {\field{\*\fldinst HYPERLINK "https://example.org/secret"}{\fldrslt{\v hidden}{\deleted removed}}}end.\par}
+                """#
+            let html = try RTFDocumentReader.html(from: Data(source.utf8), includesPages: false)
+            XCTAssertTrue(html.contains("<p>A visible end.</p>"), String(html.prefix(300)))
+            XCTAssertFalse(html.contains("href="))
+        }
+    }
+
     /// A link whose address holds a quote is a HYPERLINK field with the quote as `%22`.
     func testALinkWithAQuoteIsAFieldWithPercentTwentyTwo() throws {
         let address = #"https://example.com/a"b"#
@@ -519,6 +570,14 @@ final class RTFExportWriterTests: XCTestCase {
     }
 
     // MARK: - Helpers
+
+    /// The Markdown made by the import reader from TextMouth's own RTF file.
+    private func readBack(_ blocks: [ExportBlock]) throws -> String {
+        let url = try makeFolder().appendingPathComponent("Read back.rtf")
+        let document = ExportDocument(book: ExportBookDetails(title: ""), blocks: blocks)
+        try RTFExportWriter().write(document, options: NoTextExportOptions(), to: url, cancellation: BookExportCancellation())
+        return try TextutilDocumentReader.extractMarkdown(from: url, bookFormat: .rtf)
+    }
 
     /// `lines` as a text: each ended by a line feed.
     private func joined(_ lines: [String]) -> String {

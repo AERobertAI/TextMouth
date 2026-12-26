@@ -58,6 +58,9 @@ package struct RTFInterpreter {
     private var title = ""
     private var author = ""
     private var infoText = ""
+    /// The field instruction being decoded. An oversized instruction has
+    /// no address. Nested fields in the instruction itself are skipped.
+    private var fieldInstruction: String?
 
     // MARK: Code pages and fonts
 
@@ -365,11 +368,17 @@ package struct RTFInterpreter {
     /// - Throws: `DocumentTooLargeError`, when a note that ends takes the
     ///   text past the limit.
     private mutating func endGroup() throws {
-        guard let parent = stack.popLast() else {
+        guard var parent = stack.popLast() else {
             isFinished = true
             return
         }
         if state.destination != parent.destination {
+            // The instruction and result are siblings. Carry the address
+            // only on their enclosing field, never into the following text.
+            if state.destination == .fieldInstruction, parent.destination == .field {
+                if parent.link == nil, let fieldInstruction { parent.link = Self.hyperlink(in: fieldInstruction) }
+                fieldInstruction = nil
+            }
             try finishDestination(state.destination, parent: parent.destination)
         }
         state = parent
@@ -381,6 +390,19 @@ package struct RTFInterpreter {
     /// not known starts a skipped destination.
     private mutating func destination(named name: String, starred: Bool) -> RTFDestination? {
         if state.destination.isMargin { return marginDestination(named: name, starred: starred) }
+        if state.destination == .field {
+            if name == "fldinst" { return .fieldInstruction }
+            if name == "fldrslt" {
+                state.isInFieldResult = true
+                return .body
+            }
+            return starred || RTFDestination.named(name) != nil ? .skipped : nil
+        }
+        if state.destination == .fieldInstruction {
+            // Keep the words of formatting groups, but never let another
+            // destination (especially a nested field result) reach the body.
+            return starred || RTFDestination.named(name) != nil ? .skipped : nil
+        }
         // The words in a shape's text box (`\shptxt`, and `\dptxbxtext` of an
         // old drawing object) are text of the document, set in a frame: they
         // are read, right after the paragraph that holds the shape's anchor (in
@@ -434,6 +456,51 @@ package struct RTFInterpreter {
         if name == "fldrslt" { state.isInFieldResult = true }
         if let known = RTFDestination.named(name) { return known }
         return starred ? .skipped : nil
+    }
+
+    /// Reads a HYPERLINK field's arguments after RTF has decoded its groups,
+    /// code page and Unicode escapes. Word quotes addresses containing spaces.
+    /// A switch's text (a tooltip, say) can never become the address.
+    private static func hyperlink(in instruction: String) -> String? {
+        var rest = instruction.drop(while: \.isWhitespace)
+        let keyword = rest.prefix { !$0.isWhitespace && $0 != "\"" }
+        guard keyword.uppercased() == "HYPERLINK" else { return nil }
+        rest = rest[keyword.endIndex...]
+
+        /// One quoted or unquoted argument. An unfinished quote is no argument.
+        func argument() -> String? {
+            rest = rest.drop(while: \.isWhitespace)
+            guard let first = rest.first else { return nil }
+            if first == "\"" {
+                rest = rest.dropFirst()
+                guard let end = rest.firstIndex(of: "\"") else { return nil }
+                let value = String(rest[..<end])
+                rest = rest[rest.index(after: end)...]
+                return value
+            }
+            let value = rest.prefix { !$0.isWhitespace }
+            rest = rest[value.endIndex...]
+            return String(value)
+        }
+
+        var address: String?
+        var bookmark: String?
+        while !rest.isEmpty {
+            rest = rest.drop(while: \.isWhitespace)
+            if rest.isEmpty { break }
+            guard let token = argument() else { return nil }
+            switch token.lowercased() {
+            case "\\l": bookmark = argument()
+            case "\\o", "\\t", "\\*": _ = argument()
+            case "\\m", "\\n": break
+            default:
+                guard address == nil, !token.hasPrefix("\\") else { return nil }
+                address = token
+            }
+        }
+        var target = address ?? ""
+        if let bookmark, !bookmark.isEmpty, !target.contains("#") { target += "#" + bookmark }
+        return DocumentLink.destination(target)
     }
 
     /// The destination `name` starts in a header or footer that is read: a
@@ -528,6 +595,8 @@ package struct RTFInterpreter {
         }
         state.destination = destination
         switch destination {
+        case .fieldInstruction:
+            fieldInstruction = ""
         case .title, .author:
             infoText = ""
         case .propertyName:
@@ -572,6 +641,7 @@ package struct RTFInterpreter {
         listMarker = nil
         spentAtToldShape = nil
         state.paragraph = RTFParagraphProperties()
+        state.link = nil
         state.isBold = false
         state.isItalic = false
         if sideText == .comment { state.isHidden = false }
@@ -592,7 +662,7 @@ package struct RTFInterpreter {
     private var holdsNoteMark = false
 
     /// The text held while `holdsNoteMark`, in the emphasis it was set in.
-    private typealias HeldText = (text: String, bold: Bool, italic: Bool, size: Int)
+    private typealias HeldText = (text: String, bold: Bool, italic: Bool, size: Int, link: String?)
     private var heldNoteMark: [HeldText] = []
 
     /// Ends the wait for a custom mark. Text held before a `\pard` that is no
@@ -608,7 +678,7 @@ package struct RTFInterpreter {
         if isParagraphStart && length <= Self.longestNoteMark { return }
         for piece in held {
             lastParagraphProperties = state.paragraph
-            try builder.appendText(piece.text, bold: piece.bold, italic: piece.italic, size: piece.size)
+            try builder.appendText(piece.text, bold: piece.bold, italic: piece.italic, size: piece.size, link: piece.link)
         }
     }
 
@@ -840,7 +910,8 @@ package struct RTFInterpreter {
     /// Whether the text of this group is read by nothing.
     private var isIgnoringText: Bool {
         switch state.destination {
-        case .skipped, .attachment, .shape, .picture, .fontTable, .styleSheet, .listTable, .info, .marginField: return true
+        case .skipped, .field, .attachment, .shape, .picture, .fontTable, .styleSheet, .listTable, .info, .marginField: return true
+        case .fieldInstruction: return fieldInstruction == nil
         default: return false
         }
     }
@@ -875,12 +946,18 @@ package struct RTFInterpreter {
             }
             let words = RTFInterpreter.readable(text)
             if holdsNoteMark {
-                heldNoteMark.append((words, state.isBold, state.isItalic, state.fontSize))
+                heldNoteMark.append((words, state.isBold, state.isItalic, state.fontSize, state.link))
                 return
             }
             lastParagraphProperties = state.paragraph
             if words.contains(where: { !$0.isWhitespace }) { try beginWords() }
-            try builder.appendText(words, bold: state.isBold, italic: state.isItalic, size: state.fontSize)
+            try builder.appendText(words, bold: state.isBold, italic: state.isItalic, size: state.fontSize, link: state.link)
+        case .fieldInstruction:
+            if let size = fieldInstruction?.utf8.count, text.utf8.count <= DocumentLink.longestAddress - size {
+                fieldInstruction?.append(text)
+            } else {
+                fieldInstruction = nil
+            }
         case .margin:
             if !state.isUnreadRun { margins.add(RTFInterpreter.readable(text)) }
         case .marginFieldCode:
@@ -1003,7 +1080,7 @@ package struct RTFInterpreter {
         case .attachment:
             // The first control word after the name ends it.
             attachmentNameEnded = true
-        case .skipped, .shape, .styleSheet, .info:
+        case .skipped, .field, .shape, .styleSheet, .info:
             return
         case .fontTable:
             readFontWord(name, parameter)
@@ -1016,7 +1093,7 @@ package struct RTFInterpreter {
         case .margin where name == "chpgn":
             if !state.isUnreadRun { margins.addPageNumber() }
         case .body, .note, .box, .comment, .commentAuthor, .listText, .title, .author, .propertyName, .propertyValue,
-             .margin, .marginField, .marginFieldCode:
+             .margin, .marginField, .marginFieldCode, .fieldInstruction:
             if name == "tab", state.destination.isBody, !state.isUnreadRun,
                let bullet = builder.takeBulletMark(from: TextutilHTMLStructure.bulletCharacters) {
                 // A bullet and a tab begin a list item, as writers without
@@ -1032,7 +1109,7 @@ package struct RTFInterpreter {
                 state.unicodeSkip = max(parameter ?? 1, 0)
             } else if state.destination.isBody {
                 try readBodyWord(name, parameter)
-            } else if state.destination.isMargin, let word = BodyWord.byName[name] {
+            } else if state.destination.isMargin || state.destination == .fieldInstruction, let word = BodyWord.byName[name] {
                 formatCharacters(word, parameter)
             }
         }

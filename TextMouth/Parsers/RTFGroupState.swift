@@ -8,10 +8,14 @@ import Foundation
 package enum RTFDestination: Equatable {
     /// The body of the document: text becomes paragraphs.
     case body
-    /// Read by nobody: objects, footnote separators, field instructions, and
+    /// Read by nobody: objects, footnote separators, stray field instructions, and
     /// every `\*` destination not known here. Headers, footers and comments
     /// too, unless the reader was asked for them (`MarginReading`).
     case skipped
+    /// A field. Only its result is text. Its instruction can give the
+    /// result a link, but is never run or read as part of the document.
+    case field
+    case fieldInstruction
     /// A picture or file that Cocoa's writer attaches to the text
     /// (`\NeXTGraphic`, `\NeXTPlainFile`): read by nobody, and followed in
     /// the text around it by one character that stands for it.
@@ -101,7 +105,7 @@ package enum RTFDestination: Equatable {
     /// an unknown starred destination, as textutil's reading does.
     private static let known: [String: RTFDestination] = {
         var table: [String: RTFDestination] = [
-            "rtf": .body, "field": .body, "fldrslt": .body,
+            "rtf": .body, "field": .field, "fldrslt": .body,
             "fonttbl": .fontTable, "stylesheet": .styleSheet, "info": .info,
             "listtable": .listTable, "listoverridetable": .listTable,
             "listtext": .listText, "pntext": .listText,
@@ -154,6 +158,9 @@ package struct RTFGroupState: Equatable {
     package var destination = RTFDestination.body
     /// Whether the group is in what a field shows, `\fldrslt`.
     package var isInFieldResult = false
+    /// The enclosing hyperlink's address, inherited by its result's groups
+    /// even across a reset of character formatting.
+    var link: String?
     /// Bold, `\b`.
     package var isBold = false
     /// Italic, `\i`.
