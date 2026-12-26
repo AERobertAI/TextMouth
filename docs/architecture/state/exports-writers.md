@@ -55,7 +55,8 @@ What each format keeps and leaves out is in [Exporting books](../../user/exporti
 
 TextMouth writes both formats itself (FMT29), on both platforms, since Apple's writers make a heading only larger bold text.
 
-- DOCXExportWriter and ODTExportWriter write the package's parts and the styles; DOCXBody and ODTBody make the text, a block at a time.
+- DOCXExportWriter and ODTExportWriter write the package's parts and the styles; DOCXBody and ODTBody make the text, one piece at a time.
+  WordProcessorBlocks hands out the pieces: a block, one item of a list, one row of a table, or at most 4,096 characters of a longer code block or plain paragraph.
   Both bodies are iterators and structs, so ExportZIPFile can go through the text twice, and they collect what the other parts must declare: links and numberings in a .docx, automatic styles in an .odt.
 - WordProcessorLook holds the sizes and indents that RTF shares with them, so a book looks alike in all three.
 - Headings: styles named "heading 1" to "heading 6" with `w:outlineLvl` in a .docx, and `text:h` with `text:outline-level` in an .odt.
@@ -75,8 +76,10 @@ TextMouth writes both formats itself (FMT29), on both platforms, since Apple's w
 
 EPUB, Word, and OpenDocument exports are written through ExportZIPFile.write(to:date:wording:cancellation:afterEachFile:addFiles:).
 
-- It refuses a file already there, writes the parts, and opens the ZIP again in verify(_:holds:cancellation:), which checks the entries, their order, and each one's checksum: ZIPFoundation's extract returns it and leaves its caller to compare.
-  Any failure, or Stop, removes the file.
+- It refuses a name that is taken, and writes the parts to a file beside it, named by a new UUID.
+- It opens that ZIP again in verify(_:holds:cancellation:), which checks the entries, their order, and each one's checksum: ZIPFoundation's extract returns it and leaves its caller to compare.
+- Then the file takes its name, by an exclusive rename, or by an exclusive copy on a volume that has no such rename, so a file that came there meanwhile stays.
+  Any failure, or Stop, removes only the file it wrote itself.
 - Archive.ArchiveError and Data.DataError become a sentence of the writer's FailureWording: not written whole, a full disk, or the system's own words for a read-only volume or a missing permission.
 - add(_:opening:pieces:closing:) writes a long part without holding it whole.
   A ZIP names a part's size ahead of its bytes, so the pieces are made twice, once to be counted.
@@ -233,6 +236,9 @@ UEB's have cures of their own for "ing" and the closing single quotation mark (`
   - Contracted British: the 33 shortforms keep their cells inside longer words, "greatest" and "afterwards", but where rule 8.7.3 or the rule book's own list of words (Appendix III, "acrosses") spells them (B282).
     The two platforms' tables differed there.
   - Contracted American: "hafnium", and "Ch 5" without a period (B277).
+  - Contracted Korean: "com" of an English word after a dash or a nonbreaking hyphen, spelled out (B324).
+  - Tables that write some marks of print with eight dots, or Bashkir's own capitals: the six-dot cells that the same table, or liblouis 3.39's, has for them elsewhere (B316).
+- A table whose sign for an unknown character has eight dots, as the Swedish, Sami, and Lithuanian ones have, gets the character's code instead (`spell_unknown_characters`, B316).
 
 ### Braille layout and options
 <!-- id: braille-layout-options; keys: BrailleLayout, BraillePageFormat, BraillePrintPageNumber, showsPrintPages, BrailleLineEnd, BrailleFileCode, replacedTable, BrailleTablePicker; src: TextMouth/Services/BrailleLayout.swift, TextMouth/Services/BraillePrintPageNumber.swift, TextMouth/Services/BrailleDocumentWriter.swift, TextMouth/Views/Export/BrailleExportOptionsView.swift, TextMouth/ViewModels/BookExportModel.swift, TextMouth/Views/Export/BookExportSheet.swift -->

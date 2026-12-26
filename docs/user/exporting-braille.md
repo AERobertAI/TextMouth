@@ -95,7 +95,7 @@ Braille characters already in a book's text are written as themselves with nearl
 A table that writes an ordinary character as an eight-dot cell fails that book's export, naming the character, as in "Couldn't export Moby-Dick - Text.brf: The braille table writes “@” as an eight-dot cell, but TextMouth's BRF and PEF files are six-dot only."
 When no one character is to blame, the sentence names the cell's dots.
 Some tables write @ in eight-dot computer braille, so a book holding an e-mail address fails to export with them; the other books export.
-Brackets, quotation marks, and dashes no longer do that with most tables: TextMouth writes them with the six-dot cells the same table has for them elsewhere.
+Brackets, quotation marks, and dashes fail no book with most tables: TextMouth writes them with the six-dot cells the same table has for them elsewhere.
 On the iPhone only the Persian, the Ethiopic, and three Chinese tables still have no six-dot cells for some of these marks.
 
 ## The braille layout
