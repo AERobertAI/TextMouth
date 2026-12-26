@@ -372,14 +372,15 @@ final class PhoneBookTextEditing {
     ) throws -> SaveRecovery? {
         try sessions.boundary.perform(.contentAnalysis) { _ in
             let url = MarkdownCacheService.cacheURL(for: sessions.boundary.rebasedToCurrent(book))
-            // Check both before preserving and after the copy's disk work.
-            func requireOriginal() throws {
-                guard sessions.isEditing(book.id), textBytes(of: book, sessions: sessions) == before else {
-                    throw PhoneFileEditorRefusal(BookTextEditWording.stoppedBookReadAgain(bookTitle: book.title))
-                }
-            }
             try copy?.check(in: book.tmbDirectory)
-            try requireOriginal()
+            // Compare the bytes once. Don't load an unexpectedly large
+            // replacement, or read another whole book after making a copy.
+            func changed() -> PhoneFileEditorRefusal {
+                PhoneFileEditorRefusal(BookTextEditWording.stoppedBookReadAgain(bookTitle: book.title))
+            }
+            guard sessions.isEditing(book.id), let original = ContentFileIdentity(of: url),
+                  original.byteCount == before.count, textBytes(of: book, sessions: sessions) == before
+            else { throw changed() }
             if before == data { return nil }
             let recovery: SaveRecovery?
             if copy != nil {
@@ -391,7 +392,8 @@ final class PhoneBookTextEditing {
             } else {
                 recovery = try SaveRecovery(before, beside: url)
             }
-            try requireOriginal()
+            // An in-place change moves ctime, a replacement changes the inode.
+            guard sessions.isEditing(book.id), ContentFileIdentity(of: url) == original else { throw changed() }
             try data.write(to: url, options: .atomic)
             return recovery
         }

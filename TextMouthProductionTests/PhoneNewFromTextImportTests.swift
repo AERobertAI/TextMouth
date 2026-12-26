@@ -131,7 +131,7 @@ final class PhoneNewFromTextImportTests: XCTestCase {
         let url = MarkdownCacheService.cacheURL(for: book)
         let before = try Data(contentsOf: url)
         XCTAssertEqual(before, Data(earlier.utf8))
-        XCTAssertTrue(try PhoneKeptCopy.list(in: book.tmbDirectory).isEmpty)
+        XCTAssertFalse(try PhoneKeptCopy.list(in: book.tmbDirectory).contains { $0.kind == .text })
 
         let unchecked = Data("   \n".utf8)
         let written = await OffMainWork.run(on: sessions.queue) {
@@ -144,6 +144,13 @@ final class PhoneNewFromTextImportTests: XCTestCase {
         let copy = try XCTUnwrap(copies.first { $0.kind == .text })
         XCTAssertEqual(try Data(contentsOf: copy.id), before)
         XCTAssertEqual(try copy.text(in: book.tmbDirectory), earlier)
+
+        // A fresh editor can actually put the copy back over the invalid
+        // text, without any state from the interrupted one.
+        let reopened = PhoneBookTextEditing()
+        let restored = await reopened.putBack(copy, for: book, in: library)
+        XCTAssertEqual(restored, .saved(announcement: BookTextEditWording.updated))
+        XCTAssertEqual(try Data(contentsOf: url), before)
     }
 
     /// Both hosts restore a text verbatim and can put the replaced text
