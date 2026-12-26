@@ -319,7 +319,7 @@ What a PDF leaves out:
 - the language of a passage in another language than the book's, which the book's text does not record;
 - links inside the book, such as a note's, which no converted format keeps.
 
-In Hindi, Bengali, and the other scripts of India and Southeast Asia the pages look right, but Preview, and VoiceOver in it, reads some words with letters in another order or missing.
+In Hindi, Bengali, Tamil, Burmese, Khmer, and most other scripts of India and Southeast Asia (not Thai), the pages look right, but Preview, and so VoiceOver in it, reads some words with letters in another order or missing.
 Choose EPUB or Word for a book in one of them.
 
 If the pages cannot be given their tags, the export writes no file, since TextMouth makes no untagged PDF, and says "The PDF could not be written with its tags for screen readers.
