@@ -444,6 +444,52 @@ final class FeedLifecycleTests: XCTestCase {
         XCTAssertFalse(FileManager.default.fileExists(atPath: book.tmbDirectory.path))
     }
 
+    /// The listener's Delete Feed stops a conversion that began while the
+    /// deletion waited for the imports, as the command stopped those before
+    /// it, and deletes the feed (B294).
+    func testDeleteFeedStopsAConversionStartedDuringImports() async throws {
+        let world = try FeedTestWorld(self, label: "FeedDeleteConverting")
+        let (feed, book) = try await downloadedEpisode(in: world)
+        let imports = await world.holdImports(self)
+        let deletion = Task { try await world.center.deleteFeed(feed.id) }
+        await waitFor("Delete Feed waits for imports") { world.center.downloads.isClosed(feed.id) }
+        await startConversionUntilCancelled(of: book, in: world.library) {}
+        imports.release()
+
+        let outcome = try await deletion.value
+
+        XCTAssertEqual(outcome?.deletedDownloads, 1)
+        XCTAssertFalse(world.library.oggConversion.holds(book.id), "the conversion still runs on a deleted book")
+        XCTAssertNil(world.center.store.record(of: feed.id))
+        XCTAssertFalse(FileManager.default.fileExists(atPath: book.tmbDirectory.path))
+    }
+
+    /// Delete Feed refuses for a transcription begun during the wait before
+    /// it stops a conversion, so a refusal costs the listener nothing (B294).
+    func testARefusedDeleteFeedStopsNoConversion() async throws {
+        let world = try FeedTestWorld(self, label: "FeedDeleteConvertingRefused")
+        let (feed, book) = try await downloadedEpisode(in: world)
+        let transcriptions = TranscribedBooks.shared
+        let transcribingBefore = transcriptions.transcribingBookID
+        addTeardownBlock { @MainActor in transcriptions.setTranscribing(transcribingBefore) }
+        let imports = await world.holdImports(self)
+        let deletion = Task { try await world.center.deleteFeed(feed.id) }
+        await waitFor("Delete Feed waits for imports") { world.center.downloads.isClosed(feed.id) }
+        await startConversionUntilCancelled(of: book, in: world.library) {}
+        transcriptions.setTranscribing(book.id)
+        imports.release()
+
+        do {
+            _ = try await deletion.value
+            XCTFail("the feed was deleted while a download was transcribed")
+        } catch {
+            XCTAssertEqual(error as? FeedDeleteError, .downloadInUse(title: book.title, use: .transcribing))
+        }
+        XCTAssertTrue(world.library.oggConversion.isAskedFor(book.id), "a refused deletion stopped the conversion")
+        XCTAssertNotNil(world.center.store.record(of: feed.id))
+        await world.library.oggConversion.stop(book.id)
+    }
+
     /// An item opened while a rule removes its file downloads again, and the
     /// removal, ending a step later off the main thread, leaves the new
     /// download's state alone (REV11 F5): the item says Downloading for its

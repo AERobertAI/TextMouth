@@ -117,8 +117,16 @@ extension FeedCenter {
         defer { downloads.reopenFeed(feedID) }
         await downloads.runBesideImports {}
         // A reader or conversion can start during the wait (B292).
-        guard let feed = store.record(of: feedID)?.feed, let library = self.library,
+        guard var feed = store.record(of: feedID)?.feed, let library = self.library,
               try mayDelete(feedID, in: library, fromSync: fromSync) else { return nil }
+        // The listener agreed that conversions stop, so one begun during the
+        // wait stops too (B294); stopping takes time, so everything is looked
+        // at again. A synced deletion stops nothing (`mayDelete`).
+        if !fromSync, await library.stopConversions(of: Set(library.everyRow(ofFeed: feedID).map(\.id))) {
+            guard let current = store.record(of: feedID)?.feed,
+                  try mayDelete(feedID, in: library, fromSync: fromSync) else { return nil }
+            feed = current
+        }
 
         // 2. Its downloads and kept packages, the index written first.
         let root = TextMouthPaths.root
