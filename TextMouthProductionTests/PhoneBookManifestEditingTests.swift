@@ -135,6 +135,57 @@ final class PhoneBookManifestEditingTests: XCTestCase {
         XCTAssertFalse(fixture.world.library.isBookBusyForSync(fixture.book.id))
     }
 
+    /// A callback from an old sheet belongs to that sheet alone. Cancel
+    /// keeps the lease while it asks, and Discard releases it.
+    func testLateSaveAndCloseCannotUseTheNextSheetsLease() async throws {
+        let fixture = try makeFixture("Manifest Reopened")
+        let library = fixture.world.library
+        let first = try await open(fixture)
+        let second = try await open(fixture)
+        let text = #"{"tracks":["02.wav","01.wav","03.wav"]}"#
+        if case .saved = await first.save(text) { XCTFail("An old sheet wrote into the new session") }
+        await first.close()
+        XCTAssertTrue(library.isBookBusyForSync(fixture.book.id))
+        XCTAssertEqual(try manifestText(of: fixture.book), second.text)
+        let model = PhoneFileEditorModel(document: second, announce: { _ in }, finished: { _, _ in })
+        model.keepDraftNow()
+        await model.cancel(text: text)
+        XCTAssertTrue(model.isAskingToDiscard)
+        XCTAssertTrue(library.isBookBusyForSync(fixture.book.id))
+        await model.discard()
+        XCTAssertFalse(library.isBookBusyForSync(fixture.book.id))
+    }
+
+    /// A replacement that ends the session must never become the new
+    /// baseline of a draft the person made against an older book.
+    func testSaveAfterReplacementDoesNotRestartOverUnseenBytes() async throws {
+        let fixture = try makeFixture("Manifest Replaced")
+        let document = try await open(fixture)
+        let file = try XCTUnwrap(AudioManifestLocation.find(in: fixture.book.bookFileURL)).url
+        let replacement = #"{"tracks":["03.wav","01.wav","02.wav"]}"#
+        try Data(replacement.utf8).write(to: file, options: .atomic)
+        fixture.editing.end(fixture.book.id)
+        if case .saved = await document.save(#"{"tracks":["02.wav","01.wav","03.wav"]}"#) {
+            XCTFail("The draft replaced a manifest the person never saw")
+        }
+        await document.close()
+        XCTAssertEqual(try manifestText(of: fixture.book), replacement)
+        XCTAssertFalse(fixture.world.library.isBookBusyForSync(fixture.book.id))
+    }
+
+    /// A refusal from an outside check is not a failed save to undo.
+    func testClosingDoesNotUndoSomeoneElsesInvalidManifest() async throws {
+        let fixture = try makeFixture("Outside Refusal")
+        let document = try await open(fixture)
+        let file = try XCTUnwrap(AudioManifestLocation.find(in: fixture.book.bookFileURL)).url
+        let replacement = Data(#"{"tracks":["#.utf8)
+        try replacement.write(to: file, options: .atomic)
+        let refused = BookManifestEditCheck.refused(problem: "Incomplete", digest: FingerprintHasher.md5.digestOfData(replacement))
+        fixture.editing.handle(refused, for: fixture.book.id, in: fixture.world.library)
+        await document.close()
+        XCTAssertEqual(try Data(contentsOf: file), replacement)
+    }
+
     /// An unreadable document never reaches the sheet and has no close
     /// callback to release the book.
     func testFailedManifestOpenLeavesTheBookFree() async throws {

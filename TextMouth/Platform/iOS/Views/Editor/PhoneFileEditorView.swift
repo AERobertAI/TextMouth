@@ -56,6 +56,9 @@ struct PhoneFileEditorView: View {
             }
         }
         .phoneSheetEscape(perform: cancel)
+        // Every exit must run the document's close callback. Escape and
+        // the two-finger scrub still use Cancel, including its question.
+        .interactiveDismissDisabled(true)
     }
 
     /// The identifier the interface tests find the text view by.

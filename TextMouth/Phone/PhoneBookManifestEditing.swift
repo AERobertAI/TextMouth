@@ -109,7 +109,7 @@ final class PhoneBookManifestEditing {
             return .failure(PhoneFileEditorRefusal(BookManifestEditWording.noManifest(bookTitle: book.title)))
         }
         // An editor left open on the book by a screen that went without closing it ends first.
-        await close(bookID)
+        if let old = edits[bookID] { await close(old.lease) }
         // Hold the package before the first read, including preparation
         // of a missing manifest. A failed open releases the local lease.
         let lease = library.audioEditActivity.lease(bookID)
@@ -140,9 +140,9 @@ final class PhoneBookManifestEditing {
             text: text,
             notice: explanationTheFirstTime(),
             save: { [weak self] text in
-                await self?.save(text, of: bookID) ?? .refused(BookManifestEditWording.cannotBegin(bookTitle: book.title, reason: BookManifestEditWording.unreadable))
+                await self?.save(text, using: lease) ?? .refused(BookManifestEditWording.cannotBegin(bookTitle: book.title, reason: BookManifestEditWording.unreadable))
             },
-            close: { [weak self] in await self?.close(bookID) }
+            close: { [weak self] in await self?.close(lease) }
         ))
     }
 
@@ -205,51 +205,44 @@ final class PhoneBookManifestEditing {
 
     // MARK: Saving
 
-    /// Saves `text` as the manifest of the book `bookID`: writes it where
-    /// the book's manifest is, as the person's editor does on the Mac, and
-    /// has the book's session check it. An edit taken has reached the
-    /// library's row and the open readers by the time this returns.
-    private func save(_ text: String, of bookID: UUID) async -> PhoneFileEditorSaveOutcome {
-        guard let edit = edits[bookID], let library = edit.library, let book = library.bookByID(bookID) else {
+    /// Only the sheet that read these bytes can save them. A late
+    /// callback must not borrow a new sheet's baseline or a replacement
+    /// book's manifest, even if the library kept the same book ID.
+    private func save(_ text: String, using lease: AudioEditActivity.Lease) async -> PhoneFileEditorSaveOutcome {
+        let bookID = lease.bookID
+        guard let edit = edits[bookID], edit.lease === lease, let library = edit.library, let book = library.bookByID(bookID) else {
             return .refused(BookManifestEditWording.cannotBegin(bookTitle: "", reason: BookManifestEditWording.unreadable))
         }
         let sessions = self.sessions
-        // A session that Replace Existing ended (`end(_:)`) begins again from the manifest the book has now.
-        if !sessions.isEditing(bookID) {
-            switch await beginSession(for: book, in: library) {
-            case .failure(let refusal):
-                return .refused(refusal.message)
-            case .success(let bytes):
-                edits[bookID]?.takenBytes = bytes
-                edits[bookID]?.refusedDigest = nil
-            }
-        }
         let data = Data(text.utf8)
+        let digest: String
         do {
-            // A sync already past its final busy check may have finished
-            // installing files after open. Only replace what we showed or
-            // our own refused save if putting it back failed.
-            guard let current = edits[bookID] else { throw CocoaError(.fileNoSuchFile) }
-            let taken = current.takenBytes
-            let refused = current.refusedDigest
-            try await OffMainWork.runThrowing {
+            let taken = edit.takenBytes
+            let refused = edit.refusedDigest
+            digest = try await OffMainWork.runThrowing {
                 let expected = refused ?? FingerprintHasher.md5.digestOfData(taken)
                 try Self.write(data, asManifestOf: book, sessions: sessions, notingIt: false, onlyOver: expected)
+                return FingerprintHasher.md5.digestOfData(data)
             }
         } catch {
             return .refused(BookManifestEditWording.cannotBegin(bookTitle: book.title, reason: error.localizedDescription))
         }
         let found = await results.check(bookID, on: sessions.queue) { sessions.scheduleCheck(of: book) }
+        // A replacement can land between our write and the session's
+        // check. Report success or restore only for our own exact bytes.
+        guard edits[bookID]?.lease === lease else { return .refused(BookManifestEditWording.unreadable) }
         switch found {
-        case .adopted?:
+        case .adopted?, .unchanged?:
+            guard sessions.baseline(of: bookID)?.digest == digest else { return .refused(BookManifestEditWording.unreadable) }
             edits[bookID]?.takenBytes = data
-            return .saved(announcement: BookManifestEditWording.updated)
-        case .unchanged?:
-            // The manifest holds what TextMouth last took: there was nothing to take.
+            edits[bookID]?.refusedDigest = nil
+            if case .adopted? = found { return .saved(announcement: BookManifestEditWording.updated) }
             return .saved(announcement: nil)
-        case .refused(let problem, _)?:
-            // The editor keeps the refused text; the book's folder gets back the manifest last taken before this answers.
-            await putBackRefusedSave(of: bookID)
+        case .refused(let problem, let checked)?:
+            if checked == digest {
+                edits[bookID]?.refusedDigest = digest
+                await putBackRefusedSave(of: bookID)
+            }
             return .refused(BookManifestEditWording.notTaken(problem: problem, bookTitle: book.title))
         case .inCloud?:
             return .refused(BookManifestEditWording.inCloud(bookTitle: book.title))
@@ -275,7 +268,7 @@ final class PhoneBookManifestEditing {
             let folder = current.bookFileURL
             let location = AudioManifestLocation.find(in: folder) ?? AudioManifestLocation.forNewManifest(in: folder)
             let held = try Data(contentsOf: location.url)
-            guard FingerprintHasher.md5.digestOfData(held) == expected else {
+            guard sessions.isEditing(book.id), FingerprintHasher.md5.digestOfData(held) == expected else {
                 // Restoration is already settled when the refused bytes
                 // are gone. Save must tell the editor to keep the draft.
                 if notingIt { return }
@@ -295,11 +288,13 @@ final class PhoneBookManifestEditing {
     /// save that could not be put back when it was refused is tried once
     /// more, and the book's session ends. Nothing for a book not open in
     /// the editor.
-    private func close(_ bookID: UUID) async {
-        guard edits[bookID] != nil else { return }
+    private func close(_ lease: AudioEditActivity.Lease) async {
+        let bookID = lease.bookID
+        guard edits[bookID]?.lease === lease else { return }
         await putBackRefusedSave(of: bookID)
-        guard let edit = edits.removeValue(forKey: bookID) else { return }
-        defer { edit.lease.end() }
+        guard edits[bookID]?.lease === lease else { return }
+        edits[bookID] = nil
+        defer { lease.end() }
         results.forget(bookID)
         sessions.end(bookID)
     }
@@ -325,15 +320,14 @@ final class PhoneBookManifestEditing {
             }
         }
         // Still the same refusal: a later check may have found another meanwhile.
-        if isSettled, edits[bookID]?.refusedDigest == refused {
+        if isSettled, edits[bookID]?.lease === edit.lease, edits[bookID]?.refusedDigest == refused {
             edits[bookID]?.refusedDigest = nil
         }
     }
 
     /// Ends the session of the book `bookID`, as Replace Existing does for
     /// the copy it replaces: quietly, as on the Mac. An editor open on the
-    /// book stays open, and its next Save begins a session on the new copy,
-    /// whose own tracks the check holds the manifest against.
+    /// book keeps its draft but cannot save it over the new copy.
     func end(_ bookID: UUID) {
         sessions.end(bookID)
         // The new copy's manifest is in the folder: nothing of the editor's is put back over it.
@@ -367,7 +361,6 @@ final class PhoneBookManifestEditing {
                 say(BookManifestEditWording.updated)
             }
         case .refused(let problem, let digest):
-            edits[bookID]?.refusedDigest = digest
             if !isOpenInEditor, announcedRefusals[bookID] != digest {
                 announcedRefusals[bookID] = digest
                 say(BookManifestEditWording.notTaken(problem: problem, bookTitle: library.bookByID(bookID)?.title ?? ""))
