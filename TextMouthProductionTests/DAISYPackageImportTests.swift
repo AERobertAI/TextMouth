@@ -330,8 +330,39 @@ final class DAISYPackageImportTests: XCTestCase {
         XCTAssertEqual(sentences.map(\.startMilliseconds), [0, 1000])
     }
 
-    /// An archive holding a DAISY book with audio imports as its audio
-    /// alone: its text, the DTBook a braille reader reads, stays in the
+    /// A DAISY 2.02 navigation heading also has a timed text target, but
+    /// only a target in the book's actual text belongs in the transcript.
+    func testNavigationLabelsDoNotBecomeTheTalkingBooksText() throws {
+        let wave = try XCTUnwrap(Self.talkingBookEntries()["content/timetables.wav"])
+        let navigation = """
+        <html><head><meta name="dc:title" content="Departures"/></head><body>
+        <h1 id="label"><a href="part.smil#start">Departures</a></h1>
+        </body></html>
+        """
+        let smil = """
+        <smil><body><seq>
+        <par id="start"><text src="ncc.html#label"/>
+        <audio src="part.wav" clip-begin="npt=0s" clip-end="npt=1s"/></par>
+        <par id="reading"><text src="chapter.html#times"/>
+        <audio src="part.wav" clip-begin="npt=1s" clip-end="npt=2s"/></par>
+        </seq></body></smil>
+        """
+        let archive = try makeArchive([
+            "ncc.html": Data(navigation.utf8), "part.smil": Data(smil.utf8), "part.wav": wave,
+            "chapter.html": Data(#"<html><body><p id="times">Board at six.</p></body></html>"#.utf8)
+        ])
+        let imported = try FileImportService.importDAISYAudioZipWithReport(from: archive, toFolder: folderPath)
+        guard case .found(let transcript) = TranscriptStore.read(from: imported.book.tmbDirectory) else {
+            return XCTFail("Missing the DAISY 2.02 transcript")
+        }
+        let sentences = transcript.files.flatMap(\.sentences)
+        XCTAssertEqual(sentences.map(\.text), ["Board at six."])
+        XCTAssertEqual(sentences.map(\.startMilliseconds), [1000])
+        XCTAssertTrue(TranscriptBookInfoModel.offersNarration(for: imported.book, lookup: .found(transcript)))
+    }
+
+    /// An archive holding a DAISY book with audio imports as an audiobook.
+    /// Its full text, the DTBook a braille reader reads, stays in the
     /// archive, which is then its only copy. So the archive is never
     /// deleted after the import, nor offered for deletion, whatever the
     /// "After Importing a Book" preference says; when the preference would
