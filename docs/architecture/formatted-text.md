@@ -200,7 +200,7 @@ What the person sees is in [Reader windows](../user/reader-windows.md#formatted-
 
 - A window that does not begin its chapter starts with a button `tm-previous-part`, and one that does not end it ends with `tm-next-part` (`FormattedChapterWriter`, labelled by `BookContentWording.previousPart` and `nextPart`).
   They are buttons of the page outside the map, so VoiceOver's press, a click, a tap, and Return all press them.
-- The script posts a `part` message at a click, with block -1 for Previous part and 1 for Next part, one of its seven kinds of message (`activate`, `click`, `focus`, `linkfocus`, `blur`, `scroll`, `part`).
+- The script posts a `part` message at a click, with block -1 for Previous part and 1 for Next part, one of its eight kinds of message (`activate`, `click`, `focus`, `linkfocus`, `link`, `blur`, `scroll`, `part`).
   A `focus` message with no block, once the page is ready, is focus on a part button, which the coordinator keeps as `partButtonHasFocus`.
 - `FormattedTextFollowPolicy.part(_:of:from:)` gives the window to show: the text just after, or before, the window shown, up to `maximumWindowLength`, its far edge cut on a paragraph where it can be, with not a character between the two left out or shown twice.
   It is nil at the chapter's end, so parts tile the whole chapter, even when that leaves a short last part.
@@ -209,7 +209,7 @@ What the person sees is in [Reader windows](../user/reader-windows.md#formatted-
 - Return: Open Selected Book has Return in every reader, and the app's key monitor takes it first, so `KeyboardShortcutManager.handleKeyEvent` leaves a Return to the page when `FormattedTextView.takesReturn(firstResponder)` holds, that is, while `pageTakesReturn` holds.
   It holds while `partButtonHasFocus` or `linkHasFocus` (a web link has focus, which Return presses; see [Web links](formatted-text-links.md#web-links)).
   Space is Play / Pause everywhere in the reader, so a keyboard-only person presses a part button with Return or VO-Space.
-  A Return with no part button focused still opens the selected book.
+  A Return with neither focused still opens the selected book.
 
 ## One page at a time
 <!-- id: formatted-text-one-page; keys: FormattedTextScope, scopeChanged, shownPages, neighbor, breaks, Next page, Previous page, whole book; src: TextMouth/Services/FormattedText/FormattedTextFollowPolicy.swift, TextMouth/Views/Reader/FormattedTextCoordinator.swift, TextMouth/Services/FormattedText/FormattedTextAlignment.swift, TextMouth/Views/Reader/FormattedTextScript.swift, TextMouth/Models/BookContentMode.swift, TextMouthProductionTests/FormattedTextFollowTests.swift, TextMouthProductionTests/FormattedMarkdownWriterTests.swift -->
