@@ -270,7 +270,7 @@ Playlists, CUE sheets, and audio that TextMouth converts are in [Adding playlist
 - Adding from the share sheet (FR73) is not in this version yet.
 
 ## ZIP archives
-<!-- id: zip-archives; keys: archive, Create Folder, batch, textutil, braille helper, cancel; src: TextMouth/Services/ArchiveExtraction.swift, TextMouth/Services/FileImportService.swift, TextMouth/Parsers/BookFormat.swift -->
+<!-- id: zip-archives; keys: archive, Create Folder, batch, textutil, braille helper, cancel; src: TextMouth/Services/ArchiveExtraction.swift, TextMouth/Services/FileImportService.swift, TextMouth/Services/FileImportService+Collections.swift, TextMouth/Parsers/BookFormat.swift -->
 
 - A picture inside a ZIP of books, an audiobook's tracks, or a DAISY archive is not a book; a ZIP holding only pictures imports nothing (rename it to .cbz to read it as a comic), and a .cbz inside a ZIP of books imports as a comic.
 - Beside an audiobook's tracks, a picture, a comic, a spreadsheet, a caption file, or a FictionBook leaves the ZIP one audiobook.
@@ -285,6 +285,8 @@ Playlists, CUE sheets, and audio that TextMouth converts are in [Adding playlist
   - A rich text folder, a DAISY or a BARD book that came out of a ZIP of books stays without them.
     Import the ZIP again to get it whole, as a second copy.
 - A ZIP of several books imports each of them (an .rtfd folder inside is one book, not its separate files), and TextMouth offers to create a folder for them.
+- If TextMouth skips a recording already in your library and leaves its transcript behind, it names the transcript and keeps the archive.
+  It does the same for a WavPack correction file or a Kindle page file left beside a book it skips.
 - In a ZIP of several books, files in a DAISY book's folder that don't belong to the book aren't imported.
   The alert "Some Files Not Imported" gives the folder's name and theirs, and the ZIP is kept.
 - [Cancel Import](import-progress-and-errors.md#cancel-and-speaking-the-overlay) leaves books already imported in the library.
