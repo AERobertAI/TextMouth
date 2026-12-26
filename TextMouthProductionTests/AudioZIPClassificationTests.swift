@@ -110,6 +110,42 @@ final class AudioZIPClassificationTests: XCTestCase {
         }
     }
 
+    /// With no package file the reader takes only the first DTBook. A
+    /// manifest can make both files one book, unless its spine selects
+    /// just one. Only the file left unread keeps the ZIP (B261).
+    func testDTBooksOutsideTheReadingOrderKeepTheirArchive() throws {
+        let files = ["a.xml": "<dtbook/>", "b.xml": "<dtbook/>", "settings.xml": "<settings/>"]
+        let manifest = """
+        <manifest>
+          <item id="a" href="a.xml" media-type="application/x-dtbook+xml"/>
+          <item id="b" href="b.xml" media-type="application/x-dtbook+xml"/>
+        </manifest>
+        """
+        let spine = #"<spine><itemref idref="b"/></spine>"#
+        let bare = try makeZIP(entries: files)
+        defer { try? FileManager.default.removeItem(at: bare) }
+        XCTAssertTrue(DAISYParser.isDAISYZip(url: bare))
+        let standalone = try ArchiveFileProvider(wholeArchive: Archive(url: bare, accessMode: .read))
+        let second = try XCTUnwrap(standalone.listFiles().filter { $0 != "settings.xml" }.dropFirst().first)
+        let left = FileImportService.daisyArchiveLeftovers(
+            of: standalone, archiveName: bare.lastPathComponent, takingOnlyAudio: false
+        )
+        XCTAssertEqual(left.otherBooks, [second])
+
+        for (order, extra) in [("", [String]()), (spine, ["a.xml"])] {
+            var package = files
+            package["book.opf"] = "<package>\(manifest)\(order)</package>"
+            let zip = try makeZIP(entries: package)
+            defer { try? FileManager.default.removeItem(at: zip) }
+            let provider = try ArchiveFileProvider(wholeArchive: Archive(url: zip, accessMode: .read))
+            let left = FileImportService.daisyArchiveLeftovers(
+                of: provider, archiveName: zip.lastPathComponent, takingOnlyAudio: false
+            )
+            XCTAssertEqual(left.otherBooks, extra, order)
+            XCTAssertEqual(left.isEmpty, extra.isEmpty, order)
+        }
+    }
+
     /// A file that cannot be opened as a ZIP archive, whether it holds
     /// something else or is not there at all, is never an audio archive:
     /// the check answers false rather than failing (TODO Q06 pins this

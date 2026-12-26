@@ -3734,7 +3734,8 @@ enum FileImportService {
         let named = namedFiles(
             among: paths.filter { homes.otherBook(holding: $0) == nil }, provider: provider, takingOnlyAudio: takingOnlyAudio
         )
-        let others = booksLeftOut(besideDAISYBook: entry, in: paths, xmlBooks: named.otherXML) { path in
+        let unselected = DAISYParser.unselectedDTBooks(named.dtBooks, entry: entry, in: provider)
+        let others = booksLeftOut(besideDAISYBook: entry, in: paths, xmlBooks: named.otherXML.union(unselected)) { path in
             if !takingOnlyAudio { return isDAISYBooksKind(of: path) }
             return named.text.contains(path.lowercased()) || (formatByName(of: path) == .audio && named.isTrack(path))
         }

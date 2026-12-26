@@ -782,6 +782,26 @@ package enum DAISYParser {
         return allMarkdown.joined(separator: "\n\n")
     }
 
+    /// DTBooks in archive order that the DAISY 3 reader leaves out (B261).
+    /// Without a package, or with no declared text, it reads only the
+    /// first one. Several declared files can be chapters of the same book.
+    /// DAISY 2.02 follows references from its navigation file instead.
+    package static func unselectedDTBooks(
+        _ paths: [String], entry: String, in provider: DAISYFileProvider
+    ) -> Set<String> {
+        guard paths.count > 1 else { return [] }
+        if entry.isEmpty { return Set(paths.dropFirst()) }
+        guard entry.lowercased().hasSuffix(".opf") else { return [] }
+        guard let opf = try? DAISYOPFParser(path: entry, in: provider).parse(),
+              let selected = try? orderedDTBookPaths(of: opf, opfPath: entry, in: provider, orderingBySMIL: false) else {
+            // Without the list we cannot safely let the archive go.
+            return Set(paths)
+        }
+        if selected.isEmpty { return Set(paths.dropFirst()) }
+        let archive = provider as? ArchiveFileProvider
+        return Set(paths).subtracting(selected.map { archive?.memberPath(for: $0) ?? $0 })
+    }
+
     /// The DTBook content files of a DAISY 3 package, in one fixed reading
     /// order that is the same on every launch (the order pages are numbered
     /// through, so a changing order would relabel them from one launch to the next):
@@ -792,10 +812,12 @@ package enum DAISYParser {
     ///    document order. A SMIL file that is missing or damaged only orders
     ///    nothing: the files it would have pointed at come last;
     /// 3. else the manifest's document order, never a dictionary's.
+    /// - Parameter orderingBySMIL: False when only membership matters,
+    ///   to avoid opening every timing file again after an import.
     /// - Returns: The paths, empty when the manifest holds no DTBook file.
     /// - Throws: `ImportCancelled`, and no other error.
     private static func orderedDTBookPaths(
-        of opfResult: DAISYOPFResult, opfPath: String, in provider: DAISYFileProvider
+        of opfResult: DAISYOPFResult, opfPath: String, in provider: DAISYFileProvider, orderingBySMIL: Bool = true
     ) throws -> [String] {
         let opfDir = (opfPath as NSString).deletingLastPathComponent
 
@@ -820,7 +842,7 @@ package enum DAISYParser {
         // 3. The manifest's DTBook files in document order.
         let manifestDTBooks = opfResult.manifestOrder.compactMap { opfResult.manifest[$0] }.filter(isDTBook)
         // One file has no order to find, so no SMIL file is read for it.
-        guard manifestDTBooks.count > 1 else { return manifestDTBooks.map(path(of:)) }
+        guard orderingBySMIL, manifestDTBooks.count > 1 else { return manifestDTBooks.map(path(of:)) }
 
         // 2. The order the spine's SMIL files point at them.
         var itemsByKey: [String: DAISYManifestItem] = [:]
