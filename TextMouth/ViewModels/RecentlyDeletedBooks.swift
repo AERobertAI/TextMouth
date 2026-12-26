@@ -200,6 +200,15 @@ struct RemovalPackages {
     }
 }
 
+extension Sequence where Element == Book {
+    /// Of these books, which all use one package, the one that takes over its record and its pointer when the book that had
+    /// them leaves (B328): the one added first, then the one with the lower ID. The order of the rows differs between
+    /// devices, and these don't, so every device chooses the same book.
+    var heir: Book? {
+        self.min { ($0.dateAdded, $0.id.uuidString) < ($1.dateAdded, $1.id.uuidString) }
+    }
+}
+
 extension SyncCenter {
     /// A Mac on 0.6.12 deletes the whole package for a synced removal.
     /// Withhold the receipt for every owner in the original batch, even the
@@ -275,9 +284,12 @@ extension LibraryViewModel {
     /// the one content.md, so the mark that keeps it goes along. The record
     /// is written at once: until then the package holds the place and the
     /// bookmarks of a book that is gone, and nothing of the one that stays.
+    ///
+    /// The package's pointer needs the sync folder, which has the list of the
+    /// other book's files. So the next sync hands it to the same book (B328).
     func handOverPackage(of former: Book, packages: RemovalPackages) {
         guard let key = packages.key(former),
-              let heir = library.books.first(where: { packages.key($0) == key && FileImportService.namesManagedPackage($0) })
+              let heir = library.books.filter({ packages.key($0) == key && FileImportService.namesManagedPackage($0) }).heir
         else { return }
         updateBook(id: heir.id) { $0.editedText = $0.editedText ?? former.editedText }
         LibraryPersistenceService.writePendingBookInfoNow(bookID: heir.id)
