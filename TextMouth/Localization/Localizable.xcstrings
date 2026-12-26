@@ -158282,7 +158282,7 @@
       }
     },
     "common.pageValue" : {
-      "comment" : "Announcement on reaching a page of a book that has pages, and the start of a sentence naming a page. %@ is the page's label as the book names it, such as 13 or xii, an identifier written without digit grouping.\nTitle of the chapter of one page of a book of pictures, made at import. %@ is the page's number, an identifier written without digit grouping.",
+      "comment" : "Announcement on reaching a page of a book that has pages, and the start of a sentence naming a page. %@ is the page's label as the book names it, such as 13 or xii, an identifier written without digit grouping.\nThe page number printed by itself in a header or footer. %@ is its label, such as 5 or iv.\nTitle of the chapter of one page of a book of pictures, made at import. %@ is the page's number, an identifier written without digit grouping.",
       "extractionState" : "manual",
       "localizations" : {
         "ar" : {
@@ -201656,151 +201656,151 @@
         "ar" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "يقرؤها بعد النص، كل تعليق مع اسم كاتبه. عند تغيير الإعداد تُقرأ مستنداتك من جديد ويُحتفظ بمواضعك فيها."
+            "value" : "يقرأ التعليقات بعد النص ويذكر اسم المؤلف إن كان مذكورًا. عند تغيير هذا الإعداد، يعيد TextMouth قراءة مستنداتك ويحتفظ بمواضع القراءة."
           }
         },
         "bn" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "টেক্সটের পরে পড়ে, প্রতিটি লেখকের নামসহ। এটি বদলালে আপনার নথিগুলো আবার পড়া হয় এবং সেগুলোতে আপনার জায়গা ঠিক থাকে।"
+            "value" : "মূল লেখার পরে মন্তব্যগুলো পড়ে এবং লেখকের নাম দেওয়া থাকলে তাও পড়ে। এই সেটিং বদলালে TextMouth আপনার নথিগুলো আবার পড়ে এবং পড়ার অবস্থানগুলো ধরে রাখে।"
           }
         },
         "de" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Liest sie nach dem Text, jeden mit dem Namen der Person, die ihn geschrieben hat. Beim Ändern der Einstellung werden deine Dokumente neu gelesen, und deine Stellen darin bleiben erhalten."
+            "value" : "Liest Kommentare nach dem Text vor und nennt den Namen des Autors, falls angegeben. Wenn du diese Einstellung änderst, liest TextMouth deine Dokumente erneut ein und behält deine Lesepositionen bei."
           }
         },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Reads them after the text, each with the name of who wrote it. Changing the switch reads your documents again and keeps your places in them."
+            "value" : "Reads comments after the text, with the author's name when given. When this changes, TextMouth reads your documents again and keeps your places."
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Los lee después del texto, cada uno con el nombre de quien lo escribió. Al cambiar este ajuste, se vuelven a leer tus documentos y se conserva tu lugar en ellos."
+            "value" : "Lee los comentarios después del texto y dice el nombre del autor si aparece. Al cambiar este ajuste, TextMouth vuelve a leer tus documentos y conserva tus posiciones de lectura."
           }
         },
         "fa" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "آن‌ها را پس از متن می‌خواند، هر کدام با نام نویسنده‌اش. با تغییر آن، سندهای شما دوباره خوانده می‌شوند و جای شما در آن‌ها حفظ می‌شود."
+            "value" : "نظرها را پس از متن می‌خواند و نام نویسنده را در صورت ذکر شدن می‌گوید. با تغییر این تنظیم، TextMouth سندهای شما را دوباره می‌خواند و جای مطالعه‌تان را حفظ می‌کند."
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Les lit après le texte, chacun avec le nom de son auteur. Si vous changez ce réglage, vos documents sont relus et votre position y est conservée."
+            "value" : "Lit les commentaires après le texte, avec le nom de leur auteur s’il est indiqué. Si vous modifiez ce réglage, TextMouth relit vos documents et conserve vos positions de lecture."
           }
         },
         "he" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "קורא אותן אחרי הטקסט, כל אחת עם שם הכותב. שינוי ההגדרה קורא מחדש את המסמכים שלך ושומר על מקומך בהם."
+            "value" : "מקריא את ההערות אחרי הטקסט ומציין את שם הכותב אם הוא מופיע. עם שינוי ההגדרה TextMouth קורא מחדש את המסמכים שלך ושומר על מיקומי הקריאה."
           }
         },
         "hi" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "इन्हें टेक्स्ट के बाद पढ़ता है, हर एक को लिखने वाले के नाम के साथ। इसे बदलने पर आपके दस्तावेज़ फिर से पढ़े जाते हैं और उनमें आपकी जगह बनी रहती है।"
+            "value" : "पाठ के बाद टिप्पणियाँ पढ़ता है और लेखक का नाम दिया गया हो तो वह भी पढ़ता है। यह सेटिंग बदलने पर TextMouth आपके दस्तावेज़ फिर से पढ़ता है और आपके पढ़ने की जगहें याद रखता है।"
           }
         },
         "id" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Membacanya setelah teks, masing-masing dengan nama penulisnya. Jika pengaturan ini diubah, dokumen Anda dibaca ulang dan posisi Anda di dalamnya dipertahankan."
+            "value" : "Membaca komentar setelah teks beserta nama penulisnya jika tercantum. Jika pengaturan ini diubah, TextMouth membaca ulang dokumen Anda dan mempertahankan posisi baca Anda."
           }
         },
         "it" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Li legge dopo il testo, ognuno con il nome di chi l’ha scritto. Quando cambi questa opzione, i tuoi documenti vengono riletti e la tua posizione al loro interno viene mantenuta."
+            "value" : "Legge i commenti dopo il testo, con il nome dell’autore se indicato. Se cambi questa impostazione, TextMouth rilegge i tuoi documenti e mantiene le tue posizioni di lettura."
           }
         },
         "ja" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "本文のあとに、それぞれ書いた人の名前と一緒に読み上げます。変更すると、書類がもう一度読み込まれ、その中の位置は維持されます。"
+            "value" : "本文の後にコメントを読み上げ、作成者の名前がある場合は名前も読み上げます。この設定を変更すると、TextMouth は書類を読み込み直し、読み上げ位置を保持します。"
           }
         },
         "ko" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "본문 다음에 각각 작성자 이름과 함께 읽습니다. 변경하면 문서를 다시 읽고 그 안의 위치를 유지합니다."
+            "value" : "본문 뒤에 주석을 읽고 작성자 이름이 있으면 함께 읽습니다. 이 설정을 변경하면 TextMouth가 문서를 다시 읽어 들이고 읽던 위치를 유지합니다."
           }
         },
         "nl" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Leest ze na de tekst, elk met de naam van wie de opmerking schreef. Als je dit wijzigt, worden je documenten opnieuw gelezen en blijft je plek erin behouden."
+            "value" : "Leest opmerkingen voor na de tekst, met de naam van de auteur als die vermeld is. Als je deze instelling wijzigt, leest TextMouth je documenten opnieuw in en blijven je leesposities bewaard."
           }
         },
         "pl" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Czyta je po tekście, każdy z podaniem autora. Po zmianie ustawienia Twoje dokumenty są czytane od nowa, a Twoje miejsca w nich zostają zachowane."
+            "value" : "Czyta komentarze po tekście i podaje imię i nazwisko autora, jeśli je podano. Po zmianie tego ustawienia TextMouth ponownie odczytuje dokumenty i zachowuje miejsca czytania."
           }
         },
         "pt-BR" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Lê os comentários depois do texto, cada um com o nome de quem o escreveu. Ao mudar isso, seus documentos são lidos novamente e sua posição neles é mantida."
+            "value" : "Lê os comentários após o texto, com o nome do autor quando indicado. Se você alterar esse ajuste, o TextMouth relerá seus documentos e manterá suas posições de leitura."
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Читает их после текста, каждый с именем автора. При изменении настройки ваши документы читаются заново, а ваши места в них сохраняются."
+            "value" : "Читает комментарии после текста и называет имя автора, если оно указано. При изменении этой настройки TextMouth заново читает ваши документы и сохраняет позиции чтения."
           }
         },
         "sv" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Läser dem efter texten, var och en med namnet på den som skrev den. När du ändrar det läses dina dokument igen och dina platser i dem behålls."
+            "value" : "Läser upp kommentarer efter texten och anger författarens namn om det finns. När du ändrar inställningen läser TextMouth in dokumenten igen och behåller dina läspositioner."
           }
         },
         "th" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "อ่านหลังข้อความ แต่ละรายการพร้อมชื่อผู้เขียน เมื่อเปลี่ยนการตั้งค่านี้ TextMouth จะอ่านเอกสารของคุณอีกครั้งและคงตำแหน่งของคุณไว้"
+            "value" : "อ่านความคิดเห็นหลังเนื้อหา พร้อมชื่อผู้เขียนถ้ามีระบุไว้ เมื่อเปลี่ยนการตั้งค่านี้ TextMouth จะอ่านเอกสารของคุณใหม่และเก็บตำแหน่งที่อ่านไว้"
           }
         },
         "tr" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Metinden sonra, her birini yazanın adıyla birlikte okur. Değiştirdiğinizde belgeleriniz yeniden okunur ve içlerindeki yeriniz korunur."
+            "value" : "Metinden sonra yorumları ve varsa yorumları yazanların adlarını okur. Bu ayarı değiştirdiğinizde TextMouth belgelerinizi yeniden okur ve okuma konumlarınızı korur."
           }
         },
         "uk" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Читає їх після тексту, кожен з іменем автора. Після зміни параметра ваші документи читаються заново, а ваші місця в них зберігаються."
+            "value" : "Читає коментарі після тексту й називає ім’я автора, якщо його вказано. Якщо змінити цей параметр, TextMouth перечитає ваші документи та збереже позиції читання."
           }
         },
         "ur" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "انہیں متن کے بعد پڑھتا ہے، ہر ایک کو لکھنے والے کے نام کے ساتھ۔ اسے بدلنے پر آپ کی دستاویزات دوبارہ پڑھی جاتی ہیں اور ان میں آپ کی جگہ برقرار رہتی ہے۔"
+            "value" : "متن کے بعد تبصرے پڑھتا ہے اور اگر لکھنے والے کا نام درج ہو تو وہ بھی پڑھتا ہے۔ یہ ترتیب بدلنے پر TextMouth آپ کی دستاویزات دوبارہ پڑھتا ہے اور پڑھنے کی جگہیں محفوظ رکھتا ہے۔"
           }
         },
         "vi" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Đọc sau văn bản, mỗi bình luận kèm tên người viết. Khi bạn thay đổi, các tài liệu của bạn được đọc lại và vị trí của bạn trong đó được giữ nguyên."
+            "value" : "Đọc bình luận sau phần văn bản, kèm theo tên tác giả nếu có. Khi bạn thay đổi cài đặt này, TextMouth đọc lại các tài liệu và giữ nguyên vị trí đọc của bạn."
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "在正文之后读出，每条都带有作者的姓名。更改后会重新读取你的文稿，并保留你在其中的位置。"
+            "value" : "在正文后朗读批注，若注明了作者，还会读出作者姓名。更改此设置后，TextMouth 会重新读取你的文稿并保留阅读位置。"
           }
         },
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "在內文之後讀出，每則都附有作者的姓名。更改後會重新讀取你的文件，並保留你在其中的位置。"
+            "value" : "在本文後朗讀註解，如果有註明作者，也會讀出作者姓名。更改此設定後，TextMouth 會重新讀取你的文件，並保留閱讀位置。"
           }
         }
       }
@@ -201968,151 +201968,151 @@
         "ar" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "يقرأ كلًا منها مرة واحدة، حيث يبدأ أو يتغير. عند تغيير الإعداد تُقرأ مستنداتك من جديد ويُحتفظ بمواضعك فيها."
+            "value" : "يقرأ رؤوس الصفحات وتذييلاتها حيث تظهر أول مرة أو تتغير، بما فيها التواريخ وأرقام الصفحات. عند تغيير هذا الإعداد، يعيد TextMouth قراءة مستنداتك ويحتفظ بمواضع القراءة."
           }
         },
         "bn" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "প্রতিটি একবার পড়ে, যেখানে সেটি শুরু হয় বা বদলায়। এটি বদলালে আপনার নথিগুলো আবার পড়া হয় এবং সেগুলোতে আপনার জায়গা ঠিক থাকে।"
+            "value" : "প্রতিটি হেডার ও ফুটার যেখানে শুরু হয় বা বদলায়, সেখানে তারিখ ও পৃষ্ঠা নম্বরসহ পড়ে। এই সেটিং বদলালে TextMouth আপনার নথিগুলো আবার পড়ে এবং পড়ার অবস্থানগুলো ধরে রাখে।"
           }
         },
         "de" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Liest jede einmal, dort, wo sie beginnt oder sich ändert. Beim Ändern der Einstellung werden deine Dokumente neu gelesen, und deine Stellen darin bleiben erhalten."
+            "value" : "Liest Kopf- und Fußzeilen dort vor, wo sie beginnen oder sich ändern, einschließlich Datumsangaben und Seitenzahlen. Wenn du diese Einstellung änderst, liest TextMouth deine Dokumente erneut ein und behält deine Lesepositionen bei."
           }
         },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Reads each one once, where it begins or changes. Changing the switch reads your documents again and keeps your places in them."
+            "value" : "Reads each one where it begins or changes, including dates and page numbers. When this changes, TextMouth reads your documents again and keeps your places."
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Lee cada uno una sola vez, donde empieza o cambia. Al cambiar este ajuste, se vuelven a leer tus documentos y se conserva tu lugar en ellos."
+            "value" : "Lee cada encabezado y pie de página donde empieza o cambia, incluidas las fechas y los números de página. Al cambiar este ajuste, TextMouth vuelve a leer tus documentos y conserva tus posiciones de lectura."
           }
         },
         "fa" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "هر کدام را یک بار می‌خواند، جایی که شروع می‌شود یا تغییر می‌کند. با تغییر آن، سندهای شما دوباره خوانده می‌شوند و جای شما در آن‌ها حفظ می‌شود."
+            "value" : "سرصفحه‌ها و پاصفحه‌ها را در جایی که شروع می‌شوند یا تغییر می‌کنند، همراه با تاریخ و شمارهٔ صفحه می‌خواند. با تغییر این تنظیم، TextMouth سندهای شما را دوباره می‌خواند و جای مطالعه‌تان را حفظ می‌کند."
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Lit chacun une seule fois, là où il commence ou change. Si vous changez ce réglage, vos documents sont relus et votre position y est conservée."
+            "value" : "Lit les en-têtes et pieds de page là où ils apparaissent ou changent, y compris les dates et numéros de page. Si vous modifiez ce réglage, TextMouth relit vos documents et conserve vos positions de lecture."
           }
         },
         "he" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "קורא כל אחת פעם אחת, במקום שבו היא מתחילה או משתנה. שינוי ההגדרה קורא מחדש את המסמכים שלך ושומר על מקומך בהם."
+            "value" : "מקריא כותרות עליונות ותחתונות במקום שבו הן מתחילות או משתנות, כולל תאריכים ומספרי עמודים. עם שינוי ההגדרה TextMouth קורא מחדש את המסמכים שלך ושומר על מיקומי הקריאה."
           }
         },
         "hi" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "हर एक को एक बार पढ़ता है, जहाँ वह शुरू होता है या बदलता है। इसे बदलने पर आपके दस्तावेज़ फिर से पढ़े जाते हैं और उनमें आपकी जगह बनी रहती है।"
+            "value" : "हर हेडर और फ़ुटर को वहाँ पढ़ता है जहाँ वह शुरू होता है या बदलता है, जिसमें तारीख़ें और पृष्ठ संख्याएँ भी शामिल हैं। यह सेटिंग बदलने पर TextMouth आपके दस्तावेज़ फिर से पढ़ता है और आपके पढ़ने की जगहें याद रखता है।"
           }
         },
         "id" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Membaca masing-masing satu kali, di tempat dimulai atau berubah. Jika pengaturan ini diubah, dokumen Anda dibaca ulang dan posisi Anda di dalamnya dipertahankan."
+            "value" : "Membaca setiap header dan footer saat pertama muncul atau berubah, termasuk tanggal dan nomor halaman. Jika pengaturan ini diubah, TextMouth membaca ulang dokumen Anda dan mempertahankan posisi baca Anda."
           }
         },
         "it" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Legge ognuno una sola volta, dove inizia o cambia. Quando cambi questa opzione, i tuoi documenti vengono riletti e la tua posizione al loro interno viene mantenuta."
+            "value" : "Legge ogni intestazione e piè di pagina dove inizia o cambia, comprese le date e i numeri di pagina. Se cambi questa impostazione, TextMouth rilegge i tuoi documenti e mantiene le tue posizioni di lettura."
           }
         },
         "ja" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "それぞれ、始まる場所か変わる場所で一度だけ読み上げます。変更すると、書類がもう一度読み込まれ、その中の位置は維持されます。"
+            "value" : "ヘッダとフッタが最初に現れる箇所と変わる箇所で、日付やページ番号も含めて読み上げます。この設定を変更すると、TextMouth は書類を読み込み直し、読み上げ位置を保持します。"
           }
         },
         "ko" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "각각 시작되거나 바뀌는 곳에서 한 번만 읽습니다. 변경하면 문서를 다시 읽고 그 안의 위치를 유지합니다."
+            "value" : "머리말과 꼬리말이 처음 나오거나 바뀌는 곳에서 날짜와 페이지 번호를 포함해 읽습니다. 이 설정을 변경하면 TextMouth가 문서를 다시 읽어 들이고 읽던 위치를 유지합니다."
           }
         },
         "nl" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Leest elke tekst één keer, waar die begint of verandert. Als je dit wijzigt, worden je documenten opnieuw gelezen en blijft je plek erin behouden."
+            "value" : "Leest kop- en voetteksten voor waar ze beginnen of veranderen, inclusief datums en paginanummers. Als je deze instelling wijzigt, leest TextMouth je documenten opnieuw in en blijven je leesposities bewaard."
           }
         },
         "pl" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Czyta każdy element raz, tam, gdzie się zaczyna lub zmienia. Po zmianie ustawienia Twoje dokumenty są czytane od nowa, a Twoje miejsca w nich zostają zachowane."
+            "value" : "Czyta nagłówki i stopki tam, gdzie pojawiają się po raz pierwszy lub się zmieniają, wraz z datami i numerami stron. Po zmianie tego ustawienia TextMouth ponownie odczytuje dokumenty i zachowuje miejsca czytania."
           }
         },
         "pt-BR" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Lê cada um uma única vez, onde ele começa ou muda. Ao mudar isso, seus documentos são lidos novamente e sua posição neles é mantida."
+            "value" : "Lê cada cabeçalho e rodapé onde começa ou muda, incluindo datas e números de página. Se você alterar esse ajuste, o TextMouth relerá seus documentos e manterá suas posições de leitura."
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Читает каждый один раз — там, где он начинается или меняется. При изменении настройки ваши документы читаются заново, а ваши места в них сохраняются."
+            "value" : "Читает верхние и нижние колонтитулы там, где они появляются или меняются, включая даты и номера страниц. При изменении этой настройки TextMouth заново читает ваши документы и сохраняет позиции чтения."
           }
         },
         "sv" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Läser vart och ett en gång, där det börjar eller ändras. När du ändrar det läses dina dokument igen och dina platser i dem behålls."
+            "value" : "Läser upp sidhuvuden och sidfötter där de börjar eller ändras, inklusive datum och sidnummer. När du ändrar inställningen läser TextMouth in dokumenten igen och behåller dina läspositioner."
           }
         },
         "th" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "อ่านแต่ละรายการครั้งเดียว ตรงจุดที่เริ่มหรือเปลี่ยน เมื่อเปลี่ยนการตั้งค่านี้ TextMouth จะอ่านเอกสารของคุณอีกครั้งและคงตำแหน่งของคุณไว้"
+            "value" : "อ่านหัวกระดาษและท้ายกระดาษเมื่อปรากฏครั้งแรกหรือมีการเปลี่ยนแปลง รวมทั้งวันที่และเลขหน้า เมื่อเปลี่ยนการตั้งค่านี้ TextMouth จะอ่านเอกสารของคุณใหม่และเก็บตำแหน่งที่อ่านไว้"
           }
         },
         "tr" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Her birini, başladığı veya değiştiği yerde bir kez okur. Değiştirdiğinizde belgeleriniz yeniden okunur ve içlerindeki yeriniz korunur."
+            "value" : "Üst ve alt bilgileri başladıkları veya değiştikleri yerde, tarihler ve sayfa numaralarıyla birlikte okur. Bu ayarı değiştirdiğinizde TextMouth belgelerinizi yeniden okur ve okuma konumlarınızı korur."
           }
         },
         "uk" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Читає кожен один раз — там, де він починається або змінюється. Після зміни параметра ваші документи читаються заново, а ваші місця в них зберігаються."
+            "value" : "Читає верхні й нижні колонтитули там, де вони з’являються або змінюються, зокрема дати й номери сторінок. Якщо змінити цей параметр, TextMouth перечитає ваші документи та збереже позиції читання."
           }
         },
         "ur" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "ہر ایک کو ایک بار پڑھتا ہے، جہاں وہ شروع ہوتا یا بدلتا ہے۔ اسے بدلنے پر آپ کی دستاویزات دوبارہ پڑھی جاتی ہیں اور ان میں آپ کی جگہ برقرار رہتی ہے۔"
+            "value" : "ہر ہیڈر اور فوٹر جہاں شروع ہوتا ہے یا بدلتا ہے، وہاں تاریخوں اور صفحہ نمبروں سمیت پڑھتا ہے۔ یہ ترتیب بدلنے پر TextMouth آپ کی دستاویزات دوبارہ پڑھتا ہے اور پڑھنے کی جگہیں محفوظ رکھتا ہے۔"
           }
         },
         "vi" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Đọc mỗi phần một lần, ở nơi phần đó bắt đầu hoặc thay đổi. Khi bạn thay đổi, các tài liệu của bạn được đọc lại và vị trí của bạn trong đó được giữ nguyên."
+            "value" : "Đọc đầu trang và chân trang ở nơi chúng xuất hiện lần đầu hoặc thay đổi, bao gồm cả ngày tháng và số trang. Khi bạn thay đổi cài đặt này, TextMouth đọc lại các tài liệu và giữ nguyên vị trí đọc của bạn."
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "每个只读一次，在其开始或变化处读出。更改后会重新读取你的文稿，并保留你在其中的位置。"
+            "value" : "在页眉和页脚首次出现或发生变化时朗读其内容，包括日期和页码。更改此设置后，TextMouth 会重新读取你的文稿并保留阅读位置。"
           }
         },
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "每個只讀一次，在其開始或變更處讀出。更改後會重新讀取你的文件，並保留你在其中的位置。"
+            "value" : "在頁首和頁尾首次出現或變更時朗讀其內容，包括日期和頁碼。更改此設定後，TextMouth 會重新讀取你的文件，並保留閱讀位置。"
           }
         }
       }
@@ -203121,6 +203121,318 @@
                 }
               }
             }
+          }
+        }
+      }
+    },
+    "documentSettings.slideNumbers" : {
+      "comment" : "Label of a switch in Settings for presentations. Slides have numbers as well as titles.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "قراءة أرقام الشرائح"
+          }
+        },
+        "bn" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "স্লাইড নম্বর পড়ুন"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Foliennummern vorlesen"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Read slide numbers"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Leer números de diapositiva"
+          }
+        },
+        "fa" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "خواندن شمارهٔ اسلایدها"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Lire les numéros des diapositives"
+          }
+        },
+        "he" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "קרא מספרי שקופיות"
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "स्लाइड नंबर पढ़ें"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Baca nomor slide"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Leggi i numeri delle diapositive"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "スライド番号を読み上げる"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "슬라이드 번호 읽기"
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Dianummers voorlezen"
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Czytaj numery slajdów"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Ler números dos slides"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Читать номера слайдов"
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Läs upp bildnummer"
+          }
+        },
+        "th" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "อ่านหมายเลขสไลด์"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Slayt numaralarını oku"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Читати номери слайдів"
+          }
+        },
+        "ur" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "سلائیڈ نمبر پڑھیں"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Đọc số trang chiếu"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "朗读幻灯片编号"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "朗讀投影片編號"
+          }
+        }
+      }
+    },
+    "documentSettings.slideNumbersHint" : {
+      "comment" : "Hint of the switch \"Read slide numbers\". The reading position and bookmarks stay at the same words.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "يضيف رقم الشريحة إلى كل عنوان رئيسي. عند تغيير هذا الإعداد، يعيد TextMouth قراءة عروضك التقديمية ويحتفظ بمواضع القراءة."
+          }
+        },
+        "bn" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "প্রতিটি হেডিংয়ে স্লাইড নম্বর যোগ করে। এই সেটিং বদলালে TextMouth আপনার প্রেজেন্টেশনগুলো আবার পড়ে এবং পড়ার অবস্থানগুলো ধরে রাখে।"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Fügt jeder Überschrift die Foliennummer hinzu. Wenn du diese Einstellung änderst, liest TextMouth deine Präsentationen erneut ein und behält deine Lesepositionen bei."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Adds the slide number to each heading. When this changes, TextMouth reads your presentations again and keeps your places."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Añade el número de diapositiva a cada encabezado. Al cambiar este ajuste, TextMouth vuelve a leer tus presentaciones y conserva tus posiciones de lectura."
+          }
+        },
+        "fa" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "شمارهٔ اسلاید را به هر سرفصل اضافه می‌کند. با تغییر این تنظیم، TextMouth ارائه‌های شما را دوباره می‌خواند و جای مطالعه‌تان را حفظ می‌کند."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Ajoute le numéro de la diapositive à chaque en-tête. Si vous modifiez ce réglage, TextMouth relit vos présentations et conserve vos positions de lecture."
+          }
+        },
+        "he" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "מוסיף את מספר השקופית לכל כותרת. עם שינוי ההגדרה TextMouth קורא מחדש את המצגות שלך ושומר על מיקומי הקריאה."
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "हर हेडिंग में स्लाइड नंबर जोड़ता है। यह सेटिंग बदलने पर TextMouth आपकी प्रस्तुतियाँ फिर से पढ़ता है और आपके पढ़ने की जगहें याद रखता है।"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Menambahkan nomor slide ke setiap tajuk. Jika pengaturan ini diubah, TextMouth membaca ulang presentasi Anda dan mempertahankan posisi baca Anda."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Aggiunge il numero della diapositiva a ogni intestazione. Se cambi questa impostazione, TextMouth rilegge le tue presentazioni e mantiene le tue posizioni di lettura."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "各見出しにスライド番号を追加します。この設定を変更すると、TextMouth はプレゼンテーションを読み込み直し、読み上げ位置を保持します。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "각 표제에 슬라이드 번호를 추가합니다. 이 설정을 변경하면 TextMouth가 프레젠테이션을 다시 읽어 들이고 읽던 위치를 유지합니다."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Voegt het dianummer toe aan elke kop. Als je deze instelling wijzigt, leest TextMouth je presentaties opnieuw in en blijven je leesposities bewaard."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Dodaje numer slajdu do każdego nagłówka. Po zmianie tego ustawienia TextMouth ponownie odczytuje prezentacje i zachowuje miejsca czytania."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Adiciona o número do slide a cada cabeçalho. Se você alterar esse ajuste, o TextMouth relerá suas apresentações e manterá suas posições de leitura."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Добавляет номер слайда в каждый заголовок. При изменении этой настройки TextMouth заново читает ваши презентации и сохраняет позиции чтения."
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Lägger till bildnumret i varje rubrik. När du ändrar inställningen läser TextMouth in presentationerna igen och behåller dina läspositioner."
+          }
+        },
+        "th" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "เพิ่มหมายเลขสไลด์ในแต่ละหัวข้อ เมื่อเปลี่ยนการตั้งค่านี้ TextMouth จะอ่านงานนำเสนอของคุณใหม่และเก็บตำแหน่งที่อ่านไว้"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Her başlığa slayt numarasını ekler. Bu ayarı değiştirdiğinizde TextMouth sunularınızı yeniden okur ve okuma konumlarınızı korur."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Додає номер слайда до кожного заголовка. Якщо змінити цей параметр, TextMouth перечитає ваші презентації та збереже позиції читання."
+          }
+        },
+        "ur" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "ہر سرخی میں سلائیڈ نمبر شامل کرتا ہے۔ یہ ترتیب بدلنے پر TextMouth آپ کی پریزنٹیشنز دوبارہ پڑھتا ہے اور پڑھنے کی جگہیں محفوظ رکھتا ہے۔"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Thêm số trang chiếu vào từng đề mục. Khi bạn thay đổi cài đặt này, TextMouth đọc lại các bài thuyết trình và giữ nguyên vị trí đọc của bạn."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "在每个章节标题中加入幻灯片编号。更改此设置后，TextMouth 会重新读取你的演示文稿并保留阅读位置。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "在每個標題中加入投影片編號。更改此設定後，TextMouth 會重新讀取你的簡報，並保留閱讀位置。"
           }
         }
       }
@@ -773049,6 +773361,162 @@
           "stringUnit" : {
             "state" : "machine_translated",
             "value" : "無法將此檔案讀取為簡報。"
+          }
+        }
+      }
+    },
+    "slideWording.untitled" : {
+      "comment" : "A heading in the reading text of a presentation. The slide has no title, and the listener turned off slide numbers.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "شريحة بلا عنوان"
+          }
+        },
+        "bn" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "শিরোনামহীন স্লাইড"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Folie ohne Titel"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Untitled slide"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Diapositiva sin título"
+          }
+        },
+        "fa" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "اسلاید بدون عنوان"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Diapositive sans titre"
+          }
+        },
+        "he" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "שקופית ללא כותרת"
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "बिना शीर्षक वाली स्लाइड"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Slide tanpa judul"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Diapositiva senza titolo"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "タイトルのないスライド"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "제목 없는 슬라이드"
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Dia zonder titel"
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Slajd bez tytułu"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Slide sem título"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Слайд без названия"
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Bild utan titel"
+          }
+        },
+        "th" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "สไลด์ไม่มีชื่อ"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Başlıksız slayt"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Слайд без назви"
+          }
+        },
+        "ur" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "بغیر عنوان کی سلائیڈ"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Trang chiếu không có tiêu đề"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "无标题幻灯片"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "無標題投影片"
           }
         }
       }
