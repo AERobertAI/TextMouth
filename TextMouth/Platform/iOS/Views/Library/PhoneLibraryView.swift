@@ -944,13 +944,12 @@ struct PhoneLibraryView: View {
                     isCurrent: folderHistory.arrivalIsCurrent(at: routeFolder)
                 )
             }
-            // A turn later: before the list has laid out its rows, no scroll reaches one below the screen.
-            if let wanted { DispatchQueue.main.async { requestFocus(.row(wanted)) } }
+            if let wanted { focusAfterLayout(wanted) }
             return
         }
         if let wanted {
             rowLeft = nil
-            requestFocus(.row(wanted))
+            focusAfterLayout(wanted)
             return
         }
         if !isFolderScreen, let number = model.pendingViewNumber {
@@ -981,7 +980,26 @@ struct PhoneLibraryView: View {
         guard let wanted = model.pendingRowFocus,
               PhoneRoute.showsLibrary(at: routeFolder, on: model.path) else { return nil }
         model.pendingRowFocus = nil
-        return rows.rowIDs.contains(wanted) ? wanted : nil
+        return revealEditedRow(wanted) ? wanted : nil
+    }
+
+    /// An unfiled book belongs at the top of Folders. A different view, such as the Reading List, has the same empty
+    /// path but may have no row for that book. Keep the current view whenever it already lists the book.
+    private func revealEditedRow(_ wanted: PhoneRowID) -> Bool {
+        if rows.contains(wanted) { return true }
+        guard !isFolderScreen, case .book(let id) = wanted, library.bookByID(id)?.folderPath == "",
+              let folders = LibraryViewDefinitionStore.shared.list.view(.category(.folders)) else { return false }
+        showLibraryRoot(folders)
+        return rows.contains(wanted)
+    }
+
+    /// Before the new list has laid out its rows, no scroll reaches one below the screen. Only the screen that still
+    /// shows the book when that turn comes can ask for its row.
+    private func focusAfterLayout(_ wanted: PhoneRowID) {
+        DispatchQueue.main.async {
+            guard PhoneRoute.showsLibrary(at: routeFolder, on: model.path), rows.contains(wanted) else { return }
+            requestFocus(.row(wanted))
+        }
     }
 
     /// The audio editor has closed on the book `bookID`. The Library screen on top puts VoiceOver on the book's row; where
@@ -989,14 +1007,20 @@ struct PhoneLibraryView: View {
     /// screen puts VoiceOver on the row there (FU28, the user's answer to question 28). A screen covered by another does
     /// nothing.
     private func returnFromAudioEditor(to bookID: UUID) {
-        guard PhoneRoute.showsLibrary(at: routeFolder, on: model.path) else { return }
-        if rows.rowIDs.contains(.book(bookID)) {
-            requestFocus(.row(.book(bookID)))
+        guard model.pendingRowFocus == nil, PhoneRoute.showsLibrary(at: routeFolder, on: model.path) else { return }
+        let wanted = PhoneRowID.book(bookID)
+        if rows.contains(wanted) {
+            requestFocus(.row(wanted))
             return
         }
-        guard let folder = library.bookByID(bookID)?.folderPath, folder != rows.location.folderPath,
-              library.library.folders.contains(where: { $0.fullPath == folder }) else { return }
-        model.pendingRowFocus = .book(bookID)
+        guard let folder = library.bookByID(bookID)?.folderPath else { return }
+        if folder == rows.location.folderPath {
+            if revealEditedRow(wanted) { focusAfterLayout(wanted) }
+            return
+        }
+        // The top has no BookFolder record. Returning to it pops the folder in which Continue was pressed.
+        guard folder.isEmpty || library.library.folders.contains(where: { $0.fullPath == folder }) else { return }
+        model.pendingRowFocus = wanted
         model.path = PhoneRoute.showingFolder(folder)
     }
 
@@ -1233,11 +1257,16 @@ struct PhoneLibraryView: View {
                 model.path = []
                 return
             }
-            searchText = ""
-            rows.search(for: "")
-            rows.show(LibraryLocation(view: view, folderPath: ""))
+            showLibraryRoot(view)
         }
         PhoneAnnouncer.say(result.announcement)
+    }
+
+    /// Reveal the chosen view's own rows, even if the top screen was left showing a search.
+    private func showLibraryRoot(_ view: LibraryViewDefinition) {
+        searchText = ""
+        rows.search(for: "")
+        rows.show(LibraryLocation(view: view, folderPath: ""))
     }
 
     /// Resolve navigation against today's history. Edit Mode's selection
