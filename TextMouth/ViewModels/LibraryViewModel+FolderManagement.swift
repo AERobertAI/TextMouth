@@ -147,9 +147,16 @@ extension LibraryViewModel {
     /// book's: a package kept by Remove from Library, one whose row is lost,
     /// or a file put there in Finder. The question counted none of it, so it
     /// goes to the Trash even where the preference deletes for good (B253).
-    /// - Parameter trashItem: Moves an item to the Trash; a test gives its own.
+    /// - Parameters:
+    ///   - counted: The books that were in the folder as the listener agreed,
+    ///     where the deletion may have waited since
+    ///     (`whenReadyForRemoval(of:_:)`). The question counted no other, so
+    ///     one that has come in stays, and keeps the folder; the error alert
+    ///     names it. Nil deletes every book that is there.
+    ///   - trashItem: Moves an item to the Trash; a test gives its own.
     func removeFolderAndEverything(
         _ folder: BookFolder,
+        counting counted: [Book]? = nil,
         trashItem: @escaping (URL) throws -> Void = FileImportService.moveToTrash
     ) {
         let path = folder.fullPath
@@ -177,10 +184,15 @@ extension LibraryViewModel {
             return
         }
         let booksToRemove = library.booksInFolderTree(path)
+        let countedIDs = counted.map { Set($0.map(\.id)) }
         var pending: [UUID] = []
         var failures: [String] = []
         let shared = sharedPackages()
         for original in booksToRemove {
+            if countedIDs?.contains(original.id) == false {
+                failures.append("\(original.title): \(RemovalText.libraryChanged)")
+                continue
+            }
             if let refusal = packageRemovalRefusal(original, shared: shared) {
                 failures.append(refusal)
                 continue

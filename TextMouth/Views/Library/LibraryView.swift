@@ -910,8 +910,9 @@ struct LibraryView: View {
             Button(deleteEverythingWording.buttonTitle, role: .destructive) {
                 if let folder = libraryViewModel.pendingDeleteFolder {
                     libraryViewModel.pendingDeleteFolder = nil
-                    libraryViewModel.whenReadyForRemoval(of: libraryViewModel.library.booksInFolderTree(folder.fullPath)) {
-                        libraryViewModel.removeFolderAndEverything(folder)
+                    let books = libraryViewModel.library.booksInFolderTree(folder.fullPath)
+                    libraryViewModel.whenReadyForRemoval(of: books) {
+                        libraryViewModel.removeFolderAndEverything(folder, counting: books)
                     }
                 }
             }

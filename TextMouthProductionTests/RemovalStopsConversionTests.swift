@@ -185,6 +185,44 @@ final class RemovalStopsConversionTests: OpusConversionTestCase {
         }
     }
 
+    /// A folder's Delete Everything may wait, as here for the answer about
+    /// unsaved edits. A book that comes into the folder meanwhile was not in
+    /// the question's count, so it stays, its files and the folder with it,
+    /// and the alert names it. The books that were counted go.
+    func testABookThatComesWhileAFolderWaitsToBeDeletedStays() async throws {
+        keepDeletionsOutOfTheTrash()
+        let world = try makeIntegrationWorld("Removal Late Book")
+        let library = world.library
+        let counted = try world.makeSilentAudioBook(title: "Towpath", trackDurations: [0.2])
+        let late = try world.makeSilentAudioBook(title: "Slipway", trackDurations: [0.2])
+        let folder = BookFolder(name: counted.folderPath)
+        library.library.folders = [folder]
+        library.library.books.removeAll { $0.id == late.id }
+        library.unsavedEditsReview = { _ in
+            { [weak library] in
+                library?.library.books.append(late)
+                return true
+            }
+        }
+
+        await PhoneFolderOperations.calling(library).removeFolderAndEverything(folder)
+
+        XCTAssertNil(library.bookByID(counted.id))
+        XCTAssertFalse(FileManager.default.fileExists(atPath: counted.tmbDirectory.path))
+        XCTAssertNotNil(library.bookByID(late.id), "A book that the question never counted went")
+        XCTAssertTrue(FileManager.default.fileExists(atPath: late.filePath))
+        XCTAssertEqual(library.library.folders.map(\.id), [folder.id])
+        XCTAssertTrue(library.errorMessage?.contains("Slipway") == true, library.errorMessage ?? "Nothing was said")
+
+        // Asked again, now that it counts that book too, the folder goes.
+        library.unsavedEditsReview = { _ in nil }
+        await PhoneFolderOperations.calling(library).removeFolderAndEverything(folder)
+
+        XCTAssertNil(library.bookByID(late.id))
+        XCTAssertFalse(FileManager.default.fileExists(atPath: late.tmbDirectory.path))
+        XCTAssertEqual(library.library.folders.map(\.id), [])
+    }
+
     // MARK: - The Question
 
     /// The question says in one sentence which book stops playing, that open
