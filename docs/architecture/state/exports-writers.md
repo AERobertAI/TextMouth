@@ -232,6 +232,7 @@ UEB's have cures of their own for "ing" and the closing single quotation mark (`
   - Every table: a braille cell in the print is written as itself (B283).
   - Contracted British: the 33 shortforms keep their cells inside longer words, "greatest" and "afterwards", but where rule 8.7.3 or the rule book's own list of words (Appendix III, "acrosses") spells them (B282).
     The two platforms' tables differed there.
+    And "sheart" begins with the cells of its own letters, "d-disheartened": the table has an f there, a typing error that liblouis 3.40.0 has too (B324).
   - Contracted American: "hafnium", and "Ch 5" without a period (B277).
 
 ### Braille layout and options

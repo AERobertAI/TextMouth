@@ -755,6 +755,9 @@ final class BrailleExportSignsTests: XCTestCase {
             // A paragraph may leave a quotation open, which another one ends.
             ("‘he let all the dogs’ tails go", ",8HE LET ALL ! DOGS' TAILS G"),
             ("“’Twas so,” he said", "8',TWAS S10 HE SD"),
+            // A typed mark before an apostrophe opens a quotation. It was an apostrophe too, or ended the quotation before it (B324).
+            ("he said, ''Twas nothing,' and", "HE SD1 ,8',TWAS NO?+10' &"), ("\"''Twill do,'\" he said", "8,8',TWILL D10'0 HE SD"),
+            ("'Come on, he says. ''Ere yer are!'", ",8,-E ON1 HE SAYS4 ,8',]E Y] >E60'"),
         ]
         try assertWrites(samples, contracted)
         // A number's sign goes before its apostrophe (the manual, 3.2b; British 6.1.2).
@@ -840,14 +843,14 @@ final class BrailleExportSignsTests: XCTestCase {
             ("t-square", ";T-SQU>E"), ("Triple-A", ",TRIPLE-;,A"), ("A-team", ";,A-T1M"), ("X-ray", ";,X-RAY"), ("A-Z", ";,A-;,Z"), ("O-rings", ";,O-R+S"),
             // Words.
             ("three-a-day", "?REE-A-\"D"), ("A-hunting", ",A-HUNT+"), ("I-told-you-so", ",I-TOLD-Y-S"),
-            // ⠙ after a letter sign is a "d".
-            ("Much A-do", ",M* ,A-D"),
+            // ⠙ after a letter sign is a "d", and ⠡ is "ch". "A-LIKE" was "A-L" (B324).
+            ("Much A-do", ",M* ,A-D"), ("A-child", ",A-*"),
         ]
-        try assertWrites(joined + [("the letters a-j", "! LRS ;A-;J"), ("b-1", ";B-#A"), ("a-1", ";A-#A")], contracted)
+        try assertWrites(joined + [("the letters a-j", "! LRS ;A-;J"), ("b-1", ";B-#A"), ("a-1", ";A-#A"), ("A-LIKE", ",,A-L")], contracted)
         try assertWrites([("c/o", "C_/O"), ("Mr/s", ",MR_/S"), ("s/he", "S_/HE"), ("I/O", ",I_/,O"), ("item (a)", "ITEM 7A7")], contracted)
         try skipWithoutBritishTables()
         // The rule's own example (5.6.7): macOS's table and liblouis 3.39's differ over "letters", ⠇⠗⠎ (8.7.2) and spelled out.
-        try assertWrites(joined + [("Folio 60 b-d", ",FOLIO #FJ ;B-;D"), ("a/c", ";A_/;C"), ("I/O", ";,I_/;,O"), ("(a)", "7;A7"), ("(I)", "7;,I7")], british)
+        try assertWrites(joined + [("Folio 60 b-d", ",FOLIO #FJ ;B-;D"), ("a/c", ";A_/;C"), ("I/O", ";,I_/;,O"), ("(a)", "7;A7"), ("(I)", "7;,I7"), ("A-LIKE", ",A-,,L")], british)
     }
 
     // MARK: - Ellipses and Fractions
@@ -959,6 +962,38 @@ final class BrailleExportSignsTests: XCTestCase {
         try assertWrites([("w-will", "W-WILL"), ("th-these", "TH-THESE"), ("W-what", ",W-WHAT"), ("s-t-o-p", "S-T-O-P")], uncontracted)
         try skipWithoutBritishTables()
         try assertWrites(samples, british)
+        // The British tables begin "sheart" with an f, a typing error, so that this read "d-difheartened" (B324).
+        try assertWrites([("d-disheartened", "D-DISHE>T5$"), ("D-Disheartening", ",D-,DISHE>T5+"), ("disheartened", "4HE>T5$")], british)
+    }
+
+    /// In "Sh-sh!", no stammer before a word, the sign for "sh" "must not be used alone", since it is "shall" (Rule XII.38.d; British
+    /// 8.3.3). Letters that could be a short form keep their letter sign after a stammer, "f-fr" (Rule II.12.a(3); British 8.7.5), but the
+    /// stammered word has none, only its capital sign, "Bl-blood". "Hm" keeps its apostrophe (Rule XVI.47.h). These came back as
+    /// "Shall-sh!", "f-friend", and "H-him"; "Bl-blood" had lost its capital sign, and the British "I-IN-INSIDE" a hyphen (B324).
+    func testHushesAndUnfinishedStammersKeepTheirLetters() throws {
+        let samples = [
+            ("Sh-sh!", ",SH-SH6"), ("“Sh-sh-sh,” he said", "8,SH-SH-SH10 HE SD"), ("Sh-shh!", ",SH-%H6"), ("th-th", "TH-TH"),
+            ("sh-sh-she", "%-%-%E"), ("Wh-why", ",:-:Y"), ("f-fr", "F-;FR"), ("a-ab", "A-;AB"), ("H-hm", ",H-H'M"),
+        ]
+        try assertWrites(samples + [("SH-SH!", ",,SH-SH6"), ("I-IN-INSIDE", ",,I-IN-9SIDE")], contracted)
+        // These cells are right by both rules, but TextMouth reads "Blind-blood": "bl" is the short form of "blind".
+        XCTAssertEqual(try written(["Bl-blood"], contracted), [",BL-BLOOD"])
+        try skipWithoutBritishTables()
+        try assertWrites(samples + [("SH-SH!", ",,SH-,,SH6"), ("I-IN-INSIDE", ",I-,,IN-,,9SIDE")], british)
+        XCTAssertEqual(try written(["Bl-blood"], british), [",BL-BLOOD"])
+    }
+
+    /// A word drawn out at its end, "so-o-o", has no whole-word sign, as a stammered one has none (Rule II.13.a; British 8.13.3): its
+    /// single letters have no letter sign (Rule II.13.b), and with them the sign for "so" came back as "s-o-o" (B324).
+    func testAWordDrawnOutHasNoWordSign() throws {
+        let samples = [
+            ("so-o-o", "SO-O-O"), ("“Let me go-o-o-o!”", "8,LET ME GO-O-O-O60"), ("that-t-t", "?AT-T-T"), ("s-so-o-o", "S-SO-O-O"), ("So-o-o big", ",SO-O-O BIG"),
+            ("no-o-o", "NO-O-O"),
+        ]
+        // One letter alone may mean a letter.
+        try assertWrites(samples + [("SO-O-O", ",,SO-O-O"), ("so-o", "S-;O")], contracted)
+        try skipWithoutBritishTables()
+        try assertWrites(samples + [("SO-O-O", ",,SO-,O-,O")], british)
     }
 
     /// "Com" after a hyphen in a word in capitals, in one with "'s", and in a stammer. Since no capital sign is repeated after the
@@ -1000,6 +1035,8 @@ final class BrailleExportSignsTests: XCTestCase {
             ("KING'S CROSS", ",,K+'S ,,CROSS"), ("I DON'T KNOW", ",I ,,DON'T ,,\"K"), ("I'LL GO", ",,I'LL ,,G"),
             // Numerals have a sign each, "V-VI" (Rule VII.30.a), and so has what a dash or a slash parts (the manual, 15.9).
             ("V-VI", ";,V-,,VI"), ("ATC/CN", ",,ATC_/,,CN"), ("Smith-JONES", ",SMI?-,,J\"OS"),
+            // The ⠰ of "tion" and the ⠠ of "ation" are no signs: "O'PORTION" was "O'PORN", and "INFORMATION" after a stammer "INFORMN" (B324).
+            ("O'PORTION", ",,O'POR;N"), ("I-I-INFORMATION", ",,I-I-IN=M,N"), ("THE DENATIONALIZATION", ",,! ,,DEN,NALIZ,N"),
         ], contracted)
         try assertWrites([
             ("O'CONNOR", ",,O'CONNOR"), ("SELF-MADE MEN", ",,SELF-MADE ,,MEN"), ("O'NEIL'S PUB", ",,O'NEIL'S ,,PUB"),
@@ -1027,6 +1064,7 @@ final class BrailleExportSignsTests: XCTestCase {
         try assertWrites([
             ("HENRY'S", ",,H5RY'S"), ("LEFT-HAND", ",,LEFT-,,H&"), ("LEFT-hand", ",,LEFT-H&"), ("I'M HERE", ",,I'M ,,\"H"),
             ("BBC-funded", ",,BBC-FUND$"), ("KING'S CROSS", ",,K+'S ,,CROSS"),
+            ("D'REVERENCE", ",,D'R\"E;E"), ("I-I-INFORMATION", ",I-,I-,,IN=M,N"),
         ], british)
     }
 
