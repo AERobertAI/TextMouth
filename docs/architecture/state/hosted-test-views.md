@@ -65,13 +65,16 @@ A hosted view's own work while a test waits.
   A read that gets no menu logs a CLIENT_MENU_UNREAD line with the pop-up's state and place.
 
 ## Waits that end in time
-<!-- id: hosted-test-waits; keys: MainLoopTicks, letTheMainQueueRun, waitForMainQueueTurn, waitPastLibrarySaveDebounce, slow tests, TL93; src: TextMouthProductionTests/HostedTestObservers.swift, TextMouthProductionTests/RunLoopWaiting.swift, TextMouthProductionTests/LibraryIndexTestSupport.swift -->
+<!-- id: hosted-test-waits; keys: MainLoopTicks, letTheMainQueueRun, waitForMainQueueTurn, waitPastLibrarySaveDebounce, WaitingTime, WAIT_HELD, TL93, B296; src: TextMouthProductionTests/HostedTestObservers.swift, TextMouthProductionTests/RunLoopWaiting.swift, TextMouthProductionTests/LibraryIndexTestSupport.swift, TextMouthProductionTests/AccessibilityTestSupport.swift -->
 
 - XCTest waits in slices that sleep until the run loop has something to do, for at most 0.1 seconds, though what the test waits for may have come just before.
   So `MainLoopTicks`, which the test bundle's principal class registers, turns the main run loop every 5 milliseconds while the hosted tests run.
 - `letTheMainQueueRun(for:)` waits out a delay of the app's in the main queue's own order: a block that the app asked for earlier, with the same delay or a shorter one, has run by then.
   So a test adds no time to spare, not even for a busy Mac.
   A delay that begins only as another ends needs a wait of its own after the first.
+- `waitUntil` and `eventually` count the turns the app had, not the clock: one pass counts for a quarter of a second at most (`WaitingTime`).
+  XCTest reports a runtime warning on the main thread, and its first report in a process takes seconds, so a wait by the clock could be over before the app's next turn (B296).
+  A pass longer than a second prints a `WAIT_HELD` line.
 - What another queue or thread does keeps no order with the main queue, so there a test needs time to spare.
   `waitPastLibrarySaveDebounce()` waits 0.8 seconds for the library's saves, which come due after 0.5 on the writers' queues, and then for a write under way.
   The write of a reading checkpoint, due within five minutes, stays pending.
