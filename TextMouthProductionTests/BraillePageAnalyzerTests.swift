@@ -2363,16 +2363,27 @@ extension BraillePageAnalyzerTests {
     // MARK: Roman numerals and signs
 
     /// A front matter page's Roman numeral may have a letter sign (EBAE
-    /// Rule III §16), capital signs or, in UEB, no sign (BF 2016, Sample
-    /// 2-12, line 1 ends in vii). Words, noncanonical numerals and those
-    /// from 400 on stay in the text.
+    /// Rule III §16) or capital signs. A single unsigned XII followed by
+    /// Arabic 2 is ambiguous. Leave it and noncanonical forms in the text.
     func testOnlyAFrontMatterNumeralIsTakenFromTheEndOfLineOne() {
         for (ascii, taken) in [(";XII", true), (",XII", true), (",,XII", true), (";CCCXC", true),
-                               ("VII", true), ("XII", true), ("FIX", false), ("VX", false),
+                               ("XII", false), ("FIX", false), ("VX", false),
                                (";IIII", false), (";VX", false), (",,DC", false), (";MIX", false)] {
             let structure = bookStructure([formatsPage(print: ascii, braille: "#A"), formatsPage(print: "#B", braille: "#B")])
             XCTAssertEqual(structure.pages.first?.printPageNumber, taken ? cells(ascii) : nil, ascii)
             XCTAssertEqual(structure.blocks.contains { $0.text.contains(cells(ascii)) }, !taken, ascii)
+        }
+    }
+
+    /// BF 2016, Sample 2-12, line 1 ends in vii. The following numeral
+    /// distinguishes these unsigned UEB page numbers from ordinary text.
+    func testConsecutiveUnsignedRomanPrintNumbersAreTakenFromLineOne() {
+        for (first, next) in [("VII", "VIII"), ("XII", "XIII")] {
+            let structure = bookStructure([formatsPage(print: first, braille: "#A"), formatsPage(print: next, braille: "#B")])
+            XCTAssertEqual(structure.pages.map(\.printPageNumber), cellsOrNil([first, next]))
+            for number in [first, next] {
+                XCTAssertFalse(structure.blocks.contains { $0.text.contains(cells(number)) }, number)
+            }
         }
     }
 
