@@ -851,6 +851,16 @@ actor SyncEngine {
         }, updatingBaseline: true)
     }
 
+    /// The rows were saved before their downloads began. Only the file and reading choices that have since landed
+    /// belong in the baseline now. Repeating the whole apply could undo a place sent during the download (FU21).
+    func didApplyUpdates(_ keys: Set<SyncKey>, saved: Bool) throws {
+        // A recording before the next save can see the other device's choice in memory. Treat it like
+        // any other unsaved part of a merge, or recording it as ours would advance the baseline anyway.
+        guard saved else { isMergeUnsaved = true; return }
+        baseline.absorbApplied(keys, from: registers)
+        try local.saveBaseline(baseline)
+    }
+
     /// Takes into the baseline what no person changed in `row`, whose files a sync has just turned from a text into a
     /// recording or back (`SyncProjection.absorbTurned`).
     func didTurn(_ row: Book) throws {

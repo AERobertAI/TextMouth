@@ -1016,11 +1016,15 @@ struct SyncCenterEnvironment {
             }
             deviceNames.merge(result.read.names) { _, new in new }
             writers = writerIDs.compactMapValues { deviceNames[$0] }
-            var applied = await host.applySync(application, from: source)
+            let applied = await host.applySync(application, from: source)
+            try requireCurrent(engine)
+            // A long download must not hold a send at quit or in the background behind it (FU21). Note the
+            // rows that landed before allowing such a send, so it cannot echo what another device just wrote.
+            try await engine.didApply(application, keys: applied)
             try requireCurrent(engine)
             // The books another device changed take its files (B37); each one's content key is applied only
             // once they are here, so the baseline keeps saying which version this device holds.
-            var updated = await updateContents(application.contentUpdates, host: host, mayDownload: mayDownload(asked: reason == .syncNow))
+            let updated = await updateContents(application.contentUpdates, host: host, mayDownload: mayDownload(asked: reason == .syncNow))
             try requireCurrent(engine)
             // The choices another device made of how a book is read (FU25): each key lands once its book
             // follows it, and a book that is busy is asked again at the next sync.
@@ -1028,15 +1032,19 @@ struct SyncCenterEnvironment {
             try requireCurrent(engine)
             // TextMouth may be stopped before the library's own save. With the keys landed, nothing would then tell a row of
             // its book's new file, and the next launch would take the old choice in it for one made here (FU109).
-            if !(updated.isEmpty && values.landed.isEmpty), await !host.syncSaveRows() { (updated, values.landed) = ([], []) }
-            applied.formUnion(updated.union(values.landed))
-            try requireCurrent(engine)
+            let landed = updated.union(values.landed)
+            var saved = true
+            if !landed.isEmpty {
+                saved = await host.syncSaveRows()
+                try requireCurrent(engine)
+                try await engine.didApplyUpdates(landed, saved: saved)
+                try requireCurrent(engine)
+            }
             // Keys the host left alone are applied again at the next sync, and so are feeds' keys
             // that waited for the host's feeds to load (FR56), and a book's files that could not come yet.
-            applyAgain = !application.appliedKeys.isSubset(of: applied) || application.feeds.waitsForFeeds
+            applyAgain = !saved || !application.appliedKeys.isSubset(of: applied) || application.feeds.waitsForFeeds
                 || updated.count < application.contentUpdates.count || values.waiting
                 || !application.booksAwaitingFiles.isEmpty || !application.placesInWords.isEmpty || hostWantsMerge
-            try await engine.didApply(application, keys: applied)
             // The launch hold ends at the first apply, the feeds' at the first apply that had them.
             let feedsAwaitSettle = await engine.launchHoldAwaitsFeeds
             try requireCurrent(engine)
@@ -1049,7 +1057,7 @@ struct SyncCenterEnvironment {
             // The places that waited for a book's new file land now, not at the next sync, and so do those of its text that
             // the recording here has been searched for (B250): the listener can open the book at once.
             let moved = try await movePlaces(application.placesInWords, with: engine, host: host)
-            if moved || application.booksAwaitingFiles.contains(where: { updated.contains(.book($0, .content)) }) {
+            if moved || (saved && application.booksAwaitingFiles.contains(where: { updated.contains(.book($0, .content)) })) {
                 applyAgain = true
                 return try await finish(result, reason: reason, engine: engine, host: host)
             }

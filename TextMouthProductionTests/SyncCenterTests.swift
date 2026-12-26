@@ -48,8 +48,18 @@ import XCTest
     /// What another device's reading choice for a book comes to here, and how often the center gave the host one.
     var sharedValueOutcome = SyncSharedValueOutcome.landed
     var sharedValueTries = 0
+    /// Whether a choice the host made in memory reached the library on disk.
+    var savesRows = true
+
+    /// Return the save result chosen for this run.
+    func syncSaveRows() async -> Bool { savesRows }
+
+    /// Carry out a reading choice in the row so the next recording can see it.
     func syncApplySharedValue(_ update: SyncSharedValueUpdate) async -> SyncSharedValueOutcome {
         sharedValueTries += 1
+        if sharedValueOutcome == .landed, let choice = BookSharedValues.named(update.name) {
+            library.edit(update.bookID) { _ = choice.set(update.value, &$0) }
+        }
         return sharedValueOutcome
     }
     func applySync(_ application: SyncApplication, from start: Library) async -> Set<SyncKey> {
@@ -58,7 +68,7 @@ import XCTest
         lastAdded = application.addedBookIDs
         if let pauseApply { await pauseApply() }
         guard !defersEverything else { return [] }
-        // The text rules are the one part of a merge that this host carries out, so the next record finds them (FR117).
+        // Carry out the text rules so the next record finds them (FR117).
         for merged in application.rules.changed where merged.list == .text {
             syncRules.text = merged.textRules(keeping: syncRules.text ?? [])
         }
@@ -872,6 +882,29 @@ final class SyncCenterTests: XCTestCase {
         XCTAssertEqual(made, [1, 0, 1, 0, 1])
         let asked = await tries(after: 1, .syncNow)
         XCTAssertEqual(asked, 1)
+    }
+
+    /// After a failed library save the recorder can run again before the app is stopped. A remote reading
+    /// choice held in memory alone must not go back out as a choice made here (FU109).
+    func testAnUnsavedReadingChoiceIsNotSentBack() async throws {
+        var book = SyncTestFixtures.book()
+        let (world, _) = try await makeDriveWorld(books: [book])
+        let files = SyncLocalFiles(dataDirectory: world.dataDirectory, storeID: try XCTUnwrap(world.center.storeID))
+        let key = SyncKey.bookValue(book.id, name: BookSharedValues.textEncoding.name)
+        let saved = files.loadBaseline().values[key]
+        let (other, folder) = try anotherDevice(in: world)
+        book.textEncodingRecord = TextEncodingRecord(identifier: "koi8-r", source: .chosen)
+        try await other.record(library: library([book]))
+        _ = try await other.exchange(in: folder)
+
+        world.host.savesRows = false
+        world.center.moment(.active)
+        await world.center.waitUntilIdle()
+        XCTAssertEqual(world.host.library.books.first?.textEncodingRecord, book.textEncodingRecord)
+        XCTAssertEqual(files.loadBaseline().values[key], saved)
+        await world.center.recordNow()
+        XCTAssertEqual(files.loadBaseline().values[key], saved, "a recording cannot vouch for a failed save")
+        XCTAssertEqual(world.center.status.pendingChanges, 0)
     }
 
     /// Removals held back are reported in the status, and Sync Now, chosen while they are held, sends them.
