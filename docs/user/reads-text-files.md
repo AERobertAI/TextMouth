@@ -162,7 +162,8 @@ TextMouth reads tar archives (.tar), tar archives compressed with gzip (.tar.gz,
 - TextMouth reads HTML, Markdown, and plain text files, whatever their text encoding and line endings.
 - In plain text, lines with no empty line between them are one paragraph.
   When at least one line in 20 is wider than 200 columns, as in a file with a whole paragraph on each line, every line is a paragraph.
-- A line of plain text is a heading when it begins with one to six # signs, when a row of three or more = or - stands under it, or when it has at most 80 characters and no small letters, and more than half of its letters, at least three, are capitals.
+- A line of plain text is a heading when one to six # signs come before its words, or when a row of three or more = signs or three or more hyphens stands under it.
+  A line of at most 80 characters is a heading too if it has no small letters and more than half its letters, at least three, are capitals.
 - In Chinese and Japanese, a wrapped line goes on without a space, in Markdown too.
   A line shorter than ten characters keeps its space, since a verse or an address has such lines.
 
