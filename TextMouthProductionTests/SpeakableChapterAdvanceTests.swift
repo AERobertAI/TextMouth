@@ -245,7 +245,9 @@ final class SpeakableChapterAdvanceTests: XCTestCase {
             skipping: ["Foreword", "Notes"]
         ) { reader in
             reader.play()
-            settle()
+            // Speech publishes synchronously, but the reader receives
+            // Playing and Paused on the main queue.
+            waitForMainQueueTurn()
 
             assertEndedWithoutPlaying(reader, announcement: "Finished: Quiet Pages")
             assertRestsAtItsEnd(reader)
@@ -265,7 +267,7 @@ final class SpeakableChapterAdvanceTests: XCTestCase {
             endOfBook: .continueNext
         ) { reader in
             reader.play()
-            settle()
+            waitForMainQueueTurn()
 
             assertEndedWithoutPlaying(reader, announcement: "Finished: Quiet Pages. No more books in folder.")
         }
@@ -282,7 +284,7 @@ final class SpeakableChapterAdvanceTests: XCTestCase {
             substitutions: [Self.illustrationRemoval]
         ) { reader in
             reader.play()
-            settle()
+            waitForMainQueueTurn()
 
             assertEndedWithoutPlaying(reader, announcement: "Finished: Quiet Pages")
         }
@@ -301,7 +303,7 @@ final class SpeakableChapterAdvanceTests: XCTestCase {
             endOfBook: .loop
         ) { reader in
             reader.play()
-            settle()
+            waitForMainQueueTurn()
 
             assertEndedWithoutPlaying(reader, announcement: "Finished: Quiet Pages")
         }
@@ -376,7 +378,7 @@ final class SpeakableChapterAdvanceTests: XCTestCase {
             at: ReadingPosition(chapterIndex: 0, characterOffset: text.utf16.count - 2)
         ) { reader in
             XCTAssertFalse(reader.speakCurrentChapter())
-            settle()
+            waitForMainQueueTurn()
 
             assertEndedWithoutPlaying(reader, announcement: "Finished: Quiet Pages")
         }
@@ -394,7 +396,7 @@ final class SpeakableChapterAdvanceTests: XCTestCase {
             reader.invalidatePlaybackBackendForAudioRouteChange()
 
             reader.togglePlayPause()
-            settle()
+            waitForMainQueueTurn()
 
             XCTAssertTrue(pausedSpeech)
             assertEndedWithoutPlaying(reader, announcement: "Finished: Quiet Pages")
@@ -423,7 +425,7 @@ final class SpeakableChapterAdvanceTests: XCTestCase {
                 reader.play()
                 let startedSpeaking = reader.speechService.isSpeaking
                 move(reader)
-                settle()
+                waitForMainQueueTurn()
 
                 XCTAssertTrue(startedSpeaking, name)
                 XCTAssertEqual(reader.currentChapterIndex, 1, name)
@@ -483,7 +485,7 @@ final class SpeakableChapterAdvanceTests: XCTestCase {
         try withReader(chapters: [opening], skipping: ["Appendix"]) { reader in
             reader.play()
             reader.navigateTo(chapterIndex: 0, characterOffset: appendix)
-            settle()
+            waitForMainQueueTurn()
 
             assertEndedWithoutPlaying(reader, announcement: "Finished: Quiet Pages")
         }
@@ -540,7 +542,7 @@ final class SpeakableChapterAdvanceTests: XCTestCase {
             let spokenText = reader.currentTransformation?.modifiedText
             let lookAhead = reader.lookAhead?.chapterIndex
             finishChapter(reader)
-            settle()
+            waitForMainQueueTurn()
 
             XCTAssertEqual(spokenText, "The only story.")
             XCTAssertNil(lookAhead)
@@ -716,7 +718,7 @@ final class SpeakableChapterAdvanceTests: XCTestCase {
             at: ReadingPosition(chapterIndex: 0, characterOffset: story.text.utf16.count)
         ) { reader in
             reader.play()
-            settle()
+            waitForMainQueueTurn()
 
             assertEndedWithoutPlaying(reader, announcement: "Finished: Quiet Pages")
             assertRestsAtItsEnd(reader)
@@ -734,7 +736,7 @@ final class SpeakableChapterAdvanceTests: XCTestCase {
             // Speech reports the last word as it speaks it.
             reader.currentCharacterOffset = (text as NSString).range(of: "words.").location
             finishChapter(reader)
-            settle()
+            waitForMainQueueTurn()
 
             XCTAssertEqual(reader.lastAnnouncement, "Finished: Quiet Pages")
             assertRestsAtItsEnd(reader)
@@ -828,13 +830,6 @@ final class SpeakableChapterAdvanceTests: XCTestCase {
     private func finishChapter(_ reader: ReaderViewModel) {
         reader.speechService.stop()
         reader.speechService.onUtteranceFinished?()
-    }
-
-    /// Let queued main-queue work run. The reader mirrors the speech
-    /// service's playing state asynchronously, so a Playing state that was
-    /// wrongly set would only show after this.
-    private func settle() {
-        RunLoop.main.run(until: Date().addingTimeInterval(0.05))
     }
 
     /// Check that the book ended with `announcement` without ever playing:
