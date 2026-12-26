@@ -676,18 +676,39 @@ final class BrailleExportSignsTests: XCTestCase {
             ("I will\u{2014}come what may.", ",I W--COME :AT MAY4"), ("Will \u{2019}e \u{2019}commodate me?", ",W 'E 'COMMODATE ME8"),
             ("The book\u{2014}comparatively\u{2014}is not good.", ",! BOOK--COMP>ATIVELY--IS N GD4"), ("anti-Communist", "ANTI-,COMMUNI/"),
             ("commerce", "-M]CE"), ("coming", "-+"), ("Company", ",-PANY"), ("Com\u{2019}ere", ",COM']E"), ("3\u{2014}commas", "#C--COMMAS"),
-            ("\u{201C}Come\u{201D} (coming) [comma]", "8,-E0 7-+7 ,7-MA7'"), ("O\u{2019}Comb", ",O',COMB"),
+            ("\u{201C}Come\u{201D} (coming) [comma]", "8,-E0 7-+7 ,7-MA7'"), ("O\u{2019}Comb", ",O',COMB"), ("\u{2019}Commodate me", "',COMMODATE ME"),
             ("e\u{2011}commerce", ";E-COMM]CE"), ("E\u{2011}COMMERCE", ";,,E-COMM]CE"),
         ]
         XCTAssertEqual(try written(examples.map(\.0), contracted), examples.map(\.1))
         // However the dash is typed. It reads back with blanks, as a listener needs it.
-        let dashes = ["\u{2014}", "\u{2013}", " \u{2014} ", " \u{2013} ", " - ", "--"]
+        let dashes = ["\u{2014}", "\u{2013}", " \u{2014} ", " \u{2013} ", " - ", "--", "---"]
         for (word, braille) in [("come", "COME"), ("Company", ",COMPANY"), ("COMMAS", ",,COMMAS")] {
             let cells = try written(dashes.map { "telecom\($0)\(word)" }, contracted)
             XCTAssertEqual(cells, dashes.map { _ in "TELECOM--" + braille })
             XCTAssertEqual(
                 try BrailleTranslator.translate(cells.map(brailleCells), table: contracted, direction: .brailleToPrint, workingIn: work),
                 dashes.map { _ in "telecom -- " + word }
+            )
+        }
+    }
+
+    /// "The contraction for com must not be used in contact with the apostrophe, hyphen or dash" (8.4.20, whose examples the first two
+    /// are), nor with a capital sign between, which "does not affect the use of adjacent contractions" (5.2.15). "now—come" was
+    /// ⠤⠤⠤, a longer dash, and "every".
+    func testBritishComHasNoSignAfterADash() throws {
+        try skipWithoutBritishTables()
+        let samples = [
+            ("in-comer", "9-COM]"), ("anti-Communist", "ANTI-,COMMUNI/"), ("O\u{2019}Comb", ",O',COMB"), ("O\u{2019}COMB", ",,O'COMB"), ("coming to come", "-+ 6-E"),
+            ("\u{201C}Come\u{201D} (coming)", "8,-E0 7-+7"),
+        ]
+        try assertWrites(samples, british)
+        let dashes = ["\u{2014}", "\u{2013}", " \u{2014} ", " \u{2013} ", " - ", "--"]
+        for (word, braille) in [("comely", "COMELY"), ("Company", ",COMPANY"), ("COMMAS", ",,COMMAS")] {
+            let cells = try written(dashes.map { "most\($0)\(word)" }, british)
+            XCTAssertEqual(cells, dashes.map { _ in "MO/--" + braille })
+            XCTAssertEqual(
+                try BrailleTranslator.translate(cells.map(brailleCells), table: british, direction: .brailleToPrint, workingIn: work),
+                dashes.map { _ in "most -- " + word }
             )
         }
     }
