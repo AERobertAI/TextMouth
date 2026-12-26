@@ -10,8 +10,8 @@ TextMouth edits an audiobook's audio, a recording's or an imported one's, in an 
 
 Opening the editor:
 
-- Edit Audio… is in a reader's Book menu, after Delete Transcript…, and first among the audio commands of a library row's context menu and its actions in VoiceOver's Actions menu, for one audiobook kept in a package of its own.
-  A feed's episode can't be edited while it belongs to its feed, and says "An episode in its feed can't be edited."
+- Edit Audio… is in a reader's Book menu, after Describe Pictures…, and first among the audio commands of a library row's context menu and its actions in VoiceOver's Actions menu, for one audiobook kept in a package of its own.
+  A feed's episode can't be edited while it belongs to its feed: its row has no Edit Audio…, and in its reader the command is dimmed.
   Move to Library… makes it a book of the library's own, and so editable.
 - A book of several tracks asks which one to edit, in a pop-up listing them by chapter name: the editor works on one track at a time.
   A book whose manifest plays stretches of its tracks as sections, as a DAISY audiobook's does, can't be edited yet.
@@ -86,7 +86,7 @@ Editing:
   With every preset deleted in Settings, Apply Filter starts VoiceOver on Cancel, since there is no preset to start on.
 - R punches in: it says what it will record and from which microphone, beeps, and records over the selection, or, with nothing selected, inserts at the cursor.
   R, S, or Space ends the recording and selects it, and Escape discards it.
-  Microphone for Punch In chooses the microphone, the one the Record window remembers too, apart from the input macOS uses for everything else.
+  Microphone for Punch In chooses the microphone, the one the New Recording window remembers too, apart from the input macOS uses for everything else.
 - Command-Z and Shift-Command-Z undo and redo; their buttons are named for the edit, as in "Undo Cut 2.5 Seconds".
 - The main Edit menu's Undo, Redo, Cut, Copy, Paste, and Select All are the editor's own while its window is in front, Undo and Redo named as their buttons are, and each available when its button is; in a sheet over the editor, and in every other window, they keep their usual meaning.
 
@@ -96,8 +96,9 @@ Editing:
 Saving and exporting:
 
 - Command-S saves into the book's file, in the format it keeps, saying the length and the format first; a save that takes a while announces each quarter.
-- If TextMouth is stopped while it saves, the book's audio stays as it was.
+- If TextMouth is stopped while it writes the new audio, the book's audio stays as it was, and your edits wait to be saved.
   The unfinished file is deleted when TextMouth starts an hour or more later.
+  If it is stopped once the new audio is in the book, the next launch finishes the save, and no edit is made twice.
 - A save moves the book's bookmarks and its saved reading position with the sound: one before every edit stays, one after an edit moves with the sound, and one inside a stretch cut or trimmed away goes to where that stretch was.
   In a book of several tracks, only those in the track saved move.
   A bookmark keeps its number and note.
@@ -166,7 +167,7 @@ Original audio, in the Storage tab's Audio Editing group, decides how long:
 
 - Keep.
 - Don't keep, which edits the book's file in place, so undo then stops at the audio as last saved.
-- Keep for a number of days (1 to 365, 1 by default) after the last edit, or, for a recording never edited, after it was saved.
+- Keep for a number of days, the default (1 to 365, 1 until you change it) after the last edit, or, for a recording never edited, after it was saved.
 
 A change applies to the recordings and edits you save from then on: an original already kept follows the choice in force when its book's audio was last saved.
 A book whose audio was last saved by version 0.6.4 or older holds no such choice.
@@ -221,7 +222,7 @@ On the Mac, when you export over an existing file, that file stays until the new
 Settings: "Preview filters before applying" and "Play half a second after each move", in the Audio Editing group of Storage settings, are on by default, and config.json keeps them as audioEditorPreviewsFilters and audioEditorPlaysAfterMoves.
 Filter Presets…, in the same group, lists the presets, to edit, add, reorder, delete, or reset them, each command a button of the preset's row and, when it can act, one of the row's VoiceOver actions and context menu items.
 The presets are saved in the library in use: a preset saved while the library is being moved is saved again in the moved library, even if the list was closed meanwhile, and a list left open through a move writes to the moved library afterwards.
-On the iPhone the two switches and Filter Presets… are in the Storage section of Settings, under Audio Editing.
+On the iPhone, Original audio, the two switches and Filter Presets… are in the Storage section of Settings, under Audio Editing.
 There, double-tapping a preset edits it, and its actions, also in a menu that a long press opens, are Reset, Move Up, Move Down, and Delete.
 Reset All to Defaults asks first there.
 The presets don't sync: each device has its own.
@@ -252,11 +253,11 @@ A book that was playing stays paused.
 <!-- id: audio-editor-iphone-screen; keys: Position, Step, time display, adjustable, Actions rotor, Headings rotor, iPad keyboard; src: TextMouth/Phone/PhoneAudioEditor.swift, TextMouth/Platform/iOS/Views/AudioEditor/PhoneAudioEditorView.swift, TextMouth/Views/ShortcutKeys.swift -->
 
 VoiceOver's order is the title, "Edit Audio:" and the book's name, Close, Position, Step, Status, Last message, then the Mac's four groups of buttons under their headings, which the Headings rotor moves between.
-VoiceOver starts on Position, which says the time as the Mac's does, and is adjustable: a swipe up or down moves the cursor by the step and reads the new time, and says "At the start." or "At the end." when it can go no further.
+VoiceOver starts on Position, which says the time as the Mac's does, and is adjustable: a swipe up or down moves the cursor by the step and reads the new time, and says "Already at the start." or "Already at the end." when it can go no further.
 Pressing Position plays or pauses.
 Step is adjustable too, between 0.1 seconds, 1 second, which it starts on, and 10 seconds, the Mac's three skips; pressing it chooses the next step, and from the longest the shortest.
 Position's Actions rotor holds the commands used most while moving: Play/Pause, Mark In, Mark Out, Play Selection, Cut, Undo, and Add Marker, each named as its button is now, so Undo names the edit it would undo.
-Position has three rotors of its own, Chapters, Markers, and Pauses, each offered only while the audio has some; a flick down lands on the next and a flick up on the one before, saying where as the Mac's commands do, and VoiceOver's boundary sound means there is none that way.
+Position has three rotors of its own, Chapter Markers, Markers, and Pauses, each offered only while the audio has some; a flick down lands on the next and a flick up on the one before, saying where as the Mac's commands do, and VoiceOver's boundary sound means there is none that way.
 None is offered while a punch-in records.
 With a hardware keyboard, press Command-Slash to list the editor's shortcuts.
 They work while no sheet or question covers the editor.
@@ -266,7 +267,8 @@ A dimmed button names none, nor does a command that has no key on the iPhone, an
 On the iPhone, Escape presses Close, as VoiceOver's two-finger scrub does.
 It asks about unsaved edits and leaves a recording in progress alone.
 To clear a selection, press Clear Selection.
-Keys that cut, trim, add a marker, or record need Command or Control (see [Settings: the Shortcuts tab](settings-shortcuts.md#on-the-iphone)).
+A key without Command or Control only plays, moves, shows the markers, or says something there (see [Settings: the Shortcuts tab](settings-shortcuts.md#on-the-iphone)).
+So the Mac's I, O, C, Option-N, Option-Shift-N, M, Delete, T, Shift-S, Shift-C, F, and R do nothing; press the buttons, or give those commands keys with Command or Control.
 Nothing is announced while the audio plays.
 The drawn waveform is hidden from VoiceOver.
 
