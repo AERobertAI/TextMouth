@@ -230,7 +230,8 @@ Back on the main actor it re-checks, in this order, and puts the new copy back a
 - the library's copy is still the row the work was made from (DuplicateCopyWording.changedWhileReplacing(bookTitle:)); and
 - replacementRefusal(of:) is clear.
 Then finishReplacing commits.
-The sheet dims its choices and shows a SheetWorkIndicator with DuplicateCopyWording.replacing(bookTitle:), which VoiceOver hears once if the work lasts ImportDecisionSheet.announcementDelay (1 second); the iPhone's sheet does not announce it yet (a follow-up).
+The sheet dims its choices and shows a SheetWorkIndicator with DuplicateCopyWording.replacing(bookTitle:), which VoiceOver hears once if the work lasts OperationFailureNotice.workDelay (1 second).
+Both apps' sheets go through OperationFailureNotice.run(_:saying:); the iPhone's says it behind VoiceOver's own words (PhoneAnnouncer.say).
 
 ### Reading the new copy again
 <!-- id: reading-new-copy-again; keys: charset, code page, braille code, reread, BOM; src: TextMouth/Services/DuplicateReplacement.swift, TextMouth/Parsers/TextEncodingGuesser.swift -->

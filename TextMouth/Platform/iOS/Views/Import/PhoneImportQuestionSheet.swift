@@ -14,8 +14,8 @@ import SwiftUI
 ///
 /// An answer can take a while (Replace Existing reads a long braille book
 /// again, off the main actor): the choices are dimmed until it is done, so
-/// none is given twice, and a spinner beside "Replacing ..." shows that the
-/// sheet is working.
+/// none is given twice, a spinner beside "Replacing ..." shows that the sheet
+/// is working, and VoiceOver is told so, as in the Mac's sheet.
 struct PhoneImportQuestionSheet: View {
     /// What the sheet shows.
     let question: PhoneImportQuestion
@@ -45,14 +45,20 @@ struct PhoneImportQuestionSheet: View {
 
     /// Gives `answer` to the question: the choices are dimmed and the last
     /// failure cleared while it is carried out, then the failure it ends in,
-    /// if any, is shown and spoken (`OperationFailureNotice.run`).
+    /// if any, is shown and spoken (`OperationFailureNotice.run`). Replace
+    /// Existing that takes a while says that it is working, after VoiceOver's
+    /// own words about the press.
     private func give(_ answer: ImportDecisionAnswer) {
         guard !isAnswering else { return }
-        workLabel = answer == .replaceExisting
+        let words = answer == .replaceExisting
             ? question.duplicateTitle.map { DuplicateCopyWording.replacing(bookTitle: $0) }
             : nil
+        workLabel = words
         let onAnswer = onAnswer
-        OperationFailureNotice.run({ await onAnswer(answer) }, isWorking: $isAnswering, failureMessage: $failureMessage)
+        OperationFailureNotice.run(
+            { await onAnswer(answer) }, isWorking: $isAnswering, failureMessage: $failureMessage,
+            saying: words, announce: { PhoneAnnouncer.say($0) }
+        )
     }
 
     var body: some View {
