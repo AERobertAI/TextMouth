@@ -156,7 +156,8 @@ final class InterfaceTextPackFixtureTests: XCTestCase {
 
     /// Faults the pack refuses as it opens: the magic, the version, the flags, a cut file, an entry count that is not the
     /// ID count. Faults in a blob, found as it is decoded: the lookup shows English and reports once. Then every byte of
-    /// the file changed to other values, which must never trap, whatever the result.
+    /// the file changed to other values, which must never trap, whatever the result: a changed byte of one blob's stream is
+    /// read by that blob's decode alone, and one of the header or the directory may be read by any.
     func testCorruptCopiesOfARealPackGiveEnglishAndNeverTrap() throws {
         let whole = try Data(contentsOf: try fixture("lines.pack"))
         let spanish = 4
@@ -193,13 +194,19 @@ final class InterfaceTextPackFixtureTests: XCTestCase {
             XCTAssertEqual(log.messages.count, 1, "\(name): \(log.messages)")
         }
 
+        // The blobs in the directory's order, each with its decode and the place of its stream.
+        var decodes: [(InterfaceTextPack) throws -> Void] = [{ _ = try $0.idList() }, { _ = try $0.notes() }]
+        for language in ["en", "ar", "es", "ja", "ru"] { decodes.append { _ = try $0.entries(language: language) } }
+        let streams = decodes.indices.map { blob in
+            let start = Int(u32(whole, at: position(blob: blob, field: 12)))
+            return start..<start + Int(u32(whole, at: position(blob: blob, field: 16)))
+        }
         for index in 0..<whole.count {
-            for value in [UInt8(0), 0x01, 0x7F, 0x80, 0xFF, whole[index] ^ 0x10] {
-                var changed = whole
-                changed[index] = value
-                guard let pack = try? InterfaceTextPack(data: changed) else { continue }
-                _ = try? pack.idList()
-                for language in ["en", "ar", "es", "ja", "ru"] { _ = try? pack.entries(language: language) }
+            let reached = streams.firstIndex { $0.contains(index) }.map { [$0] } ?? Array(decodes.indices)
+            XCTAssertEqual(reached.count == 1, index >= position(blob: decodes.count, field: 0), "byte \(index)")
+            for value in [UInt8(0), 0x01, 0x7F, 0x80, 0xFF, whole[index] ^ 0x10] where value != whole[index] {
+                guard let pack = try? InterfaceTextPack(data: patchedByte(whole, at: index, to: value)) else { continue }
+                for blob in reached { try? decodes[blob](pack) }
             }
         }
     }
