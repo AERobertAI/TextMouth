@@ -45,6 +45,35 @@ final class BookExportDeliveryTests: XCTestCase {
         XCTAssertEqual(try String(contentsOf: target, encoding: .utf8), "Someone else's")
     }
 
+    /// A successful write to an open file need not reach the name the
+    /// listener chose. An export must not claim another app's replacement
+    /// as its own, or let a move across disks discard the original.
+    func testACopyThatLosesItsNameBeforeItFinishesFails() throws {
+        let folder = try makeSandboxDirectory("Delivery Changed")
+        let file = folder.appendingPathComponent("source.txt")
+        let package = folder.appendingPathComponent("package.rtfd", isDirectory: true)
+        let manager = FileManager.default
+        try manager.createDirectory(at: package, withIntermediateDirectories: false)
+        try Data("new".utf8).write(to: file)
+        try Data("new".utf8).write(to: package.appendingPathComponent("TXT.rtf"))
+
+        for source in [file, package] {
+            let target = folder.appendingPathComponent("copy-" + source.lastPathComponent)
+            let moved = folder.appendingPathComponent("moved-" + source.lastPathComponent)
+            XCTAssertThrowsError(
+                try BookExportService.copyExclusively(source, to: target) { from, made, descriptor in
+                    try BookExportService.copyIntoCreatedItem(from, made, descriptor)
+                    try manager.moveItem(at: made, to: moved)
+                    try Data("Someone else's".utf8).write(to: made, options: .withoutOverwriting)
+                }
+            ) { error in
+                XCTAssertEqual((error as? CocoaError)?.code, .fileWriteFileExists)
+            }
+            XCTAssertEqual(try String(contentsOf: target, encoding: .utf8), "Someone else's")
+            XCTAssertTrue(manager.fileExists(atPath: source.path))
+        }
+    }
+
     /// A folder, such as an RTFD package or an audiobook's tracks, is copied
     /// with everything in it, nested folders included.
     func testTheCoordinatedCopyCopiesAFolderWhole() throws {

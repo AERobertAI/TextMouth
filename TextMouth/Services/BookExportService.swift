@@ -1786,6 +1786,8 @@ enum BookExportService {
     /// written and it throws `CocoaError.fileWriteFileExists`. It notes the
     /// identity of the item it created (`ItemIdentity`: its volume and file
     /// number) the moment it exists, then copies into it (`copyContents`).
+    /// Before reporting success or letting a move remove its source, it
+    /// checks that this copy still holds the name.
     ///
     /// When the copy then fails, the item at `target` is removed only while
     /// it is still the one this copy created: another app's file that took
@@ -1819,6 +1821,7 @@ enum BookExportService {
                 removeItem(at: target, ifStill: made)
                 throw error
             }
+            try verifyCopy(at: target, made: made)
             return
         }
         let descriptor = open(target.path, O_RDWR | O_CREAT | O_EXCL | O_CLOEXEC, S_IRUSR | S_IWUSR)
@@ -1840,6 +1843,15 @@ enum BookExportService {
             removeItem(at: target, ifStill: made)
             throw posixError(code)
         }
+        try verifyCopy(at: target, made: made)
+    }
+
+    /// Writing to a descriptor can succeed even after another program moves
+    /// the file away or takes its name. The same can happen to a folder.
+    private static func verifyCopy(at target: URL, made: ItemIdentity?) throws {
+        guard let made else { throw POSIXError(.EIO) }
+        guard let found = ItemIdentity(ofItemAt: target) else { throw posixError(errno) }
+        guard found == made else { throw targetExistsError(target) }
     }
 
     /// The copy `copyExclusively` makes into the item it created at
