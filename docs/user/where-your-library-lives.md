@@ -134,14 +134,14 @@ The alert names the book and where it is, as in "The book Harbour Pilots is stor
 Import it again, which asks about the duplicate, and choose Replace Existing so that the copy stored in the data directory takes its place, or remove it from the library, then move the data directory again."
 The title and path are the book's own.
 
-Replace Existing puts the new copy, which is stored in the data directory, in place of the existing one, under the same ID, keeping its reading position, bookmarks, and settings (see [Adding books](duplicate-books.md)).
+Replace Existing puts the new copy, which is stored in the data directory, in place of the existing one, under the same ID, keeping its reading position, bookmarks, and settings (see [Duplicate books and Replace Existing](duplicate-books.md)).
 Keep Both would leave the book outside the data directory, and the move would stop again.
 
 ### What a move waits for
 <!-- id: what-move-waits; keys: waits, imports, text extraction, feed rules; src: TextMouth/Services/StorageGeneration.swift, TextMouth/ViewModels/DataDirectoryMoveProgress.swift -->
 
-An import, text extraction, or book analysis under way finishes first, and the move's progress says which it waits for; any that start meanwhile wait until the move is over.
-A move also waits for the feed rules' deletion of downloads under way, saying "Waiting for feed downloads to be deleted...", and a rule's deletion waits while a move copies the library.
+What is under way in the library's files finishes first: an import, a save in the audio editor, text extraction, book analysis, the reading of books' details, the saving of feeds, and the removal of a download by a feed's rule or by sync.
+The move's progress says which it waits for, as in "Waiting for the current import to finish...", and any that start meanwhile wait until the move is over.
 
 ### How the copy is made
 <!-- id: how-copy-made; keys: staging copy, symbolic link, rename into place, empty destination; src: TextMouth/Services/DataDirectoryMigrator.swift -->
