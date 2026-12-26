@@ -27,7 +27,7 @@ Playlists, CUE sheets, and audio that TextMouth converts are in [Adding playlist
 - Each button is named by its menu command, and VoiceOver adds the command's key in words when it has one, as in "Open Book…, Command + O".
 - Choosing a button closes the sheet and then does what its menu command does, each described below.
 - Cancel, or Escape, closes the sheet and does nothing.
-- A button is dimmed when you have set its action to work only in reader windows, which you can for Open Book…, New from Text…, New Recording…, and Add from URL…, under Works in in the Shortcuts tab of Settings.
+- A button is dimmed when you have set its action to work only in reader windows, which you can for Open Book…, New from Text…, New Recording…, and Add from URL…, under Works in, in the Shortcuts tab of Settings.
   Its hint then ends "Not available in this window."
 - On the iPhone, the Library's Add to Library button opens a sheet of Open Book…, Import Folder…, New from Text…, New Recording…, Add Feed…, and Add from URL…
   When you close it without choosing, VoiceOver returns to the button.
