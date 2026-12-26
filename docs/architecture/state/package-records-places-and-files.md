@@ -91,6 +91,7 @@ It shares BookWords.landing and TextAnchorFinder.settled and onlyBestSpot with t
 
 Moving them when a rebuild writes the text (T06, branch D): MarkdownCacheService.writeCache(for:) copies the old content.md and the book's places aside before it writes (PlaceSnapshot.keep, in MachineLocalPaths.placeSnapshots).
 After writing it moves the places with PlaceSnapshot.movePlaces(to:), through PlaceRelocator.relocate(_:from:to:), which builds a relocator only when some place does not stand.
+A pass that [follows a switch](imports-slides-sheets.md#the-switches-for-headers-footers-and-comments) moves them before it writes, while both texts are there, and writes nothing when they can't be moved (`BatchWrite.movePlaces`).
 The copy also holds how the old text reads its tables, taken from the package's record and not from the book's row: a re-read has already given the book its new reading by then (B92).
 Nothing is copied for a book with no places, one in an Edit Text session, one whose content.md is only in the cloud, one whose new text is unchanged, or a spreadsheet whose text came from another device and was never read here (`Book.recordsNoReadingHere`, FR58).
 Such a spreadsheet's places are found in their cells when it is opened.

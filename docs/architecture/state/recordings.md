@@ -61,6 +61,8 @@ A saved recording.
 
 - Owner: the library, as for any import.
   RecordingWindowModel.librarySaver has RecordingEncoder write the take as an M4A beside it (AAC, one channel, at the highest bit rate up to 64 kbit/s the encoder accepts at the take's sample rate, the title tagged).
+  `RecordingEncoder.measure` compares the file with the take before the chapters are added.
+  One that is shorter by more than `ImportAudioConverter.soundLengthError`, or whose take can't be measured, keeps the take in the package whatever the policy, and VoiceOver says so (`SavedRecording.lacksSound`, B270).
   Then LibraryViewModel.saveRecording runs FileImportService.importRecording on the import queue, as storage work:
   - the package is staged and published with one rename, holding:
     - the M4A,

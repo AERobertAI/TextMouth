@@ -220,6 +220,7 @@ Then the unsaved-changes guard flushes what is pending and, with nothing unsaved
 Step 4 is the work a quit must not cut off, which is one list of QuitHold.Work (AppDelegate.heldWork), each with a kind, a longest wait, and a phrase for what it is doing:
 - "feed downloads" keep their place, for 3 seconds at most (FeedQuitHold.longestWait), saying "keeping the place of your feed downloads for next time".
 - "text re-reads" finish a book's text that is being read again, for 10 seconds at most (TextRereads.longestQuitWait), saying "reading a book's text again", or "reading the text of 3 books again" when several run.
+  A password being taken off a book counts as one, and is said as "removing a book's password".
 - "speech exports" stop with their finished chapters kept, for 5 seconds at most (SpeechExportsUnderWay.longestQuitWait), saying "stopping a speech export with the chapters it finished kept", or "stopping 2 speech exports with the chapters they finished kept" when several run.
 - "feed records" finish the feed changes still queued to write, for 10 seconds at most (FeedStore.longestQuitWait, FeedStore.quitWork(longestWait:)), saying "saving the changes to your feed subscriptions"; one it gives up on is reported as unsaved first (QuitHold.Work.gaveUp), with no Retry.
 - "sync" records the last changes, such as the place just left, and copies them into the sync folder, for 2 seconds at most (SyncCenter.quitWork(), B299).
