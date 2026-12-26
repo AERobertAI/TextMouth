@@ -380,8 +380,8 @@ struct PhoneImportCopyItem: Equatable, Sendable {
         guard let walk = FileManager.default.enumerator(
             at: url, includingPropertiesForKeys: Array(keys), options: [],
             errorHandler: { folder, error in
-                // Passed over, a folder that can't be listed now, such as one in the cloud without a connection, would be
-                // missing from the book without a word. A hidden one, such as a USB stick's trash, belongs to no book
+                // Passed over, a folder that can't be listed now, such as one in the cloud that times out (TN3150), would
+                // be missing from the book without a word. A hidden one, such as a USB stick's trash, belongs to no book
                 // but a TextMouth package.
                 let inside = folder.resolvingSymlinksInPath().path.dropFirst(base.count)
                 let isPassedOver = inside.contains("/.") && url.pathExtension.lowercased() != "tmb"
