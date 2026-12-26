@@ -122,7 +122,7 @@ Which books go when, in `SyncCenter.backUpBooks`:
 - each blob has 60 seconds, counting only time stalled; a cancelled fetch stops between files and the pointer says what is here, so the next fetch goes on;
 - each file is written at its manifest path, and the host sets the row's `filePath` (`syncDidFetch`), unless TextMouth has replaced the file of that name here (B235); the device's own record is kept;
 - the row's name is the one an import gives, the file or folder at the top of the package, and for loose DAISY files the one that stands for the book (`StoreManifest.rowNames(in:)`);
-- where several could open it, it is the one that opens on the device that made the version (`StoreManifest.opens`, `nameToOpen(in:)`, B237); 0.6.11 passes over the key and opens the first by name;
+- where several could open it, it is the one that opens on the device that made the version (`StoreManifest.opens`, `nameToOpen(in:)`, B237); 0.6.12 and earlier pass over the key and open the first by name;
 - the next scan mends a row that names a file no longer there (`nameMissed`);
 - on the iPhone the package is left out of iCloud Backup.
 
@@ -227,7 +227,7 @@ When two devices record versions before either sees the other's, the registers k
 - `keptBothUsingOwnFile` stays until the listener has been told of the [other file that was kept](library-sync-devices.md#a-file-changed-on-two-devices-at-once), and is cleared only for the same book, store and manifest (`reportedKeptFiles`, FU109).
 - `readingFilesChanged` says that new picture descriptions or Kindle page numbers came, so a row that a failed save left behind still reads its text again.
 
-An older TextMouth drops the keys it doesn't know when it writes the pointer: 0.6.11 and earlier the first two and `unheld`, 0.6.13 the last two.
+An older TextMouth drops the keys it doesn't know when it writes the pointer: 0.6.12 and earlier all four and `unheld`, 0.6.13 the last two.
 
 ### Dating an upload
 <!-- id: library-sync-upload-stamps; keys: B136, beginBackup, AwaitingBook, finishUpload, recordContent, joiningStamp; src: TextMouth/Services/Sync/SyncCenter.swift, TextMouth/Services/Sync/SyncEngine.swift -->

@@ -72,7 +72,7 @@ An older TextMouth on another device reads the book's record as before but has n
 A text can become a recording, as when Replace Existing puts a narrated EPUB in its place, or a recording a text.
 What you save in the book then goes to the other devices together with the new file.
 On a device that still has the text, you can read on until the recording comes: your place and bookmarks go to where the recording reads their words.
-A device with version 0.6.11 or earlier may not find them.
+A device with version 0.6.12 or earlier may not find them.
 A place in a recording can't be found in a text: when a text comes in the recording's place, a reading position or bookmark that you had just saved on another device can be at the wrong place.
 
 Replace Existing also works with sync off, for a book that isn't downloaded there too: the new copy goes to the other devices once sync is on again.
