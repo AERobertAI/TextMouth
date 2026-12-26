@@ -77,24 +77,24 @@ package final class OfficeBlockWriter {
     /// The document that was read: the blocks, and how many page breaks the
     /// body holds. A document that names no heading keeps the headings
     /// textutil's reading finds by size, as the rich-text reader does; the
-    /// notes follow the body, each followed by its own.
+    /// notes follow the body, each followed by its own, and the comments, if
+    /// any are read, follow the notes.
     /// - Throws: `DocumentTooLargeError`.
     package func finish() throws -> (blocks: [RTFBlock], pageBreaks: Int) {
         var blocks = try main.builder.finish(lastParagraph: .body, inTable: false)
         // A picture's description is no part of a paragraph's text, so the
         // guess neither counts it nor makes a heading of it.
         if !hasHeadings { blocks = RTFSizeHeadings.apply(to: blocks) }
-        try appendNotes(of: main, to: &blocks)
+        let notes = Self.notes(of: main)
+        for note in notes.filter({ !$0.isComment }) + notes.filter(\.isComment) {
+            blocks += try note.builder.finish(lastParagraph: .body, inTable: false)
+        }
         return (blocks, main.builder.pageBreaks)
     }
 
-    /// Appends the blocks of the notes of `flow`, each followed by the notes
-    /// of its own.
-    private func appendNotes(of flow: OfficeFlow, to blocks: inout [RTFBlock]) throws {
-        for note in flow.committedNotes {
-            blocks += try note.builder.finish(lastParagraph: .body, inTable: false)
-            try appendNotes(of: note, to: &blocks)
-        }
+    /// The notes and comments of `flow`, each followed by those of its own.
+    private static func notes(of flow: OfficeFlow) -> [OfficeFlow] {
+        flow.committedNotes.flatMap { [$0] + notes(of: $0) }
     }
 
     // MARK: Words
@@ -259,6 +259,11 @@ package final class OfficeBlockWriter {
             paragraph.startsPageAfter = false
         }
         try record(paragraph)
+        // The first words of a comment follow the name of who wrote it.
+        if hasWords, let lead = flow.commentLead {
+            flow.commentLead = nil
+            try flow.builder.appendText(lead + " ", bold: false, italic: false, size: 0)
+        }
         for piece in paragraph.pieces {
             switch piece {
             case .text(let words, _), .picture(let words):
@@ -393,6 +398,18 @@ package final class OfficeBlockWriter {
         paragraphSincePendingBreak = false
     }
 
+    // MARK: Headers and footers (DR16)
+
+    /// A section of the main text begins, on whose pages `texts` stand: those
+    /// that are new are read before its first words (`RTFBlockBuilder`).
+    func beginSection(margins texts: [MarginText]) {
+        main.builder.beginSection(margins: texts)
+    }
+
+    /// Whether what begins now stands in the main text itself: in no note, no
+    /// table, and no other paragraph.
+    var isInMainText: Bool { flow === main && flow.tableDepth == 0 && flow.paragraphs.isEmpty }
+
     // MARK: Tables
 
     /// A table begins; one inside a cell is read into the cell around it,
@@ -443,8 +460,10 @@ package final class OfficeBlockWriter {
     /// The body of a note begins: its paragraphs follow the main text, are
     /// not paged, and are read only if the paragraph that holds its
     /// reference is read.
-    package func beginNote() {
-        let note = OfficeFlow(includesPages: false, limit: limit)
+    /// - Parameter commentLead: for a comment, what its first words follow
+    ///   (`MarginWording.comment(by:)`).
+    package func beginNote(commentLead: String? = nil) {
+        let note = OfficeFlow(includesPages: false, limit: limit, commentLead: commentLead)
         if let last = flow.paragraphs.indices.last {
             flow.paragraphs[last].notes.append(note)
         } else {

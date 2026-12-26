@@ -14,10 +14,11 @@ import Foundation
 ///   else by the mark `wx:t` shows), and a bullet and tab that begin a
 ///   paragraph, which is how textutil writes a list, make it a bullet item;
 /// - hidden text (`w:vanish`) and tracked deletions (an `aml:annotation` of
-///   type Word.Deletion, and `w:delText`) are not read; insertions are;
-///   comments, headers, and footers are not read; the body of a footnote or
-///   endnote follows the main text; text boxes are read in place; a field is
-///   read for its result (`w:instrText` never);
+///   type Word.Deletion, and `w:delText`) are not read; insertions are; the
+///   body of a footnote or endnote follows the main text; headers and footers
+///   are read where they first apply, and comments after the notes, each only
+///   when the listener asks for them (`MarginReading`); text boxes are read in
+///   place; a field is read for its result (`w:instrText` never);
 /// - pages begin at `w:br w:type="page"` and `w:pageBreakBefore`, direct or by
 ///   style.
 ///
@@ -62,6 +63,15 @@ package final class WordMLReader: OfficeXMLReader {
     /// many have started.
     private let sectionsStartPages: [Bool]
     private var sectionsStarted = 0
+    /// The headers and footers of each section, in the order their properties
+    /// (`w:sectPr`) end them, empty when they are not read; and how many of
+    /// those sections have ended.
+    private let margins: [[MarginText]]
+    private var sectionsEnded = 0
+    /// Whether comments are read, and then, for each annotation open, whether
+    /// it is a comment, whose end ends a note.
+    private let readsComments = MarginReading.current.readsComments
+    private var annotationsAreComments: [Bool] = []
 
     /// Whether `w:body` has begun, and whether `w:pPr` and `w:rPr` are open.
     private var inBody = false
@@ -76,6 +86,8 @@ package final class WordMLReader: OfficeXMLReader {
         /// What the paragraph's style says of its text.
         var styleRun = WordMLRunProperties()
         var isStarted = false
+        /// Whether its properties hold those of the section it ends.
+        var endsSection = false
     }
     private var paragraphs: [OpenParagraph] = []
 
@@ -104,9 +116,11 @@ package final class WordMLReader: OfficeXMLReader {
     private var drawings: [(drawing: DOCXDrawing, firstWaiting: Int)] = []
 
     /// Prepares to read `data`, the document, whose sections after the first
-    /// begin pages as `sectionsStartPages` says (empty when pages are not asked for).
-    package init(data: Data, file: String, includesPages: Bool, limit: Int64, sectionsStartPages: [Bool] = []) {
+    /// begin pages as `sectionsStartPages` says (empty when pages are not asked
+    /// for), and whose sections have the headers and footers `margins`.
+    package init(data: Data, file: String, includesPages: Bool, limit: Int64, sectionsStartPages: [Bool] = [], margins: [[MarginText]] = []) {
         self.sectionsStartPages = sectionsStartPages
+        self.margins = margins
         writer = OfficeBlockWriter(includesPages: includesPages, limit: limit)
         super.init(data: data, file: file, format: .wordml, usualPrefixes: Self.usualPrefixes)
     }
@@ -161,9 +175,12 @@ package final class WordMLReader: OfficeXMLReader {
         // Before the body: the names, the styles, and the lists.
         guard inBody else { return startDefinition(name, attributes) }
 
-        // What is not read: comments, deletions, headers and footers (which
-        // live in the sections' properties), and the text of deletions.
+        // What is not read: comments, unless they are asked for, deletions,
+        // headers and footers (which live in the sections' properties and were
+        // read before), and the text of deletions.
+        if name == "w:sectPr", inParagraphProperties, !paragraphs.isEmpty { paragraphs[paragraphs.count - 1].endsSection = true }
         if isSkipped(name, attributes) { return skipSubtree() }
+        if name == "aml:annotation", readsComments { try beginAnnotation(attributes) }
 
         // Properties are read into the paragraph or the run they belong to.
         switch name {
@@ -265,7 +282,14 @@ package final class WordMLReader: OfficeXMLReader {
         case "w:r":
             if let run = runs.popLast(), run.isStarted { writer.endSpan() }
         case "w:p":
-            if let paragraph = paragraphs.popLast(), paragraph.isStarted { try endParagraph() }
+            guard let paragraph = paragraphs.popLast() else { break }
+            if paragraph.isStarted { try endParagraph() }
+            if paragraph.endsSection {
+                sectionsEnded += 1
+                beginSection()
+            }
+        case "aml:annotation":
+            if annotationsAreComments.popLast() == true { writer.endNote() }
         case "w:footnote", "w:endnote": writer.endNote()
         case "w:trPr": inRowProperties = false
         case "w:tc": try writer.endCell()
@@ -283,13 +307,35 @@ package final class WordMLReader: OfficeXMLReader {
         case "w:sectPr", "w:delText", "w:del", "w:moveFrom", "w:instrText", "w:hdr", "w:ftr", "w:binData", "w:docPr":
             return true
         case "aml:annotation":
-            // Only an insertion holds words that are read: a deletion is gone,
-            // a comment is not read, and the rest (a bookmark, a formatting
-            // change) hold none.
-            return attributes["w:type"] != "Word.Insertion"
+            // Only an insertion, and a comment when it is asked for, holds
+            // words that are read: a deletion is gone, and the rest (a
+            // bookmark, a formatting change) hold none.
+            return attributes["w:type"] != "Word.Insertion" && !(readsComments && attributes["w:type"] == Self.comment)
         default:
             return false
         }
+    }
+
+    /// The type of the annotation that is a comment.
+    private static let comment = "Word.Comment" // l10n: no (a value in a file)
+
+    /// An annotation that is read begins: an insertion, whose words are the
+    /// text's, or a comment, which is hidden with the run it stands in.
+    private func beginAnnotation(_ attributes: [String: String]) throws {
+        let isComment = attributes["w:type"] == Self.comment
+        if isComment {
+            try startRunIfNeeded()
+            // Its end is then not heard of.
+            if runs.last?.isHidden == true { return skipSubtree() }
+            writer.beginNote(commentLead: MarginWording.comment(by: attributes["aml:author"] ?? ""))
+        }
+        annotationsAreComments.append(isComment)
+    }
+
+    /// A section begins: the first, or the one after the paragraph that ended
+    /// the section before.
+    private func beginSection() {
+        if margins.indices.contains(sectionsEnded) { writer.beginSection(margins: margins[sectionsEnded]) }
     }
 
     // MARK: Paragraphs and runs
@@ -388,7 +434,9 @@ package final class WordMLReader: OfficeXMLReader {
         case "w:list": listDefinition = nil; currentList = attributes["w:ilfo"]
         case "w:ilst":
             if let list = currentList, let definition = attributes["w:val"] { sheet.addList(list, definition: definition) }
-        case "w:body": inBody = true
+        case "w:body":
+            inBody = true
+            beginSection()
         default:
             if inConditionalFormatting {
                 break
@@ -437,10 +485,10 @@ package final class WordMLReader: OfficeXMLReader {
 // MARK: - The Sections
 
 /// A first pass over a Word 2003 XML document that finds how each of its
-/// sections (`wx:sect`) begins. A section's type is stated at its end, in
-/// its `w:sectPr` (`w:type`: next page is the default, then continuous, even
-/// page, and odd page), after the words the section begins, so the reader
-/// that writes the pages needs it beforehand.
+/// sections (`wx:sect`) begins, and, when they are read, its headers and
+/// footers. Both are stated at a section's end, in its `w:sectPr` (`w:type`:
+/// next page is the default, then continuous, even page, and odd page), after
+/// the words the section begins, so the reader needs them beforehand.
 package final class WordMLSectionScanner: OfficeXMLReader {
     /// For each section in document order, whether it begins a page (its type
     /// is not continuous).
@@ -450,21 +498,32 @@ package final class WordMLSectionScanner: OfficeXMLReader {
     private var openSections: [(depth: Int, index: Int)] = []
     private var inSectionProperties = false
 
+    /// The headers and footers of each section, in the order the sections end:
+    /// its own, and for the pages it names none for, those of the section
+    /// before, as Word links them. A document may have the properties of its
+    /// sections without the `wx:sect` around them.
+    private(set) var margins: [[MarginText]] = []
+    /// Reads them; nil when they are not read.
+    private var marginReader = MarginReading.current.readsHeadersAndFooters ? WordMLMarginReader() : nil
+
     /// The most sections noted; a document with more has pages only up to them.
     private static let mostSections = 100_000
 
-    /// For each section of the Word 2003 XML in `data`, whether it begins a page.
+    /// The scanner that has read the Word 2003 XML in `data`.
     /// - Throws: whatever reading the document throws.
-    package static func scan(_ data: Data) throws -> [Bool] {
+    static func scan(_ data: Data) throws -> WordMLSectionScanner {
         let scanner = WordMLSectionScanner(
             data: data, file: "the document", format: .wordml, usualPrefixes: WordMLReader.usualPrefixes // l10n: no (a parser's damage reason)
         )
         try scanner.read()
-        return scanner.startsPage
+        return scanner
     }
 
     /// A section starts, or its properties, or their type.
     package override func startElement(_ name: String, attributes: [String: String]) {
+        // The section as it was before a tracked change is no section's.
+        if marginReader != nil, name == "aml:annotation", attributes["w:type"] != "Word.Insertion" { return skipSubtree() }
+        if marginReader?.start(name, attributes) == true { return }
         switch name {
         case "wx:sect":
             if startsPage.count < Self.mostSections { startsPage.append(true) }
@@ -483,7 +542,115 @@ package final class WordMLSectionScanner: OfficeXMLReader {
 
     /// A section or its properties end.
     package override func endElement(_ name: String) {
+        if let finished = marginReader?.end(name) { margins.append(finished) }
         if name == "wx:sect" { _ = openSections.popLast() }
         if name == "w:sectPr" { inSectionProperties = false }
+    }
+
+    /// Text: a header's or a footer's, or the code of a field in one.
+    package override func characters(_ text: String) {
+        marginReader?.characters(text)
+    }
+}
+
+// MARK: - The Headers and Footers
+
+/// Reads the headers and footers in the sections' properties (`w:hdr` and
+/// `w:ftr` in `w:sectPr`), by the rules the DOCX reader reads a header part by.
+private struct WordMLMarginReader {
+    /// The pages a header can stand on (its `w:type`), in the order they are
+    /// read: the ordinary pages' is called odd.
+    private static let pages = ["first", "odd", "even"]
+
+    /// Whether the document's even pages have their own, which its properties
+    /// say before the text.
+    private var hasEvenPages = false
+    /// Whether the section being read has a title page.
+    private var hasTitlePage = false
+    /// The headers and footers in force, by their places in `pages`.
+    private var headers: [Int: MarginText] = [:]
+    private var footers: [Int: MarginText] = [:]
+
+    /// The header or footer open: its element, its place in `pages`, its
+    /// lines, and the fields being read.
+    private var open: (element: String, place: Int, lines: MarginLines, fields: WordMarginFields)?
+    /// Whether the words being read are a run's text or a field's code, and
+    /// whether the run is hidden.
+    private var inText = false
+    private var inCode = false
+    private var isHidden = false
+
+    /// An element starts.
+    /// - Returns: whether it is in a header or footer.
+    mutating func start(_ name: String, _ attributes: [String: String]) -> Bool {
+        guard open != nil else {
+            switch name {
+            case "w:evenAndOddHeaders": hasEvenPages = DOCXOnOff.isOn(attributes["w:val"])
+            case "w:sectPr": hasTitlePage = false
+            case "w:titlePg": hasTitlePage = DOCXOnOff.isOn(attributes["w:val"])
+            case "w:hdr", "w:ftr":
+                let place = attributes["w:type"].flatMap { Self.pages.firstIndex(of: $0) } ?? 1
+                open = (name, place, MarginLines(), WordMarginFields())
+                return true
+            default: break
+            }
+            return false
+        }
+        switch name {
+        case "w:p": open?.lines.beginParagraph()
+        case "w:r": isHidden = false
+        case "w:vanish": isHidden = DOCXOnOff.isOn(attributes["w:val"])
+        case "w:t": inText = true
+        case "w:instrText": inCode = true
+        case "w:tab": open?.lines.add("\t")
+        case "w:br", "w:cr": open?.lines.add("\n")
+        case "w:noBreakHyphen": open?.lines.add("-")
+        case "w:pgNum": open?.lines.add(MarginText.pageNumber(""))
+        case "w:fldSimple": add { $0.beginSimple(code: attributes["w:instr"]) }
+        case "w:fldChar": add { $0.character(type: attributes["w:fldCharType"]) }
+        default: break
+        }
+        return true
+    }
+
+    /// Adds what `advance` says to write where a field begins or ends.
+    private mutating func add(_ advance: (inout WordMarginFields) -> String) {
+        guard var fields = open?.fields else { return }
+        open?.lines.add(advance(&fields))
+        open?.fields = fields
+    }
+
+    /// An element ends.
+    /// - Returns: the headers and footers of the section whose properties
+    ///   ended, if they did.
+    mutating func end(_ name: String) -> [MarginText]? {
+        guard let margin = open else { return name == "w:sectPr" ? section() : nil }
+        switch name {
+        case margin.element:
+            if name == "w:hdr" {
+                headers[margin.place] = MarginText(.header, lines: margin.lines.lines)
+            } else {
+                footers[margin.place] = MarginText(.footer, lines: margin.lines.lines)
+            }
+            open = nil
+        case "w:p": open?.lines.endParagraph()
+        case "w:t": inText = false
+        case "w:instrText": inCode = false
+        case "w:fldSimple": add { $0.end() }
+        default: break
+        }
+        return nil
+    }
+
+    /// The headers and footers of the section whose properties have been read.
+    private func section() -> [MarginText] {
+        let shown = Self.pages.indices.filter { $0 == 1 || ($0 == 0 && hasTitlePage) || ($0 == 2 && hasEvenPages) }
+        return shown.compactMap { headers[$0] } + shown.compactMap { footers[$0] }
+    }
+
+    /// Text inside the element open now.
+    mutating func characters(_ text: String) {
+        if inCode { open?.fields.addCode(text) }
+        if inText, !isHidden, open?.fields.leavesWordsOut == false { open?.lines.addWords(text) }
     }
 }

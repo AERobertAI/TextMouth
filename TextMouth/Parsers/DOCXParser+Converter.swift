@@ -301,7 +301,7 @@ package class DOCXToMarkdownConverter: DOCXSAXParser {
     private var marginPage: String?
     /// In a header or footer part, the fields being read, which say where the
     /// page's number stands; nil in any other part.
-    private var marginFields: DOCXMarginFields?
+    private var marginFields: WordMarginFields?
 
     /// What cuts a run in two.
     fileprivate enum RunCut {
@@ -358,7 +358,7 @@ package class DOCXToMarkdownConverter: DOCXSAXParser {
     ) throws {
         self.margins = margins
         if readsMargin {
-            marginFields = DOCXMarginFields()
+            marginFields = WordMarginFields()
             // Its paragraphs are gathered as text, as a cell's are.
             capture = []
         }
@@ -399,9 +399,8 @@ package class DOCXToMarkdownConverter: DOCXSAXParser {
 
     /// Convert a header or footer part to its lines, in Markdown: its
     /// paragraphs, and the rows of its tables. A page's number stands in them
-    /// between the marks of `MarginText`, no word is emphasized, and a picture
-    /// without a description, which would repeat the note that says so beside
-    /// the text, is left out.
+    /// between the marks of `MarginText`, no word is emphasized, and no picture
+    /// (a letterhead's logo) is described.
     /// - Throws: as `convert()`.
     func marginLines() throws -> (lines: [String], diagnostic: DOCXParserError?) {
         let diagnostic = try convert().diagnostic
@@ -713,7 +712,7 @@ package class DOCXToMarkdownConverter: DOCXSAXParser {
         case "drawing", "pict", "object":
             endDrawing()
         case "fldSimple":
-            if let mark = marginFields?.endSimple() { appendStyled(mark, []) }
+            if let mark = marginFields?.end() { appendStyled(mark, []) }
         default:
             break
         }
@@ -1370,7 +1369,7 @@ package class DOCXToMarkdownConverter: DOCXSAXParser {
     /// of the boxes inside it.
     private func endDrawing() {
         guard let drawing = paragraph.drawings.popLast() else { return }
-        let words = marginFields == nil ? drawing.words : drawing.words.filter { !PictureMarkdown.isUnsaid($0) }
+        let words = marginFields == nil ? drawing.words : []
         guard !words.isEmpty else { return }
         if drawing.isFloating {
             let inCell = !tables.isEmpty || capture != nil

@@ -1714,6 +1714,7 @@ targets:
       - TextMouthProductionTests/FinishedBookModelTests.swift
       - TextMouthProductionTests/FlatODTImportTests.swift
       - TextMouthModuleTests/FlatODTReaderTests.swift
+      - TextMouthModuleTests/OfficeMarginTests.swift
       - TextMouthProductionTests/FolderDuplicateRepairTests.swift
       - TextMouthProductionTests/FolderPathEquivalenceTests.swift
       - TextMouthProductionTests/FolderSafetyTests.swift
