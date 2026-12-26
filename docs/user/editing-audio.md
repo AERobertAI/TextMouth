@@ -224,7 +224,7 @@ Filter Presets…, in the same group, lists the presets, to edit, add, reorder, 
 The presets are saved in the library in use: a preset saved while the library is being moved is saved again in the moved library, even if the list was closed meanwhile, and a list left open through a move writes to the moved library afterwards.
 On the iPhone, Original audio, the two switches and Filter Presets… are in the Storage section of Settings, under Audio Editing.
 There, double-tapping a preset edits it, and its actions, also in a menu that a long press opens, are Reset, Move Up, Move Down, and Delete.
-Reset All to Defaults asks first there.
+Reset All to Defaults asks first, on the Mac and the iPhone.
 The presets don't sync: each device has its own.
 
 ## Tracks and the manifest

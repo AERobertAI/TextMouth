@@ -299,6 +299,7 @@ Playlists, CUE sheets, and audio that TextMouth converts are in [Adding playlist
   The iPhone never deletes a file you choose, and lets go of [one another app sent](import-progress-and-errors.md#a-file-sent-to-the-iphone-that-wasnt-imported) once the library has all of it.
 - That setting skips TextMouth's own downloads from Add from URL…, including archives.
 - Import Folder… folders and .rtfd folders are always kept.
+- The volumes of a RAR archive go together: when one was renamed, moved, changed or is locked, all stay, and a banner says which and why.
 - With Delete After Import or Ask Each Time, an alert titled "Book Imported" says why a file was kept, and the book is added without opening, even if it came from Finder.
   For an .rtfd it is "The original file was kept: it is a folder, and an import never deletes a folder."
 - An EPUB [imported as its narration](what-textmouth-reads.md#epub-books-with-a-recorded-narration) is always kept, since it is the only copy of the book's pictures and layout.

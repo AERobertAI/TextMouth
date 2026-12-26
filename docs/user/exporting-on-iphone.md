@@ -36,6 +36,7 @@ VoiceOver reads the sheet in this order:
      It opens a list of the choices, with the current one selected.
    - A text kind's row is "Convert to", with Markdown, HTML, RTF, Word (.docx), OpenDocument Text (.odt), EPUB, BRF, and PEF.
      A transcript's is "Convert transcript to", and an audiobook's headings' is "Convert headings to", each with the Mac's choices (see [Exporting a transcript as captions](exporting-captions.md)).
+     An audiobook's audio's is "Convert audio to", and for a book of several tracks a switch follows it, "Join the tracks into one file" (see [Exporting an audiobook's audio](exporting-audio.md)).
    - While BRF or PEF is the choice, the braille rows follow (below).
    - After the switches comes a line while something isn't on this iPhone: the switch of a kind that is in the cloud is dimmed, and the line names the books, in the Mac's words (see [Books in the cloud](exporting-books.md#books-in-the-cloud)).
 6. The folder row, only for Save to a Folder.

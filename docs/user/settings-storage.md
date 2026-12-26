@@ -104,7 +104,8 @@ That goes for Identical File (MD5) too: a book whose file isn't on this device i
 While it reads the files, the criteria are dimmed.
 Each group's heading names the criteria and what its books share, as in "Same Title and Same Author" over "Moby-Dick by Herman Melville".
 Each row speaks the book's title, author, format, folder, and the date it was added, which tells two copies apart, and the list keeps every row of the page it shows, so VoiceOver's cursor stays put in it.
-A row ends with what only that copy has, such as "2 bookmarks" or "edited text".
+The row goes on with what only that copy has, such as "2 bookmarks" or "edited text".
+It ends with what its row in the Library says: whether it is in the Reading List, new or Now Reading, or in the cloud, and how far you have read it, which tells the copy you are reading from the others.
 The groups are shown a page at a time: whole groups listing at most 40 books in all, or one larger group on a page of its own.
 While there is more than one page, a line above the list, shown and spoken alike, says which groups are shown, as in "Showing groups 1 to 5 of 116", and Previous Groups and Next Groups, each dimmed where there is no page to turn to, turn the page and announce the new line.
 Each page opens at its top.
@@ -137,7 +138,7 @@ On the Mac after a removal, the list shows the page now holding the group that h
 
 On the iPhone, Find Duplicate Books… is in the Storage section of Settings, with the same criteria and the same scan.
 Its list has no pages: each group is a heading, and each book a switch that selects it.
-A book's row says what its row in the Library says: whether it is in the Reading List, new or Now Reading, or in the cloud, and how far you have read it, which tells the copy you are reading from the others.
+A book's row says what the Mac's says.
 The button before the groups is dimmed until you select a book.
 It names what will go, as in "Remove 2 books from the library".
 Each book's row also offers that action.
