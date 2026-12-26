@@ -1660,9 +1660,12 @@ struct SyncCenterEnvironment {
             }
             // What the other books of its package open. Not that of one that takes the new file along with this book, as
             // `syncDidUpdateContent` has it do (B342).
-            let opened = host.library.booksInPackage(of: id).dropFirst().filter { other in
+            let sharing = host.library.booksInPackage(of: id)
+            let opened = sharing.dropFirst().filter { other in
                 update.content.format != book.format || other.format != book.format || other.fileInPackage != book.fileInPackage
             }.map(\.fileInPackage)
+            // What every book of the package opens: none of them takes a file along with a book that has left it.
+            let staying = sharing.map(\.fileInPackage)
             // Asked again once the files are here: the book may have been opened meanwhile.
             let mayReplace: @Sendable () async -> Bool = { [weak self] in
                 await self?.mayReplaceFiles(of: id, with: engine) ?? false
@@ -1674,6 +1677,17 @@ struct SyncCenterEnvironment {
                     // other takes it over. Until then it waits, since the files are of the one that is named (B328).
                     if let pointer = StoreFetch.storedPointer(in: package.url), pointer.storeID == storeID, pointer.bookID != id {
                         guard await self.mayTakeOver(id, from: pointer.bookID) else { throw StoreFetch.UpdateDeferred() }
+                        // TextMouth was stopped as a version of the former book came in. The rest of it comes first, as it
+                        // would have with that book still here. Else this one went on with files of two versions. A
+                        // version that can never be read isn't waited for, and the package is handed over as it is.
+                        if pointer.arriving != nil, let former = await engine.contents()[pointer.bookID] {
+                            do {
+                                _ = try await fetch.update(
+                                    package: package.url, to: former.manifest, takesDerivedText: former.format.isAudio,
+                                    openedByOthers: staying, mayFetch: mayFetch, mayReplace: mayReplace
+                                )
+                            } catch SyncProblem.damaged, SyncProblem.laterVersion {}
+                        }
                         let newest = update.content.manifest
                         var held = await engine.heldContents()[id]?.manifest
                         // Only where this device made the newest version does it vouch for the files here. Another's also
