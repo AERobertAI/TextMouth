@@ -150,8 +150,11 @@ struct AudioConversionJournal: Sendable {
     private func pairs(in base: URL) -> [ImportAudioConverter.Conversion] {
         record.files.compactMap { file in
             let source = base.appendingPathComponent(file.source)
-            guard let now = Source(of: source), now.correction == file.correction,
-                  now.audio.identity == file.sourceIdentity, now.audio.stamp == file.sourceStamp,
+            // The note may be read after a restart, which can give the
+            // volume another device number: each file is known by its inode.
+            guard let now = Source(of: source), Self.isNoted(now.correction, as: file.correction),
+                  let noted = file.sourceIdentity, now.audio.identity.isSameFile(asNoted: noted),
+                  now.audio.stamp == file.sourceStamp,
                   let identity = file.convertedIdentity,
                   let converted = Self.convertedFile(beside: source, file.convertedStamp, identity: identity) else { return nil }
             return ImportAudioConverter.Conversion(
@@ -172,8 +175,19 @@ struct AudioConversionJournal: Sendable {
             let name = ImportAudioConverter.candidateName(stem: stem, number: number)
             let file = source.deletingLastPathComponent().appendingPathComponent(name)
             guard let found = OriginalFileStamp(of: file) else { return nil }
-            if found.stamp == stamp, found.identity == identity { return file }
+            if found.stamp == stamp, found.identity.isSameFile(asNoted: identity) { return file }
             number += 1
+        }
+    }
+
+    /// Whether the correction file beside a source now is the one the note
+    /// has (`OriginalFileStamp.isSameFile(asNoted:)`), or there is none now
+    /// and none was noted. One that came or went since is a change.
+    private static func isNoted(_ now: OriginalFileStamp?, as noted: OriginalFileStamp?) -> Bool {
+        switch (now, noted) {
+        case (nil, nil): return true
+        case let (now?, noted?): return now.isSameFile(asNoted: noted)
+        default: return false
         }
     }
 

@@ -35,6 +35,15 @@ package struct FileIdentity: Codable, Hashable, Sendable {
         }
         return examined ? status : nil
     }
+
+    /// Whether this file, seen now, is the one `noted` in a file that may
+    /// have outlasted a restart. Only the inode is compared there: a volume
+    /// gets its device number as it is mounted, so the very same file can
+    /// have another after a restart, or once its disk is attached again.
+    /// Within one launch `==` is the comparison to use.
+    package func isSameFile(asNoted noted: FileIdentity) -> Bool {
+        inode == noted.inode
+    }
 }
 
 /// What an import read before it may remove a file (B265). A replacement
@@ -61,6 +70,13 @@ package struct OriginalFileStamp: Codable, Equatable, Sendable {
     package func matches(_ other: OriginalFileStamp) -> Bool {
         identity == other.identity && stamp.byteCount == other.stamp.byteCount
             && stamp.hasSameModificationTime(as: other.stamp)
+    }
+
+    /// Whether this file, seen now, is the one `noted` in a file that may
+    /// have outlasted a restart (`FileIdentity.isSameFile(asNoted:)`): the
+    /// same inode, with its size and its time to the nanosecond.
+    package func isSameFile(asNoted noted: OriginalFileStamp) -> Bool {
+        identity.isSameFile(asNoted: noted.identity) && stamp == noted.stamp
     }
 }
 

@@ -593,6 +593,23 @@ final class LibraryMPEG4ConversionTests: OpusConversionTestCase {
         }
     }
 
+    /// A restart can mount the library's volume under another device number,
+    /// as a disk attached again gets one. The note still names its files, by
+    /// their inodes, so the launch after settles them as it does after a
+    /// plain stop. Else the note would go and both files stay for good (FU107).
+    func testANoteStillSettlesOnceARestartRenumberedTheVolume() throws {
+        let (world, _) = try makeWorld("MPEG-4 Renumbered")
+        let (book, tracks) = try makeBookOfTracks(endingWith: "03.ogg", holding: Self.ogg, in: world)
+        let named = try stopConversion(of: tracks.appendingPathComponent("03.ogg"), in: tracks, of: book)
+        try renumberDevice(inNoteOf: book)
+
+        world.library.settleStoppedConversions()
+
+        XCTAssertFalse(FileManager.default.fileExists(atPath: named.converted.path), "The converted file a stop left stayed")
+        XCTAssertEqual(OggTestFixtures.names(in: tracks), ["01.wav", "02.m4a", "03.ogg", "manifest.json"])
+        XCTAssertFalse(isNoted(book))
+    }
+
     /// While a conversion goes on, nothing takes its files for a stop's
     /// leftovers, as a second TextMouth that starts then would: the first is
     /// about to delete the files they were made from (FU107).
@@ -834,6 +851,40 @@ final class LibraryMPEG4ConversionTests: OpusConversionTestCase {
         return ImportAudioConverter.Conversion(
             source: source, converted: hidden, duration: 1, secondsTaken: 1, bytesBefore: 1, bytesAfter: 1, bitRate: nil
         )
+    }
+
+    /// Gives every file in the note of `book` another device number, as a
+    /// restart that mounts their volume anew may, and leaves the rest of the
+    /// note as it is.
+    private func renumberDevice(inNoteOf book: Book) throws {
+        /// `value` with each number named "device" in it raised by one.
+        func renumbered(_ value: Any) -> Any {
+            if let list = value as? [Any] { return list.map(renumbered) }
+            guard let object = value as? [String: Any] else { return value }
+            return object.reduce(into: [String: Any]()) { result, pair in
+                if pair.key == "device", let number = pair.value as? NSNumber {
+                    result[pair.key] = NSNumber(value: number.uint64Value &+ 1)
+                } else {
+                    result[pair.key] = renumbered(pair.value)
+                }
+            }
+        }
+        let folder = MachineLocalPaths.conversionJournals
+        var renumberedNotes = 0
+        for name in try FileManager.default.contentsOfDirectory(atPath: folder.path) {
+            let url = folder.appendingPathComponent(name)
+            let note = try Data(contentsOf: url)
+            guard String(decoding: note, as: UTF8.self).contains(book.id.uuidString) else { continue }
+            let changed = try JSONSerialization.data(withJSONObject: renumbered(try JSONSerialization.jsonObject(with: note)))
+            XCTAssertNotEqual(
+                try JSONDecoder().decode(AudioConversionJournal.Record.self, from: changed),
+                try JSONDecoder().decode(AudioConversionJournal.Record.self, from: note),
+                "The note names no device"
+            )
+            try changed.write(to: url)
+            renumberedNotes += 1
+        }
+        XCTAssertEqual(renumberedNotes, 1, "The stop left one note of the book")
     }
 
     /// Whether a conversion of `book` is noted for the next launch, though one under way may hold the note.
