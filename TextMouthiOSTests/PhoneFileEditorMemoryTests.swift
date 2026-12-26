@@ -66,7 +66,7 @@ final class PhoneFileEditorMemoryTests: XCTestCase {
     /// and VoiceOver themselves run in FileEditorUITests. The editor
     /// currently restores only text and gets no position from the reader,
     /// so the two opening positions exercise prospective handoffs.
-    private enum Jump: String, CaseIterable {
+    private enum Jump: String {
         case lastCharacter, commandDown, voiceOver, find, restoredCaret, readingPlace
 
         /// A destination supplied when opening has no earlier edit.
@@ -142,22 +142,36 @@ final class PhoneFileEditorMemoryTests: XCTestCase {
         )
     }
 
-    /// Each other route gets its own open, jump, edit and checked save.
-    /// Include the route and size even in a failed runner's log.
-    func testOtherJumpsInTheLargestTextStayWithinTheBudget() throws {
+    /// Command-Down's selection, after typing in the middle.
+    func testCommandDownAtTheLimit() throws { try checkBudget(for: .commandDown) }
+
+    /// VoiceOver's insertion point in the text input system.
+    func testVoiceOverAtTheLimit() throws { try checkBudget(for: .voiceOver) }
+
+    /// UIKit revealing the final match, with no explicit selection change.
+    func testFindAtTheLimit() throws { try checkBudget(for: .find) }
+
+    /// Opening with an insertion point at the end.
+    func testRestoredCaretAtTheLimit() throws { try checkBudget(for: .restoredCaret) }
+
+    /// Opening on the reader's final paragraph.
+    func testReadingPlaceAtTheLimit() throws { try checkBudget(for: .readingPlace) }
+
+    /// Give each route its own runner timeout and fresh book. A thrown
+    /// error or a search for smaller sizes must not cut off another route.
+    private func checkBudget(for jump: Jump) throws {
         try TestMachine.skipUnlessGitHubRunner("large text layout and checked saves")
         let book = try importBook(ofAbout: PhoneFileEditorLimits.largestTextBytes)
         let size = try Self.textBytes(of: book)
         XCTAssertEqual(size, PhoneFileEditorLimits.largestTextBytes)
-        for jump in Jump.allCases where jump != .lastCharacter {
-            let measured = try measure(book, usingTextKit2: PhoneFileEditorLimits.usesTextKit2, saving: true, jump: jump)
-            let line = Self.line(for: measured, usingTextKit2: PhoneFileEditorLimits.usesTextKit2, textBytes: size)
-            NSLog("%@ jump=%@", line, jump.rawValue)
-            if measured.peak > PhoneFileEditorLimits.memoryBudgetBytes {
-                try measureSmallerTexts(for: jump)
-            }
-            XCTAssertLessThanOrEqual(measured.peak, PhoneFileEditorLimits.memoryBudgetBytes, "\(jump): \(line)")
+        let own = PhoneFileEditorLimits.usesTextKit2
+        let measured = try measure(book, usingTextKit2: own, saving: true, jump: jump)
+        let line = Self.line(for: measured, usingTextKit2: own, textBytes: size)
+        NSLog("%@ jump=%@", line, jump.rawValue)
+        if measured.peak > PhoneFileEditorLimits.memoryBudgetBytes {
+            try measureSmallerTexts(for: jump)
         }
+        XCTAssertLessThanOrEqual(measured.peak, PhoneFileEditorLimits.memoryBudgetBytes, "\(jump): \(line)")
     }
 
     /// If a route exceeds the budget, record the first smaller whole MiB
@@ -238,6 +252,11 @@ final class PhoneFileEditorMemoryTests: XCTestCase {
         let position = try XCTUnwrap(view.position(from: view.beginningOfDocument, offset: target))
         let caret = view.caretRect(for: position)
         XCTAssertTrue(view.bounds.contains(CGPoint(x: caret.midX, y: caret.midY)), "\(jump): \(caret) outside \(view.bounds)")
+        // Check before type(_:at:into:) sets the caret itself, which
+        // could otherwise mask a jump that only moved the viewport.
+        if jump != .lastCharacter && jump != .find {
+            XCTAssertEqual(view.selectedRange, NSRange(location: target, length: 0))
+        }
         XCTAssertFalse(animated, "\(jump) animated across the entire document")
         let seconds = ProcessInfo.processInfo.systemUptime - began
         NSLog("PHONE_EDITOR_JUMP route=%@ offset=%ld seconds=%.3f", jump.rawValue, target, seconds)
