@@ -212,7 +212,7 @@ class TextMouthUITestCase: XCTestCase {
         // Taken, not borrowed: this test has to hand it back itself.
         let waiting = Self.handedBack
         Self.handedBack = nil
-        guard let waiting, waiting.testClass == ObjectIdentifier(type(of: self)), waiting.screen == screen else {
+        guard let waiting, waiting.testClass == ObjectIdentifier(Self.self), waiting.screen == screen else {
             switch screen {
             case .reader: return try launchIntoTheReader()
             case .emptyLibrary: return try launch(sendingTheBook: false)
@@ -233,7 +233,7 @@ class TextMouthUITestCase: XCTestCase {
             (first.exists && first.isHittable) || XCTWaiter().wait(for: [isFree], timeout: Self.patience) == .completed,
             "The app is not back on its first screen:\n\(app.debugDescription)"
         )
-        Self.handedBack = (ObjectIdentifier(type(of: self)), screen, app)
+        Self.handedBack = (ObjectIdentifier(Self.self), screen, app)
     }
 
     /// Closes the sheet titled `title` with `button`, one of its bar's, and waits until it is gone.
