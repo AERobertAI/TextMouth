@@ -1,3 +1,4 @@
+import Combine
 import XCTest
 @testable import TextMouthBase
 @testable import TextMouth
@@ -212,26 +213,32 @@ final class PhoneBookSearchTests: XCTestCase {
         XCTAssertEqual(said, ["2 matches"], "One count, for the final text")
     }
 
-    /// Nothing is searched or said while typing has paused for less than a
-    /// second: after 0.6 seconds the model is still waiting, and the Mac's
-    /// quarter second would already have said the count. Then the count comes.
+    /// Watch every result, count and change away from searching. A single
+    /// look at 600 ms misses a count at 700 ms and can itself run late.
     func testNothingIsSaidUntilTypingHasPausedForASecond() async throws {
-        var said: [String] = []
-        let model = Self.source(chapters: ["The ferry left late."]).makeModel { said.append($0) }
-        // A search delayed by a busy machine could still be waiting after
-        // 600 ms with a shorter default. Check the model's own interval too.
+        var said: [(words: String, time: ContinuousClock.Instant)] = []
+        let model = Self.source(chapters: ["The ferry left late."]).makeModel { said.append(($0, .now)) }
+        // A slow search could hide a shorter configured interval.
         XCTAssertEqual(Mirror(reflecting: model).descendant("debounceInterval") as? Duration, .seconds(1))
 
+        let earliest = ContinuousClock.now.advanced(by: .seconds(1))
         model.query = "ferry"
-        try await Task.sleep(for: .milliseconds(600))
-
-        XCTAssertEqual(model.status, .searching, "The search ran before typing had paused for a second")
+        XCTAssertEqual(model.status, .searching)
         XCTAssertEqual(model.results, [])
-        XCTAssertEqual(said, [], "A count was said before typing had paused for a second")
-
+        let status = model.$status.sink { value in
+            if value != .searching { XCTAssertGreaterThanOrEqual(ContinuousClock.now, earliest, "The search ended early") }
+        }
+        let results = model.$results.sink { rows in
+            if !rows.isEmpty { XCTAssertGreaterThanOrEqual(ContinuousClock.now, earliest, "Results appeared early") }
+        }
+        defer {
+            status.cancel()
+            results.cancel()
+        }
         await model.searchTask?.value
         XCTAssertEqual(model.status, .found(count: 1))
-        XCTAssertEqual(said, ["1 match"])
+        XCTAssertEqual(said.map(\.words), ["1 match"])
+        XCTAssertGreaterThanOrEqual(try XCTUnwrap(said.first?.time), earliest, "The count was said early")
     }
 
     /// A word not in the book says "No matches", with no results, and a
