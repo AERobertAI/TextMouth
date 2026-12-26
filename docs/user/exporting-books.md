@@ -17,6 +17,7 @@ The kinds are
     - one file under its own name, or, for a book of tracks, a folder named like "Moby-Dick - Original Files", each original under its path inside the book's folder of tracks;
 - Text as Markdown, the book's text with its headings, lists, and emphasis (the Convert to menu, below, can make it HTML, RTF, a Word document, or braille instead);
 - Text as plain text, each chapter's words under its title, before any substitution rules;
+- Text as spoken audio, for one text book at a time, its text spoken by its voice into one audio file (see [Exporting text as spoken audio](exporting-spoken-audio.md));
 - Original recording, a recording as it was made, before any edits;
 - Original audio (before edits), an edited audiobook's audio as it was before its first edit, which TextMouth keeps while the Original audio setting does:
   - one file named after the book, as in "Moby-Dick - Original Audio.mp3", or, for a book of tracks, the edited tracks' originals in a folder of that name;
@@ -149,7 +150,7 @@ Stop ends a braille export at once, even while its translation runs.
 A book that cannot be converted is named in the sentence VoiceOver says at the end, with why, and the other books still export.
 When Word's writer cannot make a book, the sentence is "Couldn't export Moby-Dick - Text.doc: The book's text could not be made into a Word 97-2003 document."
 When the braille translation fails, the sentence is the translator's, as in "Couldn't export Moby-Dick - Text.brf: TextMouth could not translate this braille."
-(see [Adding books](import-progress-and-errors.md) for its other sentences).
+(see [Import errors: braille files](import-errors-braille.md) for its other sentences).
 
 ## What a converted file holds
 <!-- id: what-converted-file-holds; keys: content.md, walk of content.md, converted text; src: TextMouth/Export/ExportDocumentWalker.swift, TextMouth/Export/TextExportFileWriter.swift -->
