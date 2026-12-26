@@ -93,6 +93,10 @@ final class PDFExportWriterTests: XCTestCase {
             .link(address: "mailto:editor@example.org", contents: "the editor"),
         ])
 
+        // A hard break is a line feed in the paragraph's words, so the words on its two sides stay apart.
+        let paragraph = try XCTUnwrap(pdf.document.children.dropFirst().first)
+        XCTAssertTrue(paragraph.text.hasSuffix("see the knot index\nand write to the editor."), paragraph.text)
+
         // The list: its numbers are the book's, and the list inside an item is inside its body.
         let list = try XCTUnwrap(pdf.document.children.first { $0.role == "L" })
         XCTAssertEqual(list.listNumbering, "Decimal")
@@ -136,6 +140,21 @@ final class PDFExportWriterTests: XCTestCase {
         XCTAssertEqual(tables.last?.children.count, 121)
         XCTAssertEqual(tables.last?.children.last?.children.map(\.text), ["120", "14400"])
         XCTAssertGreaterThan(pdf.pageCount, 2)
+    }
+
+    /// Code longer than a page is one code element whose words are the code,
+    /// every line end kept, the one at the page's end too, and an empty line
+    /// an empty line.
+    func testCodeLongerThanAPageKeepsEveryLineEnd() throws {
+        let lines = (1...150).map { $0 % 10 == 0 ? "" : "    step(\($0))" }
+        let code = lines.joined(separator: "\n")
+        let pdf = try export(ExportDocument(book: ExportBookDetails(title: "Code", language: "en"), blocks: [.codeBlock(code)])).pdf
+
+        XCTAssertEqual(pdf.problems, [])
+        XCTAssertGreaterThan(pdf.pageCount, 1)
+        XCTAssertEqual(pdf.document.children.map(\.role), ["P"])
+        XCTAssertEqual(pdf.document.children.first?.children.map(\.role), ["Code"])
+        XCTAssertEqual(pdf.document.children.first?.text, code)
     }
 
     // MARK: - Headings and the Outline

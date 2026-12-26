@@ -118,6 +118,10 @@ final class PDFPageComposer {
     private var openMark: OpenMark?
     /// The mark of a list's item that waits to be drawn beside the item's first line.
     private var pendingLabel: PendingLabel?
+    /// How many line ends of a block of code stand between the line drawn
+    /// last and the next: they are said before the next line's words, on
+    /// whichever page that line is drawn.
+    private var pendingLineFeeds = 0
 
     /// A marked-content sequence that is open.
     private struct OpenMark {
@@ -276,6 +280,7 @@ final class PDFPageComposer {
             string: String(structure.pages.count), attributes: attributes(font: font(TextStyle(size: PDFPageLook.codeSize)), segment: 0)
         ))
         let width = CTLineGetTypographicBounds(number, nil, nil, nil)
+        context.setFillColor(Self.textColor)
         context.textPosition = CGPoint(x: (PDFPageLook.pageSize.width - CGFloat(width)) / 2, y: PDFPageLook.pageNumberBaseline)
         CTLineDraw(number, context)
         closeMark()
@@ -333,9 +338,7 @@ final class PDFPageComposer {
         CGPDFContextEndTag(context)
         openMark = nil
         guard let owner = mark.owner else { return }
-        // The line end after the last line of code drawn is no part of the words.
-        var words = mark.text.replacingOccurrences(of: Self.lineSeparator, with: "\n")
-        if words.hasSuffix("\n") { words.removeLast() }
+        let words = mark.text.replacingOccurrences(of: Self.lineSeparator, with: "\n")
         if words.unicodeScalars.contains(where: { $0.isWrittenFromTheRight || $0 == "\n" }) {
             structure.wrapContent(at: mark.place, of: owner, inSpanSaying: words)
         }
@@ -422,8 +425,10 @@ final class PDFPageComposer {
                 if items.isEmpty { items = [Item(content: .space, height: lineHeight(of: font(style)))] }
                 try place(items, owner: element, left: left)
                 // The lines of code are apart in the words the content says, too.
-                openMark?.text += "\n"
+                pendingLineFeeds += 1
             }
+            // The line end after the last line is no part of the words.
+            pendingLineFeeds = 0
             closeMark()
             addSpace(PDFPageLook.paragraphSpace)
 
@@ -610,6 +615,10 @@ final class PDFPageComposer {
                     piece.linkElements[segment] = element
                 }
                 openContent(of: element)
+                if pendingLineFeeds > 0 {
+                    openMark?.text += String(repeating: "\n", count: pendingLineFeeds)
+                    pendingLineFeeds = 0
+                }
                 // The run's own stretch of the text, held within the text whatever Core Text says.
                 let stretch = NSIntersectionRange(
                     NSRange(location: range.location, length: range.length), NSRange(location: 0, length: piece.string.length)
