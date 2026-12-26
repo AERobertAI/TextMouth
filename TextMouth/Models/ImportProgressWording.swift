@@ -372,6 +372,13 @@ enum ImportProgressWording {
         InterfaceText.line("importProgress.nothingImportedTitle", "Nothing Imported")
     }
 
+    /// What the iPhone's alert under that title begins with when Try Again
+    /// has brought nothing either (B318); the reason follows.
+    static var failedAgain: String {
+        // Translators: First sentence of the alert "Nothing Imported" on the iPhone, after the listener pressed Try Again and the import of the same file failed once more. The reason follows as a sentence of its own.
+        InterfaceText.line("importProgress.failedAgain", "It failed again.")
+    }
+
     /// The title of the library's alert as a ZIP batch that added at least
     /// one book ends having left something out: a file failed or the reader
     /// cancelled it. The books that came in are in the library, so it is no

@@ -99,8 +99,8 @@ final class ImportEndUITests: TextMouthUITestCase {
 
     // MARK: - A File That Stays (B274)
 
-    /// A file another app sent stays on the iPhone when its import fails. The alert tries it again, which fails again, and
-    /// keeps it; Settings lists it under Storage, where the same alert removes it.
+    /// A file another app sent stays on the iPhone when its import fails. The alert tries it again, which fails again and
+    /// says so first (B318), and keeps it; Settings lists it under Storage, where the same alert removes it.
     func testASentFileThatFailedIsTriedAgainKeptAndRemoved() throws {
         let name = "Broken Log.epub"
         let file = URL(fileURLWithPath: try writeFileToSend(named: name, data: Data("This is no EPUB.".utf8)))
@@ -117,10 +117,9 @@ final class ImportEndUITests: TextMouthUITestCase {
         let first = words()
         keepScreenshot(of: app, named: "A sent file that failed, before Try Again")
         // So short a file fails again within a moment: the next alert is up before a look for the first one's going, once a
-        // second, finds none. The file now has another fault, an archive that holds nothing, which only a retry can tell of.
-        try (Data("PK\u{5}\u{6}".utf8) + Data(count: 18)).write(to: file)
+        // second, finds none. Its first sentence tells it from the first alert.
         alert.buttons["Try Again"].tap()
-        _ = words(after: first)
+        XCTAssertEqual(words(after: first), "It failed again. \(first)")
         keepScreenshot(of: app, named: "A sent file that failed, before Keep")
         alert.buttons["Keep"].tap()
         XCTAssertTrue(alert.waitForNonExistence(timeout: Self.patience), "Keep left the alert up")
