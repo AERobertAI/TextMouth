@@ -4,6 +4,13 @@ import TextMouthBase
 
 // MARK: - Reaching a Book's Files
 
+/// What a missing content.md means. Only a sync pointer can identify
+/// a previously downloaded search text. A web placeholder has no blob.
+package enum LibrarySearchPlaceholder: Sendable {
+    case pointer(ContentFileIdentity)
+    case noSeparateText
+}
+
 /// How Search Library reaches a book's files, in a data directory that may
 /// be in a cloud folder (FR02): whether an item is only in the cloud, and a
 /// read that never downloads one. A search and the background preparation
@@ -12,9 +19,8 @@ import TextMouthBase
 /// for the maintenance passes; a test passes one that pretends some items
 /// are dataless, since only a sync service makes dataless files.
 package protocol LibrarySearchFileAccess: Sendable {
-    /// For a missing content.md, the local file identifying its version
-    /// in sync. A change to this file invalidates a downloaded search text.
-    func cloudVersion(of book: LibrarySearchBook) -> ContentFileIdentity?
+    /// A placeholder known locally, or nil for a book without text.
+    func placeholder(of book: LibrarySearchBook) -> LibrarySearchPlaceholder?
 
     /// Whether the item at `url` is in the cloud: dataless itself, or behind
     /// a dataless folder, so that looking at it would download something.
@@ -29,7 +35,7 @@ package protocol LibrarySearchFileAccess: Sendable {
 
 extension LibrarySearchFileAccess {
     /// Access without a sync folder never reads a placeholder.
-    package func cloudVersion(of book: LibrarySearchBook) -> ContentFileIdentity? { nil }
+    package func placeholder(of book: LibrarySearchBook) -> LibrarySearchPlaceholder? { nil }
 }
 
 // MARK: - The App's Access

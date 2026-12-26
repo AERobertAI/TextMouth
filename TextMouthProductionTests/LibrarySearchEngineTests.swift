@@ -80,6 +80,26 @@ private let regexQueries = ["fox\\b", "qu?ick", "caf.", "\\p{M}", "fox\\s+jumps"
 /// or read from the store; what it does with books it cannot search; and
 /// that it stops when cancelled.
 final class LibrarySearchEngineTests: XCTestCase {
+    /// A web book awaiting its first load also says In Cloud. There
+    /// is no text blob, and a search must never fetch its web address.
+    func testWebPlaceholderCountsAsAwayWithoutOfferingTheOriginal() throws {
+        let library = try makeLibrary([("Web", "sample")])
+        let book = try library.book(0)
+        let package = try XCTUnwrap(book.packageURL)
+        try FileManager.default.removeItem(at: book.contentURL)
+        try Data().write(to: package.appendingPathComponent(SyncPlaceholder.webMarkerName))
+        let wasOn = SyncActivity.isOn
+        SyncActivity.set(true)
+        defer { SyncActivity.set(wasOn) }
+        XCTAssertTrue(SyncPlaceholder.filesAreAway(package))
+        let tally = try XCTUnwrap(search("sample", .init(), in: library).tally)
+        XCTAssertEqual(tally.booksInCloud, 1)
+        XCTAssertEqual(tally.booksWithoutText, 0)
+        let offer = LibrarySearchCloud.offer(for: library.books, skipped: tally.cloudOrders, files: MaintenanceFileAccess.live) { false }
+        XCTAssertTrue(offer.items.isEmpty)
+        XCTAssertEqual(offer.failures, [.noText])
+    }
+
     /// A local pointer identifies a cached download while content.md is
     /// away. A changed pointer invalidates it and local text always wins.
     func testSearchDownloadFollowsThePointerAndNeverReplacesLocalText() throws {

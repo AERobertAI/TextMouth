@@ -378,9 +378,10 @@ private final class RefusedListing {
 extension MaintenanceFileAccess: LibrarySearchFileAccess {
     /// A missing file in a synced library can be a placeholder with no
     /// dataless flag. Never ask a library without sync for a pointer.
-    func cloudVersion(of book: LibrarySearchBook) -> ContentFileIdentity? {
+    func placeholder(of book: LibrarySearchBook) -> LibrarySearchPlaceholder? {
         guard SyncActivity.isOn else { return nil }
-        return book.searchPointer()?.version
+        if book.awaitsWebText { return .noSeparateText }
+        return book.searchPointer().map { .pointer($0.version) }
     }
 }
 

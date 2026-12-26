@@ -7,6 +7,13 @@ import TextMouthSearch
 // MARK: - A Library Row as Search Library Reads It
 
 extension LibrarySearchBook {
+    /// Download Now would reload the original address. Search Library
+    /// can only explain why it cannot get this text on its own.
+    var awaitsWebText: Bool {
+        guard let packageURL else { return false }
+        return DatalessFiles.withoutDownloading { SyncPlaceholder.awaitsWebLoad(packageURL) }
+    }
+
     /// A sync can replace the pointer without changing the library row.
     /// Recheck the two local files after a wait or a scan without decoding
     /// the same pointer again. A newly arrived local text takes precedence.
@@ -187,7 +194,7 @@ struct LibrarySearchCloud: Sendable {
                 offer.failures.insert(.noText)
                 continue
             }
-            if files.isInCloud(package) {
+            if files.isInCloud(package) || book.awaitsWebText {
                 offer.failures.insert(.noText)
             } else if files.isInCloud(book.contentURL) {
                 let size = DatalessFiles.withoutDownloading { ContentFileIdentity(of: book.contentURL)?.byteCount }

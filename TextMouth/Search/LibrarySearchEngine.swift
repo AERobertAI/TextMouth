@@ -491,7 +491,8 @@ extension LibrarySearchTextStore {
             return .inCloud
         }
         guard let identity = ContentFileIdentity(of: book.contentURL) else {
-            guard let version = fileAccess.cloudVersion(of: book) else { return .withoutText }
+            guard let placeholder = fileAccess.placeholder(of: book) else { return .withoutText }
+            guard case .pointer(let version) = placeholder else { return .inCloud }
             let key = LibrarySearchTextKey(content: version, bookTitle: book.title, tableReading: book.tableReading)
             guard let file = open(bookID: book.id, key: key) else { return .inCloud }
             return .stored(file, key: key)
