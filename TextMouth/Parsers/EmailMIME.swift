@@ -204,6 +204,7 @@ struct EmailPart {
                     if character == ")" { commentDepth -= 1 }
                 } else if character == "\"" {
                     quoted.toggle()
+                    if !pieces.isEmpty { piece.unicodeScalars.append(character) }
                 } else if !quoted && character == ";" {
                     pieces.append(piece)
                     piece = ""
@@ -219,29 +220,52 @@ struct EmailPart {
             for piece in pieces.dropFirst() {
                 guard let equals = piece.firstIndex(of: "=") else { continue }
                 let key = piece[..<equals].trimmingCharacters(in: .whitespaces).lowercased()
-                parameters[key] = piece[piece.index(after: equals)...].trimmingCharacters(in: .whitespaces)
+                // Trim outside the quotes only. A space just before a closing
+                // quote can separate two words in a continued filename.
+                let value = piece[piece.index(after: equals)...].trimmingCharacters(in: .whitespaces)
+                if value.utf8.count >= 2, value.first == "\"", value.last == "\"" {
+                    parameters[key] = String(value.dropFirst().dropLast())
+                } else {
+                    parameters[key] = value
+                }
             }
         }
 
         /// Prefer an extended parameter to its ASCII fallback (RFC 2231).
-        /// Join continuations as bytes since one character may span two.
+        /// Only starred pieces use percent escapes. Join their bytes before
+        /// decoding the charset since one character may span two pieces.
         func parameter(_ name: String) -> String? {
-            if let extended = parameters[name + "*"] { return Self.extendedValue(extended) }
-            var value = ""
-            var index = 0
-            while let piece = parameters["\(name)*\(index)*"] ?? parameters["\(name)*\(index)"] {
-                value += piece
+            let single = parameters[name + "*"]
+            var bytes: Data
+            var charset: String?
+            if let first = single ?? parameters[name + "*0*"] {
+                // Only the first piece carries the charset and language.
+                let fields = first.split(separator: "'", maxSplits: 2, omittingEmptySubsequences: false)
+                if fields.count == 3 {
+                    charset = String(fields[0])
+                    bytes = EmailPart.unescape(Data(fields[2].utf8), marker: 37)
+                } else {
+                    // Keep even a malformed prefix and its continuations.
+                    bytes = Data(first.utf8)
+                }
+                if single != nil { return EmailPart.text(bytes, charset: charset) }
+            } else if let first = parameters[name + "*0"] {
+                bytes = Data(first.utf8)
+            } else {
+                return parameters[name]
+            }
+            var index = 1
+            while true {
+                let key = "\(name)*\(index)"
+                if let encoded = parameters[key + "*"] {
+                    bytes.append(EmailPart.unescape(Data(encoded.utf8), marker: 37))
+                } else if let literal = parameters[key] {
+                    bytes.append(contentsOf: literal.utf8)
+                } else {
+                    return EmailPart.text(bytes, charset: charset)
+                }
                 index += 1
             }
-            if index == 0 { return parameters[name] }
-            return parameters[name + "*0*"] == nil ? value : Self.extendedValue(value)
-        }
-
-        /// The language between apostrophes describes the name, not its bytes.
-        private static func extendedValue(_ value: String) -> String {
-            let fields = value.split(separator: "'", maxSplits: 2, omittingEmptySubsequences: false)
-            guard fields.count == 3 else { return value }
-            return EmailPart.text(EmailPart.unescape(Data(fields[2].utf8), marker: 37), charset: String(fields[0]))
         }
     }
 }

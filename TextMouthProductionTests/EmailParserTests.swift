@@ -319,6 +319,10 @@ final class EmailParserTests: XCTestCase {
         XCTAssertEqual(field.parameter("filename"), #"two; "parts".txt"#)
         let split = EmailPart.Field("attachment; filename=one; filename*0*=utf-8''caf%C3; filename*1*=%A9.txt")
         XCTAssertEqual(split.parameter("filename"), "café.txt")
+        let mixed = EmailPart.Field(#"attachment; filename*0*=utf-8''caf%C3%A9; filename*1=" %20 "; filename*2*=%41.txt"#)
+        XCTAssertEqual(mixed.parameter("filename"), "café %20 A.txt")
+        let suffix = EmailPart.Field("attachment; filename*0=desk; filename*1*=%20copy.txt")
+        XCTAssertEqual(suffix.parameter("filename"), "desk copy.txt")
     }
 
     /// A wrong charset must not corrupt good UTF-8 or discard old mail.
