@@ -801,9 +801,10 @@ final class ExportDeepChapterExportTests: XCTestCase {
                 let alert = try XCTUnwrap(window.attachedSheet?.contentView)
                 let keys = descendants(of: alert, as: NSButton.self).map { "\($0.title) \($0.keyEquivalent.debugDescription)" }
                 _ = pressKey(.escape, in: alert)
-                let isClosed = waitUntil(timeout: 10) { window.attachedSheet == nil }
                 // For the log: nothing promises that Return presses a button that stands alone, nor that Escape
-                // presses an OK that isn't a Cancel, as the result of importing Text Rules has it.
+                // presses an OK that isn't a Cancel, as the result of importing Text Rules has it. So an alert
+                // without a Cancel, which stays on macOS 27, gets a second for the note and not the ten.
+                let isClosed = waitUntil(timeout: titles.contains("Cancel") ? 10 : 1) { window.attachedSheet == nil }
                 print("ALERT KEYS \(keys), Escape closed it: \(isClosed), pressed \(question.pressed)")
                 guard titles.contains("Cancel") else {
                     question.isAsked = false
