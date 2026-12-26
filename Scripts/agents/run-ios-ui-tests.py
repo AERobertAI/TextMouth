@@ -154,7 +154,7 @@ RUNNER_LARGE_BENCHMARKS_VARIABLE = "TEST_RUNNER_TEXTMOUTH_LARGE_BENCHMARKS"
 # The longest one xcodebuild run of the iPhone tests may take, in minutes; each run (the unit tests', then the interface
 # tests') has its own, within what the step leaves it (STEP_BUDGET_MINUTES). Five jobs of the whole suite held up to
 # 28.6 minutes of interface tests each, by their mean times on the runner; 40 is that times INTERFACE_TIME_MARGIN, and the
-# run's start-up, so that a slower runner gives no false "stopped at its time limit". Since TL93 they hold 24, and four jobs 30.
+# run's start-up, so that a slower runner gives no false "stopped at its time limit". Since TL93 they hold 25, and four jobs 31.
 # One limit for both runs let a unit run slowed by the simulator's first minutes take the interface run's time: in train
 # 1201-0948's first job a unit run of 14.5 minutes left the interface run 20.5 of the step's 28.6, and cut off its last test.
 DEFAULT_LIMIT_MINUTES = 40
