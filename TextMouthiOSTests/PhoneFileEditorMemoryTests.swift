@@ -174,6 +174,38 @@ final class PhoneFileEditorMemoryTests: XCTestCase {
         XCTAssertEqual(kept?.text, latest)
     }
 
+    /// One key can grow a book past the opening limit. Put Back itself
+    /// needs an editable current book, so verify the independent way out
+    /// after a save cut off between the atomic replacement and validation.
+    func testInterruptedGrowthAtTheLimitKeepsTheOriginalExportable() async throws {
+        try TestMachine.skipUnlessGitHubRunner("a book at the editor's size limit")
+        let limit = PhoneFileEditorLimits.largestTextBytes
+        let book = try importBook(ofAbout: limit)
+        let cache = MarkdownCacheService.cacheURL(for: book)
+        let before = try Data(contentsOf: cache)
+        XCTAssertEqual(before.count, limit)
+        let submitted = before + Data("q".utf8)
+        let folder = try makeSandboxDirectory("ExportAfterInterruptedSave")
+        let readingTexts = ReadingTextCache(folder: folder.appendingPathComponent("Reading Texts", isDirectory: true))
+        let sessions = BookTextEditSessions(readingTexts: readingTexts)
+        let baseline = try BookTextEditSessions.baseline(of: book, access: .live).get()
+        sessions.begin(book.id, .init(baseline: baseline, report: { _, _ in }))
+        let written = await OffMainWork.run(on: sessions.queue) {
+            Result { try PhoneBookTextEditing.write(submitted, asTextOf: book, sessions: sessions, restoring: nil, over: before) }
+        }
+        sessions.end(book.id)
+        _ = try written.get()
+
+        // The editor and its session are gone. Use only the package.
+        let copies = try PhoneKeptCopy.list(in: book.tmbDirectory)
+        let copy = try XCTUnwrap(copies.first { $0.kind == .text })
+        let result = copy.export(to: folder, from: book.tmbDirectory, named: "Previous text")
+        XCTAssertTrue(result.failures.isEmpty)
+        let exported = try XCTUnwrap(result.exported.first)
+        XCTAssertEqual(try Data(contentsOf: exported), before)
+        XCTAssertEqual(try Data(contentsOf: cache), submitted)
+    }
+
     /// Removes the books the test imported.
     override func tearDown() async throws {
         try? FileManager.default.removeItem(at: TextMouthPaths.libraryDir.appendingPathComponent(folderPath, isDirectory: true))
