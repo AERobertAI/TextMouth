@@ -12,7 +12,7 @@ import TextMouthParsers
 /// at the next launch. A new spreadsheet is read as the switch says when it
 /// is added.
 ///
-/// Changing "Read headers and footers" or "Read comments"
+/// Changing "Read headers and footers", "Read comments" or "Read slide numbers"
 /// (`DocumentPreferences`) does the same for the library's documents, whose
 /// places go with their words (`PlaceRelocator`).
 extension LibraryViewModel {
@@ -50,7 +50,7 @@ extension LibraryViewModel {
         }
     }
 
-    /// Has every document of the library read as the two switches in
+    /// Has every document of the library read as the switches in
     /// `preferences` now say, the same way, once the spreadsheets are done,
     /// so a launch with both to follow reads one book at a time.
     func followDocumentSwitches(
@@ -101,10 +101,13 @@ extension LibraryViewModel {
         let books = library.libraryBooks.filter { Reading.concerns($0.format) && !$0.tmbDirectoryName.isEmpty }
         // A row that lost its reading takes its record's, a file each, which
         // is read off the main thread and never downloaded.
-        let waiting = await OffMainWork.run {
-            DatalessFiles.withoutDownloading { books.filter { !chosen.isReading(of: $0) }.map(\.id) }
+        return await OffMainWork.run {
+            DatalessFiles.withoutDownloading {
+                var pass = ReadingProgress(reading: chosen)
+                for book in books { pass.consider(book, since: followed) }
+                return pass
+            }
         }
-        return ReadingProgress(reading: chosen, waiting: waiting)
     }
 
     /// Reads the books of `pass` again, in order, and says what came of it
@@ -116,23 +119,25 @@ extension LibraryViewModel {
         Reading.progress.write(pass, to: preferences)
         var changed = 0
         var kept = 0
-        var waiting: [UUID] = []
+        var remaining = ReadingProgress(reading: pass.reading)
         for id in pass.waiting {
-            switch await readBookAgain(id, as: pass.reading, access: access) {
+            let change = pass.changes[id]
+            switch await readBookAgain(id, as: change?.to ?? pass.reading, replacing: change?.from, access: access) {
             case .changed: changed += 1
             case .kept: kept += 1
-            case .waits: waiting.append(id)
             // The next launch tries it again, as the listener is told, and
             // is the last to: no launch reads the same file for ever.
-            case .refused: if announcing { waiting.append(id) }
-            case .gone: break
+            case .refused where !announcing, .gone: break
+            case .waits, .refused:
+                remaining.waiting.append(id)
+                remaining.changes[id] = change
             }
             // Turned again meanwhile: the next pass looks at every book
             // afresh, and says what the two did together.
             guard Reading.chosen(in: preferences) == pass.reading else { return }
         }
-        Reading.progress.write(ReadingProgress(reading: pass.reading, waiting: waiting), to: preferences)
-        if announcing, let outcome = pass.reading.outcome(changed: changed, kept: kept, waiting: waiting.count) {
+        Reading.progress.write(remaining, to: preferences)
+        if announcing, let outcome = pass.reading.outcome(changed: changed, kept: kept, waiting: remaining.waiting.count) {
             VoiceOverAnnouncer.announce(outcome)
         }
     }
@@ -150,13 +155,15 @@ extension LibraryViewModel {
         case waits
         /// Its file is damaged or gone, and would be refused again as it is.
         case refused
-        /// It left the library.
+        /// It left the library or a newer reading superseded this change.
         case gone
     }
 
     /// Has the book `id` read as `reading` says, once nothing else rewrites
     /// its text.
-    private func readBookAgain(_ id: UUID, as reading: some FollowedReading, access: MaintenanceFileAccess) async -> FollowingStep {
+    private func readBookAgain<Reading: FollowedReading>(
+        _ id: UUID, as reading: Reading, replacing original: Reading?, access: MaintenanceFileAccess
+    ) async -> FollowingStep {
         await textExtraction.ended()
         await textRereads.ended(id)
         guard let book = bookByID(id), type(of: reading).concerns(book.format) else { return .gone }
@@ -164,12 +171,18 @@ extension LibraryViewModel {
             DatalessFiles.withoutDownloading { () -> FollowingStep? in
                 // Read so already: before a quit stopped the pass, or by a
                 // sync since it began.
-                if reading.isReading(of: book) { return .changed }
+                let present = Reading.present(in: book)
+                if present == reading { return .changed }
+                if let original, original != present { return .gone }
                 let stays = book.isPasswordProtected || (try? Self.hasEditedText(book, access: access)) == true
                 return stays ? .kept : nil
             }
         }
         if let standing { return standing }
+        // The row can take a newer reading while its files are checked.
+        // A reader moving through the book, on the other hand, is fine.
+        guard let latest = bookByID(id), latest.format == book.format,
+              latest.marginReading == book.marginReading, latest.tableReading == book.tableReading else { return .waits }
         // Reading it again would end an edit under way, without a word. Asked
         // last, since one may have begun while the files were looked at.
         guard !textEditSessions.isEditing(id) else { return .waits }

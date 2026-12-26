@@ -581,6 +581,54 @@ final class DocumentSwitchTests: CloudMaintenanceTestCase {
 
     // MARK: - Two Devices
 
+    /// A report from another device keeps its headers when the listener
+    /// changes slide numbers here, and when comments are added to the report.
+    /// Only turning the header switch changes that part of its reading.
+    func testOnlyTheSwitchThatChangedReplacesASyncedChoice() async throws {
+        let store = makeSandboxedPreferences("document-one-choice")
+        let report = try makeReport("Quays", reading: .headersAndFooters)
+        let model = makeModel(with: [report])
+
+        let heard = await follow(store, turnedTo: .skipSlideNumbers, in: model)
+        XCTAssertEqual(heard, [])
+        try assertReads(report, in: model, .headersAndFooters)
+        XCTAssertEqual(timesReadAgain(report), 0)
+
+        _ = await follow(store, turnedTo: .commentsWithoutNumbers, in: model)
+        try assertReads(report, in: model, .both)
+        _ = await follow(store, turnedTo: .bothWithoutNumbers, in: model)
+        XCTAssertEqual(timesReadAgain(report), 1, "a choice already in the book caused a second reading")
+        _ = await follow(store, turnedTo: .commentsWithoutNumbers, in: model)
+        try assertReads(report, in: model, .comments)
+    }
+
+    /// Two changes while a file is away both take effect when it returns.
+    /// Another copy takes a newer reading by sync before the launch retries
+    /// the old pass. The retry must leave that copy alone.
+    func testWaitingChangesSurviveASecondSwitchButYieldToLaterSync() async throws {
+        let store = makeSandboxedPreferences("document-pending")
+        let away = try makeReport("Quays"), synced = try makeReport("Locks")
+        let model = makeModel(with: [away, synced])
+        cloud.markDataless(away.bookFileURL)
+        cloud.markDataless(synced.bookFileURL)
+
+        _ = await follow(store, turnedTo: .headersAndFooters, in: model, access: cloud.access)
+        _ = await follow(store, turnedTo: .both, in: model, access: cloud.access)
+        let pending = DocumentPreferences.progress.read(from: store)
+        XCTAssertEqual(Set(pending.waiting), [away.id, synced.id])
+        XCTAssertEqual(pending.changes[away.id]?.from, .neither)
+        XCTAssertEqual(pending.changes[away.id]?.to, .both)
+
+        let result = await model.syncApplySharedValue(
+            SyncSharedValueUpdate(bookID: synced.id, name: "marginReading", value: .string("comments"))
+        )
+        XCTAssertEqual(result, .landed)
+        _ = await follow(store, in: model, atLaunch: true)
+        try assertReads(away, in: model, .both)
+        try assertReads(synced, in: model, .comments)
+        XCTAssertEqual(DocumentPreferences.progress.read(from: store), ReadingProgress(reading: .both))
+    }
+
     /// What is read of a document travels to the listener's other devices.
     /// Here it is read again as another device's switches had it, and stays so
     /// at every launch, though the switches here say otherwise. Text edited

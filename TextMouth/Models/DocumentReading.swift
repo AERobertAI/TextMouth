@@ -54,9 +54,18 @@ extension MarginReading: FollowedReading {
         DocumentWording.outcome(changed: changed, kept: kept, waiting: waiting)
     }
 
-    /// A book is read so when it has all of this that its format has: slides
-    /// have no comments to read, whatever that switch says.
-    func isReading(of book: Book) -> Bool { book.marginReadingForReading() == intersection(book.format.margins) }
+    /// A document follows just the switches for what its format can read.
+    static func present(in book: Book) -> MarginReading { book.marginReadingForReading() }
+
+    /// Preserve a different choice synced from another device until the
+    /// listener changes that particular switch here.
+    func applyingChanges(since previous: MarginReading, to reading: MarginReading, of book: Book) -> MarginReading {
+        MarginReading(
+            headersAndFooters: previous.readsHeadersAndFooters == readsHeadersAndFooters ? reading.readsHeadersAndFooters : readsHeadersAndFooters,
+            comments: previous.readsComments == readsComments ? reading.readsComments : readsComments,
+            skipSlideNumbers: previous.skipsSlideNumbers == skipsSlideNumbers ? reading.skipsSlideNumbers : skipsSlideNumbers
+        ).intersection(book.format.margins)
+    }
 
     func record(in book: inout Book) { book.marginReading = intersection(book.format.margins) }
 
