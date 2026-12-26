@@ -418,7 +418,25 @@ final class DocumentSwitchTests: CloudMaintenanceTestCase {
             document: docxDocumentXML(docxParagraph(docxRun("Barges wait here.") + reference)),
             otherParts: [DOCXParser.Part.comments: docxNotesXML(root: "comments", comment)]
         )
-        return try makeLockedBook(of: plain, format: .docx)
+        // A protected import writes neither a cache nor its version. The
+        // packaged-file helper normally stands for a book already read.
+        var locked = try makeLockedBook(of: plain, format: .docx)
+        locked.cacheFormatVersion = nil
+        XCTAssertTrue(locked.recordsNoReadingHere)
+        return locked
+    }
+
+    /// A password-protected book has no cache, just like a book that arrived
+    /// by sync. Changing its reading in place would move unanchored places.
+    func testAnotherDeviceCannotChangeALockedDocumentsReading() async throws {
+        let locked = try makeLockedReport()
+        let model = makeModel(with: [locked])
+        let outcome = await model.syncApplySharedValue(
+            SyncSharedValueUpdate(bookID: locked.id, name: "marginReading", value: .string("both"))
+        )
+        XCTAssertEqual(outcome, .left)
+        XCTAssertEqual(model.bookByID(locked.id), locked)
+        XCTAssertNil(contents(of: MarkdownCacheService.cacheURL(for: locked)))
     }
 
     // MARK: - The Places in a Document

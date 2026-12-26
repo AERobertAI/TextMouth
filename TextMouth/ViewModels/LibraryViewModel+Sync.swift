@@ -734,6 +734,15 @@ extension LibraryViewModel: SyncLibraryHost {
     func syncApplySharedValue(_ update: SyncSharedValueUpdate) async -> SyncSharedValueOutcome {
         guard let shared = BookSharedValues.named(update.name), let book = bookByID(update.bookID), !book.isFeedItem else { return .left }
         if book.recordsNoReadingHere {
+            // Protected imports deliberately keep no cache. A switch from
+            // another device must leave them alone just as a local one does.
+            // A first opening or edit may have begun during the file check.
+            if let choice = shared.reread(update.value), choice.leavesEditedText(of: book) {
+                guard choice.fits(book) else { return .left }
+                let protected = await OffMainWork.run { DatalessFiles.withoutDownloading { book.isPasswordProtected } }
+                guard !protected else { return .left }
+                guard bookByID(book.id) == book, isFreeForEditedText(book) else { return .waits }
+            }
             var changed = book
             guard shared.set(update.value, &changed) else { return .left }
             guard let index = library.books.firstIndex(where: { $0.id == update.bookID }) else { return .left }

@@ -159,15 +159,7 @@ extension LibraryViewModel {
     private func readBookAgain(_ id: UUID, as reading: some FollowedReading, access: MaintenanceFileAccess) async -> FollowingStep {
         await textExtraction.ended()
         await textRereads.ended(id)
-        guard let book = bookByID(id) else { return .gone }
-        // A book that came by sync and was never opened here is read so when
-        // it is, and a place another device saved in the other reading is
-        // found by its words then: one without any waits until it has some.
-        if book.recordsNoReadingHere {
-            guard book.placesWithoutAnchors == 0 else { return .waits }
-            updateBook(id: id) { reading.record(in: &$0) }
-            return .changed
-        }
+        guard let book = bookByID(id), type(of: reading).concerns(book.format) else { return .gone }
         let standing: FollowingStep? = await OffMainWork.run {
             DatalessFiles.withoutDownloading { () -> FollowingStep? in
                 // Read so already: before a quit stopped the pass, or by a
@@ -181,6 +173,15 @@ extension LibraryViewModel {
         // Reading it again would end an edit under way, without a word. Asked
         // last, since one may have begun while the files were looked at.
         guard !textEditSessions.isEditing(id) else { return .waits }
+        // A protected import also has no cache or version. Only after the
+        // password check may an unopened book take its first reading. Its
+        // places need words to find them by when it opens. Recheck the row
+        // in case it was opened or replaced while we looked at the file.
+        if book.recordsNoReadingHere {
+            guard book.placesWithoutAnchors == 0, bookByID(id) == book, textEncodingChangeRefusal(of: book) == nil else { return .waits }
+            updateBook(id: id) { reading.record(in: &$0) }
+            return .changed
+        }
         let choice = reading.choice(for: book)
         var isRefused = false
         let outcome = await readTextAgain(
