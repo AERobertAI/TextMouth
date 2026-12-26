@@ -197,17 +197,17 @@ final class ODTExportWriterTests: XCTestCase {
         XCTAssertTrue(text.contains("><text:s/>two</text:span><text:line-break/>four<text:tab/>five</text:p>"), text)
     }
 
-    /// Every indentation, tab and line break survives a long block of
-    /// code. Count the lines in the output without timing the test host.
-    func testWhitespaceInALongCodeBlock() throws {
-        let lines = 4_096
-        let document = ExportDocument(
-            book: ExportBookDetails(title: "Code"),
-            blocks: [.codeBlock(String(repeating: "  a\tb\n", count: lines))]
-        )
+    /// The two spaces that span a piece boundary are still two spaces.
+    /// Every indentation, tab and line break survives the block of code.
+    func testLongQuotationStreamsWithoutLosingWhitespace() throws {
+        let document = Support.longQuotation
+        Support.checkPieces(ODTBody(document))
         let text = try Support.part("content.xml", of: document, by: writer)
+        XCTAssertEqual(text.components(separatedBy: "Unique title").count - 1, 1)
+        XCTAssertEqual(text.components(separatedBy: "<text:p ").count - 1, 2)
+        XCTAssertTrue(text.contains(Support.longParagraph.replacingOccurrences(of: "  ", with: " <text:s/>")))
         let line = "<text:s text:c=\"2\"/>a<text:tab/>b<text:line-break/>"
-        XCTAssertEqual(text.components(separatedBy: line).count - 1, lines)
+        XCTAssertEqual(text.components(separatedBy: line).count - 1, 4_096)
     }
 
     /// The text of a book in a language written from right to left runs so; a book that names no language has a paragraph

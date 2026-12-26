@@ -137,6 +137,22 @@ final class DOCXExportWriterTests: XCTestCase {
 
     // MARK: - Hard Text
 
+    /// Paragraphs stay intact and the direction follows the words when
+    /// the ZIP consumes a long quotation in several pieces.
+    func testLongQuotationStreamsWithoutSplittingParagraphs() throws {
+        let document = Support.longQuotation
+        Support.checkPieces(DOCXBody(document))
+        let text = try Support.part("word/document.xml", of: document, by: writer)
+        let xml = try XMLDocument(xmlString: text)
+        let paragraphs = try xml.nodes(forXPath: "//*[local-name()='p']")
+        XCTAssertEqual(paragraphs.count, 3)
+        XCTAssertEqual(paragraphs.first?.stringValue, "Unique title")
+        XCTAssertEqual(paragraphs.dropFirst().first?.stringValue, Support.longParagraph)
+        XCTAssertTrue(text.contains("<w:rtl/>"))
+        XCTAssertEqual(text.components(separatedBy: "<w:br/>").count - 1, 4_096)
+        XCTAssertEqual(text.components(separatedBy: "<w:tab/>").count - 1, 4_096)
+    }
+
     /// A character XML forbids is left out, and what is around it stays; the characters XML reserves are escaped.
     func testForbiddenCharactersAreLeftOut() throws {
         let document = ExportDocument(

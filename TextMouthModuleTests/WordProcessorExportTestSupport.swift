@@ -11,6 +11,35 @@ enum WordProcessorExportTestSupport {
     /// The date the tests' files carry: May 28, 2026, 20:26:40 UTC.
     static let date = Date(timeIntervalSince1970: 1_780_000_000)
 
+    /// A pair of spaces straddles a piece boundary. The second is
+    /// followed by a change of direction and a combining accent.
+    static let longParagraph = String(repeating: "x", count: 4_095) + "  שלום e\u{301}" + String(repeating: "z", count: 5_000)
+
+    /// A title followed by one long quotation containing text and code.
+    /// With the entire quotation in one piece, either writer would have
+    /// to build more than 128 KiB before the ZIP could take a byte.
+    static var longQuotation: ExportDocument {
+        let title = ExportHeading(level: 1, runs: [ExportRun("Unique title")], id: "unique")
+        let code = String(repeating: "  a\tb\n", count: 4_096)
+        return ExportDocument(
+            book: ExportBookDetails(title: "Unique title", language: "en"), titleHeading: title,
+            blocks: [.blockQuote([.paragraph([ExportRun(longParagraph)]), .codeBlock(code)])]
+        )
+    }
+
+    /// Check the size of each piece handed to the ZIP. Limit the number
+    /// requested so a writer that never finishes also fails the test.
+    static func checkPieces<Body: IteratorProtocol<String>>(
+        _ body: Body, file: StaticString = #filePath, line: UInt = #line
+    ) {
+        var pieces = body
+        for _ in 0..<128 {
+            guard let part = pieces.next() else { return }
+            XCTAssertLessThan(part.utf8.count, 128 * 1_024, file: file, line: line)
+        }
+        XCTFail("Body did not end", file: file, line: line)
+    }
+
     /// The document an export makes of `markdown`.
     static func document(
         _ markdown: String, title: String = "Tide Tables", author: String? = "O. Brennick", language: String? = "en"

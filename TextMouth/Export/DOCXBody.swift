@@ -43,12 +43,13 @@ package struct DOCXBody: IteratorProtocol {
     private static let longestAddress = 2_083
 
     /// The blocks of the book, and the title heading ahead of them if any.
-    private let blocks: [ExportBlock]
+    private var blocks: WordProcessorBlocks
     /// Whether the book's language is written from right to left; nil when it
     /// names none, and each paragraph takes its direction from its letters.
     private let isRightToLeft: Bool?
-    /// The next block to write.
-    private var position = 0
+    /// The direction of the remaining runs in a long paragraph. Resolve
+    /// neutral characters once using the text on both sides of a cut.
+    private var directions = ExportTextDirection.Stretches(of: "", inRightToLeftParagraph: false)
     /// What was written last, nil for nothing yet.
     private var last: Last?
 
@@ -67,17 +68,30 @@ package struct DOCXBody: IteratorProtocol {
 
     /// The text of `document`.
     package init(_ document: ExportDocument) {
-        blocks = document.titleHeading.map { [.heading($0)] + document.blocks } ?? document.blocks
+        blocks = WordProcessorBlocks(document)
         isRightToLeft = document.book.knownLanguage.map(ExportTextDirection.isRightToLeft)
     }
 
-    /// The next block's markup, empty for a block with nothing to write.
+    /// The next piece of markup, empty for a block with nothing to write.
     package mutating func next() -> String? {
-        guard position < blocks.count else {
+        guard let piece = blocks.next() else {
             return last == .paragraph ? nil : emptyParagraph()
         }
-        defer { position += 1 }
-        return markup(of: blocks[position], indent: Look.Indent())
+        switch piece {
+        case let .block(block, indent):
+            return markup(of: block, indent: indent)
+        case let .opening(text, isCode, indent):
+            let style = isCode ? "HTMLPreformatted" : bodyStyle(at: indent) // l10n: no (a style's name in the file)
+            let rtl = isRightToLeft ?? ExportTextDirection.opensFromTheRight(text)
+            directions = .init(of: text, inRightToLeftParagraph: rtl)
+            return opening(Paragraph(style: style, indent: indent.total), fromTheRight: rtl)
+        case let .words(text, last):
+            var words = ""
+            for (part, rtl) in directions.take(text) {
+                words += run(part, in: ExportRun(""), isFromTheRight: rtl)
+            }
+            return last ? words + "</w:p>\n" : words
+        }
     }
 
     // MARK: Blocks
@@ -139,11 +153,9 @@ package struct DOCXBody: IteratorProtocol {
         var isBold = false
     }
 
-    /// A paragraph of `runs`; `prefix`, an item's mark written as text, comes
-    /// before them.
-    private mutating func paragraph(_ shape: Paragraph, prefix: String = "", _ runs: [ExportRun]) -> String {
+    /// Opens one paragraph, whether its words follow at once or in pieces.
+    private mutating func opening(_ shape: Paragraph, fromTheRight: Bool) -> String {
         last = .paragraph
-        let fromTheRight = isRightToLeft ?? ExportTextDirection.opensFromTheRight(runs.plainText)
 
         // The schema fixes the order of these.
         var properties = ""
@@ -159,8 +171,16 @@ package struct DOCXBody: IteratorProtocol {
             properties += "<w:ind w:left=\"\(shape.indent)\"\(shape.hangs ? " w:hanging=\"\(Look.listStep)\"" : "")/>"
         }
 
-        var words = prefix.isEmpty ? "" : run(prefix + "\t", in: ExportRun(""), isFromTheRight: fromTheRight)
-        var stretches = ExportTextDirection.Stretches(of: runs.plainText, inRightToLeftParagraph: fromTheRight)
+        return "<w:p>" + (properties.isEmpty ? "" : "<w:pPr>\(properties)</w:pPr>")
+    }
+
+    /// A paragraph with an optional item mark before its styled runs.
+    private mutating func paragraph(_ shape: Paragraph, prefix: String = "", _ runs: [ExportRun]) -> String {
+        let text = runs.plainText
+        let fromTheRight = isRightToLeft ?? ExportTextDirection.opensFromTheRight(text)
+        var words = opening(shape, fromTheRight: fromTheRight)
+        if !prefix.isEmpty { words += run(prefix + "\t", in: ExportRun(""), isFromTheRight: fromTheRight) }
+        var stretches = ExportTextDirection.Stretches(of: text, inRightToLeftParagraph: fromTheRight)
         for group in runs.linkGroups {
             let place = group.link.flatMap { linkPlace($0) }
             var inner = ""
@@ -171,7 +191,7 @@ package struct DOCXBody: IteratorProtocol {
             }
             words += place.map { "<w:hyperlink r:id=\"\(Self.linkIdentifier($0))\" w:history=\"1\">\(inner)</w:hyperlink>" } ?? inner
         }
-        return "<w:p>" + (properties.isEmpty ? "" : "<w:pPr>\(properties)</w:pPr>") + words + "</w:p>\n"
+        return words + "</w:p>\n"
     }
 
     /// A paragraph of nothing, which keeps a table from what follows it.

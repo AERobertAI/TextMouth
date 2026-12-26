@@ -17,12 +17,13 @@ package struct ODTBody: IteratorProtocol {
     private typealias Look = WordProcessorLook
 
     /// The blocks of the book, and the title heading ahead of them if any.
-    private let blocks: [ExportBlock]
+    private var blocks: WordProcessorBlocks
     /// Whether a paragraph takes its direction from its letters: the book
     /// names no language, whose direction would be the document's own.
     private let guessesDirection: Bool
-    /// The next block to write.
-    private var position = 0
+    /// Whether to write the next space as an element, even at the
+    /// boundary between two pieces of a long paragraph.
+    private var afterSpace = true
     /// How many tables there are so far.
     private var tableCount = 0
     /// The lists that are open where the text has come to, the outermost first.
@@ -35,15 +36,24 @@ package struct ODTBody: IteratorProtocol {
 
     /// The text of `document`.
     package init(_ document: ExportDocument) {
-        blocks = document.titleHeading.map { [.heading($0)] + document.blocks } ?? document.blocks
+        blocks = WordProcessorBlocks(document)
         guessesDirection = document.book.knownLanguage == nil
     }
 
-    /// The next block's markup, empty for a block with nothing to write.
+    /// The next piece of markup, empty for a block with nothing to write.
     package mutating func next() -> String? {
-        guard position < blocks.count else { return nil }
-        defer { position += 1 }
-        return markup(of: blocks[position], indent: Look.Indent())
+        guard let piece = blocks.next() else { return nil }
+        switch piece {
+        case let .block(block, indent):
+            return markup(of: block, indent: indent)
+        case let .opening(text, isCode, indent):
+            let style = isCode ? ParagraphStyle.code : bodyStyle(at: indent)
+            afterSpace = true
+            return opening("p", "", style: style, indent: indent, text)
+        case let .words(text, last):
+            let words = Self.content(of: text, isAfterSpace: &afterSpace)
+            return last ? words + "</text:p>\n" : words
+        }
     }
 
     // MARK: Blocks
@@ -109,8 +119,24 @@ package struct ODTBody: IteratorProtocol {
         }
     }
 
-    /// A paragraph of `runs`, or, for the element `h`, a heading, with
-    /// `attributes` of its own.
+    /// Opens one paragraph or heading. Its whole text determines the
+    /// direction even when the words will be written in pieces.
+    private mutating func opening(
+        _ element: String, _ attributes: String, style: ParagraphStyle, indent: Look.Indent, _ text: @autoclosure () -> String
+    ) -> String {
+        // A list sets its paragraphs in by itself, but for a quote's; the
+        // quote style, by one quote.
+        let ownIndent = style == .quote ? Look.quoteStep : 0
+        let margin = indent.quotes > 0 ? indent.total : 0
+        let fromTheRight = guessesDirection && ExportTextDirection.opensFromTheRight(text())
+        let name = margin == ownIndent && !fromTheRight
+            ? style.identifier
+            : self.name(of: .paragraph(style, margin: margin, isFromTheRight: fromTheRight))
+
+        return "<text:\(element) text:style-name=\"\(name)\"\(attributes)>"
+    }
+
+    /// A paragraph of runs or a heading with its outline level.
     private mutating func paragraph(
         _ element: String = "p",
         _ attributes: String = "",
@@ -118,16 +144,7 @@ package struct ODTBody: IteratorProtocol {
         indent: Look.Indent,
         _ runs: [ExportRun]
     ) -> String {
-        // A list sets its paragraphs in by itself, but for a quote's; the
-        // quote style, by one quote.
-        let ownIndent = style == .quote ? Look.quoteStep : 0
-        let margin = indent.quotes > 0 ? indent.total : 0
-        let fromTheRight = guessesDirection && ExportTextDirection.opensFromTheRight(runs.plainText)
-        let name = margin == ownIndent && !fromTheRight
-            ? style.identifier
-            : self.name(of: .paragraph(style, margin: margin, isFromTheRight: fromTheRight))
-
-        var words = ""
+        var words = opening(element, attributes, style: style, indent: indent, runs.plainText)
         // White space at the start of a paragraph is dropped, as after a space.
         var isAfterSpace = true
         for group in runs.linkGroups {
@@ -138,7 +155,7 @@ package struct ODTBody: IteratorProtocol {
                 words += inner
             }
         }
-        return "<text:\(element) text:style-name=\"\(name)\"\(attributes)>\(words)</text:\(element)>\n"
+        return words + "</text:\(element)>\n"
     }
 
     /// The markup of `run`, a stretch of a paragraph in one style.

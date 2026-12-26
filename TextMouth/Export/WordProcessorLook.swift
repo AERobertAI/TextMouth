@@ -93,6 +93,72 @@ package enum WordProcessorLook {
     }
 }
 
+/// The input to both XML body writers. Each ZIP pass gets its own
+/// position in the same book, without copying the blocks to add a title
+/// or building one XML string for a quotation of many paragraphs.
+struct WordProcessorBlocks: IteratorProtocol {
+    private typealias Level = (blocks: ArraySlice<ExportBlock>, indent: WordProcessorLook.Indent)
+    private var title: ExportHeading?
+    private var levels: [Level]
+    private var remaining: Substring = ""
+
+    /// A few thousand characters bound the work between cancellation
+    /// checks even when every tab or newline expands into an XML element.
+    private static let pieceLength = 4_096
+
+    /// A whole block, or one paragraph's opening followed by its text
+    /// in pieces. Only the final piece closes the paragraph.
+    enum Piece {
+        case block(ExportBlock, WordProcessorLook.Indent)
+        case opening(String, isCode: Bool, WordProcessorLook.Indent)
+        case words(String, last: Bool)
+    }
+
+    /// Start at the optional book title, then walk the original blocks.
+    init(_ document: ExportDocument) {
+        title = document.titleHeading
+        levels = [(document.blocks[...], .init())]
+    }
+
+    /// A paragraph made of a single plain run or a block of code can
+    /// fill an entire book. Keep its style, direction and whitespace
+    /// across pieces and split only between complete characters.
+    mutating func next() -> Piece? {
+        if !remaining.isEmpty {
+            let part = remaining.prefix(Self.pieceLength)
+            remaining = remaining[part.endIndex...]
+            if remaining.isEmpty { remaining = "" }
+            return .words(String(part), last: remaining.isEmpty)
+        }
+        if let title = title.take() { return .block(.heading(title), .init()) }
+        while let level = levels.indices.last {
+            guard let block = levels[level].blocks.popFirst() else {
+                levels.removeLast()
+                continue
+            }
+            let indent = levels[level].indent
+            switch block {
+            case .blockQuote(let quoted):
+                levels.append((quoted[...], indent.inQuote))
+                continue
+            case .codeBlock(let code) where code.utf8.count > Self.pieceLength:
+                remaining = code[...]
+                return .opening(code, isCode: true, indent)
+            case .paragraph(let runs) where runs.count == 1:
+                if let run = runs.first, run.text.utf8.count > Self.pieceLength,
+                   !run.isStrong, !run.isEmphasis, !run.isCode, run.link == nil {
+                    remaining = run.text[...]
+                    return .opening(run.text, isCode: false, indent)
+                }
+            default:
+                break
+            }
+            return .block(block, indent)
+        }
+        return nil
+    }
+}
+
 extension ExportListItem {
     /// The item's blocks, the first the paragraph or heading its number or
     /// bullet stands on: an empty paragraph when the item begins with
