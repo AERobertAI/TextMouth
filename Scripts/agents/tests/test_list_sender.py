@@ -273,6 +273,41 @@ class ListSenderTests(remote_case.RemoteTestCase):
         self.github(("success", [], {**part("a"), **part("b"), **part("c")}), break_off={"part-b.1.1.1.1": 1})
         self.assertEqual((self.send()["missing"], len(self.asked)), ([], 1))
 
+    def test_resuming_a_failed_collection_must_not_let_a_pass_hide_another_jobs_failure(self):
+        """Both jobs ran a. All names have results, but the first job's failure could not yet be collected."""
+        second = {"part-a.1.2.1.1": next(iter(part("a").values()))}
+        self.github(("failure", [], {**part("a", "FAILED"), **second, **part("b"), **part("c")}),
+                    break_off={"part-a.1.1.1.1": github_run.GH_ATTEMPTS})
+        with self.assertRaises(github_run.RemoteFailure):
+            self.send()
+        # Until GitHub can confirm the original commit, keep the record and send no new request.
+        pending = self.folder / self.results / github_run.PENDING_FILE
+        before = pending.read_bytes()
+        with self.assertRaisesRegex(github_run.RemoteFailure, "could not verify the pending run"):
+            self.send()
+        self.assertEqual((self.asked, pending.read_bytes()), ([], before))
+        state = json.loads((self.gh.parent / "state.json").read_text())
+        state["view"][0]["headSha"] = self.pushed_refs()["refs/heads/TestBuild"]
+        self.gh_state({**state, "calls": []})
+        outcome = self.send()
+        self.assertEqual(outcome["done"]["a"]["verdict"], "FAILED")
+        self.assertEqual(self.asked, [], "a second collection must never start another run for completed parts")
+        self.assertEqual(set(self.reads()), {"view", 1})
+        self.assertIsNone(github_run.read_record(pending))
+
+    def test_collecting_one_run_twice_preserves_the_no_simulator_retry(self):
+        """The same NO SIMULATOR artifact in a recovered run cannot count as a second attempt (TL103)."""
+        self.github(("failure", [], {**part("a", "NO SIMULATOR"), **part("b"), **part("c")}),
+                    ("success", [], part("a")), break_off={"part-b.1.1.1.1": github_run.GH_ATTEMPTS})
+        with self.assertRaises(github_run.RemoteFailure):
+            self.send()
+        state = json.loads((self.gh.parent / "state.json").read_text())
+        previous = {"headSha": self.pushed_refs()["refs/heads/TestBuild"], "status": "completed", "conclusion": "failure"}
+        self.gh_state({**state, "view": [previous, *state["view"]], "calls": []})
+        outcome = self.send()
+        self.assertEqual((self.asked, outcome["done"]["a"]["verdict"]), ([["a"]], "PASSED"))
+        self.assertEqual(set(self.reads()), {"view", 2, 4})
+
     def test_a_send_that_was_cut_off_goes_on_in_the_same_folder_and_collects_its_run(self):
         # The connection is lost for good at the second run's results: before the first of them, or after it.
         for lost in "bc":

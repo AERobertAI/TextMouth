@@ -1103,12 +1103,15 @@ def run_remotely(cwd, parent, request, destination, message, limit_minutes=None,
     (recorded_run); one that ends in a RemoteFailure leaves the record for the next. `limit_minutes` is the run's own
     limit (RUN_LIMIT_MINUTES, read when this is called, when not given). `reruns` is how often at most the run is re-run for
     jobs that no runner took, as long as its place in line lasts: a sender by hand asks for more when runners are scarce.
-    `collect` stands in for the download of the run's one artifact (a shared list has many): it is called with the run, its commit and
-    whether the run still goes on, after each poll and once at the end, and returns whether there were results."""
+    `collect` stands in for the download of the run's one artifact. It takes the run, its commit and whether the run still
+    goes on, after each poll and once at the end. A shared list's Collector chooses its folder once the previous run has
+    been verified or ruled out."""
     limit_minutes = RUN_LIMIT_MINUTES if limit_minutes is None else limit_minutes
     key = request_key(cwd, parent, request) if pending else None
     run = recorded_run(pending, key, progress) if pending else None
     collected = run is not None
+    if isinstance(collect, Collector):
+        collect.prepare(collected)
     commit = run["commit"] if collected else commit_with_request(cwd, parent, request, message)
     # A recovered run can also lose a job and need a re-run. Keep the same protection
     # through the decision and the second attempt, then let others go before download.
@@ -1332,12 +1335,27 @@ def mail(cwd, run_id, commit, listed, done, message):
 class Collector:
     """Mails new parts before looking for results at each poll. Collects once more when the run ends."""
 
-    def __init__(self, cwd, destination, folder, message, mails, progress):
-        """The list's folder is `destination`, and this run's results go to `folder`. Without `mails` nothing is mailed."""
+    def __init__(self, cwd, destination, folder, message, mails, progress, *, collect_only=False):
+        """The list's folder is `destination`, a new run's is `folder`. With `collect_only` no new run may start."""
         self.cwd, self.destination, self.folder, self.message, self.progress = cwd, destination, folder, message, progress
+        self.collect_only = collect_only
         self.mails, self.mailed, self.seen, self.refusals = mails, [], None, set()
         # What an earlier run brought isn't downloaded again, except a NO SIMULATOR part being tried a second time (TL103).
         self.here = set(shared_list.results(destination)) - shared_list.no_simulator_retries(destination)
+
+    def prepare(self, recovered):
+        """Use the same folder for the same verified run. Only a new run gets a fresh folder."""
+        if recovered:
+            previous = latest_run(self.destination)
+            if previous:
+                self.folder = previous
+                # Check this run by artifact, not just by part. A missing second job can overturn a pass (TL39).
+                # A NO SIMULATOR result already in this folder must not count twice either (TL103).
+                self.here.difference_update(shared_list.results(previous))
+                return
+        elif self.collect_only:
+            raise RemoteFailure("could not verify the pending run to finish collecting its results. No new run was sent")
+        self.folder.mkdir()
 
     def _trouble(self, reason):
         """Report each failed attempt. The sender prints the time, even when the reason hasn't changed."""
@@ -1470,18 +1488,23 @@ def _send_until_done(cwd, parent, request, destination, message, progress):
         retry = shared_list.no_simulator_retries(destination)
         missing = [entry["name"] for entry in request[shared_list.LIST_KEY]
                    if entry["name"] not in done or entry["name"] in retry]
-        if not missing or stopped or len(runs) == LIST_ROUNDS or fruitless == MOST_FRUITLESS:
-            return {"done": done, "missing": missing, "runs": runs}
-        rest = {**request, shared_list.LIST_KEY: [entry for entry in request[shared_list.LIST_KEY] if entry["name"] in missing]}
+        # A pending run can have another job's result still to collect even when every part already has one.
         left = read_record(destination / PENDING_FILE)
-        if left:
-            # The run that an earlier call left here is of this very list, and is collected for what is still missing: some of its
-            # results may have come before the call was cut off.
-            write_record(destination / PENDING_FILE, {**left, **request_key(cwd, parent, rest)})
-        progress(f"asking for {len(missing)} of {len(request[shared_list.LIST_KEY])} parts: {', '.join(missing)}")
-        folder = destination / f"run-{len(list(destination.glob('run-*'))) + 1}"
-        folder.mkdir()
-        collect = Collector(cwd, destination, folder, message, mails, progress)
+        if (not missing and not left) or stopped or len(runs) == LIST_ROUNDS or fruitless == MOST_FRUITLESS:
+            return {"done": done, "missing": missing, "runs": runs}
+        if missing:
+            rest = {**request, shared_list.LIST_KEY: [entry for entry in request[shared_list.LIST_KEY] if entry["name"] in missing]}
+            if left:
+                # Some results of this same list came before the earlier send was cut off.
+                write_record(destination / PENDING_FILE, {**left, **request_key(cwd, parent, rest)})
+            progress(f"asking for {len(missing)} of {len(request[shared_list.LIST_KEY])} parts: {', '.join(missing)}")
+        else:
+            # Verify the original record without rewriting it as a request for zero parts.
+            rest = left.get("request", request)
+            progress("checking for results still to come from the pending run")
+        previous = latest_run(destination)
+        folder = destination / f"run-{int(previous.name[4:]) + 1 if previous else 1}"
+        collect = Collector(cwd, destination, folder, message, mails, progress, collect_only=not missing)
         result = run_remotely(cwd, parent, rest, folder, message, LIST_RUN_LIMIT_MINUTES, progress,
                               pending=destination / PENDING_FILE, reruns=0, collect=collect)
         runs.append(result["url"])
@@ -1494,4 +1517,4 @@ def _send_until_done(cwd, parent, request, destination, message, progress):
                 mails = False
                 progress("the run was cancelled after a mail, so nothing more is mailed")
         else:
-            fruitless = fruitless + 1 if not shared_list.results(folder) and had_a_mac(result) else 0
+            fruitless = fruitless + 1 if not shared_list.results(collect.folder) and had_a_mac(result) else 0

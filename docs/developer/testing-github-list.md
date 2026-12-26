@@ -234,6 +234,9 @@ If `pending.json` still names a `commit`, its first parent is that original comm
 
 Both commands check that the tree and list match the folder, allowing for parts added since.
 The second collects any pending run and can start a new run for missing parts.
+It uses the same run folder once GitHub confirms the commit.
+If two jobs did the same part, it still looks for the other result because a failure on either job counts.
+When every part has a result and the sender cannot verify the pending run, it stops without sending another request.
 
 ## Known limits
 <!-- id: shared-list-limits; keys: workaround, sent twice, idle, take back, workflow guard, SSH, tmate, terms; src: Scripts/agents/runner_list.py, Scripts/agents/github_run.py -->
