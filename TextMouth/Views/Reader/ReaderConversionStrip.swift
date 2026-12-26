@@ -40,8 +40,6 @@ struct ReaderConversionStrip: View {
 
     /// What Cancel does.
     private func cancel() {
-        // A key can reach a button while its strip is going away.
-        guard conversion.isAskedFor(bookID) else { return }
         // Asked first: a cancelled conversion no longer tells who started it.
         let goingToPlay = conversion.isStartedByPlay(bookID)
         endsAtPlay = goingToPlay
@@ -51,10 +49,11 @@ struct ReaderConversionStrip: View {
     /// Keep the iPhone's Command-Period with whichever screen is in front.
     @ViewBuilder
     private var cancelButton: some View {
+        let press = conversion.cancelAction(for: bookID, perform: cancel)
         #if os(iOS)
-        PhoneReaderKeyButton(title: ReaderViewWording.cancelTitle, shortcut: .phoneCancelButton, action: cancel)
+        PhoneReaderKeyButton(title: ReaderViewWording.cancelTitle, shortcut: .phoneCancelButton, action: press)
         #else
-        Button(ReaderViewWording.cancelTitle, action: cancel)
+        Button(ReaderViewWording.cancelTitle, action: press)
             .keyboardShortcut(.cancelAction)
         #endif
     }

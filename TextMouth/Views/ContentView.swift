@@ -718,7 +718,7 @@ extension LibraryWindowView {
             total: 100,
             message: conversion.message,
             count: { percent, _ in OggConversionProgress.percentConverted(percent) },
-            onCancel: libraryViewModel.cancelConversionUnderWay,
+            onCancel: conversion.cancelAction(perform: libraryViewModel.cancelConversionUnderWay),
             cancelLabel: OggConversionWording.cancelButtonLabel,
             cancelHint: OggConversionWording.cancelHint
         )

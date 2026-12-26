@@ -31,7 +31,7 @@ struct PhoneConversionProgressCard: View {
                 .accessibilityLabel(AudioEditorWording.progressLabel)
                 .accessibilityValue(progress.spokenProgress)
                 // Borderless, so that it keeps its own touch area in the row.
-                Button(ReaderViewWording.cancelTitle, action: onCancel)
+                Button(ReaderViewWording.cancelTitle, action: progress.cancelAction(perform: onCancel))
                     .buttonStyle(.borderless)
                     .accessibilityLabel(OggConversionWording.cancelButtonLabel)
                     .accessibilityHint(OggConversionWording.cancelHint)
