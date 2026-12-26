@@ -1632,8 +1632,10 @@ targets:
       - TextMouthModuleTests/BrailleFileReaderTests.swift
       - TextMouthProductionTests/BrailleFileWriterTests.swift
       - TextMouthProductionTests/BrailleImportTests.swift
+      - TextMouthProductionTests/BrailleLayoutPrintPageTests.swift
       - TextMouthProductionTests/BrailleLayoutTests.swift
       - TextMouthProductionTests/BraillePageAnalyzerTests.swift
+      - TextMouthProductionTests/BraillePrintPageNumberTests.swift
       - TextMouthProductionTests/BrailleReadingTestCase.swift
       - TextMouthProductionTests/BrailleSampleInAnotherCode.swift
       - TextMouthProductionTests/BrailleTablePackTests.swift
@@ -1694,6 +1696,7 @@ targets:
       - TextMouthProductionTests/ExportDocumentWalkerStructureTests.swift
       - TextMouthProductionTests/ExportDocumentWalkerTests.swift
       - TextMouthProductionTests/ExportPictureTests.swift
+      - TextMouthModuleTests/ExportZIPFileTests.swift
       - TextMouthProductionTests/ExtractionReportTests.swift
       - TextMouthProductionTests/FeedBackgroundTransfersTests.swift
       - TextMouthProductionTests/FeedEngineTestSupport.swift

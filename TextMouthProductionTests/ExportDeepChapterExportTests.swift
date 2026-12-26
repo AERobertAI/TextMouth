@@ -124,8 +124,8 @@ final class ExportDeepChapterExportTests: XCTestCase {
     /// content.md holds it, with the book's own words, once asked (naming the
     /// book and the chapter's number), and one nested as far as the limit
     /// allows as it always did, with no question. Each format is read back its
-    /// own way: Markdown through the walk, HTML and RTF as text, Word 97-2003
-    /// through TextMouth's own reader, EPUB's chapter file through its EPUB
+    /// own way: Markdown through the walk, HTML as text, the word processors'
+    /// formats through TextMouth's own readers, EPUB's chapter file through its EPUB
     /// reader, BRF and PEF cell for cell against the same words in a shallow
     /// book.
     func testEveryFormatWritesTheDeepChapterAsWrittenWhenAsked() throws {
@@ -197,7 +197,7 @@ final class ExportDeepChapterExportTests: XCTestCase {
             XCTAssertTrue(text.contains(words), name)
             XCTAssertFalse(text.contains("\\,") || text.contains("<!--") || text.contains("page: 12"), name)
             XCTAssertEqual(text.contains("<blockquote"), !isDeep, name)
-        case "rtf", "doc":
+        case "rtf", "doc", "docx", "odt":
             // TextMouth's own reader reads the file back as a book.
             let imported = try importedForTest(file)
             let read = allText(of: try openedContent(of: imported.book))

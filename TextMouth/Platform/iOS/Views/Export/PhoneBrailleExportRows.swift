@@ -3,8 +3,9 @@ import TextMouthParsers
 
 /// The braille rows of the iPhone's Export sheet (FR31), shown after the Convert to row while BRF or PEF is the choice, in
 /// the Mac's order and its words (`BrailleExportOptionsView`): the braille code, the cells in a line, the lines on a page,
-/// whether pages are numbered, and, for a BRF only, the line ends and the braille file characters. What each row says,
-/// its label, its value, and its hint, is decided by `PhoneExportOffer.brailleRows`, which the Mac's test host reads.
+/// whether pages are numbered, whether print pages are shown, and, for a BRF only, the line ends and the braille file
+/// characters. What each row says, its label, its value, and its hint, is decided by `PhoneExportOffer.brailleRows`, which
+/// the Mac's test host reads.
 ///
 /// The braille code is one choice row. It opens the Braille setting's list of every table, under a heading for each
 /// language, with the tables that only write braille among them (`BrailleTableCatalog.exportCodes`), since an export only
@@ -72,10 +73,17 @@ struct PhoneBrailleExportRows: View {
         case .linesPerPage:
             stepperRow(row, number: binding.page.linesPerPage, range: BraillePageFormat.linesPerPageRange)
         case .pageNumbers:
-            Toggle(row.label, isOn: binding.page.numbersPages)
-                .disabled(isExporting)
-                .accessibilityHint(row.hint)
+            switchRow(row, isOn: binding.page.numbersPages)
+        case .printPages:
+            switchRow(row, isOn: binding.showsPrintPages)
         }
+    }
+
+    /// A row that is a switch.
+    private func switchRow(_ row: PhoneExportOffer.BrailleRow, isOn: Binding<Bool>) -> some View {
+        Toggle(row.label, isOn: isOn)
+            .disabled(isExporting)
+            .accessibilityHint(row.hint)
     }
 
     /// A row that shows a choice and opens its sheet: its label, valued with the choice, hinted.

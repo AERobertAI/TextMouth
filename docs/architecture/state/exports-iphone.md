@@ -35,13 +35,13 @@ The one thing that differs between the apps is how a scratch folder is made and 
 ## The memory check
 <!-- id: export-memory-check; keys: PhoneExportMemoryCheck, os_proc_available_memory, SessionMemoryFloor, peakBytesPerTextByte, braillePeakBytesPerTextByte, PHONE_EXPORT_PEAK, tooLittleMemory; src: TextMouth/Phone/PhoneExportMemoryCheck.swift, TextMouth/Platform/iOS/Services/PhoneExportMemoryCheck+iOS.swift, TextMouth/Phone/PhoneExportWording.swift, TextMouthiOSTests/PhoneExportPeakMemoryTests.swift, TextMouthProductionTests/PhoneExportMemoryCheckTests.swift -->
 
-A text conversion walks all of content.md into an `ExportDocument`, and HTML, RTF, and EPUB build their file in memory, so a large book could ask for a gigabyte and iOS would end the app.
+A text conversion walks all of content.md into an `ExportDocument`, and HTML, RTF, and EPUB build their file in memory (Word and OpenDocument write theirs a block at a time), so a large book could ask for a gigabyte and iOS would end the app.
 `BookExportService.export` asks its `memoryGuard` before each book's walk (and before plain text and captions, under the ids `plain-text` and `captions`), and a refusal fails that file with `PhoneExportWording.tooLittleMemory`, while the other files still export.
 
 - The memory left is `SessionMemoryFloor.app.left` (`os_proc_available_memory()`), which is nil where the system sets no limit, as in the simulator, and then every conversion is allowed.
 - A conversion is allowed when the memory left is at least the estimated peak plus a floor of 512 MB (`floorBytes`, the in-app FFmpeg converter's floor).
 - The estimate is the text's bytes times a figure for the writer:
-  - 16 (`peakBytesPerTextByte`) for Markdown, HTML, RTF, EPUB, plain text, and captions;
+  - 16 (`peakBytesPerTextByte`) for Markdown, HTML, RTF, Word, OpenDocument, EPUB, plain text, and captions;
   - 32 (`braillePeakBytesPerTextByte`) for BRF and PEF, which keep print blocks and cells beside the translation.
 - An EPUB's pictures add nothing to the estimate: they are read one at a time, 64 MB at most (`EPUBPictures.maximumPictureBytes`), inside the floor.
 - How they were measured, on GitHub's simulator and never on the Mac, by `PhoneExportPeakMemoryTests`:

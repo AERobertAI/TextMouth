@@ -4,6 +4,13 @@ import XCTest
 
 // MARK: - Helpers
 
+extension BrailleLayout {
+    /// The pages `blocks` make, with no print page among them.
+    static func pages(of blocks: [BrailleBlock], format: BraillePageFormat) -> [[String]] {
+        pages(of: blocks.map { BrailleLayoutBlock(block: $0) }, format: format)
+    }
+}
+
 extension XCTestCase {
     /// `ascii` (North American Braille ASCII, a space for the blank cell) as
     /// Unicode cells, so that a test can write braille as readable letters.
@@ -695,7 +702,7 @@ final class BrailleLayoutTests: XCTestCase {
 
     /// No blocks give no pages, and a block with no words is skipped.
     func testNoBlocksGiveNoPagesAndBlankBlocksAreSkipped() throws {
-        XCTAssertEqual(BrailleLayout.pages(of: [], format: BraillePageFormat()), [])
+        XCTAssertEqual(BrailleLayout.pages(of: [BrailleLayoutBlock](), format: BraillePageFormat()), [])
         let blankCells = String(repeating: "\u{2800}", count: 5)
         XCTAssertEqual(BrailleLayout.pages(of: [
             .paragraph(text: ""), .heading(level: 1, text: blankCells), .listItem(depth: 1, text: " \n")

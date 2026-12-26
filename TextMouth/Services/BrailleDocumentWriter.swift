@@ -11,6 +11,9 @@ import TextMouthParsers
 struct BrailleExportOptions: TextExportOptions {
     /// Cells per line, lines per page, and whether pages carry numbers.
     var page = BraillePageFormat()
+    /// Whether the braille shows where each page of the printed book begins,
+    /// by its number (PG15), for a book that has pages.
+    var showsPrintPages = true
     /// The table, by its stored value (a bundled table's file name, or "mac:"
     /// and one of this Mac's): the code and its contraction. Choosing
     /// another forgets `replacedTable`.
@@ -124,7 +127,18 @@ enum BrailleDocumentWriter {
             let character = try character(writtenWithEightDotsIn: text.text, table: options.table, workingIn: folder)
             throw BrailleFileWriter.EightDotCell(cell: cell, character: character)
         }
-        let translated = zip(blocks, braille).map { block, cells in block.block.withText(cells.text) }
+        // The print pages are numbered together, as a label's neighbours say
+        // how to read it, and each block then takes those that begin with it.
+        var numbers = BraillePrintPageNumber.numbers(
+            for: blocks.flatMap(\.pagesBefore), code: BrailleTableCatalog.table(withID: options.table)?.englishCode
+        )[...]
+        let translated = zip(blocks, braille).map { block, cells in
+            let pages = Array(numbers.prefix(block.pagesBefore.count))
+            numbers = numbers.dropFirst(pages.count)
+            return BrailleLayoutBlock(
+                block: block.block.withText(cells.text), pagesBefore: pages, isContinuation: block.isContinuation
+            )
+        }
         return BrailleLayout.pages(of: translated, format: options.page)
     }
 

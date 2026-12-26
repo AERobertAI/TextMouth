@@ -1,7 +1,6 @@
 import Foundation
 import TextMouthBase
 import TextMouthParsers
-import ZIPFoundation
 
 // MARK: - Building the Package (FMT28)
 
@@ -38,7 +37,7 @@ package enum EPUBPictureText: Equatable, Sendable {
     }
 }
 
-/// Makes one EPUB: adds its files to the archive one at a time, and keeps what
+/// Makes one EPUB: adds its files to the ZIP one at a time, and keeps what
 /// the navigation document and the package document need to know of them.
 /// `EPUBExportWriter` is the one that makes it and checks what it made.
 package struct EPUBPackageBuilder {
@@ -61,52 +60,18 @@ package struct EPUBPackageBuilder {
     package static var ownLanguage: String {
         Bundle.main.preferredLocalizations.first ?? "en"
     }
-    /// The languages written from right to left when their tag names no
-    /// script. Kurdish, Sindhi, Kashmiri, and Uyghur are not among them: each
-    /// is written in more than one script, so only a script (or "ckb", Central
-    /// Kurdish, which is Arabic) says.
-    package static let rightToLeftLanguages: Set<String> = [
-        "ar", "arc", "ckb", "dv", "fa", "he", "iw", "nqo", "ps", "syr", "ur", "yi",
-    ]
-    /// The scripts written from right to left, in the lower case of their
-    /// four-letter subtags: a tag with one of them is right to left whatever
-    /// its language, and a tag with any other script is not.
-    package static let rightToLeftScripts: Set<String> = [
-        "adlm", "arab", "hebr", "mand", "mend", "nkoo", "rohg", "samr", "syrc", "thaa",
-    ]
     /// The attribute that lets each block take its direction from its words:
     /// written on a book whose language is unknown.
     package static let automaticDirection = " dir=\"auto\""
 
-    /// Whether the language tag `tag` is written from right to left: by its
-    /// script when it has one (`ar-Latn` is not, `pa-Arab` is), else by its
-    /// language (`ar` is, `ku` is not).
-    package static func isWrittenRightToLeft(_ tag: String) -> Bool {
-        let subtags = tag.lowercased().split(separator: "-").map(String.init)
-        guard let primary = subtags.first else { return false }
-        // The script is the first four-letter subtag, before any extension
-        // (a singleton) or private use.
-        let script = subtags.dropFirst().prefix { $0.count > 1 }.first { $0.count == 4 && $0.allSatisfy(\.isLetter) }
-        if let script {
-            return rightToLeftScripts.contains(script)
-        }
-        return rightToLeftLanguages.contains(primary)
-    }
-
-    /// The archive the package is added to.
-    package let archive: Archive
+    /// The ZIP the package is added to, which has the export's date and says
+    /// whether the export is to stop.
+    package private(set) var file: ExportZIPFile
     /// The book being written.
     package let document: ExportDocument
-    /// The export's date, and the date of every file in the ZIP.
-    package let date: Date
     /// How many bytes of markup a chapter's file holds before it goes on in another.
     package let maximumFileBytes: Int
-    /// Whether the export is to stop, checked between files and blocks.
-    package let cancellation: BookExportCancellation
-    /// The writer's `afterEachFile`.
-    package let afterEachFile: (@Sendable (String) throws -> Void)?
-    /// The book's language when it is a well-formed tag, else nil: a tag that
-    /// is not one is no language (`ExportBookDetails.languageTag`).
+    /// The book's language, when it is known (`ExportBookDetails.knownLanguage`).
     package let language: String?
     /// Whether the book's language is written from right to left.
     package let isRightToLeft: Bool
@@ -116,8 +81,6 @@ package struct EPUBPackageBuilder {
     /// only where its address is a URL. It knows which pictures could not be
     /// written (`writePictures()`).
     private var markup: XHTMLMarkup
-    /// The path of each entry added to the ZIP so far, in order.
-    package private(set) var writtenPaths: [String] = []
     /// The pictures written, each once, in the order the book shows them first.
     private var pictures: [ExportPicture] = []
     /// The chapter files written so far, in reading order.
@@ -130,27 +93,14 @@ package struct EPUBPackageBuilder {
     /// Whether any chapter holds a heading of the book's own.
     private var hasHeadings = false
 
-    /// A builder that adds `document`'s package to `archive`, dated `date`.
-    package init(
-        archive: Archive,
-        document: ExportDocument,
-        date: Date,
-        maximumFileBytes: Int,
-        cancellation: BookExportCancellation,
-        afterEachFile: (@Sendable (String) throws -> Void)?
-    ) {
-        self.archive = archive
+    /// A builder that adds `document`'s package to `file`.
+    package init(file: ExportZIPFile, document: ExportDocument, maximumFileBytes: Int) {
+        self.file = file
         self.document = document
-        self.date = date
         self.maximumFileBytes = maximumFileBytes
-        self.cancellation = cancellation
-        self.afterEachFile = afterEachFile
-        // A language that is not well-formed, or is "und" (undetermined, which
-        // is what an export of a book with no language says), is no language.
-        let language = document.book.language.flatMap(ExportBookDetails.languageTag)
-            .flatMap { $0.lowercased() == "und" ? nil : $0 }
+        let language = document.book.knownLanguage
         self.language = language
-        isRightToLeft = language.map(Self.isWrittenRightToLeft) ?? false
+        isRightToLeft = language.map(ExportTextDirection.isRightToLeft) ?? false
         markup = XHTMLMarkup(
             usesEPUBTypes: true,
             blockAttributes: language == nil ? Self.automaticDirection : "",
@@ -164,8 +114,8 @@ package struct EPUBPackageBuilder {
     /// them all.
     package mutating func writePackage() throws {
         // `mimetype` first and stored; no file before it, no extra field.
-        try add("mimetype", "application/epub+zip", compressed: false)
-        try add("META-INF/container.xml", Self.containerDocument(), compressed: true)
+        try file.add("mimetype", "application/epub+zip", compressed: false)
+        try file.add("META-INF/container.xml", Self.containerDocument())
         try writePictures()
         for chapter in chapters() {
             try writeChapter(chapter)
@@ -175,32 +125,8 @@ package struct EPUBPackageBuilder {
         if contents.isEmpty, let first = files.first {
             contents.append(ExportContentsEntry(level: 1, title: bookName, address: first.name))
         }
-        try add("\(Self.packageFolder)/\(Self.navigationDocumentName)", navigationDocument(), compressed: true)
-        try add("\(Self.packageFolder)/\(Self.packageDocumentName)", packageDocument(), compressed: true)
-    }
-
-    /// Adds the file `path` holding `text` as UTF-8, stored or deflated.
-    private mutating func add(_ path: String, _ text: String, compressed: Bool) throws {
-        try add(path, Data(text.utf8), compressed: compressed)
-    }
-
-    /// Adds the file `path` holding `data`, stored or deflated.
-    private mutating func add(_ path: String, _ data: Data, compressed: Bool) throws {
-        try cancellation.checkCancelled()
-        try archive.addEntry(
-            with: path,
-            type: .file,
-            uncompressedSize: Int64(data.count),
-            modificationDate: date,
-            compressionMethod: compressed ? .deflate : .none,
-            provider: { position, size in
-                // The archive asks for chunks; the data is in memory whole.
-                let start = Int(position)
-                return data.subdata(in: start..<min(start + size, data.count))
-            }
-        )
-        writtenPaths.append(path)
-        try afterEachFile?(path)
+        try file.add("\(Self.packageFolder)/\(Self.navigationDocumentName)", navigationDocument())
+        try file.add("\(Self.packageFolder)/\(Self.packageDocumentName)", packageDocument())
     }
 
     /// Adds the file of each of the book's pictures, read from the book only
@@ -216,12 +142,12 @@ package struct EPUBPackageBuilder {
         // One picture may stand in several places: its file is written once.
         var met = Set<Int>()
         for picture in document.pictureRuns.compactMap(\.picture) where met.insert(picture.number).inserted {
-            try cancellation.checkCancelled()
+            try file.cancellation.checkCancelled()
             guard let bytes = picture.bytes() else {
                 markup.missingPictures.insert(picture.number)
                 continue
             }
-            try add("\(Self.packageFolder)/\(picture.address)", bytes, compressed: false)
+            try file.add("\(Self.packageFolder)/\(picture.address)", bytes, compressed: false)
             pictures.append(picture)
         }
     }
@@ -340,7 +266,7 @@ package struct EPUBPackageBuilder {
 
         let following = Self.followingText(in: chapter.blocks)
         for (offset, block) in chapter.blocks.enumerated() {
-            try cancellation.checkCancelled()
+            try file.cancellation.checkCancelled()
             let blockLines = markup.blockLines(block)
             lines += blockLines
             byteCount += blockLines.reduce(0) { $0 + $1.utf8.count + 1 }
@@ -413,7 +339,7 @@ package struct EPUBPackageBuilder {
             isRightToLeft: isRightToLeft,
             body: lines
         )
-        try add("\(Self.packageFolder)/\(name)", text, compressed: true)
+        try file.add("\(Self.packageFolder)/\(name)", text)
         files.append(EPUBChapterFile(name: name))
         if items.contains(where: \.isHeading) { hasHeadings = true }
         contents += items.map {
@@ -553,7 +479,7 @@ package struct EPUBPackageBuilder {
         }
         lines.append("<dc:language>\(languageTag)</dc:language>")
         lines += Self.seriesLines(of: book)
-        lines.append("<meta property=\"dcterms:modified\">\(EPUBExportWriter.timestamp(date))</meta>") // l10n: no (EPUB file syntax)
+        lines.append("<meta property=\"dcterms:modified\">\(EPUBExportWriter.timestamp(file.date))</meta>") // l10n: no (EPUB file syntax)
         lines += accessModes.map { "<meta property=\"schema:accessMode\">\($0)</meta>" } // l10n: no (EPUB file syntax)
         lines.append("<meta property=\"schema:accessModeSufficient\">\(sufficientModes)</meta>") // l10n: no (EPUB file syntax)
         lines += features.map { "<meta property=\"schema:accessibilityFeature\">\($0)</meta>" } // l10n: no (EPUB file syntax)

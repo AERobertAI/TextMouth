@@ -114,15 +114,15 @@ final class BookExportConvertToTests: XCTestCase {
 
     /// The picker beside "Text as Markdown" lists Markdown, then each writer,
     /// with the hints the user hears; no other kind has a picker. The first
-    /// four choices are pinned exactly (Markdown and tonight's three
-    /// writers); every choice after Markdown is then checked against
+    /// six choices are pinned exactly (Markdown, HTML, and the word
+    /// processors' formats); every choice after Markdown is then checked against
     /// `TextExportWriters.all`, so a writer added later is checked against
     /// itself and this test stays green.
     func testThePickersChoicesAreMarkdownThenEachWriter() {
         let model = BookExportModel(books: [])
         let choices = model.conversionChoices(for: .markdown)
         XCTAssertEqual(
-            Array(choices.prefix(4)),
+            Array(choices.prefix(6)),
             [
                 BookExportConversionChoice(
                     id: "markdown",
@@ -140,10 +140,20 @@ final class BookExportConvertToTests: XCTestCase {
                     hint: "Rich text, with each heading at its outline level, for Word, Pages, and TextEdit."
                 ),
                 BookExportConversionChoice(
+                    id: "docx",
+                    name: "Word (.docx)",
+                    hint: "Word document, with each heading at its outline level, for Word, Pages, and other word processors."
+                ),
+                BookExportConversionChoice(
                     id: "doc",
                     name: "Word 97-2003 (.doc)",
                     hint: "Word 97-2003 document. Its headings are plain text, so Word's navigation pane omits "
                               + "them."
+                ),
+                BookExportConversionChoice(
+                    id: "odt",
+                    name: "OpenDocument Text (.odt)",
+                    hint: "OpenDocument text, with each heading at its outline level, for LibreOffice and other word processors."
                 ),
             ]
         )

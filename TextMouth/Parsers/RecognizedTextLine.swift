@@ -148,10 +148,10 @@ extension RecognizedTextLine {
     }
 }
 
-private extension Unicode.Scalar {
+extension Unicode.Scalar {
     /// Whether the scalar lies in the blocks of Hebrew, Arabic, and the other
     /// scripts written from the right.
-    var isWrittenFromTheRight: Bool {
+    package var isWrittenFromTheRight: Bool {
         switch value {
         case 0x590...0x8FF, 0xFB1D...0xFDFF, 0xFE70...0xFEFF, 0x10800...0x10FFF, 0x1E800...0x1EFFF: true
         default: false

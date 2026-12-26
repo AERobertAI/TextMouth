@@ -236,6 +236,40 @@ final class BrailleExportWriterTests: XCTestCase {
         XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: folder.path), ["book.pef"])
     }
 
+    /// A book's page numbers are in the braille where its pages begin (PG15):
+    /// at the right of line 1, and after a line of dots 3-6 below other text.
+    /// With the option off, and for a book made from braille, whose pages are
+    /// braille pages already, the file is the one a book with no pages makes.
+    func testPrintPageNumbersAreWrittenWhenAskedFor() throws {
+        let markdown = "<!-- page: 11 -->\n\nThe first page.\n\n<!-- page: 12 -->\n\nThe second page."
+        let folder = try makeSandboxDirectory("BrailleExportPages")
+
+        /// The lines of the BRF of `markdown`, the blank ones left out.
+        func lines(_ markdown: String, showsPages: Bool = true, isMadeFromBraille: Bool = false) throws -> [String] {
+            var book = ExportBookDetails(title: "")
+            book.isMadeFromBraille = isMadeFromBraille
+            var options = BrailleExportOptions(table: "en-ueb-g1.ctb")
+            options.showsPrintPages = showsPages
+            let writer = BRFExportWriter()
+            let document = try ExportDocumentWalker.document(fromMarkdown: markdown, book: book, options: writer.walkOptions)
+            let url = folder.appendingPathComponent("\(UUID().uuidString).brf")
+            try writer.write(document, options: options, to: url, cancellation: BookExportCancellation())
+            return try String(contentsOf: url, encoding: .utf8).components(separatedBy: "\r\n").filter { !$0.isEmpty && $0 != "\u{0C}" }
+        }
+
+        /// `text`, then blank cells, then `number` at the right of 40 cells.
+        func row(_ text: String, _ number: String) -> String {
+            text + String(repeating: " ", count: 40 - text.count - number.count) + number
+        }
+        let plain = ["  ,THE FIRST PAGE4", "  ,THE SECOND PAGE4", row("", "#A")]
+        XCTAssertEqual(try lines(markdown), [
+            row(plain[0], "#AA"), String(repeating: "-", count: 37) + "#AB", plain[1], plain[2],
+        ])
+        XCTAssertEqual(try lines(markdown, showsPages: false), plain)
+        XCTAssertEqual(try lines(markdown, isMadeFromBraille: true), plain)
+        XCTAssertEqual(try lines("The first page.\n\nThe second page."), plain)
+    }
+
     /// The metadata names an unknown author as nothing and an unknown
     /// language as English, makes a new identifier each time, and writes the
     /// date as yyyy-MM-dd in the Gregorian calendar.
@@ -317,7 +351,7 @@ final class BrailleExportWriterTests: XCTestCase {
         let ids = TextExportWriters.all.map(\.id)
         XCTAssertEqual(Array(ids.suffix(2)), ["brf", "pef"], "braille comes last")
         #if os(macOS)
-        XCTAssertEqual(Array(ids.suffix(4)), ["doc", "epub", "brf", "pef"], "Word, then EPUB, then braille")
+        XCTAssertEqual(Array(ids.suffix(4)), ["odt", "epub", "brf", "pef"], "OpenDocument, then EPUB, then braille")
         #else
         // The iPhone has no Word 97-2003 writer (it needs AppKit's .docFormat).
         XCTAssertEqual(Array(ids.suffix(3)), ["epub", "brf", "pef"], "EPUB, then braille")
@@ -349,6 +383,11 @@ final class BrailleExportWriterTests: XCTestCase {
         XCTAssertEqual(BrailleExportWording.linesValue(25), "25 lines")
         XCTAssertEqual(BrailleExportWording.numbersLabel, "Braille page numbers")
         XCTAssertEqual(BrailleExportWording.numbersHint, "Whether each page's last line carries its braille page number.")
+        XCTAssertEqual(BrailleExportWording.printPagesLabel, "Print page numbers")
+        XCTAssertEqual(
+            BrailleExportWording.printPagesHint,
+            "Whether the braille shows where each page of the printed book begins, for a book that has page numbers."
+        )
         XCTAssertEqual(BrailleExportWording.lineEndsLabel, "Line ends")
         XCTAssertEqual(BrailleExportWording.lineEndsHint, "CR LF suits most braille displays and embossers.")
         XCTAssertEqual(BrailleExportWording.name(of: .crlf), "CR LF")
@@ -431,8 +470,9 @@ final class BrailleExportWriterTests: XCTestCase {
     // MARK: - The Options View
 
     /// A BRF's options view has the three table pop-ups, the line ends pop-up,
-    /// the two steppers saying their numbers with units, and the page numbers
-    /// checkbox, each by its label with its hint exactly.
+    /// the two steppers saying their numbers with units, and the checkboxes
+    /// for the braille and the print page numbers, each by its label with its
+    /// hint exactly.
     func testTheBRFOptionsViewIsLabelledAndHinted() throws {
         let box = OptionsBox(BrailleExportOptions(table: "en-ueb-g2.ctb"))
         try withOptionsView(box, choosesLineEnds: true, popUps: 5) { hosting in
@@ -449,20 +489,27 @@ final class BrailleExportWriterTests: XCTestCase {
             XCTAssertEqual(lines.valueDescription, "25 lines")
             XCTAssertEqual(lines.hint, "How many lines each braille page holds, from 4 to 50.")
             XCTAssertEqual(try control(labelled: "Line ends", in: controls).hint, "CR LF suits most braille displays and embossers.")
-            // The check box must be there, found as VoiceOver finds it: a
+            // The check boxes must be there, found as VoiceOver finds them: a
             // check box missing from the view fails the test, and its words
             // are checked too (the wording itself is pinned by the wording
             // test above).
             let checkBoxes = clientCheckboxes(in: hosting)
-            XCTAssertEqual(checkBoxes.count, 1, "the view should draw one check box: \(checkBoxes.map(\.label))")
-            // Page numbers are on by default.
-            XCTAssertEqual(checkBoxes.first?.state, .on)
-            let numbers = try XCTUnwrap(
-                controls.first { $0.role == .checkBox && $0.label == "Braille page numbers" },
-                "\(controls.map(\.label))"
-            )
-            XCTAssertEqual(numbers.hint, "Whether each page's last line carries its braille page number.")
-            XCTAssertEqual((numbers.element.accessibilityValue() as? NSNumber)?.boolValue, true)
+            XCTAssertEqual(checkBoxes.count, 2, "the view should draw two check boxes: \(checkBoxes.map(\.label))")
+            // Both kinds of page numbers are on by default.
+            for (label, hint) in [
+                ("Braille page numbers", "Whether each page's last line carries its braille page number."),
+                (
+                    "Print page numbers",
+                    "Whether the braille shows where each page of the printed book begins, for a book that has page numbers."
+                ),
+            ] {
+                XCTAssertEqual(checkBoxes.first { $0.label == label }?.state, .on, label)
+                let numbers = try XCTUnwrap(
+                    controls.first { $0.role == .checkBox && $0.label == label }, "\(controls.map(\.label))"
+                )
+                XCTAssertEqual(numbers.hint, hint)
+                XCTAssertEqual((numbers.element.accessibilityValue() as? NSNumber)?.boolValue, true, label)
+            }
         }
     }
 
