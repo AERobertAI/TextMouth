@@ -530,6 +530,8 @@ final class FormattedTextFollowingTests: XCTestCase {
             guard await host.load(place(spoken)) else { return }
             await moveVoiceOver(toBlock: 8, in: host)
             host.focusIsInView = true
+            // Until VoiceOver has landed on it, the page is new, and nothing is said besides.
+            coordinator.voiceOverMovedInText()
             coordinator.pageTookFocus = { told += 1 }
 
             coordinator.commandMoved(to: place(spoken + 3))
