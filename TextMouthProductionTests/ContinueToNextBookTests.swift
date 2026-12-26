@@ -285,14 +285,21 @@ final class ContinueToNextBookTests: XCTestCase {
         XCTAssertEqual(ReaderViewModel.continueToNextBookDelay, delay)
         XCTAssertEqual(finishedReader.nextBookDelay, delay)
         waitUntilLoaded(finishedReader)
-        let announced = ProcessInfo.processInfo.systemUptime
+        var announced: DispatchTime?
         let asked = recordContinueRequests(in: world) {
-            XCTAssertGreaterThanOrEqual(
-                ProcessInfo.processInfo.systemUptime - announced, delay, "VoiceOver had no time to say what starts"
-            )
+            guard let announced else { return XCTFail("Asked before saying which book starts") }
+            XCTAssertGreaterThanOrEqual(DispatchTime.now(), announced + delay, "VoiceOver had no time to say what starts")
         }
 
         let recorder = recordingAnnouncementsAsHeard { heard in
+            // Start the clock at the announcement, excluding any time the
+            // finished book took to save its place and update Now Playing.
+            let record = VoiceOverAnnouncer.poster
+            VoiceOverAnnouncer.poster = { words, window in
+                announced = .now()
+                record(words, window)
+            }
+            defer { VoiceOverAnnouncer.poster = record }
             finishedReader.handleEndOfBook()
 
             XCTAssertEqual(heard.announcements.map(\.message), ["Starting: Second Volume"], "The announcement was deferred")
@@ -301,7 +308,10 @@ final class ContinueToNextBookTests: XCTestCase {
             // The hand-over begins with the announcement, before the next
             // book is asked for.
             XCTAssertFalse(finishedReader.hasFinishedBook, "The book still rests finished as it says Starting")
-            XCTAssertTrue(eventually { !asked().isEmpty }, "Never asked for the next book")
+            // The ask is posted synchronously from the delayed block. A
+            // change to a longer hard-coded delay must also be caught.
+            letTheMainQueueRun(for: delay + 0.1)
+            XCTAssertFalse(asked().isEmpty, "Never asked at the end of the announcement delay")
             // Long enough for any second request to arrive.
             spinMainRunLoop(for: delay * 2)
         }
