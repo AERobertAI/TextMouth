@@ -203,6 +203,16 @@ extension SyncKey {
         return false
     }
 
+    /// Whether the key is of a value that a launch may read anew from the book's file (`Book.MetadataField.refreshable`):
+    /// its title, author, publisher, or date, its series and the number there, or its narrator.
+    var isReadFromFile: Bool {
+        switch self {
+        case .book(_, let field): SyncBookValues.metadataField(of: field).map(Book.MetadataField.refreshable.contains) ?? false
+        case .bookValue(_, let name): BookSharedValues.named(name)?.detail != nil
+        default: false
+        }
+    }
+
     /// The folder a key is about, or nil.
     var folderID: UUID? {
         if case .folder(let id, _) = self { return id }
