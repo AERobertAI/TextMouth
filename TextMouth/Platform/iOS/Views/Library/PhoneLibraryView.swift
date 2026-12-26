@@ -1163,7 +1163,7 @@ struct PhoneLibraryView: View {
            endTyping: endTyping, presentingSheet: {
                sheet != nil || PhoneImportCopier.shared.addToLibraryFolder != nil
            }, inSheet: { _ in
-               .overLibrary(library) { PhoneRoute.showsLibrary(at: rows.location.folderPath, on: model.path) }
+               .overLibrary(library) { PhoneRoute.showsLibrary(at: routeFolder, on: model.path) }
            }, openSettings: { model.path.append(.settings) }, handler: libraryHandler)
     }
 
