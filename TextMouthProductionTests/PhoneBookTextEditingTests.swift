@@ -138,6 +138,36 @@ final class PhoneBookTextEditingTests: XCTestCase {
 
     // MARK: - A Save Taken
 
+    /// Save must never remove a Kept Copy the listener already had, even
+    /// when that copy is byte-for-byte the one this save protects.
+    func testSaveLeavesTheListenersExistingCopyAlone() async throws {
+        let fixture = try makeFixture("Phone Save Recovery")
+        let book = fixture.book
+        let document = try await open(fixture)
+        let url = MarkdownCacheService.cacheURL(for: book)
+        let before = try Data(contentsOf: url)
+        let existing = try XCTUnwrap(BookTextEditSessions.keepCopy(of: url, bytes: before))
+        let outcome = await document.save(document.text + "\nThe harbour reopens.\n")
+        XCTAssertEqual(outcome, .saved(announcement: BookTextEditWording.updated))
+        await document.close()
+        let texts = try PhoneKeptCopy.list(in: book.tmbDirectory).filter { $0.kind == .text }
+        XCTAssertEqual(texts.map(\.id.path), [existing.path])
+        XCTAssertEqual(try Data(contentsOf: existing), before)
+    }
+
+    /// A newer file under the editor must survive even a valid edit.
+    func testSaveRefusesToOverwriteAChangedOriginal() async throws {
+        let fixture = try makeFixture("Phone Save Replaced")
+        let document = try await open(fixture)
+        let url = MarkdownCacheService.cacheURL(for: fixture.book)
+        let newer = Data((document.text + "\nA newer edit.\n").utf8)
+        try newer.write(to: url, options: .atomic)
+        let outcome = await document.save(document.text + "\nA different edit.\n")
+        XCTAssertEqual(outcome, .refused(BookTextEditWording.stoppedBookReadAgain(bookTitle: fixture.book.title)))
+        await document.close()
+        XCTAssertEqual(try Data(contentsOf: url), newer)
+    }
+
     /// The editor opens on the text content.md holds, under a title that
     /// names the book. Save writes the edit and the Mac's session takes it:
     /// content.md is the edit, the record indexes it, the row and the open
@@ -257,6 +287,8 @@ final class PhoneBookTextEditingTests: XCTestCase {
         // The copy the check kept of the refused text stays beside content.md.
         let beside = try FileManager.default.contentsOfDirectory(atPath: MarkdownCacheService.cacheURL(for: book).deletingLastPathComponent().path)
         XCTAssertTrue(beside.contains { $0.contains(TextMouthPaths.keptTextCopyMarker) }, "no copy of the refused text was kept: \(beside)")
+        let copies = try PhoneKeptCopy.list(in: book.tmbDirectory).filter { $0.kind == .text }
+        XCTAssertEqual(try copies.map { try $0.text(in: book.tmbDirectory) }, ["   \n"])
     }
 
     /// After a refusal, a good save in the same editor is taken, and closing

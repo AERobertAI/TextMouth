@@ -101,10 +101,9 @@ final class PhoneNewFromTextImportTests: XCTestCase {
         return try FileManager.default.contentsOfDirectory(atPath: folder.path)
     }
 
-    /// Both hosts restore a text verbatim and can put the replaced text
-    /// straight back. Repeating either choice must not create another file.
+    /// A new book and a session store of this test's own for Edit Text.
     @MainActor
-    func testPutBackRoundTripKeepsEachVersionOnce() async throws {
+    private func bookToEdit() async throws -> (LibraryViewModel, Book) {
         let library = emptyLibrary()
         let hub = requestScreen(for: library)
         await waitForMainQueueTurnAsync()
@@ -112,13 +111,52 @@ final class PhoneNewFromTextImportTests: XCTestCase {
         let added = await eventually(timeout: Self.patience) { library.library.books.count == 1 }
         XCTAssertTrue(added)
         let book = try XCTUnwrap(library.library.books.first)
+        library.textEditSessions = BookTextEditSessions()
+        return (library, book)
+    }
+
+    /// Stop after the atomic rename and before validation, where the parse
+    /// and diff could end the process (B75). Lose the session, including
+    /// its place snapshot, and recover through Kept Copies on disk alone.
+    @MainActor
+    func testInterruptedSaveKeepsThePreviousEditWhole() async throws {
+        let (library, book) = try await bookToEdit()
+        let sessions = library.textEditSessions
+        let editing = PhoneBookTextEditing()
+        let opened = await editing.open(book, in: library)
+        let document = try opened.get()
+        let earlier = document.text + "\nAmended to eleven. 🚢\n"
+        let saved = await document.save(earlier)
+        XCTAssertEqual(saved, .saved(announcement: BookTextEditWording.updated))
+        let url = MarkdownCacheService.cacheURL(for: book)
+        let before = try Data(contentsOf: url)
+        XCTAssertEqual(before, Data(earlier.utf8))
+        XCTAssertTrue(try PhoneKeptCopy.list(in: book.tmbDirectory).isEmpty)
+
+        let unchecked = Data("   \n".utf8)
+        let written = await OffMainWork.run(on: sessions.queue) {
+            Result { try PhoneBookTextEditing.write(unchecked, asTextOf: book, sessions: sessions, restoring: nil, over: before) }
+        }
+        _ = try written.get()
+        sessions.end(book.id)
+        XCTAssertEqual(try Data(contentsOf: url), unchecked)
+        let copies = try PhoneKeptCopy.list(in: book.tmbDirectory)
+        let copy = try XCTUnwrap(copies.first { $0.kind == .text })
+        XCTAssertEqual(try Data(contentsOf: copy.id), before)
+        XCTAssertEqual(try copy.text(in: book.tmbDirectory), earlier)
+    }
+
+    /// Both hosts restore a text verbatim and can put the replaced text
+    /// straight back. Repeating either choice must not create another file.
+    @MainActor
+    func testPutBackRoundTripKeepsEachVersionOnce() async throws {
+        let (library, book) = try await bookToEdit()
         let package = book.tmbDirectory
         let cache = MarkdownCacheService.cacheURL(for: book)
         let before = try Data(contentsOf: cache)
         let earlier = Data("\u{feff}The meeting starts at nine.\n".utf8)
         _ = try XCTUnwrap(BookTextEditSessions.keepCopy(of: cache, bytes: earlier))
         let copy = try XCTUnwrap(PhoneKeptCopy.list(in: package).first)
-        library.textEditSessions = BookTextEditSessions()
         let editing = PhoneBookTextEditing()
         let restored = await editing.putBack(copy, for: book, in: library)
         XCTAssertEqual(restored, .saved(announcement: BookTextEditWording.updated))

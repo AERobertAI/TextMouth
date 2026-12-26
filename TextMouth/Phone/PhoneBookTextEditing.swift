@@ -1,6 +1,7 @@
 import Foundation
 import TextMouthBase
 import TextMouthParsers
+import TextMouthSearch
 
 /// Edit Text… on the iPhone (FR84): a book's text, or a transcribed
 /// audiobook's transcript text, edited in TextMouth's own editor and taken
@@ -278,16 +279,18 @@ final class PhoneBookTextEditing {
                 edits[bookID]?.refusedDigest = nil
             }
         }
-        // A kept copy goes back byte for byte.
-        let data = copy == nil ? Self.bytes(of: text, replacing: edits[bookID]?.takenBytes ?? edit.takenBytes) : Data(text.utf8)
+        // A restarted session may have read a different original. Use it
+        // for both the marker and the copy protecting this save.
+        let before = edits[bookID]?.takenBytes ?? edit.takenBytes
+        let data = copy == nil ? Self.bytes(of: text, replacing: before) : Data(text.utf8)
+        let recovery: SaveRecovery?
         do {
-            let before = edit.takenBytes
             // Put Back saves immediately after opening. Queue the write behind
             // keepOldText so the places always move from the previous text.
             let write = await OffMainWork.run(on: sessions.queue) {
                 Result { try Self.write(data, asTextOf: book, sessions: sessions, restoring: copy, over: before) }
             }
-            try write.get()
+            recovery = try write.get()
         } catch let refusal as PhoneFileEditorRefusal {
             return .refused(refusal.message)
         } catch {
@@ -297,14 +300,17 @@ final class PhoneBookTextEditing {
         switch found {
         case .adopted(let taken)?:
             edits[bookID]?.takenBytes = data
+            await recovery?.discard(in: sessions)
             // A feed episode's transcript says where it stays, as the first edit of a Mac session does.
             return .saved(announcement: taken.committed.isFeedItem ? BookTextEditWording.updatedInFeed : BookTextEditWording.updated)
         case .unchanged?:
             // content.md holds what TextMouth last took: there was nothing to take.
+            await recovery?.discard(in: sessions)
             return .saved(announcement: copy == nil ? nil : KeptCopyWording.unchanged)
         case .refused(let refusal, _, let keptCopy)?:
             // The editor keeps the refused text; content.md gets back the text last taken before this answers.
             if await putBackRefusedSave(of: bookID) {
+                await recovery?.discard(in: sessions)
                 // The session finds the text it last took, and no longer holds a refusal against a rebuild.
                 _ = await results.check(bookID, on: sessions.queue) { sessions.scheduleCheck(of: book) }
             }
@@ -329,31 +335,65 @@ final class PhoneBookTextEditing {
         return taken.starts(with: marker) && !bytes.starts(with: marker) ? marker + bytes : bytes
     }
 
-    /// Writes `data` as `book`'s content.md in one step, as storage work,
-    /// with the book's paths under the data directory in use.
-    private nonisolated static func write(
+    /// An atomic write alone protects only until the rename. The expensive
+    /// parse and diff follow it. Until the record takes the edit or the old
+    /// text is back in place, keep the original in Kept Copies (B75). No
+    /// cleanup on deinit: an interrupted save must leave it there.
+    struct SaveRecovery: Sendable {
+        private let url: URL
+        private let identity: ContentFileIdentity
+
+        /// A new file owned by this save alone. A normal keepCopy may
+        /// instead return a user's existing copy, which must never go.
+        init(_ before: Data, beside cache: URL) throws {
+            let base = LibraryIndexQuarantine.copyURL(for: cache, at: Date(), marker: TextMouthPaths.keptTextCopyMarker)
+            url = base.deletingLastPathComponent().appendingPathComponent(base.lastPathComponent + "-" + UUID().uuidString)
+            try before.write(to: url, options: .withoutOverwriting)
+            guard let written = ContentFileIdentity(of: url) else { throw CocoaError(.fileReadUnknown) }
+            identity = written
+        }
+
+        /// Leave a moved or replaced file alone. A failed unlink just
+        /// leaves another copy for the listener.
+        func discard(in sessions: BookTextEditSessions) async {
+            await OffMainWork.run(on: sessions.queue) {
+                sessions.boundary.perform(.contentAnalysis) { _ in
+                    guard ContentFileIdentity(of: url) == identity else { return }
+                    _ = unlink(url.path)
+                }
+            }
+        }
+    }
+
+    /// Publish in one step, after preserving the previous bytes. Exposed
+    /// to tests so they can stop before the session even begins checking.
+    nonisolated static func write(
         _ data: Data, asTextOf book: Book, sessions: BookTextEditSessions, restoring copy: PhoneKeptCopy?, over before: Data
-    ) throws {
+    ) throws -> SaveRecovery? {
         try sessions.boundary.perform(.contentAnalysis) { _ in
             let url = MarkdownCacheService.cacheURL(for: sessions.boundary.rebasedToCurrent(book))
-            if let copy {
-                // Check both before preserving and after the copy's disk work.
-                func requireOriginal() throws {
-                    guard sessions.isEditing(book.id), textBytes(of: book, sessions: sessions) == before else {
-                        throw PhoneFileEditorRefusal(BookTextEditWording.stoppedBookReadAgain(bookTitle: book.title))
-                    }
+            // Check both before preserving and after the copy's disk work.
+            func requireOriginal() throws {
+                guard sessions.isEditing(book.id), textBytes(of: book, sessions: sessions) == before else {
+                    throw PhoneFileEditorRefusal(BookTextEditWording.stoppedBookReadAgain(bookTitle: book.title))
                 }
-                try copy.check(in: book.tmbDirectory)
-                // Keep the exact pre-edit bytes, including a transcript's
-                // Markdown. Never replace a newer save or lose the only copy.
-                try requireOriginal()
-                if before == data { return }
+            }
+            try copy?.check(in: book.tmbDirectory)
+            try requireOriginal()
+            if before == data { return nil }
+            let recovery: SaveRecovery?
+            if copy != nil {
+                // Put Back keeps a permanent copy even after adoption.
                 guard BookTextEditSessions.keepCopy(of: url, bytes: before) != nil else {
                     throw PhoneFileEditorRefusal(BookTextEditWording.refused(.failed(BookTextEditWording.noCopyKept), bookTitle: book.title))
                 }
-                try requireOriginal()
+                recovery = nil
+            } else {
+                recovery = try SaveRecovery(before, beside: url)
             }
+            try requireOriginal()
             try data.write(to: url, options: .atomic)
+            return recovery
         }
     }
 
