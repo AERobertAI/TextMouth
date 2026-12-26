@@ -657,6 +657,8 @@ final class BrailleExportSignsTests: XCTestCase {
             ("KING'S CROSS", ",,K+'S ,,CROSS"), ("I DON'T KNOW", ",I ,,DON'T ,,\"K"), ("I'LL GO", ",,I'LL ,,G"),
             // Numerals have a sign each, "V-VI" (Rule VII.30.a), and so has what a dash or a slash parts (the manual, 15.9).
             ("V-VI", ";,V-,,VI"), ("ATC/CN", ",,ATC_/,,CN"), ("Smith-JONES", ",SMI?-,,J\"OS"),
+            // The ⠰ of "tion" and the ⠠ of "ation" are no signs: "O'PORTION" was "O'PORN", and "INFORMATION" after a stammer "INFORMN" (B324).
+            ("O'PORTION", ",,O'POR;N"), ("I-I-INFORMATION", ",,I-I-IN=M,N"), ("THE DENATIONALIZATION", ",,! ,,DEN,NALIZ,N"),
         ], contracted)
         try assertWrites([
             ("O'CONNOR", ",,O'CONNOR"), ("SELF-MADE MEN", ",,SELF-MADE ,,MEN"), ("O'NEIL'S PUB", ",,O'NEIL'S ,,PUB"),
@@ -684,6 +686,7 @@ final class BrailleExportSignsTests: XCTestCase {
         try assertWrites([
             ("HENRY'S", ",,H5RY'S"), ("LEFT-HAND", ",,LEFT-,,H&"), ("LEFT-hand", ",,LEFT-H&"), ("I'M HERE", ",,I'M ,,\"H"),
             ("BBC-funded", ",,BBC-FUND$"), ("KING'S CROSS", ",,K+'S ,,CROSS"),
+            ("D'REVERENCE", ",,D'R\"E;E"), ("I-I-INFORMATION", ",I-,I-,,IN=M,N"),
         ], british)
     }
 

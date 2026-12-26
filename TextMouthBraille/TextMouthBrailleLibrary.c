@@ -5440,17 +5440,21 @@ holds_capitals(const cell_list *out, const capital_range *capitals) {
  * Writes the cells of `word` to `out`, with ⠠⠠ where `capitals` begin and no
  * capital sign after their apostrophes and hyphens. liblouis's letter sign
  * goes with the one after an apostrophe, but the letter of "PLAN-B" keeps both.
- * The ⠠ of ⠠⠄, the end of underlining, is no capital sign. No letter right after
- * an apostrophe has a letter sign, "fo'c's'le" (British ⠋⠕⠄⠰⠉⠄⠎⠄⠇⠑). With
- * `needs_sign` the word's first letter has one, `is_letter_with_s`.
+ * The ⠠ of ⠠⠄, the end of underlining, is no capital sign, nor is a cell after
+ * letters of its own place, the ⠰ of "portion" ⠏⠕⠗⠰⠝, which one rule writes, and the
+ * ⠠ of "information" after a stammer. No letter right after an apostrophe has a letter
+ * sign, "fo'c's'le" (British ⠋⠕⠄⠰⠉⠄⠎⠄⠇⠑). With `needs_sign` the word's first letter
+ * has one, `is_letter_with_s`.
  */
 static void
 put_capitals(const widechar *print, const translation *t, print_piece word, capital_range *capitals, int needs_sign, cell_list *out) {
+	int written = -1;  /* the place whose letters have begun */
 	for (int k = word.start; k < word.end; k++) {
 		int i = t->input_pos[k];
-		int is_sign = t->chars[k] == CELL_56 || (t->chars[k] == CELL_6 && !(k + 1 < word.end && t->chars[k + 1] == CELL_3));
+		int is_sign = i != written && (t->chars[k] == CELL_56 || (t->chars[k] == CELL_6 && !(k + 1 < word.end && t->chars[k + 1] == CELL_3)));
 		int is_later = is_sign && i > capitals->start && i < capitals->end && !is_print_letter(print[i - 1]) &&
 				holds_capitals(out, capitals);
+		if (!is_sign) written = i;
 		if (needs_sign && (is_sign || t->chars[k] == letter_cell((char)(print[i] | 0x20)))) {
 			if (t->chars[k] != CELL_56) put_cell(out, CELL_56);
 			needs_sign = 0;
