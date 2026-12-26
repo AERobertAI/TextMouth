@@ -391,7 +391,7 @@ final class PagesUpgradeTests: XCTestCase {
         let row = try XCTUnwrap(world.library.bookByID(fixture.book.id))
         let content = try MarkdownCacheService.loadFromCache(for: row)
         XCTAssertEqual(content.pages.breaks.map(\.label), ["i", "ii", "1", "2", "A-1"])
-        XCTAssertEqual(row.pageReaderVersion, "1.0.0")
+        XCTAssertEqual(row.pageReaderVersion, try XCTUnwrap(PageReaderVersions.current(for: .pdf)))
         // Not a number moved.
         XCTAssertEqual(row.readingPosition?.chapterIndex, before.chapterIndex)
         XCTAssertEqual(row.readingPosition?.characterOffset, before.characterOffset)
@@ -825,7 +825,8 @@ final class PagesUpgradeTests: XCTestCase {
 
         // Each book and its stamp: "+failed" after the version of its own
         // format's page reader, which differs for the EPUB and the PDF.
-        for (fixture, stamp) in [(missing, Self.epubReader + "+failed"), (damaged, "1.0.0+failed")] {
+        let pdfReader = try XCTUnwrap(PageReaderVersions.current(for: .pdf))
+        for (fixture, stamp) in [(missing, Self.epubReader + "+failed"), (damaged, pdfReader + "+failed")] {
             let row = try XCTUnwrap(world.library.bookByID(fixture.book.id))
             XCTAssertEqual(try Data(contentsOf: MarkdownCacheService.cacheURL(for: row)), fixture.bytes)
             XCTAssertEqual(row.pageReaderVersion, stamp)
@@ -982,8 +983,9 @@ final class PagesUpgradeTests: XCTestCase {
         XCTAssertEqual(try Data(contentsOf: cacheURL), withPages, "the text was written again")
         let row = try XCTUnwrap(world.library.bookByID(fixture.book.id))
         let record = try BookInfo.load(from: fixture.book.tmbDirectory).state
-        XCTAssertEqual(row.pageReaderVersion, "1.0.0", "the row was not stamped")
-        XCTAssertEqual(record.pageReaderVersion, "1.0.0", "the record was not stamped")
+        let pdfReader = try XCTUnwrap(PageReaderVersions.current(for: .pdf))
+        XCTAssertEqual(row.pageReaderVersion, pdfReader, "the row was not stamped")
+        XCTAssertEqual(record.pageReaderVersion, pdfReader, "the record was not stamped")
         XCTAssertNil(row.editedText, "TextMouth's own text was taken for an edit")
         XCTAssertNil(record.editedText, "TextMouth's own text was taken for an edit")
         XCTAssertEqual(row.readingPosition?.characterOffset, fixture.book.readingPosition?.characterOffset)

@@ -57,11 +57,12 @@ final class ScanReadAgainTests: ScanReadingTestCase {
 
     /// A note of an earlier failure stays in the record of a scan left as it is.
     func testLeavingAScanKeepsTheNoteOfAFailure() async throws {
-        let (model, reader, book) = try await openScan(stamped: "1.0.0+failed")
+        let (model, reader, book) = try await openScan(stamped: Self.older + "+failed")
         let asked = await question(of: reader)
         XCTAssertEqual(asked, .readAgain)
         await reader.leaveScan().value
-        XCTAssertEqual(try recordedBook(like: book).pageReaderVersion, "1.1.0+failed")
+        let current = try XCTUnwrap(PageReaderVersions.current(for: .pdf))
+        XCTAssertEqual(try recordedBook(like: book).pageReaderVersion, current + "+failed")
         let again = await model.scanQuestion(about: book.id)
         XCTAssertNil(again)
     }
@@ -118,7 +119,7 @@ final class ScanReadAgainTests: ScanReadingTestCase {
         _ = await question(of: reader)
         let lastPage = expectation(description: "the last page is being read")
         let goOn = DispatchSemaphore(value: 0)
-        recognize(Self.improved) { page in
+        let recognizer = recognize(Self.improved) { page in
             guard page == 4 else { return }
             lastPage.fulfill()
             _ = goOn.wait(timeout: .now() + 20)
@@ -137,6 +138,7 @@ final class ScanReadAgainTests: ScanReadingTestCase {
         goOn.signal()
         await reading.value
 
+        XCTAssertEqual(recognizer.requests.map(\.pageNumber), [1, 2, 3, 4])
         XCTAssertEqual(try text(of: book), markdown(Self.improved))
         let content = try XCTUnwrap(reader.content)
         XCTAssertEqual(reader.currentCharacterOffset, try offset(of: "beside", in: content))
