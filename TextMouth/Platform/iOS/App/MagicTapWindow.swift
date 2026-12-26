@@ -36,6 +36,31 @@ final class MagicTapWindow: UIWindow {
         host?.press(PhoneShortcuts.settings, at: ProcessInfo.processInfo.systemUptime)
     }
 
+    /// Stop can scroll out of the list. Keep its key on the window while
+    /// Search Library is in front, including while the field has the keyboard.
+    /// A sheet over it keeps its own use of Command-Period (FR123).
+    override var keyCommands: [UIKeyCommand]? {
+        guard let search = frontSearch, search.status.isSearching else { return super.keyCommands }
+        let stop = Self.priorityCommand(PhoneShortcuts.stopSearch, title: LibrarySearchWording.stopButton,
+                                        action: #selector(stopLibrarySearch(_:)))
+        return [stop] + (super.keyCommands ?? [])
+    }
+
+    /// UIKit can keep a command past the end of a search or the opening
+    /// of a sheet. Check again at the press. The model ignores a late Stop.
+    @objc private func stopLibrarySearch(_ command: UIKeyCommand) {
+        frontSearch?.stopSearch()
+    }
+
+    /// Search is pushed on the app's one stack. A sheet or menu covers it
+    /// without changing the path, and a book pushed over it changes the path.
+    private var frontSearch: LibrarySearchModel? {
+        guard session != nil, isKeyWindow, windowScene?.activationState == .foregroundActive,
+              let root = rootViewController, root === frontController, !menuInFront,
+              TextMouthAppDelegate.model.path.last == .librarySearch else { return nil }
+        return TextMouthAppDelegate.model.librarySearch
+    }
+
     /// Escape can answer a sheet that has no other shortcuts. A text
     /// field need not resign first, and the window keeps no sheet alive.
     private let escapeHosts = NSHashTable<PhoneSheetEscapeHost>.weakObjects()
@@ -211,8 +236,8 @@ final class MagicTapWindow: UIWindow {
         strokes.take(code, flags: flags, at: time, onProtected: onProtected)
     }
 
-    /// No second UIKeyCommand selector can repeat a held key, lose the
-    /// original modifiers, or reinterpret a cached command on a new screen.
+    /// Configurable shortcuts have no second UIKeyCommand selector to repeat
+    /// a held key or reinterpret a cached command on a new screen.
     override func pressesBegan(_ presses: Set<UIPress>, with event: UIPressesEvent?) {
         let remaining = presses.filter { press in
             guard let key = press.key else { return true }
