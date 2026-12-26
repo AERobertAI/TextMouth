@@ -961,6 +961,25 @@ final class BrailleExportSignsTests: XCTestCase {
         try assertWrites(samples, british)
     }
 
+    /// "Com" after a hyphen in a word in capitals, in one with "'s", and in a stammer. Since no capital sign is repeated after the
+    /// hyphen (`testAnAmericanWordInCapitalsHasOneSign`), "THE HOME-COMING" had the hyphen and the sign for "com" side by side, the
+    /// cells of a dash, and came back as "THE HOME -- ing"; the others had the letters twice, "new-comcomer's" and "c-comcome" (B324).
+    func testComAfterAHyphenHasItsLettersOnce() throws {
+        let samples = [
+            ("the new-comer\u{2019}s horse", "! NEW-COM]'S HORSE"), ("a late-comer's seat", "A LATE-COM]'S S1T"), ("an all-comer's race", "AN ALL-COM]'S RACE"),
+            ("The Home-Coming", ",! ,HOME-,COM+"), ("C-c-come here", ",C-C-COME \"H"), ("C-company", ",C-COMPANY"), ("O'COMB", ",,O'COMB"),
+        ]
+        try assertWrites(samples + [
+            ("THE HOME-COMING", ",,! ,,HOME-COM+"), ("THE VICE-COMMODORE", ",,! ,,VICE-COMMODORE"), ("ANTI-COMMUNIST", ",,ANTI-COMMUNI/"),
+            ("NON-COMMISSIONED OFFICERS", ",,NON-COMMIS.N$ ,,(FIC]S"), ("THE HOME-COMING'S END", ",,! ,,HOME-COM+'S ,,5D"),
+        ], contracted)
+        try skipWithoutBritishTables()
+        try assertWrites(samples + [
+            ("THE HOME-COMING", ",,! ,,HOME-,,COM+"), ("THE VICE-COMMODORE", ",,! ,,VICE-,,COMMODORE"), ("ANTI-COMMUNIST", ",,ANTI-,,COMMUNI/"),
+            ("NON-COMMISSIONED OFFICERS", ",,NON-,,COMMIS.N$ ,,(FIC]S"), ("THE HOME-COMING'S END", ",,! ,,HOME-,,COM+'S ,,5D"),
+        ], british)
+    }
+
     /// UEB's word in letters needs its grade 1 indicator, "w-will" ⠰⠺⠤⠺, since a letter beside a hyphen stands alone (2.6 and 5.2).
     func testUEBStammersStay() throws {
         XCTAssertEqual(try written(["w-will", "s-s-super"], "en-ueb-g2.ctb"), [";W-W", ";S-;S-SUP]"])
