@@ -113,7 +113,7 @@ Every format TextMouth reads, with how well each is tested, is in [the list of f
 - A field is read for its result, as Word shows it, and never for its instruction: the result of a table of contents or a link is read, and its code (TOC, HYPERLINK, PAGE, MERGEFORMAT) is not.
 
 ### What every document reader reads
-<!-- id: what-every-document-reader-reads; keys: hidden text, vanish, tracked changes, footnotes, text box, comments; src: TextMouth/Parsers/DOCXParser+Converter.swift, TextMouth/Parsers/DOCXParser+Styles.swift, TextMouth/Parsers/WordDocumentNotes.swift, TextMouth/Parsers/ODTContentReader.swift, TextMouth/Parsers/WordMLReader.swift; status: incomplete; issues: DR15, DR16 -->
+<!-- id: what-every-document-reader-reads; keys: hidden text, vanish, tracked changes, footnotes, text box, comments; src: TextMouth/Parsers/DOCXParser+Converter.swift, TextMouth/Parsers/DOCXParser+Styles.swift, TextMouth/Parsers/WordDocumentNotes.swift, TextMouth/Parsers/ODTContentReader.swift, TextMouth/Parsers/WordMLReader.swift -->
 
 Rich text, Word 97-2003, Word, OpenDocument text, and Word 2003 XML documents follow one policy: TextMouth reads what a person reading the document sees in its ordinary view, in reading order.
 
@@ -131,7 +131,7 @@ Rich text, Word 97-2003, Word, OpenDocument text, and Word 2003 XML documents fo
 - Footnotes and endnotes follow the main text, in the order the file keeps them, with no invented heading and without their reference marks, a custom mark included.
 - In a Word 97-2003 document the symbol an author typed in place of a number is read, since the file does not say how long it is.
 - A note is read only if a person would see its reference: a note whose reference is hidden or deleted is left out.
-- Comments, headers, and footers are not read.
+- Comments, headers, and footers are not read unless you turn them on (see [Headers, footers, and comments](#headers-footers-and-comments), below).
 - A text box, or a shape that holds text, is read.
 - Word, Word 2003 XML, OpenDocument text, and rich text read a box right after the paragraph that holds its anchor, so a sentence stays whole around it.
 - A Word 97-2003 document keeps its text boxes in a story of their own, and they are read after the notes.
@@ -144,6 +144,26 @@ Rich text, Word 97-2003, Word, OpenDocument text, and Word 2003 XML documents fo
   Word's labels "Title:" and "Description:" are left out.
   In OpenDocument text, a picture, formula, or chart is read as its description (its title, if it has no description), as a paragraph right after the paragraph that holds it, or as "Image, no description." if it has neither; in a flat .fodt file, an ornament is noted every time.
 - The marks that show bold, italic, and strikethrough are never spoken.
+
+### Headers, footers, and comments
+<!-- id: headers-footers-comments; keys: Read headers and footers, Read comments, page header, running head, date, annotation, reviewer, print header; src: TextMouth/Parsers/MarginReading.swift, TextMouth/Parsers/MarginLines.swift, TextMouth/Parsers/BookFormat.swift, TextMouth/Parsers/DOCXParser+Margins.swift, TextMouth/Parsers/WordDocumentMargins.swift, TextMouth/Parsers/WordMLReader.swift, TextMouth/Parsers/ODTMasterPages.swift, TextMouth/Parsers/RTFMargins.swift, TextMouth/Parsers/IWork/IWorkMargins.swift, TextMouthModuleTests/OfficeMarginTests.swift -->
+
+"Read headers and footers" and "Read comments", under Documents in [Settings](settings.md#documents), are off until you turn them on.
+
+- Both work in Word (.docx), Word 97-2003, Word 2003 XML, OpenDocument text, rich text, and Pages documents.
+  In a slide deck, headers and footers are read and comments are not (see [Slide decks](reads-slides-and-sheets.md#slide-decks)).
+- A header is a paragraph of its own, "Header: Harbour Report, page 3", and a footer one too, "Footer: Draft for the harbour board".
+  The words "Header" and "Footer" are in the language TextMouth has when it reads the file.
+- A header that repeats on every page is read once, where it begins, and another only where it takes the first one's place.
+  A section of the document with a different header for its first page, or for its left and right pages, has them all read where it begins.
+- A page number in a header is the page the header is read on, or in a book without pages the number the file last showed, and a header or footer that holds only a page number is not read.
+  A date is read as it stands in the file, and a chapter's name that Word repeats at the top of each page is left out.
+- Comments follow the text, after the notes, in the document's order: "Comment by Ada Moss:", or "Comment:" when the document gives no name, and then the comment.
+  A comment on words that aren't read, such as hidden or deleted ones, is not read.
+- TextMouth can't tell a header from the text in these, so the settings change nothing there:
+  - a PDF file or a scan, whose lines at the top and bottom of a page are read with the page;
+  - a Word 6 or Word 95 document.
+- A spreadsheet's headers for printing are never read, and the running heads of a braille book are [left out](reads-daisy-and-braille.md) whatever the setting.
 
 ### Other limits of each
 <!-- id: other-limits-each; keys: symbol font, w:sym, Wingdings, Symbol encoding, fontTable, .fodt, .sxw; src: TextMouth/Parsers/WordSymbolFontEncodings.swift, TextMouth/Parsers/AdobeSymbolEncoding.swift, TextMouth/Parsers/WordDocumentFonts.swift, TextMouth/Parsers/DOCXParser+Converter.swift, TextMouth/Parsers/ODTDocumentReader.swift -->
@@ -242,7 +262,7 @@ Rich text, Word 97-2003, Word, OpenDocument text, and Word 2003 XML documents fo
 ### What Word 6 and Word 95 reading leaves out
 <!-- id: what-word-6-word-95; keys: headers, footers, comments, pictures, Wingdings, custom note mark; src: TextMouth/Parsers/WordDocumentLegacyText.swift, TextMouth/Parsers/WordDocumentNotes.swift, TextMouth/Parsers/WordDocumentFonts.swift -->
 
-- Headers, footers, comments, and pictures are not read.
+- Headers, footers, comments, and pictures are not read, whatever the [settings for them](#headers-footers-and-comments) say.
 - Text typed in Wingdings reads as the letters of its bytes.
 - A custom note mark (an asterisk, say) is read as typed.
 

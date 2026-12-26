@@ -78,6 +78,7 @@ Details: [What TextMouth reads: EPUB and word-processor documents](what-textmout
 - Flat OpenDocument text (.fodt): read as an .odt is; iPhone: yes; Tested with made samples.
 - Word 2003 XML (.xml, known by its root element): text, headings, tables, picture descriptions, and pages; iPhone: yes; Tested with made samples.
 - OpenOffice 1.x (.sxw) files are not read.
+- Headers, footers, and comments are read in all of these from Word 97 on, once you [turn them on](settings.md#documents).
 
 ## Presentations, spreadsheets, and iWork
 <!-- id: formats-list-slides-sheets; keys: PowerPoint, Excel, CSV, TSV, OpenDocument, Pages, Keynote, iWork; src: TextMouth/Parsers/SlideDeckReader.swift, TextMouth/Parsers/SpreadsheetReader.swift, TextMouth/Parsers/DelimitedTextReader.swift, TextMouth/Parsers/IWork/IWorkDocumentReader.swift, TextMouth/Models/Book.swift -->
@@ -94,6 +95,7 @@ Details: [Slides, sheets, and iWork documents](reads-slides-and-sheets.md).
 - Pages document (.pages): the body with its headings, tables, and footnotes, and no pages; iPhone: yes; Tested with made samples; iWork '09 files are read only from the PDF they carry.
 - Keynote presentation (.key): a heading and a page for each slide, its text, and its presenter notes; iPhone: yes; Tested with made samples.
 - Numbers spreadsheet (.numbers): a heading for each sheet, its tables, and a paragraph for each row; iPhone: yes; Tested with made samples.
+- A slide's date and footer, and a Pages document's headers, footers, and comments, are read once you [turn them on](settings.md#documents).
 - A document of these kinds saved with a password is added locked or refused, as the Word documents are.
 
 ## DAISY and braille books
