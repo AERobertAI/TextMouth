@@ -511,6 +511,38 @@ final class ProtectedImportTests: XCTestCase {
         XCTAssertFalse(heard.calls.contains(ProtectionWording.unlocked), "\(heard.calls)")
     }
 
+    /// No password stays for a book that was deleted while it was tried: its deletion forgot one that was only saved
+    /// afterwards (FU10).
+    func testABookDeletedDuringTheCheckKeepsNoPassword() throws {
+        let library = try libraryAskingAboutTwoBooks()
+        let books = library.library.books
+        library.submitImportPassword(UnlockChoice(password: Secret("secret"), remember: true, removePassword: false))
+        // What the check finds waits for this turn of the main thread to end.
+        library.removeDeletedBook(books[0])
+        wait(for: library, "the answer") { $0.importPasswordRequest == nil }
+        CredentialStores.waitForWrites()
+        XCTAssertNil(CredentialStores.current.password(forBook: books[0].md5Hash))
+        XCTAssertEqual(CredentialStores.current.password(forBook: books[1].md5Hash), Secret("secret"))
+    }
+
+    /// Escape while the Keychain takes its time leaves no password behind for a book that is then never added.
+    func testEscapeWhileThePasswordIsSavedLeavesNone() throws {
+        try prepare()
+        let store = SlowCredentialStore()
+        let restore = CredentialStores.use(store)
+        addTeardownBlock { @MainActor in restore() }
+        let library = LibraryViewModel(initializeServices: false)
+        XCTAssertTrue(library.askForPasswordsBeforeImporting([try lockedPDF()]) { XCTFail("added after Escape") })
+
+        library.submitImportPassword(UnlockChoice(password: Secret("secret"), remember: true, removePassword: false))
+        wait(for: [store.isAsked], timeout: 30)
+        library.cancelImportSheet()
+        store.maySave.signal()
+        CredentialStores.waitForWrites()
+        XCTAssertEqual(store.rememberedPasswords(), [Secret("secret")], "nothing was being saved")
+        XCTAssertTrue(eventually(within: 10) { store.rememberedPasswords().isEmpty }, "the password stayed")
+    }
+
     /// Deleting the last book of a file forgets its password, an audiobook's too: one made of a large protected archive is
     /// known by the archive's checksum, which its password is kept under (FR66).
     func testDeletingTheLastBookOfAFileForgetsItsPassword() throws {
@@ -648,6 +680,25 @@ final class ProtectedImportTests: XCTestCase {
         XCTAssertFalse(imported.book.isLocked)
         XCTAssertTrue(try files(in: imported.book.tmbDirectory).contains { $0.hasSuffix("content.md") })
     }
+}
+
+/// A credential store in memory whose Keychain takes its time: it saves a password once the test lets it.
+private final class SlowCredentialStore: CredentialStore {
+    /// Fulfilled as a password is to be saved.
+    let isAsked = XCTestExpectation(description: "a password is to be saved")
+    /// Signalled when it may be. It is after a while anyway, so that a failed test holds up no other.
+    let maySave = DispatchSemaphore(value: 0)
+    /// Where the passwords are.
+    private let saved = InMemoryCredentialStore()
+
+    func password(forBook key: String) -> Secret? { saved.password(forBook: key) }
+    func rememberedPasswords() -> [Secret] { saved.rememberedPasswords() }
+    func remember(_ secret: Secret, forBook key: String) -> Bool {
+        isAsked.fulfill()
+        _ = maySave.wait(timeout: .now() + 60)
+        return saved.remember(secret, forBook: key)
+    }
+    func forget(forBook key: String) { saved.forget(forBook: key) }
 }
 
 /// A stand-in for the Library window, with the sheets that can ask for it at the same time.

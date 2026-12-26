@@ -254,12 +254,15 @@ extension LibraryViewModel {
     /// Keeps the password for the books it opened, off the main thread since
     /// the Keychain may be slow, and then takes the question on. Escape can
     /// cancel a check already running: its password is neither saved nor
-    /// applied to the next selection.
+    /// applied to the next selection. A book deleted during the check has had
+    /// its password forgotten already, so none is saved for it.
     @MainActor
     private func rememberImportPassword(id: UUID, choice: UnlockChoice, attempt: ImportPasswordAttempt) {
         guard importPasswordRequest?.id == id else { return }
+        var attempt = attempt
+        attempt.opened.removeAll { file in file.bookID.map { bookByID($0) == nil } ?? false }
         let store = CredentialStores.current
-        CredentialStores.writes.async { [weak self] in
+        CredentialStores.writes.async { [weak self, attempt] in
             var choice = choice
             if choice.remember {
                 for key in attempt.opened.compactMap(\.key) { store.remember(choice.password, forBook: key) }
@@ -269,10 +272,13 @@ extension LibraryViewModel {
         }
     }
 
-    /// What follows an attempt against the waiting books.
+    /// What follows an attempt against the waiting books. After Escape, as
+    /// the password was being saved, a book that was never added keeps none.
     @MainActor
     private func finishImportPassword(id: UUID, attempt: ImportPasswordAttempt) {
-        guard var request = importPasswordRequest, request.id == id else { return }
+        guard var request = importPasswordRequest, request.id == id else {
+            return attempt.opened.compactMap(\.key).forEach(forgetPassword(ofFile:))
+        }
         request.remaining = attempt.locked
         request.opened += attempt.opened.count
         request.state.isWorking = false
