@@ -590,9 +590,13 @@ final class SyncCenterTests: XCTestCase {
         let second = laterLaunch(world)
         second.install(host: world.host, dataDirectory: world.dataDirectory)
         XCTAssertFalse(second.status.isOn, "nothing has had the main thread since the launch")
+        // The question must warn about the very receipt written below, before activation (B314).
+        XCTAssertTrue(second.maySendRemovals(from: world.host))
+        XCTAssertFalse(second.maySendRemovals(from: StubHost()))
         try second.removing(gone.id, from: world.host) { world.host.library = library([kept]) }
         XCTAssertEqual(try files.removalIDs().count, 1)
         await second.waitUntilIdle()
+        XCTAssertTrue(second.maySendRemovals(from: world.host))
         XCTAssertEqual(try presence(of: gone, in: world), .null)
         XCTAssertEqual(try presence(of: kept, in: world), .bool(true))
         XCTAssertTrue(try files.removalIDs().isEmpty)
@@ -612,6 +616,7 @@ final class SyncCenterTests: XCTestCase {
         second.install(host: world.host, dataDirectory: world.dataDirectory)
         await second.waitUntilIdle()
         XCTAssertFalse(second.status.isOn)
+        XCTAssertFalse(second.maySendRemovals(from: world.host))
         try second.removing(first.id, from: world.host) {}
         XCTAssertTrue(try files.removalIDs().isEmpty)
     }

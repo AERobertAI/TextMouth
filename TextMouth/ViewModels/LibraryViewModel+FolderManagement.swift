@@ -154,7 +154,7 @@ extension LibraryViewModel {
         FolderDeletion(
             books: library.booksInFolderTree(folder.fullPath),
             mode: removalFailureMode,
-            syncIsOn: SyncCenter.shared.status.isOn,
+            syncIsOn: SyncCenter.shared.maySendRemovals(from: self),
             retention: folderRetention
         )
     }
@@ -163,7 +163,7 @@ extension LibraryViewModel {
     /// setting could turn a move to Trash into permanent deletion. A
     /// replacement keeps the ID but brings its own package.
     func checkedFolderDeletion(_ request: FolderDeletion) -> FolderDeletion? {
-        guard request.mode == removalFailureMode, request.syncIsOn == SyncCenter.shared.status.isOn,
+        guard request.mode == removalFailureMode, request.syncIsOn == SyncCenter.shared.maySendRemovals(from: self),
               request.retention == folderRetention else {
             presentAlert(RemovalText.libraryChanged)
             return nil

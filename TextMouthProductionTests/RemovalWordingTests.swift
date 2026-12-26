@@ -26,6 +26,27 @@ final class RemovalWordingTests: XCTestCase {
 
     // MARK: - One Book
 
+    /// The listener agreed to the local wording. A review of edits gives sync time to start (B313).
+    @MainActor
+    func testPhoneRowRemovalCannotReachMoreDevicesAfterReview() async {
+        let book = PhoneLibraryFixture.book("Dispatch")
+        let library = PhoneLibraryFixture.model(books: [book])
+        var sync = false
+        var refused = false
+        var removed = false
+        library.unsavedEditsReview = { _ in
+            { sync = true; return true }
+        }
+        library.whenReadyForPhoneRemoval(
+            of: book, syncWhenAsked: sync, syncIsOn: { sync }, changed: { refused = true }
+        ) { removed = true }
+        let finished = await eventually(timeout: 10) { refused || removed }
+        XCTAssertTrue(finished)
+        XCTAssertTrue(sync)
+        XCTAssertTrue(refused)
+        XCTAssertFalse(removed)
+    }
+
     /// Every word about removing one book names it and says what happens to
     /// its files.
     func testWordingForOneBookInEachMode() {

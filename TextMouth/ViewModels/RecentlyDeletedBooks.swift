@@ -209,7 +209,7 @@ extension LibraryViewModel {
         guard let bin = recentlyDeleted, !pending.isEmpty else {
             // On a syncing Mac, finish the index before returning from the
             // command. A launch with the old row must treat it as a survivor.
-            if SyncCenter.shared.status.isOn { _ = LibraryPersistenceService.saveAndWait(library) }
+            if SyncCenter.shared.maySendRemovals(from: self) { _ = LibraryPersistenceService.saveAndWait(library) }
             else { save() }
             return
         }

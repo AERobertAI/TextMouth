@@ -180,6 +180,8 @@ final class PhoneFolderSheetModel: ObservableObject {
 
     /// The library the sheet edits, read for its folders and counts.
     private let library: LibraryViewModel
+    /// Delete Everything can reach the other devices as soon as this library accepts removal receipts.
+    var maySendRemovals: Bool { SyncCenter.shared.maySendRemovals(from: library) }
     /// The calls that make the edits.
     private let operations: PhoneFolderOperations
     /// Keep the count and the books it names together until Delete Folder closes.

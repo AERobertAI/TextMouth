@@ -111,12 +111,12 @@ final class DuplicateFinderModel: ObservableObject {
     init(
         library: LibraryViewModel,
         sayOutcome: @escaping (String) -> Void = { VoiceOverAnnouncer.announceAfterSheetCloses($0, from: nil) },
-        syncIsOn: @escaping () -> Bool = { SyncCenter.shared.status.isOn },
+        syncIsOn: (() -> Bool)? = nil,
         readFiles: @escaping FileReader = { try BookFileReading.read($0, check: $1) }
     ) {
         self.library = library
         self.sayOutcome = sayOutcome
-        self.syncIsOn = syncIsOn
+        self.syncIsOn = syncIsOn ?? { SyncCenter.shared.maySendRemovals(from: library) }
         self.readFiles = readFiles
     }
 

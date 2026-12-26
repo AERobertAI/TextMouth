@@ -786,6 +786,8 @@ struct ZipImportResult {
     var skippedDuplicates = 0
     /// Library matches to recheck at insertion, excluding repeats within the batch.
     var skippedLibraryHashes: Set<String> = []
+    /// Only the recording checked for a transcript can vouch for it, even among identical tracks (B312).
+    var skippedRecordingIDs: [String: UUID] = [:]
     /// Whether one of those may not be there after all: the library's row has
     /// its checksum, and the book's files couldn't show that they are that
     /// file (B254); or it is a package, whose notes and places nothing has
@@ -2947,6 +2949,7 @@ enum FileImportService {
                 cancellation: imported.cancellation,
                 skippedDuplicates: imported.skippedDuplicates,
                 skippedLibraryHashes: imported.skippedLibraryHashes,
+                skippedRecordingIDs: imported.skippedRecordingIDs,
                 skippedUnproven: imported.skippedUnproven,
                 nonBookFiles: candidates.nonBookFiles,
                 tookOnlyPartOfABook: imported.tookOnlyPartOfABook
@@ -3195,6 +3198,7 @@ enum FileImportService {
                 cancellation: cancellation,
                 skippedDuplicates: skippedDuplicates,
                 skippedLibraryHashes: skippedLibraryHashes,
+                skippedRecordingIDs: verifiedAudio.filter { skippedLibraryHashes.contains($0.key) }.mapValues(\.id),
                 skippedUnproven: skippedUnproven,
                 tookOnlyPartOfABook: tookOnlyPartOfABook
             )

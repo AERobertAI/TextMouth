@@ -123,7 +123,7 @@ extension PhoneLibraryView {
     func removeSelection(_ request: PhoneLibraryRemoval) {
         library.whenReadyForRemoval(of: request.books) {
             let outcome = rows.removeConfirmed(
-                request, syncIsOn: SyncCenter.shared.status.isOn,
+                request, syncIsOn: SyncCenter.shared.maySendRemovals(from: library),
                 remove: { library.removeBooksAndDeleteReturningOutcome($0) }
             )
             switch outcome {

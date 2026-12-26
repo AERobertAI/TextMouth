@@ -1224,6 +1224,9 @@ extension LibraryViewModel {
         var wholeIDs = acceptedIDs
         for book in library.books where !book.isFeedItem {
             if missing.isEmpty { break }
+            // Keep Both can leave an identical track without the transcript. Require the verified row
+            // here and give its ID to the Inbox for the same check at cleanup (B312).
+            if let verified = result.skippedRecordingIDs[book.md5Hash], verified != book.id { continue }
             if missing.remove(book.md5Hash) != nil { wholeIDs.insert(book.id) }
         }
         let unproven = result.skippedUnproven || lateDuplicates > 0 || !missing.isEmpty

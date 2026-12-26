@@ -4,6 +4,18 @@ import XCTest
 @testable import TextMouthBase
 @testable import TextMouthParsers
 
+private extension PhoneSentFiles {
+    /// Tests concerned only with the import outcome give each success a book that stays listed.
+    mutating func ended(_ source: URL, cameIn: Bool) -> URL? {
+        ended(source, wholeIn: cameIn ? [UUID()] : nil)
+    }
+
+    /// Finish without any intervening removals.
+    mutating func settle(saving save: () -> Bool) -> (whole: [URL], untold: [URL])? {
+        settle(stillListed: { _ in true }, saving: save)
+    }
+}
+
 /// What becomes of a file another app sends to the iPhone (B274): it stays in
 /// the Inbox until the library has all it holds, whatever ends its import, and
 /// the alert that tells of a failure offers it again. The Inbox here is a
@@ -37,6 +49,26 @@ final class PhoneSentFilesTests: XCTestCase {
     private func gone(_ sent: inout PhoneSentFiles) -> [String] { names(sent.settle { true }?.whole ?? []) }
 
     // MARK: - Which Files Go
+
+    /// A successful import can lose a book before cleanup, even after a first attempt to save (B311).
+    /// The archive, a cancelled duplicate and the companion stay. An unrelated book can still go.
+    func testSweepRechecksEveryBookBeforeLettingASentFileGo() throws {
+        let files = try receive("Books.zip", "Talk.mp3", "Talk.vtt", "Guide.txt")
+        let copies = copies(of: files)
+        let archive = try XCTUnwrap(copies.first)
+        let recording = try XCTUnwrap(copies.first { $0.pathExtension == "mp3" })
+        let guide = try XCTUnwrap(copies.last)
+        var sent = PhoneSentFiles(inbox: inbox)
+        sent.handOver(files, copiedTo: copies, books: [archive, recording, guide], cancellation: ImportCancellation())
+        let kept = UUID(), removed = UUID(), discarded = UUID()
+        _ = sent.ended(archive, wholeIn: [removed, kept])
+        _ = sent.ended(recording, wholeIn: [discarded])
+        _ = sent.ended(guide, wholeIn: [kept])
+        XCTAssertNil(sent.settle(stillListed: { _ in true }, saving: { false }))
+        let result = try XCTUnwrap(sent.settle(stillListed: { $0 == kept }, saving: { true }))
+        XCTAssertEqual(names(result.whole), ["Guide.txt"])
+        XCTAssertEqual(names(result.untold), ["Books.zip", "Talk.mp3"])
+    }
 
     /// The import reports success before the duplicate question. Cancel discards the new book, and Replace Existing
     /// can discard its transcript. In either case the transcript's only copy is inside the sent archive (B284).
@@ -387,22 +419,51 @@ final class PhoneSentFilesTests: XCTestCase {
         XCTAssertTrue(message.contains("The original file was kept, because"), message)
     }
 
-    /// Even an identical transcript can be lost with its recording between
-    /// verification and insertion. The sent ZIP must stay in the Inbox.
+    /// The other copy has the same audio checksum but no transcript (B312).
+    /// Losing the verified copy before insertion must keep the sent ZIP.
     func testRemovingASkippedRecordingKeepsItsTranscriptInTheSentZIP() throws {
+        try checkSkippedRecording(removedBeforeInsertion: true)
+    }
+
+    /// Even if another copy comes first in the list, cleanup must wait for the one with the captions.
+    func testSweepRequiresTheRecordingThatProvedTheTranscript() throws {
+        try checkSkippedRecording(removedBeforeInsertion: false)
+    }
+
+    /// Keep Both permits two rows with identical audio. Only one holds the ZIP's captions.
+    private func checkSkippedRecording(removedBeforeInsertion: Bool) throws {
         let model = try makeLibrary()
         let (archive, track) = try mixedArchive(withTranscript: true)
         defer { try? FileManager.default.removeItem(at: archive) }
+        let other = try FileImportService.importFile(from: track)
+        defer { try? FileManager.default.removeItem(at: other.tmbDirectory) }
         try caption().write(to: track.deletingPathExtension().appendingPathExtension("vtt"))
         let existing = try FileImportService.importFile(from: track)
         defer { try? FileManager.default.removeItem(at: existing.tmbDirectory) }
-        model.library = Library(books: [existing])
+        XCTAssertNotEqual(other.id, existing.id)
+        XCTAssertEqual(other.md5Hash, existing.md5Hash)
+        XCTAssertFalse(TranscriptStore.hasTranscript(of: other))
+        XCTAssertTrue(TranscriptStore.hasTranscript(of: existing))
+        model.library = Library(books: [other, existing])
         let result = try FileImportService.importZip(
             from: archive, existingHashes: [existing.md5Hash], match: { _ in .heldAudio(existing) }
         )
         XCTAssertEqual(result.skippedDuplicates, 1)
         XCTAssertFalse(result.keepsOriginal)
+        if !removedBeforeInsertion {
+            var required: [UUID]?
+            model.importEnded = { _, books in
+                required = books
+                return []
+            }
+            model.completeZIPImport(
+                result, originalURL: archive, folderPath: "", request: ImportRequest(appliesAfterImportingBehavior: false)
+            )
+            XCTAssertEqual(Set(try XCTUnwrap(required)), Set(result.books.map(\.id) + [existing.id]))
+            return
+        }
         model.library.removeBook(id: existing.id)
+        XCTAssertEqual(model.library.books.map(\.id), [other.id])
         try verifyArchiveStays(archive, after: result, in: model)
         let message = try XCTUnwrap(model.errorMessage)
         XCTAssertTrue(message.contains("The original file was kept, because"), message)
@@ -490,7 +551,7 @@ final class PhoneSentFilesTests: XCTestCase {
         var sent = PhoneSentFiles(inbox: inbox)
         sent.handOver(files, copiedTo: [archive], books: [archive], cancellation: ImportCancellation())
         model.importEnded = { sources, books in
-            let originals = sources.compactMap { sent.ended($0, cameIn: books != nil) }
+            let originals = sources.compactMap { sent.ended($0, wholeIn: books) }
             return books == nil ? originals : []
         }
         model.completeZIPImport(

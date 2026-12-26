@@ -269,13 +269,24 @@ struct SyncCenterEnvironment {
         }
     }
 
+    /// The question and the removal must agree even before launch has turned sync on (B314).
+    /// Another library cannot write receipts for this one.
+    func maySendRemovals(from source: any SyncLibraryHost) -> Bool {
+        removalFiles(for: source) != nil
+    }
+
+    /// Installation already accepts receipts for the engine that is about to start.
+    private func removalFiles(for source: any SyncLibraryHost) -> SyncLocalFiles? {
+        host === source ? (local ?? installing) : nil
+    }
+
     /// Only a local command writes a removal receipt. The sync applier uses
     /// the same package operations but already has the other device's mark.
     ///
     /// A launch's look at the store's files takes a moment, and a book removed before it ends gets its receipt too: the
     /// engine that opens after it sends the removal (B228).
     func removing<T>(_ book: UUID, from source: any SyncLibraryHost, perform: () throws -> T) throws -> T {
-        guard host === source, let local = local ?? installing else { return try perform() }
+        guard let local = removalFiles(for: source) else { return try perform() }
         return try local.removing(book, at: environment.now(), perform: perform)
     }
 
