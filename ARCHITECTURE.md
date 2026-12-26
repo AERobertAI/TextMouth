@@ -80,6 +80,7 @@ Each entry names a kind of state, then its owner, who may write it, how others o
   - [Rich text and Word](docs/architecture/state/imports-rtf-and-word.md): the RTF, Word 97-2003, and Word 6 readers.
   - [DOCX, OpenDocument, and Word 2003 XML](docs/architecture/state/imports-office-xml.md): the readers' policies.
   - [Slides, sheets, and iWork](docs/architecture/state/imports-slides-sheets.md): the slide, sheet, compound-file, and iWork readers.
+  - [Saved mail](docs/architecture/state/imports-email.md): messages, mailboxes, and the types pickers offer.
   - [RAR archives](docs/architecture/state/imports-rar.md): the RAR decoders, passwords, and the stand-in ZIP.
   - [7z archives](docs/architecture/state/imports-7z.md): the 7z container, coders, filters, and passwords.
   - [Tar archives](docs/architecture/state/imports-tar.md): tar, gzip, bzip2, xz, and Zstandard, and their stand-in paths.
