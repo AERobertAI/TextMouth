@@ -274,6 +274,26 @@ final class XMLInputGuardTests: XCTestCase {
         }
     }
 
+    /// A fault in the channel must not join the paragraphs of one episode
+    /// or the words on opposite sides of inline tags in another (B300).
+    func testFeedRepairKeepsTheDescriptionsParagraphsAndSpaces() throws {
+        let note = "Room 12\nAsk for a key.\n\nRoom 15\nReturn both copies."
+        let markup = "Look <i>up</i> now. <b>Two</b> <i>copies</i>."
+        let rss = """
+        <rss version="2.0"><channel><title>Keys &amp; copies</title>
+        <item><title>Rooms</title><description><![CDATA[\(note)]]></description></item>
+        <item><title>Copies</title><description>\(markup)</description></item>
+        </channel></rss>
+        """
+        let damaged = rss.replacingOccurrences(of: "&amp;", with: "&")
+        let clean = try FeedParser.parse(Data(rss.utf8), baseURL: nil)
+        let repaired = try FeedParser.parse(Data(damaged.utf8), baseURL: nil)
+        XCTAssertNil(clean.repair)
+        XCTAssertNotNil(repaired.repair)
+        XCTAssertEqual(clean.items.compactMap { $0.summary?.text }, [note, markup])
+        XCTAssertEqual(repaired.items.map(\.summary), clean.items.map(\.summary))
+    }
+
     /// A blank line before the declaration breaks the strict read. Both
     /// the guard and the repair must still see the list's own encoding.
     func testOPMLRepairReadsTheEncodingAfterAnOpeningBlankLine() throws {

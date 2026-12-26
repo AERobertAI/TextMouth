@@ -241,7 +241,7 @@ package final class PortableXMLDocument: PortableXMLNode {
     /// the caller reports the original fault and line from the streaming read.
     package init?(repairingFeed data: Data) {
         super.init(kind: .document)
-        let builder = PortableXMLTreeBuilder(document: self, isTidy: true, maximumDepth: Self.maximumFeedDepth)
+        let builder = PortableXMLTreeBuilder(document: self, mode: .feedRepair)
         do {
             try PortableXMLLenientReader.read(data, into: builder)
         } catch {
@@ -270,17 +270,17 @@ package final class PortableXMLDocument: PortableXMLNode {
     ///   leniently either), or `PortableXMLError.tooDeep`.
     package init(data: Data, options: Options = []) throws {
         super.init(kind: .document)
-        let tidy = options.contains(.documentTidyXML)
+        let mode: PortableXMLTreeBuilder.Mode = options.contains(.documentTidyXML) ? .tidy : .strict
         do {
-            try PortableXMLStrictReader.read(data, into: PortableXMLTreeBuilder(document: self, isTidy: tidy))
+            try PortableXMLStrictReader.read(data, into: PortableXMLTreeBuilder(document: self, mode: mode))
         } catch let error as PortableXMLError where error == .tooDeep {
             // A tidy reading would meet the same depth.
             throw error
         } catch {
-            guard tidy else { throw error }
+            guard mode == .tidy else { throw error }
             // Start again from an empty document.
             setChildren(nil)
-            try PortableXMLLenientReader.read(data, into: PortableXMLTreeBuilder(document: self, isTidy: true))
+            try PortableXMLLenientReader.read(data, into: PortableXMLTreeBuilder(document: self, mode: mode))
         }
     }
 
