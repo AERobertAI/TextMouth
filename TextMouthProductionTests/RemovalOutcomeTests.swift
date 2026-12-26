@@ -834,21 +834,30 @@ final class RemovalOutcomeTests: XCTestCase {
     /// the answer. Said at once, the closing question cuts it off (REV11 F6).
     func testTheOutcomeIsSaidOnceTheQuestionHasClosed() throws {
         let copies = try identicalBooks(2, titled: "Edition")
+        let checked = try XCTUnwrap(copies.last)
         let library = LibraryViewModel(initializeServices: false)
         library.library = Library(books: copies)
         let finder = DuplicateFinderModel(library: library)
         scan(with: finder)
-        finder.selectedForRemoval = [try XCTUnwrap(copies.last).id]
+        finder.selectedForRemoval = [checked.id]
         finder.requestRemoval(preferences: DuplicateRemoval.phonePreferences)
         let pending = try XCTUnwrap(finder.pendingRemoval)
         library.library.removeBook(id: try XCTUnwrap(copies.first).id)
 
-        let atOnce = recordingAnnouncements { finder.confirm(pending) }
-        XCTAssertEqual(atOnce.announcements.map(\.message), [])
-        let before = VoiceOverAnnouncer.recordedAnnouncements.count
-        XCTAssertTrue(waitUntil(timeout: 5) {
-            VoiceOverAnnouncer.recordedAnnouncements.dropFirst(before).contains { $0.message == RemovalText.libraryChanged }
-        }, "the reason was never said")
+        // Keep the same recorder until the answer arrives. Changing it
+        // retires the answer so another test cannot hear it (B319).
+        var said: [String] = []
+        let previous = VoiceOverAnnouncer.poster
+        VoiceOverAnnouncer.poster = { announcement, _ in said.append(announcement.message) }
+        defer { VoiceOverAnnouncer.poster = previous }
+
+        finder.confirm(pending)
+        XCTAssertEqual(said, [], "Closing the question would cut off this answer")
+        XCTAssertTrue(waitUntil(timeout: 5) { !said.isEmpty }, "the reason was never said")
+        XCTAssertEqual(said, [RemovalText.libraryChanged])
+        XCTAssertEqual(finder.removalOutcome?.message, RemovalText.libraryChanged)
+        XCTAssertEqual(library.library.books.map(\.id), [checked.id])
+        XCTAssertTrue(FileManager.default.fileExists(atPath: checked.bookFileURL.path))
     }
 
     /// A book that couldn't be deleted keeps its check, to be tried again,
