@@ -250,7 +250,8 @@ extension ReaderViewModel {
         // sleep timer have been cancelled or replaced during the pause, in
         // this window or another (TODO P01).
         fadeOutBeforeSleepTimerStop()
-        if usesAudioPlayer ? audioPlaybackService.resume() : speechService.resume() {
+        let resumed = usesAudioPlayer ? audioPlaybackService.resume() : speechService.resume()
+        if resumed {
             isCurrentlyPaused = false
             nowPlayingService.updateNowPlayingInfo(
                 title: book.title, author: book.author, isPlaying: true
@@ -2462,13 +2463,14 @@ extension ReaderViewModel {
         // end still belongs to the audiobook, with its pauses and timer.
         stopTranscriptPlay()
         if let speech = narrationSpeech {
+            stopWaitingForConversion(because: "reading timed words") // l10n: no (debug-log reason)
             stopWaitingForChapterDownload(because: "reading timed words") // l10n: no (debug-log reason)
             audioPlaybackService.stop()
             let play = beginChapterPlay()
             transcriptPlay = play
             speechService.onUtteranceFinished = { [weak self] in
                 guard let self, self.transcriptPlay == play else { return }
-                self.transcriptPlay = nil
+                self.releaseNarrationVoice()
                 self.audioDidFinish(play)
             }
             applyNarrationVoiceSettings()
@@ -4370,7 +4372,7 @@ extension ReaderViewModel {
         if isWaitingForConversion {
             PhoneAudioSession.shared.listenerPaused()
         }
-        if !isAudioBook {
+        if !usesAudioPlayer {
             invalidatePlaybackBackendForAudioRouteChange()
         }
         pause(playingPauseSound: false)
@@ -4381,7 +4383,7 @@ extension ReaderViewModel {
     /// runs as the session deactivates (the engineer's review, F8).
     func prepareForAudioSessionDeactivation() {
         invalidatePlaybackBackendForAudioRouteChange()
-        if !isAudioBook {
+        if !usesAudioPlayer {
             speechService.pauseEngineForSessionDeactivation()
         }
     }

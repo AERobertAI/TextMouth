@@ -121,14 +121,20 @@ extension ReaderViewModel {
     /// Invalidate speech before stopping it so a late end cannot turn a page.
     func stopTranscriptPlay() {
         guard transcriptPlay != nil else { return }
-        transcriptPlay = nil
         chapterPlaybackGeneration += 1
         speechService.stop()
+        releaseNarrationVoice()
+        isCurrentlyPaused = false
+        isCurrentlyPlaying = false
+    }
+
+    /// Leave the voice ready for Where Am I when playback returns to audio,
+    /// including when a spoken chapter reached its natural end.
+    func releaseNarrationVoice() {
+        transcriptPlay = nil
         speechService.restoreEngineVolume()
         speechService.setSpeedRealtime(settingsViewModel.wordsPerMinute)
         speechService.setPitchRealtime(settingsViewModel.pitchMultiplier)
-        isCurrentlyPaused = false
-        isCurrentlyPlaying = false
     }
 
     // MARK: Places in the Text Shown

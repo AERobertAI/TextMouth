@@ -1063,6 +1063,32 @@ final class TranscriptTextTests: XCTestCase {
         XCTAssertFalse(TranscriptBookInfoModel.offersNarration(for: book, lookup: .found(transcript)))
     }
 
+    /// An unpaired chapter must play its recording. Advancing to it hands
+    /// back the voice and a second end report cannot advance again.
+    func testUnmappedChapterKeepsItsRecordingWhenTextIsChosen() throws {
+        let world = try makeIntegrationWorld("Mixed narration")
+        let book = try world.makeSilentAudioBook(title: "Crossings", trackDurations: [9, 6])
+        var words = Self.sentences
+        words["02.wav"] = []
+        var transcript = try TranscriptFixtures.transcript(of: book, sentences: words)
+        transcript.source = .narration
+        try TranscriptStore.install(transcript, for: book)
+        let reader = world.openReader(for: book)
+        waitForReaderToLoad(reader)
+        reader.chooseNarrationText(true)
+        reader.playAudioChapter()
+        XCTAssertFalse(reader.usesAudioPlayer)
+        let end = try XCTUnwrap(reader.speechService.onUtteranceFinished)
+        reader.speechService.stop()
+        end()
+        XCTAssertEqual(reader.currentChapterIndex, 1)
+        XCTAssertNil(reader.narrationSpeech)
+        XCTAssertTrue(reader.usesAudioPlayer)
+        end()
+        XCTAssertFalse(reader.hasFinishedBook)
+        reader.stop()
+    }
+
     /// Choosing a voice never converts saved places, even when starting
     /// halfway into a sentence. A stale end cannot advance the new play.
     func testSwitchingNarrationKeepsTheRecordingClockAndNotes() throws {
