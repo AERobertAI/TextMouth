@@ -262,6 +262,43 @@ final class PhoneFileEditorDraftsTests: XCTestCase {
 
     // MARK: - Closing
 
+    /// The text view still takes keys while Save checks a book. Even
+    /// undoing back to the opening words is now an unsaved change.
+    func testTypingWhileSaveChecksABookKeepsTheNewerDraft() async throws {
+        let drafts = try makeDrafts()
+        let kind = PhoneFileEditorDocument.Kind.bookText(UUID())
+        let desk = Desk()
+        desk.text = Self.editedText
+        let document = PhoneFileEditorDocument(
+            kind: kind, title: "Logbook", text: Self.savedText,
+            save: { text in
+                desk.saved.append(text)
+                desk.text = Self.savedText
+                return .saved(announcement: BookTextEditWording.updated)
+            },
+            close: {}
+        )
+        var said: [String] = []
+        let model = PhoneFileEditorModel(document: document, drafts: drafts, announce: { said.append($0) },
+                                         finished: { _, _ in desk.closings += 1 })
+        model.currentText = { desk.text }
+        await model.save(Self.editedText)
+        XCTAssertFalse(model.isClosed)
+        XCTAssertEqual(said, ["Some changes are not saved."])
+        XCTAssertEqual(model.notice, said.first)
+        let draft = await drafts.draft(for: kind)
+        XCTAssertEqual(draft?.text, Self.savedText)
+        XCTAssertEqual(draft?.openedDigest, PhoneFileEditorDrafts.digest(of: Self.editedText))
+        await model.cancel(text: Self.savedText)
+        XCTAssertTrue(model.isAskingToDiscard)
+        model.isAskingToDiscard = false
+        await model.save(Self.savedText)
+        XCTAssertEqual(desk.saved, [Self.editedText, Self.savedText])
+        XCTAssertEqual(desk.closings, 1)
+        let gone = await drafts.draft(for: kind)
+        XCTAssertNil(gone)
+    }
+
     /// A Save pressed before the timer fires must already have put the
     /// submitted text on disk when the document starts checking it.
     func testBookSaveKeepsTheLatestDraftBeforeChecking() async throws {

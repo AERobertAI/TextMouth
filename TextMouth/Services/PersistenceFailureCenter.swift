@@ -954,6 +954,14 @@ final class PersistenceFailureCenter: ObservableObject {
 
 // MARK: - Outcomes
 
+/// The same warning applies when typing continues during a book save.
+enum OperationOutcomeWording {
+    static var unsavedChanges: String {
+        // Translators: Sentence that replaces a claim of success when some changes could not be saved. The failure notices follow.
+        InterfaceText.line("operationOutcome.confirmingSaves", "Some changes are not saved.")
+    }
+}
+
 extension OperationOutcome {
     /// This outcome as it may be reported while `unsaved` failures are
     /// outstanding (TODO S09). "Done" would claim the work reached the disk,
@@ -964,8 +972,7 @@ extension OperationOutcome {
     func confirmingSaves(_ unsaved: [PersistenceFailure]) -> OperationOutcome {
         guard succeeded, !unsaved.isEmpty else { return self }
         let done = message.map(Self.withoutDoneClaim) ?? ""
-        // Translators: Sentence that replaces a claim of success when some changes could not be saved. The failure notices follow.
-        let report = [done, InterfaceText.line("operationOutcome.confirmingSaves", "Some changes are not saved.")]
+        let report = [done, OperationOutcomeWording.unsavedChanges]
             + PersistenceBannerRow.rows(for: unsaved).map(\.text)
         return .failure(SentenceWording.joined(report.filter { !$0.isEmpty }))
     }
