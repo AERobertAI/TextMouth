@@ -85,11 +85,6 @@ struct ImportPasswordRequest: Identifiable {
     var explanation: String {
         remaining.count == 1 ? ProtectionWording.explanation : ProtectionWording.addedLocked(titles: remaining.map(\.title))
     }
-
-    /// The hint of Import Locked, which after adding leaves the books as they are.
-    var importLockedHint: String {
-        moment == .beforeAdding ? ProtectionWording.importLockedHint : ProtectionWording.leaveLockedHint
-    }
 }
 
 /// What came of one password, tried on every protected book still waiting.
@@ -586,7 +581,7 @@ private struct ImportPasswordPresenter: ViewModifier {
                         importLocked: request.moment == .beforeAdding
                             ? { libraryViewModel.importProtectedBooksLocked() } : nil,
                         cancelTitle: request.moment == .beforeAdding ? ProtectionWording.cancel : ProtectionWording.importLocked,
-                        cancelHint: request.moment == .beforeAdding ? nil : request.importLockedHint,
+                        cancelHint: request.moment == .beforeAdding ? nil : ProtectionWording.leaveLockedHint,
                         state: request.state,
                         onUnlock: { libraryViewModel.submitImportPassword($0) },
                         onCancel: { libraryViewModel.cancelProtectedImport() }
