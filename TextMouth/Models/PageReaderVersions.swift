@@ -147,8 +147,8 @@ enum PageReaderVersions {
             // A rich text package is read as rich text is (below), and from
             // "1.4.0" its attachments too: a picture as a picture, and any
             // other file named at its place (DR17). Only these books are read
-            // again for it.
-            return "1.4.0"
+            // again for it. "1.5.0" is for rich text's "1.4.0".
+            return "1.5.0"
         case .rtf:
             // TextMouth's own reader reads rich text (FMT47) instead of
             // textutil: headings from the style sheet, bold and italic, and
@@ -160,8 +160,11 @@ enum PageReaderVersions {
             // and endnotes are read after the text, and a shape's text box
             // right after the paragraph that holds it. At "1.3.0" a picture or
             // shape is read as its description (DR35), and a picture without
-            // one says so (FR62).
-            return "1.3.0"
+            // one says so (FR62). At "1.4.0" a link keeps its address, a table
+            // is one in the Markdown, as a Word document's is, and a numbered
+            // list begins at its own number (FR125). No stored text tells which
+            // of them its file has, so every such book is read again once more.
+            return "1.4.0"
         case .doc:
             // Word 97-2003 is read by TextMouth's own reader (FMT47) from
             // "1.1.0", which finds the pages and the headings by the
@@ -188,8 +191,8 @@ enum PageReaderVersions {
             // once. At "1.2.0" a picture's description is marked as one, so
             // that the Pictures setting applies to it (B257), and a picture
             // without one says so (FR62), so every such book is read again once
-            // more.
-            return "1.2.0"
+            // more. "1.3.0" is for what rich text's "1.4.0" is.
+            return "1.3.0"
         case .wordml:
             // Word 2003 XML (FMT53) is read by TextMouth's own reader from
             // "1.1.0", with the same policy for hidden text and notes. At

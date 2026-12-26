@@ -729,6 +729,64 @@ final class PagesUpgradeTests: XCTestCase {
         }
     }
 
+    /// A rich text and an OpenDocument book from before their links, tables, and
+    /// lists' numbers were kept (FR125) are read again at the next launch. The
+    /// words are what they were, but the cells of a row, each a paragraph then,
+    /// are one now: a position in a cell, a bookmark in a later row, and a
+    /// skipped heading after the table stay on their words.
+    func testBooksWhoseLinksAndTablesAreKeptNowKeepTheirPlaces() async throws {
+        let table = [["Knot", "Use"], ["Bowline", "A loop that holds"], ["Reef", "Bundles of twine"]]
+        let heading = #"\pard\s1\outlinelevel0 "#
+        let rich = #"{\rtf1\ansi{\stylesheet{\s1\outlinelevel0 heading 1;}}"# + heading + #"Rope Work\par\pard See "#
+            + #"{\field{\*\fldinst HYPERLINK "https://example.org/index"}{\fldrslt the index}}.\par"#
+            + table.map { #"\trowd\cellx3000\cellx6000\pard\intbl "# + $0.joined(separator: #"\cell "#) + #"\cell\row"# + "\n" }.joined()
+            + #"\pard{\pntext 3.\tab}{\*\pn\pnlvlbody\pndec\pnstart3}Dress the end\par"# + heading + #"Splices\par\pard Tuck each strand.\par}"#
+        let rows = table.map { row in
+            "<table:table-row>" + row.map { "<table:table-cell><text:p>\($0)</text:p></table:table-cell>" }.joined() + "</table:table-row>"
+        }
+        let open = "<text:h text:outline-level=\"1\">Rope Work</text:h><text:p xmlns:xlink=\"http://www.w3.org/1999/xlink\">See "
+            + "<text:a xlink:href=\"https://example.org/index\">the index</text:a>.</text:p><table:table>\(rows.joined())</table:table>"
+            + "<text:ordered-list><text:list-item text:start-value=\"3\"><text:p>Dress the end</text:p></text:list-item></text:ordered-list>"
+            + "<text:h text:outline-level=\"1\">Splices</text:h><text:p>Tuck each strand.</text:p>"
+        let folder = try makeSandboxDirectory("Rope Work")
+        let files: [(format: BookFormat, earlier: String, url: URL)] = [
+            (.rtf, "1.3.0", folder.appendingPathComponent("Ropes.rtf")), (.odt, "1.2.0", folder.appendingPathComponent("Ropes.odt")),
+        ]
+        try Data(rich.utf8).write(to: files[0].url)
+        try FileManager.default.moveItem(at: makeODT(body: open), to: files[1].url)
+        // What the readers wrote before: a link's words, a paragraph for each cell, and a list numbered from 1.
+        let flattened: @Sendable (String) -> String = {
+            $0.replacingOccurrences(of: ContentMarkdown.tableMarker, with: "")
+                .replacingOccurrences(of: "\\[([^\\]]*)\\]\\([^)]*\\)", with: "$1", options: .regularExpression)
+                .replacingOccurrences(of: "\n| --- | --- |", with: "")
+                .replacingOccurrences(of: "\\| ([^|\n]*) \\| ([^|\n]*) \\|\n", with: "$1\n\n$2\n\n", options: .regularExpression)
+                .replacingOccurrences(of: "3. ", with: "1. ")
+        }
+        let places = FixturePlaces(position: "loop that holds", bookmark: "Bundles of twine", skippedHeading: "Splices")
+        for (format, earlier, url) in files {
+            let world = try makeIntegrationWorld("Pages Upgrade Links And Tables \(format)")
+            let fixture = try makeBookBeforePages(
+                file: url, places: places, withPages: true, changingText: flattened, stamp: earlier,
+                adjustingBook: { $0.tableReading = nil }, in: world
+            )
+            XCTAssertEqual(fixture.book.format, format)
+            XCTAssertTrue(fixture.oldText.chapters.contains { $0.text.contains("Bowline\n\nA loop that holds\n\nReef") }, "\(format)")
+
+            await runBatch(in: world)
+
+            let row = try XCTUnwrap(world.library.bookByID(fixture.book.id))
+            let content = try MarkdownCacheService.loadFromCache(for: row)
+            XCTAssertTrue(content.chapters.contains { $0.text.contains("Bowline A loop that holds\n\nReef Bundles of twine") }, "\(format)")
+            let markdown = try String(contentsOf: MarkdownCacheService.cacheURL(for: row), encoding: .utf8)
+            for markup in ["[the index](<https://example.org/index>)", "| Bowline | A loop that holds |", "3. Dress the end"] {
+                XCTAssertTrue(markdown.contains(markup), "\(format): \(markdown)")
+            }
+            assertPlaces(of: row, areAt: places, in: content)
+            XCTAssertEqual(row.pageReaderVersion, PageReaderVersions.current(for: format))
+            XCTAssertEqual(keptCopies(of: row), [])
+        }
+    }
+
     /// Spreadsheets, Pages and Numbers documents, whose books had no stamp, and
     /// Keynote presentations are read again once for their new readers (FU16,
     /// B258): each place stays on its words around what changed, no copy of the
