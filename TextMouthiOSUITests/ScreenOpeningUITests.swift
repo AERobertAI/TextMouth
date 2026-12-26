@@ -469,6 +469,64 @@ final class ScreenOpeningUITests: TextMouthUITestCase {
         assertSearchStopped(in: app)
     }
 
+    /// iOS keeps some keys for itself unless the app has a command for them, and tells nobody: Command-Comma (FR123) and
+    /// Command-Period (B332) did nothing until the app had one. So every other key with Command or Control that a screen
+    /// of the iPhone has by default is pressed here once, and the app must hear of it, under its own name. The Library's
+    /// list of shortcuts is in front, where none of them does anything.
+    func testEveryDefaultKeyReachesTheApp() throws {
+        /// The key whose label is `name`: a letter or a digit, whose usages run from A to Z and on from 1 to 9, or a named one.
+        func key(_ name: String) -> UIKeyboardHIDUsage? {
+            let named: [String: UIKeyboardHIDUsage] = [
+                "Left Arrow": .keyboardLeftArrow, "Right Arrow": .keyboardRightArrow, "Up Arrow": .keyboardUpArrow,
+                "Down Arrow": .keyboardDownArrow, "Delete": .keyboardDeleteOrBackspace, "Tab": .keyboardTab, "Minus": .keyboardHyphen,
+                "Plus": .keyboardEqualSign, "Left Bracket": .keyboardOpenBracket, "Right Bracket": .keyboardCloseBracket,
+            ]
+            let places = "ABCDEFGHIJKLMNOPQRSTUVWXYZ123456789".map(String.init)
+            return named[name] ?? places.firstIndex(of: name).flatMap {
+                UIKeyboardHIDUsage(rawValue: UIKeyboardHIDUsage.keyboardA.rawValue + $0)
+            }
+        }
+        /// A chord's modifiers, their names as the app orders them, its letters and digits, and its other keys.
+        let chords: [(XCUIElement.KeyModifierFlags, String, String, [String])] = [
+            (.command, "Command", "ABCEFIKLOPRSVXZ123456789",
+             ["Left Arrow", "Right Arrow", "Up Arrow", "Down Arrow", "Delete", "Minus", "Left Bracket", "Right Bracket"]),
+            ([.command, .shift], "Shift + Command", "BEFHIMNOPRTZ", ["Up Arrow", "Down Arrow", "Plus"]),
+            ([.command, .option], "Option + Command", "BFGNRSZ", ["Up Arrow", "Down Arrow"]),
+            ([.command, .option, .shift], "Option + Shift + Command", "B", []),
+            (.control, "Control", "C", ["Tab"]),
+            ([.control, .shift], "Control + Shift", "", ["Tab"]),
+        ]
+        let notes = try noteFolder()
+        let app = try launchIntoTheReader(environment: ["TEXTMOUTH_UI_KEYS": notes.path])
+        let library = app.navigationBars["Library"], shortcuts = app.navigationBars["Shortcuts"]
+        tap(app.navigationBars.buttons.element(boundBy: 0), until: library, in: app, what: "Back")
+        try waitUntilStill(app)
+        // It also sends the launch's first Command key.
+        typeCommandKey("/", in: app)
+        assertStaysOpen(shortcuts, in: app)
+        try waitUntilStill(app)
+
+        var read = Set<URL>()
+        _ = try newNotes(in: notes, since: &read)
+        var unheard: [String] = []
+        for (modifiers, names, letters, others) in chords {
+            for name in letters.map(String.init) + others {
+                let chord = "\(names) + \(name)"
+                try pressHardwareKey(try XCTUnwrap(key(name), name), called: chord, modifiers: modifiers)
+                // The app can still be about to get the press.
+                var met: [String] = []
+                let deadline = Date().addingTimeInterval(3)
+                repeat {
+                    met += try newNotes(in: notes, since: &read)
+                    if met.isEmpty { RunLoop.current.run(until: Date().addingTimeInterval(0.1)) }
+                } while met.isEmpty && Date() < deadline
+                if !met.contains(where: { $0.hasPrefix("\(chord):") }) { unheard.append("\(chord), noted: \(met)") }
+            }
+        }
+        XCTAssertEqual(unheard, [], "The app never heard of these keys")
+        XCTAssertTrue(shortcuts.exists, "A key closed the list:\n\(app.debugDescription)")
+    }
+
     /// Back to the Library with one book and a search that waits for Stop.
     private func launchForSearchKey() throws -> (XCUIApplication, URL) {
         try requireSound("Typing a search")
