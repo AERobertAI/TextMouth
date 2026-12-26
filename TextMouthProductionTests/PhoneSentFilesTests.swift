@@ -419,22 +419,51 @@ final class PhoneSentFilesTests: XCTestCase {
         XCTAssertTrue(message.contains("The original file was kept, because"), message)
     }
 
-    /// Even an identical transcript can be lost with its recording between
-    /// verification and insertion. The sent ZIP must stay in the Inbox.
+    /// The other copy has the same audio checksum but no transcript (B312).
+    /// Losing the verified copy before insertion must keep the sent ZIP.
     func testRemovingASkippedRecordingKeepsItsTranscriptInTheSentZIP() throws {
+        try checkSkippedRecording(removedBeforeInsertion: true)
+    }
+
+    /// Even if another copy comes first in the list, cleanup must wait for the one with the captions.
+    func testSweepRequiresTheRecordingThatProvedTheTranscript() throws {
+        try checkSkippedRecording(removedBeforeInsertion: false)
+    }
+
+    /// Keep Both permits two rows with identical audio. Only one holds the ZIP's captions.
+    private func checkSkippedRecording(removedBeforeInsertion: Bool) throws {
         let model = try makeLibrary()
         let (archive, track) = try mixedArchive(withTranscript: true)
         defer { try? FileManager.default.removeItem(at: archive) }
+        let other = try FileImportService.importFile(from: track)
+        defer { try? FileManager.default.removeItem(at: other.tmbDirectory) }
         try caption().write(to: track.deletingPathExtension().appendingPathExtension("vtt"))
         let existing = try FileImportService.importFile(from: track)
         defer { try? FileManager.default.removeItem(at: existing.tmbDirectory) }
-        model.library = Library(books: [existing])
+        XCTAssertNotEqual(other.id, existing.id)
+        XCTAssertEqual(other.md5Hash, existing.md5Hash)
+        XCTAssertFalse(TranscriptStore.hasTranscript(of: other))
+        XCTAssertTrue(TranscriptStore.hasTranscript(of: existing))
+        model.library = Library(books: [other, existing])
         let result = try FileImportService.importZip(
             from: archive, existingHashes: [existing.md5Hash], match: { _ in .heldAudio(existing) }
         )
         XCTAssertEqual(result.skippedDuplicates, 1)
         XCTAssertFalse(result.keepsOriginal)
+        if !removedBeforeInsertion {
+            var required: [UUID]?
+            model.importEnded = { _, books in
+                required = books
+                return []
+            }
+            model.completeZIPImport(
+                result, originalURL: archive, folderPath: "", request: ImportRequest(appliesAfterImportingBehavior: false)
+            )
+            XCTAssertEqual(Set(try XCTUnwrap(required)), Set(result.books.map(\.id) + [existing.id]))
+            return
+        }
         model.library.removeBook(id: existing.id)
+        XCTAssertEqual(model.library.books.map(\.id), [other.id])
         try verifyArchiveStays(archive, after: result, in: model)
         let message = try XCTUnwrap(model.errorMessage)
         XCTAssertTrue(message.contains("The original file was kept, because"), message)
