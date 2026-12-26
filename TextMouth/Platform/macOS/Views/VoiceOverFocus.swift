@@ -517,18 +517,17 @@ final class VoiceOverLanding: NSObject {
     /// Begins the arrival of VoiceOver in `window` at what `target` finds there, ready from the start. It waits for a landing
     /// of VoiceOver's before it asks, or asks `immediately`, wherever VoiceOver is. When it `leavesText`, the keyboard waits
     /// before it leads, and `hidesText` hides that text where VoiceOver is asked (`moveToMarkedElement(in:leavesText:hidesText:)`).
-    /// Where VoiceOver `comesBack` from something that closes, what it is on as this begins is about to go, and counts for nothing. `inside` is the
-    /// target's identifier where VoiceOver lands within the target.
+    /// With `inside`, a landing within the element that has this identifier is one on the target.
     private func begin(
-        in window: NSWindow, immediately: Bool = false, leavesText: Bool = false, hidesText: TextHider? = nil, comesBack: Bool = false,
-        inside: String? = nil, target: @escaping @MainActor (NSWindow) -> Any?
+        in window: NSWindow, immediately: Bool = false, leavesText: Bool = false, hidesText: TextHider? = nil, inside: String? = nil,
+        target: @escaping @MainActor (NSWindow) -> Any?
     ) {
         start()
         end(window)
         guard Self.voiceOverRuns(), let found = target(window) else { return }
         // VoiceOver can already be in the window when the control comes.
         var initial: VoiceOverArrival.Landing?, asksNow = immediately
-        if !immediately, !comesBack, Self.isFront(window), let last = lastLanding, last.window.element === window {
+        if !immediately, Self.isFront(window), let last = lastLanding, last.window.element === window {
             // A row deleted from VoiceOver's Actions menu lives on out of the window while VoiceOver holds it, and carries the mark that the
             // next row now has. Taken for that row, it ended the arrival at once: no request, and no keyboard if VoiceOver landed elsewhere.
             initial = (last.element.element as? NSObject).map {
@@ -971,10 +970,12 @@ final class VoiceOverLanding: NSObject {
     /// there; one still in the text is on its way to the panel's field.
     ///
     /// As the panel's field goes, VoiceOver takes itself to the window's toolbar: 101 of 101, 0.1 to 0.8 seconds after the key that
-    /// closed the panel (`final-panels`, `final-buttons`). So it is asked once it has landed, and again if it doesn't follow, as in any arrival.
+    /// closed the panel (`final-panels`, `final-buttons`). Asked before that, at once, it came back into the text in 34 of 34, and
+    /// began nothing else on the way. Asked once it had landed there, it came back in 33 of 33, later, and had begun the window's title
+    /// in 22 (`final-plain`).
     func comeBack(from panel: String, into identifier: String, in window: NSWindow) {
         guard isInside(panel, in: window) || isInside(identifier, in: window) else { return }
-        begin(in: window, comesBack: true, inside: identifier) { window in
+        begin(in: window, immediately: true, inside: identifier) { window in
             window.contentView.flatMap { Self.element(marked: identifier, under: $0, depth: 0) }
         }
     }
@@ -983,7 +984,7 @@ final class VoiceOverLanding: NSObject {
     /// left the window since is not asked for.
     func comeBack(from panel: String, to element: AnyObject, in window: NSWindow) {
         guard isInside(panel, in: window) || self.element(in: window) === element else { return }
-        begin(in: window, comesBack: true) { [weak element] window in element.flatMap { Self.window(of: $0) === window ? $0 : nil } }
+        begin(in: window, immediately: true) { [weak element] window in element.flatMap { Self.window(of: $0) === window ? $0 : nil } }
     }
 
     /// The app's own mover: the keyboard's focus, when the target is a view, and VoiceOver's, by telling it that the
