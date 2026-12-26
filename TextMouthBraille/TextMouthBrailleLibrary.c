@@ -4995,6 +4995,14 @@ read_braille(const char *table, const table_emphasis *emphasis, const widechar *
  * before the hyphen" (Rule II.11), "DO-ing" ⠠⠠⠙⠕⠠⠄⠤, but not where a capital sign
  * follows, "NYU-Albany" ⠠⠠⠝⠽⠥⠤⠠⠁⠇⠃⠁⠝⠽ (the manual, 13.2a).
  *
+ * "Com" (`spell_com`). Its sign ⠤ "must never be used in contact with a hyphen, a
+ * dash, or an apostrophe, even when a composition sign intervenes" (Rule XIII.44).
+ * British braille has the same rule (8.4.20), and there too a capital sign "does not
+ * affect the use of adjacent contractions" (5.2.15): "now—come" ⠝⠪⠤⠤⠉⠕⠍⠑ and
+ * "anti-Communist" ⠁⠝⠞⠊⠤⠠⠉⠕⠍⠍⠥⠝⠊⠌. liblouis's tables know "-com" alone. The
+ * American one makes two cells of three ⠤, so that "now—come" read "now -- every"
+ * (B324), and the British one wrote all three, a longer dash and "every".
+ *
  * The apostrophe ⠄ and the single quotation marks ⠠⠦ and ⠴⠄ (`put_quote`): see
  * `settle_quotes`, which tells them apart in the print. liblouis's British
  * tables write ⠴⠄ for every ’, "'Twas" ⠴⠄⠠⠞⠺⠁⠎, and its American ones ⠄. A number's
@@ -5102,10 +5110,16 @@ is_print_hyphen(widechar c) {
 	return c == '-' || c == 0x2010 || c == 0x2011;
 }
 
+/* Whether `c` is a hyphen or a dash of print. */
+static int
+is_print_dash(widechar c) {
+	return c == '-' || (c >= 0x2010 && c <= 0x2015);
+}
+
 /* Whether `c` parts two words of print: a blank, a hyphen, or a dash. */
 static int
 is_print_gap(widechar c) {
-	return is_print_blank(c) || c == '-' || (c >= 0x2010 && c <= 0x2015);
+	return is_print_blank(c) || is_print_dash(c);
 }
 
 /* Whether `c` is an opening bracket of print, or an opening quotation mark, which a typed one may not be. */
@@ -6371,6 +6385,68 @@ end_mending(const cell_list *out, translation *t) {
 	t->length = out->count;
 }
 
+/* The letters of "com". */
+enum { COM_LETTERS = 3 };
+
+/*
+ * Writes the letters of "com", which print has at `i`, in place of `length` cells of `t` from `k` on. Returns 1, or 0 when
+ * memory runs out, leaving `t` empty.
+ */
+static int
+put_com(int i, int k, int length, translation *t) {
+	int rest = t->length - k - length;
+	size_t room = (size_t)(k + COM_LETTERS + rest);
+	widechar *chars = realloc(t->chars, room * sizeof *chars);
+	int *places = realloc(t->input_pos, room * sizeof *places);
+	if (chars != NULL) t->chars = chars;
+	if (places != NULL) t->input_pos = places;
+	if (chars == NULL || places == NULL) {
+		free_translation(t);
+		return 0;
+	}
+	memmove(chars + k + COM_LETTERS, chars + k + length, (size_t)rest * sizeof *chars);
+	memmove(places + k + COM_LETTERS, places + k + length, (size_t)rest * sizeof *places);
+	for (int n = 0; n < COM_LETTERS; n++) {
+		chars[k + n] = letter_cell("com"[n]);
+		places[k + n] = i + n;
+	}
+	t->length = (int)room;
+	return 1;
+}
+
+/*
+ * Writes each "com" of the print `print[0..count)` in letters in `t` whose sign touches a hyphen, a dash, or an apostrophe, as the
+ * comment above says. Letters that a rule wrote with the mark, "-com", have its place and get their own here, for the passes after
+ * this one: the word would begin after them, its sign of italics too, "the book--.comp>atively" (XIII.44), and `mend_stammers`
+ * would write them again, "c-comcome". Returns 1, or 0 when memory runs out, leaving `t` empty.
+ */
+static int
+spell_com(const widechar *print, int count, translation *t) {
+	const widechar com[COM_LETTERS] = {letter_cell('c'), letter_cell('o'), letter_cell('m')};
+	int k = 0;
+	for (int i = 1; i + COM_LETTERS <= count; i++) {
+		int mark = i - 1;
+		int sign;
+		int ok = 1;
+		if (!is_same_letter(print[i], 'c') || !is_same_letter(print[i + 1], 'o') || !is_same_letter(print[i + 2], 'm')) continue;
+		/* A dash's own blanks have no cell. */
+		while (mark > 0 && is_print_blank(print[mark])) mark--;
+		while (k < t->length && t->input_pos[k] < i) k++;
+		if (k == 0 || t->chars[k - 1] == CELL_BLANK || (print[mark] != '\'' && !is_print_dash(print[mark]))) continue;
+		for (sign = k; sign < t->length && t->chars[sign] == CELL_6; sign++) {}
+		if (sign < t->length && t->chars[sign] == CELL_36 && t->input_pos[sign] < i + COM_LETTERS)
+			ok = put_com(i, sign, 1, t);
+		else if (k >= COM_LETTERS && has_cells(t->chars, k - COM_LETTERS, k, com, COM_LETTERS))
+			ok = put_com(i, k - COM_LETTERS, COM_LETTERS, t);
+		else if (sign == k && t->chars[k - 1] == CELL_36 &&
+				(k == t->length || t->input_pos[k] >= i + COM_LETTERS || t->chars[k] == com[2]))
+			/* The sign is gone, from "mon" of "common" too, whose cells have all the word's place. */
+			ok = put_com(i, k, 0, t);
+		if (!ok) return 0;
+	}
+	return 1;
+}
+
 /*
  * Mends `t`, which liblouis wrote from the print `print[0..count)` with a
  * table of `emphasis->rules`, not RULES_OTHER, as the comment above says. The
@@ -6802,7 +6878,7 @@ mend(const char *table, const table_emphasis *emphasis, const widechar *print, i
 	case RULES_OTHER: return 1;
 	case RULES_UEB: return mend_ueb_cells(print, count, t);
 	default:
-		if (!mend_addresses(emphasis->rules, print, count, t)) return 0;
+		if (!mend_addresses(emphasis->rules, print, count, t) || !spell_com(print, count, t)) return 0;
 		return mend_stammers(table, emphasis->is_written_contracted, print, count, t) && mend_cells(emphasis, print, count, t);
 	}
 }
