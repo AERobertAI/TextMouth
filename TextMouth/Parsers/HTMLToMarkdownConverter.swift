@@ -385,16 +385,8 @@ package enum HTMLToMarkdownConverter {
             for marker in enclosed.markers {
                 emit(marker, inline: false, into: &result, context: context)
             }
-            // The heading line holds the label the direct reader gives it,
-            // as literal text: one line even when the heading contains a line
-            // break or a block, and no link, emphasis, or code syntax, whose
-            // markers the parser would otherwise have to keep out of the label.
-            // A page-break element inside the heading whose text is only its
-            // page's number keeps that number out of the label, as it keeps it
-            // out of the body text: "Part <page 9>Two" is the heading "Part
-            // Two", and the page is the marker written above.
-            let label = HTMLReadingText.label(of: element, leavingOut: enclosed.unreadPageBreaks)
-            result += String(repeating: "#", count: level) + " " + MarkdownLiteral.escaped(label) + "\n\n"
+            let label = headingLine(element, leavingOut: enclosed.unreadPageBreaks, context: context)
+            result += String(repeating: "#", count: level) + " " + label + "\n\n"
             // The label holds words alone, so a picture without any keeps its
             // place, where its description is written later, after the heading.
             for picture in undescribedPictures(in: element, context: context) {
@@ -510,6 +502,33 @@ package enum HTMLToMarkdownConverter {
         }
 
         separate(at: boundary, in: &result, context: context)
+    }
+
+    /// A heading takes one line, even across a break. A web document's
+    /// heading has the direct reader's literal label, leaving out a page
+    /// number already written above the heading. In rich text and ODT the
+    /// writer puts links directly in the heading, apart from the breaks
+    /// and pictures. Keep those links as in a paragraph. The heading list
+    /// reads their labels, and Formatted Text has the destinations too.
+    private static func headingLine(_ heading: Element, leavingOut pages: [Element], context: Context) -> String {
+        guard context.fromRichDocument, heading.children().array().contains(where: { $0.tagName() == "a" }) else {
+            return MarkdownLiteral.escaped(HTMLReadingText.label(of: heading, leavingOut: pages))
+        }
+        var label = ""
+        let local = context.forPart()
+        for child in heading.getChildNodes() {
+            if let element = child as? Element {
+                switch element.tagName() {
+                case "br": appendText(" ", to: &label, context: local)
+                case "img": appendText(HTMLReadingText.alternativeText(of: element) ?? "", to: &label, context: local)
+                case "span": break // An empty page marker, already written.
+                default: convertElement(element, into: &label, context: local)
+                }
+            } else {
+                convertChild(child, into: &label, context: local)
+            }
+        }
+        return label.trimmingCharacters(in: writtenWhitespace)
     }
 
     /// The pictures inside `container` that the author gave no words, as

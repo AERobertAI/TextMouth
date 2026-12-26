@@ -241,6 +241,18 @@ final class RTFExportWriterTests: XCTestCase {
         XCTAssertEqual(try MarkdownDocParser.parseChapter(markdown: text).text, "See the index here.")
     }
 
+    /// A heading's link is available in Formatted Text. The heading list
+    /// and the spoken words still have just the label, on a single line.
+    func testALinkOnAHeadingKeepsItsAddressOutOfTheLabel() throws {
+        let runs = [ExportRun("Read\n"), ExportRun("chapter [2]", link: "https://example.org/two"), ExportRun(" next")]
+        let markdown = try readBack([.heading(ExportHeading(level: 2, runs: runs, id: "two"))])
+        XCTAssertTrue(markdown.contains(#"## Read [chapter \[2\]](<https://example.org/two>) next"#), markdown)
+        let chapter = try MarkdownDocParser.parseChapter(markdown: markdown, includeNavigationHeadings: true)
+        XCTAssertEqual(chapter.headings.map(\.text), ["Read chapter [2] next"])
+        XCTAssertEqual(chapter.text, "Read chapter [2] next")
+        XCTAssertEqual(chapter.pages.map(\.label), ["1"])
+    }
+
     /// Word splits the instruction across groups and adds switches. A
     /// Cocoa field can put the address in a group of its own. Writer also
     /// emits unquoted addresses. A change of formatting ends none of them.

@@ -74,6 +74,22 @@ final class FlatODTReaderTests: XCTestCase {
         }
     }
 
+    /// A page in a linked heading belongs to the heading. The labels of
+    /// both the heading and the link contain only the visible words.
+    func testPageAndLinkInAHeading() throws {
+        let words = """
+            <text:p>Introduction</text:p><text:h text:outline-level="2" xmlns:xlink="http://www.w3.org/1999/xlink">\
+            Look<text:line-break/><text:soft-page-break/><text:a xlink:href="https://example.org/map">here</text:a></text:h>
+            """
+        let url = try file(Data(flat(body(words)).utf8))
+        let markdown = try TextutilDocumentReader.extractMarkdown(from: url, bookFormat: .odt)
+        XCTAssertTrue(markdown.contains("## Look [here](<https://example.org/map>)"), markdown)
+        let chapter = try MarkdownDocParser.parseChapter(markdown: markdown, includeNavigationHeadings: true)
+        XCTAssertEqual(chapter.headings.map(\.text), ["Look here"])
+        XCTAssertEqual(chapter.pages.map(\.label), ["1", "2"])
+        XCTAssertEqual(chapter.pages.last?.characterOffset, chapter.headings.first?.characterOffset)
+    }
+
     /// Missing and unsafe addresses can't make a link, and a hidden label
     /// contributes neither words nor an empty link. A break keeps both labels.
     func testLinkBoundariesAndMissingDestinations() throws {
