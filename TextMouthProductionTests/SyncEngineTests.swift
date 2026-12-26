@@ -473,7 +473,7 @@ final class SyncEngineTests: XCTestCase {
         let first = try SyncEngine(local: files, identity: identity(), now: { Date(timeIntervalSince1970: 100) })
         try await first.record(library: library, removalIDs: [])
 
-        library.edit(gone.id) { $0.title = "Corrected" }
+        library.edit(gone.id) { $0.applyMetadataEdit(Book.MetadataEdit(opened: [:], saved: [.title: "Corrected"])) }
         let before = try files.removalIDs()
         try files.removing(gone.id, at: Date(timeIntervalSince1970: 200)) {}
         let engine = try SyncEngine(local: files, identity: identity(), now: { Date(timeIntervalSince1970: 300) })
@@ -507,7 +507,7 @@ final class SyncEngineTests: XCTestCase {
         let recovered = await second.entry(for: .book(book.id, .presence))
         XCTAssertEqual(recovered?.value, .bool(true))
         var edited = full
-        edited.edit(book.id) { $0.title = "Corrected" }
+        edited.edit(book.id) { $0.applyMetadataEdit(Book.MetadataEdit(opened: [:], saved: [.title: "Corrected"])) }
         try await second.record(library: edited, removalIDs: files.removalIDs())
 
         try leftover.write(to: receipt)
