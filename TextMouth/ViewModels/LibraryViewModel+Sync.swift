@@ -683,6 +683,8 @@ extension LibraryViewModel: SyncLibraryHost {
         let readsTextAgain = outcome.readsTextAgain(ofAudiobook: content.format.isAudio)
         guard outcome.changedContent || readsTextAgain else { return }
         let path = outcome.contentPath.map { book.tmbDirectory.appendingPathComponent($0).path }
+        // A recording in place of a text says nothing of a book that still reads the text.
+        if outcome.changedContent, content.format == book.format, let path { haveSharingBooksFollow(book, toFile: path) }
         updateBook(id: bookID) { row in
             if outcome.changedContent {
                 row.takeFiles(of: content)

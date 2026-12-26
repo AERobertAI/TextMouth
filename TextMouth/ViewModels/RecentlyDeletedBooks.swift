@@ -1,6 +1,7 @@
 import Combine
 import Foundation
 import TextMouthBase
+import TextMouthParsers
 
 /// One snapshot for the two ways into Recently Deleted. Only the
 /// directories are authoritative. A scan already under way yields to the
@@ -184,6 +185,25 @@ extension LibraryViewModel {
         guard let heir = bookNamingPackage(of: former) else { return }
         updateBook(id: heir.id) { $0.editedText = $0.editedText ?? former.editedText }
         LibraryPersistenceService.writePendingBookInfoNow(bookID: heir.id)
+    }
+
+    /// Has the other books that share the package of `book`, and name the
+    /// same file in it, name `path` as well, the file's new name: a
+    /// conversion, a save in the audio editor or a sync gave it one, and the
+    /// old file goes (B321). Call it before the library is saved, so that no
+    /// saved row names a file that is gone.
+    /// - Parameters:
+    ///   - book: The book as it was, with the file's old name.
+    ///   - index: What is known of the file now, if it was read.
+    func haveSharingBooksFollow(_ book: Book, toFile path: String, index: BookContentIndex? = nil) {
+        guard path != book.filePath, FileImportService.namesManagedPackage(book), !book.isFeedItem else { return }
+        let key = RecentlyDeleted.Recovery.key(book), file = book.fileInPackage
+        for row in library.books.indices {
+            let other = library.books[row]
+            guard other.id != book.id, !other.isFeedItem, RecentlyDeleted.Recovery.key(other) == key, other.fileInPackage == file else { continue }
+            library.books[row].filePath = path
+            if let index { library.books[row].applyContentAnalysis(index, cacheFormatVersion: nil) }
+        }
     }
 
     /// Takes `book` out of the library with its files or, while another book

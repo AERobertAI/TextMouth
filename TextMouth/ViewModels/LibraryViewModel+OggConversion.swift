@@ -879,6 +879,7 @@ extension LibraryViewModel {
         }
         library.books[row].filePath = analyzed.named.converted.path
         library.books[row].applyContentAnalysis(analyzed.index, cacheFormatVersion: nil)
+        haveSharingBooksFollow(book, toFile: analyzed.named.converted.path, index: analyzed.index)
         let updated = library.books[row]
         LibraryPersistenceService.saveBookInfo(for: updated, contentIndex: analyzed.index)
         // Both are on the disk before the old file goes: should TextMouth end

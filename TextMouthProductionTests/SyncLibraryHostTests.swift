@@ -382,6 +382,22 @@ final class SyncLibraryHostTests: XCTestCase {
         }
     }
 
+    /// Another device, where two books have a package each, converted the file
+    /// of one, and it comes here under its new name. Here they share the
+    /// package, so the other names the new file as well (B321).
+    func testAFileUnderANewNameIsNamedByBothBooksOfThePackage() throws {
+        let model = LibraryViewModel(initializeServices: false)
+        let book = try makePlaceholder("Described")
+        model.library = Library(books: [book, book.withID(UUID())])
+
+        model.syncDidUpdateContent(
+            bookID: book.id, content: makeNewBook("Described").content,
+            outcome: StoreUpdateOutcome(contentPath: "Renamed.txt", changedContent: true)
+        )
+
+        XCTAssertEqual(model.library.books.map(\.fileInPackage), ["Renamed.txt", "Renamed.txt"])
+    }
+
     /// Picture descriptions another device made reach this device's text (B37): its text is written with them,
     /// so it is marked to be read again, and nothing else of the row changes. An update that only kept this
     /// device's own files changes nothing.
