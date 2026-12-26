@@ -248,6 +248,7 @@ Retirement markers: books removed with Remove from Library Only.
   That is because the removal deletes bookInfo.json, which holds it, and a book rebuilt from the marker (FileImportService.reconstructedBook(inPackage:marker:folderPath:dateAdded:)) would otherwise be read again with the default table.
   It also carries a text book's guessed or chosen encoding (RemovedFromLibraryMarker.textEncoding, FMT16) and who decided it (textEncodingSource, an @LenientOptional, encodingchoice), nil for a book with none and absent from a marker written before them.
   FileImportService.reconstructedBook gives them back to a book of a format that reads text files, since the book would otherwise be read by the Windows-1252 fallback and its text would change.
+  So that a book added back reads as it did, it also carries brailleFileCode, htmlReading, tableReading, marginReading, webSource, editedText, textCacheFingerprint, and details (its series, number, and narrator).
   The marker keeps no source path, so a book added back from it has the Text Encoding pop-up only when the marker recorded an encoding or a decision (Book.offersTextEncodingChoice; Text files in other encodings, in [Imports](imports-text-encodings.md)).
 - How others observe it:
   - every package record write checks the set and drops writes into a retired package;

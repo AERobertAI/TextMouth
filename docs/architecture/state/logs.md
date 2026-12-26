@@ -195,6 +195,8 @@ The diagnostic logs.
   The same tag names a content.md that could not be put back after a failed re-read.
   A braille book read again with other braille file characters writes BRAILLE_FILE_CODE_CHANGED and with another braille code BRAILLE_TABLE_CHANGED (the table's stored value, as "BRAILLE_TABLE_CHANGED: Ledger: read again with en-ueb-g1.ctb", and the kept copy, if any).
   The two in that order for a re-read of both.
+  A web page read again in another reading writes HTML_READING_CHANGED, a book whose tables are read another way TABLE_READING_CHANGED, and a document that follows a Documents switch MARGIN_READING_CHANGED.
+  The last two also say why a book was not read again.
   It quotes none of the book's text (Reading a book again in another encoding, in [Text caches](text-caches-rereads-edits.md)).
 
 ### Log tags: the speech engine's queue and remote commands
