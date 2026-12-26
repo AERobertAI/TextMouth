@@ -414,6 +414,11 @@ final class VoiceOverLandingTests: XCTestCase {
             letTheMainQueueRun(for: 0.25)
             XCTAssertEqual(steps.contains("shown"), !controls.isEmpty, what)
             XCTAssertTrue(eventually { steps.contains("time is up") }, what)
+            if controls.isEmpty {
+                // With no landing the retry also schedules a show, at 1.2 +
+                // 0.5 seconds. The 1.6-second marker alone would miss it.
+                letTheMainQueueRun(for: VoiceOverLanding.keyboardDelay)
+            }
             XCTAssertEqual(steps.filter { $0 != "asked" }, ["hidden", "shown", "time is up"], what)
         }
     }
@@ -1260,6 +1265,24 @@ final class VoiceOverLandingTests: XCTestCase {
 
     /// A VoiceOver that doesn't follow the keyboard, as with its cursor tracking off, is told its window and asked, once.
     func testAVoiceOverThatDoesNotFollowTheKeyboardIntoASheetIsAsked() {
+        // A sample 0.3 seconds before the retry would miss an early request
+        // in that interval. Measure from the actual keyboard move instead.
+        let giveKeyboard = VoiceOverLanding.keyboardMover
+        let ask = VoiceOverLanding.mover
+        var ledAt: DispatchTime?
+        VoiceOverLanding.keyboardMover = { target, window in
+            ledAt = .now()
+            giveKeyboard(target, window)
+        }
+        VoiceOverLanding.mover = { target, window in
+            if let ledAt {
+                XCTAssertGreaterThanOrEqual(DispatchTime.now(), ledAt + VoiceOverArrival.macRetryDelay,
+                                            "VoiceOver was asked while it could still be following the keyboard")
+            } else {
+                XCTFail("VoiceOver was asked before the keyboard moved")
+            }
+            ask(target, window)
+        }
         let (sheet, beneath) = sheetEnteredFromBeneath()
         defer {
             sheet.window.close()
@@ -1267,10 +1290,8 @@ final class VoiceOverLandingTests: XCTestCase {
         }
         // The keyboard waits first, and VoiceOver has as long to follow it as it has to follow a request.
         letTheMainQueueRun(for: VoiceOverLanding.keyboardDelay)
-        letTheMainQueueRun(for: VoiceOverArrival.macRetryDelay - 0.3)
         XCTAssertEqual(keyboardMoves, [sheet.marked])
-        XCTAssertEqual(moves, [], "VoiceOver was asked while it could still be following the keyboard")
-        letTheMainQueueRun(for: 0.35)
+        letTheMainQueueRun(for: VoiceOverArrival.macRetryDelay + 0.05)
         XCTAssertEqual(moves, [sheet.marked], "A VoiceOver that does not follow the keyboard was never asked")
         XCTAssertEqual(told, [sheet.window])
         VoiceOverLanding.shared.voiceOverLanded(on: sheet.marked)
