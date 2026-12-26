@@ -175,9 +175,6 @@ final class PhoneFileEditorModel: ObservableObject, Identifiable {
     /// Gives the text view's text now, or nil before the view is made; set
     /// by the screen, and asked whenever a draft is kept.
     var currentText: @MainActor () -> String? = { nil }
-    /// Make the text read-only before the document starts closing. Ending
-    /// a session can take another turn while the screen is still visible.
-    var stopEditing: @MainActor () -> Void = {}
 
     /// What the screen says above the text: the explanation it opened with,
     /// then why the last save was refused. Static text, so VoiceOver and a
@@ -188,7 +185,9 @@ final class PhoneFileEditorModel: ObservableObject, Identifiable {
     /// Whether Cancel's question about the changes is up.
     @Published var isAskingToDiscard = false
 
-    /// Whether the editor has closed: nothing is saved after that.
+    /// Whether the editor has closed, or is about to: nothing is saved after
+    /// that, and the text view takes no more keys while the document ends
+    /// what it began (`PhoneEditableTextArea.ChangeListener`).
     private(set) var isClosed = false
     /// Whether a save has been handed to the document, so that the same
     /// text as the editor opened with is still a text to save.
@@ -377,20 +376,13 @@ final class PhoneFileEditorModel: ObservableObject, Identifiable {
         await close(saying: nil)
     }
 
-    /// Stop the field and its draft timer synchronously. A SwiftUI update
-    /// can arrive after document.close has suspended.
-    private func endEditing() {
-        isClosed = true
-        stopEditing()
-    }
-
     /// The sheet that presents Edit Rules is going away. Keep the text
     /// before losing its view. A save in progress finishes the document
     /// itself, after its write returns.
     fileprivate func leaveKeepingDraft() {
         guard !isClosed else { return }
         keepDraftNow()
-        endEditing()
+        isClosed = true
         if !isSaving { Task { [document] in await document.close() } }
     }
 
@@ -399,7 +391,7 @@ final class PhoneFileEditorModel: ObservableObject, Identifiable {
     /// to say.
     private func close(saying announcement: String?) async {
         guard !isClosed else { return }
-        endEditing()
+        isClosed = true
         drafts?.remove(document.kind)
         await document.close()
         finished(self, announcement)

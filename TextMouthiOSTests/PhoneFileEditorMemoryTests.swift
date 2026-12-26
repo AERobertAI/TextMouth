@@ -86,8 +86,9 @@ final class PhoneFileEditorMemoryTests: XCTestCase {
     private let folderPath = "Phone Editor Memory \(UUID().uuidString.prefix(8))"
 
     /// The field can still receive input while a save checks the text. It
-    /// must be read-only by the time the document starts to close, before
-    /// the UI goes away. Exercise all clients of the same field.
+    /// must refuse keys by the time the document starts to close, before
+    /// the UI goes away, and yet stay an editable field: a long text made
+    /// read-only froze the app (B75). Exercise all clients of the same field.
     func testEditingEndsOnlyWhenTheDocumentStartsClosing() async throws {
         try TestMachine.skipUnlessGitHubRunner("UIKit editor input")
         let kinds: [PhoneFileEditorDocument.Kind] = [.bookText(UUID()), .manifest(UUID()), .interfaceText, .cleanupRules]
@@ -101,24 +102,29 @@ final class PhoneFileEditorMemoryTests: XCTestCase {
             var saves: [String] = []
             var closed = false
             var said: [String] = []
+            // What UIKit asks the field's delegate before each key; given below, once there is a model to ask.
+            var takesKeys: () -> Bool = { false }
             let document = PhoneFileEditorDocument(
                 kind: kind, title: "Meeting", text: "At nine.",
                 save: { text in
-                    XCTAssertTrue(view.isEditable)
+                    XCTAssertTrue(takesKeys())
                     saves.append(text)
                     if text == submitted { view.text = later }
                     return .saved(announcement: nil)
                 },
                 close: {
-                    XCTAssertFalse(view.isEditable, "The field still takes keys while closing \(kind)")
+                    XCTAssertFalse(takesKeys(), "The field still takes keys while closing \(kind)")
+                    XCTAssertTrue(view.isEditable, "The field was made read-only while closing \(kind)")
                     closed = true
                 }
             )
             let model = PhoneFileEditorModel(document: document, announce: { said.append($0) }, finished: { _, _ in })
             box.connect(to: model)
+            let listener = PhoneEditableTextArea.ChangeListener(model: model)
+            takesKeys = { listener.textView(view, shouldChangeTextIn: NSRange(location: 0, length: 0), replacementText: "q") }
             await model.save(submitted)
             XCTAssertFalse(closed)
-            XCTAssertTrue(view.isEditable)
+            XCTAssertTrue(takesKeys())
             XCTAssertEqual(said, [OperationOutcomeWording.unsavedChanges])
             XCTAssertEqual(model.notice, said.first)
             await model.save(try XCTUnwrap(model.currentText()))
@@ -164,7 +170,7 @@ final class PhoneFileEditorMemoryTests: XCTestCase {
         field.text = submitted
         await editor.save(submitted)
         XCTAssertNil(hub.screen)
-        XCTAssertFalse(field.isEditable)
+        XCTAssertTrue(editor.isClosed)
         XCTAssertEqual(closes, 1)
         let kept = await drafts.draft(for: .cleanupRules)
         XCTAssertEqual(kept?.text, latest)
