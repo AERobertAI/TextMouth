@@ -94,6 +94,11 @@ struct RemovedFromLibraryMarker: Codable, Equatable, Sendable {
     /// records none, and for a marker written before it was kept; read as
     /// leniently as `htmlReading`.
     @LenientOptional var tableReading: TableReading? = nil
+    /// What was read of the document's margins (`Book.marginReading`, DR15,
+    /// DR16), so a book added back from this marker is read with the same
+    /// words. Nil for a book that records none, and for a marker written
+    /// before it was kept; read as leniently as `htmlReading`.
+    @LenientOptional var marginReading: MarginReading? = nil
     /// The web address the book was added from, with what its server last
     /// said of it (`Book.webSource`, FR67), so a book added back can still
     /// be reloaded. Nil for every other book and for a marker written before
@@ -124,6 +129,7 @@ struct RemovedFromLibraryMarker: Codable, Equatable, Sendable {
         textCacheFingerprint = book.textCacheFingerprint
         htmlReading = book.htmlReading
         tableReading = book.tableReading
+        marginReading = book.marginReading
         webSource = book.webSource
         details = book.details.stored
     }

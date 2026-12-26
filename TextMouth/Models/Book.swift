@@ -153,6 +153,7 @@ struct Book: Identifiable, Codable, Hashable, KeepsUnknownKeys {
         var textEncodingSource: TextEncodingSource? = nil
         var htmlReading: HTMLReading? = nil
         var tableReading: TableReading? = nil
+        var marginReading: MarginReading? = nil
         var webSource: WebSource? = nil
         var unknownKeys = UnknownKeys()
         init(id: UUID, format: BookFormat, dateAdded: Date) {
@@ -215,6 +216,7 @@ struct Book: Identifiable, Codable, Hashable, KeepsUnknownKeys {
             c.textEncodingSource = textEncodingSource
             c.htmlReading = htmlReading
             c.tableReading = tableReading
+            c.marginReading = marginReading
             c.webSource = webSource
             c.unknownKeys = unknownKeys
             return c
@@ -611,6 +613,20 @@ struct Book: Identifiable, Codable, Hashable, KeepsUnknownKeys {
         set { makeUnique(); storage.tableReading = newValue; storage.unknownKeys.unreadable["tableReading"] = nil }
         _modify { makeUnique(); yield &storage.tableReading }
     }
+    /// Which words of this document's margins were read with its text (DR15,
+    /// DR16): its headers and footers, its comments, both, or neither, as the
+    /// Documents switches in Settings stood when it was added, or as they
+    /// were last changed, here or on another device, which reads the book
+    /// again. Every later reading of its file reads the same, one that
+    /// rebuilds a lost content.md included. Nil for every book the switches
+    /// were never on for, which reads neither, as every book did before them.
+    /// A value that cannot be read counts as none. Kept in the row and the
+    /// record.
+    var marginReading: MarginReading? {
+        get { storage.marginReading }
+        set { makeUnique(); storage.marginReading = newValue; storage.unknownKeys.unreadable["marginReading"] = nil }
+        _modify { makeUnique(); yield &storage.marginReading }
+    }
     /// The web address this book was added from with Add from URL…, and
     /// what its server said of the copy the book holds (FR67): nil for
     /// every other book. Read when present and written only when set, so
@@ -747,7 +763,7 @@ struct Book: Identifiable, Codable, Hashable, KeepsUnknownKeys {
     /// version knows can be listed (`knownKeyNames`) and tests can hold the
     /// hand-written encoder and decoder to them.
     private enum CodingKeys: String, CodingKey, CaseIterable {
-        case id, title, author, format, filePath, md5Hash, folderPath, dateAdded, lastOpened, readingPosition, bookmarks, totalWordCount, totalCharacterCount, tmbDirectoryName, sourceFilePath, lastPlaybackStarted, lastPlaybackStopped, localVoiceID, localWPM, localPitch, skippedHeadingIDs, skippedHeadings, waitingSkippedHeadings, localEndOfBookBehavior, localSkipForwardUnit, localSkipBackwardUnit, formattedTextScope, manualSortOrder, audioDuration, audioAlbum, audioGenre, audioYear, epubPublisher, epubPublicationDate, epubISBN, epubLanguage, epubIdentifier, epubVersion, cacheFormatVersion, contentIndexVersion, textCacheFingerprint, editedText, pageReaderVersion, metadataReaderVersion, handEdits, details, feedLink, brailleTable, brailleTableVersion, brailleTableOrigin, brailleFileCode, textEncoding, textEncodingSource, htmlReading, tableReading, webSource
+        case id, title, author, format, filePath, md5Hash, folderPath, dateAdded, lastOpened, readingPosition, bookmarks, totalWordCount, totalCharacterCount, tmbDirectoryName, sourceFilePath, lastPlaybackStarted, lastPlaybackStopped, localVoiceID, localWPM, localPitch, skippedHeadingIDs, skippedHeadings, waitingSkippedHeadings, localEndOfBookBehavior, localSkipForwardUnit, localSkipBackwardUnit, formattedTextScope, manualSortOrder, audioDuration, audioAlbum, audioGenre, audioYear, epubPublisher, epubPublicationDate, epubISBN, epubLanguage, epubIdentifier, epubVersion, cacheFormatVersion, contentIndexVersion, textCacheFingerprint, editedText, pageReaderVersion, metadataReaderVersion, handEdits, details, feedLink, brailleTable, brailleTableVersion, brailleTableOrigin, brailleFileCode, textEncoding, textEncodingSource, htmlReading, tableReading, marginReading, webSource
     }
     /// The names of a row's keys that this version knows: every other member
     /// of a row is kept as it is (`unknownKeys`). Not private, so a test can
@@ -833,6 +849,7 @@ struct Book: Identifiable, Codable, Hashable, KeepsUnknownKeys {
         try storage.unknownKeys.writeKeepingUnreadable(storage.textEncodingSource, .textEncodingSource, to: &container)
         try storage.unknownKeys.writeKeepingUnreadable(storage.htmlReading, .htmlReading, to: &container)
         try storage.unknownKeys.writeKeepingUnreadable(storage.tableReading, .tableReading, to: &container)
+        try storage.unknownKeys.writeKeepingUnreadable(storage.marginReading, .marginReading, to: &container)
         try storage.unknownKeys.writeKeepingUnreadable(storage.webSource, .webSource, to: &container)
     }
     static func == (lhs: Book, rhs: Book) -> Bool {
@@ -892,6 +909,7 @@ struct Book: Identifiable, Codable, Hashable, KeepsUnknownKeys {
             && lhs.storage.textEncodingSource == rhs.storage.textEncodingSource
             && lhs.storage.htmlReading == rhs.storage.htmlReading
             && lhs.storage.tableReading == rhs.storage.tableReading
+            && lhs.storage.marginReading == rhs.storage.marginReading
             && lhs.storage.webSource == rhs.storage.webSource
             && lhs.storage.unknownKeys == rhs.storage.unknownKeys
     }
@@ -990,6 +1008,7 @@ struct Book: Identifiable, Codable, Hashable, KeepsUnknownKeys {
         brailleTableOrigin: BrailleTableOrigin? = nil,
         htmlReading: HTMLReading? = nil,
         tableReading: TableReading? = nil,
+        marginReading: MarginReading? = nil,
         webSource: WebSource? = nil
     ) {
         storage = Storage(id: id, format: format, dateAdded: dateAdded)
@@ -1049,6 +1068,7 @@ struct Book: Identifiable, Codable, Hashable, KeepsUnknownKeys {
         storage.brailleTableOrigin = brailleTableOrigin
         storage.htmlReading = htmlReading
         storage.tableReading = tableReading
+        storage.marginReading = marginReading
         storage.webSource = webSource
     }
 
@@ -1064,7 +1084,8 @@ struct Book: Identifiable, Codable, Hashable, KeepsUnknownKeys {
             switch key {
             case .localWPM, .localPitch, .skippedHeadings, .waitingSkippedHeadings, .handEdits, .details,
                  .brailleTable, .brailleTableVersion, .brailleFileCode, .brailleTableOrigin,
-                 .textEncoding, .textEncodingSource, .htmlReading, .tableReading, .webSource, .formattedTextScope:
+                 .textEncoding, .textEncodingSource, .htmlReading, .tableReading, .marginReading, .webSource,
+                 .formattedTextScope:
                 unreadable[key.stringValue] = raw
             default: break
             }
@@ -1181,6 +1202,8 @@ struct Book: Identifiable, Codable, Hashable, KeepsUnknownKeys {
         // its content.md or its record says otherwise, instead of the whole
         // library failing over it.
         storage.tableReading = fields.optionalValue(.tableReading) { $0 }
+        // What is read of its margins (DR15, DR16), the same way.
+        storage.marginReading = fields.optionalValue(.marginReading) { $0 }
         // Every member that is none of the keys above is kept as it is, to
         // be written back with the row (V04).
         storage.unknownKeys = UnknownKeys(from: decoder, besides: Self.knownKeyNames)
@@ -1481,9 +1504,9 @@ struct Book: Identifiable, Codable, Hashable, KeepsUnknownKeys {
     /// decided it (encodingchoice), the braille file characters its BRF
     /// or BRL file is read in (braillecodes), and the braille table its
     /// braille is translated to print by, with the version of this Mac's
-    /// tables it was read under (FMT21), and how its tables are read (B26),
-    /// so the reader's Book Information shows a new choice and any reading
-    /// of the file the reader makes uses it.
+    /// tables it was read under (FMT21), and how its tables (B26) and its
+    /// margins (DR16) are read, so the reader's Book Information shows a new
+    /// choice and any reading of the file the reader makes uses it.
     ///
     /// Everything else is the reader's own: its position and bookmarks, its
     /// voice, speed, pitch, navigation units, skipped sections, end-of-book
@@ -1502,6 +1525,7 @@ struct Book: Identifiable, Codable, Hashable, KeepsUnknownKeys {
         var brailleTableOrigin: BrailleTableOrigin?
         var htmlReading: HTMLReading?
         var tableReading: TableReading?
+        var marginReading: MarginReading?
         var webSource: WebSource?
     }
 
@@ -1520,6 +1544,7 @@ struct Book: Identifiable, Codable, Hashable, KeepsUnknownKeys {
                 brailleTableOrigin: brailleTableOrigin,
                 htmlReading: htmlReading,
                 tableReading: tableReading,
+                marginReading: marginReading,
                 webSource: webSource
             )
         }
@@ -1534,6 +1559,7 @@ struct Book: Identifiable, Codable, Hashable, KeepsUnknownKeys {
             brailleTableOrigin = newValue.brailleTableOrigin
             htmlReading = newValue.htmlReading
             tableReading = newValue.tableReading
+            marginReading = newValue.marginReading
             webSource = newValue.webSource
         }
     }
@@ -1838,13 +1864,23 @@ struct Book: Identifiable, Codable, Hashable, KeepsUnknownKeys {
     /// before its cells (FR58).
     var saysColumnNames: Bool { format.isSpreadsheet && tableReadingForReading().reading == .columnNames }
 
+    /// What a reading of this book's file reads of its margins (DR15, DR16):
+    /// as its row says, or, when the row records nothing, as its package's
+    /// record does, so a row an older index or build left without it doesn't
+    /// change the text a rebuild makes. Neither for a book that records none,
+    /// and never what the format has none of.
+    func marginReadingForReading() -> MarginReading {
+        guard format.margins != .neither else { return .neither }
+        return (marginReading ?? ownStoredMetadata()?.marginReading ?? .neither).intersection(format.margins)
+    }
+
     /// The metadata of the record now in this book's package when that
     /// record is this book's own (`ownStoredRecord()`): what
     /// `recordedTextEncodingRecord()`, `recordedBrailleFileCode()`,
-    /// `tableReadingForReading()`, and `tableReadingOfPresentText()` weigh
-    /// against the row. Such a record must never give this row another book's
-    /// encoding, braille file code, or table reading, which every later
-    /// reading of this book would then use.
+    /// `tableReadingForReading()`, `tableReadingOfPresentText()`, and
+    /// `marginReadingForReading()` weigh against the row. Another book's
+    /// record must never give this row its encoding, braille file code, or
+    /// reading, which every later reading of this book would then use.
     private func ownStoredMetadata() -> BookMetadata? {
         ownStoredRecord()?.metadata
     }
@@ -2002,6 +2038,8 @@ struct Book: Identifiable, Codable, Hashable, KeepsUnknownKeys {
         // How the book's tables are read (B26): the row's, or else the
         // stored record's, so a row that lost it never erases it.
         info.metadata.tableReading = tableReading ?? stored?.info.metadata.tableReading
+        // What is read of its margins (DR15, DR16), the same way.
+        info.metadata.marginReading = marginReading ?? stored?.info.metadata.marginReading
         // The series and the narrator (FR110, FR114): the row's, and the
         // stored record's for each the row has none of.
         info.metadata.details = details.filled(from: stored?.info.metadata.details).stored
@@ -2106,6 +2144,7 @@ struct Book: Identifiable, Codable, Hashable, KeepsUnknownKeys {
         info.metadata.textEncodingRecord = textEncodingRecord
         info.metadata.htmlReading = htmlReading
         info.metadata.tableReading = tableReading
+        info.metadata.marginReading = marginReading
         info.metadata.details = details.stored
         info.metadata.webSource = webSource
         return info
@@ -2188,6 +2227,7 @@ struct Book: Identifiable, Codable, Hashable, KeepsUnknownKeys {
             brailleTableOrigin: metadata.brailleTableOrigin,
             htmlReading: metadata.htmlReading,
             tableReading: metadata.tableReading,
+            marginReading: metadata.marginReading,
             webSource: metadata.webSource
         )
     }

@@ -45,7 +45,7 @@ enum BookSharedValues {
     static let all: [BookSharedValue] = choices + rowValues
     /// The choices of how a book is read: a book this device has read is read again with another
     /// device's.
-    static let choices: [BookSharedValue] = [textEncoding, brailleTable, brailleFileCode, htmlReading, tableReading]
+    static let choices: [BookSharedValue] = [textEncoding, brailleTable, brailleFileCode, htmlReading, tableReading, marginReading]
     /// The values the row alone holds: another device's is written to it, and nothing is read again.
     static let rowValues: [BookSharedValue] = details + [formattedTextScope]
     /// The details any book may have.
@@ -209,6 +209,26 @@ enum BookSharedValues {
         comparable: { $0 },
         reread: { value in value.stringValue.flatMap(TableReading.init(rawValue:)).map { .tableReading($0) } },
         isUsableHere: { value in value.stringValue.flatMap(TableReading.init(rawValue:)) != nil }
+    )
+
+    // MARK: What is read of a document's margins (DR15, DR16)
+
+    /// What is read of a document's margins, by its raw value: `"headersAndFooters"`, `"comments"`,
+    /// `"both"`, or, once a switch was turned off again, `"neither"`, as the Documents switches of the
+    /// device where they were last turned say. A book that records none reads neither and projects no
+    /// key. A device that has read the book reads it again with the value, as it does for its tables.
+    static let marginReading = BookSharedValue(
+        name: "marginReading",
+        rowKeys: ["marginReading"],
+        value: { book in book.marginReading.map { .string($0.rawValue) } },
+        set: { value, book in
+            guard let reading = value.stringValue.flatMap(MarginReading.init(rawValue:)) else { return false }
+            book.marginReading = reading
+            return true
+        },
+        comparable: { $0 },
+        reread: { value in value.stringValue.flatMap(MarginReading.init(rawValue:)).map { .marginReading($0) } },
+        isUsableHere: { value in value.stringValue.flatMap(MarginReading.init(rawValue:)) != nil }
     )
 
     // MARK: How much of the formatted text shows at once (FR95)

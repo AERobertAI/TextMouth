@@ -35,6 +35,12 @@ enum TextRereadChoice: Hashable, Sendable {
     /// where that switch was turned, or where Redo Text Extraction read its
     /// tables with commas (B26). No choice of Book Information's.
     case tableReading(TableReading)
+    /// A document's file read with this of its margins, its headers and
+    /// footers, its comments, both, or neither (`MarginReading`, DR15, DR16):
+    /// as the Documents switches now say
+    /// (`LibraryViewModel.followDocumentSwitches`), or as they did on another
+    /// of the listener's devices. No choice of Book Information's.
+    case marginReading(MarginReading)
     /// A book added from a web address read again from this file, the
     /// changed copy its address now gives, which first takes the place of
     /// the book's own file (FR69): a reload of a book a reader has open,
@@ -60,6 +66,7 @@ enum TextRereadChoice: Hashable, Sendable {
         // Any book with a text cache may hold a table. A protected book keeps no text to rewrite (FR41):
         // its re-read refuses, as every re-read of one does, without a look at its file here.
         if case .tableReading = self { return !book.format.isAudio && !book.isFeedItem }
+        if case .marginReading = self { return book.format.margins != .neither && !book.isFeedItem }
         return isOffered(to: book)
     }
 
@@ -74,19 +81,23 @@ enum TextRereadChoice: Hashable, Sendable {
         case .brailleTable: return book.offersBrailleTableChoice
         case .brailleFileCodeAndTable: return book.offersBrailleFileCodeChoice && book.offersBrailleTableChoice
         case .htmlReading: return book.offersHTMLReadingChoice
-        // Book Information offers no choice of how tables are read.
-        case .tableReading: return false
+        // Book Information offers no choice of how tables or margins are read.
+        case .tableReading, .marginReading: return false
         case .reloadedFile: return book.offersWebReload && book.reloadsInPlace
         }
     }
 
     /// Whether this re-read leaves `book` as it is when its text is the
     /// listener's own, where any other keeps that text beside the new one: a
-    /// spreadsheet's column names follow a switch, here or on another device
-    /// (FR58), which nobody turned to have an edit of this book replaced.
+    /// spreadsheet's column names and a document's margins follow a switch,
+    /// here or on another device (FR58, DR15, DR16), which nobody turned to
+    /// have an edit of this book replaced.
     func leavesEditedText(of book: Book) -> Bool {
-        if case .tableReading = self { return book.format.isSpreadsheet }
-        return false
+        switch self {
+        case .tableReading: return book.format.isSpreadsheet
+        case .marginReading: return true
+        case .textEncoding, .brailleFileCode, .brailleTable, .brailleFileCodeAndTable, .htmlReading, .reloadedFile: return false
+        }
     }
 
     /// The tag that begins the debug log's lines of a re-read of this kind,
@@ -98,6 +109,7 @@ enum TextRereadChoice: Hashable, Sendable {
         case .brailleTable: return LibraryViewModel.brailleTableChangedLogTag
         case .htmlReading: return LibraryViewModel.htmlReadingChangedLogTag
         case .tableReading: return LibraryViewModel.tableReadingChangedLogTag
+        case .marginReading: return LibraryViewModel.marginReadingChangedLogTag
         case .reloadedFile: return LibraryViewModel.webReloadedLogTag
         }
     }
@@ -126,6 +138,9 @@ enum TextRereadWork: Equatable, Sendable {
     /// A book read again with another table reading
     /// (`TextRereadChoice.tableReading`, B26, FR58).
     case tableReading
+    /// A document read again with more or less of its margins
+    /// (`TextRereadChoice.marginReading`, DR15, DR16).
+    case marginReading
     /// A text book taking the text a person edited on another of their
     /// devices (FU26, `LibraryViewModel.syncReconcileEditedTexts`), or
     /// writing its own edit to travel.
@@ -145,6 +160,7 @@ enum TextRereadWork: Equatable, Sendable {
         case .brailleTable, .brailleFileCodeAndTable: self = .brailleCode
         case .htmlReading, .reloadedFile: self = .webPage
         case .tableReading: self = .tableReading
+        case .marginReading: self = .marginReading
         }
     }
 
@@ -158,7 +174,7 @@ enum TextRereadWork: Equatable, Sendable {
         case .replacement: return DuplicateCopyWording.replacingRefusal(bookTitle: bookTitle)
         case .webPage: return HTMLReadingWording.readingAgainRefusal(bookTitle: bookTitle)
         // The web page's sentence names no reading ("is reading “…” again"), so it says these too.
-        case .tableReading, .scannedPages: return HTMLReadingWording.readingAgainRefusal(bookTitle: bookTitle)
+        case .tableReading, .marginReading, .scannedPages: return HTMLReadingWording.readingAgainRefusal(bookTitle: bookTitle)
         case .travelingEdit: return SyncWording.takingEditedTextRefusal(bookTitle: bookTitle)
         case .passwordRemoval: return ProtectionWording.removingRefusal(bookTitle: bookTitle)
         }
@@ -278,8 +294,8 @@ extension LibraryViewModel {
     /// words (ST01); and nothing is downloaded. Text TextMouth did not write
     /// (an Edit Text change, or a save no edit took) is kept beside the new
     /// text first, as Replace Existing keeps it, and VoiceOver hears where;
-    /// a spreadsheet's column names never replace it at all
-    /// (`TextRereadChoice.leavesEditedText(of:)`).
+    /// a spreadsheet's column names and a document's margins never replace it
+    /// at all (`TextRereadChoice.leavesEditedText(of:)`).
     /// The analysis and the choice (the encoding, or the braille file
     /// characters) go into the book's record in one write, before the row
     /// takes them.
@@ -306,8 +322,8 @@ extension LibraryViewModel {
     ///   with why nothing changed, which Book Information shows and
     ///   announces.
     /// - Parameter quietly: true when nobody chose it in Book Information: a sync carries out a
-    ///   choice made on another of the listener's devices (FU25), or the library's spreadsheets
-    ///   follow their switch, which says once what all of them came to (FR58). The choice then needs
+    ///   choice made on another of the listener's devices (FU25), or the library's spreadsheets or
+    ///   documents follow their switches, which says once what all of them came to (FR58). The choice then needs
     ///   only a book of its kind, since a book that arrived by sync has no source file here for Book
     ///   Information to offer the encoding by, and nothing is said aloud, unless a sync replaced text
     ///   edited here: then the listener hears where it was kept (`SyncWording.replacedEditedText`).
@@ -510,6 +526,9 @@ extension LibraryViewModel {
         case .tableReading(let reading):
             // Nothing to check beforehand: a file with no table reads as it did.
             updated.tableReading = reading
+        case .marginReading(let reading):
+            // Nor here: a document without any of them reads as it did.
+            updated.marginReading = reading
         case .reloadedFile:
             // The reload already weighed the copy against the book (`weigh`).
             break
@@ -559,6 +578,7 @@ extension LibraryViewModel {
             let decidedCode: String?
             let decidedTable: LibraryPersistenceService.BrailleTableDecision?
             var decidedReading: HTMLReading?
+            var decidedMargins: MarginReading?
             switch choice {
             case .textEncoding:
                 // Automatic records its guess, if it made one, and that the
@@ -589,6 +609,11 @@ extension LibraryViewModel {
                 decidedCode = nil
                 decidedTable = nil
                 decidedReading = reading
+            case .marginReading(let reading):
+                decidedEncoding = nil
+                decidedCode = nil
+                decidedTable = nil
+                decidedMargins = reading
             case .tableReading, .reloadedFile:
                 decidedEncoding = nil
                 decidedCode = nil
@@ -610,7 +635,8 @@ extension LibraryViewModel {
                 // How the new text's tables are read (B26): the reading
                 // chosen, or the one the read wrote, which the generation
                 // recorded on the book (`generateReportedCacheAnalyzeAndStamp`).
-                tableReading: updated.tableReading
+                tableReading: updated.tableReading,
+                marginReading: decidedMargins
             ) else { throw CommitDropped() }
             saved = true
             if RereadJournal.stops(at: .committed) {
@@ -651,7 +677,7 @@ extension LibraryViewModel {
                 reading = "\(code.name), \(BrailleTableCatalog.description(ofTableID: table.id))"
             case .htmlReading(let chosen):
                 reading = HTMLReadingWording.name(of: chosen)
-            case .tableReading, .reloadedFile:
+            case .tableReading, .marginReading, .reloadedFile:
                 reading = nil
             }
             // The commit stands: the file the reload replaced goes.
@@ -794,6 +820,8 @@ extension LibraryViewModel {
             return ["\(htmlReadingChangedLogTag): \(title): read again as \(reading.rawValue)" + keptCopyClause(keptCopy)]
         case .tableReading(let reading):
             return ["\(tableReadingChangedLogTag): \(title): read again with its tables' \(reading.rawValue)" + keptCopyClause(keptCopy)]
+        case .marginReading(let reading):
+            return ["\(marginReadingChangedLogTag): \(title): read again with \(reading.rawValue)" + keptCopyClause(keptCopy)] // l10n: no (debug log text)
         case .reloadedFile:
             return ["\(webReloadedLogTag): \(title): the changed copy took its file's place, in an open reader" + keptCopyClause(keptCopy)] // l10n: no (debug log text)
         }
@@ -854,6 +882,12 @@ extension LibraryViewModel {
     /// `TABLE_READING_CHANGED: Ledger: read again with its tables'
     /// columnNames`, or of a spreadsheet that couldn't be, with why.
     nonisolated static let tableReadingChangedLogTag = "TABLE_READING_CHANGED"
+
+    /// The tag that begins the log line of a document read again with more or
+    /// less of its margins (DR15, DR16), as `MARGIN_READING_CHANGED: Ledger:
+    /// read again with headersAndFooters`, or of one that couldn't be, with
+    /// why.
+    nonisolated static let marginReadingChangedLogTag = "MARGIN_READING_CHANGED"
 
     /// What a re-read's log line ends with: where text TextMouth did not
     /// write was kept, by the copy's name, as "; its earlier text was kept as

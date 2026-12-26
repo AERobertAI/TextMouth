@@ -392,6 +392,24 @@ package enum BookFormat: String, Codable, CaseIterable {
     /// OpenDocument one, delimited text, or a Numbers one.
     package var isSpreadsheet: Bool { self == .spreadsheet || self == .csv || self == .iworkNumbers }
 
+    /// What the reader of this format can read of a document's margins: its
+    /// headers and footers (DR16) and its comments (DR15). It has neither for
+    /// a format whose file doesn't say which of its words they are, as a PDF
+    /// and a scan don't, or that has none, as a web page and an EPUB.
+    package var margins: MarginReading {
+        switch self {
+        case .docx, .rtf, .rtfd, .doc, .odt, .wordml, .iworkPages:
+            return .both
+        // A slide's comments are not read: they stand on the slide's picture.
+        case .slides:
+            return .headersAndFooters
+        case .epub, .txt, .markdown, .html, .webarchive, .ssml, .braille, .daisy, .pdf, .audio, .mobi, .kfx,
+             .picture, .comic, .spreadsheet, .csv, .iworkKeynote, .iworkNumbers, .webVTT, .subRip, .lrc, .ttml,
+             .fictionBook:
+            return .neither
+        }
+    }
+
     /// Whether the reader of this format checks for an import's Cancel as it
     /// reads the book's text, so Cancel stops the book at once and it is not
     /// imported (`ImportCancellation.throwIfCancelled()`): the readers that
