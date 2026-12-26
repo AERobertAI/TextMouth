@@ -587,11 +587,14 @@ class TextMouthUITestCase: XCTestCase {
     }
 
     /// Scrolls the list on screen to its end and back to its start, waiting for it to be still after each swipe, so that
-    /// every row has been made and laid out once before anything is audited (`swipeThroughTheList`).
+    /// every row has been made and laid out once before anything is audited (`swipeThroughTheList`). The way back is a tap on
+    /// the clock, which brings a list to its top in about 3 seconds where twenty swipes took 55 (TL93). The swipes after it
+    /// find the list there, one of them moving nothing, or go on to the top themselves.
     func scrollThroughTheList(of app: XCUIApplication) throws {
-        for towardTheEnd in [true, false] {
-            try swipeThroughTheList(of: app, towardTheEnd: towardTheEnd)
-        }
+        try swipeThroughTheList(of: app, towardTheEnd: true)
+        app.coordinate(withNormalizedOffset: CGVector(dx: 0.15, dy: 0.025)).tap()
+        try waitUntilStill(app)
+        try swipeThroughTheList(of: app, towardTheEnd: false)
     }
 
     /// Swipes the list on screen toward its end (or its start) until `isDone` says so or a swipe moves nothing, which is the
