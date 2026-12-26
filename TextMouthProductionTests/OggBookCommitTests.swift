@@ -51,9 +51,43 @@ final class OggBookCommitTests: XCTestCase {
         let manifest = Data(#"{"order": ["01.ogg", "02.ogg", "03.ogg"]}"#.utf8)
         try manifest.write(to: folder.appendingPathComponent(AudioManifest.fileName))
         let before = OggTestFixtures.names(in: folder)
+        let conversions = try makeConversions(in: folder)
 
-        // Hand-made conversions: each hidden file is a real file beside its source.
-        let conversions = try Self.trackNames.map { name -> ImportAudioConverter.Conversion in
+        XCTAssertThrowsError(try LibraryViewModel.commitTracks(conversions, of: book, folder: folder))
+
+        XCTAssertEqual(OggTestFixtures.names(in: folder), before, "Only the sources and the manifest may remain")
+        XCTAssertEqual(try Data(contentsOf: folder.appendingPathComponent(AudioManifest.fileName)), manifest)
+        for conversion in conversions {
+            XCTAssertFalse(FileManager.default.fileExists(atPath: conversion.converted.path))
+            XCTAssertEqual(try Data(contentsOf: conversion.source), Data("not audio".utf8))
+        }
+    }
+
+    /// A commit that fails once it has written the index, before the book's
+    /// record (a full disk), puts the index back with the files' names: no
+    /// load doubts an index for files that are gone, so the book would have
+    /// played nothing.
+    func testACommitWhoseRecordCannotBeWrittenPutsTheIndexBack() throws {
+        let world = try makeIntegrationWorld("Ogg Commit Record Locked")
+        let (book, folder) = try makeJunkBook(in: world, index: true)
+        let index = TextMouthPaths.contentIndexPath(in: book.tmbDirectory)
+        let before = try Data(contentsOf: index)
+        let conversions = try makeConversions(in: folder)
+        let record = TextMouthPaths.bookInfoPath(in: book.tmbDirectory)
+        try FileManager.default.setAttributes([.immutable: true], ofItemAtPath: record.path)
+        defer { try? FileManager.default.setAttributes([.immutable: false], ofItemAtPath: record.path) }
+
+        XCTAssertThrowsError(try LibraryViewModel.commitTracks(conversions, of: book, folder: folder))
+
+        XCTAssertEqual(OggTestFixtures.names(in: folder), Self.trackNames)
+        XCTAssertEqual(try Data(contentsOf: index), before, "The index names files that are gone")
+    }
+
+    // MARK: - Helpers
+
+    /// Hand-made conversions of the junk book's tracks in `folder`: each hidden file is a real file beside its source.
+    private func makeConversions(in folder: URL) throws -> [ImportAudioConverter.Conversion] {
+        try Self.trackNames.map { name in
             let stem = (name as NSString).deletingPathExtension
             let hidden = folder.appendingPathComponent(".\(stem).\(UUID().uuidString)\(ImportAudioConverter.temporarySuffix)")
             try Data("converted".utf8).write(to: hidden)
@@ -67,18 +101,7 @@ final class OggBookCommitTests: XCTestCase {
                 bitRate: nil
             )
         }
-
-        XCTAssertThrowsError(try LibraryViewModel.commitTracks(conversions, of: book, folder: folder))
-
-        XCTAssertEqual(OggTestFixtures.names(in: folder), before, "Only the sources and the manifest may remain")
-        XCTAssertEqual(try Data(contentsOf: folder.appendingPathComponent(AudioManifest.fileName)), manifest)
-        for conversion in conversions {
-            XCTAssertFalse(FileManager.default.fileExists(atPath: conversion.converted.path))
-            XCTAssertEqual(try Data(contentsOf: conversion.source), Data("not audio".utf8))
-        }
     }
-
-    // MARK: - Helpers
 
     /// The three Ogg-named tracks of a junk book, as a folder lists them.
     private static let trackNames = ["01.ogg", "02.ogg", "03.ogg"]

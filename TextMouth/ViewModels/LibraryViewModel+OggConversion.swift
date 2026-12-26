@@ -736,8 +736,8 @@ extension LibraryViewModel {
     /// under their hidden names beside `book`'s tracks in `folder`, take
     /// their final names, the manifest and the record's content index
     /// rename them, and the edit an open reader takes is returned. Should
-    /// any step fail, the manifest's names are put back and the converted
-    /// files removed, so the book is as it was. Once the record names them,
+    /// any step fail, the manifest's names and the saved index are put back
+    /// and the converted files removed, so the book is as it was. Once the record names them,
     /// the book's transcript and edits follow (`haveKeptDataFollow`).
     /// - Returns: The edit, and the conversions with their final names; nil
     ///   when the record could not take it now (it is only in the cloud, or
@@ -775,12 +775,25 @@ extension LibraryViewModel {
             named.map { (AudioBookParser.relativeName(of: $0.source, in: folder), AudioBookParser.relativeName(of: $0.converted, in: folder)) },
             uniquingKeysWith: { first, _ in first }
         )
+        // The index is written before the record, which a full disk can still refuse. No load would doubt an index that
+        // names files which are gone, and the book would play nothing.
+        let indexBefore = PackageFileBeforeInstall(TextMouthPaths.contentIndexPath(in: book.tmbDirectory))
+        /// Leaves the book as it was before its files were named.
+        func undo() {
+            _ = try? ImportAudioConverter.renameTracks(of: named.map(\.reversed), inManifestOf: folder, bookID: book.id)
+            PackageFileBeforeInstall.putBack(
+                [(indexBefore, FileStamp(of: indexBefore.url))],
+                of: book,
+                after: "the conversion", // l10n: no (written to the debug log)
+                logTag: "OGG_CONVERSION_NOT_UNDONE"
+            )
+            ImportAudioConverter.discard(named)
+        }
         do {
             try ImportAudioConverter.renameTracks(of: named, inManifestOf: folder, bookID: book.id)
             let index = current.renamingAudioFiles(renames)
             guard let committed = try LibraryPersistenceService.saveContentAnalysis(for: book, index: index, cacheFormatVersion: nil) else {
-                _ = try? ImportAudioConverter.renameTracks(of: named.map(\.reversed), inManifestOf: folder, bookID: book.id)
-                ImportAudioConverter.discard(named)
+                undo()
                 return nil
             }
             let shown = haveKeptDataFollow(named, of: committed, transcript: following)
@@ -794,8 +807,7 @@ extension LibraryViewModel {
             )
             return (edit, named)
         } catch {
-            _ = try? ImportAudioConverter.renameTracks(of: named.map(\.reversed), inManifestOf: folder, bookID: book.id)
-            ImportAudioConverter.discard(named)
+            undo()
             throw error
         }
     }
