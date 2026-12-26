@@ -52,7 +52,7 @@ final class HeldTextReadingTests: ScanReadingTestCase {
             XCTAssertEqual(answered, .success(choice.said))
             XCTAssertEqual(try text(of: book), markdown(choice.pages))
             for saved in [try XCTUnwrap(model.bookByID(book.id)), try recordedBook(like: book)] {
-                try assertPlacesFollowTheirWords(in: saved)
+                try assertPlacesFollowTheirWords(in: saved, expectsMonday: choice.text != .whole)
                 XCTAssertEqual(saved.pageReaderVersion, PageReaderVersions.current(for: .pdf))
             }
             XCTAssertFalse(snapshotsHoldACopy(of: book))
@@ -82,7 +82,7 @@ final class HeldTextReadingTests: ScanReadingTestCase {
         XCTAssertEqual(question.scans.map(\.bookID), scans.map(\.id))
         XCTAssertEqual(
             ScanReadingWording.lessTextMessage(question),
-            "4 pages came back with less text than before. They are in 2 books: “\(scans[0].title)”, “\(scans[1].title)”. "
+            "4 pages came back with less text than before. They are in 2 books: “\(scans[0].title)” and “\(scans[1].title)”. "
                 + "Nothing has changed yet. You can take the new text but keep the old text where there was more, "
                 + "take all of the new text, or change nothing."
         )

@@ -46,7 +46,8 @@ class ScanReadingTestCase: CloudMaintenanceTestCase {
     /// content.md of the scan whose pages read as `pages`: its outline puts a heading on the last two.
     func markdown(_ pages: [String]) -> String {
         zip(1..., pages).map { page, words in
-            let heading = page == 3 ? "# Fares\n\n" : page == 4 ? "# Gates\n\n" : ""
+            // Outline headings start with their own newline after the marker.
+            let heading = page == 3 ? "\n# Fares\n\n" : page == 4 ? "\n# Gates\n\n" : ""
             return "<!-- page: \(page) -->\n\n\(heading)\(words)"
         }.joined(separator: "\n\n")
     }
@@ -95,12 +96,15 @@ class ScanReadingTestCase: CloudMaintenanceTestCase {
     /// Checks that the position, the second bookmark, and the skipped heading
     /// of `book` are at their words in the text it has now, and its first
     /// bookmark too while the text still has "Monday".
-    func assertPlacesFollowTheirWords(in book: Book, file: StaticString = #filePath, line: UInt = #line) throws {
+    func assertPlacesFollowTheirWords(in book: Book, expectsMonday: Bool = true, file: StaticString = #filePath, line: UInt = #line) throws {
         let content = try MarkdownCacheService.loadFromCache(for: book)
         XCTAssertEqual(book.readingPosition?.characterOffset, try offset(of: "quay", in: content), "position", file: file, line: line)
         XCTAssertEqual(book.bookmarks.count, 2, file: file, line: line)
         XCTAssertEqual(book.bookmarks.last?.characterOffset, try offset(of: "crane", in: content), "bookmark", file: file, line: line)
-        if let monday = try? offset(of: "Monday", in: content) {
+        // The whole new reading loses Monday. XCTUnwrap would record a
+        // failure even if the thrown error were swallowed by try?.
+        if expectsMonday {
+            let monday = try offset(of: "Monday", in: content)
             XCTAssertEqual(book.bookmarks.first?.characterOffset, monday, "bookmark", file: file, line: line)
         }
         let gates = content.allHeadings.first { $0.text == "Gates" }
