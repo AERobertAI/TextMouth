@@ -1243,7 +1243,7 @@ final class BookExportModel: ObservableObject, Identifiable {
                 delivery: delivery,
                 memoryGuard: memoryGuard,
                 askAboutDeepChapters: askAboutDeepChapters,
-                audioAsOffered: listed
+                asOffered: listed
             )
         }
         if let underWay {

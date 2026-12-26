@@ -419,13 +419,13 @@ final class AudiobookAudioExportTests: XCTestCase {
         XCTAssertNotEqual(moved.bookFileURL, book.bookFileURL)
         let relocated = BookExportOffer(book: moved, items: [], isPackageInCloud: false)
         let refused = BookExportService.export(
-            [relocated], kinds: [.audio, .headings], to: destination, audioAsOffered: [chosen]
+            [relocated], kinds: [.audio, .headings], to: destination, asOffered: [chosen]
         )
         XCTAssertEqual(refused.failures.map(\.reason), [AudioExportError.changedSource(book.title).localizedDescription])
         XCTAssertTrue(refused.exported.isEmpty)
 
         let away = BookExportOffer(book: book, items: [], isPackageInCloud: true)
-        let skipped = BookExportService.export([away], kinds: [.audio], to: destination, audioAsOffered: [chosen])
+        let skipped = BookExportService.export([away], kinds: [.audio], to: destination, asOffered: [chosen])
         XCTAssertEqual(skipped.booksInCloud.map(\.id), [book.id])
         XCTAssertTrue(skipped.exported.isEmpty)
         XCTAssertTrue(skipped.failures.isEmpty)
