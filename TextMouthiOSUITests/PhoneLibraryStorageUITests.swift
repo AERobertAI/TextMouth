@@ -8,6 +8,8 @@ enum StorageScreen {
     static let findDuplicates = "Find duplicate books"
     static let redoExtraction = "Redo text extraction"
     static let filterPresets = "Filter Presets…"
+    /// The heading over the first two.
+    static let maintenance = "Library Maintenance"
 
     /// Find Duplicate Books: its title, its scan button, the button that
     /// deletes the one book selected, and the question that asks first.

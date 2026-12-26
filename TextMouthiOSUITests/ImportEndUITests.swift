@@ -44,6 +44,11 @@ extension TextMouthUITestCase {
         // Two empty blocks end it.
         return archive + Data(count: 1024)
     }
+
+    /// The launch variable that has the folder of `file` stand for the Inbox.
+    static func inbox(of file: URL) -> [String: String] {
+        ["TEXTMOUTH_UI_INBOX": file.deletingLastPathComponent().path]
+    }
 }
 
 /// How an import that has several things to tell ends on the iPhone (B85): one after the other, none lost, since iOS
@@ -153,11 +158,6 @@ final class ImportEndUITests: TextMouthUITestCase {
             predicate: NSPredicate { _, _ in !FileManager.default.fileExists(atPath: file.path) }, object: nil
         )
         XCTAssertEqual(XCTWaiter.wait(for: [isGone], timeout: Self.patience), .completed, "The file stays though its book came in")
-    }
-
-    /// The launch variable that has the folder of `file` stand for the Inbox.
-    private static func inbox(of file: URL) -> [String: String] {
-        ["TEXTMOUTH_UI_INBOX": file.deletingLastPathComponent().path]
     }
 
     /// A PDF of one page that opens with a password alone.

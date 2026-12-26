@@ -174,6 +174,8 @@ iOS puts a file sent by another app in `Documents/Inbox`, and only its scratch c
   A transcript or page file whose book's new copy was discarded at the duplicate question stays with the book's file (`companionsLeftOut`, `leaveOut(companionsOf:withItsBook:)`).
 - Everything else in the Inbox stays and is published as `PhoneImportCopier.keptFiles` for Settings.
   There is no other list, and it shows hidden files too, so no file can be there unseen.
+- Remove in the alert says what it deleted, once the alert has closed (`removeSentFiles`, `PhoneImportWording.deleted`).
+  A row in Settings goes with its file, after Remove and Try Again: the copier then runs what the row left it (`rowAsks(about:leave:)`), which sends VoiceOver to the next row, or after the last to the heading under them.
 - `presentAlert(_:title:keeping:)` hands the files to the library's alert as `errorFiles`, which gives it Try Again, Remove and Keep.
   Try Again takes along the tracks, page files and later volumes that the import needs (`withCompanions(_:in:)`).
 - `importing.json` keeps `sentFile`, the name in the Inbox, and `wholeIn`, the IDs of the books that hold all of it.

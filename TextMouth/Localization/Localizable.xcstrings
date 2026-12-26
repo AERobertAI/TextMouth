@@ -146330,7 +146330,7 @@
       }
     },
     "common.countFiles" : {
-      "comment" : "A count of files missing from a playlist or a CUE sheet.\nA count of files, part of a checkbox's label in the Export dialog. %lld is the number of files.\nA count of the files of a book that is downloading. %lld is the number of files.",
+      "comment" : "A count of files, part of a checkbox's label in the Export dialog. %lld is the number of files.\nA count of files: those missing from a playlist or a CUE sheet, or those deleted from the iPhone.\nA count of the files of a book that is downloading. %lld is the number of files.",
       "extractionState" : "manual",
       "localizations" : {
         "ar" : {

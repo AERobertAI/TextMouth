@@ -87,7 +87,7 @@ private struct PhoneLibraryErrorAlert: ViewModifier {
                 } else {
                     Button(LibraryIndexRecoveryText.tryAgainTitle) { PhoneImportCopier.shared.tryAgain(files) }
                     Button(RecentlyDeletedWording.remove, role: .destructive) { PhoneImportCopier.shared.removeSentFiles(files) }
-                    Button(PhoneImportWording.keep, role: .cancel) {}
+                    Button(PhoneImportWording.keep, role: .cancel) { PhoneImportCopier.shared.keepSentFiles() }
                 }
             } message: {
                 Text(PhoneImportWording.alertMessage(
