@@ -58,10 +58,12 @@ final class SlideFooterTests: XCTestCase {
     func testKeynoteCanSkipSlideNumbers() throws {
         for path in ["keynote/tide-table-talk.key", "keynote/tide-table-talk-package.key"] {
             let url = try copyOfFormatSample(path)
-            let numbered = try IWorkDocumentReader.extract(from: url, format: .iworkKeynote).markdown
-            let plain = try MarginReading.$current.withValue(.skipSlideNumbers) {
-                try IWorkDocumentReader.extract(from: url, format: .iworkKeynote).markdown
+            // Markdown writes the colon after a slide's number as "\\:".
+            func words() throws -> String {
+                try IWorkDocumentReader.extract(from: url, format: .iworkKeynote).markdown.replacingOccurrences(of: "\\:", with: ":")
             }
+            let numbered = try words()
+            let plain = try MarginReading.$current.withValue(.skipSlideNumbers) { try words() }
             XCTAssertTrue(numbered.contains("Slide 1: Reading a Tide Table"), path)
             XCTAssertTrue(numbered.contains("Slide 4: Questions"), path)
             XCTAssertTrue(plain.contains("Untitled slide"), path)
