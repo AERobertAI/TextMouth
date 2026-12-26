@@ -16,6 +16,9 @@ final class AudiobookAudioExportTests: XCTestCase {
     /// How far a chapter or a length may stand from where it was asked for:
     /// what the export itself allows (B266).
     private static let tolerance = AudioExportJob.lengthTolerance
+    /// Only these encoders can change the level of a generated tone by
+    /// more than the rounding error of the measurement.
+    private static let lossyFormats: Set<AudioExportFormat> = [.m4a, .m4b, .mp3]
 
     // MARK: - One File of a Book of Tracks
 
@@ -41,29 +44,77 @@ final class AudiobookAudioExportTests: XCTestCase {
         let before = try contents(of: book.bookFileURL)
 
         for format in AudioExportFormat.allCases {
-            let destination = try makeSandboxDirectory("Audio Joined \(format.rawValue)")
-            let outcome = export(book, as: format, to: destination)
-
-            XCTAssertEqual(outcome.failures, [], format.title)
-            XCTAssertEqual(outcome.chapterLosses, [], format.title)
-            let name = "Tide Clock Recordings.\(format.fileExtension)"
-            XCTAssertEqual(try names(in: destination), [name], format.title)
-            let file = destination.appendingPathComponent(name)
-            let read = try await AudioEditBase.load(file, name: name)
-            XCTAssertTrue(format.isFormat(of: read), format.title)
-            XCTAssertEqual(read.sampleRate, 44_100, format.title)
-            XCTAssertEqual(read.channelCount, 2, format.title)
-            XCTAssertEqual(Double(read.frames) / read.sampleRate, 4.5, accuracy: Self.tolerance, format.title)
-            for channel in 0..<2 {
-                let samples = try AudioTestFixtures.floatSamples(of: file, channel: channel)
-                try check(samples, against: tones, in: "\(format.title), channel \(channel + 1)")
-            }
-            XCTAssertEqual(read.chapters.map(\.title), titles, format.title)
-            for (chapter, start) in zip(read.chapters, [0.0, 1, 3]) {
-                XCTAssertEqual(Double(chapter.frame) / read.sampleRate, start, accuracy: 0.02, "\(format.title): \(chapter.title)")
+            do {
+                try await checkJoin(book, as: format, tones: tones, titles: titles)
+            } catch {
+                XCTFail("\(format.title) could not be checked: \(error)")
             }
         }
         XCTAssertEqual(try contents(of: book.bookFileURL), before, "the book's own files changed")
+    }
+
+    /// The same checks for every format, with a failure in one leaving
+    /// the next format free to run.
+    private func checkJoin(_ book: Book, as format: AudioExportFormat, tones: [ToneWriting.Tone], titles: [String]) async throws {
+        let destination = try makeSandboxDirectory("Audio Joined \(format.rawValue)")
+        let outcome = export(book, as: format, to: destination)
+        XCTAssertEqual(outcome.failures, [], format.title)
+        XCTAssertEqual(outcome.chapterLosses, [], format.title)
+        let name = "Tide Clock Recordings.\(format.fileExtension)"
+        XCTAssertEqual(try names(in: destination), [name], format.title)
+        let file = destination.appendingPathComponent(name)
+        let read = try await AudioEditBase.load(file, name: name)
+        XCTAssertTrue(format.isFormat(of: read), format.title)
+        XCTAssertEqual(read.sampleRate, 44_100, format.title)
+        XCTAssertEqual(read.channelCount, 2, format.title)
+        XCTAssertEqual(Double(read.frames) / read.sampleRate, 4.5, accuracy: Self.tolerance, format.title)
+        for channel in 0..<2 {
+            let samples = try AudioTestFixtures.floatSamples(of: file, channel: channel)
+            try check(samples, against: tones, format: format, in: "\(format.title), channel \(channel + 1)")
+        }
+        XCTAssertEqual(read.chapters.map(\.title), titles, format.title)
+        for (chapter, start) in zip(read.chapters, [0.0, 1, 3]) {
+            XCTAssertEqual(Double(chapter.frame) / read.sampleRate, start, accuracy: 0.02, "\(format.title): \(chapter.title)")
+        }
+    }
+
+    /// At 8 kHz these two tracks together have just 3,200 frames. Even
+    /// when the whole book fits in one FLAC packet, the samples must
+    /// survive. Measure energy against the input frame count, so a small
+    /// amount of decoder delay cannot disguise a missing part.
+    func testEveryFormatWritesTheSoundOfAShortMonoBook() async throws {
+        let world = try makeIntegrationWorld("Audio Short Mono")
+        let book = try world.makeSilentAudioBook(title: "Dock Charges", trackDurations: [0.2, 0.2])
+        let rate = 8_000.0
+        let tone = ToneWriting.Tone(seconds: 0.2, frequency: 440, amplitude: 0.35)
+        for name in ["01.wav", "02.wav"] {
+            try ToneWriting.writeWAVE([tone], to: book.bookFileURL.appendingPathComponent(name), sampleRate: rate)
+        }
+        let before = try contents(of: book.bookFileURL)
+        let inputLevel = AudioTestFixtures.rms(tone.samples(at: rate))
+        for format in AudioExportFormat.allCases {
+            do {
+                let destination = try makeSandboxDirectory("Audio Short \(format.rawValue)")
+                let outcome = export(book, as: format, to: destination)
+                XCTAssertEqual(outcome.failures, [], format.title)
+                let file = try XCTUnwrap(outcome.exported.first, format.title)
+                let samples = try AudioTestFixtures.floatSamples(of: file)
+                let reader = try await AudioEditBase.load(file, name: file.lastPathComponent)
+                XCTAssertEqual(reader.sampleRate, rate, format.title)
+                XCTAssertEqual(reader.channelCount, 1, format.title)
+                XCTAssertEqual(Double(samples.count) / rate, 0.4, accuracy: Self.tolerance, format.title)
+                let level = AudioTestFixtures.rms(samples) * (Float(samples.count) / 3_200).squareRoot()
+                if Self.lossyFormats.contains(format) {
+                    XCTAssertEqual(level, inputLevel, accuracy: inputLevel * 0.12, format.title)
+                } else {
+                    XCTAssertEqual(samples.count, 3_200, format.title)
+                    XCTAssertEqual(level, inputLevel, accuracy: 0.001, format.title)
+                }
+            } catch {
+                XCTFail("Short \(format.title) could not be checked: \(error)")
+            }
+        }
+        XCTAssertEqual(try contents(of: book.bookFileURL), before)
     }
 
     /// Tracks of other rates, channels, and encodings join at the richest
@@ -88,7 +139,7 @@ final class AudiobookAudioExportTests: XCTestCase {
         for channel in 0..<2 {
             let samples = try AudioTestFixtures.floatSamples(of: file, channel: channel)
             XCTAssertEqual(samples.count, 3 * 44_100)
-            try check(samples, against: [.silence(1), tone, .silence(1)], in: "mixed, channel \(channel + 1)")
+            try check(samples, against: [.silence(1), tone, .silence(1)], format: .wav, in: "mixed, channel \(channel + 1)")
         }
     }
 
@@ -851,21 +902,24 @@ final class AudiobookAudioExportTests: XCTestCase {
     /// The number of decoded frames, the loudness and pitch of each track
     /// away from encoder transitions, and the sound near the end. Allow
     /// lossy codecs a small change in level, never a lost track or tail.
-    private func check(_ samples: [Float], against tones: [ToneWriting.Tone], in name: String) throws {
+    private func check(_ samples: [Float], against tones: [ToneWriting.Tone], format: AudioExportFormat, in name: String) throws {
         let rate = 44_100.0
+        let lossy = Self.lossyFormats.contains(format)
         let seconds = tones.reduce(0) { $0 + $1.seconds }
         XCTAssertEqual(Double(samples.count) / rate, seconds, accuracy: Self.tolerance, name)
         var start = 0
         for tone in tones {
             let end = start + Int((tone.seconds * rate).rounded())
-            let inset = min((end - start) / 4, Int(0.1 * rate))
+            let inset = min((end - start) / 4, lossy ? Int(0.1 * rate) : 2_000)
             let middle = try XCTUnwrap(samples[checked: (start + inset)..<(end - inset)], name)
             let level = tone.amplitude / Float(2).squareRoot()
-            XCTAssertEqual(AudioTestFixtures.rms(middle), level, accuracy: max(0.001, level * 0.12), name)
             if tone.frequency > 0 {
+                XCTAssertEqual(AudioTestFixtures.rms(middle), level, accuracy: lossy ? level * 0.12 : 0.001, name)
                 XCTAssertEqual(ToneMeasurement.toneFrequency(middle, sampleRate: rate), tone.frequency, accuracy: 4, name)
                 let tail = try XCTUnwrap(samples[checked: (end - inset)..<(end - inset / 5)], name)
-                XCTAssertEqual(AudioTestFixtures.rms(tail), level, accuracy: level * 0.15, name)
+                XCTAssertEqual(AudioTestFixtures.rms(tail), level, accuracy: lossy ? level * 0.15 : 0.01, name)
+            } else {
+                XCTAssertLessThan(AudioTestFixtures.rms(middle), 0.001, name)
             }
             start = end
         }
