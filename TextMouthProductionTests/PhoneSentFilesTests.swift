@@ -322,6 +322,54 @@ final class PhoneSentFilesTests: XCTestCase {
         try importDuplicateTrack(withTranscript: true, existingEnd: "799")
     }
 
+    /// The recording was verified on the import queue. Before insertion the
+    /// listener removed it. Its transcript can no longer release a sent ZIP.
+    func testRemovedRecordingCannotVouchForItsTranscript() throws {
+        let model = try makeLibrary()
+        let (archive, track) = try mixedArchive(withTranscript: true)
+        defer { try? FileManager.default.removeItem(at: archive) }
+        try Data("WEBVTT\n\n00:00.000 --> 00:00.800\nPlatform two.\n".utf8)
+            .write(to: track.deletingPathExtension().appendingPathExtension("vtt"))
+        let existing = try FileImportService.importFile(from: track)
+        defer { try? FileManager.default.removeItem(at: existing.tmbDirectory) }
+        let result = try FileImportService.importZip(
+            from: archive, existingHashes: [existing.md5Hash], match: { _ in .heldAudio(ArchiveRecording(existing)) }
+        )
+        XCTAssertFalse(result.keepsOriginal)
+        XCTAssertEqual(result.skippedDuplicates, 1)
+        try verifyArchiveStays(archive, after: result, in: model)
+        let message = try XCTUnwrap(model.errorMessage)
+        XCTAssertEqual(message.components(separatedBy: "Talk.VTT").count, 2, message)
+    }
+
+    /// A later failure or cancellation cannot swallow the earlier skipped
+    /// caption, nor cause a second announcement that the original stayed.
+    func testStoppedBatchStillReportsTheSkippedCaption() throws {
+        let folder = try makeSandboxDirectory("Stopped")
+        let audio = folder.appendingPathComponent("Talk.wav")
+        let broken = folder.appendingPathComponent("Broken.txt")
+        try Data().write(to: folder.appendingPathComponent("Talk.srt"))
+        for stops in [true, false] {
+            let cancellation = ImportCancellation()
+            let result = FileImportService.importSupportedFiles(
+                [audio, broken], toFolder: "", existingHashes: ["Talk.wav"],
+                progress: { step in
+                    if stops && step == .importing(done: 1, total: 2, skippedDuplicate: true) { cancellation.cancel() }
+                },
+                isCancelled: cancellation.check,
+                checksum: { $0.lastPathComponent },
+                importer: { _, _, _, _ in throw FileImportError.importFailed("unreadable") }
+            )
+            XCTAssertEqual(result.cancellation != nil, stops)
+            XCTAssertEqual(result.failures.map(\.fileName), stops ? ["Talk.srt"] : ["Broken.txt", "Talk.srt"])
+            XCTAssertTrue(result.keepsOriginal)
+            let summary = try XCTUnwrap(result.failureSummary)
+            for words in ["Talk.srt", ZipImportResult.originalKeptSentence] {
+                XCTAssertEqual(summary.components(separatedBy: words).count, 2, summary)
+            }
+        }
+    }
+
     /// Another copy joins after extraction, before the new books are listed.
     /// Its checksum says nothing about the transcript in the rejected package.
     func testLateDuplicateKeepsTheSentArchiveWithItsTranscript() throws {

@@ -3156,7 +3156,7 @@ enum FileImportService {
         var skippedDuplicates = 0
         var companions = ArchiveCompanions(files: companionFiles)
         // Keep the proof with the hash for later copies of this recording.
-        var verifiedAudio: [String: URL] = [:]
+        var verifiedAudio: [String: ArchiveRecording] = [:]
         // Whether one of them may not be in the library after all (B254).
         var skippedUnproven = false
         var tookOnlyPartOfABook = false
@@ -3230,7 +3230,7 @@ enum FileImportService {
             if let hash, unprovenHashes.remove(hash) != nil {
                 switch match(hash) {
                 case .held: break
-                case .heldAudio(let package): verifiedAudio[hash] = package
+                case .heldAudio(let recording): verifiedAudio[hash] = recording
                 case .unproven: skippedUnproven = true
                 case .none:
                     seenHashes.remove(hash)
@@ -3239,8 +3239,7 @@ enum FileImportService {
             }
             if isKnownChecksum || isListedBook {
                 skippedDuplicates += 1
-                let verified = hash.flatMap { value in verifiedAudio[value].map { ($0, value) } }
-                companions.record(beside: fileURL, verified: verified)
+                companions.record(beside: fileURL, verified: hash.flatMap { verifiedAudio[$0] })
                 // A package can hold another file of the listed book, and
                 // places, notes and an edited text of its own.
                 if package != nil { skippedUnproven = true }
@@ -3264,6 +3263,10 @@ enum FileImportService {
                 seenBookIDs.insert(imported.book.id)
                 books.append(imported.book)
                 companions.record(beside: fileURL, takenBy: imported.book.id)
+                // A second folder can hold the same recording and captions.
+                if imported.book.format.isAudio {
+                    verifiedAudio[imported.book.md5Hash] = ArchiveRecording(imported.book)
+                }
                 if imported.tookOnlyPartOfOriginal { tookOnlyPartOfABook = true }
                 if let left = imported.archiveLeftovers, !left.otherBooks.isEmpty {
                     failures.append(ZipImportFailure(

@@ -1219,16 +1219,19 @@ extension LibraryViewModel {
         // list (B284). Keep a sent archive just as we keep a chosen one.
         let lateDuplicates = result.books.count - acceptedBooks.count
         let foundNothing = result.foundNoNewBook && result.skippedDuplicates == 0
-        let whole = !result.keepsOriginal && !foundNothing && lateDuplicates == 0
-        let kept = endImport(
-            of: [originalURL] + request.laterVolumes, wholeIn: whole ? Array(acceptedIDs) : nil
-        )
-        // VoiceOver counts only the books that joined. Keep the original
-        // result for the file reports and the decision to retain the ZIP.
-        // A shared transcript stays accounted for if either recording joined.
+        // A verified recording can have left the library while the batch ran.
+        // A shared caption needs only one owner, including on Inbox recovery.
+        var wholeIn = acceptedIDs
         let leftBehind = result.pendingCompanions.compactMap { file -> ZipImportFailure? in
-            file.owners.isDisjoint(with: acceptedIDs) ? .companion(file.name) : nil
+            guard let owner = file.owners.first(where: listedIDs.contains) else { return .companion(file.name) }
+            wholeIn.insert(owner)
+            return nil
         }
+        let whole = !result.keepsOriginal && !foundNothing && lateDuplicates == 0 && leftBehind.isEmpty
+        let kept = endImport(
+            of: [originalURL] + request.laterVolumes, wholeIn: whole ? Array(wholeIn) : nil
+        )
+        // VoiceOver counts only the books that joined.
         let progressResult = ZipImportResult(
             books: acceptedBooks, failures: result.failures + leftBehind,
             notices: result.notices.filter { acceptedIDs.contains($0.bookID) }, lacksSound: result.lacksSound,
