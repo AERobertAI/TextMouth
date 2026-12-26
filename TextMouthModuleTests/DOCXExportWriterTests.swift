@@ -164,7 +164,9 @@ final class DOCXExportWriterTests: XCTestCase {
         let paragraphs = try xml.nodes(forXPath: "//*[local-name()='p']")
         XCTAssertEqual(paragraphs.count, 3)
         XCTAssertEqual(paragraphs.first?.stringValue, "Unique title")
-        XCTAssertEqual(paragraphs.dropFirst().first?.stringValue, Support.longParagraph)
+        // The words come from the markup itself: Foundation's XMLDocument drops a run that is only a space, whatever its options.
+        let runs = text.components(separatedBy: "</w:p>")[1].components(separatedBy: "<w:t xml:space=\"preserve\">").dropFirst()
+        XCTAssertEqual(runs.compactMap { $0.components(separatedBy: "</w:t>").first }.joined(), Support.longParagraph)
         XCTAssertTrue(text.contains("<w:rtl/>"))
         XCTAssertEqual(text.components(separatedBy: "<w:br/>").count - 1, 4_096)
         XCTAssertEqual(text.components(separatedBy: "<w:tab/>").count - 1, 4_096)
