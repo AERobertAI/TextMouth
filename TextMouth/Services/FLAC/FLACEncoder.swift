@@ -140,8 +140,8 @@ final class FLACEncoder {
     /// Hands `buffer` to Core Audio, or, with nil, the end of the sound, and
     /// writes every FLAC frame it gives.
     private func convert(_ buffer: AVAudioPCMBuffer?) throws {
-        // Core Audio asks for input on this thread, before `convert` returns; the buffer is given once.
-        nonisolated(unsafe) var waiting = buffer
+        // The buffer is given once; after it Core Audio is told that there is no more for now, or at all.
+        var waiting = buffer
         let isEnd = buffer == nil
         while true {
             var failure: NSError?

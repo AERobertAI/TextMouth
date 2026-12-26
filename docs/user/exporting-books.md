@@ -9,7 +9,7 @@ Part of [TextMouth's documentation](../../README.md).
 The iPhone has an Export sheet of its own, for one book or for a folder's books (see [Exporting on the iPhone](exporting-on-iphone.md)).
 The Export dialog on the Mac lists what the books hold: a checkbox for each kind, labelled with its size and with its number of files when there are several, or, for several books, with how many of them hold it, as in "Original file, 1.2 MB", "Audio, 12 files, 340 MB", or "Audio, 2 books, 680 MB".
 The kinds are
-- Audio, an audiobook's file or its tracks;
+- Audio, an audiobook's file or its tracks, as they are or in [another format](exporting-audio.md);
 - Headings, an audiobook's headings as one file, with a Convert headings to pop-up that chooses CUE sheet (the first choice) or Audacity labels; listed only for a book of more than one heading;
 - Bookmarks, an audiobook's bookmarks as one Audacity label file; listed only for a book with bookmarks;
 - Original file, a text book's own file (an .rtfd, which is a folder, is copied whole, and its size is that of the files inside it) or,

@@ -95,6 +95,38 @@ Headings and bookmarks as chapter lists (FMT24, FMT06).
   - Audacity labels are points, one for each entry; entries in more than one file throw ChapterListExportError.severalFiles, and a book with no saved index throws noHeadings.
 - How others observe it: CueSheet and CueSheetArrangement read a written sheet back as the same headings.
 
+## Audio in another format
+<!-- id: export-audio-conversion; keys: Convert audio to, AudioExportJob, AudioExportConversion, joinsTracks, FMT30, FMT39, missingTrack, chapterLosses; src: TextMouth/Services/AudioExport/AudioExportJob.swift, TextMouth/Services/AudioExport/AudioExportConversion.swift, TextMouth/Services/AudioExport/BookExportService+Audio.swift, TextMouth/Models/AudioExportWording.swift, TextMouth/ViewModels/BookExportModel.swift -->
+
+An audiobook's audio converted (FMT30): joined into one file, or track by track.
+
+- Owner: BookExportConversion.audio(AudioExportConversion), one of AudioExportFormat's formats and whether the tracks are joined.
+  BookExportModel offers it as Convert audio to (audioConversionChoices, first the audio unchanged) and joinsTracks as AudioExportOptionsView, only for a book of several tracks.
+- Who may write it: AudioExportJob.run, through the audio editor's renderer ([Audio edits](audio-edits.md)), into the export's scratch folder.
+  - BookExportService.audioSource reads the tracks and headings from the saved index and the folder; a track no heading names gets one, its file's name.
+  - The tracks are the takes of an AudioEditTimeline whose base is the richest one, which gives the rate, the channels, and the bit rate.
+  - One file already in the format is copied byte for byte.
+  - A missing track is AudioExportError.missingTrack for a joined file, and a failure beside the other files otherwise.
+- Checks: the size is estimated first, against the format's own limit (largestFile) and the disk's room (SpeechExportSpace.check).
+  The file is opened afterwards, and its length may differ from the tracks' by ImportAudioConverter.soundLengthError at most (B266).
+- A chapter list exported with it names the converted files (BookExportService.entries(_:in:…)).
+- How others observe it: BookExportOutcome.chapterLosses names a file without every chapter, and BookExportProgress.audio is how much of the file under way is done.
+  On the iPhone a conversion asks for the continued processing task, as spoken audio does, but its sheet stays open.
+- Not done: the iPhone's sheet closing on a conversion, a Mac quit that waits for one, and a cover in FLAC and MP3 files.
+
+## FLAC files TextMouth writes
+<!-- id: flac-files-textmouth-writes; keys: FLACEncoder, FLACTag, Vorbis comment, STREAMINFO, CHAPTER001, MD5, FMT39; src: TextMouth/Services/FLAC/FLACEncoder.swift, TextMouth/Services/FLAC/FLACTag.swift, TextMouth/Services/AudioEditing/AudioEditRenderer+FLAC.swift -->
+
+A FLAC file TextMouth writes (FMT39): an export, never a save in place, which makes a FLAC book Apple Lossless.
+
+- Owner: FLACEncoder, one for each file.
+  Core Audio's encoder makes the frames, and TextMouth writes what stands before them, since Core Audio's own FLAC files have no tags and FFmpeg is built in without its encoders.
+  finish() writes the first block, STREAMINFO, again, with the length and the MD5 of the samples.
+  An encoder that doesn't finish removes its file.
+- Depths: 16 or 24 bits; Core Audio's encoder refuses 32, so floats and deeper samples become 24 bits.
+- Tags: FLACTag's Vorbis comment block holds the title, artist, narrator, series, and number (AudiobookTags.customTags), and CHAPTERnnn with CHAPTERnnnNAME for at most 999 chapters, which AVFoundation reads back.
+- Who may write it: AudioEditRenderer.renderFLAC, for the audio editor's export and the Export dialog's.
+
 ## Spoken audio export
 <!-- id: spoken-audio-export; keys: Text as spoken audio, M4B, M4A, MP3, text to speech export, AVSpeechSynthesizer, quit hold, Caches; src: TextMouth/Services/SpeechExport/, TextMouth/Models/SpeechExportWording.swift, TextMouth/Views/Export/BookExportSheet.swift, TextMouth/ViewModels/BookExportModel.swift, TextMouth/Services/BookExportService.swift, TextMouth/App/QuitHold.swift, TextMouth/Platform/macOS/App/AppDelegate.swift -->
 
