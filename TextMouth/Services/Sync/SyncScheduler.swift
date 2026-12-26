@@ -81,12 +81,17 @@ struct SyncScheduler: Equatable, Sendable {
         guard isOn else { return }
         isRunning = true
         refusedUntil = nil
-        // Every run sends what is waiting, so a change made so far is no longer unsent.
-        firstUnsentChange = nil
+        takeChanges()
         if reason == .networkBack {
             lastNetworkRun = now
             networkBackSince = nil
         }
+    }
+
+    /// The sender has taken the changes waiting so far. A later change starts a timer of its own, even if this
+    /// is a send during a download and the run that started the download is still going (FU21).
+    mutating func takeChanges() {
+        firstUnsentChange = nil
     }
 
     /// A sync could not begin at `now`, as while the library may not sync. The moment it was for stays due,

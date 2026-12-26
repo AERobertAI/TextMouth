@@ -32,6 +32,8 @@ import TextMouthParsers
     private var looks = 0
     /// Each update the sync reported, in order.
     var updates: [StoreUpdateOutcome] = []
+    /// Each reading choice the sync asked the host to apply, before the host decides whether it can.
+    var readingChoices: [SyncSharedValueUpdate] = []
     /// Whether the library can be written to the disk.
     var savesRows = true
     /// How many books had files away each time the sync had the library look, in order.
@@ -103,6 +105,12 @@ import TextMouthParsers
     }
 
     func syncSaveRows() async -> Bool { savesRows }
+
+    /// Record the request. The test host has no reader for the new encoding.
+    func syncApplySharedValue(_ update: SyncSharedValueUpdate) async -> SyncSharedValueOutcome {
+        readingChoices.append(update)
+        return .left
+    }
 
     /// Finds each place as a recording that takes ten tenths of a second for a letter would have it.
     func syncPlacesInRecording(_ places: [SyncKey: JSONValue], of id: UUID) async -> [SyncKey: JSONValue] {
@@ -326,6 +334,75 @@ final class SyncChangedContentTests: XCTestCase {
         await sync(world.phone)
         let package = try await download(id, on: world.phone, from: world.folder)
         XCTAssertEqual(text(of: Name.book, in: package), "Newly imported.")
+    }
+
+    /// A listener leaves one book while another is downloading. The other device must get the place while the download
+    /// still waits, both at quit and when the app leaves the screen (FU21).
+    func testASendDoesNotWaitForAnotherBooksDownload() async throws {
+        for reason in [SyncReason.quit, .background] {
+            let world = try await makeWorld()
+            let (mac, drive) = try restartMac(of: world)
+            await sync(mac)
+            let id = try importBook("A second book.", on: mac)
+            // One book has an earlier choice to replace. The other has never had one.
+            if reason == .quit {
+                mac.host.library.edit(id) { $0.textEncodingRecord = TextEncodingRecord(identifier: "utf-8", source: .chosen) }
+            }
+            await sync(mac)
+            await sync(world.phone)
+            try write("Revised edition.", as: Name.book, in: world.phonePackage)
+            world.phone.host.library.edit(id) {
+                $0.localWPM = 275
+                $0.textEncodingRecord = TextEncodingRecord(identifier: "koi8-r", source: .chosen)
+            }
+            await sync(world.phone)
+
+            let blob = try blobName(of: world.phonePackage)
+            // In one order the listener makes a newer choice while this sync waits. Applying the old one
+            // after the send would overwrite the change that just went to the phone.
+            let choosesAgain = reason == .background
+            var reachedDownload = false
+            drive.atNextRead(of: blob) { [self] in
+                reachedDownload = true
+                let before = drive.copiedPaths
+                XCTAssertEqual(mac.host.bookByID(id)?.localWPM, 275)
+                mac.host.library.edit(id) {
+                    $0.readingPosition = ReadingPosition(characterOffset: 8)
+                    if choosesAgain { $0.textEncodingRecord = TextEncodingRecord(identifier: "utf-8", source: .chosen) }
+                }
+                mac.center.libraryDidChange()
+                if reason == .quit {
+                    var quit = mac.center.quitWork(), gaveUp = false
+                    quit.gaveUp = { gaveUp = true }
+                    await QuitHold.end(quit)
+                    XCTAssertFalse(gaveUp, "the send ended the hold")
+                } else {
+                    mac.center.moment(.background)
+                    let sent = await eventually { drive.copiedPaths != before && !mac.center.quitWork().isRunning() }
+                    XCTAssertTrue(sent, "the send finished before the download ended")
+                }
+                // The read cannot end until the other device has looked in the folder.
+                await sync(world.phone)
+                XCTAssertEqual(world.phone.host.bookByID(id)?.readingPosition?.characterOffset, 8, "\(reason)")
+                XCTAssertFalse(mac.center.quitWork().isRunning(), "the send has finished")
+                // Sending the speed back as a local edit would win over a later change on the phone.
+                for path in drive.copiedPaths.dropFirst(before.count) where path.hasSuffix(".changes.json") {
+                    do {
+                        let file = drive.root.appendingPathComponent(path)
+                        let changes = try SyncFormats.decodeChangeFile(Data(contentsOf: file), named: file.lastPathComponent)
+                        XCTAssertFalse(changes.entries.contains { $0.key == .book(id, .rate) })
+                    } catch {
+                        XCTFail("Could not read the changes: \(error)")
+                    }
+                }
+            }
+            await sync(mac)
+            XCTAssertTrue(reachedDownload)
+            XCTAssertEqual(text(of: Name.book, in: world.macPackage), "Revised edition.")
+            XCTAssertEqual(mac.host.bookByID(id)?.readingPosition?.characterOffset, 8)
+            let choices = mac.host.readingChoices.filter { $0.bookID == id && $0.name == BookSharedValues.textEncoding.name }
+            XCTAssertEqual(choices.count, choosesAgain ? 0 : 1)
+        }
     }
 
     /// Another file of the same name comes for a book, and TextMouth is stopped before the library is saved.

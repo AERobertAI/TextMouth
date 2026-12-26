@@ -143,6 +143,10 @@ struct SyncCenterEnvironment {
     private var isRunning = false
     private var pendingReason: SyncReason?
     private var runTask: Task<Void, Never>?
+    /// Only while a run has recorded its applied rows and is waiting for changed books' files can a send go
+    /// ahead beside it. Sends wait for each other, and the run waits for them before it resumes the merge (FU21).
+    private var downloading: SyncEngine?
+    private var downloadSend: Task<Void, Never>?
     /// The launch's check of R6 and of this store's files, which happens off the main actor.
     private var installTask: Task<Void, Never>?
     /// How often the sync was installed, by which a join tells that it was meanwhile, and the joins that wait for a library
@@ -319,6 +323,9 @@ struct SyncCenterEnvironment {
         // Deferred work belongs only to this engine. The next one starts
         // with its own launch apply, even when the host object is reused.
         pendingReason = nil
+        downloading = nil
+        downloadSend?.cancel()
+        downloadSend = nil
         heldKeys = []
         pendingConfirmation = []
         applyAgain = false
@@ -505,7 +512,7 @@ struct SyncCenterEnvironment {
             isRunning: { [self] in status.isOn && (scheduler.hasUnsentChange || needsCopy) },
             end: { [self] in
                 moment(.quit)
-                await waitUntilIdle()
+                await waitForSend()
             },
             longestWait: .seconds(Self.longestQuitWait),
             kind: "sync",
@@ -668,6 +675,14 @@ struct SyncCenterEnvironment {
     /// Keeps a confirmation with the Sync Now that asked for it when two requests meet.
     private func queued(_ reason: SyncReason, confirming keys: Set<SyncKey>) -> Bool {
         guard isRunning else { return false }
+        if !Self.reads(reason), let downloading, engine === downloading {
+            let earlier = downloadSend
+            downloadSend = Task { [weak self] in
+                await earlier?.value
+                await self?.sendDuringDownload(reason, with: downloading)
+            }
+            return true
+        }
         pendingReason = Self.folded(pendingReason, reason)
         if reason == .syncNow { pendingConfirmation = keys }
         return true
@@ -677,6 +692,12 @@ struct SyncCenterEnvironment {
     private func requestRun(_ reason: SyncReason, confirming keys: Set<SyncKey> = []) {
         guard !queued(reason, confirming: keys) else { return }
         runTask = Task { await run(reason, confirming: keys) }
+    }
+
+    /// The quit or background hold ends when its send does, even if the book is still coming.
+    func waitForSend() async {
+        if let downloadSend { await downloadSend.value }
+        else { await waitUntilIdle() }
     }
 
     /// Waits until no run is going or waiting, including the one a moment made during another. A test
@@ -847,6 +868,29 @@ struct SyncCenterEnvironment {
         }
     }
 
+    /// A send between the two halves of an apply. The normal recorder stays paused throughout the merge. Here
+    /// the rows have already been noted in the baseline, so only the listener's own changes will go out.
+    private func sendDuringDownload(_ reason: SyncReason, with engine: SyncEngine) async {
+        await keepTask?.value
+        guard self.engine === engine, let host, host.maySyncNow, !wasReadAgain, let access else { return }
+        needsCopy = needsCopy || scheduler.hasUnsentChange
+        scheduler.takeChanges()
+        try? await record(host.library, feeds: host.syncFeeds, rules: host.syncRules, with: engine)
+        guard self.engine === engine else { return }
+        await sendOnly(reason, with: engine, through: access)
+    }
+
+    /// At quit or on entering the background, only copy what is waiting, with no read of other devices or backup.
+    private func sendOnly(_ reason: SyncReason, with engine: SyncEngine, through access: any SyncFolderAccess) async {
+        let seconds = reason == .quit ? Self.longestQuitWait : 20
+        _ = await bounded(seconds) {
+            try await access.withFolder { root in
+                try await engine.exchange(in: SyncFolder(root: root, access: access), readsOthers: false)
+            }
+        }
+        await updateOutboxStatus(of: engine)
+    }
+
     /// Sync Now speaks before the run's defer clears its busy flag. Read the outcome, including the reason
     /// a held removal could not go out, instead of saying "Syncing" again (FU109).
     private var outcomeLine: String {
@@ -903,13 +947,7 @@ struct SyncCenterEnvironment {
         // The iPhone going to the background and the Mac quitting only send, in a bounded time: no store.json
         // read, no apply, no backup (section 7).
         if !Self.reads(reason) {
-            let seconds = reason == .quit ? Self.longestQuitWait : 20
-            _ = await bounded(seconds) {
-                try await access.withFolder { root in
-                    try await engine.exchange(in: SyncFolder(root: root, access: access), readsOthers: false)
-                }
-            }
-            await updateOutboxStatus(of: engine)
+            await sendOnly(reason, with: engine, through: access)
             return
         }
 
@@ -1022,13 +1060,27 @@ struct SyncCenterEnvironment {
             // rows that landed before allowing such a send, so it cannot echo what another device just wrote.
             try await engine.didApply(application, keys: applied)
             try requireCurrent(engine)
+            let hasDownloads = !application.contentUpdates.isEmpty
+            if hasDownloads {
+                // A send already waiting goes next. The files are still due at the next full sync.
+                if let pendingReason, !Self.reads(pendingReason) {
+                    return outcomeLine
+                }
+                downloading = engine
+            }
             // The books another device changed take its files (B37); each one's content key is applied only
             // once they are here, so the baseline keeps saying which version this device holds.
             let updated = await updateContents(application.contentUpdates, host: host, mayDownload: mayDownload(asked: reason == .syncNow))
             try requireCurrent(engine)
+            if hasDownloads {
+                downloading = nil
+                await downloadSend?.value
+                downloadSend = nil
+                try requireCurrent(engine)
+            }
             // The choices another device made of how a book is read (FU25): each key lands once its book
             // follows it, and a book that is busy is asked again at the next sync.
-            var values = await applySharedValues(application.sharedValueUpdates, host: host, asked: reason == .syncNow)
+            let values = await applySharedValues(of: application, host: host, asked: reason == .syncNow)
             try requireCurrent(engine)
             // TextMouth may be stopped before the library's own save. With the keys landed, nothing would then tell a row of
             // its book's new file, and the next launch would take the old choice in it for one made here (FU109).
@@ -1651,7 +1703,7 @@ struct SyncCenterEnvironment {
 
     // MARK: Another device's choice of how a book is read (FU25)
 
-    /// Has the host carry out each of `updates` (`SyncLibraryHost.syncApplySharedValue`), one at a time.
+    /// Has the host carry out each reading choice in the merge, one at a time.
     /// Returns the keys that landed, and whether any book waits for a later sync. A value
     /// the host left alone (an import's guess for a book already read here, a file the value does not
     /// read) is not offered again in this run of the app, so no sync reads a book again for nothing.
@@ -1660,17 +1712,24 @@ struct SyncCenterEnvironment {
     /// failed (B93) is due after ten minutes, then twenty, and so on up to a day, and at once with Sync Now, which `asked`
     /// says this is.
     private func applySharedValues(
-        _ updates: [SyncSharedValueUpdate], host: any SyncLibraryHost, asked: Bool
+        of application: SyncApplication, host: any SyncLibraryHost, asked: Bool
     ) async -> (landed: Set<SyncKey>, waiting: Bool) {
         var landed = Set<SyncKey>()
         var waiting = false
-        for update in updates where sharedValuesLeft[update.key] != update.value {
+        for update in application.sharedValueUpdates where sharedValuesLeft[update.key] != update.value {
             guard status.isOn, host.maySyncNow else {
                 waiting = true
                 break
             }
             let failed = sharedValuesFailed[update.key].flatMap { $0.value == update.value ? $0 : nil }
             if let failed, !asked, environment.now() < failed.due {
+                waiting = true
+                continue
+            }
+            // A send during a download can already have recorded the listener's new choice (FU21).
+            // Reading the book again with the earlier one would undo it.
+            if let before = application.sharedValuesBefore[update.key], let row = host.bookByID(update.bookID),
+               let choice = BookSharedValues.named(update.name), !SyncValueCoding.isSame(before, choice.value(row) ?? .null, for: update.key) {
                 waiting = true
                 continue
             }

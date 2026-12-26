@@ -501,6 +501,9 @@ struct SyncApplication: Sendable {
     /// book's own here (FU25), in the library's order. None of their keys is in `appliedKeys`: the host
     /// carries each out, by reading the book again where it must (`SyncLibraryHost.syncApplySharedValue`).
     var sharedValueUpdates: [SyncSharedValueUpdate] = []
+    /// What the book held before each proposed re-read, or null if it had no choice. A different
+    /// choice when its files arrive belongs to the listener (FU21). Only used during this merge.
+    var sharedValuesBefore: [SyncKey: JSONValue] = [:]
     /// The books this device lacks and the merge adds, however their files come.
     var addedBookIDs: Set<UUID> { Set(booksToAdd.map(\.book.id)).union(webBooksToAdd.map(\.id)) }
     /// The path changes for this device's sort choices (B111).
