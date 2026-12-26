@@ -1,10 +1,75 @@
+import UniformTypeIdentifiers
 import XCTest
+@testable import TextMouthArchives
 @testable import TextMouth
 @testable import TextMouthBase
 @testable import TextMouthParsers
 
 /// All messages are written here. No mail account or external file is used.
 final class EmailParserTests: XCTestCase {
+    /// Both pickers offer the extensions and the system's preferred types.
+    func testOpenBook() throws {
+        let offered = FileImportService.supportedTypes
+        for ext in ["eml", "mbox"] {
+            XCTAssertEqual(BookFormat.format(forExtension: ext), .email)
+            XCTAssertTrue(offered.contains(try XCTUnwrap(UTType(filenameExtension: ext))))
+            XCTAssertTrue(offered.contains(try XCTUnwrap(UTType("com.textmouth.\(ext)"))))
+        }
+        XCTAssertEqual(BookFormat.email.displayName, "Email")
+        XCTAssertTrue(BookFormat.email.isBookBesideTracks)
+    }
+
+    /// Import keeps the original message, including the attachment, and
+    /// reading from the cache gives the same text as reading directly.
+    func testSingleImport() throws {
+        let source = "Subject: Desk\nFrom: Help\nContent-Type: text/plain; name=copy.txt\n\nPrivate attachment"
+        let url = try file(source)
+        let book = try importedForTest(url).book
+        XCTAssertEqual(book.title, "Desk")
+        XCTAssertEqual(book.author, "Help")
+        XCTAssertEqual(book.format, .email)
+        XCTAssertEqual(try Data(contentsOf: book.bookFileURL), Data(source.utf8))
+        let cached = try openedContent(of: book)
+        XCTAssertEqual(allText(of: cached), allText(of: try BookParser.parse(url: url, format: .email)))
+        XCTAssertFalse(allText(of: cached).contains("Private attachment"))
+        XCTAssertTrue(allText(of: cached).contains("Attachment copy.txt"))
+    }
+
+    /// The same names are books in a folder and in an archive of books.
+    func testFolderAndZip() throws {
+        let first = Data("Subject: Desk\n\nOpen".utf8)
+        let second = Data("From reader Tue Jun 16 09:10:11 2026\nSubject: News\n\nClosed".utf8)
+        let folder = try makeSandboxDirectory("MailFolder")
+        try first.write(to: folder.appendingPathComponent("one.EML"))
+        try second.write(to: folder.appendingPathComponent("two.mbox"))
+        let unpacking = NestedArchiveUnpacking(
+            directory: try makeSandboxDirectory("MailNested"), budget: ArchiveBudget(), depth: 1, isCancelled: { false }, progress: nil)
+        let found = try FileImportService.importCandidates(in: folder, unpacking: unpacking)
+        XCTAssertEqual(found.books.map(\.lastPathComponent).sorted(), ["one.EML", "two.mbox"])
+        let archive = try makeTemporaryZip(prefix: "MailZip", orderedEntries: [
+            TestZIPEntry("Books/one.EML", first), TestZIPEntry("Books/two.mbox", second),
+        ])
+        let result = try FileImportService.importZip(from: archive)
+        for book in result.books {
+            addTeardownBlock { try? FileManager.default.removeItem(at: book.tmbDirectory) }
+        }
+        XCTAssertTrue(result.failures.isEmpty, "\(result.failures)")
+        XCTAssertEqual(result.books.map(\.format), [.email, .email])
+        XCTAssertEqual(result.books.map(\.title).sorted(), ["Desk", "two"])
+    }
+
+    /// An import cancelled before its first read opens neither source.
+    func testCancel() throws {
+        let cancellation = ImportCancellation()
+        cancellation.cancel()
+        for name in ["desk.eml", "desk.mbox"] {
+            let url = try file("Subject: Update\n\nHello", name: name)
+            ImportCancellation.$current.withValue(cancellation) {
+                XCTAssertThrowsError(try EmailParser.markdown(url: url)) { XCTAssertTrue($0 is ImportCancelled) }
+            }
+        }
+    }
+
     /// Write only a new fixture in the test sandbox.
     private func file(_ text: String, name: String = "Desk.eml") throws -> URL {
         let url = try makeSandboxDirectory("Mail").appendingPathComponent(name)

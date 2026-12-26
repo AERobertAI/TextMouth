@@ -1042,6 +1042,39 @@
 		<dict>
 			<key>CFBundleTypeExtensions</key>
 			<array>
+				<string>eml</string>
+			</array>
+			<key>CFBundleTypeName</key>
+			<string>Email Message</string>
+			<key>CFBundleTypeRole</key>
+			<string>Viewer</string>
+			<key>LSHandlerRank</key>
+			<string>Alternate</string>
+			<key>LSItemContentTypes</key>
+			<array>
+				<string>com.textmouth.eml</string>
+				<string>public.email-message</string>
+			</array>
+		</dict>
+		<dict>
+			<key>CFBundleTypeExtensions</key>
+			<array>
+				<string>mbox</string>
+			</array>
+			<key>CFBundleTypeName</key>
+			<string>Mailbox</string>
+			<key>CFBundleTypeRole</key>
+			<string>Viewer</string>
+			<key>LSHandlerRank</key>
+			<string>Alternate</string>
+			<key>LSItemContentTypes</key>
+			<array>
+				<string>com.textmouth.mbox</string>
+			</array>
+		</dict>
+		<dict>
+			<key>CFBundleTypeExtensions</key>
+			<array>
 				<string>fb2</string>
 			</array>
 			<key>CFBundleTypeName</key>
@@ -1753,6 +1786,48 @@
 					<string>kfx-zip</string>
 					<string>azw8</string>
 					<string>kpf</string>
+				</array>
+			</dict>
+		</dict>
+		<dict>
+			<key>UTTypeConformsTo</key>
+			<array>
+				<string>public.email-message</string>
+			</array>
+			<key>UTTypeDescription</key>
+			<string>Email Message</string>
+			<key>UTTypeIdentifier</key>
+			<string>com.textmouth.eml</string>
+			<key>UTTypeTagSpecification</key>
+			<dict>
+				<key>public.filename-extension</key>
+				<array>
+					<string>eml</string>
+				</array>
+				<key>public.mime-type</key>
+				<array>
+					<string>message/rfc822</string>
+				</array>
+			</dict>
+		</dict>
+		<dict>
+			<key>UTTypeConformsTo</key>
+			<array>
+				<string>public.data</string>
+			</array>
+			<key>UTTypeDescription</key>
+			<string>Mailbox</string>
+			<key>UTTypeIdentifier</key>
+			<string>com.textmouth.mbox</string>
+			<key>UTTypeTagSpecification</key>
+			<dict>
+				<key>public.filename-extension</key>
+				<array>
+					<string>mbox</string>
+				</array>
+				<key>public.mime-type</key>
+				<array>
+					<string>application/mbox</string>
 				</array>
 			</dict>
 		</dict>

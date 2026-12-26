@@ -97,6 +97,8 @@ package enum BookFormat: String, Codable, CaseIterable {
     // above): TextMouth 0.2.1 to 0.6.10 opens a library that holds one
     // without it, and one before 0.2.1 refuses the library.
     case fictionBook
+    // One message or a mailbox. This name is stored in the library (FMT45).
+    case email
 
     /// The caption reader of a standalone book, never a podcast's JSON.
     package var captionFormat: TimedTextFormat? {
@@ -165,6 +167,7 @@ package enum BookFormat: String, Codable, CaseIterable {
         // Translators: Name of the book format of a spreadsheet made with Apple's Numbers app (Numbers is the app's name), shown in a book's information, the format column, and the duplicate finder.
         case .iworkNumbers: return InterfaceText.line("bookFormat.displayName.iworkNumbers", "Numbers Spreadsheet")
         case .fictionBook: return "FictionBook"
+        case .email: return EmailWording.format
         }
     }
 
@@ -192,6 +195,7 @@ package enum BookFormat: String, Codable, CaseIterable {
         case .iworkPages: return "Pages Document"
         case .iworkKeynote: return "Keynote Presentation"
         case .iworkNumbers: return "Numbers Spreadsheet"
+        case .email: return "Email" // l10n: no (debug log)
         // The names that read the same in every language.
         case .epub, .html, .ssml, .daisy, .pdf, .csv, .webVTT, .subRip, .lrc, .ttml, .fictionBook: return displayName
         }
@@ -299,6 +303,7 @@ package enum BookFormat: String, Codable, CaseIterable {
         // A .fb2.zip is an archive that holds one, opened as every archive
         // of books is.
         case .fictionBook: return ["fb2"]
+        case .email: return ["eml", "mbox"]
         }
     }
 
@@ -404,7 +409,7 @@ package enum BookFormat: String, Codable, CaseIterable {
     package var stopsAtCancelWhileReadingText: Bool {
         switch self {
         case .rtf, .rtfd, .doc, .odt, .wordml, .docx, .braille, .daisy, .slides, .spreadsheet, .csv,
-             .iworkPages, .iworkKeynote, .iworkNumbers, .mobi, .kfx, .ttml, .picture, .comic, .fictionBook:
+             .iworkPages, .iworkKeynote, .iworkNumbers, .mobi, .kfx, .ttml, .picture, .comic, .fictionBook, .email:
             return true
         case .epub, .txt, .webVTT, .subRip, .lrc, .markdown, .html, .webarchive, .ssml, .pdf, .audio:
             return false

@@ -66,8 +66,8 @@ final class OnDiskContractTests: XCTestCase {
     /// same reason: 0.2.1 to 0.6.2 open a library that holds one without it.
     /// "lrc" and "ttml" (FMT37, December 21, 2026) were added at the end for
     /// that reason too: 0.2.1 to 0.6.10 open one without them.
-    /// "fictionBook" (FMT26, December 21, 2026) was added last, and 0.2.1 to
-    /// 0.6.10 open without it.
+    /// "fictionBook" (FMT26, December 21, 2026) was added next, and 0.2.1 to
+    /// 0.6.10 open without it. Through 0.6.13 they open without email (FMT45).
     func testEveryBookFormatIsSavedUnderItsOwnName() {
         XCTAssertEqual(
             BookFormat.allCases.map(\.rawValue),
@@ -79,7 +79,7 @@ final class OnDiskContractTests: XCTestCase {
                 "spreadsheet", "csv",
                 "iworkPages", "iworkKeynote", "iworkNumbers",
                 "webVTT", "subRip", "lrc", "ttml",
-                "fictionBook",
+                "fictionBook", "email",
             ],
             Self.because("a BookFormat's raw value, or the cases", Self.formatForces)
         )
@@ -839,7 +839,7 @@ final class OnDiskContractTests: XCTestCase {
         XCTAssertEqual(
             withoutPages,
             // A delimited text (FMT15) has rows, each cell as it is written.
-            ["markdown", "webarchive", "ssml", "audio", "csv", "webVTT", "subRip", "lrc", "ttml", "fictionBook"],
+            ["markdown", "webarchive", "ssml", "audio", "csv", "webVTT", "subRip", "lrc", "ttml", "fictionBook", "email"],
             Self.because("the formats without pages", forces)
         )
     }
