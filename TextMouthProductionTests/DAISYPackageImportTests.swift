@@ -962,6 +962,29 @@ final class DAISYPackageImportTests: XCTestCase {
         XCTAssertEqual(try folderEntries(), Set(result.books.map(\.tmbDirectoryName)))
     }
 
+    /// The package's checksum counts a chapter's bytes but does not read
+    /// them. Two editions of the same length must keep their archive even
+    /// when they count as a single book to duplicate detection (B261).
+    func testSkippingADifferentEditionOfTheSameLengthKeepsTheArchive() throws {
+        var changed = Fixtures.packageBook
+        let path = "content/timetables.xml"
+        let earlier = try XCTUnwrap(changed[path])
+        let later = earlier.replacingOccurrences(of: "north pier", with: "south pier")
+        XCTAssertNotEqual(earlier, later)
+        XCTAssertEqual(earlier.utf8.count, later.utf8.count)
+        changed[path] = later
+        var entries = Self.archiveEntries(Fixtures.packageBook, inFolder: "First")
+        entries.merge(Self.archiveEntries(changed, inFolder: "Second")) { first, _ in first }
+        let archive = try makeArchive(entries)
+
+        let result = try FileImportService.importZip(from: archive, toFolder: folderPath)
+
+        XCTAssertEqual(result.books.count, 1)
+        XCTAssertEqual(result.skippedDuplicates, 1)
+        XCTAssertTrue(result.keepsOriginal)
+        XCTAssertTrue(result.skippedUnproven)
+    }
+
     /// A DAISY book in an archive that cannot be imported is named once in
     /// the batch's summary, by its folder, with the reason; the archive's
     /// other books still import.

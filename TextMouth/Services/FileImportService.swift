@@ -3221,6 +3221,15 @@ enum FileImportService {
         // naming one of them never becomes a second row of it.
         var seenBookIDs = existingBookIDs
 
+        /// Name loose books even when the book beside them was skipped
+        /// as a duplicate. They are still only in the original archive.
+        func noteBooksLeftOut(_ leftovers: ArchiveLeftovers?, in file: URL) {
+            guard let leftovers, !leftovers.otherBooks.isEmpty else { return }
+            failures.append(ZipImportFailure(
+                fileName: file.lastPathComponent, message: ArchiveLeftoversWording.notImported(leftovers.otherBooks)
+            ))
+        }
+
         /// Report every skipped companion before the extraction is removed,
         /// even when cancellation stopped the batch at a later book.
         func result(cancellation: ZipImportCancellation? = nil) -> ZipImportResult {
@@ -3297,9 +3306,21 @@ enum FileImportService {
             if isKnownChecksum || isListedBook {
                 skippedDuplicates += 1
                 companions.note(beside: fileURL, cameIn: false, copy: hash.flatMap { verifiedAudio[$0] })
-                // A package can hold another file of the listed book, and
-                // places, notes and an edited text of its own.
-                if package != nil { skippedUnproven = true }
+                // A TextMouth package can have places and notes of its own.
+                // A loose DAISY or BARD book's checksum covers the entry
+                // file and the other files' names and sizes, not their
+                // contents. The same applies to a BARD ZIP, which may also
+                // hold a separate book beside the volumes (B261).
+                if package != nil || DAISYParser.isPackageEntryFile(fileURL)
+                    || (isFolder(fileURL) && DAISYParser.isDAISYDirectory(url: fileURL)) {
+                    skippedUnproven = true
+                } else if fileURL.pathExtension.lowercased() == "zip", BardBraillePackage.isPackageZip(url: fileURL) {
+                    skippedUnproven = true
+                    if let bard = try? BardBraillePackage.open(at: fileURL) {
+                        let left = bardArchiveLeftovers(of: bard, archiveName: fileURL.lastPathComponent)
+                        noteBooksLeftOut(left, in: fileURL)
+                    }
+                }
                 progress?(.importing(done: number, total: total, skippedDuplicate: true))
                 continue
             }
@@ -3326,11 +3347,7 @@ enum FileImportService {
                     verifiedAudio[imported.book.md5Hash] = imported.book
                 }
                 if imported.tookOnlyPartOfOriginal { tookOnlyPartOfABook = true }
-                if let left = imported.archiveLeftovers, !left.otherBooks.isEmpty {
-                    failures.append(ZipImportFailure(
-                        fileName: fileURL.lastPathComponent, message: ArchiveLeftoversWording.notImported(left.otherBooks)
-                    ))
-                }
+                noteBooksLeftOut(imported.archiveLeftovers, in: fileURL)
                 if !imported.report.isComplete {
                     incompleteBooks.append(
                         ZipImportFailure(

@@ -761,6 +761,25 @@ final class BardBrailleTests: XCTestCase {
         XCTAssertFalse(notice.contains("DAISY"))
     }
 
+    /// A batch skips a second copy by the package's checksum, which says
+    /// nothing about a book beside the volumes in that second ZIP (B261).
+    func testSkippingABardPackageCannotLoseAnotherBookBesideIt() throws {
+        let files = try volumeFiles()
+        let first = try packageZip(volumes: files)
+        var extra = files
+        extra["instructions.txt"] = Data("Check the inside cover.".utf8)
+        let second = try packageZip(volumes: extra)
+        XCTAssertEqual(try FileImportService.importHash(of: first), try FileImportService.importHash(of: second))
+
+        let result = FileImportService.importSupportedFiles([first, second], toFolder: folderPath)
+        for book in result.books { addTeardownBlock { try? FileManager.default.removeItem(at: book.tmbDirectory) } }
+
+        XCTAssertEqual(result.books.count, 1)
+        XCTAssertEqual(result.skippedDuplicates, 1)
+        XCTAssertTrue(result.keepsOriginal)
+        XCTAssertTrue(try XCTUnwrap(result.failureSummary).contains("instructions.txt"))
+    }
+
     /// A package file imported with its volumes beside it keeps them in its
     /// package, and nothing else from its folder; the book then reads after
     /// the folder is gone.
