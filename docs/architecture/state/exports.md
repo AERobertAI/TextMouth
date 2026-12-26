@@ -154,8 +154,9 @@ Spoken audio (FMT43; 0.4.2): a text book, or a range of its headings, spoken by 
   Waits are bounded by StallLimits: the first buffer gets 2 ms for each UTF-16 unit of the utterance and never less than 3 minutes, and the gap between buffers is 60 seconds.
   SpeechExportEncoder writes M4B, M4A, and MP3 (MP3Tag.maximumChapters is 255; the range's headings beyond it have no chapter).
   The file is moved into the chosen folder as the job's last step, so the chapters stay until it is in place. copyExclusively fails, removing what it made, when close() fails.
-- The kept chapters: one file for each chapter in this Mac's Caches folder, in Speech Export, matched by the book's text, voice, rate, and pitch, so a stale chapter is never used.
-  They end when TextMouth quits, a different export starts, or the book's voice, text, substitution rules, or pauses change, and SpeechExportStore.sweep empties the folder at the Mac's launch. iOS does not sweep yet.
+- The kept chapters: one file for each chapter in the device's Caches folder, in Speech Export, matched by the book's text, voice, rate, and pitch, so a stale chapter is never used.
+  On the Mac they end when TextMouth quits, a different export starts, or the book's voice, text, substitution rules, or pauses change, and SpeechExportStore.sweep empties the folder at the Mac's launch.
+  The iPhone keeps them through a quit, for a week (see [Spoken audio and the session](exports-iphone.md#spoken-audio-and-the-session)).
   Export refuses a destination in this folder, for any kind of export.
 - A quit: SpeechExportsUnderWay is a QuitHold.Work (kind "speech exports") in AppDelegate's held work, beside feed downloads and re-reads.
   The whole quit is in [Launch](../launch.md).
