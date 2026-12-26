@@ -413,7 +413,8 @@ final class DOCXStructureTests: XCTestCase {
 
     /// A list instance with a start override (how Word stores "Set
     /// Numbering Value") numbers its first item from the override, though
-    /// another instance of the same definition has counted before it.
+    /// another instance of the same definition has counted before it. In
+    /// Markdown it is a list of its own, which would count on from 2 otherwise.
     func testStartOverrideNumbersItsInstanceFromTheOverride() throws {
         let reading = try read(body: [
             Self.listItem("Strip the old finish", numId: "1", level: 0),
@@ -430,8 +431,9 @@ final class DOCXStructureTests: XCTestCase {
         XCTAssertEqual(reading.markdown, """
         1. Strip the old finish
         2. Sand the surface
-        5. Wipe away the dust
-        6. Apply the first coat
+
+        5) Wipe away the dust
+        6) Apply the first coat
         """)
     }
 
@@ -459,9 +461,10 @@ final class DOCXStructureTests: XCTestCase {
         1. Thread the needle
         2. Knot the end
         3. Pierce the fold
-        8. Pass through the kettle stitch
-        9. Tie off the thread
-        10. Trim the tail
+
+        8) Pass through the kettle stitch
+        9) Tie off the thread
+        10) Trim the tail
         """)
     }
 
@@ -628,7 +631,7 @@ final class DOCXStructureTests: XCTestCase {
         <w:num w:numId="1"><w:abstractNumId w:val="0"/></w:num>
         """)
 
-        XCTAssertEqual(reading.markdown, "999999998. Penultimate\n999999999. Last\n999999999. Beyond")
+        XCTAssertEqual(reading.markdown, "999999998. Penultimate\n999999999. Last\n\n999999999) Beyond")
         XCTAssertEqual(reading.spoken, "Penultimate\n\nLast\n\nBeyond")
     }
 
@@ -1175,7 +1178,7 @@ final class DOCXStructureTests: XCTestCase {
             "<w:p><w:r><w:t>Formula:</w:t><w:br/><w:br/><w:t xml:space=\"preserve\">    f(x) = x * 2</w:t></w:r></w:p>"
         ])
 
-        XCTAssertEqual(reading.markdown, "Formula\\:\n\nf\\(x\\) \\= x \\* 2")
+        XCTAssertEqual(reading.markdown, "Formula\\:  \n\nf\\(x\\) \\= x \\* 2")
         XCTAssertEqual(reading.spoken, "Formula:\n\nf(x) = x * 2")
     }
 
@@ -1340,7 +1343,7 @@ final class DOCXStructureTests: XCTestCase {
         let docx = try makeTemporaryZip(prefix: "TextMouthDOCXStructure", entries: parts.mapValues { Data($0.utf8) })
         addTeardownBlock { try? FileManager.default.removeItem(at: docx) }
 
-        let markdown = try DOCXParser.extractMarkdown(from: docx, includesPages: false) { damage in
+        let markdown = try DOCXParser.extractMarkdown(from: docx, includesPages: false, keepsLineBreaks: true) { damage in
             XCTFail("Unexpected damage report: \(damage)", file: file, line: line)
         }
         let chapter = try MarkdownDocParser.parse(markdown: markdown).chapters[0]

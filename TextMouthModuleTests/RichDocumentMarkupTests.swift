@@ -254,6 +254,34 @@ final class RichDocumentMarkupTests: XCTestCase {
             """)
     }
 
+    /// Two numbered lists with nothing between them stay two, each with its
+    /// own numbers, and an item that starts again begins a list of its own.
+    func testListsSideBySideStayApart() throws {
+        /// The numbering of a Word document whose two lists are the same.
+        let level = "<w:lvl w:ilvl=\"0\"><w:start w:val=\"1\"/><w:numFmt w:val=\"decimal\"/></w:lvl>"
+        let numbering = "<w:numbering \(Self.docxNamespaces)>" + (0...1).map { "<w:abstractNum w:abstractNumId=\"\($0)\">\(level)</w:abstractNum>" }.joined()
+            + (1...2).map { "<w:num w:numId=\"\($0)\"><w:abstractNumId w:val=\"\($0 - 1)\"/></w:num>" }.joined() + "</w:numbering>"
+        let word = [(1, "One"), (1, "Two"), (2, "First"), (2, "Second")].map { list, words in
+            "<w:p><w:pPr><w:numPr><w:ilvl w:val=\"0\"/><w:numId w:val=\"\(list)\"/></w:numPr></w:pPr>\(docxRun(words))</w:p>"
+        }.joined()
+        let open = [["One", "Two"], ["First", "Second"]].map { list in
+            "<text:ordered-list>" + list.map { "<text:list-item>\(openParagraph($0))</text:list-item>" }.joined() + "</text:ordered-list>"
+        }.joined()
+        let rich = [("1.", "One"), ("2.", "Two"), ("1.", "First"), ("2.", "Second")].map { mark, words in
+            #"{\pntext\f0 "# + mark + #"\tab}\pard{\*\pn\pnlvlbody\pndec\pnstart1}"# + words + #"\par"# + "\n"
+        }.joined()
+        let samples: [Sample] = try [
+            ("Word document", docx(word, numbering: numbering)), ("OpenDocument", makeODT(body: open)), ("rich text", rtf(rich)),
+        ]
+        try check(samples, readAs: "1. One\n2. Two\n\n1) First\n2) Second")
+        for sample in samples {
+            XCTAssertEqual(try MarkdownDocParser.parseChapter(markdown: markdown(of: sample.url)).text, "One\n\nTwo\n\nFirst\n\nSecond", sample.name)
+        }
+        // The launch compares a text stored before pages with this one.
+        let before = try DOCXParser.extractMarkdown(from: XCTUnwrap(samples.first).url, includesPages: false)
+        XCTAssertEqual(before, "1. One\n2. Two\n1. First\n2. Second")
+    }
+
     // MARK: - Links
 
     /// One link over words in two styles is one link; a place in the document

@@ -269,7 +269,8 @@ package class DOCXToMarkdownConverter: DOCXSAXParser {
     /// Whether a line break (`w:br`, `w:cr`) stays one. As a plain line feed
     /// it reads as the end of a wrapped line: a space, and nothing at all
     /// between Chinese or Japanese words (B159). Without this the text is what
-    /// it was before pages, so it has no line between two parts either.
+    /// it was before pages, so it has no line between two parts either, and
+    /// any numbered item goes on with the list before it.
     private let keepsLineBreaks: Bool
 
     /// Whether this converter reads a notes part (`word/footnotes.xml`,
@@ -1115,9 +1116,10 @@ package class DOCXToMarkdownConverter: DOCXSAXParser {
         let indent: Int
         /// The column where its text begins, which a nested item must reach.
         let contentColumn: Int
-        /// Whether it is numbered: an item at its depth continues its
-        /// Markdown list only when the two are both numbered or both bulleted.
-        let isNumbered: Bool
+        /// Its number and what stands after that, nil for a bulleted item. An
+        /// item at its depth goes on with its Markdown list only when both are
+        /// bulleted, or when its number is the next.
+        let number: (value: Int, delimiter: Character)?
     }
 
     /// Write a list item reading `text` at list level `level` after `marker`.
@@ -1131,14 +1133,16 @@ package class DOCXToMarkdownConverter: DOCXSAXParser {
     /// the parent's text when that marker is wider, which keeps it inside
     /// the parent's text (CommonMark §5.2).
     ///
-    /// A numbered item that begins a new list at a number other than 1 is
-    /// written after a blank line: CommonMark lets only a list starting at 1
-    /// interrupt a paragraph, so otherwise its number would be read aloud as
-    /// words of the paragraph before it.
+    /// Markdown counts a list on from its first number, so an item whose
+    /// number isn't the next begins a list of its own, as the HTML converter
+    /// writes one (`NumberedListParts`): another list, or the next part of one
+    /// whose numbers jump. At a number other than 1 it follows a blank line:
+    /// CommonMark lets only a list starting at 1 interrupt a paragraph, so
+    /// otherwise its number would be read aloud as words of the paragraph
+    /// before it.
     private func writeListItem(_ text: String, level: Int, marker: DOCXListMarker) {
         // Items at this level or deeper are finished. The last of them to
-        // close stood at this item's depth, in the list this item continues
-        // when both are numbered or both bulleted.
+        // close stood at this item's depth, in the list this item may continue.
         var previousAtDepth: OpenListItem?
         while let innermost = paragraph.openListItems.last, innermost.level >= level {
             previousAtDepth = paragraph.openListItems.removeLast()
@@ -1146,22 +1150,23 @@ package class DOCXToMarkdownConverter: DOCXSAXParser {
         let parent = paragraph.openListItems.last
         let indent = parent.map { max($0.indent + 4, $0.contentColumn) } ?? 0
 
-        let markerText: String
-        switch marker {
-        case .bullet:
-            markerText = "- "
-        case .number(let number):
-            markerText = "\(number). "
-            if number != 1 && previousAtDepth?.isNumbered != true {
-                ensureBlankLine()
+        var number: (value: Int, delimiter: Character)?
+        if case .number(let value) = marker {
+            let before = previousAtDepth?.number
+            if let before, value == before.value + 1 || !keepsLineBreaks {
+                number = (value, before.delimiter)
+            } else {
+                number = (value, NumberedListParts.delimiter(after: before?.delimiter))
+                if value != 1 || before != nil { ensureBlankLine() }
             }
         }
+        let markerText = number.map { "\($0.value)\($0.delimiter) " } ?? "- "
         markdown += String(repeating: " ", count: indent) + markerText + text + "\n"
         paragraph.openListItems.append(OpenListItem(
             level: level,
             indent: indent,
             contentColumn: indent + markerText.count,
-            isNumbered: marker != .bullet
+            number: number
         ))
     }
 

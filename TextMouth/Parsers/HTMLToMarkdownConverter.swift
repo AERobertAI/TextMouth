@@ -238,7 +238,7 @@ package enum HTMLToMarkdownConverter {
         func ends(_ buffer: String) -> Bool { end == HTMLToMarkdownConverter.wordsEnd(of: buffer) }
 
         /// What stands after the numbers of a list that begins at the end of `buffer`.
-        func nextDelimiter(in buffer: String) -> Character { ends(buffer) && delimiter == "." ? ")" : "." }
+        func nextDelimiter(in buffer: String) -> Character { NumberedListParts.delimiter(after: ends(buffer) ? delimiter : nil) }
 
         /// Notes that `buffer` ends with a list whose numbers end in `delimiter`.
         func note(_ delimiter: Character, endOf buffer: String) {
