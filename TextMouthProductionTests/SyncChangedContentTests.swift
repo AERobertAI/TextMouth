@@ -1816,6 +1816,44 @@ final class SyncChangedContentTests: XCTestCase {
         }
     }
 
+    // MARK: - Two books in one package
+
+    /// Gives the Mac's package in `world` a second book, which names the same file, as an older import could leave two
+    /// (B328). The iPhone downloads it into a package of its own. The Mac's package then has the pointer of that second
+    /// book, whose ID this returns, since it went up last.
+    private func addSharingBook(to world: World) async throws -> UUID {
+        let id = UUID()
+        world.mac.host.library.books.append(Book(
+            id: id, title: "The Same Files", author: "Test Fixture", format: .txt,
+            filePath: world.macPackage.appendingPathComponent(Name.book).path, md5Hash: "sync-content-\(id.uuidString)",
+            folderPath: "", dateAdded: Date(timeIntervalSince1970: 1_600_000_050), tmbDirectoryName: world.macPackage.lastPathComponent
+        ))
+        await sync(world.mac)
+        await sync(world.phone)
+        _ = try await download(id, on: world.phone, from: world.folder)
+        await sync(world.phone)
+        await sync(world.mac)
+        XCTAssertEqual(StoreFetch.pointer(in: world.macPackage)?.bookID, id)
+        return id
+    }
+
+    /// The book that the package's pointer names leaves the Mac's library alone, and the text of the one that stays is
+    /// changed. That change has to reach the iPhone, and the Mac has to get the next one that is made there (B328).
+    func testTheBookThatStaysInASharedPackageGoesOnSyncing() async throws {
+        let world = try await makeWorld()
+        let other = try await addSharingBook(to: world)
+        world.mac.host.library.removeBook(id: other)
+        try write("The book, corrected on the Mac.", as: Name.book, in: world.macPackage)
+        await sync(world.mac)
+        await sync(world.phone)
+        XCTAssertEqual(text(of: Name.book, in: world.phonePackage), "The book, corrected on the Mac.")
+
+        try write("The book, corrected again on the iPhone.", as: Name.book, in: world.phonePackage)
+        await sync(world.phone)
+        await sync(world.mac)
+        XCTAssertEqual(text(of: Name.book, in: world.macPackage), "The book, corrected again on the iPhone.")
+    }
+
     // MARK: - What the merge lists
 
     /// The winning content of a book this device holds, naming another manifest, is listed as an update
