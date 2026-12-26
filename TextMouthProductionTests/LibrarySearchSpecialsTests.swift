@@ -23,7 +23,7 @@ final class LibrarySearchSpecialsTests: XCTestCase {
             swept += 1
             for ignoringCase in [true, false] {
                 let options: NSString.CompareOptions = ignoringCase ? [.caseInsensitive] : []
-                // Made for a finding only: three hundred thousand of them take a Debug build a second.
+                // Made for a finding only, not for every character swept.
                 var name: String { String(format: "U+%04X %@", value, ignoringCase ? "ignoring case" : "matching case") }
                 if Self.found("ab", in: "a" + String(scalar) + "b", options) {
                     unsound.append("\(name) is passed over between two letters")

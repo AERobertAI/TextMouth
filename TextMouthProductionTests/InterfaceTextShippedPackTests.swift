@@ -153,7 +153,7 @@ final class InterfaceTextShippedPackTests: XCTestCase {
     /// `Shipped`, read once for all the tests, none of which can change it; nil once the class is done with it.
     private nonisolated(unsafe) static var shippedOnce: Result<Shipped, Error>?
 
-    /// Lets go of the catalog, some 50,000 texts.
+    /// Lets go of the catalog: every line's text in 25 languages.
     override class func tearDown() {
         shippedOnce = nil
         super.tearDown()

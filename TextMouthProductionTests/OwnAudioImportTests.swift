@@ -416,8 +416,7 @@ final class OwnAudioImportTests: XCTestCase {
                     // had a hand in: a reader and the converter cannot be
                     // wrong together (as they were of 20 bits in 24, each
                     // sample 16 times too large). Decoding the source here
-                    // again would say nothing more, and takes as long as the
-                    // conversion.
+                    // again would say nothing more.
                     let unused = Int32(32 - sample.bits)
                     XCTAssertEqual(written.count, sample.frames * sample.channels, sample.path)
                     XCTAssertTrue(written.allSatisfy { ($0 >> unused) << unused == $0 }, "\(sample.path): bits below the source's depth")

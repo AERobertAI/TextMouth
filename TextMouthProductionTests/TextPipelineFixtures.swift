@@ -918,8 +918,8 @@ enum TextPipelineFixtures {
         let content = """
         <html><body><h1 id="t1">The Weir</h1><p>Water over the weir.</p><h1 id="t2">The Sluice</h1><p>The sluice gate.</p></body></html>
         """
-        // The pattern is doubled until it is long enough: 32 MB written a byte
-        // at a time take a Debug build seconds.
+        // The pattern is doubled until it is long enough, not written a byte
+        // at a time: the largest is 32 MB.
         var audio = Data("ID3 stand-in audio frame ".utf8.prefix(audioBytes))
         while audio.count < audioBytes { audio.append(audio.prefix(audioBytes - audio.count)) }
         return [

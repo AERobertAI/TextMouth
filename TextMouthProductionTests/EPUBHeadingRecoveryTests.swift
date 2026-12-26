@@ -195,8 +195,8 @@ final class EPUBHeadingRecoveryTests: XCTestCase {
     /// this, so its limit is lifted here, to hold the walk to itself.
     func testNavigationDocumentNestedThousandsDeepIsReadOnAWorkerStack() throws {
         // Deep enough for the walks that called themselves: in a debug build they
-        // took 1,724 bytes of the stack a level, ten times what the worker has
-        // here, and 253 (the page lists' search), half as much again as it has.
+        // took 1,765 bytes of the stack a level, ten times what the worker has
+        // here, and 259 (the page lists' search), half as much again as it has.
         // Not deeper: the parse and the guard's pass look down the open elements
         // for each list, so their time grows as the square of the depth.
         let depth = 3_000

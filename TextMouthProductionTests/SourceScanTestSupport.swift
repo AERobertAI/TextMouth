@@ -48,7 +48,7 @@ struct AppSourceFile {
         for case let url as URL in files where url.pathExtension == "swift" {
             sources.append(AppSourceFile(
                 name: url.lastPathComponent,
-                // Resolving every file's links takes longer than reading it, and is needed only for one named another way.
+                // Links are resolved only for a file named another way than by the folder's resolved path.
                 path: url.path.hasPrefix(prefix) ? String(url.path.dropFirst(prefix.count)) : relativePath(of: url, in: resolvedRoot),
                 text: try String(contentsOf: url, encoding: .utf8)
             ))
