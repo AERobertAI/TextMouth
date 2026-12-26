@@ -177,7 +177,7 @@ A failure that begins with SETTINGS_STORE_LOST_WRITE is the store's and not the 
   They are opt-in, since they take minutes or need a run of their own, and each group runs when its variable is 1; xcodebuild hands a variable whose name starts with TEST_RUNNER_ to the test host without that prefix:
   - TEST_RUNNER_TEXTMOUTH_LARGE_BENCHMARKS: the speech-preparation benchmarks at the sizes too slow to time in every run, those that time the system synthesizer, muted, and the first speech engine.
     On GitHub a request by hand with `"large_benchmarks": true` sets it, for the iPhone's tests too.
-    `PhoneFileEditorMemoryTests` then also logs what other text sizes and the other text system take; every run on GitHub holds the largest text the editor opens to its budget.
+    `PhoneFileEditorMemoryTests` then also logs what each text size and the other text system take; every run on GitHub checks all of them, and holds the largest text the editor opens to its budget.
     Three of those four mean something only when each runs alone, named with -only-testing, in a process of its own.
   - TEST_RUNNER_TEXTMOUTH_VIEW_BENCHMARKS:
     - ViewsAndWindowsBenchmarks, which measure what a change of the library costs the list, what a playing reader costs its sheets, what a closed reader still holds, and how many test sandboxes the temporary folder holds, and
