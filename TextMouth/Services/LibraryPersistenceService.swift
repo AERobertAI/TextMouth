@@ -212,10 +212,10 @@ enum LibraryPersistenceService {
         saveQueue.sync { indexWritesSuspended }
     }
 
-    /// How long a snapshot waits before library.json is written: newer
-    /// snapshots arriving meanwhile replace it, so a burst of changes is
-    /// written once.
-    private static let saveDelay: TimeInterval = 0.5
+    /// How long a snapshot waits before library.json, or a book's record, is
+    /// written: newer snapshots arriving meanwhile replace it, so a burst of
+    /// changes is written once.
+    static let saveDelay: TimeInterval = 0.5
 
     /// How long library.json may wait to take a reading checkpoint
     /// (`saveReadingCheckpoint(_:of:writingWithin:)`, PERF15): five minutes,
@@ -1161,7 +1161,7 @@ enum LibraryPersistenceService {
             let generation = (bookInfoGenerations[book.id] ?? 0) &+ 1
             bookInfoGenerations[book.id] = generation
 
-            bookInfoSaveQueue.asyncAfter(deadline: .now() + 0.5) {
+            bookInfoSaveQueue.asyncAfter(deadline: .now() + saveDelay) {
                 guard bookInfoGenerations[book.id] == generation,
                       let update = pendingBookInfos.removeValue(forKey: book.id) else { return }
                 writeQueuedBookInfo(update.book, contentIndex: update.contentIndex)
