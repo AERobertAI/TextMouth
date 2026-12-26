@@ -566,6 +566,29 @@ final class AudiobookAudioExportTests: XCTestCase {
 
     // MARK: - A List Beside It
 
+    /// A new file arriving after the dialog opened is outside the chosen
+    /// audio. A CUE made from a fresh listing would describe a different
+    /// book. Refuse the list while keeping the two offered tracks.
+    func testACueCannotDescribeADifferentSetOfTracks() async throws {
+        let world = try makeIntegrationWorld("Audio List Changed")
+        let book = try world.makeSilentAudioBook(title: "Port Fees", trackDurations: [1, 1])
+        let offer = BookExportService.offer(for: book)
+        let destination = try makeSandboxDirectory("Audio List Changed Result")
+        try ToneWriting.writeWAVE([.silence(3)], to: book.bookFileURL.appendingPathComponent("03.wav"), sampleRate: 8_000)
+        let before = try contents(of: book.bookFileURL)
+        var chosen = conversions(.flac)
+        chosen[.headings] = .chapterList(.cueSheet, of: .headings)
+
+        let outcome = BookExportService.export([offer], kinds: [.audio, .headings], conversions: chosen, to: destination)
+
+        XCTAssertEqual(outcome.failures.map(\.reason), [AudioExportError.changedSource("Port Fees").localizedDescription])
+        XCTAssertEqual(try names(in: destination), ["Port Fees.flac"])
+        let read = try await AudioEditBase.load(destination.appendingPathComponent("Port Fees.flac"), name: "Port Fees.flac")
+        XCTAssertEqual(Double(read.frames) / read.sampleRate, 2, accuracy: Self.tolerance)
+        XCTAssertEqual(read.chapters.count, 2)
+        XCTAssertEqual(try contents(of: book.bookFileURL), before)
+    }
+
     /// A CUE sheet exported together with the joined file names that file and
     /// gives each heading its time there; beside tracks converted each on its
     /// own, it names them in their new format.

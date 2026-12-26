@@ -123,9 +123,8 @@ extension BookExportService {
     /// The book's folder as it was offered. Record each file once, in its
     /// playback order, and resolve the chapter names against the same listing.
     static func folderSource(
-        at folder: URL, listed: ListedTracks, record: BookInfo?, title: String
+        at folder: URL, listed: ListedTracks, index: BookContentIndex?, title: String, details: NamedDetails
     ) -> AudioExportSource {
-        let index = record?.contentIndex
         let tracks = exportedTrackNames(listed: listed, index: index).map {
             AudioExportSource.Track(path: $0.path, in: folder, name: $0.name, title: $0.title)
         }
@@ -144,7 +143,7 @@ extension BookExportService {
         }
         return AudioExportSource(
             folder: folder, tracks: tracks, headings: headings, title: title,
-            details: record?.metadata.details?.over(NamedDetails()) ?? NamedDetails(),
+            details: details,
             missingTracks: missingTracks(listed: listed, index: index)
         )
     }
@@ -217,8 +216,8 @@ extension BookExportService {
 
     // MARK: Lists Beside It
 
-    /// `entries`, the headings or bookmarks of the book whose audio is at
-    /// `audio`, as they stand in the audio `conversion` makes, exported
+    /// `entries`, the headings or bookmarks of the book, as they stand
+    /// in the audio `conversion` makes from the offered tracks, exported
     /// together with their list: in files of its format, and, for tracks
     /// joined into the file named after the book, `stem`, each later by the
     /// tracks before its own.
@@ -226,25 +225,23 @@ extension BookExportService {
     static func entries(
         _ entries: [ChapterListEntry],
         in conversion: AudioExportConversion,
-        ofAudioAt audio: URL,
+        tracks source: AudioExportSource?,
         stem: String,
         access: MaintenanceFileAccess,
         cancellation: BookExportCancellation
     ) throws -> [ChapterListEntry] {
-        guard isFolder(audio), conversion.joinsTracks else {
+        guard let source, conversion.joinsTracks else {
             return entries.map {
                 ChapterListEntry(title: $0.title, file: conversion.fileName(($0.file as NSString).deletingPathExtension), start: $0.start)
             }
         }
-        let listed = try access.read(audio) { try audioFiles(in: audio) }
-        let record = try savedAudioRecord(inPackage: audio.deletingLastPathComponent(), access: access)
-        let source = folderSource(at: audio, listed: listed, record: record, title: stem)
         try source.check(access: access, cancellation: cancellation)
         let starts = Dictionary(
             zip(source.tracks.map { "\(stem)/\($0.name)" }, try AudioExportJob.starts(of: source, cancellation: cancellation))
         ) { first, _ in first }
-        return entries.map {
-            ChapterListEntry(title: $0.title, file: conversion.fileName(stem), start: $0.start + (starts[$0.file] ?? 0))
+        return try entries.map { entry in
+            guard let start = starts[entry.file] else { throw AudioExportError.changedSource(stem) }
+            return ChapterListEntry(title: entry.title, file: conversion.fileName(stem), start: entry.start + start)
         }
     }
 }

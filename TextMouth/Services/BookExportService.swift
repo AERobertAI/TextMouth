@@ -309,7 +309,7 @@ enum BookExportConversion: Sendable, Equatable {
 
     /// An audiobook's headings (FMT24) or bookmarks (FMT06), as the source
     /// says, written as a chapter list in the format: made from its audio
-    /// and its saved record (`BookExportService.chapterListEntries(of:ofAudioAt:stem:access:)`).
+    /// and its saved record (`BookExportService.chapterListEntries`).
     case chapterList(ChapterListFormat, of: ChapterListSource)
 
     /// An audiobook's audio in another format (FMT30): the whole book, or the
@@ -623,7 +623,10 @@ enum BookExportService {
         } catch {
             return BookExportItem(kind: .audio, folderName: stem, files: [], fileInCloud: book.tmbDirectory)
         }
-        let source = folderSource(at: file, listed: listed, record: record, title: book.title)
+        let source = folderSource(
+            at: file, listed: listed, index: record?.contentIndex, title: book.title,
+            details: record?.metadata.details?.over(NamedDetails()) ?? NamedDetails()
+        )
         guard !source.tracks.isEmpty || !source.missingTracks.isEmpty else { return nil }
         let files = source.tracks.map { audioCopy($0, in: file) }
         return BookExportItem(
@@ -786,20 +789,25 @@ enum BookExportService {
     /// Bookmarks (FMT06): each where the reader plays it (`bookmarkPlace`),
     /// named by its name, or "Bookmark N" without one, in the order of their
     /// numbers.
+    /// An accompanying folder of tracks must still match `offered`. A
+    /// renamed or reordered track could otherwise make a CUE point into
+    /// another recording.
     /// - Throws: `ChapterListExportError.noHeadings` when the book has no
-    ///   saved index; the error reading the package or listing the folder.
+    ///   saved index, `AudioExportError.changedSource` on a mismatch, or
+    ///   the error reading the package or listing the folder.
     static func chapterListEntries(
         of source: ChapterListSource,
         ofAudioAt audio: URL,
         stem: String,
-        access: MaintenanceFileAccess
+        access: MaintenanceFileAccess,
+        matching offered: AudioExportSource? = nil
     ) throws -> [ChapterListEntry] {
         let package = audio.deletingLastPathComponent()
         let record = try access.read(package, { try BookInfo.load(from: package) })
         guard let index = record.contentIndex, !index.chapters.isEmpty else {
             throw ChapterListExportError.noHeadings
         }
-        let exportedName = try exportedFileNames(of: index, audio: audio, stem: stem, access: access)
+        let exportedName = try exportedFileNames(of: index, audio: audio, stem: stem, access: access, matching: offered)
         switch source {
         case .headings:
             let starts = try headingStarts(of: index, audio: audio, access: access)
@@ -825,14 +833,25 @@ enum BookExportService {
         of index: BookContentIndex,
         audio: URL,
         stem: String,
-        access: MaintenanceFileAccess
+        access: MaintenanceFileAccess,
+        matching offered: AudioExportSource?
     ) throws -> (String?) -> String? {
         guard index.audioLayout?.namesChapterFiles == true else {
+            guard offered == nil else { throw AudioExportError.changedSource(stem) }
             let name = audio.lastPathComponent
             return { _ in name }
         }
         let listed = try access.read(audio) { try audioFiles(in: audio) }
-        let names = Dictionary(exportedTrackNames(listed: listed, index: index).map { ($0.path, $0.name) }) { first, _ in first }
+        let names: [String: String]
+        if let offered {
+            // Check the section starts too. A changed index can give the
+            // same file a new time without changing its name.
+            let current = folderSource(at: audio, listed: listed, index: index, title: offered.title, details: offered.details)
+            guard current == offered else { throw AudioExportError.changedSource(stem) }
+            names = Dictionary(offered.tracks.map { ($0.path, $0.name) }) { first, _ in first }
+        } else {
+            names = Dictionary(exportedTrackNames(listed: listed, index: index).map { ($0.path, $0.name) }) { first, _ in first }
+        }
         return { path in
             path.flatMap(listed.file(named:)).flatMap { names[$0] }.map { "\(stem)/\($0)" }
         }
@@ -1089,6 +1108,9 @@ enum BookExportService {
         let file: BookExportFile
         /// Where to write it.
         let target: URL
+        /// A chapter list exported beside these tracks must name the files
+        /// in the same order, even if the book is changed during export.
+        var accompanyingTracks: AudioExportSource?
         /// Where the book's pictures are, for a conversion that keeps them
         /// (DR22); nil for a book whose own file holds none its text names.
         var pictureSource: BookExportPictureSource? = nil
@@ -1153,6 +1175,7 @@ enum BookExportService {
         for (book, items) in exporting {
             let stem = fileNameStem(for: book.title)
             let pictureSource = BookExportPictureSource(book)
+            let audioSource = items.first { $0.kind == .audio }?.audioSource
             let bookFolder = foldersPerBook ? names.claim(stem, in: destination) : destination
             for item in items {
                 var folder = bookFolder
@@ -1165,9 +1188,11 @@ enum BookExportService {
                     let target = file.path.contains("/")
                         ? folder.appendingPathComponent(file.path)
                         : names.claim(file.path, in: folder)
-                    planned.append(PlannedFile(
+                    var output = PlannedFile(
                         book: BookExportBookName(book), file: file, target: target, pictureSource: pictureSource
-                    ))
+                    )
+                    if item.kind.chapterListSource != nil { output.accompanyingTracks = audioSource }
+                    planned.append(output)
                 }
             }
         }
@@ -1533,6 +1558,7 @@ enum BookExportService {
                     textBytes: planned.file.byteCount,
                     deepChapters: deepChapters,
                     chapterReached: chapterReached,
+                    accompanyingTracks: planned.accompanyingTracks,
                     audio: audio
                 )
                 missingPictures = pictures?.missing
@@ -1608,16 +1634,19 @@ enum BookExportService {
         textBytes: Int64,
         deepChapters: ExportDeepChapterDecider?,
         chapterReached: ExportChapterReport?,
+        accompanyingTracks: AudioExportSource?,
         audio: AudioExportConversion?
     ) throws {
         // A chapter list is made from the book's audio and its record, never
         // from the audio's bytes, which are not read whole.
         if case .chapterList(let format, let listSource) = conversion {
             let stem = fileNameStem(for: book.title)
-            var entries = try chapterListEntries(of: listSource, ofAudioAt: source, stem: stem, access: access)
+            var entries = try chapterListEntries(
+                of: listSource, ofAudioAt: source, stem: stem, access: access, matching: accompanyingTracks
+            )
             if let audio {
                 entries = try Self.entries(
-                    entries, in: audio, ofAudioAt: source, stem: stem, access: access, cancellation: cancellation
+                    entries, in: audio, tracks: accompanyingTracks, stem: stem, access: access, cancellation: cancellation
                 )
             }
             try cancellation.checkCancelled()
