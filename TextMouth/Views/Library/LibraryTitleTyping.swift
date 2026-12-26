@@ -197,9 +197,12 @@ struct LibraryTitleTyping: ViewModifier {
     /// Whether `characters`, pressed with `modifiers`, are typing: one or
     /// more letters, numbers, punctuation marks, symbols, or spaces, with
     /// neither Command nor Control; never a control character, or a function
-    /// key, which AppKit writes in the private-use area.
+    /// key, which AppKit writes in the private-use area and UIKit by a name,
+    /// such as "UIKeyInputPageDown". UIKit names Command-Period so too:
+    /// "UIKeyInputEscape", without Command (B332).
     nonisolated static func isTyping(_ characters: String, modifiers: EventModifiers) -> Bool {
-        guard !characters.isEmpty, !modifiers.contains(.command), !modifiers.contains(.control) else { return false }
+        guard !characters.isEmpty, !characters.hasPrefix("UIKeyInput"),
+              !modifiers.contains(.command), !modifiers.contains(.control) else { return false }
         return characters.unicodeScalars.allSatisfy { scalar in
             switch scalar.properties.generalCategory {
             case .control, .privateUse, .surrogate, .unassigned, .format, .lineSeparator, .paragraphSeparator:

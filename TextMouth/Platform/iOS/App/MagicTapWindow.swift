@@ -19,10 +19,12 @@ final class MagicTapWindow: UIWindow {
 
     let shortcutHosts = NSHashTable<PhoneShortcutHost>.weakObjects()
 
-    /// The two keys that iOS keeps from the app unless its menu has a command
-    /// for them (`TextMouthAppDelegate.buildMenu(with:)`): Command-Comma
-    /// (FR123) and Command-Period (B332). UIKit asks the window whether it can
-    /// do them now, and what they are called.
+    /// The two keys that need a command in the app's menu
+    /// (`TextMouthAppDelegate.buildMenu(with:)`): Command-Comma (FR123), and
+    /// Command-Period, whose press iOS names as Escape without Command, so
+    /// that `KeyBinding.phoneKey` can't tell it (B332). UIKit runs the
+    /// command once `pressesBegan` has passed the press on. It asks the
+    /// window whether it can do it now, and what it is called.
     static var menuCommands: [UIKeyCommand] {
         [
             priorityCommand(PhoneShortcuts.settings, title: PhoneRowWording.settingsTitle,

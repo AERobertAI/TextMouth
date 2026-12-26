@@ -75,7 +75,7 @@ struct PhoneShortcuts {
     /// (`KeyBinding.systemCommands`).
     static let settings = KeyBinding(key: ",", command: true)
     /// Stop in Search Library and Cancel on the Library's import and conversion cards. Stop in New Recording has it by
-    /// default. iOS never gives the app a plain press of it (`PhoneShortcutHost.stopTitle`).
+    /// default. It comes as a command of the menu (`MagicTapWindow.menuCommands`).
     static let stopProgress = KeyBinding(key: ".", command: true)
     /// Save in Book Information, even when the field takes the keyboard.
     static let saveBookInformation = KeyBinding(key: "return", command: true)
@@ -263,9 +263,8 @@ final class PhoneShortcutHost: UIView {
         !belongsToFrontScreen || shortcuts?.kind.isReaderSheet == true
     }
 
-    /// What Command-Period does on this screen now, as the title of its button, or nil while it does nothing. iOS keeps
-    /// a plain press of the key to itself (10 of 10 on iOS 27.2), and gives an app only a command that it has for it, so
-    /// the window asks each screen for one (`MagicTapWindow.menuCommands`).
+    /// What Command-Period does on this screen now, as the title of its button, or nil while it does nothing. The key
+    /// comes as a command of the menu, for which the window asks each screen (`MagicTapWindow.menuCommands`).
     ///
     /// It is an action that has the key, as Stop in New Recording does, or Cancel on a card of the Library. Most screens
     /// have neither, and end before anything reads their focus (B140).
