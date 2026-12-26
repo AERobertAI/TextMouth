@@ -2244,6 +2244,39 @@ extension ImportFinishedAfterDuplicateTests {
         ))
     }
 
+    /// A partially readable transcript still gives the listener its usable
+    /// words. Its archive has the only complete copy of the captions, whether
+    /// the tracks become one audiobook or the archive holds other books too.
+    func testPartialTranscriptKeepsItsArchiveAndNamesWhatWasMissed() throws {
+        let complete = "WEBVTT\n\n00:00.000 --> 00:00.300\nWords kept.\n\n"
+        let damaged = complete + "00:00.600 --> 00:00.100\nWords lost.\n\n"
+            + "00:00.500 --> 00:00.800\n" + String(repeating: "x", count: TimedTextLimits.maximumCueCharacters + 1)
+        let archive = try makeTemporaryZip(prefix: "PartialTranscript", entries: [
+            "Sample.wav": ToneWriting.wave([.silence(1)], sampleRate: 8_000), "Sample.vtt": Data(damaged.utf8)
+        ])
+        defer { try? FileManager.default.removeItem(at: archive) }
+
+        let imported = try FileImportService.importAudioZipWithReport(from: archive, toFolder: folderPath)
+        XCTAssertFalse(imported.mayDeleteOriginal)
+        XCTAssertFalse(imported.holdsAllOfOriginal)
+        let notice = try XCTUnwrap(imported.notice)
+        XCTAssertTrue(notice.contains("Sample.vtt"), notice)
+        XCTAssertTrue(notice.contains("1 timed passage was unreadable and left out."), notice)
+        XCTAssertTrue(notice.contains("1 timed passage was too long and cut short."), notice)
+        guard case .found(let transcript) = TranscriptStore.read(from: imported.book.tmbDirectory) else {
+            return XCTFail("The usable passages were not attached")
+        }
+        XCTAssertEqual(transcript.files.first?.sentences.first?.text, "Words kept.")
+        XCTAssertEqual(transcript.files.first?.sentences.count, 2)
+
+        // Exercise the batch path with exactly the same files and no other
+        // reason to keep the ZIP, even a duplicate in the library.
+        let batch = try FileImportService.importZip(from: archive, toFolder: folderPath)
+        XCTAssertTrue(batch.failures.isEmpty)
+        XCTAssertTrue(batch.keepsOriginal)
+        XCTAssertEqual(batch.notices.map(\.text), [notice])
+    }
+
     /// A ZIP of captions is a batch. One beside its audio in a mixed ZIP
     /// stays a transcript, and one in another folder still becomes a book.
     func testCaptionArchiveRoutingAndMixedBatch() throws {
