@@ -472,15 +472,19 @@ package struct RTFInterpreter {
         rest = rest[keyword.endIndex...]
 
         /// One quoted or unquoted argument. An unfinished quote is no argument.
+        /// Between quotes, a quote or a backslash of the text stands after a backslash.
         func argument() -> String? {
             rest = rest.drop(while: \.isWhitespace)
             guard let first = rest.first else { return nil }
             if first == "\"" {
                 rest = rest.dropFirst()
-                guard let end = rest.firstIndex(of: "\"") else { return nil }
-                let value = String(rest[..<end])
-                rest = rest[rest.index(after: end)...]
-                return value
+                var value = ""
+                while var next = rest.popFirst() {
+                    if next == "\"" { return value }
+                    if next == "\\", let escaped = rest.first, escaped == "\"" || escaped == "\\" { next = rest.removeFirst() }
+                    value.append(next)
+                }
+                return nil
             }
             let value = rest.prefix { !$0.isWhitespace }
             rest = rest[value.endIndex...]

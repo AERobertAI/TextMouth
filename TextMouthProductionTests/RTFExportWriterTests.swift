@@ -263,7 +263,8 @@ final class RTFExportWriterTests: XCTestCase {
             {\fldrslt{\ul the {\b map}}}} and {\field{\*\fldinst{HYPERLINK "mailto:desk@example.org"}}{\fldrslt{\ul mail}}}\~
             {\field{\fldinst hyperlink https://example.org/caf\'e9}{\fldrslt{\plain another}}}\~
             {\field{\*\fldinst HYPERLINK \\l "section"}{\fldrslt here}},
-            {\field{\*\fldinst HYPERLINK "https://example.org/z" \\z "https://example.org/not"}{\fldrslt there}} too.\par}
+            {\field{\*\fldinst HYPERLINK "https://example.org/z" \\z "https://example.org/not"}{\fldrslt there}} and\~
+            {\field{\*\fldinst HYPERLINK "https://example.org/?q=\\"a\\\\b\\"" \\o "a \\"tip\\""}{\fldrslt quoted}} too.\par}
             """#
         let html = try RTFDocumentReader.html(from: Data(source.utf8), includesPages: false)
         let text = try HTMLToMarkdownConverter.convert(html)
@@ -271,9 +272,10 @@ final class RTFExportWriterTests: XCTestCase {
         XCTAssertTrue(text.contains("[mail](<mailto:desk@example.org>)"), text)
         XCTAssertTrue(text.contains("[another](<https://example.org/café>)"), text)
         XCTAssertTrue(text.contains("[there](<https://example.org/z>)"), text)
+        XCTAssertTrue(text.contains(#"[quoted](<https://example.org/?q="a\\b">)"#), text)
         // A place in the document itself is no address, as in a Word document.
         XCTAssertTrue(text.contains(#" here\,"#) && !text.contains("section"), text)
-        XCTAssertEqual(try MarkdownDocParser.parseChapter(markdown: text).text, "See the map and mail another here,there too.")
+        XCTAssertEqual(try MarkdownDocParser.parseChapter(markdown: text).text, "See the map and mail another here,there and quoted too.")
     }
 
     /// No instruction, nested result in an instruction or hidden link can
