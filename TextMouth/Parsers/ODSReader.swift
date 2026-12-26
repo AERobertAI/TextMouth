@@ -42,19 +42,23 @@ package enum ODSReader {
     ///   and `ImportCancelled` when the import was cancelled.
     package static func write(_ package: ODTDocumentReader.Package, into writer: SheetBookWriter) throws {
         guard let content = try package.part(ODTDocumentReader.Package.contentPath) else { throw SheetReadError() }
-        try write(content: content, file: ODTDocumentReader.Package.contentPath, into: writer)
+        let reader = ODSContentReader(data: content, file: ODTDocumentReader.Package.contentPath, writer: writer)
+        // The print styles are optional. A broken styles part must not
+        // prevent a reading of the cells, and Cancel still ends the read.
+        if let sheet = reader.printStyles?.sheet {
+            let path = ODTDocumentReader.Package.stylesPath
+            if let data = try ImportCancellation.attempt({ try package.part(path) }) {
+                try ImportCancellation.attempt { try ODTStylesReader(data: data, file: path, sheet: sheet).read() }
+            }
+        }
+        try reader.read()
     }
 
     /// Writes the visible sheets of the flat spreadsheet whose bytes are
     /// `data` into `writer`.
     /// - Throws: As `write(_:into:)`.
     package static func write(flat data: Data, into writer: SheetBookWriter) throws {
-        try write(content: data, file: "the document", into: writer) // l10n: no (a parser's damage reason)
-    }
-
-    /// Reads the sheets of `content`, the part at `file`, into `writer`.
-    private static func write(content: Data, file: String, into writer: SheetBookWriter) throws {
-        try ODSContentReader(data: content, file: file, writer: writer).read()
+        try ODSContentReader(data: data, file: "the document", writer: writer).read() // l10n: no (a parser's damage reason)
     }
 
     /// The title and author the package's `meta.xml` names, each nil when it
@@ -84,6 +88,11 @@ package enum ODSReader {
 package final class ODSContentReader: ODTXMLReader {
     /// Takes the rows; nil when only the names are read.
     private let writer: SheetBookWriter?
+    /// A table style names its printed master page. In a flat file both
+    /// are in this part. In a package the master pages come from styles.xml.
+    fileprivate let printStyles: ODTStyleCollector?
+    private var inBody = false
+    private var tableMargins: [MarginText] = []
     /// Writes a stored value as a listener hears it. OpenDocument's dates
     /// are ISO 8601 text, so the epoch is never used.
     private let formatter = SheetCellFormatter()
@@ -156,6 +165,7 @@ package final class ODSContentReader: ODTXMLReader {
     /// Prepares to read `data`, the content at `file`, into `writer`.
     package init(data: Data, file: String, writer: SheetBookWriter?) {
         self.writer = writer
+        printStyles = writer != nil && MarginReading.current.readsHeadersAndFooters ? ODTStyleCollector(sheet: ODTStyleSheet()) : nil
         super.init(data: data, file: file, unreadable: SheetReadError())
     }
 
@@ -168,6 +178,11 @@ package final class ODSContentReader: ODTXMLReader {
             return fail(unreadable)
         }
         if writer == nil { names.startElement(name) }
+        if !inBody, let printStyles {
+            printStyles.start(name, attributes: attributes)
+            // A table in a master page is no worksheet.
+            if printStyles.isInMasterPage { return }
+        }
         switch name {
         case "office:document":
             // A flat document says what it is: a text document or a
@@ -178,6 +193,7 @@ package final class ODSContentReader: ODTXMLReader {
                 fail(unreadable)
             }
         case "office:body":
+            inBody = true
             // The names come before the body: a read for them ends here.
             if writer == nil { finishEarly() }
         case "style:style":
@@ -229,6 +245,12 @@ package final class ODSContentReader: ODTXMLReader {
     }
 
     package override func endElement(_ name: String) {
+        if !inBody, let printStyles {
+            let inMaster = printStyles.isInMasterPage
+            printStyles.end(name)
+            if printStyles.sheet.count > ODTStyleSheet.maximumStyles { return fail(unreadable) }
+            if inMaster { return }
+        }
         if writer == nil { names.endElement(name) }
         switch name {
         case "style:style":
@@ -254,6 +276,7 @@ package final class ODSContentReader: ODTXMLReader {
     }
 
     package override func characters(_ text: String) {
+        if !inBody, let printStyles, printStyles.isInMasterPage { return printStyles.characters(text) }
         if paragraph != nil {
             paragraph? += text
         } else if openFormat != nil {
@@ -274,6 +297,13 @@ package final class ODSContentReader: ODTXMLReader {
         }
         tableDepth = 1
         tableName = attributes["table:name"] ?? ""
+        // A workbook can contain many unused print styles. Only read a
+        // master selected by this visible table or its inherited style.
+        tableMargins = []
+        if let sheet = printStyles?.sheet,
+           let master = sheet.properties(family: "table", name: attributes["table:style-name"]).masterPage, !master.isEmpty {
+            tableMargins = sheet.masterPages.margins(from: master)
+        }
         hiddenColumns = IndexSet()
         describedColumn = 0
         wordedColumns = IndexSet()
@@ -286,7 +316,7 @@ package final class ODSContentReader: ODTXMLReader {
     private func beginRow(_ attributes: [String: String]) {
         if !hasBegunRows {
             // Every column is described before the first row.
-            writer?.beginSheet(named: tableName, hiddenColumns: hiddenColumns)
+            writer?.beginSheet(named: tableName, hiddenColumns: hiddenColumns, margins: tableMargins)
             hasBegunRows = true
         }
         rowRepeat = Self.repeatCount(attributes["table:number-rows-repeated"])
