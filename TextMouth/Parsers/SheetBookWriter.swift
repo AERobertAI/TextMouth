@@ -215,14 +215,18 @@ package final class SheetBookWriter {
         try write(Array(texts.prefix(limits.columnsPerRow)))
     }
 
+    /// Apply the same whitespace rule to each paragraph of a workbook
+    /// cell as to the whole cell. A spoken line can fold adjacent spaces,
+    /// but a track list can distinguish "Tape  1.wav" from "Tape 1.wav".
+    func cellText(_ text: String) -> String {
+        receiveRow == nil ? Self.singleLine(text) : text.trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
     /// Write one paragraph or pass on the separate cells. Skip empty rows
     /// in either case, counting only the rows that actually reached the reader.
     private func write(_ texts: [String]) throws {
         try ImportCancellation.throwIfCancelled()
-        var cells = texts.map { text in
-            let value = String(text.prefix(limits.charactersPerCell))
-            return receiveRow == nil ? Self.singleLine(value) : value.trimmingCharacters(in: .whitespacesAndNewlines)
-        }
+        var cells = texts.map { cellText(String($0.prefix(limits.charactersPerCell))) }
         while cells.last?.isEmpty == true { cells.removeLast() }
         guard !cells.isEmpty else { return }
         guard rowsWritten < limits.rowsPerSheet else {

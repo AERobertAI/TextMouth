@@ -115,6 +115,19 @@ final class AudioTrackListTests: XCTestCase {
         XCTAssertEqual(manifest.tracks, [.track(AudioManifestTrack(file: "a.wav", title: "A, B | C"))])
     }
 
+    /// The two file names sound alike when spoken as ordinary spreadsheet
+    /// text. Only the one with both spaces may supply the named chapter.
+    func testOpenDocumentMatchesAnExplicitRunOfSpaces() throws {
+        let rows = odsRow(odsCell("File") + odsCell("Title"))
+            + odsRow(odsCell(#"Tape<text:s text:c="2"/>1.wav"#) + odsCell("First"))
+        let url = try makeODSPackage(content: odsContentXML(odsTable("Index", rows)))
+        let manifest = try XCTUnwrap(AudioTrackList.manifest(
+            at: url, named: url.lastPathComponent, tracks: ["Tape 1.wav", "Tape  1.wav"]
+        ))
+        XCTAssertEqual(manifest.tracks, [.track(AudioManifestTrack(file: "Tape  1.wav", title: "First"))])
+        XCTAssertEqual(try sheetLines(of: url), ["# Index", "File, Title", "Tape 1.wav, First"])
+    }
+
     /// The optional read can give up, but never on just the rows past a
     /// limit, nor can a bad spreadsheet turn Cancel into a successful import.
     func testBoundsAndCancellation() throws {

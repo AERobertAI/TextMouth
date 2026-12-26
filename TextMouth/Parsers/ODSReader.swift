@@ -338,7 +338,10 @@ package final class ODSContentReader: ODTXMLReader {
     /// What a listener hears of the cell with `attributes` and the
     /// paragraphs read: see `ODSReader`.
     private func text(ofCellWith attributes: [String: String]) -> String {
-        let shown = paragraphs.map(SheetBookWriter.singleLine).filter { !$0.isEmpty }.joined(separator: " ")
+        // Keep an explicit run of spaces intact for a track list. A book
+        // still reads one space between words, even within a paragraph.
+        let normalize = writer?.cellText ?? SheetBookWriter.singleLine
+        let shown = paragraphs.map(normalize).filter { !$0.isEmpty }.joined(separator: " ")
         switch attributes["office:value-type"] {
         case "date":
             // The stored date, in the listener's language; the text shown
