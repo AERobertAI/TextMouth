@@ -17,7 +17,7 @@ import TextMouthParsers
 /// stereo book mono.
 ///
 /// It blocks the thread it runs on, as every step of an export does, and
-/// follows the export's Stop within a fraction of a second. The caller gives it
+/// follows the export's Stop through the rendering task. The caller gives it
 /// a scratch file (`BookExportService`), so nothing it leaves unfinished is
 /// ever in the folder chosen, and the book's own files are only read.
 enum AudioExportJob {
@@ -63,15 +63,12 @@ enum AudioExportJob {
         cancellation: BookExportCancellation,
         progress: @escaping @Sendable (Double) -> Void
     ) throws -> (kept: Int, total: Int)? {
-        try cancellation.checkCancelled()
         do {
-            return try AsyncBridge.waitForResult {
-                try await cancellation.stopping {
-                    try await convert(
-                        source, as: format, author: author, details: details, to: scratch, room: room,
-                        progress: wholePercents(of: progress)
-                    )
-                }
+            return try cancellation.waitForAudio {
+                try await convert(
+                    source, as: format, author: author, details: details, to: scratch, room: room,
+                    progress: wholePercents(of: progress)
+                )
             }
         } catch AudioEditError.renderFailed(let reason) {
             throw AudioExportError.notConverted(reason)
@@ -193,11 +190,9 @@ enum AudioExportJob {
     /// adds to a place in a track.
     /// - Throws: as `run` does.
     static func starts(of source: AudioExportSource, cancellation: BookExportCancellation) throws -> [TimeInterval] {
-        try AsyncBridge.waitForResult {
-            try await cancellation.stopping {
-                try await loadedTracks(of: source).dropLast().reduce(into: [0]) { starts, track in
-                    starts.append(starts[starts.count - 1] + Double(track.frames) / track.sampleRate)
-                }
+        try cancellation.waitForAudio {
+            try await loadedTracks(of: source).dropLast().reduce(into: [0]) { starts, track in
+                starts.append(starts[starts.count - 1] + Double(track.frames) / track.sampleRate)
             }
         }
     }

@@ -2,6 +2,7 @@ import AVFoundation
 import os
 import XCTest
 @testable import TextMouth
+@testable import TextMouthExport
 @testable import TextMouthParsers
 
 /// Exporting edited audio (FR04): the formats Export offers, MP3 among them
@@ -69,6 +70,23 @@ final class AudioExportTests: XCTestCase {
         } catch AudioEditError.renderFailed {
             XCTAssertEqual(written, 8_960 + 8_000)
         }
+    }
+
+    /// The decoder's answer can race Stop. A final packet or a decoder
+    /// error after Stop must both be heard as a cancellation.
+    func testStopWinsOverTheRenderersLateResult() {
+        for failed in [true, false] {
+            let stop = BookExportCancellation()
+            XCTAssertThrowsError(try stop.waitForAudio {
+                stop.cancel()
+                if failed { throw AudioEditError.unreadableAudio }
+                return 1
+            }) { XCTAssertTrue($0 is CancellationError, "\($0)") }
+        }
+        let running = BookExportCancellation()
+        XCTAssertThrowsError(try running.waitForAudio { () -> Void in
+            throw AudioEditError.unreadableAudio
+        }) { XCTAssertEqual($0 as? AudioEditError, .unreadableAudio) }
     }
 
     // MARK: - MP3 With the Built-In LAME
