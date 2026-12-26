@@ -35,17 +35,22 @@ final class AudiobookAudioExportTests: XCTestCase {
             ToneWriting.Tone(seconds: 2, frequency: 550, amplitude: 0.45),
             ToneWriting.Tone(seconds: 1.5, frequency: 770, amplitude: 0.31),
         ]
+        // Identical signals in the two channels would pass after a
+        // downmix, a duplicate or a swap. Vary both pitch and level.
+        let right = tones.map {
+            ToneWriting.Tone(seconds: $0.seconds, frequency: $0.frequency + 110, amplitude: 0.6 - $0.amplitude)
+        }
         let book = try world.makeSilentAudioBook(title: "Tide Clock Recordings", trackDurations: tones.map(\.seconds))
-        for (index, tone) in tones.enumerated() {
+        for (index, pair) in zip(tones, right).enumerated() {
             let track = book.bookFileURL.appendingPathComponent("0\(index + 1).wav")
-            try ToneWriting.writeWAVE([tone], to: track, sampleRate: 44_100, channels: 2)
+            try ToneWriting.wave(left: pair.0, right: pair.1, sampleRate: 44_100).write(to: track)
         }
         let titles = try XCTUnwrap(BookInfo.load(from: book.tmbDirectory).contentIndex).chapters.map(\.title)
         let before = try contents(of: book.bookFileURL)
 
         for format in AudioExportFormat.allCases {
             do {
-                try await checkJoin(book, as: format, tones: tones, titles: titles)
+                try await checkJoin(book, as: format, channels: [tones, right], titles: titles)
             } catch {
                 XCTFail("\(format.title) could not be checked: \(error)")
             }
@@ -55,20 +60,20 @@ final class AudiobookAudioExportTests: XCTestCase {
 
     /// The same checks for every format, with a failure in one leaving
     /// the next format free to run.
-    private func checkJoin(_ book: Book, as format: AudioExportFormat, tones: [ToneWriting.Tone], titles: [String]) async throws {
+    private func checkJoin(_ book: Book, as format: AudioExportFormat, channels: [[ToneWriting.Tone]], titles: [String]) async throws {
         let destination = try makeSandboxDirectory("Audio Joined \(format.rawValue)")
         let outcome = export(book, as: format, to: destination)
         XCTAssertEqual(outcome.failures, [], format.title)
         XCTAssertEqual(outcome.chapterLosses, [], format.title)
-        let name = "Tide Clock Recordings.\(format.fileExtension)"
+        let name = "\(book.title).\(format.fileExtension)"
         XCTAssertEqual(try names(in: destination), [name], format.title)
         let file = destination.appendingPathComponent(name)
         let read = try await AudioEditBase.load(file, name: name)
         XCTAssertTrue(format.isFormat(of: read), format.title)
         XCTAssertEqual(read.sampleRate, 44_100, format.title)
-        XCTAssertEqual(read.channelCount, 2, format.title)
+        XCTAssertEqual(read.channelCount, channels.count, format.title)
         XCTAssertEqual(Double(read.frames) / read.sampleRate, 4.5, accuracy: Self.tolerance, format.title)
-        for channel in 0..<2 {
+        for (channel, tones) in channels.enumerated() {
             let samples = try AudioTestFixtures.floatSamples(of: file, channel: channel)
             try check(samples, against: tones, format: format, in: "\(format.title), channel \(channel + 1)")
         }
