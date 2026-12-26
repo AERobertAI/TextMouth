@@ -80,6 +80,39 @@ struct ArchiveCompanions {
         }
     }
 
+    /// A mixed archive imports each book separately. No such import takes
+    /// the collection's cover, cue sheets, or chapter list (B289). Only
+    /// count conventional names or a picture or JSON named for its book.
+    static func unpaired(among extras: [URL], beside books: [URL]) -> [ZipImportFailure] {
+        guard !extras.isEmpty, !books.isEmpty else { return [] }
+
+        /// A matching name must be in the same directory, even across nested archives.
+        func stem(_ file: URL) -> String {
+            CompanionFiles.caseFolded(file.deletingPathExtension().path)
+        }
+
+        let audio = Set(BookFormat.audio.fileExtensions)
+        let recordings = Set(books.filter { audio.contains($0.pathExtension.lowercased()) }.map(stem))
+        let titles = Set(books.map(stem))
+        let covers = ["cover", "front", "folder"]
+        let chapterFiles = [AudioManifest.fileName, PackageFileNames.podcastChaptersFileName.lowercased(),
+                            PackageFileNames.transcriptFileName, "chapters.json"]
+        return extras.compactMap { file in
+            let name = file.lastPathComponent
+            let ending = file.pathExtension.lowercased()
+            if BookFormat.picture.fileExtensions.contains(ending) {
+                guard covers.contains(file.deletingPathExtension().lastPathComponent.lowercased())
+                        || titles.contains(stem(file)) else { return nil }
+            } else if ending == "json", !recordings.isEmpty {
+                let lower = name.lowercased()
+                guard chapterFiles.contains(lower) || lower.hasSuffix(".chapters.json")
+                        || lower.hasSuffix(".transcript.json") || recordings.contains(stem(file)) else { return nil }
+            } else if !CueSheet.isCueSheet(file) {
+                return nil
+            }
+            return .companion(name)
+        }
+    }
 
     /// Compare exactly what attaching the caption would store, including word timings.
     /// A missing, damaged, truncated or stale transcript cannot prove a match.

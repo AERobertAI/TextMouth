@@ -389,6 +389,65 @@ final class PhoneSentFilesTests: XCTestCase {
         XCTAssertEqual(companions.leftOut.map(\.fileName), ["Talk.vtt"])
     }
 
+    /// B289. A book and a recording both come in, but neither takes these
+    /// files. Exercise Delete After Import and the iPhone handoff together.
+    func testMixedArchiveKeepsUnusedRecordingFiles() throws {
+        try checkMixedArchive(extras: [
+            "Cover.JPG", "Track.png", "Album.CUE", "MANIFEST.JSON",
+            "chapters.json", "Track.json", "Track.transcript.json"
+        ])
+    }
+
+    /// An ordinary download still goes. The readme with no extension, a
+    /// stray picture, unrelated JSON and system files aren't companions.
+    func testMixedArchiveIgnoresUnrelatedExtras() throws {
+        try checkMixedArchive(extras: [])
+    }
+
+    /// The same real recording, archive and completion path for both cases.
+    private func checkMixedArchive(extras: [String]) throws {
+        keepDeletionsOutOfTheTrash()
+        useAfterImportingBehavior(.deleteAfterImport)
+        let model = try makeLibrary()
+        model.offersTranscription = { _ in false }
+        let track = try makeSandboxDirectory("Concert").appendingPathComponent("Track.wav")
+        try ToneWriting.writeWAVE([.silence(1)], to: track, sampleRate: 8_000)
+        var entries = [
+            "Disc/Track.wav": try Data(contentsOf: track), "Index.txt": Data("Order of play".utf8),
+            "Disc/Track.VTT": Data("WEBVTT\n\n00:00.000 --> 00:00.800\nTuning up.\n".utf8)
+        ]
+        for file in extras + ["README", "Photo.jpg", "Other.json", ".DS_Store", "Thumbs.db"] {
+            entries["Disc/\(file)"] = Data("extra".utf8)
+        }
+        entries["__MACOSX/Cover.jpg"] = Data()
+        let archive = try makeTemporaryZip(prefix: "Concert", entries: entries)
+        defer { try? FileManager.default.removeItem(at: archive) }
+        var whole: Bool?
+        model.importEnded = { _, books in
+            whole = books != nil
+            return []
+        }
+        var report: ZipImportResult?
+        model.archiveReport = { _, result in report = result }
+        model.importFiles(urls: [archive], askingForPasswords: false)
+        waitForQueuedImports(in: model)
+        let result = try XCTUnwrap(report)
+        XCTAssertEqual(result.books.count, 2)
+        XCTAssertTrue(TranscriptStore.hasTranscript(of: try XCTUnwrap(result.books.first { $0.format == .audio })))
+        XCTAssertEqual(result.failures.map(\.fileName).sorted(), extras.sorted())
+        XCTAssertEqual(whole, extras.isEmpty)
+        XCTAssertEqual(FileManager.default.fileExists(atPath: archive.path), !extras.isEmpty)
+        if extras.isEmpty {
+            XCTAssertNil(model.errorMessage)
+        } else {
+            let message = try XCTUnwrap(model.errorMessage)
+            for name in extras + [ZipImportResult.originalKeptSentence] {
+                XCTAssertEqual(message.components(separatedBy: name).count, 2, message)
+            }
+            XCTAssertFalse(message.contains("Track.VTT"), message)
+        }
+    }
+
     /// The RAR fixture and the same checks run in both test bundles.
     func testSentArchivesKeepFilesBesideSkippedBooks() throws {
         try verifySentArchive(named: "Notes.rar") { entries in

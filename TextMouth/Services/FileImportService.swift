@@ -2995,6 +2995,7 @@ enum FileImportService {
         ) else { return ImportCandidates() }
 
         var found = ImportCandidates()
+        var extras: [URL] = []
         for case let url as URL in entries {
             if (try? url.resourceValues(forKeys: [.isDirectoryKey]))?.isDirectory == true {
                 if entries.skipFinderMetadataFolder(url, isDirectory: true) { continue }
@@ -3029,12 +3030,14 @@ enum FileImportService {
                 found.books.append(url)
             } else {
                 found.nonBookFiles.add(url)
+                extras.append(url)
             }
         }
         // A mixed ZIP is imported file by file. Each audio file will find
         // its own transcript, exactly as when both were picked together.
         let sources = TranscriptPairing.bookSources(found.books)
         found.books = sources.books
+        found.failures += ArchiveCompanions.unpaired(among: extras, beside: found.books)
         for unused in sources.unmatched {
             found.failures.append(.companion(unused.lastPathComponent))
         }
