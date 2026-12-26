@@ -42,17 +42,17 @@ The planner splits interface work across five jobs at the most (`MAX_SHARDS_INTE
 Interface tests are dealt to the jobs by themselves, the unit tests after them, because only what waits for a calm simulator decides when a job ends (`slice_for`).
 The fewer jobs a whole suite gets, the less time each simulator has after its boot to become calm.
 `test_plan_shards.py` fails when a job of the whole suite would leave it less than 11 minutes, by the recorded times (`CALM_BY_MINUTES`).
-WAIT (TL93): the minutes that five, six, and seven jobs leave, by the final tree's recorded times.
+The recorded times add up to 118 minutes of interface tests and 14 of unit tests, so five jobs leave their simulators 16.2 to 17.6 minutes, six 21.2 to 22.5, and seven 24.8 to 26.5; four would leave 8.7 to 9.7.
 Without its idle services the simulator was calm after 7.7 to 10.8 minutes (four jobs of run 51537469925).
 A job whose time to become calm runs out begins its interface tests anyway.
 That start is no worse than before the services were off: the load at minute 11 was 22 to 39 in those four jobs, and the ten jobs of run 51380092372, with every service on, passed with peaks of 92 to 301 during their interface tests.
 A job that waited to the end of that time is stopped, and fails, when its interface tests take 1.25 to 1.3 times their recorded times; the slowest of 34 jobs took 1.15 times.
 Send the classes that a stopped job did not run again as a new request.
-WAIT (TL93): the minutes of new interface tests that five jobs still have room for.
+Five jobs still have room for about 20 minutes of new interface tests.
 When new interface tests make `test_plan_shards.py` fail, raise the number of jobs, or the step's limit, which takes a push of main (the workflow guard).
 A sixth job waits for one of the 5 machines, so the whole suite then takes two rounds.
 The whole suite's last run in ten jobs took 38 to 47 minutes a job (run 51380092372).
-WAIT (TL93): the minutes that each of five jobs takes in a whole run of the final tree.
+Shortened, and in four parts of a [shared list](testing-github-list.md), it took 28.2 to 44.2 minutes a part (run 51969473564).
 
 ## The simulator's services that are off
 <!-- id: simulator-idle-services; keys: ios_services, QUIET_SERVICES, BUSIEST, PosterBoard, launchd, disabled.plist, simslim; src: Scripts/agents/quiet_simulator.py, Scripts/agents/run-ios-ui-tests.py, Scripts/agents/tests/test_quiet_simulator.py -->
