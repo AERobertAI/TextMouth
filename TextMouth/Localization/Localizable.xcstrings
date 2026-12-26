@@ -128017,6 +128017,318 @@
         }
       }
     },
+    "brailleExport.printPagesHint" : {
+      "comment" : "The hint of the Print page numbers switch in the Export dialog's braille options.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "يحدد ما إذا كان نص برايل يبيّن موضع بداية كل صفحة من الكتاب المطبوع، للكتاب الذي يحتوي على أرقام صفحات."
+          }
+        },
+        "bn" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "যে বইয়ে পৃষ্ঠা নম্বর আছে, তার ছাপা বইয়ের প্রতিটি পৃষ্ঠা কোথায় শুরু হয় তা ব্রেইলে দেখানো হবে কি না।"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Ob die Brailleschrift zeigt, wo jede Seite des gedruckten Buchs beginnt, bei einem Buch mit Seitenzahlen."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Whether the braille shows where each page of the printed book begins, for a book that has page numbers."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Si el braille muestra dónde empieza cada página del libro impreso, en un libro que tiene números de página."
+          }
+        },
+        "fa" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "اینکه بریل نشان دهد هر صفحه‌ی کتاب چاپی از کجا شروع می‌شود یا نه، برای کتابی که شماره صفحه دارد."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Indique si le braille montre où commence chaque page du livre imprimé, pour un livre qui a des numéros de page."
+          }
+        },
+        "he" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "האם הברייל יראה היכן מתחיל כל עמוד של הספר המודפס, בספר שיש בו מספרי עמודים."
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "क्या ब्रेल दिखाए कि छपी हुई पुस्तक का हर पृष्ठ कहाँ शुरू होता है, ऐसी पुस्तक के लिए जिसमें पृष्ठ संख्याएँ हैं।"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Apakah braille menunjukkan tempat setiap halaman buku cetak dimulai, untuk buku yang memiliki nomor halaman."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Indica se il braille mostra dove inizia ogni pagina del libro stampato, per un libro che ha numeri di pagina."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "ページ番号のあるブックで、印刷版の各ページの始まりを点字に示すかどうかです。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "페이지 번호가 있는 책에서 인쇄본의 각 페이지가 시작되는 곳을 점자에 표시할지 여부입니다."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Of de braille laat zien waar elke pagina van het gedrukte boek begint, bij een boek met paginanummers."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Czy brajl pokazuje, gdzie zaczyna się każda strona książki drukowanej, gdy książka ma numery stron."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Se o braille mostra onde começa cada página do livro impresso, em um livro que tem números de página."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Указывает, отмечать ли в тексте Брайля начало каждой страницы печатной книги, если у книги есть номера страниц."
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Om punktskriften visar var varje sida i den tryckta boken börjar, för en bok som har sidnummer."
+          }
+        },
+        "th" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "ระบุว่าอักษรเบรลล์แสดงจุดเริ่มต้นของแต่ละหน้าในหนังสือฉบับพิมพ์หรือไม่ สำหรับหนังสือที่มีเลขหน้า"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Sayfa numaraları olan bir kitapta, braille metnin basılı kitabın her sayfasının nerede başladığını gösterip göstermeyeceği."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Чи показує брайлівський текст, де починається кожна сторінка друкованої книги, якщо книга має номери сторінок."
+          }
+        },
+        "ur" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "آیا بریل دکھائے کہ چھپی ہوئی کتاب کا ہر صفحہ کہاں سے شروع ہوتا ہے، ایسی کتاب کے لیے جس میں صفحہ نمبر ہوں۔"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Cho biết chữ braille có cho thấy mỗi trang của sách in bắt đầu ở đâu hay không, đối với sách có số trang."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "对于有页码的图书，盲文中是否标出印刷版每一页的起始位置。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "對於有頁碼的書籍，點字中是否標出印刷版每一頁的起始位置。"
+          }
+        }
+      }
+    },
+    "brailleExport.printPagesLabel" : {
+      "comment" : "The label of the switch in the Export dialog's braille options that shows the page numbers of the printed book in the braille.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "أرقام صفحات الكتاب المطبوع"
+          }
+        },
+        "bn" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "ছাপা বইয়ের পৃষ্ঠা নম্বর"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Seitenzahlen des gedruckten Buchs"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Print page numbers"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Números de página del libro impreso"
+          }
+        },
+        "fa" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "شماره صفحه‌های کتاب چاپی"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Numéros de page du livre imprimé"
+          }
+        },
+        "he" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "מספרי העמודים של הספר המודפס"
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "छपी हुई पुस्तक की पृष्ठ संख्याएँ"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Nomor halaman buku cetak"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Numeri di pagina del libro stampato"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "印刷版のページ番号"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "인쇄본 페이지 번호"
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Paginanummers van het gedrukte boek"
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Numery stron książki drukowanej"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Números de página do livro impresso"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Номера страниц печатной книги"
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Den tryckta bokens sidnummer"
+          }
+        },
+        "th" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "เลขหน้าของหนังสือฉบับพิมพ์"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Basılı kitabın sayfa numaraları"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Номери сторінок друкованої книги"
+          }
+        },
+        "ur" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "چھپی ہوئی کتاب کے صفحہ نمبر"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Số trang của sách in"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "印刷版页码"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "印刷版頁碼"
+          }
+        }
+      }
+    },
     "brailleExport.startsFromDefault" : {
       "comment" : "Shown in the Export dialog's braille options when the table chosen in Settings can't be used. %1$@ is that table's name as macOS gives it and %2$@ the table the export starts from, in words such as \"Unified English Braille, uncontracted\".",
       "extractionState" : "manual",

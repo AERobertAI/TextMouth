@@ -95,7 +95,7 @@ final class PhoneExportOfferTests: XCTestCase {
 
     // MARK: - The Braille Rows
 
-    /// A BRF's rows are the Mac's six, in the Mac's order, each with its label, its value, and its hint: the sheet reads
+    /// A BRF's rows are the Mac's seven, in the Mac's order, each with its label, its value, and its hint: the sheet reads
     /// these three from each row and draws nothing else, so this is what VoiceOver says.
     func testABRFsBrailleRowsSayTheirLabelsValuesAndHints() {
         var options = BrailleExportOptions()
@@ -107,23 +107,28 @@ final class PhoneExportOfferTests: XCTestCase {
 
         XCTAssertEqual(
             rows.map(\.label),
-            ["Braille code", "Cells per line", "Lines per page", "Braille page numbers", "Line ends", "Braille file characters"]
+            [
+                "Braille code", "Cells per line", "Lines per page", "Braille page numbers", "Print page numbers", "Line ends",
+                "Braille file characters"
+            ]
         )
         XCTAssertEqual(
             rows.map(\.control),
-            [.choice(.code), .cellsPerLine, .linesPerPage, .pageNumbers, .choice(.lineEnds), .choice(.fileCode)]
+            [.choice(.code), .cellsPerLine, .linesPerPage, .pageNumbers, .printPages, .choice(.lineEnds), .choice(.fileCode)]
         )
         XCTAssertEqual(rows.map(\.hint), [
             "The braille code the book is written in.",
             "How many braille cells each line holds, from 18 to 80.",
             "How many lines each braille page holds, from 4 to 50.",
             "Whether each page's last line carries its braille page number.",
+            "Whether the braille shows where each page of the printed book begins, for a book that has page numbers.",
             "CR LF suits most braille displays and embossers.",
             BrailleExportWording.fileCodeHint
         ])
         XCTAssertTrue(rows.first?.value?.hasPrefix("Unified English Braille") == true, "The code says \(String(describing: rows.first?.value))")
-        // After the code: the cells, the lines, nothing for the switch (which says its own value), the line end, the file characters.
-        XCTAssertEqual(rows.dropFirst().map(\.value), ["32 cells", "20 lines", nil, "LF", "North American Braille ASCII"])
+        // After the code: the cells, the lines, nothing for the two switches (which say their own values), the line end, the
+        // file characters.
+        XCTAssertEqual(rows.dropFirst().map(\.value), ["32 cells", "20 lines", nil, nil, "LF", "North American Braille ASCII"])
         XCTAssertTrue(rows.allSatisfy { !$0.hint.isEmpty }, "A braille row has no hint")
     }
 
@@ -131,8 +136,10 @@ final class PhoneExportOfferTests: XCTestCase {
     func testAPEFsBrailleRowsLeaveOutTheLineEndsAndTheFileCharacters() {
         let rows = PhoneExportOffer.brailleRows(BrailleExportOptions(), choosesLineEnds: false)
 
-        XCTAssertEqual(rows.map(\.label), ["Braille code", "Cells per line", "Lines per page", "Braille page numbers"])
-        XCTAssertEqual(rows.dropFirst().map(\.value), ["40 cells", "25 lines", nil])
+        XCTAssertEqual(
+            rows.map(\.label), ["Braille code", "Cells per line", "Lines per page", "Braille page numbers", "Print page numbers"]
+        )
+        XCTAssertEqual(rows.dropFirst().map(\.value), ["40 cells", "25 lines", nil, nil])
     }
 
     /// The braille file characters row says the code chosen, and a choice sheet is asked for by each of the three choice rows.

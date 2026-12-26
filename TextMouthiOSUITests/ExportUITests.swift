@@ -173,7 +173,10 @@ final class ExportUITests: TextMouthUITestCase {
         XCTAssertTrue(app.navigationBars["Convert to"].waitForNonExistence(timeout: Self.patience), "The Convert to sheet stayed open after a choice")
         XCTAssertTrue(app.buttons["Braille code"].appears(within: Self.patience), "No Braille code row under BRF:\n\(app.debugDescription)")
         assertOrder(
-            ["Convert to", "Braille code", "Cells per line", "Lines per page", "Braille page numbers", "Line ends", "Braille file characters"],
+            [
+                "Convert to", "Braille code", "Cells per line", "Lines per page", "Braille page numbers", "Print page numbers",
+                "Line ends", "Braille file characters",
+            ],
             in: try elementsInOrder(of: app)
         )
         XCTAssertTrue((app.buttons["Braille code"].value as? String ?? "").hasPrefix("Unified English Braille"), "Braille code says \(String(describing: app.buttons["Braille code"].value))")

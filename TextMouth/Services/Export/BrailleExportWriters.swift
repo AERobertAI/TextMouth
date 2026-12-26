@@ -10,28 +10,36 @@ import TextMouthExport
 /// dialog's words, and the file's single write. Only the bytes differ.
 private enum BrailleExportWriting {
     /// Writes `document` as a new file at `url`: the bytes `makeData` makes
-    /// of its print blocks, with their emphasis, given the folder the
-    /// translator may make its hidden files in (the export's scratch folder,
-    /// which holds `url`).
+    /// of its print blocks, with their emphasis and the pages that begin
+    /// with them, given the folder the translator may make its hidden files
+    /// in (the export's scratch folder, which holds `url`).
+    ///
+    /// The pages are left out when `options` say so, and for a book made
+    /// from a braille file: its pages are mostly those of that file, whose
+    /// numbers are no print page numbers.
     /// - Throws: `CancellationError` when stopped before, during, or after
     ///   the translation; a `TextExportError` saying why the translator
     ///   failed; and whatever writing the file throws (a file already at
     ///   `url` is an error, and is left as it was).
     static func write(
         _ document: ExportDocument,
+        options: BrailleExportOptions,
         to url: URL,
         cancellation: BookExportCancellation,
         makeData: ([BraillePrintBlock], _ folder: URL) throws -> Data
     ) throws {
         // A book already stopped writes nothing, even one with no blocks.
         try cancellation.checkCancelled()
+        let includesPages = options.showsPrintPages && !document.book.isMadeFromBraille
         let data: Data
         do {
             // The braille helper listens to the export's Stop as it listens
             // to an import's Cancel (TODO 3985): Stop kills a translation
             // under way at once, rather than waiting up to its time limit.
             data = try ImportCancellation.$current.withValue(cancellation.childProcesses) {
-                try makeData(BrailleExportBlocks.printBlocks(of: document), url.deletingLastPathComponent())
+                try makeData(
+                    BrailleExportBlocks.printBlocks(of: document, includesPages: includesPages), url.deletingLastPathComponent()
+                )
             }
         } catch is ImportCancelled {
             // Stop killed the helper: the book ends as one stopped between
@@ -69,6 +77,9 @@ struct BRFExportWriter: TextExportWriter {
     }
     let fileExtension = "brf"
 
+    /// The words and the pages.
+    var walkOptions: ExportWalkOptions { .pages }
+
     /// The user's defaults: 40 cells by 25 lines, page numbers on, CR LF,
     /// and the Braille setting's table and braille file characters
     /// (`BrailleExportOptions.standard()`).
@@ -87,7 +98,7 @@ struct BRFExportWriter: TextExportWriter {
         to url: URL,
         cancellation: BookExportCancellation
     ) throws {
-        try BrailleExportWriting.write(document, to: url, cancellation: cancellation) { blocks, folder in
+        try BrailleExportWriting.write(document, options: options, to: url, cancellation: cancellation) { blocks, folder in
             try BrailleDocumentWriter.brf(of: blocks, options: options, workingIn: folder)
         }
     }
@@ -106,6 +117,9 @@ struct PEFExportWriter: TextExportWriter {
     }
     let fileExtension = "pef"
 
+    /// The words and the pages, as the BRF writer's.
+    var walkOptions: ExportWalkOptions { .pages }
+
     /// The user's defaults, as the BRF writer's.
     @MainActor func defaultOptions() -> BrailleExportOptions {
         BrailleExportOptions.standard()
@@ -123,7 +137,7 @@ struct PEFExportWriter: TextExportWriter {
         cancellation: BookExportCancellation
     ) throws {
         let metadata = Self.metadata(of: document.book)
-        try BrailleExportWriting.write(document, to: url, cancellation: cancellation) { blocks, folder in
+        try BrailleExportWriting.write(document, options: options, to: url, cancellation: cancellation) { blocks, folder in
             try BrailleDocumentWriter.pef(of: blocks, metadata: metadata, options: options, workingIn: folder)
         }
     }

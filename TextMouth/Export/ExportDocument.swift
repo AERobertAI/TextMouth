@@ -147,6 +147,9 @@ package struct ExportBookDetails: Equatable, Sendable {
     /// The book's number in that series as the library shows it, such as
     /// "2.5", or nil without one.
     package var seriesNumber: String?
+    /// Whether the book was made from a braille file, whose pages are mostly
+    /// braille pages: a braille export does not call them print pages (PG15).
+    package var isMadeFromBraille = false
 
     /// The details given, as they are: a test's, or a caller's that has
     /// already checked them.
