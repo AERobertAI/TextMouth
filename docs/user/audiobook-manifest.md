@@ -27,6 +27,7 @@ It is written so you can also hand it to an assistant, with your list of file na
   Finder's Compress command makes ZIPs like that: put your tracks and manifest.json in a folder, then compress the folder.
   Hidden files and Finder's __MACOSX folder don't count against the one folder; any other file or folder beside it does.
   A manifest at the top level is the one read, even when the one folder holds another.
+- A RAR, 7z, or tar archive of tracks, and a folder of tracks chosen with Import Folder…, take a manifest in the same two places.
 - File names in the manifest are written as seen from the manifest's own folder, exactly, with the letters' case and the extension: "elegy.ogg", or "Disc 2/03.mp3" for a track in a folder beneath it.
 
 ## A complete example
@@ -182,15 +183,16 @@ The import checks:
 - On the iPhone, the command is Edit Manifest…, in the reader's Book Actions menu and among the book's row's commands in the Library, and the manifest opens in TextMouth's own editor (see [The editor on the iPhone](reader-on-iphone.md#the-editor)).
   Save in the editor is the save: a good manifest closes the editor and rearranges the book, and a mistake stays in the editor with "Manifest not updated" and the mistake above it.
   Closing the editor after a mistake puts the manifest back as TextMouth last took it.
+  While some of the book's tracks are only in the cloud, Save says that the book isn't downloaded; press it again once they are here.
   Changes you have not saved are kept, so iOS ending TextMouth in the background loses none of them.
   The explanation stands above the manifest the first time, and there is no Edit Manifest With….
 - A book open in a reader shows its new headings at once.
   One that is playing plays on without a break, then goes on to the next track in the new order.
 - The manifest's title, author, series, number in series, and narrator are the book's: an edited manifest's become the book's, and any of them you change in Book Info is written into the manifest at once.
-- If the manifest can't take a field you change in Book Info right then, because it is only in the cloud or has a mistake you are midway through fixing, TextMouth keeps it, remembers it on this Mac after you quit, and writes it as soon as it can.
+- If the manifest can't take a field you change in Book Info right then, because it is only in the cloud or has a mistake you are midway through fixing, TextMouth keeps it, remembers it on this device after you quit, and writes it as soon as it can.
   Until then the manifest's older value never replaces yours.
   A field waiting like this wins over the same field edited in the manifest meanwhile.
-  Only this Mac remembers it, so another Mac opening the same library does not know it is waiting.
+  Only this device remembers it, so another one opening the same library does not know it is waiting.
 - A title or author changed in the manifest outside TextMouth becomes the book's.
   The exception is a title or author you changed in Book Info before 0.2.0, and that is recorded as yours: the first time 0.2.0 opened the library, it was written into the book's manifest, so it stays the book's.
 - A manifest can't add or remove tracks, and can't give segments.
