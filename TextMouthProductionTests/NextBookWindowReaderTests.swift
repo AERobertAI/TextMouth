@@ -58,7 +58,10 @@ final class NextBookWindowReaderTests: XCTestCase {
         let reader = makeReader(for: folder.first, in: folder.world, switcher: switcher)
 
         reader.handleEndOfBook()
-        XCTAssertTrue(eventually { !asked().isEmpty }, "Never asked for the next book")
+        // A hard-coded production delay would let an unwanted ask come
+        // after every test of silence that uses waitOutAnotherAsk().
+        letTheMainQueueRun(for: NextBookAsk.longEnoughForAnother)
+        XCTAssertFalse(asked().isEmpty, "The end of a book ignored the injected delay")
 
         XCTAssertEqual(asked().map(\.nextBookID), [folder.second.id])
         XCTAssertTrue(switcher.shown.isEmpty)
@@ -1467,7 +1470,10 @@ final class NextBookWindowReaderTests: XCTestCase {
         let recorder = recordingAnnouncements {
             reader.goThroughFolder(.down)
             XCTAssertTrue(opened().isEmpty, "Opened before the announcement had a moment")
-            XCTAssertTrue(eventually { !opened().isEmpty }, "Never opened the next book")
+            // A manual move schedules its own ask, independently of the
+            // one at the end of a book. It must meet the same deadline.
+            letTheMainQueueRun(for: NextBookAsk.longEnoughForAnother)
+            XCTAssertFalse(opened().isEmpty, "Next in Folder ignored the injected delay")
         }
 
         XCTAssertEqual(recorder.announcements.map(\.message), ["Opening: B Volume"])
