@@ -15,6 +15,11 @@ final class AudioTrackListTests: XCTestCase {
         return try AudioTrackList.manifest(at: url, named: name, tracks: tracks)
     }
 
+    /// The visible list in a workbook beside `tracks`, if it has one.
+    private func list(in workbook: URL, tracks: [String] = ["a.wav", "b.wav"]) throws -> AudioManifest? {
+        try AudioTrackList.manifest(at: workbook, named: workbook.lastPathComponent, tracks: tracks)
+    }
+
     /// Book fields may be filled in just once. Chapter groups start where
     /// the sorted tracks first use them. Omitted tracks still play.
     func testBookAndChapterNamesFollowNumericPlayingOrder() throws {
@@ -98,7 +103,33 @@ final class AudioTrackListTests: XCTestCase {
             XCTAssertNil(try list("File,Title\na.wavx,Wrong"))
             XCTAssertNil(try list("File,Title\nb.wav,Opening"))
             XCTAssertNil(try list("File,Title,Order\nb.wav,Two,2\na.wav,One,1"))
-            XCTAssertNil(try AudioTrackList.manifest(at: workbook, named: workbook.lastPathComponent, tracks: ["b.wav"]))
+            XCTAssertNil(try list(in: workbook, tracks: ["b.wav"]))
+        }
+    }
+
+    /// The Excel and OpenDocument readers can both stop reading columns
+    /// before the row reaches the writer. Never mistake a lost Order
+    /// column for permission to use the opposite order.
+    func testAWorkbookCannotLoseItsOrderColumn() throws {
+        let table = [["File", "Title", "Order"], ["b.wav", "Two", "2"], ["a.wav", "One", "1"]]
+        let odsRows = table.map { row in odsRow(row.map { odsCell($0) }.joined()) }.joined()
+        let ods = try makeODSPackage(content: odsContentXML(odsTable("Index", odsRows)))
+        let excelRows = table.enumerated().map { index, row in
+            let cells = zip(["A", "B", "C"], row).map { column, text in
+                xlsxText("\(column)\(index + 1)", text)
+            }.joined()
+            return "<row>\(cells)</row>"
+        }.joined()
+        let sheet = XLSXTestSheet(name: "Index", rows: excelRows)
+        let excel = try makeSheetPackage(named: "Names.xlsx", parts: xlsxParts(sheets: [sheet]))
+        var limits = SheetLimits.standard
+        limits.columnsPerRow = 2
+        for url in [ods, excel] {
+            XCTAssertEqual(try list(in: url)?.tracks?.first, .track(AudioManifestTrack(file: "a.wav", title: "One")))
+            try SheetLimits.$current.withValue(limits) {
+                XCTAssertNil(try list(in: url))
+                XCTAssertEqual(try sheetLines(of: url), ["# Index", "File, Title", "b.wav, Two", "a.wav, One"])
+            }
         }
     }
 
@@ -118,7 +149,7 @@ final class AudioTrackListTests: XCTestCase {
         /// Read the same workbook with its second list hidden or visible.
         func read(_ extra: XLSXTestSheet) throws -> AudioManifest? {
             let url = try makeSheetPackage(named: "Names.xlsx", parts: xlsxParts(sheets: [notes, sheet, extra]))
-            return try AudioTrackList.manifest(at: url, named: url.lastPathComponent, tracks: ["a.wav", "b.wav"])
+            return try list(in: url)
         }
         let manifest = try XCTUnwrap(read(other))
         XCTAssertEqual(manifest.tracks, [
@@ -137,13 +168,9 @@ final class AudioTrackListTests: XCTestCase {
         let index = XLSXTestSheet(name: "Tracks", rows: padding + rows)
         let notes = XLSXTestSheet(name: "Notes", rows: padding + "<row>\(xlsxText("A1", "Read me"))</row>")
         let url = try makeSheetPackage(named: "Names.xlsx", parts: xlsxParts(sheets: [index, notes]))
-        /// The same list under the normal limit and a smaller test limit.
-        func read() throws -> AudioManifest? {
-            try AudioTrackList.manifest(at: url, named: url.lastPathComponent, tracks: ["a.wav", "b.wav"])
-        }
-        XCTAssertEqual(try read()?.tracks, [.track(AudioManifestTrack(file: "b.wav"))])
+        XCTAssertEqual(try list(in: url)?.tracks, [.track(AudioManifestTrack(file: "b.wav"))])
         try DocumentByteLimit.$current.withValue(24 * 1024) {
-            XCTAssertNil(try read())
+            XCTAssertNil(try list(in: url))
             XCTAssertEqual(try sheetLines(of: url), ["# Tracks", "File", "b.wav", "# Notes", "Read me"])
         }
     }
@@ -154,7 +181,7 @@ final class AudioTrackListTests: XCTestCase {
         let rows = odsRow(odsCell("Filename") + odsCell("Title") + odsCell("Book Author"))
             + odsRow(odsCell("a.wav") + odsCell("A, B | C") + odsCell("Lee, Pat"))
         let url = try makeODSPackage(content: odsContentXML(odsTable("Index", rows)))
-        let manifest = try XCTUnwrap(AudioTrackList.manifest(at: url, named: url.lastPathComponent, tracks: ["a.wav"]))
+        let manifest = try XCTUnwrap(list(in: url, tracks: ["a.wav"]))
         XCTAssertEqual(manifest.bookAuthor, "Lee, Pat")
         XCTAssertEqual(manifest.tracks, [.track(AudioManifestTrack(file: "a.wav", title: "A, B | C"))])
     }
@@ -165,9 +192,7 @@ final class AudioTrackListTests: XCTestCase {
         let rows = odsRow(odsCell("File") + odsCell("Title"))
             + odsRow(odsCell(#"Tape<text:s text:c="2"/>1.wav"#) + odsCell("First"))
         let url = try makeODSPackage(content: odsContentXML(odsTable("Index", rows)))
-        let manifest = try XCTUnwrap(AudioTrackList.manifest(
-            at: url, named: url.lastPathComponent, tracks: ["Tape 1.wav", "Tape  1.wav"]
-        ))
+        let manifest = try XCTUnwrap(list(in: url, tracks: ["Tape 1.wav", "Tape  1.wav"]))
         XCTAssertEqual(manifest.tracks, [.track(AudioManifestTrack(file: "Tape  1.wav", title: "First"))])
         XCTAssertEqual(try sheetLines(of: url), ["# Index", "File, Title", "Tape 1.wav, First"])
     }

@@ -87,8 +87,6 @@ package final class ODSContentReader: ODTXMLReader {
     /// Writes a stored value as a listener hears it. OpenDocument's dates
     /// are ISO 8601 text, so the epoch is never used.
     private let formatter = SheetCellFormatter()
-    /// The limits in force.
-    private let limits = SheetLimits.current
 
     /// The most a repeat count is taken as: far more than any sheet has, and
     /// small enough that sums of counts never overflow.
@@ -308,9 +306,11 @@ package final class ODSContentReader: ODTXMLReader {
         paragraph = nil
         let count = Self.repeatCount(attributes["table:number-columns-repeated"])
         let words = text(ofCellWith: attributes)
-        if !words.isEmpty, columnIndex < limits.columnsPerRow {
-            for column in columnIndex..<min(columnIndex + count, limits.columnsPerRow) where !hiddenColumns.contains(column) {
-                cells.append((column, words))
+        if !words.isEmpty, let writer {
+            for column in columnIndex..<(columnIndex + count) {
+                // Stop the repeat at the limit, including for hidden cells.
+                guard writer.takesColumn(column) else { break }
+                if !hiddenColumns.contains(column) { cells.append((column, words)) }
             }
         }
         columnIndex += count

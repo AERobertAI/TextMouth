@@ -96,7 +96,8 @@ package final class SheetBookWriter {
     var requiresCompleteRows: Bool { receiveRow != nil }
     /// The bytes of cells sent in place of Markdown, under the same limit.
     private var bytesSent: Int64 = 0
-    /// A reader of rows must be able to decline a list cut short on any sheet.
+    /// A reader of rows must be able to decline a list that lost rows
+    /// or columns on any sheet.
     private(set) var cutShort = false
 
     /// The Markdown so far.
@@ -182,6 +183,17 @@ package final class SheetBookWriter {
 
     // MARK: Rows
 
+    /// Check the column limit where the reader can still skip the cell.
+    /// Record a cut here too. Otherwise a list could silently lose its
+    /// order column before the writer sees the row.
+    func takesColumn(_ index: Int) -> Bool {
+        guard index < limits.columnsPerRow else {
+            cutShort = true
+            return false
+        }
+        return index >= 0
+    }
+
     /// Adds the row at `index` (counted from 0, for the merged ranges) of
     /// the open sheet, whose cells are `cells`: each a column, counted from
     /// 0, and its text. The cells may come in any order and skip columns;
@@ -191,7 +203,7 @@ package final class SheetBookWriter {
     package func addRow(index: Int, cells: [(column: Int, text: String)]) throws {
         guard wantsMoreRows else { return }
         var row: [String] = []
-        for cell in cells where cell.column >= 0 && cell.column < limits.columnsPerRow {
+        for cell in cells where takesColumn(cell.column) {
             guard !cell.text.isEmpty, !hiddenColumns.contains(cell.column),
                   !merges.covers(row: index, column: cell.column) else { continue }
             if cell.column >= row.count {
@@ -215,6 +227,7 @@ package final class SheetBookWriter {
     /// - Throws: As `addRow(index:cells:)`.
     package func addRow(_ texts: [String]) throws {
         guard wantsMoreRows else { return }
+        if texts.count > limits.columnsPerRow { cutShort = true }
         try write(Array(texts.prefix(limits.columnsPerRow)))
     }
 

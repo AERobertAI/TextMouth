@@ -412,8 +412,6 @@ package final class XLSXSheetReader: XLSXPartReader {
     private let formatter: SheetCellFormatter
     /// Takes the rows.
     private let writer: SheetBookWriter
-    /// The most cells of a row that are kept.
-    private let columnLimit = SheetLimits.current.columnsPerRow
     /// The last row a sheet is read to, counted from 0: a thousand times
     /// Excel's own last row (1,048,576). A row number past it is no number,
     /// and a count held under it never overflows.
@@ -469,7 +467,7 @@ package final class XLSXSheetReader: XLSXPartReader {
             cellStyle = attributes["s"].flatMap { Int($0) }
             value = ""
             // A cell past the column limit is not read at all.
-            if columnIndex >= columnLimit { skipSubtree() }
+            if !writer.takesColumn(columnIndex) { skipSubtree() }
         case "v":
             isInValue = true
         case "t":
