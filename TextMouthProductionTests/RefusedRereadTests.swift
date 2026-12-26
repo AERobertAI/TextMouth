@@ -421,24 +421,36 @@ final class RefusedRereadTests: XCTestCase {
         XCTAssertFalse(ReadingNotes.closedTextMouth(sheet))
     }
 
-    #if os(macOS)
     /// The launch looks for changed manifests before it updates statistics.
     /// A changed order must not make it retry a track that ended the app.
     @MainActor
     func testAnInterruptedTrackReadingWaitsEvenWithANewManifestOrder() async throws {
-        let world = try makeIntegrationWorld("Interrupted manifest reading")
-        let book = try world.makeSilentAudioBook(title: "Two tracks", trackDurations: [0.2, 0.2])
+        var book = try makeBook("Two tracks", format: .audio, file: nil, text: nil)
+        let tracks = book.tmbDirectory.appendingPathComponent("Tracks", isDirectory: true)
+        book.filePath = tracks.path
+        for name in ["01.wav", "02.wav"] {
+            try AudioTestFixtures.writeSilence(to: tracks.appendingPathComponent(name), duration: 0.2)
+        }
+        let analysis = try BookContentAnalysisService.load(book: book)
+        try book.saveBookInfoThrowing(contentIndex: analysis.index)
+        let library = LibraryViewModel(initializeServices: false)
+        library.library = Library(books: [book])
         let manifest = AudioManifestLocation.forNewManifest(in: book.bookFileURL).url
         try Data(#"{"tracks":["02.wav","01.wav"]}"#.utf8).write(to: manifest)
         try endTextMouth(whileReading: book)
         let done = expectation(description: "Launch checked the manifest")
         done.assertForOverFulfill = false
-        world.library.takeOutsideManifestEdits { done.fulfill() }
+        library.takeOutsideManifestEdits { done.fulfill() }
         await fulfillment(of: [done], timeout: 10)
         XCTAssertEqual(book.storedBookInfo()?.contentIndex?.chapters.map(\.audioFilePath), ["01.wav", "02.wav"])
         XCTAssertTrue(ReadingNotes.closedTextMouth(book))
+
+        // The edit really does reorder the book when a reader asks for it.
+        let retry = BookManifestEditSessions.shared.look(at: book)
+        guard case .adopted = retry else { return XCTFail("A requested retry left the order unchanged: \(retry)") }
+        XCTAssertEqual(book.storedBookInfo()?.contentIndex?.chapters.map(\.audioFilePath), ["02.wav", "01.wav"])
+        XCTAssertFalse(ReadingNotes.closedTextMouth(book))
     }
-    #endif
 
     /// An RTFD is a folder without tracks. Its document and attachments
     /// still identify a reading that must wait until its source changes.
