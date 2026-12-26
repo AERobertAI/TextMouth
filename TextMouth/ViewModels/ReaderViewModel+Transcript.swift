@@ -90,12 +90,25 @@ extension ReaderViewModel {
     func followNarrationWord(at offset: Int) {
         guard transcriptPlay == cursorChapterPlay, let content, let transcript = content.transcript,
               content.chapters.indices.contains(currentChapterIndex) else { return }
-        let time = transcript.chapterTime(atTextOffset: offset, inChapter: currentChapterIndex)
-        let limit = max(0, content.chapters[currentChapterIndex].text.utf16.count - 1)
-        // Round up so a sentence starting between ticks is still the one
-        // selected by a later Play. Only the end callback can finish the book.
-        let tick = Int(min(Double(limit), (time * Self.audioCharsPerSecond).rounded(.up)))
-        if tick > currentCharacterOffset { currentCharacterOffset = tick }
+        guard let chapter = transcript.index.chapter(currentChapterIndex) else { return }
+        let tick = Self.narrationTick(
+            at: offset, among: chapter.sentences, from: currentCharacterOffset,
+            length: content.chapters[currentChapterIndex].text.utf16.count
+        )
+        if tick != currentCharacterOffset { currentCharacterOffset = tick }
+    }
+
+    /// Round up to the first tick inside the sentence, so a later Play
+    /// selects the same words. Only the end callback can finish a book.
+    nonisolated static func narrationTick(
+        at offset: Int, among sentences: [BookContentSentenceIndex], from current: Int, length: Int
+    ) -> Int {
+        guard length > 0, !sentences.isEmpty else { return current }
+        let time = TranscriptText.chapterTime(atTextOffset: offset, among: sentences)
+        let milliseconds = Transcript.milliseconds(time)
+        let perTick = Int(1000 / audioCharsPerSecond)
+        let tick = milliseconds / perTick + (milliseconds % perTick == 0 ? 0 : 1)
+        return max(current, min(length - 1, tick))
     }
 
     /// The audiobook controls keep their multipliers. At normal speed the

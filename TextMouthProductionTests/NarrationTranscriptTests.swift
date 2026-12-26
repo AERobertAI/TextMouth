@@ -28,6 +28,19 @@ final class NarrationTranscriptTests: XCTestCase {
         }
     }
 
+    /// Both readers preserve the original tick while repeating a sentence
+    /// and choose the first representable tick inside the next one (FR113).
+    func testSpokenWordsAdvanceOnlyOnTheRecordingClock() {
+        let sentences = [
+            BookContentSentenceIndex(characterOffset: 7, characterCount: 5, startMilliseconds: 0, endMilliseconds: 3050),
+            BookContentSentenceIndex(characterOffset: 13, characterCount: 6, startMilliseconds: 3050, endMilliseconds: 4200),
+        ]
+        XCTAssertEqual(ReaderViewModel.narrationTick(at: 8, among: sentences, from: 23, length: 42), 23)
+        XCTAssertEqual(ReaderViewModel.narrationTick(at: 13, among: sentences, from: 23, length: 42), 31)
+        XCTAssertEqual(ReaderViewModel.narrationTick(at: 19, among: sentences, from: 31, length: 42), 41)
+        XCTAssertEqual(ReaderViewModel.narrationTick(at: 17, among: [], from: 23, length: 42), 23)
+    }
+
     /// Words the narration times one by one make whole sentences, and keep
     /// their times.
     func testWordsTimedOneByOneMakeSentences() {

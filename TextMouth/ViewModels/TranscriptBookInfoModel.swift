@@ -135,11 +135,11 @@ struct NarrationPicker: View {
         if model.offersNarration {
             Picker(HTMLReadingWording.bookInfoLabel, selection: $model.prefersText) {
                 Text(BookDetailsWording.narratorField).tag(false)
-                Text(PhoneFileEditorWording.textLabel).tag(true)
+                Text(TranscriptionWording.narrationText).tag(true)
             }
             .pickerStyle(.menu)
-            .accessibilityValue(model.prefersText ? PhoneFileEditorWording.textLabel : BookDetailsWording.narratorField)
-            .accessibilityHint([BookDetailsWording.narratorField, PhoneFileEditorWording.textLabel].formatted(.list(type: .or).locale(InterfaceLanguage.current.locale)))
+            .accessibilityValue(model.prefersText ? TranscriptionWording.narrationText : BookDetailsWording.narratorField)
+            .accessibilityHint([BookDetailsWording.narratorField, TranscriptionWording.narrationText].formatted(.list(type: .or).locale(InterfaceLanguage.current.locale)))
         }
     }
 }
