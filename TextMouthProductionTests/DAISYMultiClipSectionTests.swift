@@ -284,6 +284,39 @@ final class DAISYMultiClipSectionTests: XCTestCase {
         XCTAssertEqual(Self.describe(manifest.segments), ["Opening: a.mp3 0.0–10.0, b.mp3 5.0–0.0"])
     }
 
+    /// Without a page list, a zero end still plays to the track's end.
+    /// With one, an explicit zero-length marker takes its page into the
+    /// next phrase, even when that SMIL file has no heading of its own.
+    func testSilentPageInAnUnheadedSpineFileAndAnUnpagedRecording() throws {
+        var files = Self.daisy3Files(
+            headings: [("Binding", "content/part1.smil#start")],
+            smilFiles: [
+                "content/part1.smil": Self.smil([("start", "a.mp3", 0, 7)]),
+                "content/part2.smil": Self.smil([("silent", "b.mp3", 0, 0), ("resume", "c.mp3", 2, 9)])
+            ]
+        )
+        let plain = try DAISYAudioConverter.convertToAudioBook(
+            from: InMemoryDAISYPackage(files), version: .daisy3, toDirectory: makeAudioDirectory()
+        )
+        XCTAssertEqual(Self.describe(plain.segments), ["Binding: a.mp3 0.0–7.0, b.mp3 0.0–0.0, c.mp3 2.0–9.0"])
+        XCTAssertFalse(String(decoding: try JSONEncoder().encode(plain), as: UTF8.self).contains("\"pages\""))
+
+        let pageList = """
+        <pageList><pageTarget type="normal" value="84"><navLabel><text>84</text></navLabel>
+        <content src="content/part2.smil#silent"/></pageTarget></pageList>
+        """
+        let ncx = try XCTUnwrap(files["navigation.ncx"])
+        files["navigation.ncx"] = ncx.replacingOccurrences(of: "</ncx>", with: pageList + "</ncx>")
+        let printed = try DAISYAudioConverter.convertToAudioBook(
+            from: InMemoryDAISYPackage(files), version: .daisy3, toDirectory: makeAudioDirectory()
+        )
+        let section = try XCTUnwrap(printed.segments?.first)
+        XCTAssertEqual(section.clips.map(\.file), ["a.mp3", "c.mp3"])
+        XCTAssertEqual(section.pageBreaks(characterCount: 140, duration: 14, limit: 1), [
+            PageBreak(label: "84", characterOffset: 70)
+        ])
+    }
+
     /// Clips within `continuityTolerance` of one another in a file join;
     /// clips further apart keep the gap the book's producer left.
     func testOnlyClipsThatContinueOneAnotherJoin() throws {

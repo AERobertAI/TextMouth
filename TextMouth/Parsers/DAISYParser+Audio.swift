@@ -282,8 +282,8 @@ package struct DAISYPlaybackSequence {
         /// Where the clip ends in its file, in seconds; 0 plays to the end
         /// of the file.
         package var endTime: Double
-        /// An explicit zero-length clip at 0 is silent too. Only a missing
-        /// end uses 0 to mean "play to the end of the file".
+        /// A printed page can mark silence with an explicit 0 to 0 clip,
+        /// distinct from a missing end ("play to the end of the file").
         var hasNoLength = false
 
         /// Whether the clip plays anything: it plays to its file's end, or
@@ -302,7 +302,11 @@ package struct DAISYPlaybackSequence {
     /// The sequence of the SMIL files at `paths`, in that order, from their
     /// parses in `parsedFiles`. A path without a parse holds no clips and
     /// is passed over; a path listed again adds nothing more.
-    package init(playing paths: [String], parsedFiles: [String: DAISYAudioSMILParser]) {
+    /// A book with no printed pages keeps the earlier reader's treatment
+    /// of a zero end as open, even if it was written explicitly.
+    package init(
+        playing paths: [String], parsedFiles: [String: DAISYAudioSMILParser], markingPages: Bool = false
+    ) {
         var clips: [Clip] = []
         var firstClipOfFile: [String: Int] = [:]
         for path in paths where firstClipOfFile[path] == nil {
@@ -313,7 +317,7 @@ package struct DAISYPlaybackSequence {
                     audioPath: DAISYAudioConverter.resolvedAudioPath(for: clip, smilPath: path),
                     startTime: clip.startTime,
                     endTime: clip.endTime,
-                    hasNoLength: clip.hasNoLength
+                    hasNoLength: markingPages && clip.hasNoLength
                 )
             }
         }
@@ -636,7 +640,7 @@ package enum DAISYAudioConverter {
             }
         }
 
-        let sequence = DAISYPlaybackSequence(playing: playbackOrder, parsedFiles: parsedFiles)
+        let sequence = DAISYPlaybackSequence(playing: playbackOrder, parsedFiles: parsedFiles, markingPages: !pages.isEmpty)
         let labels = sequence.pageLabels(pages, in: navigationFile)
         var copiedAudioFileNamesByPath: [String: String] = [:]
         var usedAudioFileNames: Set<String> = []
