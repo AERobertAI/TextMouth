@@ -370,10 +370,11 @@ final class PhoneShortcutKeysTests: XCTestCase {
         var cancels = 0
         var commands = screen(.library, [])
         commands.cancelProgress = {
-            guard isBusy else { return false }
-            cancels += 1
-            isBusy = false
-            return true
+            guard isBusy else { return nil }
+            return {
+                cancels += 1
+                isBusy = false
+            }
         }
         let window = try keyWindow(showing: UIHostingController(rootView: Color.clear.phoneShortcuts(commands)))
         XCTAssertTrue(waitUntil(within: 20) { window.shortcutHosts.anyObject?.acceptsKeys == true })
@@ -395,14 +396,61 @@ final class PhoneShortcutKeysTests: XCTestCase {
         XCTAssertTrue(isBusy)
     }
 
+    /// iOS gives the app Command-Period only as a command. The window has one, ahead of the system's, only while a card
+    /// of the Library in front can be cancelled. A held key comes again at once, and must not cancel the next book.
+    func testTheWindowTakesCommandPeriodForACardOfTheLibrary() throws {
+        var isBusy = false
+        var cancels = 0
+        var commands = screen(.library, [])
+        commands.cancelProgress = { isBusy ? { cancels += 1 } : nil }
+        let window = try windowTakingKeys(of: commands)
+        XCTAssertNil(stopCommand(of: window), "There is nothing to cancel")
+
+        isBusy = true
+        let cancel = try XCTUnwrap(stopCommand(of: window))
+        XCTAssertEqual(cancel.title, "Cancel")
+        XCTAssertTrue(cancel.wantsPriorityOverSystemBehavior)
+        try press(cancel, in: window)
+        try press(cancel, in: window)
+        XCTAssertEqual(cancels, 1, "The held key cancelled the next book too")
+
+        let host = try XCTUnwrap(window.shortcutHosts.anyObject)
+        XCTAssertTrue(host.press(PhoneShortcuts.help, at: 1))
+        XCTAssertTrue(waitUntil(within: 20) { !host.belongsToFrontScreen })
+        XCTAssertNil(stopCommand(of: window), "The sheet in front lost its own use of the key")
+    }
+
+    /// Stop in New Recording has the same key, and needs the same command while something records. One that UIKit held
+    /// on to after the end does nothing.
+    func testTheWindowTakesCommandPeriodForStopInNewRecording() throws {
+        var isRecording = false
+        var stops = 0
+        let window = try windowTakingKeys(of: PhoneShortcuts(
+            kind: .recording, actions: PhoneShortcuts.recording, available: { true },
+            handler: { $0 == .recordingStop && isRecording ? { stops += 1 } : nil }
+        ))
+        XCTAssertNil(stopCommand(of: window), "Nothing records")
+
+        isRecording = true
+        let stop = try XCTUnwrap(stopCommand(of: window))
+        XCTAssertEqual(stop.title, "Stop")
+        try press(stop, in: window)
+        isRecording = false
+        try press(stop, in: window)
+        XCTAssertEqual(stops, 1)
+    }
+
     /// The list a screen shows at Command-Slash names the keys that can't be
     /// changed: its own, and those of the screens it opens, which have no list
     /// (FR123). Each is a key a button can have.
     func testTheListNamesTheKeysThatCannotBeChanged() {
         var library = screen(.library, PhoneShortcuts.library)
         library.openSettings = {}
-        XCTAssertEqual(library.fixedKeys.map(\.name), ["Settings", "Search Library: Stop", "Book Information: Save"])
-        XCTAssertEqual(library.fixedKeys.map(\.key.accessibleDisplayString), ["Command + Comma", "Command + Period", "Command + Return"])
+        library.cancelProgress = { nil }
+        XCTAssertEqual(library.fixedKeys.map { "\($0.name): \($0.key.accessibleDisplayString)" }, [
+            "Settings: Command + Comma", "Cancel Import: Command + Period", "Cancel Audio Conversion: Command + Period",
+            "Search Library: Stop: Command + Period", "Book Information: Save: Command + Return",
+        ])
         XCTAssertTrue(library.fixedKeys.allSatisfy { $0.key.keyboardShortcut != nil })
 
         XCTAssertEqual(screen(.reader, PhoneShortcuts.reader).fixedKeys.map(\.name), ["Book Information: Save"])
@@ -480,6 +528,23 @@ final class PhoneShortcutKeysTests: XCTestCase {
     /// A screen of `kind` that takes `actions`, in front, each doing nothing.
     private func screen(_ kind: ShortcutWindowKind, _ actions: Set<ShortcutAction>) -> PhoneShortcuts {
         PhoneShortcuts(kind: kind, actions: actions, available: { true }, handler: { _ in nil })
+    }
+
+    /// A key window whose screen takes the keys of `commands`.
+    private func windowTakingKeys(of commands: PhoneShortcuts) throws -> MagicTapWindow {
+        let window = try keyWindow(showing: UIHostingController(rootView: Color.clear.phoneShortcuts(commands)))
+        XCTAssertTrue(waitUntil(within: 20) { window.shortcutHosts.anyObject?.acceptsKeys == true }, "The screen took no keys")
+        return window
+    }
+
+    /// The command that `window` has for Command-Period now, or nil.
+    private func stopCommand(of window: MagicTapWindow) -> UIKeyCommand? {
+        window.keyCommands?.first { $0.input == "." && $0.modifierFlags == .command }
+    }
+
+    /// Runs `command` as UIKit does at its key.
+    private func press(_ command: UIKeyCommand, in window: MagicTapWindow) throws {
+        XCTAssertTrue(UIApplication.shared.sendAction(try XCTUnwrap(command.action), to: window, from: command, for: nil))
     }
 
     /// A shortcut manager with the default keys, from a preferences store of

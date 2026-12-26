@@ -28,7 +28,7 @@ final class SentenceWordingTests: XCTestCase {
     func testASentenceInsideDirectionMarksKeepsItsOwnStop() {
         let ended = ["\u{2068}متى؟\u{2069}", "\u{2068}\u{2068}One.\u{2069} Two.\u{2069}", "“\u{2068}When?\u{2069}”", "\u{2067}“When?”\u{2069}", "שלום.\u{200F}"]
         XCTAssertEqual(ended.map(SentenceWording.endingSentence), ended)
-        XCTAssertEqual(InterfaceLanguagePicker.withoutIsolates(SentenceWording.endingSentence("\u{2068}متى\u{2069}")), "متى.")
+        XCTAssertEqual(InterfaceLanguagePickerWording.withoutIsolates(SentenceWording.endingSentence("\u{2068}متى\u{2069}")), "متى.")
         XCTAssertEqual(SentenceWording.endingSentence("\u{2069}"), "\u{2069}")
     }
 
