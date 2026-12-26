@@ -414,34 +414,42 @@ final class NextBookWindowReaderTests: XCTestCase {
         timer.start(duration: .minutes(30), ownerID: old.readerID, onExpire: {})
         let opening = makeLoadingReader(for: folder.second, in: folder.world, switcher: switcher, inOwnWindow: true)
         _ = folder.world.autoplayRequests.request(for: folder.second.id, from: folder.first.id)
-        // Each deadline asks whether the book is open, and acts in the same
-        // turn when it is not.
+        // Each deadline asks the registry and, while the reader is open,
+        // gives it another full interval. Count the original five intervals.
+        let delay: TimeInterval = 0.05
         var looks = 0
-        XCTAssertTrue(timer.hold(forBook: folder.second.id, from: old.readerID, deadline: 0.05) { bookID in
+        var armed = DispatchTime.now()
+        var early = false
+        XCTAssertTrue(timer.hold(forBook: folder.second.id, from: old.readerID, deadline: delay) { bookID in
+            let now = DispatchTime.now()
+            if now < armed + delay { early = true }
+            armed = now
             looks += 1
             return opening.bookIsOpenCheck(bookID)
         })
         timer.markAsked(forBook: folder.second.id)
 
-        let recorder = recordingAnnouncements {
-            XCTAssertTrue(eventually { looks >= 3 }, "The deadline came \(looks) times and was not set again")
+        // The last check must hear the load and the transfer of the timer.
+        recordingAnnouncementsAsHeard { recorder in
+            XCTAssertTrue(eventually { looks >= 5 }, "The deadline came \(looks) times and was not set again")
+            XCTAssertFalse(early, "A deadline asked before its full interval")
+
+            XCTAssertTrue(timer.isActive, "The deadline stopped a timer held for a book that is still opening")
+            XCTAssertTrue(timer.isHeld(forBook: folder.second.id))
+            XCTAssertFalse(
+                recorder.announcements.contains { $0.message == SleepTimerHandOverWording.noBook },
+                "VoiceOver said the book could not be opened"
+            )
+
+            heldLoadQueue?.activate()
+            waitForReaderToLoad(opening)
+            XCTAssertEqual(
+                opening.sleepTimerService.ownerID, opening.readerID, "The reader that opened the book did not take the timer"
+            )
+            XCTAssertFalse(timer.isActive, "The old window's timer ran on beside the one carried to the book's window")
+            XCTAssertTrue(eventually(within: 15) { opening.isCurrentlyPlaying }, "The book never played")
+            XCTAssertFalse(recorder.announcements.contains { $0.message == SleepTimerHandOverWording.noBook })
         }
-
-        XCTAssertTrue(timer.isActive, "The deadline stopped a timer held for a book that is still opening")
-        XCTAssertTrue(timer.isHeld(forBook: folder.second.id))
-        XCTAssertFalse(
-            recorder.announcements.contains { $0.message == SleepTimerHandOverWording.noBook },
-            "VoiceOver said the book could not be opened"
-        )
-
-        heldLoadQueue?.activate()
-        waitForReaderToLoad(opening)
-        XCTAssertEqual(
-            opening.sleepTimerService.ownerID, opening.readerID, "The reader that opened the book did not take the timer"
-        )
-        XCTAssertFalse(timer.isActive, "The old window's timer ran on beside the one carried to the book's window")
-        XCTAssertTrue(eventually(within: 15) { opening.isCurrentlyPlaying }, "The book never played")
-        XCTAssertFalse(recorder.announcements.contains { $0.message == SleepTimerHandOverWording.noBook })
     }
 
     /// N1's slow load through a reader: the book takes longer to open than a
@@ -840,7 +848,8 @@ final class NextBookWindowReaderTests: XCTestCase {
             return opening.bookIsOpenCheck(bookID)
         })
         timer.markAsked(forBook: folder.second.id)
-        XCTAssertTrue(eventually { looks >= 2 }, "The deadline never came")
+        // The former 0.7-second wait covered three 0.2-second deadlines.
+        XCTAssertTrue(eventually { looks >= 3 }, "The deadline came only \(looks) times")
         XCTAssertTrue(timer.isHeld(forBook: folder.second.id), "The deadline acted while the book's reader was open")
 
         let silent = recordingAnnouncements { opening.close() }
