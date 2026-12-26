@@ -2038,6 +2038,63 @@ final class StoreUpdateTests: XCTestCase {
         XCTAssertEqual(try world.backup.back(up: world.first, bookID: heir.id).manifest.madeWithout, [heir.version])
     }
 
+    /// Another device gave the former book an edition with a shortened track, which came into the package. The book that stays
+    /// has had two versions with the same files of its own, and the edition goes up as its next. Each device that holds one
+    /// of the two keeps those files beside the edition, the one that was off since the first version too. So does this one,
+    /// as all the others may have the book away. It is the same where this device then made the former book's last version,
+    /// for its descriptions alone, and where another device has made a newer version of the book that stays.
+    func testEveryDeviceKeepsTheFilesThatAnEditionOfTheFormerBookReplaces() async throws {
+        let originals = ["The book, as it was first imported.", "Track 1."], edition = "Another edition of the former book."
+        /// A change to the descriptions alone.
+        func describe(_ pictures: Int) -> (URL) throws -> Void {
+            { try self.write("{\"pictures\":\(pictures)}", as: Name.descriptions, in: $0) }
+        }
+        for (isLastMadeHere, isNewerElsewhere) in [(false, false), (true, false), (false, true)] {
+            let world = try await makeWorld(), id = UUID()
+            try write(originals[1], as: "01.mp3", in: world.first)
+            let old = try await download((id, world.backup.back(up: world.first, bookID: id).manifestName), in: world)
+            let heir: Heir = (id, try nextVersion(of: id, in: world.first, by: world.backup, change: describe(2)).manifestName)
+            let recent = try await download(heir, in: world)
+            // The former book goes up last, so the pointer names it, and another device makes its next version.
+            let elsewhere = try await download((bookID, world.backup.back(up: world.first, bookID: bookID).manifestName), in: world)
+            let version = try nextVersion(of: bookID, in: elsewhere, by: world.secondBackup) { package in
+                try self.write(edition, as: Name.book, in: package)
+                try self.write("Track 1, shortened.", as: "01.m4a", in: package)
+                try FileManager.default.removeItem(at: package.appendingPathComponent("01.mp3"))
+            }
+            _ = try await world.fetch.update(package: world.first, to: version.manifestName, takesDerivedText: false)
+            if isLastMadeHere { _ = try nextVersion(world, change: describe(3)) }
+            var newest = heir.version
+            if isNewerElsewhere { newest = try nextVersion(of: id, in: recent, by: world.secondBackup, change: describe(4)).manifestName }
+
+            // While this device may not fetch its copies, the package waits.
+            let held = isNewerElsewhere ? nil : newest
+            do {
+                try await world.fetch.handOver(world.first, to: id, holding: held, newest: newest, mayFetch: { _ in false })
+                XCTFail("the files would be in the sync folder alone")
+            } catch is StoreFetch.UpdateDeferred {}
+            XCTAssertEqual(StoreFetch.pointer(in: world.first)?.bookID, bookID)
+            try await world.fetch.handOver(world.first, to: id, holding: held, newest: newest)
+            XCTAssertEqual(StoreFetch.pointer(in: world.first)?.manifest, heir.version)
+            let here = try await world.fetch.update(package: world.first, to: newest, takesDerivedText: false)
+            XCTAssertTrue(here.keptBothFiles)
+            XCTAssertTrue(here.usesOwnFile)
+
+            let next = try nextVersion(of: id, in: world.first, by: world.backup) { _ in }.manifestName
+            for package in [old, recent] {
+                let outcome = try await world.fetch.update(package: package, to: next, takesDerivedText: false)
+                XCTAssertTrue(outcome.keptBothFiles)
+                XCTAssertFalse(outcome.usesOwnFile)
+            }
+            for package in [world.first, old, recent] {
+                XCTAssertEqual(text(of: Name.book, in: package), edition)
+                XCTAssertEqual(text(of: "01.m4a", in: package), "Track 1, shortened.")
+                XCTAssertNil(text(of: "01.mp3", in: package))
+                XCTAssertEqual(try keptFiles(in: package), originals)
+            }
+        }
+    }
+
     /// A power cut left half of a file that only the former book's version has. It is whole again before the package is the
     /// other book's, for which half a file would be a change. While its copy may not be fetched, the pointer stays.
     func testAFileCutShortIsWholeBeforeThePointerIsHandedOn() async throws {

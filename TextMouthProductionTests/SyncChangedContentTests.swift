@@ -2029,7 +2029,7 @@ final class SyncChangedContentTests: XCTestCase {
     }
 
     /// The iPhone gave the other book another edition, which came into the package that the two share on the Mac. The book
-    /// that stays has it there too, so it goes up as that one's. The iPhone keeps its own file beside it, and says so.
+    /// that stays has it there too, so it goes up as that one's. Each device keeps that one's own file beside it, and says so.
     func testAnEditionOfTheRemovedBookIsKeptBesideTheOtherBooksOwn() async throws {
         let world = try await makeWorld(), edition = "Another edition of the other book."
         let other = try await addSharingBook(to: world)
@@ -2041,9 +2041,12 @@ final class SyncChangedContentTests: XCTestCase {
         world.mac.host.library.removeBook(id: other)
         await sync(world.mac)
         await sync(world.phone)
-        XCTAssertEqual(text(of: Name.book, in: world.phonePackage), edition)
-        XCTAssertEqual(try keptFiles(in: world.phonePackage), ["The book, as it was first imported."])
-        XCTAssertEqual(world.phone.host.updates.map(\.keptBothFiles), [true])
+        for (device, package) in [(world.mac, world.macPackage), (world.phone, world.phonePackage)] {
+            XCTAssertEqual(text(of: Name.book, in: package), edition)
+            XCTAssertEqual(try keptFiles(in: package), ["The book, as it was first imported."])
+            let told = device.host.updates.filter(\.keptBothFiles)
+            XCTAssertEqual(told.map(\.usesOwnFile), [package == world.macPackage])
+        }
     }
 
     // MARK: - What the merge lists
