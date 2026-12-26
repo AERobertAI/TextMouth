@@ -7,8 +7,7 @@ import XCTest
 @testable import TextMouthParsers
 
 /// Books that can't be read again. A launch reads one once for each version of its reader, and no more, unless what failed may pass by
-/// itself (B79); Redo Text Extraction says which books it couldn't read (B80). Real files on both platforms, whose launches do the
-/// same; Redo Text Extraction is the Mac's alone.
+/// itself (B79); Redo Text Extraction says which books it couldn't read (B80). Both platforms use real files.
 final class RefusedRereadTests: XCTestCase {
     /// The library index as it was before the test, put back afterwards.
     private var index: LibraryIndexSandbox?
@@ -394,8 +393,8 @@ final class RefusedRereadTests: XCTestCase {
     // MARK: - A Page Not Read Again (B56)
 
     /// A picture of two pages, whose second one text recognition fails on this time, or finds clearly less on than before, keeps that
-    /// page's text and takes the new one of the first. One more launch reads it, each page once, and no later one does. Redo Text
-    /// Extraction, which says so, leaves all of it as it is until both pages read.
+    /// page's text and takes the new one of the first. One more launch reads it, each page once, and no later one does.
+    /// Redo Text Extraction names a failed book but asks what to keep when the page came back shorter (B225).
     @MainActor
     func testAPageReadWorseThanBeforeKeepsItsWordsForTwoLaunches() async throws {
         let recognizer = PageImageReader.defaultRecognizer
@@ -419,10 +418,30 @@ final class RefusedRereadTests: XCTestCase {
             let last = try await launch()
             XCTAssertEqual(last.read, [], "a third launch read it, \(why)")
 
-            let redone = await last.library.redoAllTextExtractionReturningOutcome()
-            XCTAssertEqual(redone, LibraryViewModel.textReextractionOutcome(skippedInCloud: 0, unread: [book.title]))
-            XCTAssertEqual(failureLines(of: book, next: problem), 1)
+            // Follow Settings through the alert or announcement that the listener gets.
+            let progress = last.library.textExtraction
+            progress.rowsAreShown = { true }
+            var spoken: [String] = []
+            await progress.redo(in: last.library) { spoken.append($0) }
             XCTAssertEqual(text(of: book), pictureText("Notice of works", earlier), "Redo Text Extraction, \(why)")
+            if worse == nil {
+                let refused = LibraryViewModel.textReextractionOutcome(skippedInCloud: 0, unread: [book.title])
+                XCTAssertEqual(progress.lastRedo, StorageStatus.finished(refused))
+                XCTAssertEqual(spoken, [try XCTUnwrap(refused.message)])
+                XCTAssertNil(progress.poorerPages)
+                XCTAssertEqual(failureLines(of: book, next: problem), 1)
+            } else {
+                let question = try XCTUnwrap(progress.poorerPages)
+                XCTAssertEqual(question, PoorerPagesQuestion(scans: [.init(bookID: book.id, title: book.title, pagesWithLess: 1)]))
+                XCTAssertEqual(spoken, [], "The alert speaks for itself")
+                XCTAssertEqual(failureLines(of: book), 0)
+
+                // Choose Change Nothing before trying again with a better reading.
+                progress.asksAboutPoorerPages = false
+                await progress.answer(question, with: nil, in: last.library) { spoken.append($0) }
+                XCTAssertEqual(spoken, [StorageSettingsWording.done])
+                XCTAssertEqual(text(of: book), pictureText("Notice of works", earlier))
+            }
 
             PageImageReader.defaultRecognizer = PagesInTurn("Notice of works", "\(earlier), the third of May")
             let mended = await last.library.redoAllTextExtractionReturningOutcome()
