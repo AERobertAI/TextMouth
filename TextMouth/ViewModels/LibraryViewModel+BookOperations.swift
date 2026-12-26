@@ -261,6 +261,12 @@ extension LibraryViewModel {
         // about to go, and never turn Delete Download into Remove Book after Move to Library.
         let allowed = books.compactMap { requested -> Book? in
             guard let book = bookByID(requested.id) else { return nil }
+            // Recovery sees only the one owner named in each package's
+            // record. The unreadable index can still name other owners.
+            if deletingPackages, !book.isFeedItem, indexRecovery != nil {
+                failures.append("\(book.title): \(MoveToLibraryError.libraryUnavailable.localizedDescription)")
+                return nil
+            }
             if let refusal = removalTargetChanged(requested, current: book) ?? removalRefusalWhileMoving(book)
                 ?? (deletingPackages ? packageRemovalRefusal(book) : nil) {
                 failures.append(refusal)

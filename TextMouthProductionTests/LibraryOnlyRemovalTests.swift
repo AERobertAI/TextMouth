@@ -727,6 +727,30 @@ final class LibraryOnlyRemovalTests: XCTestCase {
         XCTAssertTrue(exists(URL(fileURLWithPath: book.filePath)))
     }
 
+    /// One package yields only one provisional row. Its other owner is
+    /// invisible until the index can be read, so neither the package nor
+    /// its containing folder may be deleted during recovery.
+    @MainActor
+    func testProvisionalOwnerCannotDeleteTheOtherOwnersFiles() throws {
+        keepDeletionsOutOfTheTrash()
+        let book = try makePackage(title: "Shared While Recovering")
+        let other = book.withID(UUID())
+        try sandbox.stage(.unreadable, of: Library(books: [book, other]), at: sandbox.indexURL)
+        let model = LibraryViewModel(initializeServices: false)
+        model.loadLibraryIndex()
+        let visible = try XCTUnwrap(model.bookByID(book.id))
+        XCTAssertNil(model.bookByID(other.id))
+        let outcome = model.removeBooksAndDeleteReturningOutcome([visible]) { _ in
+            XCTFail("Tried to delete a package before all owners were known")
+        }
+        XCTAssertFalse(outcome.succeeded)
+        let folder = BookFolder(name: book.folderPath)
+        model.library.folders = [folder]
+        model.removeFolderAndEverything(folder) { _ in XCTFail("Trashed the provisional folder") }
+        XCTAssertNotNil(model.bookByID(book.id))
+        XCTAssertTrue(exists(book.bookFileURL))
+    }
+
     /// A book removed while the index could not be read stays removed when
     /// Try Again then loads the index, which still lists it.
     @MainActor

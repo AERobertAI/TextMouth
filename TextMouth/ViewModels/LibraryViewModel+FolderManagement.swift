@@ -247,6 +247,12 @@ extension LibraryViewModel {
         trashItem: @escaping (URL) throws -> Void = FileImportService.moveToTrash
     ) {
         let path = folder.fullPath
+        // A provisional library may be missing owners of packages in
+        // this folder, even if no rows are visible here yet.
+        guard indexRecovery == nil else {
+            presentAlert(MoveToLibraryError.libraryUnavailable.localizedDescription)
+            return
+        }
         // Validate again at the destructive boundary: legacy/edited indexes
         // can contain names rejected by today's creation UI, and an open
         // confirmation may refer to a folder moved in another window.
