@@ -1604,7 +1604,7 @@ final class VoiceOverLandingTests: XCTestCase {
     }
 
     /// A window beneath a sheet, with a button. AppKit's own attached sheet would show both, so this one only says it has one.
-    private final class WindowBeneath: NSWindow {
+    private final class WindowBeneath: SilentTestWindow {
         /// The control that VoiceOver is seen on beneath the sheet.
         let skip = NSButton(title: "Skip forward", target: nil, action: nil)
         private weak var sheetAbove: NSWindow?
@@ -1620,7 +1620,7 @@ final class VoiceOverLandingTests: XCTestCase {
     }
 
     /// A window that names as its focused element what a test says has the keyboard, or else what AppKit does.
-    private final class FocusNamingWindow: NSWindow {
+    private final class FocusNamingWindow: SilentTestWindow {
         /// AppKit asks on the main thread, where the tests set it, but doesn't declare so.
         nonisolated(unsafe) var focused: Any?
         override var accessibilityFocusedUIElement: Any? { focused ?? super.accessibilityFocusedUIElement }
