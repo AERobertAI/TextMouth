@@ -102,16 +102,17 @@ final class ProtectedImportTests: XCTestCase {
 
     // MARK: - Asking First
 
-    /// A plain PDF beside a locked one: only the locked one is found, and it is known by its import checksum.
-    func testOnlyProtectedFilesAreFound() throws {
+    /// A locked PDF chosen by itself is asked about before it is added; several files are looked at only once they are in.
+    func testOnlyOneProtectedFileIsFoundBeforeAdding() throws {
         try prepare()
         let locked = try lockedPDF()
         let open = try PDFFixtures.makePDF(for: self) { [words] context, _ in
             PDFFixtures.drawText(words, size: 14, at: CGPoint(x: 72, y: 700), in: context)
         }
-        let found = LibraryViewModel.protectedFiles(in: [open, locked, folder.appendingPathComponent("missing.pdf")])
-        XCTAssertEqual(found.map(\.url), [locked])
-        XCTAssertEqual(found.first?.key, try FileImportService.importHash(of: locked))
+        XCTAssertEqual(LibraryViewModel.protectedFiles(in: [locked]).map(\.url), [locked])
+        for urls in [[open], [open, locked], [folder.appendingPathComponent("missing.pdf")]] {
+            XCTAssertEqual(LibraryViewModel.protectedFiles(in: urls), [], "\(urls.map(\.lastPathComponent))")
+        }
     }
 
     /// Waits until `condition` holds of `library`'s published changes.
@@ -170,11 +171,11 @@ final class ProtectedImportTests: XCTestCase {
         XCTAssertFalse(library.askForPasswordsBeforeImporting([folder.appendingPathComponent("missing.pdf")]) { carriedOn += 1 })
     }
 
-    /// The question names the only protected book being added, by the title the library lists it under while it is
-    /// locked, and speaks of several as a group, also once a password has opened some of them.
-    func testTheQuestionNamesTheOnlyProtectedBook() {
-        let files = ["Sluice Notes.pdf", "Weir No. 2.epub"].map {
-            ImportPasswordRequest.File(url: URL(fileURLWithPath: "/Users/reader/" + $0), format: .pdf, key: $0)
+    /// The question names the only protected book, by the title the library lists it under while it is locked, and
+    /// says how many and which when several came in (FU10).
+    func testTheQuestionNamesTheProtectedBooks() {
+        let files = ["Sluice Notes", "Weir No. 2"].map {
+            ImportPasswordRequest.File(url: URL(fileURLWithPath: "/Users/reader/\($0).pdf"), format: .pdf, title: $0)
         }
         for (file, heading) in zip(files, ["Add “Sluice Notes”", "Add “Weir No. 2”"]) {
             let one = ImportPasswordRequest(remaining: [file], proceed: {})
@@ -182,12 +183,11 @@ final class ProtectedImportTests: XCTestCase {
             XCTAssertEqual(one.explanation, "This book is protected by a password.")
         }
 
-        var several = ImportPasswordRequest(remaining: files, proceed: {})
-        for stillLocked in [files, Array(files.suffix(1))] {
-            several.remaining = stillLocked
-            XCTAssertEqual(several.heading, "Add protected books")
-            XCTAssertEqual(several.explanation, "Some of these books are protected by a password.")
-        }
+        var several = ImportPasswordRequest(remaining: files, moment: .afterAdding, proceed: {})
+        XCTAssertEqual(several.heading, "Unlock 2 protected books")
+        XCTAssertEqual(several.explanation, "Added locked: Sluice Notes and Weir No. 2.")
+        several.remaining = Array(files.suffix(1))
+        XCTAssertEqual(several.heading, "Unlock “Weir No. 2”")
     }
 
     /// VoiceOver hears each step of the Mac's question as it happens, at once: the question, that a password was wrong,
@@ -259,7 +259,7 @@ final class ProtectedImportTests: XCTestCase {
         let archive = UUID()
         let rightPassword = { UnlockChoice(password: Secret("secret"), remember: false, removePassword: false) }
 
-        for selection in [[notes], [log], [notes, log], [notes]] {
+        for selection in [[notes], [log], [log], [notes]] {
             XCTAssertTrue(library.askForPasswordsBeforeImporting(selection) {})
         }
         library.askCollectionPassword(id: archive, name: "Locked.zip", failure: nil, answer: CollectionAnswer())
@@ -271,7 +271,7 @@ final class ProtectedImportTests: XCTestCase {
         library.endCollectionQuestion(id: archive, unlocked: true)
         XCTAssertTrue(eventually(within: 10) { heard.count == 3 }, "nothing was heard of the second selection's question")
         library.importProtectedBooksLocked()
-        XCTAssertEqual(library.importPasswordRequest?.heading, "Add protected books")
+        XCTAssertEqual(library.importPasswordRequest?.heading, "Add “Weir Log”")
         library.cancelImportSheet()
         XCTAssertTrue(eventually(within: 10) { heard.count == 4 }, "nothing was heard of the last selection's question")
         // With nothing waiting, its end is told at once.
@@ -384,6 +384,39 @@ final class ProtectedImportTests: XCTestCase {
             expect("a password")
             library.cancelImportSheet()
             XCTAssertTrue(waitUntil(timeout: 10) { window.attachedSheet == nil }, "the sheet for \(askedFor()) stayed up")
+        }
+    }
+
+    /// Several protected books chosen together come in locked and are asked about once, after the import, whose
+    /// question opens them all with one password; Import Locked, its Escape, leaves them as they are (FU10).
+    func testSeveralProtectedBooksAreAskedAboutOnceTheyAreIn() throws {
+        try prepare()
+        let sandbox = try LibraryIndexSandbox.capture()
+        let library = LibraryViewModel(initializeServices: false)
+        library.library = Library()
+        defer {
+            sandbox.restore()
+            for book in library.library.books { try? FileManager.default.removeItem(at: book.tmbDirectory) }
+        }
+        library.observeImportActivity()
+        let notes = try lockedPDF()
+        let log = folder.appendingPathComponent("Weir Log.pdf")
+        // Another file of the same words: a duplicate would be asked about instead.
+        var bytes = try Data(contentsOf: notes)
+        bytes.append(UInt8(ascii: "\n"))
+        try bytes.write(to: log)
+
+        library.importFiles(urls: [notes, log], applyingAfterImportingBehavior: false)
+        XCTAssertNil(library.importPasswordRequest, "asked before they were in")
+        XCTAssertTrue(eventually(within: 60) { library.importPasswordRequest != nil })
+        XCTAssertEqual(library.library.books.count, 2)
+        XCTAssertEqual(library.importPasswordRequest?.heading, "Unlock 2 protected books")
+        XCTAssertEqual(library.importPasswordRequest?.moment, .afterAdding)
+
+        library.submitImportPassword(UnlockChoice(password: Secret("secret"), remember: true, removePassword: false))
+        wait(for: library, "the answer") { $0.importPasswordRequest == nil }
+        for book in library.library.books {
+            XCTAssertEqual(CredentialStores.current.password(forBook: book.md5Hash), Secret("secret"), book.title)
         }
     }
 

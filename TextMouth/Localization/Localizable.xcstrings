@@ -625225,6 +625225,162 @@
         }
       }
     },
+    "protection.addedLocked" : {
+      "comment" : "Under the heading of the panel that asks for the password of protected books just added: they are in the library, still locked. %@ is a list of their titles, such as \"A, B, and C\".",
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "أُضيفت مقفلة: %@."
+          }
+        },
+        "bn" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "লক করা অবস্থায় যোগ হয়েছে: %@।"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Gesperrt hinzugefügt: %@."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Added locked: %@."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Añadidos bloqueados: %@."
+          }
+        },
+        "fa" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "قفل‌شده اضافه شد: %@."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Ajoutés verrouillés : %@."
+          }
+        },
+        "he" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "נוספו נעולים: %@."
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "लॉक की हुई जोड़ी गईं: %@।"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Ditambahkan dalam keadaan terkunci: %@."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Aggiunti bloccati: %@."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "ロックしたまま追加しました：%@。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "잠긴 상태로 추가됨: %@."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Vergrendeld toegevoegd: %@."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Dodano zablokowane: %@."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Adicionados bloqueados: %@."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Добавлены заблокированными: %@."
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Tillagda låsta: %@."
+          }
+        },
+        "th" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "เพิ่มแบบล็อกแล้ว: %@"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Kilitli eklendi: %@."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Додано заблокованими: %@."
+          }
+        },
+        "ur" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "مقفل شامل کی گئیں: %@۔"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Đã thêm ở trạng thái khóa: %@."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "已以锁定状态添加：%@。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "已以鎖定狀態加入：%@。"
+          }
+        }
+      }
+    },
     "protection.cancel" : {
       "comment" : "Button that closes the password panel and leaves the book locked.",
       "extractionState" : "manual",
@@ -626005,320 +626161,8 @@
         }
       }
     },
-    "protection.importExplanation" : {
-      "comment" : "Under the heading of the panel shown when some books being added are protected by a password.",
-      "extractionState" : "manual",
-      "localizations" : {
-        "ar" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "بعض هذه الكتب محمية بكلمة مرور."
-          }
-        },
-        "bn" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "এই বইগুলির কিছু পাসওয়ার্ড দিয়ে সুরক্ষিত।"
-          }
-        },
-        "de" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "Einige dieser Bücher sind durch ein Passwort geschützt."
-          }
-        },
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Some of these books are protected by a password."
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "Algunos de estos libros están protegidos con una contraseña."
-          }
-        },
-        "fa" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "برخی از این کتاب‌ها با گذرواژه محافظت شده‌اند."
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "Certains de ces livres sont protégés par un mot de passe."
-          }
-        },
-        "he" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "חלק מהספרים האלה מוגנים בסיסמה."
-          }
-        },
-        "hi" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "इनमें से कुछ पुस्तकें पासवर्ड से सुरक्षित हैं।"
-          }
-        },
-        "id" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "Sebagian buku ini dilindungi kata sandi."
-          }
-        },
-        "it" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "Alcuni di questi libri sono protetti da una password."
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "これらのブックの一部はパスワードで保護されています。"
-          }
-        },
-        "ko" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "이 책 중 일부는 암호로 보호되어 있습니다."
-          }
-        },
-        "nl" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "Sommige van deze boeken zijn beveiligd met een wachtwoord."
-          }
-        },
-        "pl" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "Niektóre z tych książek są chronione hasłem."
-          }
-        },
-        "pt-BR" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "Alguns destes livros estão protegidos por senha."
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "Некоторые из этих книг защищены паролем."
-          }
-        },
-        "sv" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "Några av de här böckerna är skyddade med ett lösenord."
-          }
-        },
-        "th" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "หนังสือบางเล่มเหล่านี้ถูกป้องกันด้วยรหัสผ่าน"
-          }
-        },
-        "tr" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "Bu kitapların bazıları parolayla korunuyor."
-          }
-        },
-        "uk" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "Деякі з цих книг захищено паролем."
-          }
-        },
-        "ur" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "ان میں سے کچھ کتابیں پاس ورڈ سے محفوظ ہیں۔"
-          }
-        },
-        "vi" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "Một số sách này được bảo vệ bằng mật khẩu."
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "其中一些图书受密码保护。"
-          }
-        },
-        "zh-Hant" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "其中一些書受密碼保護。"
-          }
-        }
-      }
-    },
-    "protection.importHeading" : {
-      "comment" : "The heading of the panel that asks for the password of books being added.",
-      "extractionState" : "manual",
-      "localizations" : {
-        "ar" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "إضافة كتب محمية"
-          }
-        },
-        "bn" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "সুরক্ষিত বই যোগ করুন"
-          }
-        },
-        "de" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "Geschützte Bücher hinzufügen"
-          }
-        },
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Add protected books"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "Añadir libros protegidos"
-          }
-        },
-        "fa" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "افزودن کتاب‌های محافظت‌شده"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "Ajouter des livres protégés"
-          }
-        },
-        "he" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "הוספת ספרים מוגנים"
-          }
-        },
-        "hi" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "सुरक्षित पुस्तकें जोड़ें"
-          }
-        },
-        "id" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "Tambahkan buku terlindungi"
-          }
-        },
-        "it" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "Aggiungi libri protetti"
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "保護されたブックを追加"
-          }
-        },
-        "ko" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "보호된 책 추가"
-          }
-        },
-        "nl" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "Beveiligde boeken toevoegen"
-          }
-        },
-        "pl" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "Dodaj chronione książki"
-          }
-        },
-        "pt-BR" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "Adicionar livros protegidos"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "Добавление защищённых книг"
-          }
-        },
-        "sv" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "Lägg till skyddade böcker"
-          }
-        },
-        "th" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "เพิ่มหนังสือที่มีการป้องกัน"
-          }
-        },
-        "tr" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "Korumalı kitapları ekle"
-          }
-        },
-        "uk" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "Додавання захищених книг"
-          }
-        },
-        "ur" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "محفوظ کتابیں شامل کریں"
-          }
-        },
-        "vi" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "Thêm sách được bảo vệ"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "添加受保护的图书"
-          }
-        },
-        "zh-Hant" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "加入受保護的書"
-          }
-        }
-      }
-    },
     "protection.importHeading.add" : {
-      "comment" : "The heading of the panel that asks for the password of the one protected book being added. %@ is the book's title. \"Add\" is the command, as in \"Add protected books\". Use the quotation marks of \"Unlock “%@”\".",
+      "comment" : "The heading of the panel that asks for the password of the one protected book being added. %@ is the book's title. \"Add\" is the command. Use the quotation marks of \"Unlock “%@”\".",
       "extractionState" : "manual",
       "localizations" : {
         "ar" : {
@@ -626785,6 +626629,162 @@
         }
       }
     },
+    "protection.leaveLockedHint" : {
+      "comment" : "Hint of the Import Locked button after protected books were already added: it closes the panel and leaves them locked.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "يترك الكتب مقفلة. يمكنك فتح قفل كل كتاب عند فتحه."
+          }
+        },
+        "bn" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "বইগুলি লক করা অবস্থায় রাখে। প্রতিটি বই খোলার সময় আনলক করতে পারবেন।"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Lässt die Bücher gesperrt. Sie können jedes beim Öffnen entsperren."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Leaves the books locked. You can unlock each one when you open it."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Deja los libros bloqueados. Puedes desbloquear cada uno al abrirlo."
+          }
+        },
+        "fa" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "کتاب‌ها را قفل‌شده نگه می‌دارد. هنگام باز کردن هر کدام می‌توانید قفلش را باز کنید."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Laisse les livres verrouillés. Vous pourrez déverrouiller chacun à son ouverture."
+          }
+        },
+        "he" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "משאיר את הספרים נעולים. אפשר לבטל את הנעילה של כל אחד בעת פתיחתו."
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "पुस्तकों को लॉक रहने देता है। हर पुस्तक खोलते समय आप उसे अनलॉक कर सकते हैं।"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Membiarkan buku tetap terkunci. Anda dapat membuka kunci tiap buku saat membukanya."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Lascia i libri bloccati. Potrai sbloccare ciascuno quando lo apri."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "ブックをロックしたままにします。開くときに1冊ずつロックを解除できます。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "책을 잠긴 상태로 둡니다. 각 책을 열 때 잠금을 해제할 수 있습니다."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Laat de boeken vergrendeld. Je kunt elk boek ontgrendelen als je het opent."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Pozostawia książki zablokowane. Każdą możesz odblokować przy otwarciu."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Deixa os livros bloqueados. Você pode desbloquear cada um ao abri-lo."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Оставляет книги заблокированными. Каждую можно разблокировать при открытии."
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Låter böckerna vara låsta. Du kan låsa upp varje bok när du öppnar den."
+          }
+        },
+        "th" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "ปล่อยให้หนังสือล็อกอยู่ คุณปลดล็อกแต่ละเล่มได้เมื่อเปิด"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Kitapları kilitli bırakır. Her birini açtığınızda kilidini açabilirsiniz."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Залишає книги заблокованими. Кожну можна розблокувати під час відкриття."
+          }
+        },
+        "ur" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "کتابوں کو مقفل رہنے دیتا ہے۔ ہر کتاب کھولتے وقت آپ اسے ان لاک کر سکتے ہیں۔"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Để sách vẫn khóa. Bạn có thể mở khóa từng cuốn khi mở."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "让图书保持锁定。打开每本图书时可以解锁。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "讓書保持鎖定。開啟每本書時可以解鎖。"
+          }
+        }
+      }
+    },
     "protection.locked" : {
       "comment" : "Why a book's text could not be read: it is protected by a password and has not been unlocked.",
       "extractionState" : "manual",
@@ -627097,158 +627097,158 @@
         }
       }
     },
-    "protection.partlyOpened" : {
-      "comment" : "Said when a typed password opened some of the protected books being added but not all.",
+    "protection.partlyUnlocked" : {
+      "comment" : "Said and shown when a typed password opened some of the protected books but not all. %1$lld is how many are open so far, %2$lld how many there were.",
       "extractionState" : "manual",
       "localizations" : {
         "ar" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "لم تفتح كلمة المرور هذه بعض الكتب. جرّب أخرى، أو اختر استيراد مقفلة."
+            "value" : "الكتب المفتوح قفلها: %1$lld من %2$lld. جرّب كلمة مرور أخرى، أو اختر استيراد مقفلة."
           }
         },
         "bn" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "এই পাসওয়ার্ডে কিছু বই খোলেনি। অন্যটি চেষ্টা করুন, অথবা লক করা অবস্থায় আমদানি করুন বেছে নিন।"
+            "value" : "আনলক হওয়া বই: %2$lld-এর মধ্যে %1$lld। অন্য পাসওয়ার্ড চেষ্টা করুন, অথবা লক করা অবস্থায় আমদানি করুন বেছে নিন।"
           }
         },
         "de" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Mit diesem Passwort ließen sich einige Bücher nicht öffnen. Versuchen Sie ein anderes oder wählen Sie „Gesperrt importieren“."
+            "value" : "Entsperrte Bücher: %1$lld von %2$lld. Versuchen Sie ein anderes Passwort oder wählen Sie „Gesperrt importieren“."
           }
         },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Some books did not open with this password. Try another, or choose Import Locked."
+            "value" : "Books unlocked: %lld of %lld. Try another password, or choose Import Locked."
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Algunos libros no se abrieron con esta contraseña. Prueba otra o elige Importar bloqueados."
+            "value" : "Libros desbloqueados: %1$lld de %2$lld. Prueba otra contraseña o elige Importar bloqueados."
           }
         },
         "fa" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "برخی کتاب‌ها با این گذرواژه باز نشدند. گذرواژه دیگری امتحان کنید یا «درون‌ریزی قفل‌شده» را بزنید."
+            "value" : "کتاب‌های باز شده: %1$lld از %2$lld. گذرواژه دیگری امتحان کنید یا «درون‌ریزی قفل‌شده» را بزنید."
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Certains livres ne se sont pas ouverts avec ce mot de passe. Essayez-en un autre ou choisissez Importer verrouillés."
+            "value" : "Livres déverrouillés : %1$lld sur %2$lld. Essayez un autre mot de passe ou choisissez Importer verrouillés."
           }
         },
         "he" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "חלק מהספרים לא נפתחו עם הסיסמה הזו. נסו אחרת או בחרו ייבוא כשהם נעולים."
+            "value" : "ספרים שנפתחו: %1$lld מתוך %2$lld. נסו סיסמה אחרת או בחרו ייבוא כשהם נעולים."
           }
         },
         "hi" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "कुछ पुस्तकें इस पासवर्ड से नहीं खुलीं। कोई और आज़माएँ, या लॉक रखकर आयात करें चुनें।"
+            "value" : "अनलॉक हुई पुस्तकें: %2$lld में से %1$lld। कोई और पासवर्ड आज़माएँ, या लॉक रखकर आयात करें चुनें।"
           }
         },
         "id" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Beberapa buku tidak terbuka dengan kata sandi ini. Coba yang lain, atau pilih Impor terkunci."
+            "value" : "Buku yang terbuka: %1$lld dari %2$lld. Coba kata sandi lain, atau pilih Impor terkunci."
           }
         },
         "it" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Alcuni libri non si sono aperti con questa password. Provane un'altra o scegli Importa bloccati."
+            "value" : "Libri sbloccati: %1$lld di %2$lld. Prova un'altra password o scegli Importa bloccati."
           }
         },
         "ja" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "このパスワードでは開けないブックがありました。別のパスワードを試すか、「ロックしたまま読み込む」を選んでください。"
+            "value" : "ロックを解除したブック：%2$lld冊中%1$lld冊。別のパスワードを試すか、「ロックしたまま読み込む」を選んでください。"
           }
         },
         "ko" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "이 암호로 열리지 않은 책이 있습니다. 다른 암호를 시도하거나 ‘잠긴 채로 가져오기’를 선택하세요."
+            "value" : "잠금 해제된 책: %2$lld권 중 %1$lld권. 다른 암호를 시도하거나 ‘잠긴 채로 가져오기’를 선택하세요."
           }
         },
         "nl" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Sommige boeken gingen niet open met dit wachtwoord. Probeer een ander of kies Vergrendeld importeren."
+            "value" : "Ontgrendelde boeken: %1$lld van %2$lld. Probeer een ander wachtwoord of kies Vergrendeld importeren."
           }
         },
         "pl" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Niektóre książki nie otworzyły się tym hasłem. Spróbuj innego lub wybierz Importuj zablokowane."
+            "value" : "Odblokowane książki: %1$lld z %2$lld. Spróbuj innego hasła lub wybierz Importuj zablokowane."
           }
         },
         "pt-BR" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Alguns livros não abriram com esta senha. Tente outra ou escolha Importar bloqueados."
+            "value" : "Livros desbloqueados: %1$lld de %2$lld. Tente outra senha ou escolha Importar bloqueados."
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Некоторые книги не открылись с этим паролем. Попробуйте другой или выберите «Импортировать заблокированными»."
+            "value" : "Разблокировано книг: %1$lld из %2$lld. Попробуйте другой пароль или выберите «Импортировать заблокированными»."
           }
         },
         "sv" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Vissa böcker gick inte att öppna med det här lösenordet. Försök med ett annat eller välj Importera låsta."
+            "value" : "Upplåsta böcker: %1$lld av %2$lld. Försök med ett annat lösenord eller välj Importera låsta."
           }
         },
         "th" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "หนังสือบางเล่มเปิดด้วยรหัสผ่านนี้ไม่ได้ ลองรหัสอื่น หรือเลือกนำเข้าแบบล็อก"
+            "value" : "หนังสือที่ปลดล็อกแล้ว: %1$lld จาก %2$lld เล่ม ลองรหัสผ่านอื่น หรือเลือกนำเข้าแบบล็อก"
           }
         },
         "tr" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Bazı kitaplar bu parolayla açılmadı. Başka bir parola deneyin veya Kilitli İçe Aktar’ı seçin."
+            "value" : "Kilidi açılan kitaplar: %2$lld kitaptan %1$lld. Başka bir parola deneyin veya Kilitli İçe Aktar’ı seçin."
           }
         },
         "uk" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Деякі книги не відкрилися з цим паролем. Спробуйте інший або виберіть «Імпортувати заблокованими»."
+            "value" : "Розблоковано книг: %1$lld з %2$lld. Спробуйте інший пароль або виберіть «Імпортувати заблокованими»."
           }
         },
         "ur" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "کچھ کتابیں اس پاس ورڈ سے نہیں کھلیں۔ کوئی اور آزمائیں، یا مقفل درآمد کریں چنیں۔"
+            "value" : "ان لاک ہونے والی کتابیں: %2$lld میں سے %1$lld۔ کوئی اور پاس ورڈ آزمائیں، یا مقفل درآمد کریں چنیں۔"
           }
         },
         "vi" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Một số sách không mở được bằng mật khẩu này. Hãy thử mật khẩu khác, hoặc chọn Nhập ở trạng thái khóa."
+            "value" : "Sách đã mở khóa: %1$lld trong số %2$lld. Hãy thử mật khẩu khác, hoặc chọn Nhập ở trạng thái khóa."
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "有些图书无法用此密码打开。请尝试其他密码，或选择“以锁定状态导入”。"
+            "value" : "已解锁的图书：%2$lld 本中的 %1$lld 本。请尝试其他密码，或选择“以锁定状态导入”。"
           }
         },
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "有些書無法用此密碼開啟。請嘗試其他密碼，或選擇「以鎖定狀態匯入」。"
+            "value" : "已解鎖的書：%2$lld 本中的 %1$lld 本。請嘗試其他密碼，或選擇「以鎖定狀態匯入」。"
           }
         }
       }
@@ -629905,6 +629905,510 @@
         }
       }
     },
+    "protection.unlockBooks" : {
+      "comment" : "The heading of the panel that asks for the password of several protected books just added. %lld is how many.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : {
+          "variations" : {
+            "plural" : {
+              "few" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "فتح قفل %lld كتب محمية"
+                }
+              },
+              "many" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "فتح قفل %lld كتابًا محميًا"
+                }
+              },
+              "one" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "فتح قفل %lld كتاب محمي"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "فتح قفل %lld كتاب محمي"
+                }
+              },
+              "two" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "فتح قفل %lld كتابين محميين"
+                }
+              },
+              "zero" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "فتح قفل %lld كتاب محمي"
+                }
+              }
+            }
+          }
+        },
+        "bn" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld টি সুরক্ষিত বই আনলক করুন"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld টি সুরক্ষিত বই আনলক করুন"
+                }
+              }
+            }
+          }
+        },
+        "de" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld geschütztes Buch entsperren"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld geschützte Bücher entsperren"
+                }
+              }
+            }
+          }
+        },
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Unlock %lld protected book"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Unlock %lld protected books"
+                }
+              }
+            }
+          }
+        },
+        "es" : {
+          "variations" : {
+            "plural" : {
+              "many" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "Desbloquear %lld de libros protegidos"
+                }
+              },
+              "one" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "Desbloquear %lld libro protegido"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "Desbloquear %lld libros protegidos"
+                }
+              }
+            }
+          }
+        },
+        "fa" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "بازکردن قفل %lld کتاب محافظت‌شده"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "بازکردن قفل %lld کتاب محافظت‌شده"
+                }
+              }
+            }
+          }
+        },
+        "fr" : {
+          "variations" : {
+            "plural" : {
+              "many" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "Déverrouiller %lld de livres protégés"
+                }
+              },
+              "one" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "Déverrouiller %lld livre protégé"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "Déverrouiller %lld livres protégés"
+                }
+              }
+            }
+          }
+        },
+        "he" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "ביטול נעילה של ספר מוגן %lld"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "ביטול נעילה של %lld ספרים מוגנים"
+                }
+              },
+              "two" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "ביטול נעילה של %lld ספרים מוגנים"
+                }
+              }
+            }
+          }
+        },
+        "hi" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld सुरक्षित पुस्तक अनलॉक करें"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld सुरक्षित पुस्तकें अनलॉक करें"
+                }
+              }
+            }
+          }
+        },
+        "id" : {
+          "variations" : {
+            "plural" : {
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "Buka kunci %lld buku terlindungi"
+                }
+              }
+            }
+          }
+        },
+        "it" : {
+          "variations" : {
+            "plural" : {
+              "many" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "Sblocca %lld di libri protetti"
+                }
+              },
+              "one" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "Sblocca %lld libro protetto"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "Sblocca %lld libri protetti"
+                }
+              }
+            }
+          }
+        },
+        "ja" : {
+          "variations" : {
+            "plural" : {
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "保護されたブック%lld冊のロックを解除"
+                }
+              }
+            }
+          }
+        },
+        "ko" : {
+          "variations" : {
+            "plural" : {
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "보호된 책 %lld권 잠금 해제"
+                }
+              }
+            }
+          }
+        },
+        "nl" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld beveiligd boek ontgrendelen"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld beveiligde boeken ontgrendelen"
+                }
+              }
+            }
+          }
+        },
+        "pl" : {
+          "variations" : {
+            "plural" : {
+              "few" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "Odblokuj %lld chronione książki"
+                }
+              },
+              "many" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "Odblokuj %lld chronionych książek"
+                }
+              },
+              "one" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "Odblokuj %lld chronioną książkę"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "Odblokuj %lld chronionej książki"
+                }
+              }
+            }
+          }
+        },
+        "pt-BR" : {
+          "variations" : {
+            "plural" : {
+              "many" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "Desbloquear %lld de livros protegidos"
+                }
+              },
+              "one" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "Desbloquear %lld livro protegido"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "Desbloquear %lld livros protegidos"
+                }
+              }
+            }
+          }
+        },
+        "ru" : {
+          "variations" : {
+            "plural" : {
+              "few" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "Разблокировать %lld защищённые книги"
+                }
+              },
+              "many" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "Разблокировать %lld защищённых книг"
+                }
+              },
+              "one" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "Разблокировать %lld защищённую книгу"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "Разблокировать %lld защищённой книги"
+                }
+              }
+            }
+          }
+        },
+        "sv" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "Lås upp %lld skyddad bok"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "Lås upp %lld skyddade böcker"
+                }
+              }
+            }
+          }
+        },
+        "th" : {
+          "variations" : {
+            "plural" : {
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "ปลดล็อกหนังสือที่มีการป้องกัน %lld เล่ม"
+                }
+              }
+            }
+          }
+        },
+        "tr" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld korumalı kitabın kilidini aç"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld korumalı kitabın kilidini aç"
+                }
+              }
+            }
+          }
+        },
+        "uk" : {
+          "variations" : {
+            "plural" : {
+              "few" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "Розблокувати %lld захищені книги"
+                }
+              },
+              "many" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "Розблокувати %lld захищених книг"
+                }
+              },
+              "one" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "Розблокувати %lld захищену книгу"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "Розблокувати %lld захищеної книги"
+                }
+              }
+            }
+          }
+        },
+        "ur" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld محفوظ کتاب ان لاک کریں"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld محفوظ کتابیں ان لاک کریں"
+                }
+              }
+            }
+          }
+        },
+        "vi" : {
+          "variations" : {
+            "plural" : {
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "Mở khóa %lld cuốn sách được bảo vệ"
+                }
+              }
+            }
+          }
+        },
+        "zh-Hans" : {
+          "variations" : {
+            "plural" : {
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "解锁 %lld 本受保护的图书"
+                }
+              }
+            }
+          }
+        },
+        "zh-Hant" : {
+          "variations" : {
+            "plural" : {
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "解鎖 %lld 本受保護的書"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "protection.unlocked" : {
       "comment" : "Said after a protected book's password was accepted.",
       "extractionState" : "manual",
@@ -630057,6 +630561,510 @@
           "stringUnit" : {
             "state" : "machine_translated",
             "value" : "已解鎖。"
+          }
+        }
+      }
+    },
+    "protection.unlockedBooks" : {
+      "comment" : "Said after a password opened every one of several protected books. %lld is how many.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : {
+          "variations" : {
+            "plural" : {
+              "few" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "تم فتح قفل %lld كتب."
+                }
+              },
+              "many" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "تم فتح قفل %lld كتابًا."
+                }
+              },
+              "one" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "تم فتح قفل %lld كتاب."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "تم فتح قفل %lld كتاب."
+                }
+              },
+              "two" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "تم فتح قفل %lld كتابين."
+                }
+              },
+              "zero" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "تم فتح قفل %lld كتاب."
+                }
+              }
+            }
+          }
+        },
+        "bn" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld টি বই আনলক করা হয়েছে।"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld টি বই আনলক করা হয়েছে।"
+                }
+              }
+            }
+          }
+        },
+        "de" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld Buch entsperrt."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld Bücher entsperrt."
+                }
+              }
+            }
+          }
+        },
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Unlocked %lld book."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Unlocked %lld books."
+                }
+              }
+            }
+          }
+        },
+        "es" : {
+          "variations" : {
+            "plural" : {
+              "many" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld de libros desbloqueados."
+                }
+              },
+              "one" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld libro desbloqueado."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld libros desbloqueados."
+                }
+              }
+            }
+          }
+        },
+        "fa" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "قفل %lld کتاب باز شد."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "قفل %lld کتاب باز شد."
+                }
+              }
+            }
+          }
+        },
+        "fr" : {
+          "variations" : {
+            "plural" : {
+              "many" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld de livres déverrouillés."
+                }
+              },
+              "one" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld livre déverrouillé."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld livres déverrouillés."
+                }
+              }
+            }
+          }
+        },
+        "he" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "בוטלה הנעילה של ספר %lld."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "בוטלה הנעילה של %lld ספרים."
+                }
+              },
+              "two" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "בוטלה הנעילה של %lld ספרים."
+                }
+              }
+            }
+          }
+        },
+        "hi" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld पुस्तक अनलॉक हो गई।"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld पुस्तकें अनलॉक हो गईं।"
+                }
+              }
+            }
+          }
+        },
+        "id" : {
+          "variations" : {
+            "plural" : {
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld buku terbuka."
+                }
+              }
+            }
+          }
+        },
+        "it" : {
+          "variations" : {
+            "plural" : {
+              "many" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld di libri sbloccati."
+                }
+              },
+              "one" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld libro sbloccato."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld libri sbloccati."
+                }
+              }
+            }
+          }
+        },
+        "ja" : {
+          "variations" : {
+            "plural" : {
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld冊のブックのロックを解除しました。"
+                }
+              }
+            }
+          }
+        },
+        "ko" : {
+          "variations" : {
+            "plural" : {
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "책 %lld권의 잠금이 해제되었습니다."
+                }
+              }
+            }
+          }
+        },
+        "nl" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld boek ontgrendeld."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld boeken ontgrendeld."
+                }
+              }
+            }
+          }
+        },
+        "pl" : {
+          "variations" : {
+            "plural" : {
+              "few" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "Odblokowano %lld książki."
+                }
+              },
+              "many" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "Odblokowano %lld książek."
+                }
+              },
+              "one" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "Odblokowano %lld książkę."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "Odblokowano %lld książki."
+                }
+              }
+            }
+          }
+        },
+        "pt-BR" : {
+          "variations" : {
+            "plural" : {
+              "many" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld de livros desbloqueados."
+                }
+              },
+              "one" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld livro desbloqueado."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld livros desbloqueados."
+                }
+              }
+            }
+          }
+        },
+        "ru" : {
+          "variations" : {
+            "plural" : {
+              "few" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "Разблокированы %lld книги."
+                }
+              },
+              "many" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "Разблокировано %lld книг."
+                }
+              },
+              "one" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "Разблокирована %lld книга."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "Разблокировано %lld книги."
+                }
+              }
+            }
+          }
+        },
+        "sv" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld bok upplåst."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld böcker upplåsta."
+                }
+              }
+            }
+          }
+        },
+        "th" : {
+          "variations" : {
+            "plural" : {
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "ปลดล็อกหนังสือ %lld เล่มแล้ว"
+                }
+              }
+            }
+          }
+        },
+        "tr" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld kitabın kilidi açıldı."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld kitabın kilidi açıldı."
+                }
+              }
+            }
+          }
+        },
+        "uk" : {
+          "variations" : {
+            "plural" : {
+              "few" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "Розблоковано %lld книги."
+                }
+              },
+              "many" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "Розблоковано %lld книг."
+                }
+              },
+              "one" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "Розблоковано %lld книгу."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "Розблоковано %lld книги."
+                }
+              }
+            }
+          }
+        },
+        "ur" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld کتاب ان لاک ہو گئی۔"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld کتابیں ان لاک ہو گئیں۔"
+                }
+              }
+            }
+          }
+        },
+        "vi" : {
+          "variations" : {
+            "plural" : {
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "Đã mở khóa %lld cuốn sách."
+                }
+              }
+            }
+          }
+        },
+        "zh-Hans" : {
+          "variations" : {
+            "plural" : {
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "已解锁 %lld 本图书。"
+                }
+              }
+            }
+          }
+        },
+        "zh-Hant" : {
+          "variations" : {
+            "plural" : {
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "已解鎖 %lld 本書。"
+                }
+              }
+            }
           }
         }
       }

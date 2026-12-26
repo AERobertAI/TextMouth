@@ -135,15 +135,17 @@ extension LibraryViewModel {
     /// questions (TODO I01).
     ///
     /// - Parameter origin: The Library window importing the items.
-    func importAndOpenFiles(urls: [URL], from origin: ImportOrigin? = nil, askingForPasswords: Bool = true) {
-        // Protected books are asked about first (FR41); the import carries on
-        // from the answer.
-        if askingForPasswords,
+    func importAndOpenFiles(urls: [URL], from origin: ImportOrigin? = nil, passwords: ImportPasswordAsking = .whenNeeded) {
+        // A protected book chosen by itself is asked about first (FR41); the
+        // import carries on from the answer. Others are asked about once the
+        // import has ended (FU10).
+        if passwords == .whenNeeded,
            askForPasswordsBeforeImporting(urls, proceed: { [weak self] in
-               self?.importAndOpenFiles(urls: urls, from: origin, askingForPasswords: false)
+               self?.importAndOpenFiles(urls: urls, from: origin, passwords: .never)
            }) {
             return
         }
+        let asks = passwords != .never
         // A transcript file (`TimedTextFormat.cueFileFormats`) opened with its
         // audio is attached to that audio's book as it is imported, and a page
         // file opened with its Kindle book is kept in the book's package (DR13).
@@ -155,9 +157,12 @@ extension LibraryViewModel {
             if FileImportService.isBookPackage(url) {
                 openTMBPackage(from: url)
             } else if Self.importsAsArchive(url) {
-                importZipAsync(from: url, toFolder: "", origin: origin, laterVolumes: sources.laterVolumes[url] ?? [])
+                importZipAsync(
+                    from: url, toFolder: "", origin: origin, laterVolumes: sources.laterVolumes[url] ?? [],
+                    asksAboutLockedBooks: asks
+                )
             } else {
-                importBooks(in: url, toFolder: "", origin: origin, openAfterImport: true)
+                importBooks(in: url, toFolder: "", origin: origin, openAfterImport: true, asksAboutLockedBooks: asks)
             }
         }
     }
@@ -243,7 +248,8 @@ extension LibraryViewModel {
         origin: ImportOrigin?,
         openAfterImport: Bool = false,
         addingToReadingList: Bool = false,
-        applyingAfterImportingBehavior: Bool = true
+        applyingAfterImportingBehavior: Bool = true,
+        asksAboutLockedBooks: Bool = true
     ) {
         for (source, asksIfIndexFile) in Self.importPlan(for: item) {
             importSingleFileAsync(
@@ -253,7 +259,8 @@ extension LibraryViewModel {
                 origin: origin,
                 addingToReadingList: addingToReadingList,
                 asksIfIndexFile: asksIfIndexFile,
-                applyingAfterImportingBehavior: applyingAfterImportingBehavior
+                applyingAfterImportingBehavior: applyingAfterImportingBehavior,
+                asksAboutLockedBooks: asksAboutLockedBooks
             )
         }
     }
@@ -299,13 +306,15 @@ extension LibraryViewModel {
         from origin: ImportOrigin?,
         opensAfterImport: Bool = false,
         addingToReadingList: Bool = false,
-        appliesAfterImportingBehavior: Bool = true
+        appliesAfterImportingBehavior: Bool = true,
+        asksAboutLockedBooks: Bool = true
     ) -> ImportRequest {
         ImportRequest(
             origin: origin,
             opensAfterImport: opensAfterImport,
             addsToReadingList: addingToReadingList,
             appliesAfterImportingBehavior: appliesAfterImportingBehavior,
+            asksAboutLockedBooks: asksAboutLockedBooks,
             batch: importOperationQueue.currentCancellation
         )
     }
@@ -694,6 +703,7 @@ extension LibraryViewModel {
     func cancelImports() {
         importOperationQueue.cancelEnqueued()
         withdrawProtectedImports()
+        withdrawLockedArrivals()
         // On the phone Cancel also stops files still being copied, before
         // any import of theirs is queued. No import then ends to say so, or
         // to clear the progress, which would stay cancelling and keep the
@@ -765,6 +775,7 @@ extension LibraryViewModel {
         importProgress.noteImportsQueued(activeCount)
         if activeCount == 0 {
             importProgress.clear()
+            askAboutLockedArrivals()
             bringWhatWaitsOnceClosed()
         }
     }
@@ -826,12 +837,14 @@ extension LibraryViewModel {
         addingToReadingList: Bool = false,
         applyingAfterImportingBehavior: Bool = true,
         laterVolumes: [URL] = [],
-        leftOutOf wholeArchive: String? = nil
+        leftOutOf wholeArchive: String? = nil,
+        asksAboutLockedBooks: Bool = true
     ) {
         let request = importRequest(
             from: origin,
             addingToReadingList: addingToReadingList,
-            appliesAfterImportingBehavior: applyingAfterImportingBehavior
+            appliesAfterImportingBehavior: applyingAfterImportingBehavior,
+            asksAboutLockedBooks: asksAboutLockedBooks
         )
         let cancellation = request.batch
         let progress = importProgress
@@ -846,7 +859,8 @@ extension LibraryViewModel {
                 importZipAsync(
                     from: file, toFolder: folderPath, origin: origin, addingToReadingList: addingToReadingList,
                     applyingAfterImportingBehavior: applyingAfterImportingBehavior,
-                    leftOutOf: isWhole ? url.lastPathComponent : nil
+                    leftOutOf: isWhole ? url.lastPathComponent : nil,
+                    asksAboutLockedBooks: asksAboutLockedBooks
                 )
             }
         }
@@ -953,13 +967,15 @@ extension LibraryViewModel {
         origin: ImportOrigin? = nil,
         addingToReadingList: Bool = false,
         asksIfIndexFile: Bool = true,
-        applyingAfterImportingBehavior: Bool = true
+        applyingAfterImportingBehavior: Bool = true,
+        asksAboutLockedBooks: Bool = true
     ) {
         let request = importRequest(
             from: origin,
             opensAfterImport: openAfterImport,
             addingToReadingList: addingToReadingList,
-            appliesAfterImportingBehavior: applyingAfterImportingBehavior
+            appliesAfterImportingBehavior: applyingAfterImportingBehavior,
+            asksAboutLockedBooks: asksAboutLockedBooks
         )
         let queue = importOperationQueue
         let progress = importProgress
@@ -1124,6 +1140,11 @@ extension LibraryViewModel {
         request: ImportRequest = ImportRequest()
     ) {
         let book = imported.book
+        // Noted before the book can open a reader, which waits for the
+        // question about it (FU10).
+        if imported.isLocked && request.asksAboutLockedBooks && !request.isCancelled {
+            lockedArrivals.append(book.id)
+        }
         let kept = endImport(of: [originalURL] + request.laterVolumes, wholeIn: imported.holdsAllOfOriginal ? [book.id] : nil)
         // VoiceOver hears the end of the import (FR10), and how the naming
         // of a talking book's chapters went (FMT63), once the book is in the
@@ -1211,6 +1232,9 @@ extension LibraryViewModel {
             guard !listedIDs.contains(book.id), library.addBook(book) else { continue }
             listedIDs.insert(book.id)
             acceptedBooks.append(book)
+        }
+        if request.asksAboutLockedBooks && !request.isCancelled {
+            lockedArrivals += acceptedBooks.map(\.id).filter(result.lockedBookIDs.contains)
         }
         save()
         let acceptedIDs = Set(acceptedBooks.map(\.id))
@@ -1427,21 +1451,23 @@ extension LibraryViewModel {
         toFolder folderPath: String = "",
         from origin: ImportOrigin? = nil,
         addingToReadingList: Bool = false,
-        askingForPasswords: Bool = true,
+        passwords: ImportPasswordAsking = .whenNeeded,
         applyingAfterImportingBehavior: Bool = true
     ) {
-        // Protected books are asked about first (FR41); the import carries on
-        // from the answer.
-        if askingForPasswords,
+        // A protected book chosen by itself is asked about first (FR41); the
+        // import carries on from the answer. Others are asked about once the
+        // import has ended (FU10).
+        if passwords == .whenNeeded,
            askForPasswordsBeforeImporting(urls, proceed: { [weak self] in
                self?.importFiles(
                    urls: urls, toFolder: folderPath, from: origin,
-                   addingToReadingList: addingToReadingList, askingForPasswords: false,
+                   addingToReadingList: addingToReadingList, passwords: .never,
                    applyingAfterImportingBehavior: applyingAfterImportingBehavior
                )
            }) {
             return
         }
+        let asks = passwords != .never
         // Only the first package opens a window; the others are imported.
         var hasOpenedPackage = false
         // A transcript file (`TimedTextFormat.cueFileFormats`) chosen with its
@@ -1466,7 +1492,8 @@ extension LibraryViewModel {
                     origin: origin,
                     addingToReadingList: addingToReadingList,
                     applyingAfterImportingBehavior: applyingAfterImportingBehavior,
-                    laterVolumes: sources.laterVolumes[url] ?? []
+                    laterVolumes: sources.laterVolumes[url] ?? [],
+                    asksAboutLockedBooks: asks
                 )
             } else {
                 importBooks(
@@ -1474,7 +1501,8 @@ extension LibraryViewModel {
                     toFolder: folderPath,
                     origin: origin,
                     addingToReadingList: addingToReadingList,
-                    applyingAfterImportingBehavior: applyingAfterImportingBehavior
+                    applyingAfterImportingBehavior: applyingAfterImportingBehavior,
+                    asksAboutLockedBooks: asks
                 )
             }
         }

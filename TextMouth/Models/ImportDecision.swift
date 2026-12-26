@@ -37,6 +37,10 @@ struct ImportRequest: Sendable {
     /// listener chose, false for working copies TextMouth made itself, such
     /// as Add from URL's downloads or the iPhone's scratch copies (B43).
     var appliesAfterImportingBehavior = true
+    /// Whether the books this import adds locked are asked about once it has
+    /// ended (FU10): false when the listener was asked before, or chose not
+    /// to be.
+    var asksAboutLockedBooks = true
     /// The cancellation the import shares with every import queued with it
     /// (`SerialImportQueue.currentCancellation`). The progress overlay's
     /// Cancel sets it, which withdraws the questions of the whole batch too

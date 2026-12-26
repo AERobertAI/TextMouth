@@ -57,8 +57,13 @@ struct UnlockBookPanel: View {
     /// Whether the panel offers to remove the password from the book: not
     /// when books are being added.
     var offersRemoval = true
-    /// Import Locked: leave the books locked and carry on. Nil in a reader.
+    /// Import Locked: leave the books locked and carry on. Nil in a reader,
+    /// and after the books are in, when the closing button says it.
     var importLocked: (() -> Void)?
+    /// What the closing button (Escape) says and hints. After books were
+    /// added it is Import Locked, the choice that changes nothing.
+    var cancelTitle = ProtectionWording.cancel
+    var cancelHint: String?
     /// How the attempts have gone.
     let state: UnlockPromptState
     /// Whether Remember starts on (the choice's default is on).
@@ -142,7 +147,8 @@ struct UnlockBookPanel: View {
             }
 
             buttonLayout {
-                Button(ProtectionWording.cancel, role: .cancel, action: onCancel)
+                Button(cancelTitle, role: .cancel, action: onCancel)
+                    .accessibilityHint(cancelHint ?? "")
                     #if os(iOS)
                     .keyboardShortcut(.phoneCancelButton)
                     #else

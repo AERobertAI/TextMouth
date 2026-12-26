@@ -133,8 +133,10 @@ final class PhoneAddToLibraryRequestTests: XCTestCase {
         model.importPasswordRequest.map { $0.state.fieldLabel(asking: $0.heading) }
     }
 
-    /// The picker waits through backgrounding, a wrong answer and a
-    /// partial one. Only the requested key survives, never a plain cache.
+    /// Several protected books come in locked and are asked about once, after
+    /// the import (FU10). The question waits through backgrounding, a wrong
+    /// answer and a partial one. Only the requested key survives, never a
+    /// plain cache.
     @MainActor
     func testPickedPasswordsWaitAndRememberOnlyWhatOpened() throws {
         let sandbox = try LibraryIndexSandbox.capture()
@@ -147,34 +149,33 @@ final class PhoneAddToLibraryRequestTests: XCTestCase {
             for book in model.library.books { try? FileManager.default.removeItem(at: book.tmbDirectory) }
         }
         let center = NotificationCenter()
+        model.observeImportActivity()
         model.observeTheListenersPlace(in: center)
         model.listenerPlace = { .away }
         let one = try protectedCopy("Receipts", password: "first-pass")
         let two = try protectedCopy("Ledger", password: "second-pass")
         deliver([one, two], to: model, at: .readingList)
-        XCTAssertTrue(model.library.books.isEmpty)
-        XCTAssertTrue(PhoneImportCopier.needsCopies(in: model))
+        XCTAssertTrue(eventually(within: 30) { model.importPasswordRequest != nil })
+        XCTAssertEqual(model.readingListBooks.map(\.title), ["Receipts", "Ledger"])
         XCTAssertNil(model.phoneImportSheet)
-        XCTAssertEqual(model.importPasswordRequest?.remaining.map(\.url), [one, two])
+        XCTAssertEqual(model.importPasswordRequest?.remaining.map(\.title), ["Receipts", "Ledger"])
         model.listenerPlace = { .library }
         center.post(name: ListenerPlace.arrivalNotification, object: nil)
         XCTAssertTrue(eventually(within: 10) { model.phoneImportSheet == .password })
         XCTAssertEqual(model.importPasswordRequest?.state.wrongAttempts, 0)
-        XCTAssertEqual(fieldName(in: model), "Add protected books, Password")
+        XCTAssertEqual(fieldName(in: model), "Unlock 2 protected books, Password")
         model.submitImportPassword(UnlockChoice(password: Secret("wrong"), remember: true, removePassword: false))
         XCTAssertTrue(eventually(within: 30) { model.importPasswordRequest?.state.failure == ProtectionWording.wrongPassword })
         XCTAssertEqual(model.importPasswordRequest?.state.wrongAttempts, 1)
         XCTAssertEqual(fieldName(in: model), "Wrong password. Try again. Password")
         XCTAssertTrue(CredentialStores.current.rememberedPasswords().isEmpty)
         model.submitImportPassword(UnlockChoice(password: Secret("first-pass"), remember: true, removePassword: false))
-        XCTAssertTrue(eventually(within: 30) { model.importPasswordRequest?.state.failure == ProtectionWording.partlyOpened })
+        XCTAssertTrue(eventually(within: 30) { model.importPasswordRequest?.state.failure == ProtectionWording.partlyOpened(1, of: 2) })
         XCTAssertEqual(model.importPasswordRequest?.state.wrongAttempts, 2)
-        XCTAssertEqual(model.importPasswordRequest?.remaining.map(\.url), [two])
-        XCTAssertFalse(UnlockedSources.isUnlocked(one))
+        XCTAssertEqual(model.importPasswordRequest?.remaining.map(\.title), ["Ledger"])
+        XCTAssertFalse(model.library.books.contains { UnlockedSources.isUnlocked($0.bookFileURL) })
         model.submitImportPassword(UnlockChoice(password: Secret("second-pass"), remember: false, removePassword: false))
         XCTAssertTrue(eventually(within: 30) { model.importPasswordRequest == nil })
-        waitForQueuedImports(in: model)
-        XCTAssertEqual(model.readingListBooks.map(\.title), ["Receipts", "Ledger"])
         XCTAssertEqual(CredentialStores.current.password(forBook: try FileImportService.importHash(of: one)), Secret("first-pass"))
         XCTAssertNil(CredentialStores.current.password(forBook: try FileImportService.importHash(of: two)))
         XCTAssertFalse(PhoneImportCopier.needsCopies(in: model))
