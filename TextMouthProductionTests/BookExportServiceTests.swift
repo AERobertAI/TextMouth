@@ -731,7 +731,7 @@ final class BookExportServiceTests: XCTestCase {
     /// cloud while sync can bring it back, and with it its headings and its
     /// bookmarks, which name its files (B187). With one of its two tracks
     /// still to come, it is not offered as if the other were all of it. With
-    /// sync off, the audio is just not here.
+    /// sync off, nothing can bring its tracks back: the audio only names them.
     func testAFreedAudiobookIsOfferedAsInTheCloud() throws {
         let world = try makeIntegrationWorld("Export Freed Audiobook")
         var book = try world.makeSilentAudioBook(title: "Tide Clock Recordings", trackDurations: [1, 1])
@@ -761,7 +761,10 @@ final class BookExportServiceTests: XCTestCase {
         XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: destination.path), [])
 
         SyncActivity.set(false)
-        XCTAssertEqual(BookExportService.offer(for: book).items, [])
+        let gone = BookExportService.offer(for: book)
+        XCTAssertEqual(gone.items.map(\.kind), [.audio])
+        XCTAssertEqual(gone.item(.audio)?.missingTracks, ["01.wav", "02.wav"])
+        XCTAssertEqual(gone.item(.audio)?.hasOnlyMissingTracks, true)
     }
 
     /// A package only in the cloud, as iCloud Drive keeps a book it has
