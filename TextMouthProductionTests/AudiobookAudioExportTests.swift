@@ -327,6 +327,28 @@ final class AudiobookAudioExportTests: XCTestCase {
         }
     }
 
+    /// Audacity labels mark one audio file, so a book of tracks has them only
+    /// beside its joined file, each heading at its time there.
+    func testAudacityLabelsMarkTheJoinedFile() throws {
+        let world = try makeIntegrationWorld("Audio Labels")
+        let book = try world.makeSilentAudioBook(title: "Tide Clock Recordings", trackDurations: [1, 2, 1])
+        for joined in [true, false] {
+            let destination = try makeSandboxDirectory("Audio Labels Folder \(joined)")
+            var chosen = conversions(.m4b, joined: joined)
+            chosen[.headings] = .chapterList(.audacityLabels, of: .headings)
+
+            let outcome = BookExportService.export(
+                [BookExportService.offer(for: book)], kinds: [.audio, .headings], conversions: chosen, to: destination
+            )
+
+            XCTAssertEqual(outcome.failures.count, joined ? 0 : 1)
+            guard joined else { continue }
+            let labels = try String(contentsOf: destination.appendingPathComponent("Tide Clock Recordings.txt"), encoding: .utf8)
+            let starts = labels.split(whereSeparator: \.isNewline).compactMap { $0.split(separator: "\t").first.flatMap { Double($0) } }
+            XCTAssertEqual(starts, [0, 1, 3], labels)
+        }
+    }
+
     // MARK: - The Dialog
 
     /// The Audio checkbox's picker offers the audio unchanged, which it starts

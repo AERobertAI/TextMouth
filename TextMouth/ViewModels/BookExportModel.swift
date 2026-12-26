@@ -706,8 +706,9 @@ final class BookExportModel: ObservableObject, Identifiable {
     /// How full the progress bar is, from 0 to 1, while an export is under
     /// way: the speech export's own fraction while it works, otherwise the
     /// items done of all, with the chapters done of the text file under way
-    /// (DR23) or how much of the audio file is converted (FMT30); nil before the items have been counted, when the bar says only
-    /// that something is happening.
+    /// (DR23) or how much of the audio file is converted (FMT30); nil before
+    /// the items have been counted, when the bar says only that something is
+    /// happening.
     var progressFraction: Double? {
         guard case .exporting(let done, let total) = phase else { return nil }
         if let fraction = speechProgress?.fraction {
@@ -1376,9 +1377,9 @@ final class BookExportModel: ObservableObject, Identifiable {
     }
 
     /// Whether `outcome` did everything asked: wrote something, left out no
-    /// picture and no chapter, and met no failure, no book in the cloud, and no Cancel. The
-    /// dialog then closes; otherwise it stays, with the words that say what
-    /// was not done to read again.
+    /// picture and no chapter, and met no failure, no book in the cloud, and
+    /// no Cancel. The dialog then closes; otherwise it stays, with the words
+    /// that say what was not done to read again.
     static func didEverything(_ outcome: BookExportOutcome) -> Bool {
         !outcome.exported.isEmpty && outcome.failures.isEmpty && outcome.booksInCloud.isEmpty
             && outcome.pictureLosses.isEmpty && outcome.chapterLosses.isEmpty && !outcome.wasCancelled

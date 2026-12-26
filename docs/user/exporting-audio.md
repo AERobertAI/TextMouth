@@ -35,6 +35,7 @@ With a format chosen, a book of several tracks also has "Join the tracks into on
 - Off, each track becomes a file of its own, in a folder named after the book and under the name a plain export gives it, such as "01 - The Harbour.mp3".
 
 A CUE sheet of the headings exported at the same time names the converted files, and for a joined book gives each heading's time in the one file.
+Audacity labels, which mark one audio file, can be written beside a joined book too.
 
 ## What a converted file keeps
 <!-- id: export-audio-keeps; keys: bit rate, bit depth, tags, narrator, series, chapter limit, copied; src: TextMouth/Services/AudioEditing/AudioEditRenderer.swift, TextMouth/Services/FLAC/FLACTag.swift, TextMouth/Services/AudioExport/AudioExportJob.swift -->
