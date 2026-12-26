@@ -122,6 +122,14 @@ enum PhoneImportWording {
         return [reason, stays].filter { !$0.isEmpty }.joined(separator: "\n")
     }
 
+    /// What VoiceOver says once Remove has deleted the files named `names` (B325): "Deleted “Dune.epub” permanently.", or
+    /// of several "Deleted 3 files permanently.", in the words of a book's removal. Nil for none.
+    static func deleted(_ names: [String]) -> String? {
+        guard let first = names.first else { return nil }
+        let isOne = names.count == 1
+        return RemovalMode.deletePermanently.completionSentence(isOne ? RemovalText.quoted(first) : files(names.count), plural: !isOne)
+    }
+
     /// The button that leaves such a file where it is.
     static var keep: String {
         // Translators: Button of the alert about a file that was not imported: leaves the file on the iPhone.
@@ -196,10 +204,14 @@ enum PhoneImportWording {
     /// Count missing entries and name one, even for a very long list.
     static func missingTracks(_ name: String?, count: Int, first: String) -> String {
         let folder = AddToLibraryChoice.importFolder.title
-        // Translators: A count of files missing from a playlist or a CUE sheet.
-        let files = InterfaceText.line("common.countFiles", "\(number: count) files")
         // Translators: A list or CUE sheet is missing audio. %1$@ is the quoted list name, %2$@ a count such as 2 files, %3$@ the first missing file, %4$@ the Import Folder… command.
-        return InterfaceText.line("phoneImport.missingTracks", "\(subject(name)) is missing \(files), starting with “\(first)”. To add the whole book, choose all its files together or use \(folder)")
+        return InterfaceText.line("phoneImport.missingTracks", "\(subject(name)) is missing \(files(count)), starting with “\(first)”. To add the whole book, choose all its files together or use \(folder)")
+    }
+
+    /// "3 files".
+    private static func files(_ count: Int) -> String {
+        // Translators: A count of files: those missing from a playlist or a CUE sheet, or those deleted from the iPhone.
+        InterfaceText.line("common.countFiles", "\(number: count) files")
     }
 
     /// Only a lossy WavPack decode needs this advice.

@@ -84,11 +84,13 @@ final class AudioPitchTapTests: XCTestCase {
 
     /// A pitch changed while the unit renders takes effect within the
     /// rendering: the tone is twice its pitch before the change and half
-    /// after it.
+    /// after it. The reader renders ahead of what was read, once a third of
+    /// a second (Q78), so the tone goes on long after the change, and its
+    /// last second is measured.
     func testAPitchChangedWhileTheUnitRendersTakesEffect() async throws {
-        let url = try writeToneSignal(named: "mono.wav")
+        let url = try writeToneSignal([.silence(1), ToneWriting.Tone(seconds: 5, frequency: 440, amplitude: 0.5)], named: "mono.wav")
         let tap = try XCTUnwrap(AudioPitchTap(pitch: 2))
-        // 1.75 seconds in, the middle of the tone.
+        // 1.75 seconds in, early in the tone.
         var changed = false
         let samples = try await Self.readWhole(url, through: tap) { framesRead in
             if !changed, framesRead >= 77_175 {
@@ -99,7 +101,7 @@ final class AudioPitchTapTests: XCTestCase {
 
         XCTAssertTrue(changed)
         let before = try XCTUnwrap(samples[checked: 50_000..<70_000])
-        let after = try XCTUnwrap(samples[checked: 90_000..<108_000])
+        let after = try XCTUnwrap(samples[checked: 220_500..<260_000])
         XCTAssertEqual(ToneMeasurement.toneFrequency(before, sampleRate: Self.sampleRate), 880, accuracy: 8.8)
         XCTAssertEqual(ToneMeasurement.toneFrequency(after, sampleRate: Self.sampleRate), 220, accuracy: 2.2)
     }
@@ -268,17 +270,17 @@ final class AudioPitchTapTests: XCTestCase {
 
     // MARK: - Helpers
 
-    /// Writes `toneSignal` as a WAVE file of float linear PCM named `name`,
-    /// in `channels` channels, in a folder of the test's own, removed after
-    /// the test.
-    private func writeToneSignal(named name: String, channels: Int = 1) throws -> URL {
+    /// Writes `signal` as a WAVE file of float linear PCM named `name`, in
+    /// `channels` channels, in a folder of the test's own, removed after the
+    /// test.
+    private func writeToneSignal(_ signal: [ToneWriting.Tone] = AudioPitchTapTests.toneSignal, named name: String, channels: Int = 1) throws -> URL {
         let folder = FileManager.default.temporaryDirectory
             .appendingPathComponent("AudioPitchTapTests-\(UUID().uuidString)", isDirectory: true)
         addTeardownBlock {
             try? FileManager.default.removeItem(at: folder)
         }
         let url = folder.appendingPathComponent(name)
-        try ToneWriting.writeWAVE(Self.toneSignal, to: url, sampleRate: Self.sampleRate, channels: channels)
+        try ToneWriting.writeWAVE(signal, to: url, sampleRate: Self.sampleRate, channels: channels)
         return url
     }
 

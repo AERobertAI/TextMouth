@@ -1625,10 +1625,10 @@ enum LibraryViewModelWording {
         InterfaceText.line("libraryViewModel.couldNotReplaceDuplicate", "Could not replace duplicate")
     }
 
-    /// The context of the books of an imported ZIP archive that could not be filed in their new folder.
+    /// The context of the books of an imported archive, a ZIP or any other, that could not be filed in their new folder.
     static var couldNotOrganizeImportedZIPBooks: String {
-        // Translators: Start of the error message when the books of an imported ZIP archive could not be moved into the folder made for them. The reason follows it after a colon.
-        InterfaceText.line("libraryViewModel.organizeZipFailed", "Could not organize imported ZIP books")
+        // Translators: Start of the error message when the books of an imported archive (a ZIP, RAR, 7z or tar file) could not be moved into the folder made for them. The reason follows it after a colon.
+        InterfaceText.line("libraryViewModel.organizeZipFailed", "Could not organize imported books")
     }
 
     /// The context of a folder that could not be deleted with its contents moved out.

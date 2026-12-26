@@ -75,8 +75,8 @@ struct ImportedBook {
     var isFromFolder = false
     /// Whether the import took only part of its original into the library,
     /// so the original is the only copy of the rest: a DAISY audio ZIP,
-    /// whose audio becomes the book while its text (the DTBook a braille
-    /// reader uses), its images, and anything else the archive holds stay
+    /// whose audio and timed words become the book while its full text
+    /// (the DTBook a braille reader uses), its images and other files stay
     /// in the archive; a DAISY ZIP with other books beside the one imported
     /// (B261); an archive of an audiobook's tracks with a comic or another
     /// book beside them, or a transcript that wasn't attached (B268); or a
@@ -149,7 +149,7 @@ struct ImportedBook {
     /// the text beside a talking book's audio, a narrated EPUB's pictures and
     /// a folder's other files don't keep it.
     var holdsAllOfOriginal: Bool {
-        !keepsOriginal && !lacksSound && !leftOutCompanion && archiveLeftovers?.otherBooks.isEmpty != false
+        !keepsOriginal && !lacksSound && !leftOutCompanion && archiveLeftovers?.hasOtherFiles != true
     }
 
     /// What the reader is told when "After Importing a Book" would have
@@ -220,14 +220,22 @@ struct ArchiveLeftovers: Equatable {
     var archiveName: String
     /// Whether the book imported is a DAISY book, not an audiobook made of the archive's tracks.
     var isOfDAISYBook = true
-    /// Whether the DAISY book has text the audio book lacks.
+    /// Whether the DAISY book may have text beyond its navigation.
     var holdsText = false
+    /// Whether the import saved any of that text alongside the recording.
+    var importedTimedText = false
+    /// The spreadsheet that arranged the recording. Its other cells and
+    /// sheets are still only readable by opening the original separately.
+    var trackList: String?
     /// The names of the files and DAISY folders beside the book that TextMouth
     /// could import, and didn't.
     var otherBooks: [String]
 
+    /// A spreadsheet used as a list still counts for an iPhone Inbox copy.
+    var hasOtherFiles: Bool { trackList != nil || !otherBooks.isEmpty }
+
     /// Whether the archive holds nothing the import left behind.
-    var isEmpty: Bool { !holdsText && otherBooks.isEmpty }
+    var isEmpty: Bool { !holdsText && !hasOtherFiles }
 }
 
 /// The files a SMIL document's text elements name, which tell whether a
@@ -3641,10 +3649,9 @@ enum FileImportService {
     /// Import a DAISY audio ZIP as a multi-chapter audio book, staged like
     /// every import: the audio is converted into a hidden package and read
     /// as the reader will, and the package is published only once its
-    /// bookInfo.json is on disk. The book is its audio alone, so what this
-    /// returns says the import took only part of its original
-    /// (`ImportedBook.tookOnlyPartOfOriginal`): the archive, the only copy
-    /// of the book's text, is never deleted after the import.
+    /// bookInfo.json is on disk. The recording can bring its timed words
+    /// with it. Keep the archive for any other text or books it holds
+    /// (`ImportedBook.tookOnlyPartOfOriginal`).
     ///
     /// The archive is admitted to a budget (`ArchiveLimits`, TODO I05) before
     /// any audio is converted, and every file the converter reads is held to
@@ -3738,14 +3745,14 @@ enum FileImportService {
                 staging: staging,
                 source: shown
             )
+            var importedTimedText = false
             var imported = try finishingImport(afterNaming: chapterNaming) {
                 try publishReadableBook(staged, from: staging, run: &run, attachingTranscript: { book, index in
                     // A damaged optional transcript must not cost the listener
                     // an otherwise playable audio book. Cancel still wins.
-                    try ImportCancellation.attempt {
+                    importedTimedText = try ImportCancellation.attempt {
                         try NarrationTranscript.attach(conversion, to: book, index: index)
-                        return true
-                    }
+                    } ?? false
                 })
             }
             // The transcript only holds words timed by the publisher. Text the package
@@ -3753,7 +3760,8 @@ enum FileImportService {
             // archive, which is then their only copy, so it is never
             // deleted. An audio-only talking book in an archive of its own
             // leaves nothing behind, so the preference stands.
-            let leftovers = daisyArchiveLeftovers(of: source, archiveName: shown.lastPathComponent)
+            var leftovers = daisyArchiveLeftovers(of: source, archiveName: shown.lastPathComponent)
+            leftovers.importedTimedText = importedTimedText
             imported.tookOnlyPartOfOriginal = !leftovers.isEmpty
             imported.archiveLeftovers = leftovers
             imported.chapterNaming = chapterNaming
@@ -4096,16 +4104,9 @@ enum FileImportService {
             try run.begin(.extractingArchive, in: staging.directory)
             let audioDirectory = try makeAudioDirectory(in: staging)
             try extract(audioDirectory)
-            // Looked for before a conversion gives the tracks other names.
-            let others = booksLeftOut(
-                besideDAISYBook: nil, in: try FolderContents.allRegularFilePaths(in: audioDirectory), under: audioDirectory
-            ) { path in
-                guard let format = formatByName(of: path) else { return false }
-                return format == .audio || format.captionFormat != nil
-            }
-
-            // A transcript file in the archive lies beside its track.
-            var imported = try publishTracks(
+            // List the archive before a conversion gives tracks other names
+            // or a cue sheet supplies a manifest of our own.
+            return try publishTracks(
                 titled: zipName,
                 in: audioDirectory,
                 of: staging,
@@ -4115,12 +4116,47 @@ enum FileImportService {
                 dateAdded: dateAdded,
                 source: shown,
                 pairingIn: audioDirectory,
+                archiveFiles: try FolderContents.allRegularFilePaths(in: audioDirectory),
                 run: &run
             )
-            imported.tookOnlyPartOfOriginal = !others.isEmpty || imported.leftOutCompanion
-            imported.archiveLeftovers = ArchiveLeftovers(archiveName: shown.lastPathComponent, isOfDAISYBook: false, otherBooks: others)
-            return imported
         }
+    }
+
+    /// Account for every readable file beside the recordings (B268). A
+    /// sheet used as a list is named separately, since calling it unused
+    /// would be misleading. Its archive stays just as an unused one's does.
+    private static func audioArchiveLeftovers(
+        named name: String, files: [String], in directory: URL
+    ) throws -> ArchiveLeftovers {
+        let list = try arrangeByTrackList(among: files, in: directory)
+        let others = booksLeftOut(besideDAISYBook: nil, in: files, under: directory) { path in
+            if path == list { return true }
+            guard let format = formatByName(of: path) else { return false }
+            return format == .audio || format.captionFormat != nil
+        }
+        return ArchiveLeftovers(archiveName: name, isOfDAISYBook: false, trackList: list, otherBooks: others)
+    }
+
+    /// A manifest, including one made from a cue sheet, always wins. With
+    /// one spreadsheet beside the tracks, try its visible rows (FR59).
+    /// Write only a fresh manifest in the private staging folder. The
+    /// ordinary checks, conversion and saved index then use it unchanged.
+    private static func arrangeByTrackList(among files: [String], in directory: URL) throws -> String? {
+        let candidates = files.filter { path in
+            guard !DAISYParser.isHiddenPackagePath(path) else { return false }
+            let format = formatByName(of: path)
+            return format == .csv || format == .spreadsheet
+        }
+        guard candidates.count == 1, let path = candidates.first,
+              AudioManifestLocation.find(in: directory) == nil else { return nil }
+        let location = AudioManifestLocation.forNewManifest(in: directory)
+        guard !FileManager.default.fileExists(atPath: location.url.path) else { return nil }
+        let tracks = try AudioBookParser.trackPaths(in: directory, scan: .importing)
+        guard let manifest = try AudioTrackList.manifest(
+            at: directory.appendingPathComponent(path), named: path, tracks: tracks, relativeTo: location
+        ) else { return nil }
+        try BookManifestFile.encoded(manifest).write(to: location.url, options: .withoutOverwriting)
+        return path
     }
 
     /// The last steps of every import of a folder of tracks, from a ZIP or
@@ -4142,8 +4178,9 @@ enum FileImportService {
     /// FMT24), and the book returned carries the notice of what they left
     /// out; should the book's reading find one of their sections past its
     /// file's end after all, the tracks import without them
-    /// (`publishingWithoutSheetsOnMisfit`). Internal so a cue sheet's import
-    /// ends as every other does (`importCueSheetWithReport`).
+    /// (`publishingWithoutSheetsOnMisfit`). Only an archive supplies
+    /// `archiveFiles`, for a spreadsheet track list and the files left over.
+    /// Internal so a cue sheet's import ends as every other does (`importCueSheetWithReport`).
     static func publishTracks(
         titled title: String,
         in audioDirectory: URL,
@@ -4154,9 +4191,13 @@ enum FileImportService {
         dateAdded: Date,
         source: URL,
         pairingIn transcriptFolder: URL,
+        archiveFiles: [String]? = nil,
         run: inout ImportRun
     ) throws -> ImportedBook {
         let sheets = try arrangeByCueSheets(in: audioDirectory)
+        let leftovers = try archiveFiles.map {
+            try audioArchiveLeftovers(named: source.lastPathComponent, files: $0, in: audioDirectory)
+        }
         return try publishingWithoutSheetsOnMisfit(sheets) { sheetNotice in
             var title = title
             var author = Book.unknownAuthor
@@ -4188,6 +4229,10 @@ enum FileImportService {
                 transcriptFolder, reportUnmatched: transcriptFolder == audioDirectory || transcriptFolder == source
             )
             var imported = try publishReadableBook(staged, from: staging, run: &run, pairingTranscripts: pairing)
+            if let leftovers {
+                imported.tookOnlyPartOfOriginal = !leftovers.isEmpty || imported.leftOutCompanion
+                imported.archiveLeftovers = leftovers
+            }
             imported.notice = joinedNotices(imported.notice, sheetNotice)
             return imported
         }

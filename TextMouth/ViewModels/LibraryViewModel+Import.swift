@@ -1139,10 +1139,11 @@ extension LibraryViewModel {
     /// a folder of tracks, is never deleted or offered for deletion either
     /// (`ImportedBook.mayDeleteOriginal`): the folder holds files the import
     /// did not copy. Nor is an RTFD's original, a folder, the archive a
-    /// DAISY book's audio was taken from, the only copy of the book's text,
-    /// an archive with another book beside the one imported (B261, B268),
-    /// or an EPUB imported as its narration (FMT46), the only copy of its
-    /// pictures and layout; when the preference would have deleted one of
+    /// DAISY book's audio was taken from, which may hold the only copy of
+    /// text that has no audio (FR113), an archive with another book beside
+    /// the one imported (B261, B268) or with the track list that arranged it
+    /// (FR59), or an EPUB imported as its narration (FMT46), the only copy of
+    /// its pictures and layout; when the preference would have deleted one of
     /// them or asked, the reader is told once that it was kept and why
     /// (`originalKeptNotice`), as a book with parts left out is told.
     func completeSingleImportedBook(

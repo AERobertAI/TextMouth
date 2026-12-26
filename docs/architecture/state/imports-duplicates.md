@@ -35,9 +35,10 @@ Import questions.
   - replacingWithNarrationSentence when the new copy is a recording of the words the old one is read aloud from, as a narrated EPUB is (DuplicateBook.narratesExisting, FU83); and
   - replacingAcrossKindsSentence for any other two copies of which one is an audiobook (BookFormat.isAudio) and the other is not, which says "played from its recording" and "read aloud from its text" rather than "not an audiobook", so that it is true of a DAISY book too.
 
-  Then replacedCopySentence(movesToTrash:) follows the Trash setting (RemovalPreferences.movesToTrash):
+  Then replacedCopySentence(movesToTrash:filesStay:) follows the Trash setting (RemovalPreferences.movesToTrash):
   - with the Trash on it says that the files go to the Trash but putting them back won't return that copy to the library, since the package's record names the book the new copy now is, which no launch adopts a second time (adoptOrphanedTMBPackages);
-  - with it off it is RemovalMode.deletePermanently's files clause.
+  - with it off it is RemovalMode.deletePermanently's files clause; and
+  - whatever the setting, it says that the files stay when another book uses them (allFilesStay(removing:)), as removeReplacedPackage(of:) then leaves them.
 
   The choice's hint is ImportDecisionChoiceWording.replaceExisting(keeping:), which across kinds promises only the folder and the place on the reading list, and for a recording of the old copy's words the reading position and bookmarks too.
   The words say what Replace Existing does (replacing a duplicate, below).
@@ -116,7 +117,7 @@ They move so only from an old text that is the text they were saved in, the cont
 From a save no edit took, or when the old text cannot be read, they are found in the new text by their words alone (PlaceRelocator.relocate(_:within:)), and a place nothing finds stays as it was saved.
 PLACES_RELOCATED is logged when any moved.
 An audiobook's places count time in its recording (P08) and follow the new chapter list (movedAudioPlaces(_:from:to:)):
-- the same list leaves them;
+- the same list leaves them, though a skipped heading follows its track or group when only the headings changed (`TrackPlaces.updatingSkips`);
 - a book of tracks, one track to a chapter with every old track among the new copy's, moves each place to its track at the same time into it, a skipped heading with it (TrackPlaces.moved);
 - any other list moves each place through time on the recording (PlaceClock) to the new chapter that holds the time where its old chapter starts plus its offset's time, never held to that chapter's end, and its skipped headings wait, naming no heading, since another chapter list does not keep them.
 
@@ -230,7 +231,8 @@ Back on the main actor it re-checks, in this order, and puts the new copy back a
 - the library's copy is still the row the work was made from (DuplicateCopyWording.changedWhileReplacing(bookTitle:)); and
 - replacementRefusal(of:) is clear.
 Then finishReplacing commits.
-The sheet dims its choices and shows a SheetWorkIndicator with DuplicateCopyWording.replacing(bookTitle:), which VoiceOver hears once if the work lasts ImportDecisionSheet.announcementDelay (1 second); the iPhone's sheet does not announce it yet (a follow-up).
+The sheet dims its choices and shows a SheetWorkIndicator with DuplicateCopyWording.replacing(bookTitle:), which VoiceOver hears once if the work lasts OperationFailureNotice.workDelay (1 second).
+Both apps' sheets go through OperationFailureNotice.run(_:saying:); the iPhone's says it behind VoiceOver's own words (PhoneAnnouncer.say).
 
 ### Reading the new copy again
 <!-- id: reading-new-copy-again; keys: charset, code page, braille code, reread, BOM; src: TextMouth/Services/DuplicateReplacement.swift, TextMouth/Parsers/TextEncodingGuesser.swift -->

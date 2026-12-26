@@ -163,9 +163,9 @@ enum PictureDescriptionStore {
         let url = TextMouthPaths.pictureDescriptionsPath(in: tmbDir)
         if keepingPrevious, case .contents(let previous) = SavedFile.read(url, using: SavedFile.readWithoutDownloading),
            previous != bytes {
-            try previous.write(to: TextMouthPaths.pictureDescriptionsBeforeDescribingPath(in: tmbDir), options: .atomic)
+            try SavedFile.write(previous, to: TextMouthPaths.pictureDescriptionsBeforeDescribingPath(in: tmbDir))
         }
-        try bytes.write(to: url, options: .atomic)
+        try SavedFile.write(bytes, to: url)
         return bytes
     }
 

@@ -79,15 +79,19 @@ extension FeedCenter {
     ///    gone, which the next launch reads back as its downloads.
     /// 3. The feed's own folder in the data directory goes, with its index
     ///    and whatever interrupted work left hidden there, once no save can
-    ///    write that index again (`FeedLibraryHost.forgetFeedIndex(of:)`).
+    ///    write that index again
+    ///    (`FeedLibraryHost.removeFeedFolder(of:root:besides:remove:)`). It
+    ///    stays with what this TextMouth can't read, as the items a newer one
+    ///    added (V03), which the question said it keeps.
     ///    A stop here leaves the feed with its record and no download.
     /// 4. Its record and this Mac's fetch details go last
     ///    (`FeedStore.remove(_:)`, `FeedFetchStates.remove(_:)`): a launch
     ///    that found the feed's folder with the record gone would return its
     ///    downloads to the library as books, so the record goes only once no
-    ///    download is left to return. A folder that could not be removed in
-    ///    step 3 holds none, and the launch that finds it deletes it,
-    ///    returning nothing (`LibraryViewModel.returnDownloadsOfFeedsWithoutRecords`).
+    ///    download this TextMouth can read is left to return. A folder that
+    ///    could not be removed in step 3 holds none, and the launch that
+    ///    finds it deletes it, returning nothing
+    ///    (`LibraryViewModel.returnDownloadsOfFeedsWithoutRecords`).
     /// 5. Its library folder goes when nothing else is in it
     ///    (`FeedLibraryHost.removeFolderOfDeletedFeed(_:)`); one holding a
     ///    book of the library's own, a folder, or another feed's items stays.
@@ -146,7 +150,7 @@ extension FeedCenter {
                 } catch FeedItemPackageError.notAFeedPackage {
                     // A row naming no package of the feed's folder leaves
                     // nothing to remove here: whatever is left of it goes
-                    // with that folder in step 3.
+                    // with that folder in step 3 (`besides:`).
                 }
             }
         } catch {
@@ -163,9 +167,13 @@ extension FeedCenter {
             throw .filesStayed(stayed)
         }
 
-        // 3. Its own folder, once no save can make it anew.
-        library.forgetFeedIndex(of: feedID)
-        removeItemsFolder(of: feedID, root: root)
+        // 3. Its own folder, unless it holds what this TextMouth can't read.
+        library.removeFeedFolder(
+            of: feedID,
+            root: root,
+            besides: Set(removal.removed.map(\.row.tmbDirectoryName)),
+            remove: environment.removeItem
+        )
 
         // 4. Its record and fetch details, last.
         store.remove(feedID)
@@ -199,26 +207,6 @@ extension FeedCenter {
             throw .downloadInUse(title: inUse.title, use: inUse.use)
         }
         return !fromSync || library.feedBooksInUse.isDisjoint(with: books.lazy.map(\.id))
-    }
-
-    /// Removes the feed `feedID`'s own folder in the data directory at
-    /// `root`, its index and whatever interrupted work left hidden there,
-    /// through the listener's own removal, as its packages went. A folder
-    /// that cannot be removed stays, logged, for the next launch, which
-    /// finds it without the feed's record and deletes it; it holds no
-    /// package by then, so nothing returns to the library.
-    private func removeItemsFolder(of feedID: UUID, root: URL) {
-        let folder = FeedPaths.itemsFolder(of: feedID, in: root)
-        guard FileManager.default.fileExists(atPath: folder.path) else { return }
-        do {
-            try environment.removeItem(folder)
-        } catch {
-            DiagnosticLog.event(
-                .feeds,
-                "FEED_DELETE_FOLDER_LEFT: \(feedID.uuidString.prefix(8)): \(error.localizedDescription); "
-                    + "the next launch deletes it, as a folder without its feed's record"
-            )
-        }
     }
 
     /// What deleting a feed did, as its debug log line says it.

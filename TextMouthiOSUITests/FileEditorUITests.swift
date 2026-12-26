@@ -18,10 +18,7 @@ import XCTest
 /// VoiceOver's speech, is the model's tests' (`PhoneFileEditorModelTests`).
 ///
 /// A test that looks only at settled screens launches `withoutAnimations`.
-/// The tests of Escape and Discard keep the alert and sheet transitions,
-/// as do the jumps to the end of a long text
-/// (`PhoneLibraryStorageVoiceOverUITests.swift`): their fault was an animated
-/// scroll (B75), which a still app never makes.
+/// The tests of Escape and Discard keep the alert and sheet transitions.
 @MainActor
 final class FileEditorUITests: TextMouthUITestCase {
     /// The command's name in Book Actions, in English.

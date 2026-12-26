@@ -63,6 +63,13 @@ final class RARImportTests: XCTestCase {
         return Array(read.data)
     }
 
+    /// What is said of an archive's books, and of what it still holds, fits a RAR archive: no word of it is "ZIP" or "unzip".
+    func testTheWordsAboutAnArchivesBooksFitEveryArchive() {
+        for words in [ArchiveLeftoversWording.notImported(["Ropework.epub"]), LibraryViewModelWording.couldNotOrganizeImportedZIPBooks] {
+            XCTAssertFalse(words.localizedCaseInsensitiveContains("zip"), words)
+        }
+    }
+
     // MARK: - A Missing Volume (B281)
 
     /// A set with a volume missing says which: the first, when a later one is opened; else the next after the last found.
@@ -93,6 +100,25 @@ final class RARImportTests: XCTestCase {
         XCTAssertEqual(refusal(of: later), .missingVolumeNamed("stored_multivol_rar300.rar"))
         XCTAssertTrue(LibraryViewModel.importsAsArchive(later), "an older volume alone is refused as an archive is")
         XCTAssertTrue(RARWording.missingVolume(named: "x.r00").contains("x.r00"))
+    }
+
+    /// Volumes under names that don't match their order: none can be named as the missing one, and the words say why, and
+    /// what helps on a Mac and an iPhone alike.
+    func testRenamedVolumesAreRefusedInWordsThatHelp() throws {
+        for (first, second) in [("multivol.part2.rar", "multivol.part3.rar"), ("multivol.part1.rar", "multivol.part3.rar")] {
+            let folder = try makeSandboxDirectory("RARRenamed")
+            let chosen = folder.appendingPathComponent("Ropework.part1.rar")
+            try FileManager.default.copyItem(at: RARSamples.url(first), to: chosen)
+            try FileManager.default.copyItem(at: RARSamples.url(second), to: folder.appendingPathComponent("Ropework.part2.rar"))
+            XCTAssertThrowsError(try OwnArchives.open(at: chosen), first) {
+                XCTAssertEqual($0 as? RARError, .missingVolume, first)
+                XCTAssertEqual(
+                    $0.localizedDescription,
+                    "The RAR archive has several parts, and their names don't match their order. "
+                        + "Give the parts their original names, put them all in one folder, then choose them together."
+                )
+            }
+        }
     }
 
     /// A comic in several volumes is refused, each file of it, and never comes in as the part that one file holds: the
@@ -217,7 +243,6 @@ final class RARImportTests: XCTestCase {
         XCTAssertEqual(RARError.wrongPasswordOrDamaged.errorDescription, "Wrong password, or the archive is damaged.")
         XCTAssertEqual(RARError.unsupported(.oldFormat).errorDescription, "The RAR archive is packed in a way TextMouth can't read.")
         XCTAssertEqual(RARError.tooLarge(.member).errorDescription, "The RAR archive is too large for TextMouth to open.")
-        XCTAssertEqual(RARError.missingVolume.errorDescription, "The RAR archive has several parts. Keep them in one folder and import the first.")
     }
 
     // MARK: - Protected Archives

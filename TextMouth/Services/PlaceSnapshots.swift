@@ -109,7 +109,7 @@ struct PlaceSnapshot: Equatable, Sendable {
         in folder: URL = MachineLocalPaths.placeSnapshots
     ) throws -> PlaceSnapshot {
         try keep(record: record, in: folder) { textURL in
-            try text.write(to: textURL, options: .atomic)
+            try SavedFile.write(text, to: textURL)
         }
     }
 
@@ -136,7 +136,7 @@ struct PlaceSnapshot: Equatable, Sendable {
             try fileManager.createDirectory(at: snapshotFolder, withIntermediateDirectories: true)
             try putText(textURL(in: snapshotFolder))
             let data = try JSONEncoder().encode(record)
-            try data.write(to: recordURL(in: snapshotFolder), options: .atomic)
+            try SavedFile.write(data, to: recordURL(in: snapshotFolder))
         } catch {
             try? fileManager.removeItem(at: snapshotFolder)
             inUse.withLock { _ = $0.remove(name) }

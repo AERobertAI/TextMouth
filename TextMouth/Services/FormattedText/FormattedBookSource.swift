@@ -610,7 +610,7 @@ struct FormattedDocumentMapCache: Sendable {
             return
         }
         try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-        try? data.write(to: url(for: bookID), options: .atomic)
+        try? SavedFile.write(data, to: url(for: bookID))
         removeExpired()
     }
 

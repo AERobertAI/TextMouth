@@ -81,7 +81,7 @@ enum SyncPlaceholder {
         book.filePath = package.appendingPathComponent(defaultContentName).path
         try FileManager.default.createDirectory(at: package, withIntermediateDirectories: true)
         try book.saveBookInfoThrowing(inPackageAt: package)
-        try Data().write(to: package.appendingPathComponent(webMarkerName), options: .atomic)
+        try SavedFile.write(Data(), to: package.appendingPathComponent(webMarkerName))
         return book
     }
 

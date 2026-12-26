@@ -167,7 +167,7 @@ enum AudioAnalysisFailures {
             }
             // A memory that can't be written costs only another analysis.
             try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-            try? JSONEncoder().encode(now).write(to: memory(of: book, in: folder), options: .atomic)
+            try? SavedFile.write(JSONEncoder().encode(now), to: memory(of: book, in: folder))
         }
         let next = stillStands(for: book, in: folder)
             ? "not analyzed again until its files, TextMouth, or the system change" // l10n: no (debug log text)
@@ -331,7 +331,7 @@ enum ReadingNotes {
     /// Writes `note` of the book `id`.
     private static func write(_ note: Note, of id: UUID) {
         try? FileManager.default.createDirectory(at: MachineLocalPaths.readingNotes, withIntermediateDirectories: true)
-        try? JSONEncoder().encode(note).write(to: url(of: id), options: .atomic)
+        try? SavedFile.write(JSONEncoder().encode(note), to: url(of: id))
     }
 
     /// The note an earlier run left of `book`, while its files, TextMouth, and the system are as they were then.

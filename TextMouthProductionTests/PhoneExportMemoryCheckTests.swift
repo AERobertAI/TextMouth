@@ -22,16 +22,18 @@ final class PhoneExportMemoryCheckTests: XCTestCase {
         XCTAssertEqual(PhoneExportMemoryCheck.estimatedPeak(textBytes: -5, writerID: html), 0)
     }
 
-    /// The braille writers have a figure of their own, larger than the text writers', which holds the
-    /// peaks measured on GitHub's simulator over several runs (10.9 to 28.8 for braille, 5.4 to 10.9 for
-    /// the others); every other writer has the text figure, an unknown one included.
-    func testTheBrailleWritersHaveALargerFigure() {
+    /// The braille writers and PDF have figures of their own, larger than the text writers', which hold the
+    /// peaks measured (10.9 to 28.8 for braille and 5.4 to 10.9 for the others over several runs on GitHub's
+    /// simulator, and 5.6 to 27 for PDF); every other writer has the text figure, an unknown one included.
+    func testTheBrailleWritersAndPDFHaveALargerFigure() {
         XCTAssertGreaterThan(PhoneExportMemoryCheck.braillePeakBytesPerTextByte, PhoneExportMemoryCheck.peakBytesPerTextByte)
         XCTAssertGreaterThanOrEqual(PhoneExportMemoryCheck.braillePeakBytesPerTextByte, 29, "the most measured over the runs is 28.8")
         XCTAssertGreaterThanOrEqual(PhoneExportMemoryCheck.peakBytesPerTextByte, 11, "the most measured over the runs is 10.9")
+        XCTAssertGreaterThanOrEqual(PhoneExportMemoryCheck.pdfPeakBytesPerTextByte, 27, "the most measured, for verse, is 27")
         for id in [BRFExportWriter().id, PEFExportWriter().id] {
             XCTAssertEqual(PhoneExportMemoryCheck.peakBytesPerTextByte(forWriter: id), PhoneExportMemoryCheck.braillePeakBytesPerTextByte, id)
         }
+        XCTAssertEqual(PhoneExportMemoryCheck.peakBytesPerTextByte(forWriter: PDFExportWriter().id), PhoneExportMemoryCheck.pdfPeakBytesPerTextByte)
         for id in [html, RTFExportWriter().id, EPUBExportWriter().id, TextExportWriters.markdownID, "a-writer-not-yet-written"] {
             XCTAssertEqual(PhoneExportMemoryCheck.peakBytesPerTextByte(forWriter: id), PhoneExportMemoryCheck.peakBytesPerTextByte, id)
         }

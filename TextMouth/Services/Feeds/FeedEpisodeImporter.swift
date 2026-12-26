@@ -148,7 +148,7 @@ enum FeedEpisodeImporter {
     ) throws -> ImportedBook {
         let fileName = Self.fileName(title: item.title, fileExtension: "html")
         return try importBook(named: fileName, format: .html, item: item, of: feed, dateAdded: dateAdded, restoring: kept) { staged in
-            try Data(html.utf8).write(to: staged, options: .atomic)
+            try SavedFile.write(Data(html.utf8), to: staged)
         }
     }
 
@@ -215,7 +215,7 @@ enum FeedEpisodeImporter {
     private static func keep(_ chapters: PodcastChapters?, of item: FeedItem, in staging: ImportStaging) {
         guard let chapters else { return }
         do {
-            try chapters.normalizedJSON().write(to: TextMouthPaths.podcastChaptersPath(in: staging.directory), options: .atomic)
+            try SavedFile.write(chapters.normalizedJSON(), to: TextMouthPaths.podcastChaptersPath(in: staging.directory))
         } catch {
             let failure = error as NSError
             DiagnosticLog.event(.feeds, "FEED_CHAPTERS_NOT_KEPT: \(item.title): error \(failure.code) in \(failure.domain)")

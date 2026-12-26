@@ -206,7 +206,7 @@ enum BookManifestFile {
         sessions: BookManifestEditSessions = .shared,
         hasher: FingerprintHasher = .md5
     ) throws {
-        try data.write(to: location.url, options: .atomic)
+        try SavedFile.write(data, to: location.url)
         if let bookID, let stamp = FileStamp(of: location.url) {
             sessions.noteWritten(bookID, FileFingerprint(stamp: stamp, digest: hasher.digestOfData(data)))
         }
@@ -320,13 +320,13 @@ enum BookManifestFile {
             }
             return try change(manifestAt: location, of: current.id, sessions: sessions) { object in
                 let keys = AudioManifest.CodingKeys.self
-                if let title, object[keys.title.rawValue] as? String != title {
+                if let title, !(object[keys.title.rawValue] as? String).hasSameSpelling(as: title) {
                     object[keys.title.rawValue] = title
                 }
-                if let author, object[keys.author.rawValue] as? String != author {
+                if let author, !(object[keys.author.rawValue] as? String).hasSameSpelling(as: author) {
                     object[keys.author.rawValue] = author
                 }
-                for (field, value) in details where (object[field.rawValue] as? String ?? "") != value {
+                for (field, value) in details where !(object[field.rawValue] as? String ?? "").hasSameSpelling(as: value) {
                     object[field.rawValue] = value
                 }
             }
@@ -367,10 +367,10 @@ enum BookManifestFile {
         let keys = AudioManifest.CodingKeys.self
         return fields.allSatisfy { field in
             switch field {
-            case .title: object[keys.title.rawValue] as? String == book.title
-            case .author: object[keys.author.rawValue] as? String == book.author
+            case .title: (object[keys.title.rawValue] as? String).hasSameSpelling(as: book.title)
+            case .author: (object[keys.author.rawValue] as? String).hasSameSpelling(as: book.author)
             // A detail's key is the field's own name.
-            default: object[field.rawValue] as? String ?? "" == book.details[field] ?? ""
+            default: (object[field.rawValue] as? String ?? "").hasSameSpelling(as: book.details[field] ?? "")
             }
         }
     }
@@ -476,7 +476,7 @@ extension AudioManifest {
         given[.title] = title?.nonBlank
         given[.author] = author?.nonBlank
         let row = Self.rowValues(of: book)
-        return given.filter { $0.value != row[$0.key] }
+        return given.filter { !row[$0.key].hasSameSpelling(as: $0.value) }
     }
 
     /// The values `book`'s row has of the fields a manifest keeps. The

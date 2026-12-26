@@ -726,7 +726,7 @@ struct TranscriptAudioSecondLook {
         found[file.path] = Found(identity: identity, digest: digest)
         // A memory that cannot be written costs only another reading.
         try? FileManager.default.createDirectory(at: memory.deletingLastPathComponent(), withIntermediateDirectories: true)
-        try? JSONEncoder().encode(found).write(to: memory, options: .atomic)
+        try? SavedFile.write(JSONEncoder().encode(found), to: memory)
         return digest == file.fingerprint.digest
     }
 }

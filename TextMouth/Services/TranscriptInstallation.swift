@@ -493,7 +493,7 @@ struct PackageFileBeforeInstall {
             try FileManager.default.removeItem(at: url)
             StoreFetch.noteDeleted([url.lastPathComponent], in: url.deletingLastPathComponent())
         case .kept(let bytes, _, let times):
-            try bytes.write(to: url, options: .atomic)
+            try SavedFile.write(bytes, to: url)
             let dated = url.withUnsafeFileSystemRepresentation { path -> Bool in
                 guard let path else { return false }
                 return utimensat(AT_FDCWD, path, times, 0) == 0
@@ -536,7 +536,7 @@ struct PackageFileBeforeInstall {
         case .missing:
             return Aside(name: name, hadFile: false, accessTime: 0, modificationTime: 0)
         case .kept(let bytes, _, let times):
-            try bytes.write(to: folder.appendingPathComponent(name, isDirectory: false), options: .atomic)
+            try SavedFile.write(bytes, to: folder.appendingPathComponent(name, isDirectory: false))
             return Aside(
                 name: name,
                 hadFile: true,

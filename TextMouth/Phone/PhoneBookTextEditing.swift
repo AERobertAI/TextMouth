@@ -421,7 +421,7 @@ final class PhoneBookTextEditing {
             }
             // An in-place change moves ctime, a replacement changes the inode.
             guard sessions.isEditing(book.id), ContentFileIdentity(of: url) == original else { throw changed() }
-            try data.write(to: url, options: .atomic)
+            try SavedFile.write(data, to: url)
             return recovery
         }
     }
@@ -480,7 +480,7 @@ final class PhoneBookTextEditing {
             guard let held = try? sessions.access.read(url, { try Data(contentsOf: url) }),
                   sessions.access.hasher.digestOfData(held) == refused else { return .notHeld }
             do {
-                try taken.write(to: url, options: .atomic)
+                try SavedFile.write(taken, to: url)
                 return .written
             } catch {
                 // The tag of an edit that could not be read or committed, as a check logs it.

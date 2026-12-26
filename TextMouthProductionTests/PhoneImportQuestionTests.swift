@@ -116,6 +116,19 @@ final class PhoneImportQuestionTests: XCTestCase {
         XCTAssertEqual(question.choices[1].words, ImportDecisionChoiceWording.replaceExistingAcrossKinds)
     }
 
+    /// Replace Existing that takes a while tells VoiceOver so, naming the new copy, as the Mac's sheet does
+    /// (`ImportDecisionSheetTests`). Read from the sheet's source, since the Mac's test host cannot draw an iPhone view.
+    func testTheSheetSaysThatReplaceExistingWorks() throws {
+        let duplicate = ImportDecision.DuplicateBook(book: book("Dune"), existing: book("Arrakis"), originalURL: nil, warning: nil)
+        let decision = ImportDecision(kind: .duplicate(duplicate), request: ImportRequest())
+        XCTAssertEqual(PhoneImportQuestion(decision: decision, wording: wording(decision))?.duplicateTitle, "Dune")
+
+        let file = AppSourceFile.folder.appendingPathComponent("Platform/iOS/Views/Import/PhoneImportQuestionSheet.swift")
+        let source = try String(contentsOf: file, encoding: .utf8)
+        XCTAssertTrue(source.contains("question.duplicateTitle.map { DuplicateCopyWording.replacing(bookTitle: $0) }"))
+        XCTAssertTrue(source.contains("saying: words, announce: { PhoneAnnouncer.say($0) }"), "Replace Existing works in silence")
+    }
+
     // MARK: - A ZIP Archive's Books
 
     /// A ZIP archive's books offer Create Folder and No Thanks, with the

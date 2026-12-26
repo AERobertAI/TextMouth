@@ -269,9 +269,10 @@ final class ProgressOverlayTests: XCTestCase {
         accessibleControls(in: root).filter { $0.role == .button }
     }
 
-    /// Each bar names its operation, even when the Library shows several together.
+    /// Each bar and each spinner names its operation, even when the Library shows several together. macOS calls a spinner a
+    /// busy indicator, and only a bar a progress indicator.
     private func progressNames(in root: NSView) -> [String] {
-        accessibleControls(in: root).filter { $0.role == .progressIndicator }.map(\.label)
+        accessibleControls(in: root).filter { [.progressIndicator, .busyIndicator].contains($0.role) }.map(\.label)
     }
 }
 

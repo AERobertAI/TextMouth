@@ -117,7 +117,7 @@ extension KeyBinding {
         let name: String
         if let named = phoneNames[code] {
             name = named
-        } else if flags.contains(.shift), !flags.contains(.alternate), modified == "+" {
+        } else if flags.contains(.shift), !flags.contains(.alternate), typesPlus(code, characters: characters, modified: modified) {
             // On a US keyboard the base character is "=". Preserve the
             // Shift flag so an explicit Shift binding still wins.
             name = "+"
@@ -128,6 +128,26 @@ extension KeyBinding {
         }
         return KeyBinding(key: name, command: flags.contains(.command), option: flags.contains(.alternate),
                           shift: flags.contains(.shift), control: flags.contains(.control))
+    }
+
+    /// Whether Shift with this key types Plus. iOS says so of a key pressed
+    /// without Command. With it, iOS 27.2 named Shift with "=" by the "="
+    /// alone, in 3 of 3 presses, so Command-Plus did nothing (B335). The
+    /// Czech and the Slovak layout have "=" in the hyphen's place, with "%"
+    /// above it.
+    private static func typesPlus(_ code: UIKeyboardHIDUsage, characters: String, modified: String?) -> Bool {
+        if modified == "+" { return true }
+        return characters == "=" && code != .keyboardHyphen && [characters, ""].contains { $0 == modified }
+    }
+
+    /// What the iPhone recorded for this press before 0.6.14, if that was
+    /// something else: Shift and Command with "=", for Plus (B335). Such a
+    /// shortcut goes on working.
+    var olderPhoneRecording: KeyBinding? {
+        guard key == "+", command, shift, !option else { return nil }
+        var recorded = self
+        recorded.key = "="
+        return recorded
     }
 }
 

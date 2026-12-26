@@ -119,6 +119,8 @@ Playlists, CUE sheets, and audio that TextMouth converts are in [Adding playlist
 - The folder's tracks, and its manifest, at its top level or inside its one folder, are copied into the book's package, and the folder is left as it was.
 - The book takes the folder's name unless the manifest gives a title.
 - A folder holding no unpacked book and no tracks is refused, and the alert says what it holds.
+- On the iPhone, TextMouth copies the folder first.
+  If a folder inside it can't be opened, nothing is imported, and the alert names that folder.
 - TextMouth tells an unpacked EPUB, Word, PowerPoint, Excel, or OpenDocument folder by the files at its top, never by its name, packs it into the one file it came from in a working folder of its own, and imports that file as it imports any such file, so the book reads as it would from the file.
   - The working copy is removed when the import ends, and the folder is only read.
   - The same folder imported again is found to be a book you already have.
@@ -259,7 +261,8 @@ Playlists, CUE sheets, and audio that TextMouth converts are in [Adding playlist
   Any other book there makes it a batch of books.
 - An audiobook's ZIP is kept when it also holds a comic, a FictionBook, a spreadsheet, another archive, or a transcript that TextMouth didn't attach.
   Where After Importing a Book would have deleted the ZIP or asked, the alert "Book Imported" says "The original file was kept: TextMouth imported only the audiobook “Harbour Pilots” from the archive “pilots.zip”."
-  It also names what wasn't imported, such as “Extras.cbz”, and says to unzip the archive for the rest.
+  It also names what wasn't imported, such as “Extras.cbz”, and says to unpack the archive for the rest.
+  A spreadsheet that arranged the tracks is named as their [track list](audiobook-manifest.md#a-spreadsheet-as-a-track-list).
   Pictures, playlists, cue sheets, and attached transcripts don't keep it.
 - A file name with accents in a ZIP is read right whichever program packed it, the Mac's own zip and ditto among them.
   Version 0.6.10 and earlier misread some of these names, so a book they added can lack the files so named:
@@ -322,12 +325,13 @@ Playlists, CUE sheets, and audio that TextMouth converts are in [Adding playlist
 
 - A ZIP holding a DAISY book with audio imports the book's audio, and the words timed to it.
   The rest of its text and its images stay in the archive, so the archive is kept whatever After Importing a Book says.
-  Where that setting would have deleted it or asked, an alert titled "Book Imported" says why, as in "The original file was kept: TextMouth imported the audio of “Harbour Pilots” from the archive “pilots.zip”, and the archive is the only copy of its text."
+  Where that setting would have deleted it or asked, an alert titled "Book Imported" says why: "TextMouth imported the audio of “Harbour Pilots” with its timed text and kept the archive “pilots.zip” in case it holds more text."
+  When no timed words could be saved, it says that the archive is the only copy of the book's text.
 - The archive is kept even when a SMIL file in it is one TextMouth will not parse, such as one with a tag of more than 1,024 attributes (see [XML parts TextMouth can't safely read](import-errors-formats.md#xml-parts-textmouth-cant-safely-read)).
   TextMouth still finds the text files that SMIL file names, by reading it as plain text, so it does not take the archive for one with no text and offer it for deletion.
 - For a talking book that has no text, in an archive of other books, it says "The original file was kept: TextMouth imported only the DAISY book “Harbour Pilots” from the archive “pilots.zip”."
   And, when the archive holds anything else that TextMouth could import, wherever it lies, it adds, for example, "Not imported from the archive: “tides.epub”.
-  To import the rest, unzip the archive."
+  To import the rest, unpack the archive."
   It names up to five files or folders, then counts the others.
   A text file, a web page that the DAISY book doesn't use, and a track that it never plays count too.
 - A DAISY ZIP without audio, and a BARD braille book's ZIP, are imported whole.

@@ -3589,6 +3589,162 @@
         }
       }
     },
+    "audioArchive.originalKept.trackList" : {
+      "comment" : "A spreadsheet supplied the audiobook's track list. The original archive was kept so the listener can still read the entire spreadsheet. %1$@ is the spreadsheet file, %2$@ the book title and %3$@ the archive file.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "استخدم TextMouth ملف «%1$@» كقائمة مقاطع لكتاب «%2$@» واحتفظ بالأرشيف «%3$@» لتتمكن من قراءة جدول البيانات بالكامل."
+          }
+        },
+        "bn" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth “%2$@”-এর ট্র্যাক তালিকা হিসেবে “%1$@” ব্যবহার করেছে এবং পুরো স্প্রেডশিটটি যাতে পড়তে পারেন, সে জন্য “%3$@” আর্কাইভটি রেখে দিয়েছে।"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth hat „%1$@“ als Trackliste für „%2$@“ verwendet und das Archiv „%3$@“ behalten, damit du die ganze Tabelle lesen kannst."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "TextMouth used “%@” as the track list for “%@” and kept the archive “%@” so you can read the whole spreadsheet."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth usó “%1$@” como lista de pistas de “%2$@” y conservó el archivo comprimido “%3$@” para que puedas leer toda la hoja de cálculo."
+          }
+        },
+        "fa" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth از «%1$@» به‌عنوان فهرست تراک‌های «%2$@» استفاده کرد و آرشیو «%3$@» را نگه داشت تا بتوانید کل صفحه‌گسترده را بخوانید."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth a utilisé « %1$@ » comme liste des pistes de « %2$@ » et a conservé l’archive « %3$@ » pour que vous puissiez lire tout le classeur."
+          }
+        },
+        "he" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth השתמש ב״%1$@״ כרשימת הרצועות של ״%2$@״ ושמר את הארכיון ״%3$@״ כדי לאפשר לך לקרוא את כל הגיליון האלקטרוני."
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth ने “%2$@” की ट्रैक सूची के लिए “%1$@” का इस्तेमाल किया और आर्काइव “%3$@” को रख लिया ताकि आप पूरी स्प्रेडशीट पढ़ सकें।"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth menggunakan “%1$@” sebagai daftar trek untuk “%2$@” dan menyimpan arsip “%3$@” agar Anda dapat membaca seluruh lembar kerja."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth ha usato “%1$@” come elenco delle tracce di “%2$@” e ha conservato l’archivio “%3$@” per consentirti di leggere l’intero foglio di calcolo."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth は「%1$@」を「%2$@」のトラックリストとして使用し、スプレッドシート全体を読めるようにアーカイブ「%3$@」を保持しました。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth가 “%1$@”을 “%2$@”의 트랙 목록으로 사용하고, 스프레드시트 전체를 읽을 수 있도록 압축 파일 “%3$@”을 보관했습니다."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth heeft ‘%1$@’ gebruikt als tracklijst voor ‘%2$@’ en het archief ‘%3$@’ bewaard zodat je de hele spreadsheet kunt lezen."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth użył pliku „%1$@” jako listy ścieżek książki „%2$@” i zachował archiwum „%3$@”, aby można było przeczytać cały arkusz kalkulacyjny."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "O TextMouth usou “%1$@” como lista de faixas de “%2$@” e manteve o arquivo compactado “%3$@” para que você possa ler a planilha inteira."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth использовал файл «%1$@» как список дорожек книги «%2$@» и сохранил архив «%3$@», чтобы вы могли прочитать всю таблицу."
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth använde ”%1$@” som spårlista för ”%2$@” och behöll arkivet ”%3$@” så att du kan läsa hela kalkylbladet."
+          }
+        },
+        "th" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth ใช้ “%1$@” เป็นรายการแทร็กของ “%2$@” และเก็บไฟล์เก็บถาวร “%3$@” ไว้เพื่อให้คุณอ่านสเปรดชีตได้ทั้งไฟล์"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth, “%2$@” için parça listesi olarak “%1$@” dosyasını kullandı ve hesap tablosunun tamamını okuyabilmeniz için “%3$@” arşivini sakladı."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth використав файл «%1$@» як список доріжок книги «%2$@» і зберіг архів «%3$@», щоб ви могли прочитати всю таблицю."
+          }
+        },
+        "ur" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth نے “%2$@” کی ٹریک فہرست کے لیے “%1$@” استعمال کی اور آرکائیو “%3$@” محفوظ رکھا تاکہ آپ پوری اسپریڈشیٹ پڑھ سکیں۔"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth đã dùng “%1$@” làm danh sách bản âm thanh cho “%2$@” và giữ lại tệp lưu trữ “%3$@” để bạn có thể đọc toàn bộ bảng tính."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth 已将“%1$@”用作“%2$@”的音轨列表，并保留了归档“%3$@”，以便你阅读完整的电子表格。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth 已將「%1$@」用作「%2$@」的音軌列表，並保留了封存檔「%3$@」，方便你閱讀整份試算表。"
+          }
+        }
+      }
+    },
     "audioBuiltInFilter.ownLoudnormNormalizes" : {
       "comment" : "What the loudnorm filter's linear option accepts, said at the end of a refusal such as \"The loudnorm filter's linear can't be “false”: <this>.\" Written without its full stop.",
       "extractionState" : "manual",
@@ -92821,6 +92977,162 @@
         }
       }
     },
+    "bookExport.pdfCouldNotBeWritten" : {
+      "comment" : "Why the export of a PDF failed, after the file's name in a failure sentence such as \"Couldn't export Moby-Dick - Text.pdf: ...\". \"Tags\" is PDF's own word for the marks that tell a screen reader what is a heading, a list, or a table. EPUB and Word are choices of the same picker as PDF.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "تعذّرت كتابة ملف PDF مع وسومه الخاصة بقارئات الشاشة. اختر EPUB أو Word بدلاً من ذلك."
+          }
+        },
+        "bn" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "স্ক্রিন রিডারের জন্য ট্যাগসহ PDF লেখা যায়নি। এর বদলে EPUB বা Word বেছে নিন।"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Das PDF konnte nicht mit seinen Tags für Screenreader geschrieben werden. Wähle stattdessen EPUB oder Word."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The PDF could not be written with its tags for screen readers. Choose EPUB or Word instead."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "No se pudo escribir el PDF con sus etiquetas para lectores de pantalla. Elige EPUB o Word en su lugar."
+          }
+        },
+        "fa" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "PDF با برچسب‌هایش برای صفحه‌خوان‌ها نوشته نشد. به‌جای آن EPUB یا Word را انتخاب کنید."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Le PDF n’a pas pu être écrit avec ses balises pour les lecteurs d’écran. Choisissez plutôt EPUB ou Word."
+          }
+        },
+        "he" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "לא ניתן היה לכתוב את ה-PDF עם התגים שלו לקוראי מסך. יש לבחור במקום זאת EPUB או Word."
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "स्क्रीन रीडर के लिए टैग के साथ PDF लिखा नहीं जा सका। इसकी जगह EPUB या Word चुनें।"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "PDF tidak dapat ditulis dengan tag untuk pembaca layar. Pilih EPUB atau Word sebagai gantinya."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Non è stato possibile scrivere il PDF con i suoi tag per gli screen reader. Scegli invece EPUB o Word."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "スクリーンリーダー用のタグを付けた PDF を書き込めませんでした。代わりに EPUB か Word を選んでください。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "화면 낭독기용 태그가 있는 PDF를 쓸 수 없습니다. 대신 EPUB 또는 Word를 선택하십시오."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "De PDF kon niet worden geschreven met zijn tags voor schermlezers. Kies in plaats daarvan EPUB of Word."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Nie udało się zapisać pliku PDF ze znacznikami dla czytników ekranu. Zamiast tego wybierz EPUB lub Word."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Não foi possível gravar o PDF com suas tags para leitores de tela. Em vez disso, escolha EPUB ou Word."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Не удалось записать PDF с тегами для программ экранного доступа. Выберите вместо него EPUB или Word."
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "PDF-filen kunde inte skrivas med sina taggar för skärmläsare. Välj EPUB eller Word i stället."
+          }
+        },
+        "th" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "ไม่สามารถเขียน PDF พร้อมแท็กสำหรับโปรแกรมอ่านหน้าจอได้ ให้เลือก EPUB หรือ Word แทน"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "PDF, ekran okuyucular için etiketleriyle yazılamadı. Bunun yerine EPUB veya Word seçin."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Не вдалося записати PDF із тегами для програм екранного доступу. Натомість виберіть EPUB або Word."
+          }
+        },
+        "ur" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "PDF کو اسکرین ریڈرز کے لیے اس کے ٹیگز کے ساتھ لکھا نہیں جا سکا۔ اس کے بجائے EPUB یا Word منتخب کریں۔"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Không thể ghi PDF cùng các thẻ dành cho trình đọc màn hình. Hãy chọn EPUB hoặc Word thay thế."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "无法写入带有屏幕阅读器标签的 PDF。请改为选取 EPUB 或 Word。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "無法寫入帶有螢幕閱讀器標籤的 PDF。請改為選擇 EPUB 或 Word。"
+          }
+        }
+      }
+    },
     "bookExport.picturesLeftOut.files" : {
       "comment" : "A sentence of what an export says once it ends: several exported files were written without some of their books' pictures. %@ is the files' names as a list, such as \"A.epub, B.epub, C.epub, and 4 more\".",
       "extractionState" : "manual",
@@ -146330,7 +146642,7 @@
       }
     },
     "common.countFiles" : {
-      "comment" : "A count of files missing from a playlist or a CUE sheet.\nA count of files, part of a checkbox's label in the Export dialog. %lld is the number of files.\nA count of the files of a book that is downloading. %lld is the number of files.",
+      "comment" : "A count of files, part of a checkbox's label in the Export dialog. %lld is the number of files.\nA count of files: those missing from a playlist or a CUE sheet, or those deleted from the iPhone.\nA count of the files of a book that is downloading. %lld is the number of files.",
       "extractionState" : "manual",
       "localizations" : {
         "ar" : {
@@ -158282,7 +158594,7 @@
       }
     },
     "common.none" : {
-      "comment" : "A choice of the Rewind on Resume unit picker: playback resumes where it stopped, with no rewinding.\nChoice in a Sound Effects pop-up button of Settings: no sound plays for the event.\nShown in place of a keyboard shortcut when an action has none.",
+      "comment" : "A choice of the Rewind on Resume unit picker: playback resumes where it stopped, with no rewinding.\nChoice in a Sound Effects pop-up button of Settings: no sound plays for the event.",
       "extractionState" : "manual",
       "localizations" : {
         "ar" : {
@@ -184190,7 +184502,7 @@
       }
     },
     "daisyArchive.notImported" : {
-      "comment" : "Two sentences about an archive that holds other files than the DAISY book or audiobook that was imported from it. %@ is one or more names of files or folders in curly quotes, listed as a sentence lists them. After importing one book, they follow the sentence that the original file was kept; in the alert about a ZIP batch, the name of the book's folder or file and a colon come first.",
+      "comment" : "Two sentences about an archive (a ZIP, RAR, 7z or tar file) that holds other files than the DAISY book or audiobook that was imported from it. %@ is one or more names of files or folders in curly quotes, listed as a sentence lists them. After importing one book, they follow the sentence that the original file was kept; in the alert about a batch of books, the name of the book's folder or file and a colon come first. Unpacking takes the files out of the archive.",
       "extractionState" : "manual",
       "localizations" : {
         "ar" : {
@@ -184202,7 +184514,7 @@
         "bn" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "আর্কাইভ থেকে আমদানি হয়নি: %@। বাকিটা আমদানি করতে আর্কাইভটি আনজিপ করুন।"
+            "value" : "আর্কাইভ থেকে আমদানি হয়নি: %@। বাকিটা আমদানি করতে আর্কাইভের ফাইলগুলো বের করে নিন।"
           }
         },
         "de" : {
@@ -184214,7 +184526,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Not imported from the archive: %@. To import the rest, unzip the archive."
+            "value" : "Not imported from the archive: %@. To import the rest, unpack the archive."
           }
         },
         "es" : {
@@ -184238,13 +184550,13 @@
         "he" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "לא יובא מהארכיון: %@. כדי לייבא את השאר, חלץ את הארכיון."
+            "value" : "לא יובא מהארכיון: %@. כדי לייבא את השאר, יש לחלץ את הארכיון."
           }
         },
         "hi" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "आर्काइव से आयात नहीं हुआ: %@। बाकी आयात करने के लिए आर्काइव को खोलें।"
+            "value" : "आर्काइव से आयात नहीं हुआ: %@। बाकी आयात करने के लिए आर्काइव की फ़ाइलें निकालें।"
           }
         },
         "id" : {
@@ -184268,7 +184580,7 @@
         "ko" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "압축 파일에서 가져오지 않은 항목: %@. 나머지를 가져오려면 압축을 푸십시오."
+            "value" : "압축 파일에서 가져오지 않은 항목: %@. 나머지를 가져오려면 압축을 푸세요."
           }
         },
         "nl" : {
@@ -184310,7 +184622,7 @@
         "tr" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Arşivden içe aktarılmadı: %@. Kalanını içe aktarmak için arşivi açın."
+            "value" : "Arşivden içe aktarılmadı: %@. Kalanını içe aktarmak için arşivdeki dosyaları çıkarın."
           }
         },
         "uk" : {
@@ -184322,7 +184634,7 @@
         "ur" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "آرکائیو سے درآمد نہیں ہوا: %@۔ باقی درآمد کرنے کے لیے آرکائیو کو ان زپ کریں۔"
+            "value" : "آرکائیو سے درآمد نہیں ہوا: %@۔ باقی درآمد کرنے کے لیے آرکائیو کی فائلیں نکالیں۔"
           }
         },
         "vi" : {
@@ -184653,6 +184965,162 @@
           "stringUnit" : {
             "state" : "machine_translated",
             "value" : "已保留原始檔案：TextMouth 只從封存檔「%2$@」輸入了 DAISY 書籍「%1$@」。"
+          }
+        }
+      }
+    },
+    "daisyArchive.originalKept.timedText" : {
+      "comment" : "TextMouth saved the words timed to the recording of a DAISY book. The archive may also contain passages without audio. %1$@ is the book's title and %2$@ the archive's file name.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "استورد TextMouth صوت «%1$@» مع النص المتزامن معه واحتفظ بالأرشيف «%2$@» لأنه قد يحتوي على نص إضافي."
+          }
+        },
+        "bn" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth “%1$@”-এর অডিও ও তার সঙ্গে সময় মিলিয়ে রাখা টেক্সট আমদানি করেছে এবং “%2$@” আর্কাইভে আরও টেক্সট থাকতে পারে বলে সেটি রেখে দিয়েছে।"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth hat die Aufnahme von „%1$@“ mit dem synchronisierten Text importiert und das Archiv „%2$@“ behalten, da es weiteren Text enthalten könnte."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "TextMouth imported the audio of “%@” with its timed text and kept the archive “%@” in case it holds more text."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth importó el audio de “%1$@” con el texto sincronizado y conservó el archivo comprimido “%2$@” por si contiene más texto."
+          }
+        },
+        "fa" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth صدای «%1$@» را همراه با متن هماهنگ با آن وارد کرد و آرشیو «%2$@» را نگه داشت، چون ممکن است متن بیشتری در آن باشد."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth a importé l’audio de « %1$@ » avec le texte synchronisé et a conservé l’archive « %2$@ » au cas où elle contiendrait d’autres passages."
+          }
+        },
+        "he" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth ייבא את השמע של “%1$@” עם הטקסט המסונכרן איתו ושמר את הארכיון “%2$@” למקרה שיש בו טקסט נוסף."
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth ने “%1$@” का ऑडियो और उसके साथ सिंक किया गया टेक्स्ट आयात किया और आर्काइव “%2$@” को रख लिया, क्योंकि उसमें और भी टेक्स्ट हो सकता है।"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth mengimpor audio “%1$@” beserta teks yang diselaraskan dengan audio dan menyimpan arsip “%2$@” karena mungkin masih ada teks lain di dalamnya."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth ha importato l’audio di “%1$@” con il testo sincronizzato e ha conservato l’archivio “%2$@” perché potrebbe contenere altro testo."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth は「%1$@」のオーディオとそれに同期したテキストを読み込み、ほかにもテキストが含まれている可能性があるため、アーカイブ「%2$@」を保持しました。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth가 “%1$@”의 오디오와 동기화된 텍스트를 가져오고, 다른 텍스트도 있을 수 있어 압축 파일 “%2$@”을 보관했습니다."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth heeft de audio van ‘%1$@’ met de gesynchroniseerde tekst geïmporteerd en het archief ‘%2$@’ bewaard voor het geval er meer tekst in staat."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth zaimportował nagranie „%1$@” wraz z zsynchronizowanym tekstem i zachował archiwum „%2$@”, ponieważ może ono zawierać więcej tekstu."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "O TextMouth importou o áudio de “%1$@” com o texto sincronizado e manteve o arquivo compactado “%2$@” caso ele contenha mais texto."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth импортировал аудиозапись «%1$@» с синхронизированным текстом и сохранил архив «%2$@» на случай, если в нём есть и другой текст."
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth importerade ljudet i ”%1$@” med den synkroniserade texten och behöll arkivet ”%2$@” ifall det innehåller mer text."
+          }
+        },
+        "th" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth นำเข้าเสียงของ “%1$@” พร้อมข้อความที่ตรงกับจังหวะเสียง และเก็บไฟล์เก็บถาวร “%2$@” ไว้เผื่อมีข้อความอื่นอยู่ด้วย"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth, “%1$@” adlı kitabın ses kaydını eşzamanlı metniyle birlikte içe aktardı ve başka metinler de içerebileceği için “%2$@” arşivini sakladı."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth імпортував аудіозапис «%1$@» із синхронізованим текстом і зберіг архів «%2$@» на випадок, якщо в ньому є й інший текст."
+          }
+        },
+        "ur" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth نے “%1$@” کا آڈیو اس سے ہم آہنگ متن کے ساتھ درآمد کیا اور آرکائیو “%2$@” کو محفوظ رکھا کیونکہ اس میں مزید متن ہو سکتا ہے۔"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth đã nhập âm thanh của “%1$@” cùng văn bản được đồng bộ với âm thanh và giữ lại tệp lưu trữ “%2$@” phòng khi còn văn bản khác."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth 导入了“%1$@”的音频和与之同步的文本，并保留了归档“%2$@”，因为其中可能还有其他文本。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth 輸入了「%1$@」的音訊和與其同步的文字，並保留了封存檔「%2$@」，因為其中可能還有其他文字。"
           }
         }
       }
@@ -216213,6 +216681,318 @@
           "stringUnit" : {
             "state" : "machine_translated",
             "value" : "寄件者 %@"
+          }
+        }
+      }
+    },
+    "email.headersTooLong" : {
+      "comment" : "Why an email file could not be imported. Headers are the lines at the start of a message that give its subject, its sender and the way it came. %@ is the most TextMouth reads of them, with its unit, such as \"262 KB\".",
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "يحتوي ملف البريد الإلكتروني هذا على رسالة تتجاوز ترويساتها، مثل الموضوع والمرسل، %@، وهو أقصى ما يقرؤه TextMouth."
+          }
+        },
+        "bn" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "এই ইমেল ফাইলে এমন একটি বার্তা আছে যার হেডার, যেমন বিষয় ও প্রেরক, %@-এর চেয়ে দীর্ঘ, যা TextMouth সর্বোচ্চ পড়ে।"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Diese E-Mail-Datei enthält eine Nachricht, deren Kopfzeilen, etwa Betreff und Absender, länger sind als %@, das Maximum, das TextMouth liest."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This email file has a message whose headers, such as its subject and sender, are longer than %@, the most TextMouth reads."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Este archivo de correo contiene un mensaje cuyos encabezados, como el asunto y el remitente, ocupan más de %@, el máximo que TextMouth lee."
+          }
+        },
+        "fa" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "این فایل ایمیل پیامی دارد که سرآیندهای آن، مانند موضوع و فرستنده، از %@ بلندترند، که بیشترین مقداری است که TextMouth می‌خواند."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Ce fichier de messagerie contient un message dont les en-têtes, comme l’objet et l’expéditeur, dépassent %@, le maximum que TextMouth lit."
+          }
+        },
+        "he" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "בקובץ הדואר האלקטרוני הזה יש הודעה שהכותרות שלה, כמו הנושא והשולח, ארוכות מ־%@, הכמות המרבית ש־TextMouth קורא."
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "इस ईमेल फ़ाइल में एक ऐसा संदेश है जिसके हेडर, जैसे विषय और प्रेषक, %@ से लंबे हैं, जो TextMouth द्वारा पढ़ी जाने वाली अधिकतम लंबाई है।"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "File email ini berisi pesan yang headernya, seperti subjek dan pengirim, lebih panjang dari %@, batas terbesar yang dibaca TextMouth."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Questo file di posta contiene un messaggio le cui intestazioni, come l’oggetto e il mittente, superano %@, il massimo che TextMouth legge."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "このメールファイルには、件名や差出人などのヘッダが%@を超えるメッセージがあります。TextMouth はそれ以上のヘッダは読み取りません。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "이 이메일 파일에는 제목과 보낸 사람 같은 헤더가 %@보다 긴 메시지가 있습니다. TextMouth는 헤더를 이보다 많이 읽지 않습니다."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Dit e-mailbestand bevat een bericht waarvan de kopregels, zoals het onderwerp en de afzender, langer zijn dan %@, het maximum dat TextMouth leest."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Ten plik poczty zawiera wiadomość, której nagłówki, takie jak temat i nadawca, są dłuższe niż %@, czyli maksimum, które odczytuje TextMouth."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Este arquivo de e-mail tem uma mensagem cujos cabeçalhos, como o assunto e o remetente, passam de %@, o máximo que o TextMouth lê."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "В этом файле электронной почты есть письмо, заголовки которого, например тема и отправитель, длиннее %@ — это предел того, что читает TextMouth."
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Den här e-postfilen innehåller ett meddelande vars brevhuvud, med bland annat ämne och avsändare, är längre än %@, det mesta TextMouth läser."
+          }
+        },
+        "th" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "ไฟล์อีเมลนี้มีข้อความที่ส่วนหัว เช่น หัวเรื่องและผู้ส่ง ยาวเกิน %@ ซึ่งเป็นขนาดสูงสุดที่ TextMouth อ่าน"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Bu e-posta dosyasında, konu ve gönderen gibi üstbilgileri %@ değerinden uzun bir ileti var; bu, TextMouth'un okuduğu en fazla miktardır."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "У цьому файлі електронної пошти є лист, заголовки якого, як-от тема й відправник, довші за %@ — це найбільше, що читає TextMouth."
+          }
+        },
+        "ur" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "اس ای میل فائل میں ایک ایسا پیغام ہے جس کے ہیڈرز، جیسے موضوع اور بھیجنے والا، %@ سے لمبے ہیں، جو TextMouth کے پڑھنے کی زیادہ سے زیادہ حد ہے۔"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Tệp email này có một thư mà phần đầu thư, như chủ đề và người gửi, dài hơn %@, mức tối đa TextMouth đọc."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "此邮件文件中有一封邮件的标头（例如主题和发件人）超过 %@，这是 TextMouth 读取的上限。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "此郵件檔案中有一封郵件的標頭（例如主旨和寄件者）超過 %@，這是 TextMouth 讀取的上限。"
+          }
+        }
+      }
+    },
+    "email.lineTooLong" : {
+      "comment" : "Why a mailbox, a file with several email messages, could not be imported: a single line in it is too long. %@ is the longest line TextMouth reads, with its unit, such as \"1 MB\".",
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "يحتوي ملف صندوق البريد هذا على سطر أطول من %@، وهو أقصى ما يقرؤه TextMouth في سطر واحد."
+          }
+        },
+        "bn" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "এই মেলবক্স ফাইলের একটি লাইন %@-এর চেয়ে দীর্ঘ, যা TextMouth এক লাইনে সর্বোচ্চ পড়ে।"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Diese Postfachdatei enthält eine Zeile, die länger ist als %@, das Maximum, das TextMouth in einer Zeile liest."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This mailbox file has a line longer than %@, the most TextMouth reads in one line."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Este archivo de buzón tiene una línea de más de %@, el máximo que TextMouth lee en una línea."
+          }
+        },
+        "fa" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "این فایل صندوق پستی سطری بلندتر از %@ دارد، که بیشترین مقداری است که TextMouth در یک سطر می‌خواند."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Ce fichier de boîte aux lettres contient une ligne de plus de %@, le maximum que TextMouth lit sur une ligne."
+          }
+        },
+        "he" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "בקובץ תיבת הדואר הזה יש שורה ארוכה מ־%@, הכמות המרבית ש־TextMouth קורא בשורה אחת."
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "इस मेलबॉक्स फ़ाइल की एक पंक्ति %@ से लंबी है, जो TextMouth द्वारा एक पंक्ति में पढ़ी जाने वाली अधिकतम लंबाई है।"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "File kotak surat ini memiliki baris yang lebih panjang dari %@, batas terbesar yang dibaca TextMouth dalam satu baris."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Questo file di casella di posta ha una riga più lunga di %@, il massimo che TextMouth legge in una riga."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "このメールボックスファイルには%@を超える行があります。TextMouth は1行からそれ以上は読み取りません。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "이 메일상자 파일에는 %@보다 긴 줄이 있습니다. TextMouth는 한 줄에서 이보다 많이 읽지 않습니다."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Dit postbusbestand bevat een regel van meer dan %@, het maximum dat TextMouth in één regel leest."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Ten plik skrzynki pocztowej zawiera wiersz dłuższy niż %@, czyli maksimum, które TextMouth odczytuje w jednym wierszu."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Este arquivo de caixa de correio tem uma linha com mais de %@, o máximo que o TextMouth lê em uma linha."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "В этом файле почтового ящика есть строка длиннее %@ — это предел того, что TextMouth читает в одной строке."
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Den här brevlådefilen har en rad som är längre än %@, det mesta TextMouth läser på en rad."
+          }
+        },
+        "th" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "ไฟล์เมลบ็อกซ์นี้มีบรรทัดที่ยาวเกิน %@ ซึ่งเป็นขนาดสูงสุดที่ TextMouth อ่านในหนึ่งบรรทัด"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Bu posta kutusu dosyasında %@ değerinden uzun bir satır var; bu, TextMouth'un tek bir satırda okuduğu en fazla miktardır."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "У цьому файлі поштової скриньки є рядок, довший за %@ — це найбільше, що TextMouth читає в одному рядку."
+          }
+        },
+        "ur" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "اس میل باکس فائل کی ایک سطر %@ سے لمبی ہے، جو TextMouth کے ایک سطر میں پڑھنے کی زیادہ سے زیادہ حد ہے۔"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Tệp hộp thư này có một dòng dài hơn %@, mức tối đa TextMouth đọc trong một dòng."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "此邮箱文件中有一行超过 %@，这是 TextMouth 在一行中读取的上限。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "此信箱檔案中有一行超過 %@，這是 TextMouth 在一行中讀取的上限。"
           }
         }
       }
@@ -275625,6 +276405,510 @@
           "stringUnit" : {
             "state" : "machine_translated",
             "value" : "新"
+          }
+        }
+      }
+    },
+    "feed.newerItemsKept" : {
+      "comment" : "A sentence of the confirmation before Delete Feed, when the feed has items that a newer version of TextMouth added, which this version can't read and doesn't delete. %lld is how many, a count.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : {
+          "variations" : {
+            "plural" : {
+              "few" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "يحتوي الموجز أيضًا على %lld عناصر أضافها إصدار أحدث من TextMouth، وسيتم الاحتفاظ بها."
+                }
+              },
+              "many" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "يحتوي الموجز أيضًا على %lld عنصرًا أضافها إصدار أحدث من TextMouth، وسيتم الاحتفاظ بها."
+                }
+              },
+              "one" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "يحتوي الموجز أيضًا على %lld عنصر أضافه إصدار أحدث من TextMouth، وسيتم الاحتفاظ به."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "يحتوي الموجز أيضًا على %lld عنصر أضافها إصدار أحدث من TextMouth، وسيتم الاحتفاظ بها."
+                }
+              },
+              "two" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "يحتوي الموجز أيضًا على %lld عنصرين أضافهما إصدار أحدث من TextMouth، وسيتم الاحتفاظ بهما."
+                }
+              },
+              "zero" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "يحتوي الموجز أيضًا على %lld عناصر أضافها إصدار أحدث من TextMouth، وسيتم الاحتفاظ بها."
+                }
+              }
+            }
+          }
+        },
+        "bn" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "ফিডটিতে এমন %lldটি আইটেমও আছে, যা TextMouth-এর একটি নতুন সংস্করণ যোগ করেছে। সেটি রাখা হবে।"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "ফিডটিতে এমন %lldটি আইটেমও আছে, যেগুলো TextMouth-এর একটি নতুন সংস্করণ যোগ করেছে। সেগুলো রাখা হবে।"
+                }
+              }
+            }
+          }
+        },
+        "de" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "Der Feed enthält außerdem %lld Eintrag, den ein neueres TextMouth hinzugefügt hat; er bleibt erhalten."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "Der Feed enthält außerdem %lld Einträge, die ein neueres TextMouth hinzugefügt hat; sie bleiben erhalten."
+                }
+              }
+            }
+          }
+        },
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "The feed also has %lld item a newer TextMouth added, which is kept."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "The feed also has %lld items a newer TextMouth added, which are kept."
+                }
+              }
+            }
+          }
+        },
+        "es" : {
+          "variations" : {
+            "plural" : {
+              "many" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "El canal también tiene %lld de elementos que agregó una versión más reciente de TextMouth, y se conservan."
+                }
+              },
+              "one" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "El canal también tiene %lld elemento que agregó una versión más reciente de TextMouth, y se conserva."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "El canal también tiene %lld elementos que agregó una versión más reciente de TextMouth, y se conservan."
+                }
+              }
+            }
+          }
+        },
+        "fa" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "فید همچنین %lld مورد دارد که نسخه‌ای جدیدتر از TextMouth افزوده است و نگه داشته می‌شود."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "فید همچنین %lld مورد دارد که نسخه‌ای جدیدتر از TextMouth افزوده است و نگه داشته می‌شوند."
+                }
+              }
+            }
+          }
+        },
+        "fr" : {
+          "variations" : {
+            "plural" : {
+              "many" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "Le flux contient aussi %lld d’éléments ajoutés par une version plus récente de TextMouth, qui sont conservés."
+                }
+              },
+              "one" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "Le flux contient aussi %lld élément ajouté par une version plus récente de TextMouth, qui est conservé."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "Le flux contient aussi %lld éléments ajoutés par une version plus récente de TextMouth, qui sont conservés."
+                }
+              }
+            }
+          }
+        },
+        "he" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "הערוץ כולל גם פריט אחד שנוסף על ידי גרסה חדשה יותר של TextMouth, והוא יישמר."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "הערוץ כולל גם %lld פריטים שנוספו על ידי גרסה חדשה יותר של TextMouth, והם יישמרו."
+                }
+              },
+              "two" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "הערוץ כולל גם %lld פריטים שנוספו על ידי גרסה חדשה יותר של TextMouth, והם יישמרו."
+                }
+              }
+            }
+          }
+        },
+        "hi" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "फ़ीड में TextMouth के नए वर्ज़न द्वारा जोड़ा गया %lld आइटम भी है, जिसे रखा जाता है।"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "फ़ीड में TextMouth के नए वर्ज़न द्वारा जोड़े गए %lld आइटम भी हैं, जिन्हें रखा जाता है।"
+                }
+              }
+            }
+          }
+        },
+        "id" : {
+          "variations" : {
+            "plural" : {
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "Feed ini juga berisi %lld item yang ditambahkan oleh TextMouth yang lebih baru, dan item itu dipertahankan."
+                }
+              }
+            }
+          }
+        },
+        "it" : {
+          "variations" : {
+            "plural" : {
+              "many" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "Il feed contiene anche %lld di elementi aggiunti da una versione più recente di TextMouth, che vengono conservati."
+                }
+              },
+              "one" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "Il feed contiene anche %lld elemento aggiunto da una versione più recente di TextMouth, che viene conservato."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "Il feed contiene anche %lld elementi aggiunti da una versione più recente di TextMouth, che vengono conservati."
+                }
+              }
+            }
+          }
+        },
+        "ja" : {
+          "variations" : {
+            "plural" : {
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "このフィードには、新しいバージョンの TextMouth で追加された%lld件の項目も含まれていて、そのまま残されます。"
+                }
+              }
+            }
+          }
+        },
+        "ko" : {
+          "variations" : {
+            "plural" : {
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "피드에는 더 새로운 버전의 TextMouth가 추가한 항목 %lld개도 있으며, 그대로 유지됩니다."
+                }
+              }
+            }
+          }
+        },
+        "nl" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "De feed bevat ook %lld onderdeel dat een nieuwere TextMouth heeft toegevoegd. Dat blijft bewaard."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "De feed bevat ook %lld onderdelen die een nieuwere TextMouth heeft toegevoegd. Die blijven bewaard."
+                }
+              }
+            }
+          }
+        },
+        "pl" : {
+          "variations" : {
+            "plural" : {
+              "few" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "Kanał zawiera też %lld pozycje dodane przez nowszą wersję TextMouth, które zostaną zachowane."
+                }
+              },
+              "many" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "Kanał zawiera też %lld pozycji dodanych przez nowszą wersję TextMouth, które zostaną zachowane."
+                }
+              },
+              "one" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "Kanał zawiera też %lld pozycję dodaną przez nowszą wersję TextMouth, która zostanie zachowana."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "Kanał zawiera też %lld pozycji dodanych przez nowszą wersję TextMouth, które zostaną zachowane."
+                }
+              }
+            }
+          }
+        },
+        "pt-BR" : {
+          "variations" : {
+            "plural" : {
+              "many" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "O feed também tem %lld de itens adicionados por uma versão mais recente do TextMouth, e eles são mantidos."
+                }
+              },
+              "one" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "O feed também tem %lld item adicionado por uma versão mais recente do TextMouth, e ele é mantido."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "O feed também tem %lld itens adicionados por uma versão mais recente do TextMouth, e eles são mantidos."
+                }
+              }
+            }
+          }
+        },
+        "ru" : {
+          "variations" : {
+            "plural" : {
+              "few" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "Также в ленте есть %lld элемента, добавленные более новой версией TextMouth; они сохранятся."
+                }
+              },
+              "many" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "Также в ленте есть %lld элементов, добавленных более новой версией TextMouth; они сохранятся."
+                }
+              },
+              "one" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "Также в ленте есть %lld элемент, добавленный более новой версией TextMouth; он сохранится."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "Также в ленте есть %lld элемента, добавленные более новой версией TextMouth; они сохранятся."
+                }
+              }
+            }
+          }
+        },
+        "sv" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "Flödet innehåller också %lld objekt som en nyare version av TextMouth har lagt till, och det behålls."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "Flödet innehåller också %lld objekt som en nyare version av TextMouth har lagt till, och de behålls."
+                }
+              }
+            }
+          }
+        },
+        "th" : {
+          "variations" : {
+            "plural" : {
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "ฟีดยังมีอีก %lld รายการที่ TextMouth เวอร์ชันใหม่กว่าเพิ่มไว้ ซึ่งจะถูกเก็บไว้"
+                }
+              }
+            }
+          }
+        },
+        "tr" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "Besleme ayrıca daha yeni bir TextMouth'un eklediği %lld öğe içeriyor; bu öğe olduğu gibi saklanır."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "Besleme ayrıca daha yeni bir TextMouth'un eklediği %lld öğe içeriyor; bunlar olduğu gibi saklanır."
+                }
+              }
+            }
+          }
+        },
+        "uk" : {
+          "variations" : {
+            "plural" : {
+              "few" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "Стрічка також містить %lld елементи, додані новішою версією TextMouth; їх буде збережено."
+                }
+              },
+              "many" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "Стрічка також містить %lld елементів, доданих новішою версією TextMouth; їх буде збережено."
+                }
+              },
+              "one" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "Стрічка також містить %lld елемент, доданий новішою версією TextMouth; його буде збережено."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "Стрічка також містить %lld елемента, додані новішою версією TextMouth; їх буде збережено."
+                }
+              }
+            }
+          }
+        },
+        "ur" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "فیڈ میں %lld آئٹم مزید ہے جسے TextMouth کے نئے ورژن نے شامل کیا تھا؛ اسے برقرار رکھا جاتا ہے۔"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "فیڈ میں %lld آئٹم مزید ہیں جنہیں TextMouth کے نئے ورژن نے شامل کیا تھا؛ انہیں برقرار رکھا جاتا ہے۔"
+                }
+              }
+            }
+          }
+        },
+        "vi" : {
+          "variations" : {
+            "plural" : {
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "Nguồn cấp cũng có %lld mục do phiên bản TextMouth mới hơn thêm vào, và chúng được giữ nguyên."
+                }
+              }
+            }
+          }
+        },
+        "zh-Hans" : {
+          "variations" : {
+            "plural" : {
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "该订阅源还包含 %lld 个由较新版 TextMouth 添加的项目，这些项目会保留。"
+                }
+              }
+            }
+          }
+        },
+        "zh-Hant" : {
+          "variations" : {
+            "plural" : {
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "此訂閱源還包含較新版 TextMouth 加入的 %lld 個項目，這些項目會保留。"
+                }
+              }
+            }
           }
         }
       }
@@ -354777,6 +356061,162 @@
           "stringUnit" : {
             "state" : "machine_translated",
             "value" : "現有副本的檔案會移到垃圾桶，但將它們放回原處並不會讓該副本回到你的書庫。"
+          }
+        }
+      }
+    },
+    "importDecision.replacedCopySentence.stay" : {
+      "comment" : "Part of the question asked about a duplicate book, when replacing the library's copy leaves its files on the disk: two books in the library are kept in one folder there, and the other one still needs them.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "تبقى ملفات النسخة الموجودة لأن كتابًا آخر في مكتبتك يستخدمها."
+          }
+        },
+        "bn" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "আপনার লাইব্রেরির আরেকটি বই বিদ্যমান কপির ফাইলগুলো ব্যবহার করে বলে সেগুলো থেকে যায়।"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Die Dateien der vorhandenen Kopie bleiben erhalten, weil ein anderes Buch in deiner Bibliothek sie verwendet."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The existing copy's files stay because another book in your library uses them."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Los archivos de la copia existente se conservan porque otro libro de tu biblioteca los usa."
+          }
+        },
+        "fa" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "فایل‌های نسخه‌ی موجود باقی می‌مانند چون کتاب دیگری در کتابخانه‌ی شما از آن‌ها استفاده می‌کند."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Les fichiers de la copie existante sont conservés, car un autre livre de votre bibliothèque les utilise."
+          }
+        },
+        "he" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "קבצי העותק הקיים נשארים כי ספר אחר בספרייה שלך משתמש בהם."
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "मौजूदा प्रति की फ़ाइलें बनी रहती हैं क्योंकि आपकी लाइब्रेरी की एक और पुस्तक उनका उपयोग करती है।"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "File salinan yang ada tetap disimpan karena digunakan oleh buku lain di pustaka Anda."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "I file della copia esistente restano perché un altro libro nella tua libreria li usa."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "既存のコピーのファイルは、ライブラリ内の別のブックが使っているため残ります。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "기존 사본의 파일은 보관함의 다른 책이 사용하므로 그대로 남습니다."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "De bestanden van de bestaande kopie blijven staan omdat een ander boek in je bibliotheek ze gebruikt."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Pliki istniejącej kopii pozostaną, ponieważ korzysta z nich inna książka w Twojej bibliotece."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Os arquivos da cópia existente são mantidos porque outro livro da sua biblioteca os usa."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Файлы существующей копии останутся, поскольку их использует другая книга в вашей библиотеке."
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Den befintliga kopians filer blir kvar eftersom en annan bok i ditt bibliotek använder dem."
+          }
+        },
+        "th" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "ไฟล์ของสำเนาที่มีอยู่จะยังอยู่ เพราะหนังสืออีกเล่มในไลบรารีของคุณใช้ไฟล์เหล่านี้"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Mevcut kopyanın dosyaları kalır, çünkü kitaplığınızdaki başka bir kitap onları kullanıyor."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Файли наявної копії залишаться, бо їх використовує інша книга у вашій бібліотеці."
+          }
+        },
+        "ur" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "موجودہ کاپی کی فائلیں برقرار رہتی ہیں کیونکہ آپ کی لائبریری کی ایک اور کتاب انہیں استعمال کرتی ہے۔"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Các tệp của bản hiện có được giữ lại vì một cuốn sách khác trong thư viện của bạn đang dùng chúng."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "现有副本的文件会保留，因为你资料库中的另一本图书正在使用它们。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "現有副本的檔案會保留，因為你書庫中的另一本書籍正在使用它們。"
           }
         }
       }
@@ -518090,157 +519530,157 @@
       }
     },
     "libraryViewModel.organizeZipFailed" : {
-      "comment" : "Start of the error message when the books of an imported ZIP archive could not be moved into the folder made for them. The reason follows it after a colon.",
+      "comment" : "Start of the error message when the books of an imported archive (a ZIP, RAR, 7z or tar file) could not be moved into the folder made for them. The reason follows it after a colon.",
       "extractionState" : "manual",
       "localizations" : {
         "ar" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "تعذّر تنظيم كتب ZIP المستوردة"
+            "value" : "تعذّر تنظيم الكتب المستوردة"
           }
         },
         "bn" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "আমদানি করা ZIP বইগুলো গুছিয়ে রাখা যায়নি"
+            "value" : "আমদানি করা বইগুলো গুছিয়ে রাখা যায়নি"
           }
         },
         "de" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Importierte ZIP-Bücher konnten nicht geordnet werden"
+            "value" : "Importierte Bücher konnten nicht geordnet werden"
           }
         },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Could not organize imported ZIP books"
+            "value" : "Could not organize imported books"
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "No se pudieron organizar los libros del ZIP importado"
+            "value" : "No se pudieron organizar los libros importados"
           }
         },
         "fa" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "کتاب‌های ZIP وارد‌شده سازمان‌دهی نشدند"
+            "value" : "کتاب‌های وارد‌شده سازمان‌دهی نشدند"
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Impossible d’organiser les livres du ZIP importé"
+            "value" : "Impossible d’organiser les livres importés"
           }
         },
         "he" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "לא ניתן לארגן את ספרי ה-ZIP שיובאו"
+            "value" : "לא ניתן לארגן את הספרים שיובאו"
           }
         },
         "hi" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "आयात की गई ZIP पुस्तकें व्यवस्थित नहीं की जा सकीं"
+            "value" : "आयात की गई पुस्तकें व्यवस्थित नहीं की जा सकीं"
           }
         },
         "id" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Tidak dapat menata buku ZIP yang diimpor"
+            "value" : "Tidak dapat menata buku yang diimpor"
           }
         },
         "it" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Impossibile organizzare i libri ZIP importati"
+            "value" : "Impossibile organizzare i libri importati"
           }
         },
         "ja" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "読み込んだ ZIP のブックを整理できませんでした"
+            "value" : "読み込んだブックを整理できませんでした"
           }
         },
         "ko" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "가져온 ZIP 책을 정리할 수 없음"
+            "value" : "가져온 책을 정리할 수 없음"
           }
         },
         "nl" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Kan geïmporteerde ZIP-boeken niet ordenen"
+            "value" : "Kan geïmporteerde boeken niet ordenen"
           }
         },
         "pl" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Nie udało się uporządkować książek z zaimportowanego archiwum ZIP"
+            "value" : "Nie udało się uporządkować zaimportowanych książek"
           }
         },
         "pt-BR" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Não foi possível organizar os livros do ZIP importado"
+            "value" : "Não foi possível organizar os livros importados"
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Не удалось упорядочить книги из импортированного ZIP-архива"
+            "value" : "Не удалось упорядочить импортированные книги"
           }
         },
         "sv" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Det gick inte att ordna de importerade ZIP-böckerna"
+            "value" : "Det gick inte att ordna de importerade böckerna"
           }
         },
         "th" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "จัดระเบียบหนังสือจาก ZIP ที่นำเข้าไม่ได้"
+            "value" : "จัดระเบียบหนังสือที่นำเข้าไม่ได้"
           }
         },
         "tr" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "İçe aktarılan ZIP kitapları düzenlenemedi"
+            "value" : "İçe aktarılan kitaplar düzenlenemedi"
           }
         },
         "uk" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Не вдалося впорядкувати імпортовані книги з ZIP"
+            "value" : "Не вдалося впорядкувати імпортовані книги"
           }
         },
         "ur" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "درآمد کی گئی ZIP کتابوں کو منظم نہیں کیا جا سکا"
+            "value" : "درآمد کی گئی کتابوں کو منظم نہیں کیا جا سکا"
           }
         },
         "vi" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Không thể sắp xếp các sách ZIP đã nhập"
+            "value" : "Không thể sắp xếp các sách đã nhập"
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "无法整理导入的 ZIP 图书"
+            "value" : "无法整理导入的图书"
           }
         },
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "無法整理輸入的 ZIP 書籍"
+            "value" : "無法整理輸入的書籍"
           }
         }
       }
@@ -581193,6 +582633,162 @@
           "stringUnit" : {
             "state" : "machine_translated",
             "value" : "請儲存一份沒有密碼的副本，然後輸入該副本。"
+          }
+        }
+      }
+    },
+    "pdfExportWriter.hint" : {
+      "comment" : "The hint of the Convert to picker in the Export dialog while PDF is chosen. \"Tagged\" is PDF's own word for a file that marks its headings, lists, and tables for screen readers.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "ملف PDF موسوم للطباعة والمشاركة. تجد قارئات الشاشة عناوينه الرئيسية وقوائمه وجداوله وروابطه وأوصاف صوره، وعناوينه الرئيسية هي مخططه التفصيلي."
+          }
+        },
+        "bn" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "ছাপা ও শেয়ার করার জন্য ট্যাগযুক্ত PDF। স্ক্রিন রিডার এর হেডিং, তালিকা, টেবিল, লিংক ও ছবির বর্ণনা খুঁজে পায়, আর এর হেডিংগুলোই এর আউটলাইন।"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Ein PDF mit Tags zum Drucken und Teilen. Screenreader finden seine Überschriften, Listen, Tabellen, Links und Bildbeschreibungen, und seine Überschriften bilden seine Gliederung."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "A tagged PDF for printing and sharing. Screen readers find its headings, lists, tables, links, and picture descriptions, and its headings are its outline."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Un PDF etiquetado para imprimir y compartir. Los lectores de pantalla encuentran sus encabezados, listas, tablas, enlaces y descripciones de imágenes, y sus encabezados forman su esquema."
+          }
+        },
+        "fa" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "PDF برچسب‌دار برای چاپ و هم‌رسانی. صفحه‌خوان‌ها سرفصل‌ها، فهرست‌ها، جدول‌ها، پیوندها و توصیف‌های تصویر آن را پیدا می‌کنند و سرفصل‌هایش طرح کلی آن هستند."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Un PDF balisé pour l’impression et le partage. Les lecteurs d’écran y trouvent les en-têtes, les listes, les tableaux, les liens et les descriptions d’images, et ses en-têtes forment son plan."
+          }
+        },
+        "he" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "PDF מתויג להדפסה ולשיתוף. קוראי מסך מוצאים בו את הכותרות, הרשימות, הטבלאות, הקישורים ותיאורי התמונות, והכותרות שלו הן המתאר שלו."
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "छापने और साझा करने के लिए टैग वाला PDF। स्क्रीन रीडर इसकी हेडिंग, सूचियाँ, तालिकाएँ, लिंक और चित्रों के वर्णन पाते हैं, और इसकी हेडिंग ही इसकी आउटलाइन हैं।"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "PDF bertag untuk dicetak dan dibagikan. Pembaca layar menemukan tajuk, daftar, tabel, tautan, dan deskripsi gambarnya, dan tajuknya menjadi kerangkanya."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Un PDF con tag per la stampa e la condivisione. Gli screen reader ne trovano intestazioni, elenchi, tabelle, link e descrizioni delle immagini, e le intestazioni ne formano la struttura."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "印刷や共有に向いたタグ付き PDF です。スクリーンリーダーは見出し、リスト、表、リンク、画像の説明を見つけられ、見出しがそのままアウトラインになります。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "인쇄와 공유를 위한 태그 지정 PDF입니다. 화면 낭독기가 표제, 목록, 표, 링크, 이미지 설명을 찾을 수 있으며, 표제가 개요가 됩니다."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Een getagde PDF om af te drukken en te delen. Schermlezers vinden de koppen, lijsten, tabellen, links en beschrijvingen van afbeeldingen, en de koppen vormen het overzicht."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Plik PDF ze znacznikami, do drukowania i udostępniania. Czytniki ekranu znajdują jego nagłówki, listy, tabele, łącza i opisy obrazów, a jego nagłówki tworzą jego konspekt."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Um PDF com tags para imprimir e compartilhar. Os leitores de tela encontram seus cabeçalhos, listas, tabelas, links e descrições de imagens, e seus cabeçalhos formam sua estrutura de tópicos."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "PDF с тегами для печати и отправки. Программы экранного доступа находят в нём заголовки, списки, таблицы, ссылки и описания изображений, а его заголовки образуют его структуру."
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "En taggad PDF för utskrift och delning. Skärmläsare hittar dess rubriker, listor, tabeller, länkar och bildbeskrivningar, och rubrikerna är dess disposition."
+          }
+        },
+        "th" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "PDF ที่ติดแท็กสำหรับพิมพ์และแชร์ โปรแกรมอ่านหน้าจอจะพบหัวข้อ รายการ ตาราง ลิงก์ และคำบรรยายรูปภาพ และหัวข้อเหล่านั้นเป็นโครงร่างของไฟล์"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Yazdırmak ve paylaşmak için etiketli bir PDF. Ekran okuyucular başlıklarını, listelerini, tablolarını, bağlantılarını ve resim betimlemelerini bulur; başlıkları aynı zamanda anahattıdır."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "PDF із тегами для друку та поширення. Програми екранного доступу знаходять у ньому заголовки, списки, таблиці, посилання й описи зображень, а його заголовки утворюють його структуру."
+          }
+        },
+        "ur" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "چھاپنے اور شیئر کرنے کے لیے ٹیگ شدہ PDF۔ اسکرین ریڈرز اس کی سرخیاں، فہرستیں، جدولیں، لنکس اور تصاویر کی تفصیلات تلاش کر لیتے ہیں، اور اس کی سرخیاں ہی اس کی آؤٹ لائن ہیں۔"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "PDF được gắn thẻ để in và chia sẻ. Trình đọc màn hình tìm thấy các đề mục, danh sách, bảng, liên kết và mô tả hình ảnh trong đó, và các đề mục cũng là đề cương của tệp."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "带标签的 PDF，适合打印和共享。屏幕阅读器可找到其中的章节标题、列表、表格、链接和图片描述，章节标题同时构成其大纲。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "帶標籤的 PDF，適合列印和分享。螢幕閱讀器可找到其中的標題、列表、表格、連結和圖片描述，標題同時構成其大綱。"
           }
         }
       }
@@ -646034,157 +647630,157 @@
       }
     },
     "rar.missingVolume" : {
-      "comment" : "Why a RAR archive could not be opened: it comes in several files (parts), and one is missing or the file chosen is not the first. What to do follows.",
+      "comment" : "Why a RAR archive could not be opened: it comes in several files (parts), and what the files hold is not in the order that their names say, as after someone renamed one. What to do follows: the parts must be chosen together.",
       "extractionState" : "manual",
       "localizations" : {
         "ar" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "أرشيف RAR مكوّن من عدة أجزاء. ضعها في مجلد واحد واستورد الجزء الأول."
+            "value" : "أرشيف RAR مكوّن من عدة أجزاء، وأسماؤها لا تطابق ترتيبها. أعد إلى الأجزاء أسماءها الأصلية، وضعها كلها في مجلد واحد، ثم اخترها معًا."
           }
         },
         "bn" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "RAR আর্কাইভটির কয়েকটি অংশ আছে। সেগুলো একটি ফোল্ডারে রেখে প্রথমটি ইমপোর্ট করুন।"
+            "value" : "RAR আর্কাইভটির কয়েকটি অংশ আছে, আর সেগুলোর নাম ক্রমের সঙ্গে মেলে না। অংশগুলোকে মূল নাম দিন, সব একটি ফোল্ডারে রাখুন, তারপর একসঙ্গে বেছে নিন।"
           }
         },
         "de" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Das RAR-Archiv besteht aus mehreren Teilen. Legen Sie sie in einen Ordner und importieren Sie den ersten."
+            "value" : "Das RAR-Archiv besteht aus mehreren Teilen, und ihre Namen passen nicht zu ihrer Reihenfolge. Gib den Teilen ihre ursprünglichen Namen, lege sie alle in einen Ordner und wähle sie dann gemeinsam aus."
           }
         },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "The RAR archive has several parts. Keep them in one folder and import the first."
+            "value" : "The RAR archive has several parts, and their names don't match their order. Give the parts their original names, put them all in one folder, then choose them together."
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "El archivo RAR tiene varias partes. Guárdalas en una misma carpeta e importa la primera."
+            "value" : "El archivo RAR tiene varias partes y sus nombres no coinciden con su orden. Devuelve a las partes sus nombres originales, ponlas todas en una misma carpeta y después selecciónalas juntas."
           }
         },
         "fa" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "آرشیو RAR چند بخش دارد. آن‌ها را در یک پوشه نگه دارید و بخش اول را وارد کنید."
+            "value" : "آرشیو RAR چند بخش دارد و نام‌های آن‌ها با ترتیبشان نمی‌خواند. نام اصلی بخش‌ها را به آن‌ها برگردانید، همه را در یک پوشه بگذارید و سپس آن‌ها را با هم انتخاب کنید."
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "L’archive RAR est en plusieurs parties. Gardez-les dans un même dossier et importez la première."
+            "value" : "L’archive RAR est en plusieurs parties et leurs noms ne correspondent pas à leur ordre. Redonnez aux parties leurs noms d’origine, mettez-les toutes dans un même dossier, puis sélectionnez-les ensemble."
           }
         },
         "he" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "ארכיון ה-RAR מורכב מכמה חלקים. שמרו אותם בתיקייה אחת וייבאו את הראשון."
+            "value" : "ארכיון ה-RAR מורכב מכמה חלקים, והשמות שלהם לא תואמים את הסדר שלהם. החזירו לחלקים את השמות המקוריים, שימו את כולם בתיקייה אחת ובחרו אותם יחד."
           }
         },
         "hi" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "RAR आर्काइव के कई भाग हैं। उन्हें एक फ़ोल्डर में रखें और पहला भाग इंपोर्ट करें।"
+            "value" : "RAR आर्काइव के कई भाग हैं, और उनके नाम उनके क्रम से मेल नहीं खाते। भागों को उनके मूल नाम दें, सभी को एक फ़ोल्डर में रखें, फिर उन्हें एक साथ चुनें।"
           }
         },
         "id" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Arsip RAR ini terdiri dari beberapa bagian. Simpan semuanya dalam satu folder lalu impor bagian pertama."
+            "value" : "Arsip RAR ini terdiri dari beberapa bagian, dan namanya tidak cocok dengan urutannya. Kembalikan nama asli setiap bagian, simpan semuanya dalam satu folder, lalu pilih semuanya sekaligus."
           }
         },
         "it" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "L’archivio RAR è diviso in più parti. Tienile in una sola cartella e importa la prima."
+            "value" : "L’archivio RAR è diviso in più parti e i loro nomi non corrispondono al loro ordine. Ridai alle parti i nomi originali, mettile tutte in una sola cartella, poi selezionale insieme."
           }
         },
         "ja" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "RAR アーカイブは複数の部分に分かれています。すべてを 1 つのフォルダに置き、最初の部分を読み込んでください。"
+            "value" : "RAR アーカイブは複数の部分に分かれていますが、名前が順番と一致していません。各部分を元の名前に戻し、すべてを 1 つのフォルダに置いて、まとめて選択してください。"
           }
         },
         "ko" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "RAR 압축 파일이 여러 부분으로 나뉘어 있습니다. 한 폴더에 모아 두고 첫 번째 부분을 가져오세요."
+            "value" : "RAR 압축 파일이 여러 부분으로 나뉘어 있는데 이름이 순서와 맞지 않습니다. 각 부분의 이름을 원래대로 바꾸고 모두 한 폴더에 넣은 다음 함께 선택하세요."
           }
         },
         "nl" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Het RAR-archief bestaat uit meerdere delen. Bewaar ze in één map en importeer het eerste."
+            "value" : "Het RAR-archief bestaat uit meerdere delen en hun namen kloppen niet met hun volgorde. Geef de delen hun oorspronkelijke naam, zet ze allemaal in één map en kies ze dan samen."
           }
         },
         "pl" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Archiwum RAR składa się z kilku części. Trzymaj je w jednym folderze i zaimportuj pierwszą."
+            "value" : "Archiwum RAR składa się z kilku części, a ich nazwy nie odpowiadają ich kolejności. Przywróć częściom oryginalne nazwy, umieść je wszystkie w jednym folderze, a potem wybierz je razem."
           }
         },
         "pt-BR" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "O arquivo RAR tem várias partes. Mantenha todas em uma pasta e importe a primeira."
+            "value" : "O arquivo RAR tem várias partes, e os nomes delas não correspondem à ordem. Devolva às partes os nomes originais, coloque todas em uma pasta e depois selecione todas juntas."
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Архив RAR состоит из нескольких частей. Держите их в одной папке и импортируйте первую."
+            "value" : "Архив RAR состоит из нескольких частей, и их имена не соответствуют их порядку. Верните частям исходные имена, поместите их все в одну папку, а затем выберите их вместе."
           }
         },
         "sv" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "RAR-arkivet består av flera delar. Lägg dem i samma mapp och importera den första."
+            "value" : "RAR-arkivet består av flera delar och deras namn stämmer inte med deras ordning. Ge delarna deras ursprungliga namn, lägg alla i en mapp och välj dem sedan tillsammans."
           }
         },
         "th" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "ไฟล์เก็บถาวร RAR มีหลายส่วน เก็บทุกส่วนไว้ในโฟลเดอร์เดียวกันแล้วนำเข้าส่วนแรก"
+            "value" : "ไฟล์เก็บถาวร RAR มีหลายส่วน แต่ชื่อของแต่ละส่วนไม่ตรงกับลำดับ ตั้งชื่อเดิมให้ทุกส่วน ใส่ไว้ในโฟลเดอร์เดียวกัน แล้วเลือกทั้งหมดพร้อมกัน"
           }
         },
         "tr" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "RAR arşivi birkaç parçadan oluşuyor. Hepsini tek bir klasörde tutun ve ilkini içe aktarın."
+            "value" : "RAR arşivi birkaç parçadan oluşuyor ve parçaların adları sıralarıyla uyuşmuyor. Parçalara özgün adlarını geri verin, hepsini tek bir klasöre koyun, sonra birlikte seçin."
           }
         },
         "uk" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Архів RAR складається з кількох частин. Тримайте їх в одній папці та імпортуйте першу."
+            "value" : "Архів RAR складається з кількох частин, і їхні назви не відповідають їхньому порядку. Поверніть частинам початкові назви, помістіть їх усі в одну папку, а потім виберіть їх разом."
           }
         },
         "ur" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "RAR آرکائیو کے کئی حصے ہیں۔ انہیں ایک فولڈر میں رکھیں اور پہلا حصہ درآمد کریں۔"
+            "value" : "RAR آرکائیو کے کئی حصے ہیں، اور ان کے نام ان کی ترتیب سے میل نہیں کھاتے۔ حصوں کو ان کے اصل نام دیں، ان سب کو ایک فولڈر میں رکھیں، پھر انہیں ایک ساتھ منتخب کریں۔"
           }
         },
         "vi" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Tệp lưu trữ RAR gồm nhiều phần. Hãy để tất cả trong một thư mục rồi nhập phần đầu tiên."
+            "value" : "Tệp lưu trữ RAR gồm nhiều phần, và tên của chúng không khớp với thứ tự. Hãy đặt lại tên gốc cho các phần, để tất cả trong một thư mục rồi chọn chúng cùng lúc."
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "该 RAR 归档分为多个部分。请将它们放在同一个文件夹中，然后导入第一个部分。"
+            "value" : "该 RAR 归档分为多个部分，但它们的名称与顺序不符。请恢复各部分的原名，将它们全部放在同一个文件夹中，然后一起选择它们。"
           }
         },
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "該 RAR 封存檔分為多個部分。請將它們放在同一個檔案夾中，然後輸入第一個部分。"
+            "value" : "該 RAR 封存檔分為多個部分，但它們的名稱與順序不符。請恢復各部分的原名，將它們全部放在同一個檔案夾中，然後一起選擇它們。"
           }
         }
       }
@@ -848210,7 +849806,7 @@
       }
     },
     "sync.status.shortOfRoom" : {
-      "comment" : "A line of the sync status: this device has no room for books it would download. %1$@ is a count of books, such as \"3 books\"; %2$@ is \"this Mac\" or \"this iPhone\".",
+      "comment" : "A line of the sync status: this device has no room for books it would download. %1$@ is \"this Mac\" or \"this iPhone\"; %2$@ is a count of books, such as \"3 books\".",
       "extractionState" : "manual",
       "localizations" : {
         "ar" : {

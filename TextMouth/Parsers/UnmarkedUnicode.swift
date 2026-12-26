@@ -24,8 +24,8 @@ extension TextFileDecoder {
     /// zero high byte, and none has a zero low byte. Text in UTF-8 or a
     /// single-byte encoding holds a zero byte only by accident, never at
     /// every other position. Unmarked UTF-16 in another script has too few
-    /// zero bytes to recognize and is decoded like any other bytes, which is
-    /// why a byte-order mark is the dependable way to write UTF-16.
+    /// zero bytes for this rule, and is left to the ones after it
+    /// (`unmarkedUnicode(in:latinOnly:)`).
     package static func unmarkedUTF16Encoding(of data: Data) -> String.Encoding? {
         guard data.count >= 2, data.count.isMultiple(of: 2) else { return nil }
         // Every file without a mark is scanned, so the raw bytes are read

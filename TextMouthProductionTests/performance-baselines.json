@@ -51,6 +51,11 @@
       "unit" : "milliseconds",
       "value" : 4.23
     },
+    "list.derivation.series" : {
+      "summary" : "One derivation of the 643-book All Items list sorted by Series.",
+      "unit" : "milliseconds",
+      "value" : 4.175
+    },
     "list.derivation.title" : {
       "summary" : "One derivation of the 643-book All Items list sorted by Title.",
       "unit" : "milliseconds",

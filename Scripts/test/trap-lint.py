@@ -468,6 +468,11 @@ def synthesizer_silent(lines, index):
 # `OffscreenTestWindow(`) is not matched.
 PLAIN_WINDOW = r"(?<![\w.])(?:NSWindow|NSPanel)\s*\("
 
+# A test's own class that inherits directly from NSWindow or NSPanel, which
+# plays the system alert sound wherever another file sends it a key or hosts
+# a view in it (TL105). Subclassing SilentTestWindow instead silences it.
+PLAIN_WINDOW_SUBCLASS = r"\bclass\s+\w+(?:<[^>{}\n]*>)?\s*:\s*(?:AppKit\.)?(?:NSWindow|NSPanel)\b"
+
 # What hands a window a key that can fall off the end of its responder chain:
 # an event sent to a window or the application (`sendEvent`, `postEvent`), a
 # key-down handed to a responder, or keys interpreted by one.
@@ -616,6 +621,12 @@ RULES = [
          "for a view given it that closes it (SwiftUI's dismiss()), with no close button; make it a "
          "SilentTestWindow, as hostOffscreen's and withHostedView's windows are",
          unless=window_plays_no_alert),
+    # TL105: a test's own subclass of NSWindow or NSPanel can be made in one
+    # file and given a view or keys in another, where the call-site rule above
+    # never sees `NSWindow(...)`.
+    Rule("real-alert-sound", ERROR, PLAIN_WINDOW_SUBCLASS,
+         "a subclass of NSWindow or NSPanel plays the system alert sound for a key no view takes or a view's "
+         "dismiss(); inherit from SilentTestWindow instead, or excuse with // lint-ok: <reason>"),
 
     # Two such waits cost a whole iPhone train each on December 20, 2026: the wait holds the main actor, so the
     # main queue's work it waits for never runs, and the test fails after the wait's limit.
@@ -845,6 +856,19 @@ SELFTEST_CASES = [
     ("real-alert-sound", "let window = NSWindow(contentViewController: NSHostingController(rootView: sheet))",
      "func testA() {\n    let window = NSWindow()\n    XCTAssertFalse(window.isVisible)\n}\n"
      "func testB() {\n    let window = SilentTestWindow()\n    window.contentView = view\n}"),
+    # TL105: a test's own class inheriting directly from NSWindow or NSPanel
+    # counts even without keys or a view in the same file; SilentTestWindow,
+    # protocol conformances (NSWindowDelegate), and lint-ok reasons pass.
+    ("real-alert-sound", "final class ShortcutTestSheet: NSWindow {}",
+     "final class ShortcutTestSheet: SilentTestWindow {}"),
+    ("real-alert-sound", "private final class HelperPanel: NSPanel, NSWindowDelegate {}",
+     "private final class WindowCloseRecorder: NSObject, NSWindowDelegate {}"),
+    ("real-alert-sound", "final class QualifiedWindow: AppKit.NSWindow {}",
+     "final class HelperWindow: NSWindow {} // lint-ok: tests NSWindow directly"),
+    ("real-alert-sound", "final class GenericWindow<T>: NSWindow {}",
+     "final class WindowHolder { var window: NSWindow? }"),
+    ("real-alert-sound", "final class MissingReason: NSWindow {} // lint-ok:",
+     "final class HelperPanel: SilentTestWindow {}"),
     ("literal-subscript", "let a = items[0]", "let a = items.first"),
     ("literal-subscript", "let a = f(x)[1]", "let r: [Int] = [0]"),
     ("literal-subscript", "let a = rows[1]", "XCTAssertEqual(rows.count, 2)\n\nlet a = rows[1]"),

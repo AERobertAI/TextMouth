@@ -78,17 +78,18 @@ Part of [Import progress and errors](import-progress-and-errors.md).
 
 - A document, web archive, SSML file, DTBook, FictionBook, Kindle book, or saved email past the limit of 64 MB (see [What TextMouth reads](reads-pages-and-limits.md)) is refused with "This document holds more than 64 MB, the most TextMouth reads from one document."
 - In a mailbox the limit is for each message with its attachments, and for the text of the whole mailbox.
-  When the sentence says 1 MB, one line of the mailbox is longer than that; when it says 262 KB, the headers of a message are.
 - For a rich text document the 64 MB counts the rich text file, or an .rtfd's TXT.rtf alone, whatever its attachments hold.
 - For a Word 97-2003 document it counts the Word file.
 - A FictionBook and a flat .fodt file hold their pictures inside them, so those count too.
 
 ## Saved emails that can't be read
-<!-- id: emails-that-cant-be-read; keys: eml, mbox, mailbox, damaged, message, attachment; src: TextMouth/Parsers/EmailWording.swift, TextMouth/Parsers/EmailParser.swift, TextMouth/Parsers/EmailMailbox.swift -->
+<!-- id: emails-that-cant-be-read; keys: eml, mbox, mailbox, damaged, message, attachment, headers too long, line too long; src: TextMouth/Parsers/EmailWording.swift, TextMouth/Parsers/EmailParser.swift, TextMouth/Parsers/EmailMailbox.swift, TextMouth/Parsers/EmailMIME.swift -->
 
 - An email or a mailbox that is damaged or breaks off is refused with "This email file is damaged or incomplete.
   Get a fresh copy and import it again."
 - One damaged message is enough to refuse its whole mailbox.
+- A mailbox with a line past 1 MB is refused with "This mailbox file has a line longer than 1 MB, the most TextMouth reads in one line."
+- An email file with more than 262 KB of headers in one message is refused with "This email file has a message whose headers, such as its subject and sender, are longer than 262 KB, the most TextMouth reads."
 - An attached file is only named, never opened, so damage inside it doesn't matter.
 
 ## Web archives that can't be read

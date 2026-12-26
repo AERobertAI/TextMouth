@@ -45,12 +45,14 @@ A 20-bit Apple Lossless file is no longer played as it is: playsAsIs(formatID:fi
 Arguments from afconvertArguments(from:to:info:target:) never pass -c, since afconvert refuses it for AAC above stereo.
 
 ## Which files Apple's frameworks may open
-<!-- id: apple-frameworks-guard; keys: isNeverDecodedInApp, mustBeConverted, XiphAudio, MPEG4SoundTracks, MPEG4Boxes, Opus, Vorbis, reference movie; src: TextMouth/Parsers/AudioFormatExtensions+Sniffing.swift, TextMouth/Parsers/XiphAudio.swift, TextMouth/Parsers/MPEG4SoundTracks.swift, TextMouth/Parsers/MPEG4Boxes.swift, TextMouth/Services/ImportAudioConverter.swift, TextMouth/Parsers/AudioMediaProbe.swift, TextMouth/Services/AudioPlaybackService.swift, TextMouth/Services/AudioEditing/AudioEditComposition.swift, TextMouth/Services/TranscriptionEngine.swift, TextMouth/Services/TranscriptionService.swift -->
+<!-- id: apple-frameworks-guard; keys: isNeverDecodedInApp, mustBeConverted, XiphAudio, MPEG4SoundTracks, MPEG4Boxes, Opus, Vorbis, reference movie; src: TextMouth/Parsers/AudioFormatExtensions+Sniffing.swift, TextMouth/Parsers/XiphAudio.swift, TextMouth/Parsers/MPEG4SoundTracks.swift, TextMouth/Parsers/MPEG4Boxes.swift, TextMouth/Services/ImportAudioConverter.swift, TextMouth/Parsers/AudioMediaProbe.swift, TextMouth/Services/AudioPlaybackService.swift, TextMouth/Services/AudioEditing/AudioEditComposition.swift, TextMouth/Services/TranscriptionEngine.swift, TextMouth/Services/TranscriptionService.swift, TextMouth/Services/ObjCException.swift -->
 
 No file that holds Ogg, Opus, or Vorbis reaches an Apple framework inside the app, whatever its name, on either app (B06, B88).
 
 - **`isNeverDecodedInApp(_:)`** is what every reader asks right before AVFoundation or AVAudioFile opens a file: the player, AudioMediaProbe, the tag and chapter readers, the audio editor, and the transcriber.
   It is true for a converted extension but TextMouth's own CAF, for a file that holds such sound, and for one whose bytes can't be read now.
+- **`ObjCException.openAudioFile(forReading:)`** opens a listener's own file as an AVAudioFile: it asks `isNeverDecodedInApp` first, and then for `framePosition` once inside `catching(_:)`.
+  A FLAC whose header names a block of 1 to 16 samples opens, and raises an Objective-C exception at that first question, which ended the app (B331).
 - **`mustBeConverted(_:)`**, which a conversion goes by, is false for that last kind, since nothing could convert the file either.
 - **`XiphAudio.isIn(_:)`** looks into the file, and answers nil when it can't: the file is only in the cloud, can't be opened, or a read fails.
   Any other answer is kept until the file changes.
@@ -129,6 +131,10 @@ A package's scans (.package: loading the reader, re-analysis, a manifest edit, t
 So a stray .aifc, .au, or .ac3 left in a package is neither played nor counted as a chapter.
 Ogg stays, since the library converts the Ogg books it holds and that conversion needs their tracks found.
 TextMouth's own CAF is taken by its name and place (isOwnCAF(atPath:)).
+
+In an archive with neither a manifest nor a cue sheet that arranges the tracks, `arrangeByTrackList(among:in:)` tries its one spreadsheet (FR59).
+`AudioTrackList` matches each cell with a track the import has found, never opens one as a path, and gives nothing when a file or number is unclear.
+What it gives is written into staging as an ordinary manifest without pauses, so the conversion and the index know of no other case.
 
 ## TextMouth's own TTA, WavPack, and Monkey's Audio readers
 <!-- id: own-audio-readers; keys: OwnAudioFormat, OwnAudioConverter, TTADecoder, WavPackDecoder, MonkeysAudioDecoder, OwnAudioError, .wvc, APEv2; src: TextMouth/Parsers/OwnAudio/OwnAudioFormat.swift, TextMouth/Parsers/OwnAudio/OwnAudioSource.swift, TextMouth/Parsers/OwnAudio/OwnAudioTags.swift, TextMouth/Services/OwnAudioConverter.swift, TextMouth/Parsers/OwnAudio/WavPackUnpack.swift, TextMouth/Parsers/OwnAudio/MonkeysAudioDecoder.swift, TextMouth/Parsers/OwnAudio/TTADecoder.swift, TextMouth/Platform/iOS/Services/OwnAudioMemoryWatch+iOS.swift, TextMouth/Services/ImportAudioConverter.swift, TextMouth/Services/FileImportService+AudioConversion.swift -->

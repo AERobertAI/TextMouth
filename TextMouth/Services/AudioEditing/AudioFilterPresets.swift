@@ -384,7 +384,7 @@ final class AudioFilterPresetLibrary: ObservableObject {
     /// first.
     private static func write(_ bytes: Data, to url: URL) throws {
         try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
-        try bytes.write(to: url, options: .atomic)
+        try SavedFile.write(bytes, to: url)
     }
 }
 

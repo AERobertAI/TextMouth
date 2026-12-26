@@ -106,7 +106,7 @@ package enum ProtectionDetector {
             let snapshot = remembered.withLock { $0 }
             guard let data = try? JSONEncoder().encode(snapshot) else { return }
             try? FileManager.default.createDirectory(at: MachineLocalPaths.caches, withIntermediateDirectories: true)
-            try? data.write(to: rememberedFile, options: .atomic)
+            try? SavedFile.write(data, to: rememberedFile)
         }
     }
 

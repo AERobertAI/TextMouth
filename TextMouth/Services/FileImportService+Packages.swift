@@ -447,7 +447,7 @@ extension FileImportService {
             if !existed {
                 try? FileManager.default.removeItem(at: url)
             } else if let bytes, (try? Data(contentsOf: url)) != bytes {
-                try? bytes.write(to: url, options: .atomic)
+                try? SavedFile.write(bytes, to: url)
             }
         }
     }

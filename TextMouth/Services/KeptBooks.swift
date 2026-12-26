@@ -253,7 +253,7 @@ final class KeptBooks: ObservableObject {
             )
             let encoder = JSONEncoder()
             encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
-            try encoder.encode(contents).write(to: file, options: .atomic)
+            try SavedFile.write(encoder.encode(contents), to: file)
         } catch {
             DiagnosticLog.event(
                 .storage,

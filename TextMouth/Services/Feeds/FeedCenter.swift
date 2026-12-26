@@ -200,12 +200,19 @@ protocol FeedLibraryHost: AnyObject {
     /// its downloads among the books, then the rows kept on its shelf after
     /// their downloads went.
     func everyRow(ofFeed feedID: UUID) -> [Book]
-    /// Forgets the index of the feed `feedID` for good, once every row of
-    /// the feed has left the library, as Delete Feed… does before the feed's
-    /// folder goes (FR14): no save writes the index again, which would make
-    /// that folder anew, and no snapshot waiting to be written still holds
-    /// it.
-    func forgetFeedIndex(of feedID: UUID)
+    /// Removes, through `remove`, the own folder of the feed `feedID` in the
+    /// data directory at `root`, once every row of the feed has left the
+    /// library, as Delete Feed… does (FR14), so that no save makes it anew.
+    /// It stays while it holds what this TextMouth can't read (V03), but for
+    /// the packages `gone`, whose rows the engine has just removed.
+    /// - Returns: Whether the folder is gone.
+    @discardableResult
+    func removeFeedFolder(
+        of feedID: UUID,
+        root: URL,
+        besides gone: Set<String>,
+        remove: @MainActor (URL) throws -> Void
+    ) -> Bool
     /// Deletes the library folder `folderID`, the folder of a feed just
     /// deleted, when nothing else is in it: no book of the library's own, no
     /// folder, and no other feed's items (FR14).

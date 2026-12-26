@@ -139,7 +139,7 @@ struct PhoneImportRecord: Codable, Equatable {
     /// Writes the record to `url` in one replacement, making its folder.
     func save(to url: URL) throws {
         try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
-        try JSONEncoder().encode(self).write(to: url, options: .atomic)
+        try SavedFile.write(JSONEncoder().encode(self), to: url)
     }
 
     /// Keeps what `archive` brought in, or, with no `result`, retires its

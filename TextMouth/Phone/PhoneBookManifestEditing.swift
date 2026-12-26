@@ -279,7 +279,7 @@ final class PhoneBookManifestEditing {
             if notingIt {
                 try BookManifestFile.write(data: data, at: location, of: current.id, sessions: sessions)
             } else {
-                try data.write(to: location.url, options: .atomic)
+                try SavedFile.write(data, to: location.url)
             }
         }
     }

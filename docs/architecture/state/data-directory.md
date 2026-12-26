@@ -68,7 +68,7 @@ Its location, and moving it.
   The library is taken once the wait is over, and nothing should change it during the copy; a change made anyway is kept, its paths rebased.
   A save's temporary file is no item of the copy (SaveTemporaryNames, in DataDirectoryCopyPlan), since a save made during the copy can rename it away before it is reached, which would stop the move.
   Three forms are left out, each by its exact shape, and a folder is never left out, whatever its name, since a library folder may begin with a dot:
-  - Foundation's atomic write's, ".dat.nosync", the writing process's number in hexadecimal, a dot, and six letters or digits (macOS 26.3.1);
+  - Foundation's atomic write's, which SavedFile.write gives a new file it makes itself too: ".dat.nosync", the writing process's number in hexadecimal, a dot, and six letters or digits (macOS 26.3.1);
   - the other form it makes, the target's name, ".sb-", eight hexadecimal digits, a dash, and six letters or digits (the hosted runner's macOS);
   - and TextMouth's own, ".<target>.<UUID>", in upper case, for the targets named in stagedTargets only (transcript-cleanup.json, and the copy of another Mac's index), staged through stagedName(for:).
   A stale one a crash left stays in the old library, uncopied, and a real file that vanishes during the copy still stops the move, naming it.

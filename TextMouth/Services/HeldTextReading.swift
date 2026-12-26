@@ -66,7 +66,7 @@ enum HeldTextReadings {
     /// - Throws: why it could not be written, as on a full disk; the book then has nothing to be asked about.
     static func keep(_ reading: HeldTextReading) throws {
         try FileManager.default.createDirectory(at: MachineLocalPaths.heldTextReadings, withIntermediateDirectories: true)
-        try JSONEncoder().encode(reading).write(to: file(of: reading.bookID), options: .atomic)
+        try SavedFile.write(JSONEncoder().encode(reading), to: file(of: reading.bookID))
     }
 
     /// The reading of the book `bookID` that waits; nil without one.

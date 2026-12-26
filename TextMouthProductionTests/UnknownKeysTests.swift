@@ -1006,14 +1006,14 @@ final class UnknownKeysTests: XCTestCase {
         XCTAssertEqual(Set(salvaged.unknownSections.members.keys), [Self.addedKey])
 
         // At launch the session holds nothing, so both come from the bytes.
-        let atLaunch = LibraryViewModel.recoveredArrangement(session: Library()) { data }
+        let atLaunch = LibraryViewModel.recoveredArrangement(session: Library(), unreadableIndex: data)
         XCTAssertEqual(atLaunch.readingList.unknownKeys, UnknownKeys(["shuffles": .bool(true)]))
         XCTAssertEqual(atLaunch.unknownSections, salvaged.unknownSections)
 
         // A session that read its index whole keeps its own.
         var session = Self.library(of: [book])
         session.unknownKeys = UnknownKeys(["sessionRead": .integer(1)])
-        let later = LibraryViewModel.recoveredArrangement(session: session) { data }
+        let later = LibraryViewModel.recoveredArrangement(session: session, unreadableIndex: data)
         XCTAssertEqual(later.unknownSections, session.unknownKeys)
     }
 

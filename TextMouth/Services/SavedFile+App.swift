@@ -18,8 +18,8 @@ import TextMouthParsers
 /// before anything replaces it, so nothing it held is lost.
 ///
 /// The enum itself is declared in Base (`TextMouth/Base/SavedFile.swift`),
-/// with the one step that replaces a file (`renameReplacing(_:_:)`), which
-/// the search texts use too.
+/// with the writing (`write(_:to:)`) and the one step that replaces a file
+/// (`renameReplacing(_:_:)`), which the search texts use too.
 extension SavedFile {
     /// Exchange two files or folders on one volume in one step. Returns
     /// nil on success, or the errno that left both items where they were.

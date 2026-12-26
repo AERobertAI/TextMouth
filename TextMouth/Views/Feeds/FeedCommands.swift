@@ -995,7 +995,8 @@ extension FeedWording {
     /// the listener's answer asked: the feed, with its list and settings;
     /// its `downloads` downloads of items called `noun`, and what it kept for
     /// `kept` removed downloads, naming what those hold (`keptParts`), each
-    /// to the Trash or for good as `mode` says; its library folder at
+    /// to the Trash or for good as `mode` says; what stays, the `newer`
+    /// items a newer TextMouth added (V03); its library folder at
     /// `folderPath` when nothing else is in it; and, for a feed with
     /// downloads, Move to Library… for one to keep. "The feed leaves your
     /// library, with its list of episodes and its settings. It deletes its
@@ -1010,6 +1011,7 @@ extension FeedWording {
         downloads: Int,
         kept: Int,
         keptParts: KeptParts,
+        newer: Int = 0,
         noun: ItemNoun,
         folderPath: String?,
         mode: RemovalMode,
@@ -1034,6 +1036,10 @@ extension FeedWording {
             // the plural, as "the place and bookmarks".
             let several = downloads + kept > 1 || (downloads == 0 && keptPhraseTakesPluralVerb(count: kept, parts: keptParts))
             sentences.append(deletesSentence(CountWording.list(deleted), several: several, mode: mode))
+        }
+        if newer > 0 {
+            // Translators: A sentence of the confirmation before Delete Feed, when the feed has items that a newer version of TextMouth added, which this version can't read and doesn't delete. %lld is how many, a count.
+            sentences.append(InterfaceText.line("feed.newerItemsKept", "The feed also has \(number: newer) items a newer TextMouth added, which are kept."))
         }
         if let folderPath, !folderPath.isEmpty {
             // Translators: A sentence of the confirmation before Delete Feed: the feed's library folder is deleted too when it holds nothing else. %@ is the folder's path.

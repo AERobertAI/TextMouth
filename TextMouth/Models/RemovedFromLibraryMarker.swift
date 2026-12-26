@@ -169,7 +169,7 @@ extension RemovedFromLibraryMarker {
         encoder.dateEncodingStrategy = .iso8601
         encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
         let data = try encoder.encode(self)
-        try data.write(to: TextMouthPaths.removedFromLibraryMarkerPath(in: package), options: .atomic)
+        try SavedFile.write(data, to: TextMouthPaths.removedFromLibraryMarkerPath(in: package))
     }
 
     /// Reads the marker in `package`. Throws when there is none or when it

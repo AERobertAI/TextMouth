@@ -1,17 +1,39 @@
 import Foundation
 import TextMouthBase
 
-/// A refusal gives no excerpt of a private message, even in the log.
+/// Why an email file can't be read, apart from the limit on a whole message
+/// (`DocumentTooLargeError`). A refusal gives no excerpt of a private
+/// message, even in the log.
 enum EmailDamage: String, LocalizedError, LogDescribing, NamedCase {
     case malformed
-    var errorDescription: String? { EmailWording.damaged }
-    var logDescription: String { "Damaged or incomplete email." } // l10n: no (debug log)
+    /// A mailbox has a line past `EmailMailbox.lineLimit`.
+    case lineTooLong
+    /// The headers of a message pass `EmailPart.headerLimit`.
+    case headersTooLong
+
+    /// What the listener is told: what is wrong, or what is too long and its limit.
+    var errorDescription: String? {
+        switch self {
+        case .malformed: EmailWording.damaged
+        case .lineTooLong: EmailWording.lineTooLong
+        case .headersTooLong: EmailWording.headersTooLong
+        }
+    }
+
+    var logDescription: String {
+        switch self {
+        case .malformed: "Damaged or incomplete email." // l10n: no (debug log)
+        case .lineTooLong: "A line of the mailbox is too long." // l10n: no (debug log)
+        case .headersTooLong: "The headers of an email are too long." // l10n: no (debug log)
+        }
+    }
 }
 
 /// The parts of an Internet message that describe its contents (RFC 2045).
 /// Work on byte slices until the transfer encoding has been removed. A part
 /// can use an entirely different character set from its enclosing message.
 struct EmailPart {
+    /// The most bytes of headers in one message or part.
     static let headerLimit = 256 * 1024
     // Never construct a dictionary of all the routing and trace fields.
     private static let retained: Set<String> = [
@@ -35,7 +57,7 @@ struct EmailPart {
         let limit = Self.headerLimit
         while !rest.isEmpty {
             let line = try Self.takeLine(from: &rest, limit: limit)
-            guard bytes.count - rest.count <= limit else { throw DocumentTooLargeError(limit: Int64(limit)) }
+            guard bytes.count - rest.count <= limit else { throw EmailDamage.headersTooLong }
             if line.isEmpty { break }
             if line.first == 32 || line.first == 9 {
                 guard sawHeader else { throw EmailDamage.malformed }
@@ -60,10 +82,11 @@ struct EmailPart {
     }
 
     /// Consume one CRLF or LF line without copying the remainder. Limit the
-    /// search itself so even a header without a newline stops promptly.
+    /// search itself so even a header without a newline stops promptly. Only
+    /// a header passes the limit: the lines of a body are given all of it.
     static func takeLine(from bytes: inout Data, limit: Int) throws -> Data {
         let end = bytes.prefix(limit + 1).firstIndex(of: 10) ?? bytes.endIndex
-        guard end - bytes.startIndex <= limit else { throw DocumentTooLargeError(limit: Int64(limit)) }
+        guard end - bytes.startIndex <= limit else { throw EmailDamage.headersTooLong }
         let line = bytes[..<end]
         bytes = end == bytes.endIndex ? Data() : bytes[(end + 1)...]
         return line.last == 13 ? line.dropLast() : line

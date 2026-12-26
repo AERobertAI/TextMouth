@@ -200,7 +200,7 @@ final class FeedFetchStates: ObservableObject {
             let file = FeedPaths.recordFile(of: feedID, in: folder)
             do {
                 try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-                try FeedRecordCoding.encoder().encode(state).write(to: file, options: .atomic)
+                try SavedFile.write(FeedRecordCoding.encoder().encode(state), to: file)
             } catch {
                 DiagnosticLog.event(
                     .feeds,

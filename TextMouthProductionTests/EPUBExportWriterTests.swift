@@ -770,8 +770,9 @@ final class EPUBExportWriterTests: XCTestCase {
         XCTAssertLessThan(try XCTUnwrap(ids.firstIndex(of: "epub")), try XCTUnwrap(ids.firstIndex(of: "brf")))
         XCTAssertEqual(ids.filter { $0 == "epub" }.count, 1)
         XCTAssertNotEqual(writer.id, TextExportWriters.markdownID)
-        // HTML and braille have a place for the book's pages (PG15); the others ask for the words alone.
-        for neighbour in TextExportWriters.all where neighbour.id != "epub" {
+        // HTML and braille have a place for the book's pages (PG15); the others ask for the words alone,
+        // but for PDF, whose own tests hold what its walk keeps (`PDFExportWriterTests`).
+        for neighbour in TextExportWriters.all where neighbour.id != "epub" && neighbour.id != "pdf" {
             let expected: ExportWalkOptions = ["html", "brf", "pef"].contains(neighbour.id) ? .pages : .plain
             XCTAssertEqual(neighbour.walkOptions, expected, neighbour.id)
         }

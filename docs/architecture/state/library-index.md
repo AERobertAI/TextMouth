@@ -172,6 +172,7 @@ Titles as the lists read them (the Leading articles setting): what a leading art
 - Both apps offer Recovery Options… while `LibraryViewModel.indexRecovery` is set.
   See [The index recovery sheet](../platforms-phone-interface.md#the-index-recovery-sheet).
   `recoveredArrangement` prefers the session, then salvages the list, sort settings and folder rows separately.
+  It takes the [rows this TextMouth cannot read](#rows-this-textmouth-cannot-read) from the index first, since no session changes one, and each feed's index gives its own.
   A folder row preserves the feed's link and listening options.
   `takeArrangementFromSync` matches folder IDs by path and supplies a missing list from this device's projection, including at launch without an index.
   That list lacks feed items, reported by `restoredFromSyncSentence`.
@@ -198,10 +199,11 @@ Rows this TextMouth cannot read: the books a later TextMouth wrote, kept as they
   The walks are orphan adoption and the startup repair (FileImportService, libraryFolderPath(ofPackageAt:libraryDirectory:)), Rebuild Directory, and the scan of a feed's folder (FeedIndex's rowsFromPackages(of:in:excluding:keptRows:)).
   A part of the index that is not a list of books, or whose folders are in a layout this version cannot read, still makes the whole index unreadable (index-write suspension, above).
   Delete Folder leaves a kept row's package, and every folder that holds one, where they are (`FileImportService.removeLibraryFolder`).
+  Delete Feed, and the return of a gone feed's downloads, leave the feed's own folder while its index holds a kept row (`removeFeedFolder` in LibraryViewModel+DeleteFeed).
+  Renaming or moving a folder leaves a kept row's package in the folder of the old name, which the row still names.
   The gaps:
-  - Delete Feed (FeedCenter+DeleteFeed) removes a kept row's package with the feed's own folder;
-  - renaming or moving a folder leaves a kept row's folderPath and filePath stale, and a data-directory move does not rebase its filePath (StorageGeneration);
-  - if library.json cannot be parsed at all, the kept rows are unknown, so orphan adoption could adopt their packages, as it could before V03.
+  - a kept row's book does not go along with a renamed or moved folder, and a data-directory move does not rebase its filePath, which the newer TextMouth's launch repairs from the package (`repairStaleFilePaths`);
+  - a library.json cut short, or one that is not JSON, gives no kept rows, so only its preserved copy has them, and orphan adoption could adopt their packages.
 - How others observe it: LibraryPersistenceService logs LIBRARY_ROWS_KEPT once when library.json is read with kept rows, naming none; LibraryViewModel.booksNeedingNewerTextMouth gives Storage settings its sentence (StorageLocationWording.booksNeedingNewerTextMouth(_:)).
   A kept row is never shown, counted as a book, opened, or searched.
 

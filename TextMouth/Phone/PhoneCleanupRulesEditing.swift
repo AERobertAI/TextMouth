@@ -102,7 +102,7 @@ enum PhoneCleanupRulesEditing {
                 if isEmptied {
                     try FileManager.default.removeItem(at: url)
                 } else {
-                    try bytes.write(to: url, options: .atomic)
+                    try SavedFile.write(bytes, to: url)
                 }
             }
         } catch where isEmptied && BookCloudStorageService.isMissingItem(error) {
