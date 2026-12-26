@@ -337,6 +337,51 @@ final class BrailleExportSignsTests: XCTestCase {
         XCTAssertEqual(try written(samples.map(\.0), british), samples.map(\.1))
     }
 
+    /// The sign for "com" "must never be used in contact with a hyphen, a dash, or an apostrophe, even when a composition sign
+    /// intervenes" (English Braille American Edition, XIII.44, whose own examples most of these are). After a dash it was a third
+    /// ⠤ in a row, which was taken away: "will—come" came back as "will -- every" (B324).
+    func testAmericanComHasNoSignAfterADash() throws {
+        let examples = [
+            ("I will\u{2014}come what may.", ",I W--COME :AT MAY4"), ("Will \u{2019}e \u{2019}commodate me?", ",W 'E 'COMMODATE ME8"),
+            ("The book\u{2014}comparatively\u{2014}is not good.", ",! BOOK--COMP>ATIVELY--IS N GD4"), ("anti-Communist", "ANTI-,COMMUNI/"),
+            ("commerce", "-M]CE"), ("coming", "-+"), ("Company", ",-PANY"), ("Com\u{2019}ere", ",COM']E"), ("3\u{2014}commas", "#C--COMMAS"),
+            ("\u{201C}Come\u{201D} (coming) [comma]", "8,-E0 7-+7 ,7-MA7'"), ("O\u{2019}Comb", ",O',COMB"), ("\u{2019}Commodate me", "',COMMODATE ME"),
+            ("e\u{2011}commerce", ";E-COMM]CE"), ("E\u{2011}COMMERCE", ";,,E-COMM]CE"),
+        ]
+        XCTAssertEqual(try written(examples.map(\.0), contracted), examples.map(\.1))
+        // However the dash is typed. It reads back with blanks, as a listener needs it.
+        let dashes = ["\u{2014}", "\u{2013}", " \u{2014} ", " \u{2013} ", " - ", "--", "---"]
+        for (word, braille) in [("come", "COME"), ("Company", ",COMPANY"), ("COMMAS", ",,COMMAS")] {
+            let cells = try written(dashes.map { "telecom\($0)\(word)" }, contracted)
+            XCTAssertEqual(cells, dashes.map { _ in "TELECOM--" + braille })
+            XCTAssertEqual(
+                try BrailleTranslator.translate(cells.map(brailleCells), table: contracted, direction: .brailleToPrint, workingIn: work),
+                dashes.map { _ in "telecom -- " + word }
+            )
+        }
+    }
+
+    /// "The contraction for com must not be used in contact with the apostrophe, hyphen or dash. Examples: com'st; in-comer;
+    /// most–comely" (British Braille, 8.4.20), nor with a capital sign between, which "does not affect the use of adjacent
+    /// contractions" (5.2.15). "most–comely" was ⠍⠕⠌⠤⠤⠤⠑⠇⠽, a longer dash and "ely".
+    func testBritishComHasNoSignAfterADash() throws {
+        try skipWithoutBritishTables()
+        let samples = [
+            ("in-comer", "9-COM]"), ("anti-Communist", "ANTI-,COMMUNI/"), ("O\u{2019}Comb", ",O',COMB"), ("O\u{2019}COMB", ",,O'COMB"), ("coming to come", "-+ 6-E"),
+            ("\u{201C}Come\u{201D} (coming)", "8,-E0 7-+7"),
+        ]
+        try assertWrites(samples, british)
+        let dashes = ["\u{2014}", "\u{2013}", " \u{2014} ", " \u{2013} ", " - ", "--"]
+        for (word, braille) in [("comely", "COMELY"), ("Company", ",COMPANY"), ("COMMAS", ",,COMMAS")] {
+            let cells = try written(dashes.map { "most\($0)\(word)" }, british)
+            XCTAssertEqual(cells, dashes.map { _ in "MO/--" + braille })
+            XCTAssertEqual(
+                try BrailleTranslator.translate(cells.map(brailleCells), table: british, direction: .brailleToPrint, workingIn: work),
+                dashes.map { _ in "most -- " + word }
+            )
+        }
+    }
+
     /// British braille joins the same words, but leaves "a space ... between such words when one of them is part of a
     /// hyphenated compound word" (8.2.7, whose own examples these are).
     func testBritishWordSignsStandApartFromACompound() throws {
@@ -452,14 +497,14 @@ final class BrailleExportSignsTests: XCTestCase {
             ("t-square", ";T-SQU>E"), ("Triple-A", ",TRIPLE-;,A"), ("A-team", ";,A-T1M"), ("X-ray", ";,X-RAY"), ("A-Z", ";,A-;,Z"), ("O-rings", ";,O-R+S"),
             // Words.
             ("three-a-day", "?REE-A-\"D"), ("A-hunting", ",A-HUNT+"), ("I-told-you-so", ",I-TOLD-Y-S"),
-            // ⠙ after a letter sign is a "d".
-            ("Much A-do", ",M* ,A-D"),
+            // ⠙ after a letter sign is a "d", and ⠡ is "ch". "A-LIKE" was "A-L" (B324).
+            ("Much A-do", ",M* ,A-D"), ("A-child", ",A-*"),
         ]
-        try assertWrites(joined + [("the letters a-j", "! LRS ;A-;J"), ("b-1", ";B-#A"), ("a-1", ";A-#A")], contracted)
+        try assertWrites(joined + [("the letters a-j", "! LRS ;A-;J"), ("b-1", ";B-#A"), ("a-1", ";A-#A"), ("A-LIKE", ",,A-L")], contracted)
         try assertWrites([("c/o", "C_/O"), ("Mr/s", ",MR_/S"), ("s/he", "S_/HE"), ("I/O", ",I_/,O"), ("item (a)", "ITEM 7A7")], contracted)
         try skipWithoutBritishTables()
         // The rule's own example (5.6.7): macOS's table and liblouis 3.39's differ over "letters", ⠇⠗⠎ (8.7.2) and spelled out.
-        try assertWrites(joined + [("Folio 60 b-d", ",FOLIO #FJ ;B-;D"), ("a/c", ";A_/;C"), ("I/O", ";,I_/;,O"), ("(a)", "7;A7"), ("(I)", "7;,I7")], british)
+        try assertWrites(joined + [("Folio 60 b-d", ",FOLIO #FJ ;B-;D"), ("a/c", ";A_/;C"), ("I/O", ";,I_/;,O"), ("(a)", "7;A7"), ("(I)", "7;,I7"), ("A-LIKE", ",A-,,L")], british)
     }
 
     // MARK: - Ellipses and Fractions
@@ -560,7 +605,7 @@ final class BrailleExportSignsTests: XCTestCase {
             ("wh-where", ":-:]E"), ("wh-which", ":-:I*"), ("m-m-m-mine", "M-M-M-M9E"), ("f-f-father", "F-F-FA!R"), ("st-st-stop", "/-/-/OP"),
             ("th-the way", "?-?E WAY"), ("c-c-can", "C-C-CAN"), ("d-d-do", "D-D-DO"), ("c-can't", "C-CAN'T"), ("w-was", "W-WAS"), ("g-good", "G-GD"),
             ("“W-what is it?”", "8,W-WHAT IS X80"), ("N-not I-I", ",N-NOT ,I-,I"), ("i-it's", "I-IT'S"), ("t-to work", "T-TO \"W"), ("i-into it", "I-INTO X"),
-            ("‘Y-you?’", ",8,Y-Y\\80'"),
+            ("‘Y-you?’", ",8,Y-Y\\80'"), ("c-come", "C-COME"), ("C-c-company", ",C-C-COMPANY"),
             // Speech hesitation and spelling (Rule II.13.b; British 5.6.11).
             ("we-e-ek", "WE-E-EK"), ("br-r-r", "BR-R-R"), ("c-h-e-e-s-e", "C-H-E-E-S-E"), ("S-T-O-P", ",S-,T-,O-,P"), ("w-i-n-d-o-w", "W-I-N-D-O-W"),
             // Compounds.
@@ -571,6 +616,39 @@ final class BrailleExportSignsTests: XCTestCase {
         try assertWrites([("w-will", "W-WILL"), ("th-these", "TH-THESE"), ("W-what", ",W-WHAT"), ("s-t-o-p", "S-T-O-P")], uncontracted)
         try skipWithoutBritishTables()
         try assertWrites(samples, british)
+    }
+
+    /// In "Sh-sh!", no stammer before a word, the sign for "sh" "must not be used alone", since it is "shall" (Rule XII.38.d; British
+    /// 8.3.3). Letters that could be a short form keep their letter sign after a stammer, "f-fr" (Rule II.12.a(3); British 8.7.5), but the
+    /// stammered word has none, only its capital sign, "Bl-blood". "Hm" keeps its apostrophe (Rule XVI.47.h). These came back as
+    /// "Shall-sh!", "f-friend", and "H-him"; "Bl-blood" had lost its capital sign, and the British "I-IN-INSIDE" a hyphen (B324).
+    func testHushesAndUnfinishedStammersKeepTheirLetters() throws {
+        let samples = [
+            ("Sh-sh!", ",SH-SH6"), ("“Sh-sh-sh,” he said", "8,SH-SH-SH10 HE SD"), ("Sh-shh!", ",SH-%H6"), ("th-th", "TH-TH"),
+            ("sh-sh-she", "%-%-%E"), ("Wh-why", ",:-:Y"), ("f-fr", "F-;FR"), ("a-ab", "A-;AB"), ("Bl-blood", ",BL-BLOOD"), ("H-hm", ",H-H'M"),
+        ]
+        try assertWrites(samples + [("SH-SH!", ",,SH-SH6"), ("I-IN-INSIDE", ",,I-IN-9SIDE")], contracted)
+        try skipWithoutBritishTables()
+        try assertWrites(samples + [("SH-SH!", ",,SH-,,SH6"), ("I-IN-INSIDE", ",I-,,IN-,,9SIDE")], british)
+    }
+
+    /// "Com" after a hyphen in a word in capitals, in one with "'s", and in a stammer. Since no capital sign is repeated after the
+    /// hyphen (`testAnAmericanWordInCapitalsHasOneSign`), "THE HOME-COMING" had the hyphen and the sign for "com" side by side, the
+    /// cells of a dash, and came back as "THE HOME -- ing"; the others had the letters twice, "new-comcomer's" and "c-comcome" (B324).
+    func testComAfterAHyphenHasItsLettersOnce() throws {
+        let samples = [
+            ("the new-comer\u{2019}s horse", "! NEW-COM]'S HORSE"), ("a late-comer's seat", "A LATE-COM]'S S1T"), ("an all-comer's race", "AN ALL-COM]'S RACE"),
+            ("The Home-Coming", ",! ,HOME-,COM+"), ("C-c-come here", ",C-C-COME \"H"), ("C-company", ",C-COMPANY"), ("O'COMB", ",,O'COMB"),
+        ]
+        try assertWrites(samples + [
+            ("THE HOME-COMING", ",,! ,,HOME-COM+"), ("THE VICE-COMMODORE", ",,! ,,VICE-COMMODORE"), ("ANTI-COMMUNIST", ",,ANTI-COMMUNI/"),
+            ("NON-COMMISSIONED OFFICERS", ",,NON-COMMIS.N$ ,,(FIC]S"), ("THE HOME-COMING'S END", ",,! ,,HOME-COM+'S ,,5D"),
+        ], contracted)
+        try skipWithoutBritishTables()
+        try assertWrites(samples + [
+            ("THE HOME-COMING", ",,! ,,HOME-,,COM+"), ("THE VICE-COMMODORE", ",,! ,,VICE-,,COMMODORE"), ("ANTI-COMMUNIST", ",,ANTI-,,COMMUNI/"),
+            ("NON-COMMISSIONED OFFICERS", ",,NON-,,COMMIS.N$ ,,(FIC]S"), ("THE HOME-COMING'S END", ",,! ,,HOME-,,COM+'S ,,5D"),
+        ], british)
     }
 
     /// UEB's word in letters needs its grade 1 indicator, "w-will" ⠰⠺⠤⠺, since a letter beside a hyphen stands alone (2.6 and 5.2).
@@ -593,6 +671,8 @@ final class BrailleExportSignsTests: XCTestCase {
             ("KING'S CROSS", ",,K+'S ,,CROSS"), ("I DON'T KNOW", ",I ,,DON'T ,,\"K"), ("I'LL GO", ",,I'LL ,,G"),
             // Numerals have a sign each, "V-VI" (Rule VII.30.a), and so has what a dash or a slash parts (the manual, 15.9).
             ("V-VI", ";,V-,,VI"), ("ATC/CN", ",,ATC_/,,CN"), ("Smith-JONES", ",SMI?-,,J\"OS"),
+            // The ⠰ of "tion" and the ⠠ of "ation" are no signs: "O'PORTION" was "O'PORN", and "INFORMATION" after a stammer "INFORMN" (B324).
+            ("O'PORTION", ",,O'POR;N"), ("I-I-INFORMATION", ",,I-I-IN=M,N"), ("THE DENATIONALIZATION", ",,! ,,DEN,NALIZ,N"),
         ], contracted)
         try assertWrites([
             ("O'CONNOR", ",,O'CONNOR"), ("SELF-MADE MEN", ",,SELF-MADE ,,MEN"), ("O'NEIL'S PUB", ",,O'NEIL'S ,,PUB"),
@@ -620,6 +700,7 @@ final class BrailleExportSignsTests: XCTestCase {
         try assertWrites([
             ("HENRY'S", ",,H5RY'S"), ("LEFT-HAND", ",,LEFT-,,H&"), ("LEFT-hand", ",,LEFT-H&"), ("I'M HERE", ",,I'M ,,\"H"),
             ("BBC-funded", ",,BBC-FUND$"), ("KING'S CROSS", ",,K+'S ,,CROSS"),
+            ("D'REVERENCE", ",,D'R\"E;E"), ("I-I-INFORMATION", ",I-,I-,,IN=M,N"),
         ], british)
     }
 
