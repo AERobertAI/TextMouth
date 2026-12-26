@@ -69,26 +69,26 @@ final class PublicationFolderImportTests: XCTestCase {
     /// A Word document unzipped imports as a Word document, and an
     /// OpenDocument text file unzipped as one, each read in full.
     func testAWordFolderAndAnOpenDocumentFolderImport() throws {
-        let word = try DAISYPackageFixtures.writeFolder(Fixtures.wordDocument, named: "Winch Care", in: sources)
-        let content = odfContent(body: "<text:p>\(Fixtures.textSentence)</text:p>")
-        let text = try DAISYPackageFixtures.writeFolder(
-            Fixtures.openDocument(mediaType: "application/vnd.oasis.opendocument.text", content: content),
-            named: "Chart Table",
-            in: sources
-        )
-
-        let wordBook = try FileImportService.importFileWithReport(from: word, toFolder: folderPath).book
-        let textBook = try FileImportService.importFileWithReport(from: text, toFolder: folderPath).book
-
-        XCTAssertEqual(wordBook.format, .docx)
-        XCTAssertTrue(try readText(of: wordBook).contains(Fixtures.wordSentence))
-        XCTAssertEqual(wordBook.filePath, wordBook.tmbDirectory.appendingPathComponent("Winch Care.docx").path)
+        let book = try checkImport(of: Fixtures.wordDocument, as: .docx, inFile: "Winch Care.docx", holding: Fixtures.wordSentence)
         // `_rels/.rels` is hidden by its name, yet names the main part: it is packed.
-        let packedPaths = Array(try Archive(url: URL(fileURLWithPath: wordBook.filePath), accessMode: .read)).map(\.path)
+        let packedPaths = Array(try Archive(url: URL(fileURLWithPath: book.filePath), accessMode: .read)).map(\.path)
         XCTAssertTrue(packedPaths.contains("_rels/.rels"), "\(packedPaths)")
-        XCTAssertEqual(textBook.format, .odt)
-        XCTAssertTrue(try readText(of: textBook).contains(Fixtures.textSentence))
-        XCTAssertEqual(textBook.filePath, textBook.tmbDirectory.appendingPathComponent("Chart Table.odt").path)
+
+        let content = odfContent(body: "<text:p>\(Fixtures.textSentence)</text:p>")
+        try checkImport(
+            of: Fixtures.openDocument(mediaType: "application/vnd.oasis.opendocument.text", content: content),
+            as: .odt, inFile: "Chart Table.odt", holding: Fixtures.textSentence
+        )
+    }
+
+    /// A PowerPoint deck unzipped imports as a deck, its slide read (FU39).
+    func testAPowerPointFolderImports() throws {
+        try checkImport(of: powerPointFolderFiles(), as: .slides, inFile: "Deck Drill.pptx", holding: Fixtures.deckSentence)
+    }
+
+    /// An Excel workbook unzipped imports as a spreadsheet, its cell read (FU39).
+    func testAnExcelFolderImports() throws {
+        try checkImport(of: excelFolderFiles(), as: .spreadsheet, inFile: "Tide Tables.xlsx", holding: Fixtures.workbookSentence)
     }
 
     /// A folder named `.epub`, as Books keeps an EPUB it unzipped
@@ -315,6 +315,23 @@ final class PublicationFolderImportTests: XCTestCase {
     }
 
     // MARK: - Helpers
+
+    /// Imports a folder that holds `files` and has the name of `file` without
+    /// its extension, and checks that the book is of `format`, that its
+    /// package keeps it as `file`, and that its text holds `sentence`.
+    @discardableResult
+    private func checkImport(
+        of files: [String: String], as format: BookFormat, inFile file: String, holding sentence: String
+    ) throws -> Book {
+        let folder = try DAISYPackageFixtures.writeFolder(files, named: (file as NSString).deletingPathExtension, in: sources)
+
+        let book = try FileImportService.importFileWithReport(from: folder, toFolder: folderPath).book
+
+        XCTAssertEqual(book.format, format)
+        XCTAssertEqual(book.filePath, book.tmbDirectory.appendingPathComponent(file).path)
+        XCTAssertTrue(try readText(of: book).contains(sentence), file)
+        return book
+    }
 
     /// The text TextMouth read from `book`, from the cache its package keeps.
     private func readText(of book: Book) throws -> String {

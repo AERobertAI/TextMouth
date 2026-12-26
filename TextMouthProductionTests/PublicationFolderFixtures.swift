@@ -3,8 +3,9 @@ import XCTest
 
 /// Small books kept unpacked in folders (FR79), made in code for the tests of
 /// `PublicationFolder` and of importing such a folder: an EPUB, a Word
-/// document, and an OpenDocument text file, each as the files an unzipped
-/// copy of it holds. No book is copied from anywhere.
+/// document, a PowerPoint deck, an Excel workbook, and an OpenDocument text
+/// file, each as the files an unzipped copy of it holds. No book is copied
+/// from anywhere.
 enum PublicationFolderFixtures {
 
     /// The one sentence of the fixture EPUB's chapter, which the imported
@@ -73,17 +74,24 @@ enum PublicationFolderFixtures {
         """
     )
 
+    /// The `[Content_Types].xml` of an Office Open XML package whose main
+    /// part is `mainPart`, of content type `mainType`, which it names, as
+    /// every Office file names its parts.
+    static func contentTypes(mainPart: String, mainType: String) -> String {
+        """
+        <?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+        <Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">
+        <Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>
+        <Default Extension="xml" ContentType="application/xml"/>
+        <Override PartName="/\(mainPart)" ContentType="\(mainType)"/></Types>
+        """
+    }
+
     /// The files of an unzipped Office Open XML document whose main part is
     /// `mainPart`, of content type `mainType`, holding `content`.
     static func officeDocument(mainPart: String, mainType: String, content: String) -> [String: String] {
         [
-            "[Content_Types].xml": """
-                <?xml version="1.0" encoding="UTF-8" standalone="yes"?>
-                <Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">
-                <Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>
-                <Default Extension="xml" ContentType="application/xml"/>
-                <Override PartName="/\(mainPart)" ContentType="\(mainType)"/></Types>
-                """,
+            "[Content_Types].xml": contentTypes(mainPart: mainPart, mainType: mainType),
             "_rels/.rels": """
                 <?xml version="1.0" encoding="UTF-8" standalone="yes"?>
                 <Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">
@@ -113,5 +121,44 @@ enum PublicationFolderFixtures {
                 """,
             "content.xml": content
         ]
+    }
+}
+
+// MARK: - A Deck and a Workbook Kept Unpacked (FU39)
+
+extension PublicationFolderFixtures {
+    /// The sentence of the fixture PowerPoint deck's one slide.
+    static let deckSentence = "Coil the mooring lines clockwise on the foredeck"
+    /// The sentence in the first cell of the fixture Excel workbook.
+    static let workbookSentence = "High water at the outer buoy"
+}
+
+extension XCTestCase {
+    /// The files of an unzipped PowerPoint deck of one slide holding
+    /// `PublicationFolderFixtures.deckSentence`, made from the slide tests'
+    /// own parts (`pptxParts(slides:notes:overrides:)`), with content types
+    /// that name its main part, as PowerPoint's do.
+    func powerPointFolderFiles() -> [String: String] {
+        let slide = pptxSlideXML(pptxShape(pptxParagraph(PublicationFolderFixtures.deckSentence)))
+        var files = pptxParts(slides: [slide]).mapValues { String(decoding: $0, as: UTF8.self) }
+        files["[Content_Types].xml"] = PublicationFolderFixtures.contentTypes(
+            mainPart: "ppt/presentation.xml",
+            mainType: "application/vnd.openxmlformats-officedocument.presentationml.presentation.main+xml"
+        )
+        return files
+    }
+
+    /// The files of an unzipped Excel workbook of one sheet, "Tides", whose
+    /// cell A1 holds `PublicationFolderFixtures.workbookSentence`, made from
+    /// the sheet tests' own parts (`xlsxParts(sheets:sharedStrings:styles:workbookProperties:)`),
+    /// with content types that name its main part, as Excel's do.
+    func excelFolderFiles() -> [String: String] {
+        let row = "<row r=\"1\">\(xlsxText("A1", PublicationFolderFixtures.workbookSentence))</row>"
+        var files = xlsxParts(sheets: [XLSXTestSheet(name: "Tides", rows: row)])
+        files["[Content_Types].xml"] = PublicationFolderFixtures.contentTypes(
+            mainPart: "xl/workbook.xml",
+            mainType: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"
+        )
+        return files
     }
 }
