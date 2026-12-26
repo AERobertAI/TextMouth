@@ -120,10 +120,9 @@ enum BrailleDocumentWriter {
         // An eight-dot cell a table makes from an ordinary character is never
         // written as its six-dot part: the book fails, naming the character
         // (review R1). Some tables write one for a character they define so,
-        // such as the Mac's Swedish tables for «. No table, bundled or on
-        // this Mac, writes an emphasis indicator in eight dots (all 328 of
-        // macOS 26's were measured on October 21, 2026), so emphasis adds no
-        // such failure.
+        // such as "@". No table, bundled or on this Mac, writes an emphasis
+        // indicator in eight dots (all 328 of macOS 26's were measured on
+        // October 21, 2026), so emphasis adds no such failure.
         for (text, cells) in zip(texts, braille) {
             guard let cell = BrailleCells.firstEightDotCell(in: cells.text) else { continue }
             let character = try character(writtenWithEightDotsIn: text.text, table: options.table, workingIn: folder)
@@ -148,7 +147,9 @@ enum BrailleDocumentWriter {
     /// a list of words. Do this before translation loses the block kinds.
     /// Preserve emphasis that distinguishes part of a heading or one
     /// item from its neighbours. As in BrailleLayout, a list is one
-    /// uninterrupted run of items, even when their depths differ.
+    /// uninterrupted run of items, even when their depths differ. A
+    /// heading or an item in whose middle a print page begins is one
+    /// still, though it is several blocks (PG15).
     private static func omitAmericanLayoutEmphasis(_ blocks: [BraillePrintBlock], texts: inout [EmphasizedText]) {
         var index = 0
         while index < blocks.count {
@@ -157,12 +158,16 @@ enum BrailleDocumentWriter {
             index += 1
             switch blocks[first].block {
             case let .heading(level, _) where level <= 2:
-                if text.hasEmphasis && text.emphasis.allSatisfy({ $0 == text.firstEmphasis }) {
-                    texts[first] = EmphasizedText(text.text)
-                }
+                while index < blocks.count, blocks[index].isContinuation { index += 1 }
+                guard texts[first..<index].allSatisfy({ part in
+                    part.hasEmphasis && part.emphasis.allSatisfy { $0 == text.firstEmphasis }
+                }) else { continue }
+                for part in first..<index { texts[part] = EmphasizedText(texts[part].text) }
             case .listItem:
                 while index < blocks.count, case .listItem = blocks[index].block { index += 1 }
-                guard index - first > 1, let style = listWordStyle(text),
+                // An item cut in two holds more than a word.
+                guard index - first > 1, !blocks[first..<index].contains(where: \.isContinuation),
+                      let style = listWordStyle(text),
                       texts[(first + 1)..<index].allSatisfy({ listWordStyle($0) == style }) else { continue }
                 for item in first..<index { texts[item] = EmphasizedText(texts[item].text) }
             default: continue

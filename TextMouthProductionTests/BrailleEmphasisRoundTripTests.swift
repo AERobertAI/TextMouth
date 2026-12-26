@@ -343,6 +343,38 @@ final class BrailleEmphasisRoundTripTests: XCTestCase {
         }
     }
 
+    /// A heading or a list's item in whose middle a page of the printed book
+    /// begins is two blocks (PG15), but one heading and one item: a styled
+    /// first part is no uniform heading, and its two parts no list of words.
+    func testAmericanLayoutEmphasisIsJudgedOverAPageChange() throws {
+        let work = try makeSandboxDirectory("BrailleCutLayoutEmphasis")
+        var zoo = EmphasizedText()
+        zoo.append(contentsOf: "Zoo", .italic)
+        var now = EmphasizedText()
+        now.append(contentsOf: "now", .italic)
+        /// `first` on page 1, and `rest`, which goes on with it, on page 2.
+        func cut(_ first: BraillePrintBlock, _ rest: BraillePrintBlock) -> [BraillePrintBlock] {
+            var parts = [first, rest]
+            parts[0].pagesBefore = ["1"]
+            parts[1].pagesBefore = ["2"]
+            parts[1].isContinuation = true
+            return parts
+        }
+        let mixedHeading = cut(.heading(level: 1, zoo), .heading(level: 1, EmphasizedText("now")))
+        let uniformHeading = cut(.heading(level: 1, zoo), .heading(level: 1, now))
+        let oneItem = cut(.listItem(depth: 1, zoo), .listItem(depth: 1, now))
+        for table in ["en-us-g1.ctb", "en_US.tbl"] {
+            /// Whether the export of `blocks` marks "Zoo" as italic.
+            func marksZoo(_ blocks: [BraillePrintBlock]) throws -> Bool {
+                try BrailleDocumentWriter.pages(of: blocks, options: BrailleExportOptions(table: table), workingIn: work)
+                    .joined().contains { $0.contains(brailleCells(".,zoo")) }
+            }
+            XCTAssertTrue(try marksZoo(mixedHeading), table)
+            XCTAssertFalse(try marksZoo(uniformHeading), table)
+            XCTAssertTrue(try marksZoo(oneItem), table)
+        }
+    }
+
     /// The double sign repeats at each paragraph, with only one closing
     /// sign for the whole passage (BANA II §10c). The plain paragraph
     /// immediately afterwards cannot inherit emphasis.

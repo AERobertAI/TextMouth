@@ -9,9 +9,10 @@ import TextMouthParsers
 /// liblouis this way (`BrailleExportBlocks.printBlocks(of:)`), and liblouis
 /// writes the table's indicators for those it reads back exactly with the
 /// table (`check_readable` in the helper): UEB's word, passage, and
-/// terminator indicators. A table whose indicators it would misread, EBAE
-/// or most of this Mac's, writes plain braille, as a table with no rules
-/// for them does.
+/// terminator indicators. EBAE's the helper writes itself, where the braille
+/// reads back unchanged with them (DR11). A table whose indicators liblouis
+/// would misread, as most of this Mac's, writes plain braille, as a table
+/// with no rules for them does.
 package struct BraillePrintBlock: Equatable, Sendable {
     /// The block: its kind, its level or depth, and its print.
     package private(set) var block: BrailleBlock
