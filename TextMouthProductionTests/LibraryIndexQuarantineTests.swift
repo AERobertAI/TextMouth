@@ -248,8 +248,8 @@ final class LibraryIndexQuarantineTests: XCTestCase {
         XCTAssertEqual(try Data(contentsOf: copy), bytes)
     }
 
-    /// Every file of TextMouth's own is written with `SavedFile.write`, so each of them does what the tests above ask of it. Only an
-    /// export to a place the listener chose is written with `.atomic` itself: what it replaces there is theirs.
+    /// No file of TextMouth's own is written with `.atomic` itself, so what the tests above ask of `SavedFile.write` holds for each.
+    /// Only an export to a place the listener chose uses it: what it replaces there is theirs.
     func testEveryFileOfTextMouthsOwnIsWrittenByTheOneFunction() throws {
         let known = [
             "Base/SavedFile.swift", "Platform/macOS/Services/InterfaceTextEditing.swift",

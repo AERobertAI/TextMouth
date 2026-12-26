@@ -334,8 +334,8 @@ SavedFile.preserveUnusable reaches it with dataless files left in the cloud.
 
 SavedFile (Services/SavedFile+App.swift): reads a small file that TextMouth reads whole and replaces whole, one another Mac writes too or one of this Mac's own, with dataless files left in the cloud.
 It tells a missing file, one only in the cloud, and one that can't be read apart, and preserves one that can't be used before anything replaces it.
-SavedFile.write(_:to:) (Base/SavedFile.swift) writes every file of TextMouth's own, whole and in one step, and its owner can read the new file even where they couldn't read the old one (B333).
-Only an export to a place the listener chose is written with .atomic itself.
+SavedFile.write(_:to:) (Base/SavedFile.swift) takes the place of Data's .atomic write for TextMouth's own files: the owner can read the new file even where they couldn't read the old one (B333).
+Only an export to a place the listener chose uses .atomic itself.
 SavedFile.renameReplacing(_:_:) (Base/SavedFile.swift) is the one rename(2) helper, which puts a file in place of another in one step: the log writer's rotation, the reading-text cache, and a filtered audio render's result use it.
 SavedFile.flushToDisk(_:) and flushAllToDisk(at:) put a file, or every file of a package, on the disk before it takes the place of the library's only copy (B174).
 SavedFile.OnDiskMemory is the one memory of what this process last read or wrote of some files in one data directory (holds(_:for:at:), remember(_:for:), write(_:for:using:), forget(_:), startOver(unlessIn:)), so a save writes a file only when its freshly encoded bytes differ.

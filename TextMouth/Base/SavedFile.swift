@@ -9,8 +9,8 @@ import Foundation
 package enum SavedFile {
     // MARK: Replacing in one step
 
-    /// Writes `data` at `url` in one step, over whatever is there. Every file of TextMouth's own is written with this, and only
-    /// an export to a place the listener chose with `.atomic` itself.
+    /// Writes `data` at `url` in one step, over whatever is there. For TextMouth's own files it takes the place of `.atomic`,
+    /// which only an export to a place the listener chose still uses itself.
     ///
     /// `.atomic` does the work, except over a file that its owner may not read. macOS 27.2.1 gives the new file the
     /// permissions of the old one, so what was just saved could not be read either, and every launch would begin with nothing
