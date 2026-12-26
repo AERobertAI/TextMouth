@@ -265,8 +265,7 @@ Applying a merge, on the main actor:
 6. A synced removal follows the local removal path, including Recently Deleted on iPhone.
    A busy book keeps its place on the Reading List until removal succeeds.
 7. `SyncCenter.updateContents` brings each changed book to the other device's version, and its `content` key is applied only once its files are here.
-8. Save the library before acknowledging applied keys, and again after step 7 where it brought anything (`syncSaveRows`).
-   Where TextMouth was stopped before that save, the next sync finds the new file with the old checksum in the row, and tells the row (`SyncCenter.isBehind`, FU109).
+8. Save the library before acknowledging applied keys, and again after step 7 (`syncSaveRows`): a stop before that save leaves a row with its file's old checksum, which the next sync puts right (`SyncCenter.isBehind`, FU109).
    The baseline uses `ownValues` for local differences such as a missing voice so the device won't send them back as edits.
 
 A new book joins by `Library.addBook`, which refuses an `md5Hash` this device has, so a book imported on both stays one on each.
