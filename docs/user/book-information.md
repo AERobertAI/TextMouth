@@ -9,6 +9,7 @@ Part of [TextMouth's documentation](../../README.md).
 - A feed's episode or article has [read-only Book Information on the iPhone](feeds-on-iphone.md#book-information-for-a-feeds-episode-or-article).
 - For your own books, Book Info has the title, author, series and narrator fields, an EPUB's and an audiobook's own fields, then Format, Added, Last Opened, and Word Count.
 - After those come the rows only some books have, in this order: Braille Code, Braille File Characters, Text Encoding, the web address rows, and, while sync is on, the Kept on all devices switch.
+  For an open book you unlocked, [Remove Password…](import-progress-and-errors.md#documents-protected-by-a-password) is the last.
 - An EPUB's Book Info ends with the Mac's switch, Also write to the library's copy of the EPUB file, off each time the sheet opens.
   While it is on, the Mac's warning shows under it.
   Save then writes the title, author, publisher, date, and series into the library's copy, closes the sheet, and VoiceOver says "Metadata saved to the library's copy of “alice.epub”."
