@@ -1598,7 +1598,10 @@ enum LibraryPersistenceService {
             _ = try FileManager.default.attributesOfItem(atPath: url.path)
             return false
         } catch {
-            return (error as? CocoaError)?.code == .fileReadNoSuchFile
+            // A failed cast to CocoaError made a missing first recovery
+            // copy look occupied. Check the precise read error directly.
+            let failure = error as NSError
+            return failure.domain == NSCocoaErrorDomain && failure.code == NSFileReadNoSuchFileError
         }
     }
 
