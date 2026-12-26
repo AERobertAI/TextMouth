@@ -2362,23 +2362,32 @@ extension BraillePageAnalyzerTests {
 
     // MARK: Roman numerals and signs
 
-    /// A front matter page's Roman numeral ends line 1 after a letter sign
-    /// (EBAE Rule III §16, uncapitalized) or capital signs (BF 2016 §2.7.1c
-    /// and Example 1-12). A word of the same letters that is no numeral in
-    /// its canonical form, or one from 400 on, which has a d or an m as
-    /// words do, is text and stays.
+    /// A front matter page's Roman numeral may have a letter sign (EBAE
+    /// Rule III §16), capital signs or, in UEB, no sign (BF 2016, Sample
+    /// 2-12, line 1 ends in vii). Words, noncanonical numerals and those
+    /// from 400 on stay in the text.
     func testOnlyAFrontMatterNumeralIsTakenFromTheEndOfLineOne() {
         for (ascii, taken) in [(";XII", true), (",XII", true), (",,XII", true), (";CCCXC", true),
-                               (";IIII", false), (";VX", false), (",,DC", false), (";MIX", false), ("XII", false)] {
+                               ("VII", true), ("XII", true), ("FIX", false), ("VX", false),
+                               (";IIII", false), (";VX", false), (",,DC", false), (";MIX", false)] {
             let structure = bookStructure([formatsPage(print: ascii, braille: "#A"), formatsPage(print: "#B", braille: "#B")])
             XCTAssertEqual(structure.pages.first?.printPageNumber, taken ? cells(ascii) : nil, ascii)
             XCTAssertEqual(structure.blocks.contains { $0.text.contains(cells(ascii)) }, !taken, ascii)
         }
     }
 
-    /// A Roman numeral reads as itself, lowercase after a letter sign and in
-    /// capitals after a capital sign; a word with no sign, or no numeral in
-    /// its canonical form, has no label.
+    /// A bare xii still belongs to the text when only two cells separate
+    /// it from the previous word. A print page number needs three (BF 2016 §1.11.2).
+    func testABareRomanNumeralNeedsThePrintPageGap() {
+        let number = "XII"
+        let text = String(repeating: "A", count: 40 - 2 - number.count)
+        let structure = bookStructure([formatsPage(print: number, braille: "#A", text)])
+        XCTAssertNil(structure.pages.first?.printPageNumber)
+        XCTAssertTrue(structure.blocks.contains { $0.text.contains(cells(number)) })
+    }
+
+    /// Without the position on the page to go by, a braille page label
+    /// needs a sign: lowercase after a letter sign, capitals after a capital sign.
     func testARomanNumeralPageNumberReadsAsItself() {
         for (ascii, label) in [(";I", "i"), (";III", "iii"), (";XXXIV", "xxxiv"), (",IX", "IX"), (",,IX", "IX"), (";MCMXC", "mcmxc")] {
             XCTAssertEqual(BraillePageNumbers.printLabel(of: cells(ascii)), label, ascii)
