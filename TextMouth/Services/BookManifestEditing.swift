@@ -1004,12 +1004,25 @@ final class BookManifestEditSessions: Sendable {
     /// look made before the pass reaches a book, or at a book the pass left
     /// waiting in the cloud, never takes the manifest's value over an edit
     /// made before manifests took them. Guarded by the lock.
-    private let handEditsKeptFirst = OSAllocatedUnfairLock(initialState: (fields: Set<Book.MetadataField>(), books: Set<UUID>()))
+    private struct HandEditPass: Sendable {
+        var fields: Set<Book.MetadataField> = []
+        var books: Set<UUID> = []
+        /// A look can finish a book after the launch pass has returned.
+        var recordRemaining: (@MainActor @Sendable (Set<UUID>) -> Void)?
+    }
+
+    private let handEditsKeptFirst = OSAllocatedUnfairLock(initialState: HandEditPass())
 
     /// Only a book still waiting can owe the migration an edit. A later
     /// outside edit of any other book must stand, even while one waits.
-    func setHandEditsKeptFirst(_ fields: Set<Book.MetadataField>, for books: Set<UUID>) {
-        handEditsKeptFirst.withLock { $0 = (fields, books) }
+    func setHandEditsKeptFirst(
+        _ fields: Set<Book.MetadataField>,
+        for books: Set<UUID>,
+        recordRemaining: (@MainActor @Sendable (Set<UUID>) -> Void)? = nil
+    ) {
+        handEditsKeptFirst.withLock {
+            $0 = HandEditPass(fields: fields, books: books, recordRemaining: books.isEmpty ? nil : recordRemaining)
+        }
     }
 
     /// The look of `look(at:showingPauses:isDataless:)`, on the queue.
@@ -1024,7 +1037,17 @@ final class BookManifestEditSessions: Sendable {
                 protected = book.fieldsEditedByHand.intersection(fields)
                 if !protected.isDisjoint(with: [.series, .seriesNumber]) { protected.formUnion([.series, .seriesNumber]) }
             } else {
-                _ = handEditsKeptFirst.withLock { $0.books.remove(book.id) }
+                // Forget this retry across launches too. The queue sends
+                // these updates in order after the launch pass's own.
+                let pass = handEditsKeptFirst.withLock { state in
+                    state.books.remove(book.id)
+                    let remaining = state
+                    if state.books.isEmpty { state.recordRemaining = nil }
+                    return remaining
+                }
+                if let record = pass.recordRemaining {
+                    DispatchQueue.main.async { record(pass.books) }
+                }
             }
         }
         // What the manifest is owed is written before the look compares, so

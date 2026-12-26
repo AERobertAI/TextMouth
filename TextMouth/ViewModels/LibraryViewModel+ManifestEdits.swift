@@ -109,16 +109,15 @@ extension LibraryViewModel {
                 && !book.fieldsEditedByHand.isDisjoint(with: fields)
         }
         sessions.setHandEditsKeptFirst(fields, for: Set(books.map(\.id)))
-        // Recorded back on the main actor: made only once nothing waits.
-        let finish: @MainActor @Sendable (ManifestHandEditsOutcome, Set<UUID>) -> Void = { done, waiting in
-            DiagnosticLog.event(.storage, done.logLine)
+        // The pass and later successful retries share this record. A look
+        // can finish the migration as soon as a file becomes writable.
+        let record: @MainActor @Sendable (Set<UUID>) -> Void = { waiting in
             if waiting.isEmpty {
                 preferences.set(Self.manifestHandEditsKeptVersion, forKey: key)
                 preferences.removeObject(forKey: waitingKey)
             } else {
                 preferences.set(waiting.map(\.uuidString), forKey: waitingKey)
             }
-            completion?(done)
         }
         let isDataless = access.isDataless
         sessions.queue.async {
@@ -136,11 +135,13 @@ extension LibraryViewModel {
             }
             // The next look may already be queued. Narrow its work before
             // yielding this queue, without waiting for the main actor.
-            sessions.setHandEditsKeptFirst(fields, for: waiting)
+            sessions.setHandEditsKeptFirst(fields, for: waiting, recordRemaining: record)
             outcome.waiting = waiting.count
             let done = outcome, remaining = waiting
             DispatchQueue.main.async {
-                finish(done, remaining)
+                DiagnosticLog.event(.storage, done.logLine)
+                record(remaining)
+                completion?(done)
             }
         }
     }

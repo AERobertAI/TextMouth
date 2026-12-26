@@ -1508,12 +1508,23 @@ final class BookManifestEditTests: XCTestCase {
         XCTAssertEqual(try row(locked.id, in: world).details[.series], "Typed")
         XCTAssertEqual(try AudioManifest.decoded(from: Data(contentsOf: writable)).seriesNumber, "")
 
-        try FileManager.default.setAttributes([.immutable: false], ofItemAtPath: file.path)
         try save(#"{"series":"Later edit"}"#, to: writable)
         let second = await launch(world, editor: editor, preferences: preferences)
-        XCTAssertEqual(second, LibraryViewModel.ManifestHandEditsOutcome(kept: 1, waiting: 0))
-        XCTAssertEqual(try AudioManifest.decoded(from: Data(contentsOf: file)).series, "Typed")
+        XCTAssertEqual(second, LibraryViewModel.ManifestHandEditsOutcome(kept: 0, waiting: 1))
         XCTAssertEqual(try row(other.id, in: world).details[.series], "Later edit")
+
+        // A look after unlocking catches up before the next launch. Wait
+        // for its queued record, then edit that same manifest elsewhere.
+        try FileManager.default.setAttributes([.immutable: false], ofItemAtPath: file.path)
+        _ = editor.sessions.look(at: try row(locked.id, in: world))
+        XCTAssertEqual(try AudioManifest.decoded(from: Data(contentsOf: file)).series, "Typed")
+        await withCheckedContinuation { continuation in
+            DispatchQueue.main.async { continuation.resume() }
+        }
+        try save(#"{"series":"After unlocking"}"#, to: file)
+        let third = await launch(world, editor: editor, preferences: preferences)
+        XCTAssertNil(third)
+        XCTAssertEqual(try row(locked.id, in: world).details[.series], "After unlocking")
     }
 
     /// Makes the launch's one-time pass and then its look at every book of
