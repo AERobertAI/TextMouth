@@ -191,9 +191,9 @@ FIRST_BOOT_SECONDS = 180
 # The longest the simulator may take to boot, in seconds, and one `simctl` call to answer.
 BOOT_SECONDS = 300
 # The simulators' own service and how long ready_simulator waits after ending it before booting once more, in seconds (TL103).
-# On December 25, 2026 two Macs ran 10 and 11 parts well, then failed to boot with "SimAudioProcessorServices failed to create
-# an audio route descriptor" even 20 minutes after coreaudiod restarted. Unproven guess: CoreSimulatorService lives on across
-# parts while coreaudiod is restarted under it, and something in it runs out, so ending it lets launchd start a fresh copy.
+# On December 25, 2026 a simulator failed to boot with "SimAudioProcessorServices failed to create an audio route descriptor"
+# in 4 of 6 iPhone parts that were the 11th or 12th part of their Mac, and in none of 21 earlier ones; ending
+# CoreSimulatorService between parts did not stop it.
 SIMULATOR_SERVICE = "com.apple.CoreSimulator.CoreSimulatorService"
 BOOT_RETRY_WAIT_SECONDS = 10
 # Time limit for ending the simulator service and for each diagnostic command run after a boot failure, in seconds (TL103).
@@ -477,10 +477,9 @@ def ready_simulator(log, quiet=False):
         switch_off_services(udid)
         wait_for_boot(udid, BOOT_SECONDS, log)
     except SimulatorFailure as failed:
-        # On December 25, 2026 two Macs ran 10 and 11 parts well, then failed to boot with "SimAudioProcessorServices failed
-        # to create an audio route descriptor" even 20 minutes after coreaudiod restarted. Unproven guess: CoreSimulatorService
-        # lives on across parts while coreaudiod is restarted under it, and something in it runs out. Log diagnostics, shut the
-        # device down, end CoreSimulatorService, wait, and boot once more (TL103).
+        # On December 25, 2026 late-job simulator boots failed with "SimAudioProcessorServices failed to create an audio route
+        # descriptor"; ending CoreSimulatorService between parts did not stop it. Log diagnostics, shut the device down, end
+        # CoreSimulatorService, wait, and boot once more (TL103).
         log.write(f"The boot of {udid} failed: {failed}\n")
         log_boot_diagnostics(log)
         shut = simctl("shutdown", udid)

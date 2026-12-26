@@ -73,10 +73,9 @@ AFTER_VOICEOVER = (
 # The app's library in the user's home.
 LIBRARY = ".TextMouth"
 # How long make_ready waits after restarting coreaudiod for the sound service to answer with an output device, and how
-# long it pauses between tries, in seconds (TL103). On December 25, 2026 two Macs ran 10 and 11 parts well, then failed to
-# boot a simulator with "SimAudioProcessorServices failed to create an audio route descriptor" even 20 minutes after
-# coreaudiod restarted, so the wait alone did not explain it; the unproven guess is that CoreSimulatorService lives on across
-# restarts of coreaudiod and runs out of something.
+# long it pauses between tries, in seconds (TL103). On December 25, 2026 a simulator failed to boot with
+# "SimAudioProcessorServices failed to create an audio route descriptor" in 4 of 6 iPhone parts that were the 11th or 12th
+# part of their Mac, and in none of 21 earlier ones; ending CoreSimulatorService between parts did not stop it.
 AUDIO_WAIT_SECONDS = 60
 AUDIO_POLL_SECONDS = 2
 # The command that checks whether macOS's sound service answers with an output device (tests.yml asks system_profiler
@@ -403,7 +402,8 @@ class Job:
             return self.run(list(command), READY_SECONDS, log, self.root)
 
         notes = []
-        if "kept" not in self.state:
+        first_part = "kept" not in self.state
+        if first_part:
             # Before the first part: a copy of the settings, and whether each folder's is whole.
             self.state["kept"] = {}
             for place in SETTINGS:
@@ -445,16 +445,17 @@ class Job:
                 order("sudo", "killall", "tccd")
                 for command in AFTER_VOICEOVER:
                     order(*command)
-            # Asked only after a part that had one: asking starts the simulators' service. End CoreSimulatorService before
-            # restarting coreaudiod so no later part inherits a copy that outlived earlier restarts (unproven guess, TL103).
+            # Asked only after a part that had one: asking starts the simulators' service. Ending CoreSimulatorService here
+            # did not stop late-job boot failures on December 25, 2026 (TL103), but still leaves no simulator service running.
             if kinds & {"iphone-tests", "sound-restarts"}:
                 order("xcrun", "simctl", "shutdown", "all")
                 order("xcrun", "simctl", "erase", "all")
                 order("sudo", "killall", "-9", SIMULATOR_SERVICE)
-        # As the other jobs do before their tests (tests.yml, "Restart the audio service"), restart coreaudiod and wait
-        # until the sound service answers with an output device, up to AUDIO_WAIT_SECONDS, instead of a fixed sleep (TL103).
-        if not restart_audio(order, self.clock):
-            notes.append(f"the sound service gave no output device in {AUDIO_WAIT_SECONDS} s")
+        # Before a job's first part, restart coreaudiod as the other jobs do (tests.yml, "Restart the audio service").
+        # Before later parts, restart it only if the sound service gives no output device (TL103).
+        if first_part or order(*AUDIO_OUTPUT_CHECK) != 0:
+            if not restart_audio(order, self.clock):
+                notes.append(f"the sound service gave no output device in {AUDIO_WAIT_SECONDS} s")
         if order("pgrep", "-x", "VoiceOver") == 0:
             notes.append("VoiceOver was still on")
         self.keep_state()
