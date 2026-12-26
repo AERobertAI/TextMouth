@@ -171,6 +171,31 @@ final class HeldTextReadingTests: ScanReadingTestCase {
 
     // MARK: What the Answer Must Not Replace
 
+    /// A question in a reader can still be open when Settings finishes another redo. Even with the
+    /// same number of poorer pages, neither accepting nor rejecting the first reading decides the second.
+    func testEarlierQuestionCannotTakeOrDiscardANewerReading() async throws {
+        let book = try makeScan()
+        let model = await redone([book])
+        let earlier = try await question(in: model)
+
+        recognize(Self.poorer.map { $0 == "The ferry" ? "The bus" : $0 })
+        let outcome = await model.redoAllTextExtractionReturningOutcome()
+        XCTAssertEqual(outcome, .success(nil))
+        let latest = try await question(in: model)
+        XCTAssertEqual(earlier.pagesWithLess, latest.pagesWithLess)
+        XCTAssertNotEqual(earlier, latest)
+
+        for choice in [HeldTextReading.Text.whole, nil] {
+            let result = await model.settle(earlier, with: choice)
+            XCTAssertEqual(result, .success(nil))
+            XCTAssertEqual(try text(of: book), markdown(Self.words))
+            let waiting = await model.poorerPagesQuestion()
+            XCTAssertEqual(waiting, latest)
+        }
+        await model.settle(latest, with: .betterPages)
+        XCTAssertEqual(try text(of: book), markdown(Self.better))
+    }
+
     /// Text the listener saved after the redo is not the text the reading was
     /// made beside: the answer leaves it, and says so.
     func testAnAnswerNeverReplacesALaterEdit() async throws {

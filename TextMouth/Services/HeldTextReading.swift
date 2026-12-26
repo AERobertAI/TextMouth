@@ -1,6 +1,7 @@
 import Foundation
 import TextMouthBase
 import TextMouthParsers
+import TextMouthSearch
 
 // MARK: - A Reading the Listener Decides About (B225, FU98)
 
@@ -57,7 +58,7 @@ struct HeldTextReading: Codable, Equatable, Sendable {
 /// place of the one before it.
 enum HeldTextReadings {
     /// Where the reading of the book `bookID` is kept.
-    private static func file(of bookID: UUID) -> URL {
+    fileprivate static func file(of bookID: UUID) -> URL {
         MachineLocalPaths.heldTextReadings.appendingPathComponent("\(bookID.uuidString).json", isDirectory: false)
     }
 
@@ -108,12 +109,17 @@ enum HeldTextReadings {
         let names = names
         guard !names.isEmpty else { return nil }
         let asked = books.compactMap { book -> PoorerPagesQuestion.Scan? in
-            guard names.contains(file(of: book.id).lastPathComponent), let reading = reading(of: book.id) else { return nil }
+            let url = file(of: book.id)
+            guard names.contains(url.lastPathComponent), let before = ContentFileIdentity(of: url),
+                  let reading = reading(of: book.id), reading.bookID == book.id else { return nil }
+            // A redo can replace the file while the question is being made, even with the same page count.
+            let scan = PoorerPagesQuestion.Scan(bookID: book.id, title: book.title, pagesWithLess: reading.pagesWithLess)
+            guard scan.identity == before else { return nil }
             guard isStillToChoose(reading, for: book, access: access) else {
-                remove(book.id)
+                if scan.stillWaits { remove(book.id) }
                 return nil
             }
-            return PoorerPagesQuestion.Scan(bookID: book.id, title: book.title, pagesWithLess: reading.pagesWithLess)
+            return scan
         }
         return asked.isEmpty ? nil : PoorerPagesQuestion(scans: asked)
     }
@@ -139,6 +145,21 @@ struct PoorerPagesQuestion: Equatable, Sendable {
         let title: String
         /// How many of its pages came back with less text.
         let pagesWithLess: Int
+        /// The atomic write that supplied this choice, without keeping either text in memory.
+        fileprivate let identity: ContentFileIdentity?
+
+        /// Capture the file while building the question off the main thread.
+        init(bookID: UUID, title: String, pagesWithLess: Int) {
+            self.bookID = bookID
+            self.title = title
+            self.pagesWithLess = pagesWithLess
+            identity = ContentFileIdentity(of: HeldTextReadings.file(of: bookID))
+        }
+
+        /// Another window may have answered the question or made another reading since.
+        var stillWaits: Bool {
+            identity != nil && identity == ContentFileIdentity(of: HeldTextReadings.file(of: bookID))
+        }
     }
 
     /// The scans, at least one.
