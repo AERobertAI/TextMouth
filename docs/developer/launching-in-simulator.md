@@ -29,6 +29,7 @@ The build is in [Building TextMouthiOS for the simulator](building-ios.md#buildi
     - In the sandbox, `TEXTMOUTH_UI_SCAN` gives the text of a scanned PDF's pages, with no text recognition.
       The book counts as one that an older TextMouth read, and read again its pages have only the first word.
     - In the sandbox, `TEXTMOUTH_UI_KEYS` names an empty temporary folder by its absolute path; each key going down leaves a file there that says whether it counted as free, and what each screen that takes shortcuts answered before and after.
+      A key that the app can't name, such as Command-Period or Page Down, leaves none, though it came.
     - In the sandbox, `TEXTMOUTH_UI_LOG` names an empty temporary folder by its absolute path, which gets a file for each line of the app's log, the seconds since 1970 in front.
       With `TEXTMOUTH_TRACE_LOG=1` the trace lines come too.
     - In the sandbox, `TEXTMOUTH_UI_SHEET_ESCAPES` names an empty temporary folder by its absolute path.
