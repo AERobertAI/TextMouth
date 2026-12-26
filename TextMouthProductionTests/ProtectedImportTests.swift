@@ -357,7 +357,7 @@ final class ProtectedImportTests: XCTestCase {
 
         library.cancelImports()
         library.cancelImportSheet()
-        waitForWordsAfterAnswers()
+        waitForWordsAfterAnswers(in: library)
         XCTAssertNil(library.importPasswordRequest, "a question was asked after Cancel Import")
         XCTAssertEqual(opened.ids, [books[0].id])
         XCTAssertEqual(library.waitingReaders, [])

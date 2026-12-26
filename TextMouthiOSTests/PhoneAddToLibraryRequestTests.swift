@@ -250,7 +250,7 @@ final class PhoneAddToLibraryRequestTests: XCTestCase {
         model.openReader(afterImportOf: books[1].id)
         XCTAssertEqual(opened.ids, [books[1].id])
         model.cancelImportSheet()
-        waitForWordsAfterAnswers()
+        waitForWordsAfterAnswers(in: model)
         XCTAssertEqual(opened.ids, [books[1].id, books[0].id])
     }
 
