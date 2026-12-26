@@ -529,7 +529,7 @@ enum LibraryPersistenceService {
         // Rebuild is the only write while suspended, and has kept the file it replaces under a name of its own.
         let replaced = isShared && !indexWritesSuspended ? otherWritersIndex(at: file, before: data) : nil
         try libraryIndexOnDisk.bytes.write(data, for: libraryIndexMemoryKey) {
-            try data.write(to: file, options: .atomic)
+            try SavedFile.write(data, to: file)
         }
         // A file of another size is another writer's, quicker than this look: the next save looks into it.
         let written = isShared ? ContentFileIdentity(of: file) : nil
@@ -589,7 +589,7 @@ enum LibraryPersistenceService {
     private static func keepReplacement(_ bytes: Data, of file: URL) {
         let copies = changedIndexCopies(of: file)
         keep(bytes.count <= 8 * 1024 * 1024 && isMissing(copies.first) ? copies.first : copies.latest) {
-            try bytes.write(to: $0, options: .atomic)
+            try SavedFile.write(bytes, to: $0)
         }
     }
 
@@ -1433,7 +1433,7 @@ enum LibraryPersistenceService {
             let encoder = JSONEncoder()
             encoder.outputFormatting = [.sortedKeys]
             let contents = Contents(books: named.sortedStably { $0.uuidString < $1.uuidString })
-            try? encoder.encode(contents).write(to: TextMouthPaths.readingCheckpointsFile, options: .atomic)
+            try? SavedFile.write(encoder.encode(contents), to: TextMouthPaths.readingCheckpointsFile)
         }
 
         /// The books the journal names; none when there is no journal or it

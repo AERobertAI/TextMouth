@@ -220,6 +220,33 @@ final class LibraryIndexQuarantineTests: XCTestCase {
         XCTAssertTrue(SaveTemporaryNames.isTemporary(SavedFile.temporaryName()))
     }
 
+    /// The whole story of a library.json that its owner may not read: the launch says so and keeps the file, Rebuild Library Index
+    /// writes a new one, and what the listener does from then on is there at the next launch.
+    @MainActor
+    func testWhatIsSavedOverAnUnreadableLibraryIsThereAtTheNextLaunch() throws {
+        let sandbox = try LibraryIndexSandbox.capture()
+        defer { sandbox.restore() }
+        let bytes = try sandbox.stage(.unreadable, at: sandbox.indexURL)
+        let model = LibraryViewModel(initializeServices: false)
+        model.loadLibraryIndex()
+        XCTAssertTrue(model.showIndexRecoveryOptions, "the launch said nothing")
+        let copy = try XCTUnwrap(model.indexRecovery?.failure.quarantineURL)
+
+        let outcome = model.rebuildLibraryIndex()
+        guard case .rebuilt = outcome else { return XCTFail(outcome.message) }
+        let folders = LibraryLocation(category: .folders, folderPath: "")
+        XCTAssertEqual(model.userChangedSort(.choose(.author), at: folders).field, .author)
+        LibraryPersistenceService.flushPendingSave()
+
+        let next = LibraryViewModel(initializeServices: false)
+        next.loadLibraryIndex()
+        XCTAssertNil(next.indexRecovery, "the next launch can't read the new library either")
+        XCTAssertEqual(next.sortState(at: folders), model.sortState(at: folders))
+        XCTAssertEqual(try permissions(of: sandbox.indexURL), 0o600)
+        XCTAssertEqual(chmod(copy.path, 0o600), 0)
+        XCTAssertEqual(try Data(contentsOf: copy), bytes)
+    }
+
     /// The permissions of the item at `url`, read without opening it.
     private func permissions(of url: URL) throws -> mode_t {
         let attributes = try FileManager.default.attributesOfItem(atPath: url.path)
