@@ -64,10 +64,10 @@ final class BrailleLayoutPrintPageTests: XCTestCase {
         )
     }
 
-    /// A word that has no room beside the number leaves it line 1 alone, whole, rather than being cut.
+    /// A word that has no room beside the number leaves it line 1 alone, and the paragraph begins below it, the word whole.
     func testAWordTooLongBesideTheNumberGoesBelowIt() {
         XCTAssertEqual(
-            pages([paragraph("ABCDEFGHIJKLMNOPQR", pages: ["1"])]), [["                  #A", "ABCDEFGHIJKLMNOPQR"]]
+            pages([paragraph("ABCDEFGHIJKLMNOPQR", pages: ["1"])]), [["                  #A", "  ABCDEFGHIJKLMNOPQR"]]
         )
     }
 

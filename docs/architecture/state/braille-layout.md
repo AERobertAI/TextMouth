@@ -22,6 +22,7 @@ It drops the blank rows at a page's top, except in a book of block-style paragra
 It also applies three rules of layout.
 - Running heads (see Running heads, below): extractNumbers(fromPage:width:dropsTopBlankRows:runningHeads:) takes the head's row out of the page's text, and takes its left number word as the braille page number when the page's last row held none.
 - Print-page change lines: a Roman numeral word (isRomanNumeralWord: a letter sign or a capital sign, then one to maxNumberWordLength of i, v, x, l, c, d, and m) ends a change line like a number word, so ------;IX is left out of the text.
+  So is a whole line of dots 3-6, where a page without a number begins (BF 2016, §1.11.6a; `isUnnumberedChangeLine`).
 - Chapter rows: a centered run of at most maxRunOnHeadingRows (3) rows of text that no blank row follows and that runs straight into an indented row (indent 2, cell 3) is a level-1 heading (runsOnIntoIndentedText(_:)), as a transcriber writes "Chapter 1" on the line above its text.
   A rule row (isRule(_:in:): at least minRuleCells (4) of one cell among dots 2, 5, 2-5, 3-6, 4-5-6, and all six) is never part of a heading's text, and a run of rules alone makes no heading.
   British books end a section with a row of ⠂ or ⠒.

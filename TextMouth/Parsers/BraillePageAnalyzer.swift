@@ -842,6 +842,13 @@ package enum BraillePageAnalyzer {
             return isNumberWord(word) || isRomanNumeralWord(word) || isUnifiedFrontMatterNumeral(word) ? word : nil
         }
 
+        /// Whether `row` is the page change line of a print page that has no
+        /// number: "a row of unspaced dots 36 across the width of the line"
+        /// (Braille Formats 2016, §1.11.6a).
+        private func isUnnumberedChangeLine(_ row: Span, width: Int) -> Bool {
+            row.count == width && cells[row.range].allSatisfy { $0 == changeDash }
+        }
+
         /// Splits a number word off the right of `row`: the word and what is left
         /// of the row before it. The word must be the row's last, end exactly at
         /// `width`, and stand after at least 3 blank cells (a word alone on a
@@ -1050,7 +1057,11 @@ package enum BraillePageAnalyzer {
             var dropped: Set<Int> = []
             var changeWords: [(row: Int, word: Span)] = []
             for (index, row) in rawRows.enumerated() {
-                if let word = changeLineNumber(of: row) { changeWords.append((index, word)) }
+                if let word = changeLineNumber(of: row) {
+                    changeWords.append((index, word))
+                } else if isUnnumberedChangeLine(row, width: width) {
+                    dropped.insert(index)
+                }
             }
             let changeRows = Set(changeWords.map(\.row))
 
