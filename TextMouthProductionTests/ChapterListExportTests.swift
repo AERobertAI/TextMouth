@@ -312,6 +312,46 @@ final class ChapterListExportTests: XCTestCase {
         XCTAssertEqual(BookExportWording.untitledBookmark(number: 2), "Bookmark 2")
     }
 
+    /// A bookmark can disappear after the dialog opens. A list with no
+    /// place left must say why it failed and leave no empty label file.
+    func testBookmarksRemovedAfterTheOfferLeaveNoEmptyFile() async throws {
+        let world = try makeIntegrationWorld("Bookmarks Removed")
+        let book = try world.makeSilentAudioBook(title: "Minutes", trackDurations: [1, 1])
+        var record = try BookInfo.load(from: book.tmbDirectory)
+        record.bookmarks = [Bookmark(number: 1, chapterIndex: 0, characterOffset: 0)]
+        try record.save(to: book.tmbDirectory)
+        let destination = try makeSandboxDirectory("Bookmarks Removed Destination")
+        let model = BookExportModel(books: [book], destination: destination)
+        await model.load()
+        model.setChecked(false, for: .audio)
+        model.setChecked(true, for: .bookmarks)
+        let offer = try XCTUnwrap(model.offers.first)
+        let name = try XCTUnwrap(offer.item(.bookmarks)?.suggestedName)
+        record.bookmarks = []
+        try record.save(to: book.tmbDirectory)
+
+        // The dialog checks availability again just before the export.
+        let announcements = AnnouncementCapture()
+        defer { announcements.stop() }
+        let ended = await model.export()
+        let refreshed = try XCTUnwrap(ended)
+        XCTAssertEqual(refreshed.exported, [])
+        XCTAssertEqual(refreshed.failures, [BookExportFailure(name: name, reason: BookExportWording.noLongerAvailable)])
+        let summary = try XCTUnwrap(model.summary)
+        XCTAssertTrue(summary.contains(name))
+        XCTAssertTrue(summary.contains(BookExportWording.noLongerAvailable))
+        XCTAssertEqual(announcements.messages, [summary])
+
+        // They can also disappear after that check, just before writing.
+        let outcome = BookExportService.export([offer], kinds: [.bookmarks], to: destination)
+
+        XCTAssertEqual(outcome.exported, [])
+        XCTAssertEqual(outcome.failures, [BookExportFailure(
+            name: name, reason: "No entries in this list point to a position in the book's audio."
+        )])
+        XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: destination.path), [])
+    }
+
     /// A bookmark of a book of one file lies where the index's chapter
     /// lengths before it add up to, as the reader seeks; one of a chapter
     /// the index does not hold has no place.

@@ -1234,6 +1234,42 @@ enum BookExportService {
         }
     }
 
+    /// A choice in the dialog counts only the books that offered it. If a
+    /// refresh drops an item, the plan has no file left to report it for.
+    /// Keep that failure alongside the files that still export in a batch.
+    private static func noteMissingItems(
+        from listed: [BookExportOffer],
+        in offers: [BookExportOffer],
+        kinds: Set<BookExportKind>,
+        conversions: [BookExportKind: BookExportConversion],
+        into outcome: inout BookExportOutcome
+    ) {
+        guard !listed.isEmpty else { return }
+        let current = Dictionary(offers.map { ($0.book.id, $0) }) { first, _ in first }
+        let refused = Set(outcome.failures.map(\.name))
+        for original in listed {
+            let fresh = current[original.book.id]
+            guard fresh?.isPackageInCloud != true else { continue }
+            // A refusal for a moved recording already covers any
+            // accompanying lists withheld with it.
+            let movedAudio = kinds.contains(.audio) && !refused.isEmpty
+                && fresh.map { $0.book.fileLocation != original.book.fileLocation } == true
+                && original.item(.audio).map { refused.contains($0.suggestedName) } == true
+            for item in original.items where kinds.contains(item.kind) && !item.isInCloud {
+                if movedAudio && (item.kind == .audio || item.kind.writesChapterList) { continue }
+                // A fresh cloud refusal, or a transcript still listed but
+                // missing one source, already has a more specific reason.
+                guard fresh?.item(item.kind) == nil else { continue }
+                let file = files(of: item, for: original.book, conversions: conversions).first
+                outcome.failures.append(BookExportFailure(
+                    name: item.folderName ?? file?.path ?? item.suggestedName,
+                    reason: BookExportWording.noLongerAvailable,
+                    logReason: "the selected item disappeared before export" // l10n: no (debug log, stays English)
+                ))
+            }
+        }
+    }
+
     /// A transcript can have only one of its two files. Name the missing
     /// source when the chosen conversion needs it, even among successful
     /// books. The plan already reports items left in the cloud.
@@ -1346,6 +1382,9 @@ enum BookExportService {
     /// and no later file is, and files already written stay. Without it (nil,
     /// where nobody can be asked), such a chapter fails its book's file with
     /// `ExportWalkError.nestedTooDeeply`, and the others export.
+    ///
+    /// `asOffered` is the earlier listing the listener chose from in the
+    /// dialog. Callers exporting directly from one listing need none.
     static func export(
         _ offers: [BookExportOffer],
         kinds: Set<BookExportKind>,
@@ -1358,10 +1397,12 @@ enum BookExportService {
         speech: SpeechExportContext = .live,
         delivery: BookExportDelivery = .standard,
         memoryGuard: BookExportMemoryGuard? = nil,
-        askAboutDeepChapters: ExportDeepChapterQuestioner.Ask? = nil
+        askAboutDeepChapters: ExportDeepChapterQuestioner.Ask? = nil,
+        asOffered: [BookExportOffer] = []
     ) -> BookExportOutcome {
         let (files, booksInCloud) = plan(offers, kinds: kinds, conversions: conversions, in: destination)
         var outcome = BookExportOutcome(destination: destination, booksInCloud: booksInCloud)
+        noteMissingItems(from: asOffered, in: offers, kinds: kinds, conversions: conversions, into: &outcome)
         outcome.failures += missingTranscriptSources(offers, kinds: kinds, conversions: conversions)
         outcome.failures += missingTracks(offers, kinds: kinds, conversions: conversions)
         var audio = ChapterListAudio()

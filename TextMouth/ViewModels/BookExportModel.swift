@@ -1118,6 +1118,9 @@ final class BookExportModel: ObservableObject, Identifiable {
             books = currentBooks(self.books)
         }
         let kinds = checked
+        // Refresh library and cloud state below without substituting
+        // another recording under the name chosen in this dialog.
+        let listed = self.offers
         // The conversions are read here, on the main actor, with the options
         // as they are now; the export takes the copy off the main thread.
         let conversions = self.conversions
@@ -1234,7 +1237,8 @@ final class BookExportModel: ObservableObject, Identifiable {
                 speech: speech,
                 delivery: delivery,
                 memoryGuard: memoryGuard,
-                askAboutDeepChapters: askAboutDeepChapters
+                askAboutDeepChapters: askAboutDeepChapters,
+                asOffered: listed
             )
         }
         if let underWay {

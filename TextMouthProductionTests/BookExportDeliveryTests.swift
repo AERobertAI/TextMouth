@@ -270,6 +270,31 @@ final class BookExportDeliveryTests: XCTestCase {
         XCTAssertEqual(try Data(contentsOf: XCTUnwrap(copied.exported.first)), bytes)
     }
 
+    /// The dialog refreshes the offer before exporting. Only the item that
+    /// disappeared needs a failure. A book now in the cloud has its own
+    /// notice, and a book that never had that item was never counted.
+    func testAnItemThatVanishesFromABatchIsNamed() throws {
+        let sandbox = try makeSandboxDirectory("Changed Listing")
+        let gone = try makeOffer(named: "Absent.txt", bytes: "gone", in: sandbox)
+        let away = try makeOffer(named: "Away.txt", bytes: "cloud", in: sandbox)
+        let here = try makeOffer(named: "Here.txt", bytes: "local", in: sandbox)
+        let other = try makeConvertedOffer(in: sandbox)
+        let current = [
+            BookExportOffer(book: gone.book, items: [], isPackageInCloud: false),
+            BookExportOffer(book: away.book, items: [], isPackageInCloud: true),
+            here, other,
+        ]
+
+        let outcome = BookExportService.export(
+            current, kinds: [.originalFile], to: sandbox.appendingPathComponent("Chosen"),
+            asOffered: [gone, away, here, other]
+        )
+
+        XCTAssertEqual(outcome.exported.map(\.lastPathComponent), ["Here.txt"])
+        XCTAssertEqual(outcome.failures, [BookExportFailure(name: "Absent.txt", reason: BookExportWording.noLongerAvailable)])
+        XCTAssertEqual(outcome.booksInCloud, [BookExportBookName(away.book)])
+    }
+
     /// An export through the coordinated copy writes the book's file under the
     /// name the plan chose: a name that is taken is followed by a number, and
     /// the file that was there is untouched.

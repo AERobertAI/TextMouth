@@ -216,6 +216,12 @@ extension BookExportWording {
         InterfaceText.line("bookExport.noTranscriptTextReason", "The transcript's Markdown text is unavailable.")
     }
 
+    /// The selection was still on the screen when the book lost this item.
+    static var noLongerAvailable: String {
+        // Translators: The Export dialog has just named the file or list. It was available when the dialog opened.
+        InterfaceText.line("bookExport.noLongerAvailable", "This item is no longer available to export.")
+    }
+
     /// A sheet must never refer to another recording after a failed export.
     static var missingCueAudio: String {
         // Translators: Why an audiobook's list of chapters could not be exported. CUE is the file format.

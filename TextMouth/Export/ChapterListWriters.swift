@@ -31,6 +31,8 @@ package struct ChapterListEntry: Equatable, Sendable {
 package enum ChapterListExportError: LocalizedError, Equatable {
     /// The book's package keeps no content index to take its headings from.
     case noHeadings
+    /// No entry still has a place in the book when the export reads it.
+    case noEntries
     /// Audacity labels mark one audio file, and the book's audio is in
     /// `fileCount` files.
     case severalFiles(fileCount: Int)
@@ -39,6 +41,8 @@ package enum ChapterListExportError: LocalizedError, Equatable {
         switch self {
         case .noHeadings:
             return BookExportWording.noHeadingsReason
+        case .noEntries:
+            return BookExportWording.emptyChapterList
         case let .severalFiles(fileCount):
             return BookExportWording.labelsNeedOneFileReason(fileCount: fileCount)
         }
@@ -109,9 +113,11 @@ package enum ChapterListFormat: String, CaseIterable, Sendable {
 
     /// The file's bytes for `entries`, the chapters or places of the book
     /// `book`. Audacity labels are points at each entry's start, in UTF-8.
-    /// - Throws: `ChapterListExportError.severalFiles` for labels of entries
-    ///   in more than one audio file.
+    /// - Throws: `ChapterListExportError.noEntries` for an empty list, or
+    ///   `.severalFiles` for labels of entries in more than one audio file.
     package func fileBytes(of entries: [ChapterListEntry], book: ExportBookDetails) throws -> Data {
+        // Bookmarks or their tracks can disappear while the dialog is open.
+        guard !entries.isEmpty else { throw ChapterListExportError.noEntries }
         switch self {
         case .cueSheet:
             return CueSheetWriter.fileBytes(of: entries, title: book.title, performer: book.author)

@@ -83269,6 +83269,18 @@
         }
       }
     },
+    "bookExport.emptyChapterList" : {
+      "comment" : "Why no file was exported when none of the book's headings or bookmarks still has a position in the audio.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No entries in this list point to a position in the book's audio."
+          }
+        }
+      }
+    },
     "bookExport.export" : {
       "comment" : "The button in the Export dialog that exports the checked items.\nThe title of the Export button in a reader's toolbar.",
       "extractionState" : "manual",
@@ -89697,6 +89709,18 @@
           "stringUnit" : {
             "state" : "machine_translated",
             "value" : "TextMouth 尚未讀取這本書的標題。請先打開這本書一次，然後再次輸出。"
+          }
+        }
+      }
+    },
+    "bookExport.noLongerAvailable" : {
+      "comment" : "The Export dialog has just named the file or list. It was available when the dialog opened.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This item is no longer available to export."
           }
         }
       }
