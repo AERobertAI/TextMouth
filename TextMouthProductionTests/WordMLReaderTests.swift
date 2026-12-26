@@ -509,23 +509,40 @@ final class WordMLReaderTests: XCTestCase {
         XCTAssertEqual(odfPlainText(try XCTUnwrap(read(document(body: body), "30 nested tables"))), "deep words")
     }
 
-    /// Twenty thousand cells in one row are read inside the budget and
-    /// quickly, and a ring of styles ends.
+    /// Count the work of a large row and a style loop independently of the
+    /// machine's load. The other hostile inputs still use the hang guard.
     func testManyCellsAndStyleLoops() throws {
-        let cells = String(repeating: "<w:tc><w:p><w:r><w:t>c</w:t></w:r></w:p></w:tc>", count: 20_000)
-        let html = try XCTUnwrap(read(document(body: "<w:tbl><w:tr>\(cells)</w:tr></w:tbl>"), "20,000 cells"))
+        let count = 20_000
+        let cells = String(repeating: "<w:tc>\(paragraph("c"))</w:tc>", count: count)
+        let row = Data(document(body: "<w:tbl><w:tr>\(cells)</w:tr></w:tbl>").utf8)
+        // A run, a paragraph and a cell cost 17 + 64 + 64 units of
+        // RTFBlockBuilder's budget. Allow the table's close, but catch a
+        // second pass charging the cells again, or an uncharged row.
+        let html = try DocumentByteLimit.$current.withValue(Int64(160 * count)) {
+            try WordMLDocumentReader.html(from: row, includesPages: true)
+        }
         XCTAssertEqual(odfBodyLines(html).count, 3)
+        XCTAssertEqual(html.components(separatedBy: "<td><p>c</p></td>").count - 1, count)
+        let tooLittle = Int64(100 * count)
+        try DocumentByteLimit.$current.withValue(tooLittle) {
+            XCTAssertThrowsError(try WordMLDocumentReader.html(from: row, includesPages: true)) {
+                XCTAssertEqual($0 as? DocumentTooLargeError, DocumentTooLargeError(limit: tooLittle))
+            }
+        }
 
+        // The 64th style must contribute its heading and the 65th must
+        // never hide it, even with a ring of 2,000 ancestors to follow.
         var styles = "<w:styles>"
         for index in 0..<2_000 {
-            styles += "<w:style w:type=\"paragraph\" w:styleId=\"S\(index)\"><w:basedOn w:val=\"S\((index + 1) % 2_000)\"/></w:style>"
+            styles += "<w:style w:type=\"paragraph\" w:styleId=\"S\(index)\"><w:basedOn w:val=\"S\((index + 1) % 2_000)\"/>"
+            if index == 63 { styles += "<w:name w:val=\"heading 2\"/>" }
+            if index == 64 { styles += "<w:rPr><w:vanish/></w:rPr>" }
+            styles += "</w:style>"
         }
         styles += "</w:styles>"
-        let looped = try XCTUnwrap(read(
-            document(body: "<w:p><w:pPr><w:pStyle w:val=\"S0\"/></w:pPr><w:r><w:t>words</w:t></w:r></w:p>", head: styles),
-            "a ring of 2,000 styles"
-        ))
-        XCTAssertEqual(odfPlainText(looped), "words")
+        let body = "<w:p><w:pPr><w:pStyle w:val=\"S0\"/></w:pPr><w:r><w:t>words</w:t></w:r></w:p>"
+        let looped = try WordMLDocumentReader.html(from: Data(document(body: body, head: styles).utf8), includesPages: true)
+        XCTAssertEqual(odfBodyLines(looped), [page(1) + "<h2>words</h2>"])
     }
 
     /// Text past the byte limit is refused.
