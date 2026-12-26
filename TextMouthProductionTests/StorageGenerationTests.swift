@@ -40,6 +40,22 @@ final class StorageGenerationTests: XCTestCase {
         XCTAssertTrue(FileManager.default.fileExists(atPath: TextMouthPaths.libraryIndexFile.path))
     }
 
+    /// What a test logs stays in its own data directory, the lines still queued as it ends too. One that came late went into
+    /// this Mac's Logs folder, where the next test counted it with its own.
+    func testTheLastLinesOfATestStayInItsOwnDataDirectory() throws {
+        let before = TextMouthPaths.root
+        let own = try makeCurrentDataDirectory("GenerationLog")
+        try TextMouthPaths.ensureDirectoryStructure()
+        // So many lines that the last ones are still queued.
+        let name = "GENERATION_LOG \(UUID().uuidString)"
+        for number in 1...200 { TextMouthPaths.appendLog(to: .debug, message: "\(name) \(number)") }
+
+        restoreDataDirectory(before)
+
+        let logs = own.appendingPathComponent(TextMouthPaths.logsFolderName, isDirectory: true)
+        XCTAssertEqual(logMessages(in: logs).filter { $0.hasPrefix(name) }.count, 200)
+    }
+
     /// A move refused before anything is copied keeps the generation: the
     /// same number and the same root.
     func testARefusedMoveKeepsTheGeneration() throws {
