@@ -20,8 +20,13 @@ struct SoupChecksum {
     /// Mixes `text`'s UTF-8 bytes in, then a separator byte no UTF-8 text
     /// holds, so that adding "ab" then "c" differs from adding "a" then "bc".
     mutating func add(_ text: String) {
-        for byte in text.utf8 {
-            value = (value ^ UInt64(byte)) &* 0x0000_0100_0000_01b3
+        // The bytes themselves, not `text.utf8`, whose every step is a call
+        // in a Debug build: a run of the corpus adds some 70 MB.
+        var text = text
+        value = text.withUTF8 { bytes in
+            var sum = value
+            for byte in bytes { sum = (sum ^ UInt64(byte)) &* 0x0000_0100_0000_01b3 }
+            return sum
         }
         value = (value ^ 0xff) &* 0x0000_0100_0000_01b3
     }
