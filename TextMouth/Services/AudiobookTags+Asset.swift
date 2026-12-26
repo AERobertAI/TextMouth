@@ -2,32 +2,29 @@ import AVFoundation
 import TextMouthParsers
 
 extension AudiobookTags {
-    /// The series and the narrator (FR110, FR114) that `asset`, an audio file
-    /// AVFoundation opens, names in an ID3 tag, as an MP3 does, or under a
-    /// plain name. None of these tags has a common name in AVFoundation, so
-    /// every item the file has is looked at. An MPEG-4 file's are read by
-    /// hand (`MPEG4Tags`). Reading tags never fails: what can't be read is
-    /// passed by.
-    static func details(ofAsset asset: AVAsset, author: String) async -> NamedDetails {
+    /// Read the metadata once to fill the common fields missing from a
+    /// FLAC file (B302) and gather the series and narrators (FR110, FR114).
+    /// The first Vorbis comment of each name wins for the common fields.
+    /// Keep repeats for narrators and resolve them with the author known.
+    static func filling(_ common: OwnAudioTags, from asset: AVAsset) async -> OwnAudioTags {
         var tags: [Tag] = []
+        var comments: [String: String] = [:]
         for item in (try? await asset.load(.metadata)) ?? [] {
-            tags += await self.tags(of: item)
-        }
-        return details(of: tags, author: author)
-    }
-
-    /// The title, author, album, genre, and date that `asset` names in Vorbis
-    /// comments, as a FLAC file does: AVFoundation reads the comments, but
-    /// leaves them out of its common metadata (B302). As in an Ogg file, a
-    /// name counts in any letter case, and the first of a name wins.
-    static func vorbisComments(ofAsset asset: AVAsset) async -> OwnAudioTags {
-        var values: [String: String] = [:]
-        for item in (try? await asset.load(.metadata)) ?? [] where item.identifier?.rawValue.hasPrefix("vorb/") == true {
-            for (name, value) in await tags(of: item) where values[name.uppercased()] == nil {
-                values[name.uppercased()] = value.trimmingCharacters(in: .whitespacesAndNewlines)
+            // A book can have two more comments for every chapter.
+            // The chapter reader handles their times and names separately.
+            let identifier = item.identifier?.rawValue ?? ""
+            if identifier.lowercased().hasPrefix("vorb/chapter") { continue }
+            let fields = await self.tags(of: item)
+            tags += fields
+            guard identifier.hasPrefix("vorb/") else { continue }
+            for (name, value) in fields {
+                let key = name.uppercased()
+                if comments[key] == nil { comments[key] = value.trimmingCharacters(in: .whitespacesAndNewlines) }
             }
         }
-        return OwnAudioTags(vorbisComments: values)
+        var result = common.filling(from: OwnAudioTags(vorbisComments: comments))
+        result.details = details(of: tags, author: result.artist)
+        return result
     }
 
     /// The text tags `item` holds, by the name its own format gives them. An

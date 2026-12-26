@@ -73,9 +73,8 @@ struct SpeechExportChapterFile: Equatable, Sendable {
 ///
 /// An encode blocks the thread it runs on, as the export's other steps do,
 /// so the export calls it on its background thread, never the main one.
-/// Stop reaches it through the export's `BookExportCancellation`, which the
-/// encode watches while the renderer works, so a long book's encode ends
-/// within a fraction of a second of Stop, leaving nothing at its
+/// Stop reaches the reader and renderer through the export's
+/// `BookExportCancellation`, leaving nothing at its
 /// destination.
 enum SpeechExportEncoder {
     /// Joins `chapters`, files in `folder` by their plain names, into one
@@ -136,22 +135,20 @@ enum SpeechExportEncoder {
         let renderFormat = format.exportFormat.renderFormat
 
         do {
-            try AsyncBridge.waitForResult {
+            try cancellation.waitForAudio {
                 let loaded = try await AudioEditBase.load(folder.appendingPathComponent(base.name), name: base.name)
                 // The chapter files are the processed stretches the timeline
                 // names, which come from the scratch folder; a joined
                 // timeline has no takes, which would come from the package.
                 let sources = AudioEditComposition.Sources(base: loaded, package: folder, scratch: folder)
-                try await cancellation.stopping {
-                    _ = try await AudioEditRenderer.render(
-                        timeline,
-                        sources: sources,
-                        to: destination,
-                        format: renderFormat,
-                        metadata: metadata,
-                        progress: progress
-                    )
-                }
+                _ = try await AudioEditRenderer.render(
+                    timeline,
+                    sources: sources,
+                    to: destination,
+                    format: renderFormat,
+                    metadata: metadata,
+                    progress: progress
+                )
             }
         } catch let stop as CancellationError {
             // The renderer removes its file when Stop ends it partway; a file

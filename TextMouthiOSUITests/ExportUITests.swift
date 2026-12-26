@@ -17,7 +17,7 @@ import XCTest
 /// the files go into a folder of the test's own, and spoken audio's Export is
 /// never pressed: it would speak (its rows are read, and audited, switched on).
 ///
-/// Five tests, since each interface test costs the planner 25 seconds, and a
+/// Six tests, since each interface test costs the planner 25 seconds, and a
 /// third iPhone job begins past 1,600 seconds of tests (`ios_ui_tests.py`).
 @MainActor
 final class ExportUITests: TextMouthUITestCase {
@@ -293,6 +293,56 @@ final class ExportUITests: TextMouthUITestCase {
         XCTAssertTrue(done.waitForExistence(timeout: Self.patience), "The sheet never said what the export did:\n\(app.debugDescription)")
         XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: folder.path), ["\(Self.audiobookTitle).flac"])
         keepScreenshot(of: app, named: "Audio export done")
+        app.buttons["Close"].tap()
+        XCTAssertTrue(app.buttons["Book Actions"].appears(within: Self.patience))
+    }
+
+    /// A folder of recordings brings the Join switch just after the format.
+    /// Press it and verify both the count VoiceOver reads and the actual two
+    /// files. No playback or system folder picker is needed.
+    func testTurningOffJoinExportsBothTracksSeparately() throws {
+        let files = FileManager.default
+        let first = URL(fileURLWithPath: try writeSilentWAV(named: "01.wav", seconds: 2))
+        let second = URL(fileURLWithPath: try writeSilentWAV(named: "02.wav", seconds: 3))
+        // The fixture's parent and everything under it are removed at teardown.
+        let parent = first.deletingLastPathComponent()
+        let book = parent.appendingPathComponent(Self.audiobookTitle, isDirectory: true)
+        try files.createDirectory(at: book, withIntermediateDirectories: false)
+        for track in [first, second] {
+            try files.moveItem(at: track, to: book.appendingPathComponent(track.lastPathComponent))
+        }
+        let folder = parent.appendingPathComponent("Converted", isDirectory: true)
+        let app = try launchIntoTheReader(sendingBookAt: book.path, environment: ["TEXTMOUTH_EXPORT_TO": folder.path])
+        let title = "Export \(Self.audiobookTitle)"
+        _ = try openReaderSheet("Export this book", titled: title, waitingFor: "Cancel", in: app)
+        let row = app.buttons["Convert audio to"]
+        let join = "Join the tracks into one file"
+        XCTAssertTrue(row.appears(within: Self.patience))
+        XCTAssertEqual(row.value as? String, "Unchanged")
+        XCTAssertFalse(app.switches[join].exists)
+        let choices = app.navigationBars["Convert audio to"]
+        tap(row, until: choices, in: app, what: "the audio formats")
+        app.buttons["FLAC"].tap()
+        XCTAssertTrue(choices.waitForNonExistence(timeout: Self.patience))
+
+        let control = kindSwitch(join, in: app)
+        XCTAssertTrue(control.appears(within: Self.patience))
+        XCTAssertEqual(control.value as? String, "1")
+        XCTAssertEqual(row.value as? String, "FLAC")
+        assertOrder(["Audio as FLAC", "Convert audio to", join], in: try elementsOfSheet(titled: title, in: app))
+        press(switch: control, expecting: false, in: app)
+        XCTAssertTrue(kindSwitch("Audio as FLAC, 2 files", in: app).appears(within: Self.patience))
+
+        app.buttons["Export"].tap()
+        let done = app.staticTexts["Exported 2 items to Converted."]
+        XCTAssertTrue(done.waitForExistence(timeout: Self.patience), app.debugDescription)
+        let exported = folder.appendingPathComponent(Self.audiobookTitle)
+        let names = try files.contentsOfDirectory(atPath: exported.path).sorted()
+        XCTAssertEqual(names.count, 2)
+        XCTAssertTrue(names.allSatisfy { $0.hasSuffix(".flac") }, "\(names)")
+        app.buttons["Close"].tap()
+        XCTAssertTrue(app.buttons["Book Actions"].appears(within: Self.patience))
+        XCTAssertFalse(app.navigationBars[title].exists)
     }
 
     // MARK: - The Largest Text

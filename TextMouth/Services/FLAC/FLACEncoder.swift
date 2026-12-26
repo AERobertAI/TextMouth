@@ -2,12 +2,11 @@ import AVFoundation
 import CryptoKit
 
 /// Writes one FLAC file (FMT39). Core Audio's own FLAC encoder makes the
-/// frames, and this writes what stands before them: Core Audio's FLAC files
-/// have no tags, and a tag put in afterwards would mean copying the whole
-/// file. So the file is, by the FLAC format (RFC 9639): the four letters
-/// "fLaC"; the STREAMINFO block, which `finish()` writes again with the length
-/// and the checksum only the end knows; the Vorbis comment block (`FLACTag`);
-/// and the frames.
+/// frames except for a recording too short for one packet. Core Audio's
+/// FLAC files have no tags, and adding them afterwards would mean copying
+/// the whole file. Write "fLaC", STREAMINFO and the Vorbis comment block
+/// (`FLACTag`) before the frames. Only `finish()` knows enough to fill in
+/// the length and checksum in STREAMINFO (RFC 9639).
 ///
 /// The checksum is the MD5 of the samples, which any FLAC program can check a
 /// file against.
@@ -38,6 +37,8 @@ final class FLACEncoder {
     private var checksum = Insecure.MD5()
     /// How many frames of sound were handed over.
     private(set) var framesEncoded: Int64 = 0
+    /// Only until the first complete packet, when Core Audio can take over.
+    private var firstBlock = Data()
     /// The sizes of the smallest and the largest FLAC frame so far, in bytes.
     private var frameSizes: ClosedRange<Int>?
     /// Whether `finish()` completed.
@@ -50,6 +51,12 @@ final class FLACEncoder {
     /// `bitsPerSample` bits, with the tags `tag`.
     /// - Throws: `AudioEditError.renderFailed`; nothing is left at `url` then.
     init(writingTo url: URL, sampleRate: Double, channels: Int, bitsPerSample: Int, tag: FLACTag) throws {
+        // Validate the values before narrowing them for Core Audio and the
+        // 20-bit sample rate in STREAMINFO.
+        guard Self.bitDepths.contains(bitsPerSample), (1...Self.maximumChannels).contains(channels),
+              (1...1_048_575).contains(sampleRate.rounded()) else {
+            throw AudioEditError.renderFailed("invalid FLAC input format") // l10n: no (debug log)
+        }
         var pcm = AudioStreamBasicDescription(
             mSampleRate: sampleRate,
             mFormatID: kAudioFormatLinearPCM,
@@ -70,11 +77,11 @@ final class FLACEncoder {
         let layout = AVAudioChannelLayout(layoutTag: kAudioChannelLayoutTag_DiscreteInOrder | UInt32(channels))
         // Core Audio fills in how many frames of sound a FLAC frame holds.
         var size = UInt32(MemoryLayout<AudioStreamBasicDescription>.size)
-        guard Self.bitDepths.contains(bitsPerSample), (1...Self.maximumChannels).contains(channels),
-              AudioFormatGetProperty(kAudioFormatProperty_FormatInfo, 0, nil, &size, &flac) == noErr,
+        guard AudioFormatGetProperty(kAudioFormatProperty_FormatInfo, 0, nil, &size, &flac) == noErr,
               let input = channels > 2 ? AVAudioFormat(streamDescription: &pcm, channelLayout: layout) : AVAudioFormat(streamDescription: &pcm),
               let encoded = channels > 2 ? AVAudioFormat(streamDescription: &flac, channelLayout: layout) : AVAudioFormat(streamDescription: &flac),
-              let converter = AVAudioConverter(from: input, to: encoded), converter.maximumOutputPacketSize > 0 else {
+              let converter = AVAudioConverter(from: input, to: encoded), converter.maximumOutputPacketSize > 0,
+              (16...65_535).contains(encoded.streamDescription.pointee.mFramesPerPacket) else {
             throw AudioEditError.renderFailed("no FLAC encoder for \(sampleRate) Hz, \(channels) channels, \(bitsPerSample) bits") // l10n: no (a technical reason for the debug log (AudioEditError.renderFailed); the listener hears its fixed sentence)
         }
         let comment = tag.encoded()
@@ -113,32 +120,59 @@ final class FLACEncoder {
     /// was made for, and writes the FLAC frames that are ready.
     /// - Throws: `AudioEditError.renderFailed`.
     func encode(interleaved samples: UnsafeRawBufferPointer) throws {
+        let stride = Int(input.streamDescription.pointee.mBytesPerFrame)
+        guard !samples.isEmpty else { return }
+        // A block must end on a frame boundary, and the total length must
+        // fit the 36 bits in STREAMINFO.
+        let count = samples.count / stride
+        guard samples.count.isMultiple(of: stride), count <= UInt32.max,
+              Int64(count) < (1 << 36) - framesEncoded else {
+            throw AudioEditError.renderFailed("invalid FLAC input length") // l10n: no (debug log)
+        }
+        checksum.update(bufferPointer: samples)
+        framesEncoded += Int64(count)
+        // Core Audio returns no packets for less than one block. Wait for
+        // enough sound instead of adding as much as 0.576 s at 8 kHz.
+        if framesEncoded < framesInAFLACFrame {
+            firstBlock.append(contentsOf: samples)
+            return
+        }
+        if !firstBlock.isEmpty {
+            try firstBlock.withUnsafeBytes { try submit($0) }
+            firstBlock = Data()
+        }
+        try submit(samples)
+    }
+
+    /// Feeds a complete number of interleaved sample frames to Core Audio.
+    private func submit(_ samples: UnsafeRawBufferPointer) throws {
         let frames = samples.count / Int(input.streamDescription.pointee.mBytesPerFrame)
-        guard frames > 0, let start = samples.baseAddress else { return }
-        guard let buffer = AVAudioPCMBuffer(pcmFormat: input, frameCapacity: AVAudioFrameCount(frames)) else {
+        guard let start = samples.baseAddress,
+              let buffer = AVAudioPCMBuffer(pcmFormat: input, frameCapacity: AVAudioFrameCount(frames)),
+              let destination = buffer.mutableAudioBufferList.pointee.mBuffers.mData else {
             throw AudioEditError.renderFailed("no memory for \(frames) frames") // l10n: no (a technical reason for the debug log (AudioEditError.renderFailed); the listener hears its fixed sentence)
         }
         buffer.frameLength = AVAudioFrameCount(frames)
-        buffer.mutableAudioBufferList.pointee.mBuffers.mData?.copyMemory(from: start, byteCount: samples.count)
-        checksum.update(bufferPointer: samples)
-        framesEncoded += Int64(frames)
+        destination.copyMemory(from: start, byteCount: samples.count)
         try convert(buffer)
     }
 
     /// Encodes what Core Audio still holds, writes the first block again with
     /// the length and the checksum, and closes the file, which is complete.
-    /// Core Audio gives nothing at all for a sound shorter than one FLAC frame,
-    /// 4,608 samples (measured on macOS 27), so silence fills that frame: a
-    /// tenth of a second at 44,100 Hz.
+    /// A recording that fits in less than a block has one verbatim frame.
     /// - Throws: `AudioEditError.renderFailed`; the file is removed when the
     ///   encoder goes.
     func finish() throws {
-        let missing = framesInAFLACFrame - Int(framesEncoded)
-        if missing > 0 {
-            let silence = [UInt8](repeating: 0, count: missing * Int(input.streamDescription.pointee.mBytesPerFrame))
-            try silence.withUnsafeBytes { try encode(interleaved: $0) }
+        if firstBlock.isEmpty {
+            if framesEncoded > 0 { try convert(nil) }
+            guard frameSizes != nil else {
+                throw AudioEditError.renderFailed("no FLAC frames written") // l10n: no (debug log)
+            }
+        } else {
+            let stream = input.streamDescription.pointee
+            let frame = Self.verbatimFrame(firstBlock, channels: Int(stream.mChannelsPerFrame), width: Int(stream.mBitsPerChannel) / 8)
+            try frame.withUnsafeBytes { try writeFrame($0) }
         }
-        try convert(nil)
         do {
             try file.seek(toOffset: UInt64("fLaC".utf8.count + 4))
             try file.write(contentsOf: streamInfo())
@@ -170,16 +204,60 @@ final class FLACEncoder {
 
     /// Writes the FLAC frames in `output`, noting their sizes.
     private func writeFrames() throws {
-        guard output.packetCount > 0, let packets = output.packetDescriptions else { return }
+        guard output.packetCount > 0 else { return }
+        guard let packets = output.packetDescriptions else {
+            throw AudioEditError.renderFailed("missing FLAC packet descriptions") // l10n: no (debug log)
+        }
         for packet in UnsafeBufferPointer(start: packets, count: Int(output.packetCount)) {
-            let size = Int(packet.mDataByteSize)
-            frameSizes = frameSizes.map { min($0.lowerBound, size)...max($0.upperBound, size) } ?? size...size
-            do {
-                try file.write(contentsOf: UnsafeRawBufferPointer(start: output.data + Int(packet.mStartOffset), count: size))
-            } catch {
-                throw AudioEditRenderer.failure(error)
+            try writeFrame(UnsafeRawBufferPointer(start: output.data + Int(packet.mStartOffset), count: Int(packet.mDataByteSize)))
+        }
+    }
+
+    /// Both kinds of frame count toward the size range in STREAMINFO.
+    private func writeFrame(_ frame: UnsafeRawBufferPointer) throws {
+        let size = frame.count
+        frameSizes = frameSizes.map { min($0.lowerBound, size)...max($0.upperBound, size) } ?? size...size
+        do {
+            try file.write(contentsOf: frame)
+        } catch {
+            throw AudioEditRenderer.failure(error)
+        }
+    }
+
+    /// A single short final block (RFC 9639 §9). Use the rate and sample
+    /// depth from STREAMINFO, independent channels, fixed blocking, frame
+    /// number zero and a 16-bit block length minus one. Only the final block
+    /// may be smaller than 16 samples.
+    private static func verbatimFrame(_ samples: Data, channels: Int, width: Int) -> Data {
+        let frameBytes = channels * width
+        var frame = Data([0xff, 0xf8, 0x70, UInt8(channels - 1) << 4, 0])
+        frame += bigEndian(UInt64(samples.count / frameBytes - 1), bytes: 2)
+        frame.append(crc(frame, polynomial: UInt8(0x07)))
+        // One subframe per channel. The input is little-endian and
+        // interleaved, the stored integers are big-endian and consecutive.
+        for channel in 0..<channels {
+            frame.append(0x02) // Verbatim, no wasted bits.
+            for offset in stride(from: channel * width, to: samples.count, by: frameBytes) {
+                frame.append(contentsOf: samples[offset..<(offset + width)].reversed())
             }
         }
+        let footer = crc(frame, polynomial: UInt16(0x8005))
+        frame += bigEndian(UInt64(footer), bytes: 2)
+        return frame
+    }
+
+    /// The header's CRC-8 and the whole frame's CRC-16, both starting
+    /// at zero and reading each byte most significant bit first.
+    private static func crc<Word: FixedWidthInteger & UnsignedInteger>(_ data: Data, polynomial: Word) -> Word {
+        let highBit = Word(1) << (Word.bitWidth - 1)
+        var value: Word = 0
+        for byte in data {
+            value ^= Word(byte) << (Word.bitWidth - 8)
+            for _ in 0..<8 {
+                value = (value << 1) ^ (value & highBit == 0 ? 0 : polynomial)
+            }
+        }
+        return value
     }
 
     // MARK: The Blocks
@@ -198,7 +276,7 @@ final class FLACEncoder {
         let stream = input.streamDescription.pointee
         let block = UInt64(framesInAFLACFrame)
         let sound = UInt64(stream.mSampleRate.rounded()) << 44 | UInt64(stream.mChannelsPerFrame - 1) << 41
-            | UInt64(stream.mBitsPerChannel - 1) << 36 | UInt64(framesEncoded) & (1 << 36 - 1)
+            | UInt64(stream.mBitsPerChannel - 1) << 36 | UInt64(framesEncoded)
         return Self.bigEndian(block, bytes: 2) + Self.bigEndian(block, bytes: 2)
             + Self.bigEndian(UInt64(frameSizes?.lowerBound ?? 0), bytes: 3) + Self.bigEndian(UInt64(frameSizes?.upperBound ?? 0), bytes: 3)
             + Self.bigEndian(sound, bytes: 8) + Data(checksum.finalize())

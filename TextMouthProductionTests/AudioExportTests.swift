@@ -2,6 +2,7 @@ import AVFoundation
 import os
 import XCTest
 @testable import TextMouth
+@testable import TextMouthExport
 @testable import TextMouthParsers
 
 /// Exporting edited audio (FR04): the formats Export offers, MP3 among them
@@ -45,6 +46,150 @@ final class AudioExportTests: XCTestCase {
         XCTAssertEqual(AudioRenderFormat.mp3.fileName(replacing: "Weir.mp3"), "Weir.mp3")
         XCTAssertEqual(AudioRenderFormat.aacM4A.fileName(replacing: "Weir.mp3"), "Weir.m4a")
         XCTAssertEqual(AudioRenderFormat.pcmAIFF.fileName(replacing: "Weir.aif"), "Weir.aif")
+    }
+
+    /// The measured shape of a short track. The tests only do arithmetic.
+    private static var shortClip: AudioEditBase {
+        AudioEditBase(
+            url: URL(fileURLWithPath: "/clip.wav"), sampleRate: 48_000, channelCount: 1,
+            frames: 1_000, format: AudioStreamBasicDescription(), bitRate: nil, chapters: []
+        )
+    }
+
+    /// At the rate of a stereo introduction, 6,000 short mono clips would
+    /// each round up a third of a frame. That would add a quarter second.
+    func testTrackBoundariesRoundOnceForTheAudioAndItsChapterList() throws {
+        let clip = Self.shortClip
+        let spans = try AudioExportJob.spans(of: Array(repeating: clip, count: 6_000), at: Self.rate)
+        XCTAssertEqual(spans.count, 6_000)
+        let last = try XCTUnwrap(spans.last)
+        XCTAssertEqual(last.start + last.length, 1_000_000)
+        XCTAssertEqual(spans.prefix(3).map(\.start), [0, 167, 333])
+        // A track shorter than half a frame cannot silently disappear.
+        XCTAssertThrowsError(try AudioExportJob.spans(of: [clip], at: 1))
+    }
+
+    /// A corrupt length or an estimate beyond the largest integer can
+    /// trap the host if converted without a range check.
+    func testImpossibleAudioLengthsAndDiskEstimatesCannotOverflow() throws {
+        try TestMachine.skipUnlessGitHubRunner("A regression in numeric bounds could stop the test host")
+        let clip = Self.shortClip
+        XCTAssertThrowsError(try AudioExportJob.spans(of: [clip], at: .infinity))
+        XCTAssertEqual(try AudioEditBase.frame(at: 0.25, rate: Self.rate), 2_000)
+        XCTAssertThrowsError(try AudioEditBase.frame(at: .greatestFiniteMagnitude, rate: Self.rate))
+        XCTAssertThrowsError(try AudioEditBase.frame(at: 1, rate: 0.01))
+        XCTAssertThrowsError(try AudioEditBase.frame(at: 1, rate: Double(Int32.max) + 1))
+        XCTAssertEqual(AudioExportJob.estimatedBytes(for: 10, growingFrom: 3, to: 1), 4)
+        XCTAssertEqual(AudioExportJob.estimatedBytes(for: .max, growingFrom: 1, to: 8), .max)
+        let file = BookExportFile(source: .copy(clip.url), path: "clip.wav", byteCount: .max)
+        let item = BookExportItem(kind: .audio, folderName: "Audio", files: [file, file], fileInCloud: nil)
+        XCTAssertEqual(item.byteCount, .max)
+    }
+
+    /// A length-only pass on the generated three-tone sample retains no
+    /// chapter titles. A normal read of the same file must still see them.
+    func testMeasuringTracksWithoutKeepingTheirChapters() async throws {
+        let file = FLACCueSheetReaderTests.sample
+        let whole = try await AudioEditBase.load(file, name: file.lastPathComponent)
+        let measured = try await AudioEditBase.load(file, name: file.lastPathComponent, readingChapters: false)
+        XCTAssertEqual(whole.chapters.count, 3)
+        XCTAssertTrue(measured.chapters.isEmpty)
+        XCTAssertEqual(measured.frames, whole.frames)
+        XCTAssertEqual(measured.sampleRate, whole.sampleRate)
+    }
+
+    /// The MPEG-4 tag pass reopens the base independently of the reader.
+    /// Lose the file after measuring it. An unchecked open used to pass
+    /// the path to the framework and silently return a title alone.
+    func testTheTagReaderChecksTheFileAgainBeforeOpeningIt() async throws {
+        let (sources, folder) = try await makeSources(seconds: 1)
+        let original = sources.base.url
+        try FileManager.default.moveItem(at: original, to: folder.appendingPathComponent("Moved.caf"))
+        do {
+            _ = try await AudioEditRenderer.metadataItems(
+                from: original, overriding: AudioRenderMetadata(title: "Canal Survey", author: nil)
+            )
+            XCTFail("The missing base was accepted for tags")
+        } catch AudioEditError.missingAudio(let name) {
+            XCTAssertEqual(name, original.lastPathComponent)
+        }
+    }
+
+    /// The renderer can open a book's tracks one at a time after the
+    /// export has measured them. With a missing second file the first
+    /// must already have reached the scratch output. A render replacing
+    /// an earlier file must still check every source before it starts.
+    func testJoinedTracksOpenInTurnOnlyForANewFile() async throws {
+        let (sources, folder) = try await makeSources(seconds: 1)
+        let timeline = AudioEditTimeline(
+            sampleRate: Self.rate,
+            takes: [(sources.base.url.lastPathComponent, 8_000), ("gone.caf", 8_000)],
+            chapters: []
+        )
+        let file = folder.appendingPathComponent("joined.caf")
+        let previous = Data("earlier file".utf8)
+        for replacing in [false, true] {
+            if replacing { try previous.write(to: file) }
+            let progress = ProgressLog()
+            do {
+                _ = try await AudioEditRenderer.render(
+                    timeline, sources: sources, to: file, format: .pcmCAF,
+                    metadata: AudioRenderMetadata(title: "Canal Survey", author: nil),
+                    fillingUpTo: AudioExportJob.lengthTolerance, progress: { progress.record($0) }
+                )
+                XCTFail("Rendered two tracks with only one present")
+            } catch AudioEditError.missingAudio(let name) {
+                XCTAssertEqual(name, "gone.caf")
+            }
+            if replacing {
+                XCTAssertNil(progress.last)
+                XCTAssertEqual(try Data(contentsOf: file), previous)
+            } else {
+                XCTAssertEqual(progress.last, 0.5)
+                XCTAssertFalse(FileManager.default.fileExists(atPath: file.path))
+            }
+        }
+    }
+
+    /// Model two readers each delivering 0.12 seconds less than promised.
+    /// The first fits the book's allowance. Reusing that allowance for the
+    /// second used to replace 0.24 seconds of the book with silence.
+    func testASecondShortReadCannotSpendTheSameAllowanceAgain() async throws {
+        let (sources, _) = try await makeSources(seconds: 1)
+        let pieces = try await AudioEditStretchSound.pieces(of: sources.base.timeline, sources: sources)
+        let source = try XCTUnwrap(pieces.first)
+        let short = AudioEditStretchSound.Piece(
+            asset: source.asset, track: source.track, range: source.range,
+            length: source.length + 960, sourceEnd: source.sourceEnd
+        )
+        var written = 0
+        do {
+            try await AudioEditRenderer.readStretches(
+                .opened([short, short]), timelineRate: Self.rate,
+                settings: .make(.pcmCAF, for: sources.base),
+                fillingUpTo: AudioExportJob.lengthTolerance, progress: nil
+            ) { written += CMSampleBufferGetNumSamples($0) }
+            XCTFail("The second short read was padded too")
+        } catch AudioEditError.renderFailed {
+            XCTAssertEqual(written, 8_960 + 8_000)
+        }
+    }
+
+    /// The decoder's answer can race Stop. A final packet or a decoder
+    /// error after Stop must both be heard as a cancellation.
+    func testStopWinsOverTheRenderersLateResult() {
+        for failed in [true, false] {
+            let stop = BookExportCancellation()
+            XCTAssertThrowsError(try stop.waitForAudio {
+                stop.cancel()
+                if failed { throw AudioEditError.unreadableAudio }
+                return 1
+            }) { XCTAssertTrue($0 is CancellationError, "\($0)") }
+        }
+        let running = BookExportCancellation()
+        XCTAssertThrowsError(try running.waitForAudio { () -> Void in
+            throw AudioEditError.unreadableAudio
+        }) { XCTAssertEqual($0 as? AudioEditError, .unreadableAudio) }
     }
 
     // MARK: - MP3 With the Built-In LAME
