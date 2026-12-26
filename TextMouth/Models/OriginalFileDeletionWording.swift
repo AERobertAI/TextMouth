@@ -15,12 +15,23 @@ struct OriginalFileDeletionWording: Equatable {
     let mode: RemovalMode
     /// The file's name, when one is known.
     let fileName: String?
+    /// The names of the other volumes read with it, which go with it (FU122);
+    /// none for one file.
+    let otherFileNames: [String]
 
     /// The words for deleting the file named `fileName` with "Move to Trash
     /// instead of deleting" set to `movesToTrash`.
-    init(movesToTrash: Bool, fileName: String? = nil) {
+    init(movesToTrash: Bool, fileName: String? = nil, otherFileNames: [String] = []) {
         mode = .deleting(movesToTrash: movesToTrash)
         self.fileName = fileName
+        self.otherFileNames = otherFileNames
+    }
+
+    /// Every volume's name in curly quotes, listed in full, so that no file
+    /// goes unnamed: "“a.part1.rar” and “a.part2.rar”". Nil for one file.
+    private var fileList: String? {
+        guard let fileName, !otherFileNames.isEmpty else { return nil }
+        return CountWording.list(([fileName] + otherFileNames).map { "“\($0)”" })
     }
 
     // MARK: The Confirmation
@@ -28,6 +39,13 @@ struct OriginalFileDeletionWording: Equatable {
     /// The confirmation's title: "Move Original File to Trash?" or "Delete
     /// Original File Permanently?"
     var confirmationTitle: String {
+        if !otherFileNames.isEmpty {
+            return mode == .moveToTrash
+                // Translators: Title of the confirmation that asks whether to move the original files of a book just imported to the Trash. The book came in several files. Title case.
+                ? InterfaceText.line("originalFileDeletion.confirmTrashTitle.files", "Move Original Files to Trash?")
+                // Translators: Title of the confirmation that asks whether to delete the original files of a book just imported permanently. The book came in several files. Title case.
+                : InterfaceText.line("originalFileDeletion.confirmDeleteTitle.files", "Delete Original Files Permanently?")
+        }
         if mode == .moveToTrash {
             // Translators: Title of the confirmation that asks whether to move the original file of a book just imported to the Trash. Title case.
             return InterfaceText.line("originalFileDeletion.confirmTrashTitle", "Move Original File to Trash?")
@@ -55,6 +73,13 @@ struct OriginalFileDeletionWording: Equatable {
     /// original file, by name when the name is known. One whole sentence for
     /// each mode and each way of naming the file.
     private var question: String {
+        if let fileList {
+            return mode == .moveToTrash
+                // Translators: Question of the confirmation about the original files of a book just imported, which came in several files. %@ is the list of their names, each in quotation marks, such as “a.part1.rar” and “a.part2.rar”.
+                ? InterfaceText.line("originalFileDeletion.question.moveFiles", "Move the original files \(fileList) to the Trash?")
+                // Translators: Question of the confirmation about the original files of a book just imported, which came in several files. %@ is the list of their names, each in quotation marks, such as “a.part1.rar” and “a.part2.rar”.
+                : InterfaceText.line("originalFileDeletion.question.deleteFiles", "Delete the original files \(fileList) permanently?")
+        }
         switch (mode == .moveToTrash, fileName) {
         case (true, let name?):
             // Translators: Question of the confirmation about the original file of a book just imported. %@ is the file's name.
@@ -73,7 +98,14 @@ struct OriginalFileDeletionWording: Equatable {
 
     /// What becomes of the file once it is removed this way.
     var consequence: String {
-        mode == .moveToTrash
+        if !otherFileNames.isEmpty {
+            return mode == .moveToTrash
+                // Translators: Sentence of the confirmation about the original files of a book just imported, and the hint of its Move to Trash button: the files can be recovered from the Trash.
+                ? InterfaceText.line("originalFileDeletion.consequence.recoverFiles", "You can recover them from the Trash until the Trash is emptied.")
+                // Translators: Sentence of the confirmation about the original files of a book just imported, and the hint of its Delete Permanently button: the files are gone for good.
+                : InterfaceText.line("originalFileDeletion.consequence.filesRecovered", "They cannot be recovered.")
+        }
+        return mode == .moveToTrash
             // Translators: Sentence of the confirmation about the original file of a book just imported, and the hint of its Move to Trash button: the file can be recovered from the Trash.
             ? InterfaceText.line("originalFileDeletion.consequence.recover", "You can recover it from the Trash until the Trash is emptied.")
             // Translators: Sentence of the confirmation about the original file of a book just imported, and the hint of its Delete Permanently button: the file is gone for good.

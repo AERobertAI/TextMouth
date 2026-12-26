@@ -892,7 +892,7 @@ extension LibraryViewModel {
                     chapterNames: chapterNames
                 )
                 if case .book(let imported) = imported { self.lookForFile(withChecksum: imported.book.md5Hash) }
-                let request = request.reading(laterVolumes: collection.laterFiles)
+                let request = request.reading(laterVolumes: collection.laterFiles, stamps: collection.laterFileStamps)
                 let unread = RARVolumeNames.files(laterVolumes, without: collection.laterFiles)
                 DispatchQueue.main.sync {
                     switch imported {
@@ -920,7 +920,7 @@ extension LibraryViewModel {
                 DispatchQueue.main.sync {
                     self.completeZIPImport(
                         ZipImportResult(books: [], failures: [], cancellation: .whileExtracting),
-                        originalURL: url, folderPath: folderPath, request: request.reading(laterVolumes: laterVolumes))
+                        originalURL: url, folderPath: folderPath, request: request.reading(unread: laterVolumes))
                 }
             } catch {
                 // An archive of its own among them didn't fail with this one.

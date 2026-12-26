@@ -205,6 +205,57 @@ final class OriginalFileDeletionTests: XCTestCase {
         XCTAssertTrue(center.outstandingFailures().isEmpty)
     }
 
+    // MARK: - A Set of Volumes
+
+    /// The volumes a book was read from go together or not at all (FU122): a
+    /// later volume saved over since it was read keeps the whole set, and so
+    /// does one that may not be deleted, which Retry takes once it may be.
+    func testAVolumeThatCannotGoKeepsItsWholeSet() throws {
+        let center = cleanSharedFailureCenter()
+        let folder = try makeSandboxDirectory("VolumeSet")
+        let first = try writeOriginal(named: "Set.part1.rar", in: folder)
+        let second = try writeOriginal(named: "Set.part2.rar", in: folder)
+        let model = LibraryViewModel(initializeServices: false)
+        let firstStamp = try XCTUnwrap(FileStamp(of: first))
+        let secondStamp = try XCTUnwrap(FileStamp(of: second))
+        let deleted = CallLog<String>()
+        /// Deletes the set, recording what would have gone.
+        func delete() {
+            model.deleteOriginalFile(at: first, unchangedSince: firstStamp, and: [(second, secondStamp)]) {
+                deleted.record($0.lastPathComponent)
+            }
+        }
+
+        try FileManager.default.setAttributes([.immutable: true], ofItemAtPath: second.path)
+        addTeardownBlock { try? FileManager.default.setAttributes([.immutable: false], ofItemAtPath: second.path) }
+        delete()
+        XCTAssertEqual(deleted.calls, [], "a locked volume keeps the first")
+        XCTAssertEqual(center.outstandingFailures().map(\.key), [.originalFile(second.path)])
+
+        try FileManager.default.setAttributes([.immutable: false], ofItemAtPath: second.path)
+        center.retry(.originalFileCleanup)
+        XCTAssertEqual(deleted.calls, ["Set.part1.rar", "Set.part2.rar"])
+        XCTAssertTrue(center.outstandingFailures().isEmpty)
+
+        try Data("another file under the second volume's name".utf8).write(to: second)
+        delete()
+        XCTAssertEqual(deleted.calls.count, 2, "a changed volume keeps the first")
+        XCTAssertEqual(center.outstandingFailures().map(\.key), [.originalFile(second.path)])
+        XCTAssertNil(center.outstandingFailures().first?.retry)
+    }
+
+    /// The question about a set names every file it would remove.
+    func testTheQuestionAboutASetNamesEveryVolume() {
+        let wording = OriginalFileDeletionWording(
+            movesToTrash: false, fileName: "Set.part1.rar", otherFileNames: ["Set.part2.rar", "Set.part3.rar"]
+        )
+        XCTAssertEqual(wording.confirmationTitle, "Delete Original Files Permanently?")
+        XCTAssertEqual(wording.confirmationMessage, """
+            The book was imported. Delete the original files “Set.part1.rar”, “Set.part2.rar”, and “Set.part3.rar” \
+            permanently? They cannot be recovered.
+            """)
+    }
+
     // MARK: - The Trash
 
     /// With the Trash preference on, the original goes through the Trash

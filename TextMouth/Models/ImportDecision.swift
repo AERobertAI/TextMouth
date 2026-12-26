@@ -52,10 +52,18 @@ struct ImportRequest: Sendable {
     /// The later volumes that the archive imported was read from, which share
     /// the fate of the file it was chosen by (B281).
     var laterVolumes: [URL] = []
+    /// The stamps of `laterVolumes` from before the archive read them, as
+    /// `originalStamp` is of the first.
+    var laterStamps: [URL: FileStamp] = [:]
 
     /// A typed book or recording has no other source. Its owner keeps
     /// the draft or take until this reports the actual, indexed copy.
     var authoredResult: (@MainActor @Sendable (Result<Book, Error>) -> Void)?
+
+    /// The later volumes with their stamps, for their deletion with the first.
+    var laterOriginals: [(url: URL, stamp: FileStamp?)] {
+        laterVolumes.map { ($0, laterStamps[$0]) }
+    }
 
     /// Whether the batch the import belongs to was cancelled.
     var isCancelled: Bool { batch.isCancelled }
@@ -73,10 +81,26 @@ struct ImportRequest: Sendable {
         return request
     }
 
-    /// This request once the archive it imports was read from its first file and `laterVolumes`.
-    func reading(laterVolumes: [URL]) -> ImportRequest {
+    /// This request once the archive it imports was read from its first file
+    /// and `laterVolumes`, whose stamps `stamps` are. A volume without one
+    /// could never be told from another at its path later, so then "After
+    /// Importing a Book" leaves every file of the set.
+    func reading(laterVolumes: [URL], stamps: [URL: FileStamp]) -> ImportRequest {
         var request = self
         request.laterVolumes = laterVolumes
+        request.laterStamps = stamps
+        if !laterVolumes.allSatisfy({ stamps[$0] != nil }) {
+            request.appliesAfterImportingBehavior = false
+        }
+        return request
+    }
+
+    /// This request for an archive that was not read, with the files chosen
+    /// with it: they share its fate on the iPhone, and none is deleted.
+    func reading(unread files: [URL]) -> ImportRequest {
+        var request = self
+        request.laterVolumes = files
+        request.appliesAfterImportingBehavior = false
         return request
     }
 }
@@ -365,7 +389,8 @@ struct ImportDecisionWording: Equatable {
         case .originalFile(let original):
             let deletion = OriginalFileDeletionWording(
                 movesToTrash: movesToTrash,
-                fileName: original.url.lastPathComponent
+                fileName: original.url.lastPathComponent,
+                otherFileNames: decision.request.laterVolumes.map(\.lastPathComponent)
             )
             title = Self.counted(deletion.confirmationTitle, position: position, total: total)
             message = deletion.confirmationMessage

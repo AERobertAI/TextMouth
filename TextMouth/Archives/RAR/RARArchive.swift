@@ -99,7 +99,12 @@ package final class RARArchive {
     private let volumes: [any ArchiveVolume]
     /// The files of the volumes after the first: only those the archive's
     /// headers were read from.
-    package var laterFiles: [URL] { volumes.dropFirst().compactMap { ($0 as? ArchiveFileVolume)?.url } }
+    package var laterFiles: [URL] { laterFileVolumes.map(\.url) }
+    package var laterFileStamps: [URL: FileStamp] {
+        Dictionary(laterFileVolumes.compactMap { volume in volume.stamp.map { (volume.url, $0) } }, uniquingKeysWith: { first, _ in first })
+    }
+    /// The volumes after the first that are files.
+    private var laterFileVolumes: [ArchiveFileVolume] { volumes.dropFirst().compactMap { $0 as? ArchiveFileVolume } }
     /// The archive's keys.
     private let keys: RARKeys
     /// The limits this archive is read within.
