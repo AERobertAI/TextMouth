@@ -1,8 +1,10 @@
+import AudioToolbox
 import Foundation
 import TextMouthBase
 
 /// A format the audio editor exports edited audio in (FR04), as Export
-/// lists them: those Core Audio writes, and MP3, which it can't, written
+/// lists them: those Core Audio writes, FLAC among them, with tags of
+/// TextMouth's own (`FLACEncoder`), and MP3, which it can't, written
 /// with the LAME encoder built into TextMouth, or, should that somehow be
 /// unavailable, through an installed ffmpeg the setting allows
 /// (`MP3Route`). The user's answer of October 4: MP3 is wanted, whatever the
@@ -14,6 +16,8 @@ enum AudioExportFormat: String, CaseIterable, Sendable {
     case m4b
     /// Apple Lossless in an .m4a file, with chapter markers.
     case appleLossless
+    /// FLAC, with chapter markers in its Vorbis comment.
+    case flac
     /// Linear PCM in a WAVE file.
     case wav
     /// Linear PCM in an AIFF file.
@@ -35,6 +39,7 @@ enum AudioExportFormat: String, CaseIterable, Sendable {
         case .appleLossless:
             // Translators: Name of an audio file format in the audio editor's Export format list and in messages about a save: M4A files holding Apple Lossless audio. Apple Lossless is Apple's name for the codec.
             return InterfaceText.line("audioExportFormat.title.appleLossless", "Apple Lossless (M4A)")
+        case .flac: return "FLAC"
         case .wav: return "WAV"
         case .aiff: return "AIFF"
         case .caf: return "CAF"
@@ -48,6 +53,7 @@ enum AudioExportFormat: String, CaseIterable, Sendable {
         case .m4a: return .aacM4A
         case .m4b: return .aacM4B
         case .appleLossless: return .alacM4A
+        case .flac: return .flac
         case .wav: return .pcmWAV
         case .aiff: return .pcmAIFF
         case .caf: return .pcmCAF
@@ -58,6 +64,28 @@ enum AudioExportFormat: String, CaseIterable, Sendable {
     /// The extension of a file exported in it.
     var fileExtension: String {
         renderFormat.fileExtension
+    }
+
+    /// The most chapters a file of it holds: an MP3's one table of contents
+    /// lists 255, and a FLAC file's three digits number 999. Nil for a format
+    /// without such a limit.
+    var mostChapters: Int? {
+        switch self {
+        case .mp3: return MP3Tag.maximumChapters
+        case .flac: return FLACTag.maximumChapters
+        case .m4a, .m4b, .appleLossless, .wav, .aiff, .caf: return nil
+        }
+    }
+
+    /// Whether `audio` is a file of this format already, by its extension and
+    /// the codec of its samples, so that an export copies it (FMT30).
+    func isFormat(of audio: AudioEditBase) -> Bool {
+        // The AAC an encoder of long low-rate audio writes is AAC too.
+        let codecs = renderFormat.codec == kAudioFormatMPEG4AAC
+            ? [kAudioFormatMPEG4AAC, kAudioFormatMPEG4AAC_HE, kAudioFormatMPEG4AAC_HE_V2]
+            : [renderFormat.codec]
+        return codecs.contains(audio.format.mFormatID)
+            && renderFormat.acceptedExtensions.contains(audio.url.pathExtension.lowercased())
     }
 
     /// Whether it needs an installed ffmpeg: MP3, only should the LAME built

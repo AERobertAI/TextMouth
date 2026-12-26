@@ -6,9 +6,9 @@ import TextMouthParsers
 
 /// A format the audio editor writes (FR04): AAC or Apple Lossless in an
 /// MPEG-4 file, which holds chapter markers the way TextMouth's parser
-/// reads them, linear PCM in a CAF, WAVE, or AIFF file, or MP3, which Core
-/// Audio can't encode, with the LAME encoder built into TextMouth
-/// (`MP3Route`).
+/// reads them, linear PCM in a CAF, WAVE, or AIFF file, FLAC, whose tags
+/// TextMouth writes itself (`FLACEncoder`), or MP3, which Core Audio can't
+/// encode, with the LAME encoder built into TextMouth (`MP3Route`).
 enum AudioRenderFormat: String, CaseIterable, Sendable {
     /// AAC in an MPEG-4 audio file (.m4a).
     case aacM4A
@@ -16,6 +16,8 @@ enum AudioRenderFormat: String, CaseIterable, Sendable {
     case aacM4B
     /// Apple Lossless in an MPEG-4 audio file (.m4a).
     case alacM4A
+    /// FLAC (.flac).
+    case flac
     /// Linear PCM in a Core Audio file (.caf).
     case pcmCAF
     /// Linear PCM in a WAVE file (.wav).
@@ -31,6 +33,7 @@ enum AudioRenderFormat: String, CaseIterable, Sendable {
         switch self {
         case .aacM4A, .alacM4A: return "m4a"
         case .aacM4B: return "m4b"
+        case .flac: return "flac"
         case .pcmCAF: return "caf"
         case .pcmWAV: return "wav"
         case .pcmAIFF: return "aiff"
@@ -45,10 +48,12 @@ enum AudioRenderFormat: String, CaseIterable, Sendable {
     }
 
     /// The file type AVFoundation writes it as. An .m4b is an MPEG-4 audio
-    /// file under the audiobook extension.
+    /// file under the audiobook extension. No writer of AVFoundation's takes
+    /// MP3 or FLAC.
     var fileType: AVFileType {
         switch self {
         case .aacM4A, .aacM4B, .alacM4A: return .m4a
+        case .flac: return AVFileType("org.xiph.flac")
         case .pcmCAF: return .caf
         case .pcmWAV: return .wav
         case .pcmAIFF: return .aiff
@@ -61,7 +66,7 @@ enum AudioRenderFormat: String, CaseIterable, Sendable {
     var isMPEG4: Bool {
         switch self {
         case .aacM4A, .aacM4B, .alacM4A: return true
-        case .pcmCAF, .pcmWAV, .pcmAIFF, .mp3: return false
+        case .flac, .pcmCAF, .pcmWAV, .pcmAIFF, .mp3: return false
         }
     }
 
@@ -69,7 +74,17 @@ enum AudioRenderFormat: String, CaseIterable, Sendable {
     var isPCM: Bool {
         switch self {
         case .pcmCAF, .pcmWAV, .pcmAIFF: return true
-        case .aacM4A, .aacM4B, .alacM4A, .mp3: return false
+        case .aacM4A, .aacM4B, .alacM4A, .flac, .mp3: return false
+        }
+    }
+
+    /// The largest file of it, in bytes: WAVE counts its size in 32 bits, and
+    /// AIFF in 31. Nil for a format whose files grow past any book.
+    var largestFile: Int64? {
+        switch self {
+        case .pcmWAV: return Int64(UInt32.max)
+        case .pcmAIFF: return Int64(Int32.max)
+        case .aacM4A, .aacM4B, .alacM4A, .flac, .pcmCAF, .mp3: return nil
         }
     }
 
@@ -78,6 +93,7 @@ enum AudioRenderFormat: String, CaseIterable, Sendable {
         switch self {
         case .aacM4A, .aacM4B: return kAudioFormatMPEG4AAC
         case .alacM4A: return kAudioFormatAppleLossless
+        case .flac: return kAudioFormatFLAC
         case .pcmCAF, .pcmWAV, .pcmAIFF: return kAudioFormatLinearPCM
         case .mp3: return kAudioFormatMPEGLayer3
         }
@@ -87,8 +103,8 @@ enum AudioRenderFormat: String, CaseIterable, Sendable {
     /// `stored`, is written back in when its edits are rendered: its own,
     /// wherever TextMouth can write it, so the file keeps its name; MP3 with
     /// the LAME built into TextMouth, or, when `builtInMP3` says that is
-    /// unavailable, with `ffmpeg` (`MP3Route`). A lossless file without a
-    /// writer of its kind (FLAC) becomes Apple Lossless; any other becomes
+    /// unavailable, with `ffmpeg` (`MP3Route`). A FLAC file becomes Apple
+    /// Lossless, as it did before TextMouth wrote FLAC; any other becomes
     /// AAC in an .m4a file (MP3 with neither encoder, since Core Audio cannot
     /// encode it, and raw AAC), as the research recommended.
     static func inPlace(
@@ -194,6 +210,14 @@ struct AudioRenderSettings: Equatable, Sendable {
                 format: format, sampleRate: base.sampleRate, channels: base.channelCount,
                 bitRate: nil, bitsPerSample: depth, isFloat: false
             )
+        case .flac:
+            // The source's depth, or the next one the encoder takes: 16 bits
+            // for lossy audio, as on a CD, and 24 for floats and deeper samples.
+            let depth = storedIntegerDepth(of: stored) ?? (isFloat ? 24 : 16)
+            return AudioRenderSettings(
+                format: format, sampleRate: base.sampleRate, channels: min(base.channelCount, FLACEncoder.maximumChannels),
+                bitRate: nil, bitsPerSample: depth > 16 ? 24 : 16, isFloat: false
+            )
         case .pcmCAF:
             // A CAF file holds any PCM, and compressed audio is decoded to
             // floats, which lose nothing more.
@@ -296,6 +320,24 @@ struct AudioRenderSettings: Equatable, Sendable {
             .min { abs(Double($0) - target) < abs(Double($1) - target) }
     }
 
+    /// What part of its PCM's size a lossless file is taken to have when its
+    /// size is estimated: a guess on the safe side, not measured. How much is
+    /// saved depends on the sound.
+    private static let losslessShare = 0.7
+
+    /// About how many bytes a second of sound takes in a file of these
+    /// settings, by which an export asks for room on the disk (FMT30): the bit
+    /// rate of AAC or MP3, the samples of PCM, and `losslessShare` of them for
+    /// a lossless file.
+    var estimatedBytesPerSecond: Double {
+        let samples = sampleRate * Double(channels * bitsPerSample) / 8
+        switch format {
+        case .aacM4A, .aacM4B, .mp3: return Double(bitRate ?? Self.bitRatePerChannel * channels) / 8
+        case .alacM4A, .flac: return samples * Self.losslessShare
+        case .pcmCAF, .pcmWAV, .pcmAIFF: return samples
+        }
+    }
+
     /// The settings of the writer's input.
     var outputSettings: [String: Any] {
         var settings: [String: Any] = [
@@ -306,7 +348,7 @@ struct AudioRenderSettings: Equatable, Sendable {
         switch format {
         case .aacM4A, .aacM4B, .mp3:
             if let bitRate { settings[AVEncoderBitRateKey] = bitRate }
-        case .alacM4A:
+        case .alacM4A, .flac:
             settings[AVEncoderBitDepthHintKey] = bitsPerSample
         case .pcmCAF, .pcmWAV, .pcmAIFF:
             settings.merge(pcmKeys) { _, new in new }
@@ -316,15 +358,15 @@ struct AudioRenderSettings: Equatable, Sendable {
     }
 
     /// The linear PCM the reader decodes the composition to: exactly the
-    /// samples written, for a PCM format; floats, which the encoders take,
-    /// for the others.
+    /// samples written, for a PCM format and FLAC; floats, which the encoders
+    /// take, for the others.
     var readerSettings: [String: Any] {
         var settings: [String: Any] = [
             AVFormatIDKey: kAudioFormatLinearPCM,
             AVSampleRateKey: sampleRate,
             AVNumberOfChannelsKey: channels,
         ]
-        if format.isPCM {
+        if format.isPCM || format == .flac {
             settings.merge(pcmKeys) { _, new in new }
         } else {
             settings[AVLinearPCMBitDepthKey] = 32
@@ -369,14 +411,16 @@ struct AudioRenderMetadata: Equatable, Sendable {
     var title: String
     /// The book's author, or nil to keep the file's own.
     var author: String?
-    /// The narrator, series, and number the file names, which every render
-    /// takes from its base itself (FU121).
-    fileprivate(set) var details = NamedDetails()
+    /// The narrator, series, and number the file names: the ones given, and
+    /// what they leave out from the render's base (FU121).
+    fileprivate(set) var details: NamedDetails
 
-    /// The tags of a book called `title`, by `author`.
-    init(title: String, author: String?) {
+    /// The tags of a book called `title`, by `author`, with the `details` the
+    /// library knows of it; none for a render that keeps its base's.
+    init(title: String, author: String?, details: NamedDetails = NamedDetails()) {
         self.title = title
         self.author = author
+        self.details = details
     }
 }
 
@@ -528,7 +572,10 @@ enum AudioEditRenderer {
     /// its stretch to floats; samples are copied as stored only under the
     /// format's own. A file already at `destination` is replaced. MP3 is
     /// written with the LAME built into TextMouth, or, should that be
-    /// unavailable, with `ffmpeg` (`renderMP3(_:sources:to:metadata:route:progress:)`).
+    /// unavailable, with `ffmpeg` (`renderMP3(_:sources:to:metadata:route:fillingUpTo:progress:)`).
+    /// `shortfall` is the most a stretch may decode short of its length, in
+    /// seconds, made up with silence: an export of a whole book's tracks lets
+    /// more pass than a save (FMT30).
     /// - Throws: the sources' errors (`AudioEditStretchSound.pieces(of:sources:)`),
     ///   `AudioEditError.renderFailed`, `.mp3NeedsFFmpeg` for MP3 with
     ///   neither encoder, or `CancellationError` when the task is
@@ -543,11 +590,14 @@ enum AudioEditRenderer {
         settings requested: AudioRenderSettings? = nil,
         metadata: AudioRenderMetadata,
         ffmpeg: FFmpeg? = nil,
+        fillingUpTo shortfall: TimeInterval = fillableShortfall,
         progress: (@Sendable (Double) -> Void)? = nil
     ) async throws -> Outcome {
         var metadata = metadata
-        if format.isMPEG4 || format == .mp3 {
-            metadata.details = await AudioPlaybackService.extractFullMetadata(from: sources.base.url).details
+        if format.isMPEG4 || format == .mp3 || format == .flac {
+            metadata.details = metadata.details.filling(
+                from: await AudioPlaybackService.extractFullMetadata(from: sources.base.url).details
+            )
         }
         if format == .mp3 {
             return try await renderMP3(
@@ -556,7 +606,13 @@ enum AudioEditRenderer {
                 to: destination,
                 metadata: metadata,
                 route: MP3Route.preferred(ffmpeg: ffmpeg),
+                fillingUpTo: shortfall,
                 progress: progress
+            )
+        }
+        if format == .flac {
+            return try await renderFLAC(
+                timeline, sources: sources, to: destination, metadata: metadata, fillingUpTo: shortfall, progress: progress
             )
         }
         let standard = AudioRenderSettings.make(format, for: sources.base)
@@ -601,7 +657,10 @@ enum AudioEditRenderer {
             }
         }
         try await write(.decoded, to: destination, settings: settings, chapters: chapters, tags: tags) { consume in
-            try await readStretches(pieces, timelineRate: timeline.sampleRate, settings: settings, progress: progress, consume: consume)
+            try await readStretches(
+                pieces, timelineRate: timeline.sampleRate, settings: settings,
+                fillingUpTo: shortfall, progress: progress, consume: consume
+            )
         }
         let keptMarkers = writeMarkers(markers, to: destination)
         return Outcome(frames: timeline.length, copiedSamples: false, chapterMarkersLeftOut: !keptMarkers)
@@ -679,7 +738,8 @@ enum AudioEditRenderer {
     static func canCopySamples(of timeline: AudioEditTimeline, base: AudioEditBase, into format: AudioRenderFormat) -> Bool {
         let stored = base.format
         guard format.isPCM else {
-            return stored.mFormatID == format.codec && timeline.isUnchangedBase(baseFrames: base.frames)
+            // A FLAC file's samples are always encoded again, by its own encoder, and lose nothing.
+            return format != .flac && stored.mFormatID == format.codec && timeline.isUnchangedBase(baseFrames: base.frames)
         }
         guard base.isLinearPCM, timeline.isOnlyBase else { return false }
         let isFloat = stored.mFormatFlags & kAudioFormatFlagIsFloat != 0
@@ -688,7 +748,7 @@ enum AudioEditRenderer {
         case .pcmCAF: return true
         case .pcmWAV: return !isBigEndian
         case .pcmAIFF: return isBigEndian && !isFloat
-        case .aacM4A, .aacM4B, .alacM4A, .mp3: return false
+        case .aacM4A, .aacM4B, .alacM4A, .flac, .mp3: return false
         }
     }
 
@@ -942,11 +1002,12 @@ enum AudioEditRenderer {
     /// first, a piece of an MP3 at 22.05 or 44.1 kHz began wrong.
     /// - Throws: `CancellationError`, what `consume` throws, or
     ///   `AudioEditError.renderFailed` when a reader fails or a piece
-    ///   decodes short by more than `fillableShortfall`.
+    ///   decodes short by more than `shortfall`.
     static func readStretches(
         _ pieces: [AudioEditStretchSound.Piece],
         timelineRate: Double,
         settings: AudioRenderSettings,
+        fillingUpTo shortfall: TimeInterval = fillableShortfall,
         progress: (@Sendable (Double) -> Void)?,
         consume: (CMSampleBuffer) async throws -> Void
     ) async throws {
@@ -970,6 +1031,7 @@ enum AudioEditRenderer {
                 from: written,
                 of: total,
                 format: &format,
+                fillingUpTo: shortfall,
                 progress: progress,
                 consume: consume
             )
@@ -996,7 +1058,7 @@ enum AudioEditRenderer {
     /// buffer, each timed as following the `start` frames handed over
     /// before it, telling `progress` how far the render's `total` frames it
     /// has come. Frames the read comes up short of, at most
-    /// `fillableShortfall`, are made up with silence in `format`, the
+    /// `shortfall` seconds of them, are made up with silence in `format`, the
     /// format the readers decode to, which each buffer read updates.
     /// - Throws: `CancellationError`, what `consume` throws, or
     ///   `AudioEditError.renderFailed` when AVFoundation refuses or fails the
@@ -1008,6 +1070,7 @@ enum AudioEditRenderer {
         from start: Int,
         of total: Int,
         format: inout CMFormatDescription?,
+        fillingUpTo shortfall: TimeInterval,
         progress: (@Sendable (Double) -> Void)?,
         consume: (CMSampleBuffer) async throws -> Void
     ) async throws {
@@ -1062,7 +1125,7 @@ enum AudioEditRenderer {
         guard reader.status == .completed else { throw failure(reader.error) }
         let missing = frames - handed
         guard missing > 0 else { return }
-        guard Double(missing) <= settings.sampleRate * fillableShortfall else {
+        guard Double(missing) <= settings.sampleRate * shortfall else {
             throw AudioEditError.renderFailed("a stretch of the edits decoded to \(handed) of \(frames) frames") // l10n: no (a technical reason for the debug log (AudioEditError.renderFailed); the listener hears its fixed sentence)
         }
         // Should no buffer have been read yet, the format is the one the
