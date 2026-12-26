@@ -921,7 +921,7 @@ struct LibraryView: View {
         } message: {
             if let folder = libraryViewModel.pendingDeleteFolder {
                 Text(libraryViewModel.deletionMessage(
-                    deleteEverythingWording.confirmationMessage(syncIsOn: SyncCenter.shared.status.isOn),
+                    deleteEverythingWording.confirmationMessage(syncIsOn: SyncCenter.shared.maySendRemovals(from: libraryViewModel)),
                     deleting: libraryViewModel.library.booksInFolderTree(folder.fullPath)
                 ))
             }

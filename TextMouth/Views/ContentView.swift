@@ -91,7 +91,7 @@ struct LibraryWindowView: View {
         // Use the same books, sync state and file choice for the words
         // and the answer, even if another window changes the library.
         let books = libraryViewModel.pendingRemoveBooks
-        let syncWhenAsked = !books.isEmpty && SyncCenter.shared.status.isOn
+        let syncWhenAsked = !books.isEmpty && SyncCenter.shared.maySendRemovals(from: libraryViewModel)
         let removalChoice = RemovalChoiceWording(books: books, movesToTrash: removal.preferences.movesToTrash)
         ZStack {
             // While the data directory can't be used, the whole window says

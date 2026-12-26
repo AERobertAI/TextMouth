@@ -28,7 +28,8 @@ extension LibraryViewModel {
             showRemoveBookDialog = true
         } else {
             // Even without a question, a conversion can delay the command.
-            confirmRemoval(of: books, mode: removalPreferences.deletionMode, syncWhenAsked: SyncCenter.shared.status.isOn) {
+            let sync = SyncCenter.shared.maySendRemovals(from: self)
+            confirmRemoval(of: books, mode: removalPreferences.deletionMode, syncWhenAsked: sync) {
                 VoiceOverAnnouncer.announce($0)
             }
         }
@@ -63,7 +64,7 @@ extension LibraryViewModel {
     /// preference can change. Neither may widen what the listener agreed to.
     func confirmRemoval(
         of books: [Book], mode: RemovalMode, syncWhenAsked: Bool,
-        syncIsOn: @escaping @MainActor () -> Bool = { SyncCenter.shared.status.isOn },
+        syncIsOn: (@MainActor () -> Bool)? = nil,
         announce: @escaping @MainActor (String) -> Void
     ) {
         // Remove from Library Only leaves downloads alone. Keep them in the
@@ -71,7 +72,8 @@ extension LibraryViewModel {
         let preparing = mode == .keepFiles ? books.filter { !$0.isFeedItem } : books
         let localOnly = books.allSatisfy(\.isFeedItem)
         whenReadyForRemoval(of: preparing, checking: { [self] in
-            guard localOnly || syncWhenAsked == syncIsOn(), mode == .keepFiles || mode == removalPreferences.deletionMode else {
+            guard localOnly || syncWhenAsked == (syncIsOn?() ?? SyncCenter.shared.maySendRemovals(from: self)),
+                  mode == .keepFiles || mode == removalPreferences.deletionMode else {
                 presentAlert(RemovalText.libraryChanged)
                 return false
             }

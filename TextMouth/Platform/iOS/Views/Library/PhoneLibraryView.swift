@@ -649,7 +649,7 @@ struct PhoneLibraryView: View {
 
     /// A selection always asks, even with single-row confirmation off.
     func askToRemove(_ books: [Book]) {
-        alert = .selection(rows.removalQuestion(for: books, syncIsOn: SyncCenter.shared.status.isOn))
+        alert = .selection(rows.removalQuestion(for: books, syncIsOn: SyncCenter.shared.maySendRemovals(from: library)))
     }
 
     // MARK: - Sheets
@@ -1410,7 +1410,7 @@ struct PhoneLibraryView: View {
             move(book, direction: action == .moveUp ? -1 : 1)
         case .remove:
             guard !library.refusesRemoval(of: [book]) else { return }
-            let sync = SyncCenter.shared.status.isOn
+            let sync = SyncCenter.shared.maySendRemovals(from: library)
             if library.asksBeforeRemoving([book]) {
                 rowSyncWhenAsked = sync
                 alert = .removal(book)
@@ -1499,7 +1499,7 @@ struct PhoneLibraryView: View {
     /// Removes the book once nothing writes into it any more.
     private func remove(_ requested: Book, syncWhenAsked: Bool) {
         library.whenReadyForPhoneRemoval(
-            of: requested, syncWhenAsked: syncWhenAsked, syncIsOn: { SyncCenter.shared.status.isOn },
+            of: requested, syncWhenAsked: syncWhenAsked, syncIsOn: { SyncCenter.shared.maySendRemovals(from: library) },
             changed: removalChanged
         ) { removeNow(requested) }
     }
