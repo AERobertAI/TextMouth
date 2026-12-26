@@ -456,7 +456,8 @@ final class PlaybackUITests: TextMouthUITestCase {
     }
 
     /// Command-Period belongs to the sheet in front, even when the reader's
-    /// Cancel is still mounted underneath it. Once back, one press cancels.
+    /// Cancel is still mounted underneath it. In the reader it stops only
+    /// this book. Back at the Library it stops the book that was ahead.
     func testCommandPeriodCancelsConversionOnlyInTheUncoveredReader() throws {
         try requireSound("Pressing Play")
         let app = try launchIntoABookThatMustBeConverted()
@@ -475,8 +476,15 @@ final class PlaybackUITests: TextMouthUITestCase {
 
         try waitUntilStill(app)
         typeCommandKey(".", in: app)
-        XCTAssertTrue(cancel.waitForNonExistence(timeout: Self.patience), "The reader missed Command-Period")
-        XCTAssertTrue(app.buttons["Play"].appears(within: Self.patience), "The book still waits after Cancel")
+        guard cancel.waitForNonExistence(timeout: Self.patience), app.buttons["Play"].appears(within: Self.patience) else {
+            return XCTFail("The reader missed Command-Period")
+        }
+
+        let conversion = app.buttons["Cancel Audio Conversion"]
+        tap(app.navigationBars.buttons.element(boundBy: 0), until: conversion, in: app, what: "Back")
+        try waitUntilStill(app)
+        typeCommandKey(".", in: app)
+        XCTAssertTrue(conversion.waitForNonExistence(timeout: Self.patience), "The Library missed Command-Period")
     }
 
     // MARK: - Helpers

@@ -363,6 +363,38 @@ final class PhoneShortcutKeysTests: XCTestCase {
         XCTAssertNotNil(ShortcutAction.newFolder.refusal(of: PhoneShortcuts.settings))
     }
 
+    /// Progress can begin or end without rebuilding the Library's shortcut host. Only a live card on the front
+    /// screen answers Command-Period, including the physical period key on another keyboard layout.
+    func testCommandPeriodReachesOnlyAnActiveLibraryCardInFront() throws {
+        var isBusy = false
+        var cancels = 0
+        var commands = screen(.library, [])
+        commands.cancelProgress = {
+            guard isBusy else { return false }
+            cancels += 1
+            isBusy = false
+            return true
+        }
+        let window = try keyWindow(showing: UIHostingController(rootView: Color.clear.phoneShortcuts(commands)))
+        XCTAssertTrue(waitUntil(within: 20) { window.shortcutHosts.anyObject?.acceptsKeys == true })
+        let host = try XCTUnwrap(window.shortcutHosts.anyObject)
+        let key = KeyBinding(key: ".", command: true)
+        XCTAssertFalse(host.press(key, at: 1))
+        isBusy = true
+        XCTAssertFalse(host.press(KeyBinding(key: "."), at: 2))
+        XCTAssertTrue(host.press(key, at: 3))
+        XCTAssertFalse(host.press(key, at: 4))
+        isBusy = true
+        XCTAssertTrue(host.press(KeyBinding(key: "ю", command: true), latin: ".", at: 5))
+
+        isBusy = true
+        XCTAssertTrue(host.press(PhoneShortcuts.help, at: 6))
+        XCTAssertTrue(waitUntil(within: 20) { !host.belongsToFrontScreen })
+        XCTAssertFalse(host.press(key, at: 7))
+        XCTAssertEqual(cancels, 2)
+        XCTAssertTrue(isBusy)
+    }
+
     /// The list a screen shows at Command-Slash names the keys that can't be
     /// changed: its own, and those of the screens it opens, which have no list
     /// (FR123). Each is a key a button can have.
