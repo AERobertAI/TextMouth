@@ -340,7 +340,7 @@ final class LibrarySearchModelTests: XCTestCase {
             currentBook: { id in list.books.first { $0.id == id } }
         )
         return LibrarySearchModel(
-            source: source, cloudStore: cloud.store, cloudService: { cloud },
+            source: source, cloudService: { cloud },
             runner: LibrarySearchModel.engineRunner(store: cloud.store, preparer: nil, fileAccess: MaintenanceFileAccess.live),
             sweep: { _ in }, debounceInterval: .zero, announce: spoken.record
         )

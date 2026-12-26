@@ -142,12 +142,13 @@ struct LibrarySearchCloud: Sendable {
     /// Inspect local metadata only, after a search that skipped cloud
     /// books. A package the provider handles as one unit stays untouched.
     static func offer(
-        for books: [LibrarySearchBook], store: LibrarySearchTextStore,
+        for books: [LibrarySearchBook], skipped: [Int],
         files: any LibrarySearchFileAccess, stopped: () -> Bool
     ) -> Offer {
         var offer = Offer()
-        for (order, book) in books.enumerated() {
+        for order in skipped where books.indices.contains(order) {
             if stopped() { break }
+            let book = books[order]
             guard let package = book.packageURL else { continue }
             if files.isInCloud(package) {
                 offer.failures.insert(.noText)
@@ -163,7 +164,6 @@ struct LibrarySearchCloud: Sendable {
                 }
                 offer.items.append(Item(book: book, order: order, version: nil, bytes: size))
             } else if SyncActivity.isOn, ContentFileIdentity(of: book.contentURL) == nil,
-                      case .inCloud = store.lookUp(book, fileAccess: files),
                       let known = book.searchPointer() {
                 let text = known.pointer.files.first { $0.path == PackageFileNames.contentMarkdownFileName }
                 // A new placeholder knows only the manifest name. A
@@ -177,6 +177,8 @@ struct LibrarySearchCloud: Sendable {
                     let size = text.flatMap { $0.size > 0 ? $0.size : nil }
                     offer.items.append(Item(book: book, order: order, version: known.version, bytes: size))
                 }
+            } else {
+                offer.failures.insert(.changed)
             }
         }
         return offer

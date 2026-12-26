@@ -240,6 +240,11 @@ final class LibrarySearchEngineTests: XCTestCase {
         let found = search("fox", TextSearchOptions(), in: library, fileAccess: access)
         let tally = try XCTUnwrap(found.tally)
         XCTAssertEqual(tally.booksInCloud, 2, "\(tally)")
+        XCTAssertEqual(tally.cloudOrders, [1, 2])
+        let offer = LibrarySearchCloud.offer(for: library.books, skipped: tally.cloudOrders, files: access) { false }
+        XCTAssertEqual(offer.items.map(\.order), [1])
+        XCTAssertEqual(offer.bytes, 7)
+        XCTAssertEqual(offer.failures, [.noText], "a dataless package cannot promise a text-only download")
         XCTAssertEqual(tally.booksSearched, 1, "\(tally)")
         XCTAssertEqual(Set(found.results.keys), [(try library.book(0)).id])
         for book in library.books.dropFirst() {

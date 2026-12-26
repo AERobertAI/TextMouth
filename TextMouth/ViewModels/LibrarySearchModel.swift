@@ -290,7 +290,6 @@ final class LibrarySearchModel: ObservableObject {
     private var cloudTally = LibrarySearchTally()
     private var completedCloudBooks: Set<UUID> = []
     private var announceOnReturn = false
-    private let cloudStore: LibrarySearchTextStore
     private let cloudService: @MainActor () -> LibrarySearchCloud
 
     /// Command-period remains Stop for a local search and cancels a
@@ -422,7 +421,6 @@ final class LibrarySearchModel: ObservableObject {
     ///   - opener: Opens a match's book at the match.
     init(
         source: LibrarySearchSource,
-        cloudStore: LibrarySearchTextStore = .shared,
         cloudService: @escaping @MainActor () -> LibrarySearchCloud = LibrarySearchCloud.live,
         runner: @escaping Runner = LibrarySearchModel.engineRunner(store: .shared),
         sweep: @escaping Sweep = LibrarySearchModel.storeSweep(store: .shared),
@@ -431,7 +429,6 @@ final class LibrarySearchModel: ObservableObject {
         announce: @escaping @MainActor (String) -> Void
     ) {
         self.source = source
-        self.cloudStore = cloudStore
         self.cloudService = cloudService
         self.runner = runner
         self.sweep = sweep
@@ -714,7 +711,6 @@ final class LibrarySearchModel: ObservableObject {
             }
         }
         let outcome = await withTaskCancellationHandler {
-            let store = cloudStore
             return await withCheckedContinuation { (continuation: CheckedContinuation<(LibrarySearchOutcome, LibrarySearchCloud.Offer), Never>) in
                 queue.async {
                     let outcome = runner(query, options, books, .library, { flag.isCancelled }, { result, tally in
@@ -722,7 +718,9 @@ final class LibrarySearchModel: ObservableObject {
                     })
                     var offer = LibrarySearchCloud.Offer()
                     if case .finished(let tally) = outcome, tally.booksInCloud > 0 {
-                        offer = LibrarySearchCloud.offer(for: books, store: store, files: MaintenanceFileAccess.live) { flag.isCancelled }
+                        offer = LibrarySearchCloud.offer(for: books, skipped: tally.cloudOrders, files: MaintenanceFileAccess.live) {
+                            flag.isCancelled
+                        }
                     }
                     continuation.resume(returning: (outcome, offer))
                     // A search that went through every book of the library
