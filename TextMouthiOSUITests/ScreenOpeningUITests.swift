@@ -509,23 +509,33 @@ final class ScreenOpeningUITests: TextMouthUITestCase {
         var read = Set<URL>()
         _ = try newNotes(in: notes, since: &read)
         var unheard: [String] = []
+        /// Presses the key `name`, whose modifiers are held, and notes it when the app doesn't hear of it as `chord`.
+        func press(_ name: String, as chord: String) throws {
+            try pressHardwareKey(try XCTUnwrap(key(name), name), called: chord)
+            // The app can still be about to get the press.
+            var met: [String] = []
+            let deadline = Date().addingTimeInterval(3)
+            repeat {
+                met += try newNotes(in: notes, since: &read)
+                if met.isEmpty { RunLoop.current.run(until: Date().addingTimeInterval(0.1)) }
+            } while met.isEmpty && Date() < deadline
+            if met.contains(where: { $0.hasPrefix("\(chord):") }) { return }
+            let isInFront = app.state == .runningForeground
+            unheard.append("\(chord), noted: \(met)\(isInFront ? "" : ", and it left the app")")
+            // Left in the background, the app would hear of none of the keys after it.
+            if !isInFront { app.activate() }
+        }
         for (modifiers, names, letters, others) in chords {
-            for name in letters.map(String.init) + others {
-                let chord = "\(names) + \(name)"
-                try pressHardwareKey(try XCTUnwrap(key(name), name), called: chord, modifiers: modifiers)
-                // The app can still be about to get the press.
-                var met: [String] = []
-                let deadline = Date().addingTimeInterval(3)
-                repeat {
-                    met += try newNotes(in: notes, since: &read)
-                    if met.isEmpty { RunLoop.current.run(until: Date().addingTimeInterval(0.1)) }
-                } while met.isEmpty && Date() < deadline
-                if met.contains(where: { $0.hasPrefix("\(chord):") }) { continue }
-                let isInFront = app.state == .runningForeground
-                unheard.append("\(chord), noted: \(met)\(isInFront ? "" : ", and it left the app")")
-                // Left in the background, the app would hear of none of the keys after it.
-                if !isInFront { app.activate() }
+            // XCTest takes eleven seconds to hold and release modifiers, so the keys of a group share one hold.
+            var failure: Error?
+            XCUIElement.perform(withKeyModifiers: modifiers) {
+                do {
+                    for name in letters.map(String.init) + others { try press(name, as: "\(names) + \(name)") }
+                } catch {
+                    failure = error
+                }
             }
+            if let failure { throw failure }
         }
         XCTAssertEqual(unheard, [], "The app never heard of these keys")
         XCTAssertTrue(shortcuts.exists, "A key closed the list:\n\(app.debugDescription)")
