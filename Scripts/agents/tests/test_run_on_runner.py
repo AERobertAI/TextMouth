@@ -235,6 +235,54 @@ class GateRulesTests(RunnerTestCase):
             with self.subTest(request=request):
                 self.assertNotIn(name, runner.runner_environment(request))
 
+    def test_the_alert_sound_probe_runs_only_when_the_request_asks_for_it(self):
+        name = "TEST_RUNNER_TEXTMOUTH_ALERT_SOUND_PROBE"
+        self.assertEqual(runner.runner_environment({"alert_sound_probe": True})[name], "1")
+        for request in ({}, {"alert_sound_probe": False}):
+            with self.subTest(request=request):
+                self.assertNotIn(name, runner.runner_environment(request))
+
+    def test_alert_sound_from_test_host_fails_run_and_unreadable_log_keeps_verdict(self):
+        log = self.folder / "run.log"
+        log.write_text(
+            "2026-12-26 15:00:00.100000-0500 TextMouth[10639:55] BUILD_IDENTITY version=0.6.15\n"
+            "Test Suite 'Selected tests' started at 2026-12-26 15:00:00.500.\n"
+            "Test Suite 'HostedTestIsolationTests' started at 2026-12-26 15:00:00.500.\n"
+            "Test Case '-[TextMouthProductionTests.HostedTestIsolationTests testAlertSoundProbePlaysOneBeepOnRequest]' started.\n"
+            "Test Case '-[TextMouthProductionTests.HostedTestIsolationTests testAlertSoundProbePlaysOneBeepOnRequest]' passed (0.300 seconds).\n"
+            "Test Case '-[TextMouthProductionTests.HostedTestIsolationTests testNext]' started.\n"
+            "Test Case '-[TextMouthProductionTests.HostedTestIsolationTests testNext]' passed (0.300 seconds).\n",
+            encoding="utf-8",
+        )
+        t_inside = runner.alert_sounds._timestamp("2026-12-26 15:00:00.600")
+        t_boundary = runner.alert_sounds._timestamp("2026-12-26 15:00:00.790")
+
+        # 1. Sound from another PID is ignored and passing verdict stays True.
+        out, ok = runner.check_alert_sounds("PASSED\n", True, log, t_inside - 1, t_inside + 2,
+                                            query=lambda **kw: ([(t_inside, 99999)], 0.12))
+        self.assertTrue(ok)
+        self.assertNotIn("Alert sounds:", out)
+
+        # 2. Sound from test host PID names the test and fails the run.
+        out, ok = runner.check_alert_sounds("PASSED\n", True, log, t_inside - 1, t_inside + 2,
+                                            query=lambda **kw: ([(t_inside, 10639)], 0.12))
+        self.assertFalse(ok)
+        self.assertIn("Alert sounds: 1 from test host (HostedTestIsolationTests.testAlertSoundProbePlaysOneBeepOnRequest)", out)
+        self.assertIn("FAILED: alert sound played during HostedTestIsolationTests.testAlertSoundProbePlaysOneBeepOnRequest", out)
+
+        # 3. Sound near a boundary names both tests with "about".
+        out, ok = runner.check_alert_sounds("PASSED\n", True, log, t_inside - 1, t_inside + 2,
+                                            query=lambda **kw: ([(t_boundary, 10639)], 0.12))
+        self.assertFalse(ok)
+        self.assertIn("about HostedTestIsolationTests.testAlertSoundProbePlaysOneBeepOnRequest or HostedTestIsolationTests.testNext", out)
+
+        # 4. Unreadable log is noted in the summary without changing the verdict.
+        def broken(**kw):
+            raise RuntimeError("log show exited 1: permission denied")
+        out, ok = runner.check_alert_sounds("PASSED\n", True, log, t_inside - 1, t_inside + 2, query=broken)
+        self.assertTrue(ok)
+        self.assertIn("Alert sounds: log could not be read (log show exited 1: permission denied)", out)
+
     def test_the_large_benchmarks_run_only_when_the_request_asks_for_them(self):
         name = "TEST_RUNNER_TEXTMOUTH_LARGE_BENCHMARKS"
         self.assertEqual(runner.runner_environment({"large_benchmarks": True})[name], "1")
