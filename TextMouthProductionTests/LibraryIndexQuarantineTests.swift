@@ -247,6 +247,17 @@ final class LibraryIndexQuarantineTests: XCTestCase {
         XCTAssertEqual(try Data(contentsOf: copy), bytes)
     }
 
+    /// Every file of TextMouth's own is written with `SavedFile.write`, so each of them does what the tests above ask of it. Only an
+    /// export to a place the listener chose is written with `.atomic` itself: what it replaces there is theirs.
+    func testEveryFileOfTextMouthsOwnIsWrittenByTheOneFunction() throws {
+        let known = [
+            "Base/SavedFile.swift", "Platform/macOS/Services/InterfaceTextEditing.swift",
+            "Services/TextSubstitutionService+Lexicon.swift", "Views/Feeds/OPMLImportSheet.swift",
+        ]
+        let direct = try AppSourceFile.all().filter { file in ["options: .atomic", "[.atomic"].contains { file.text.holds($0) } }.map(\.path)
+        XCTAssertEqual(direct.filter { !known.contains($0) }, [], "write these with SavedFile.write(_:to:)")
+    }
+
     /// The permissions of the item at `url`, read without opening it.
     private func permissions(of url: URL) throws -> mode_t {
         let attributes = try FileManager.default.attributesOfItem(atPath: url.path)
