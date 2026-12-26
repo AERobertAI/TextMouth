@@ -1384,19 +1384,38 @@ extension PhoneLibraryEditTests {
 }
 
 extension PhoneLibraryEditTests {
-    /// Launch can leave both rows when it cannot separate a legacy package.
-    func testNeitherOwnerCanTakeASharedPackage() throws {
+    /// A second command sees a sole owner in memory. If the first command
+    /// failed to save, a restart would still see two. A receipt for the
+    /// second can settle only its own row.
+    func testDeleteFolderWaitsForTheEarlierOwnersIndexWrite() throws {
         let (store, book, folder) = try removalFixture(current: true)
         var other = PhoneLibraryFixture.book("Another edition", in: folder.name)
         other.tmbDirectoryName = book.tmbDirectoryName
         other.filePath = book.filePath
         let host = PhoneLibraryFixture.model(books: [book, other], folders: [folder])
-        host.recentlyDeleted = RecentlyDeletedBooks()
-        XCTAssertFalse(host.removeBooksAndDeleteReturningOutcome([book]).succeeded)
+        let bin = RecentlyDeletedBooks()
+        host.recentlyDeleted = bin
+        // Both the handover write and the retry in Delete Folder fail.
+        let center = PersistenceFailureCenter.shared
+        defer { center.withdraw(.libraryIndex) }
+        bin.saveIndex = { _ in
+            center.recordFailure(.libraryIndex, path: TextMouthPaths.libraryIndexFile.path, error: CocoaError(.fileWriteOutOfSpace))
+            return false
+        }
+        XCTAssertTrue(host.removeBooksAndDeleteReturningOutcome([book]).succeeded)
+        XCTAssertEqual(host.library.books, [other])
+        XCTAssertTrue(try store.entries().isEmpty)
+        XCTAssertTrue(center.unsavedFailures().contains { $0.key == .libraryIndex })
         host.removeFolderAndEverything(folder)
-        XCTAssertEqual(host.library.books, [book, other])
+        XCTAssertEqual(host.library.books, [other])
         XCTAssertTrue(try store.entries().isEmpty)
         XCTAssertTrue(FileManager.default.fileExists(atPath: book.filePath))
+
+        bin.saveIndex = LibraryPersistenceService.saveAndWait
+        host.removeFolderAndEverything(folder)
+        XCTAssertTrue(host.library.books.isEmpty)
+        XCTAssertEqual(try store.entries().map { $0.record?.book.id }, [other.id])
+        XCTAssertFalse(FileManager.default.fileExists(atPath: book.filePath))
     }
 }
 

@@ -337,7 +337,9 @@ extension LibraryViewModel {
         // A pending move to Recently Deleted can reconcile only its own
         // row. Persist the earlier owners' departures before the sole copy
         // moves, or a restart would leave them pointing into an empty folder.
-        if wasShared && !filesStay {
+        // The first owner may also have left in a separate command whose
+        // index write failed. In memory the book is already the sole owner.
+        if !filesStay && (wasShared || PersistenceFailureCenter.shared.unsavedFailures().contains { $0.key == .libraryIndex }) {
             let saveIndex = recentlyDeleted?.saveIndex ?? LibraryPersistenceService.saveAndWait
             guard saveIndex(library) else { throw MoveToLibraryError.libraryUnavailable }
         }
@@ -403,7 +405,10 @@ extension LibraryViewModel {
             // command. A launch with the old row must treat it as a survivor.
             // A separate command may take the last owner immediately.
             // Don't leave earlier owners in a debounced index meanwhile.
-            if handedOver || SyncCenter.shared.maySendRemovals(from: self) { _ = LibraryPersistenceService.saveAndWait(library) }
+            if handedOver || SyncCenter.shared.maySendRemovals(from: self) {
+                let saveIndex = recentlyDeleted?.saveIndex ?? LibraryPersistenceService.saveAndWait
+                _ = saveIndex(library)
+            }
             else { save() }
             return
         }
