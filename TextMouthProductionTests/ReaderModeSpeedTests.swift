@@ -329,22 +329,26 @@ final class ReaderModeWorkTests: XCTestCase {
     /// grows as the page does: four times the links, about four times the
     /// time, where SwiftSoup's own took sixteen (it copied the index for
     /// every link). Timed, so on GitHub's runner only, the best of three,
-    /// and held to nine times.
+    /// and held to nine times: the first of the long ones within that is
+    /// enough, since the best is then too.
     func testTheIndexByAttributeValueGrowsAsThePageDoes() throws {
         try TestMachine.skipUnlessGitHubRunner("This test compares times")
 
-        /// The seconds the first `[href=...]` selector takes on a page of `count` links to different addresses, the best of three.
-        func seconds(links count: Int) throws -> TimeInterval {
+        /// The seconds the first `[href=...]` selector takes on a page of `count` links to different addresses: the best of
+        /// three, or the first within `bound`.
+        func seconds(links count: Int, within bound: TimeInterval = 0) throws -> TimeInterval {
             let page = "<html><body>" + (1...count).map { "<a href='page\($0)'>\($0)</a> " }.joined() + "</body></html>"
-            return try (1...3).map { _ in
+            var best = TimeInterval.infinity
+            for _ in 1...3 where best >= bound {
                 let document = try MarkupGuard.parse(page)
                 let started = Date()
                 XCTAssertEqual(try document.select("a[href=page1]").size(), 1)
-                return Date().timeIntervalSince(started)
-            }.min() ?? 0
+                best = min(best, Date().timeIntervalSince(started))
+            }
+            return best
         }
         let few = try seconds(links: 6_000)
-        let many = try seconds(links: 24_000)
+        let many = try seconds(links: 24_000, within: 9 * few)
         print("READERSPEED index by attribute value: 6,000 links \(few) s, 24,000 links \(many) s")
         XCTAssertLessThan(many, 9 * few, "four times the links took \(many / few) times as long")
     }
