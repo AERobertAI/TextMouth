@@ -176,16 +176,23 @@ package struct ODTExportWriter: TextExportFileWriter {
     /// another.
     private static func languages(_ language: String?) -> String {
         guard let language else { return "" }
-        let parts = language.split(separator: "-").map(String.init)
+        // A singleton starts an extension or private use (RFC 5646 §2.1).
+        // For example, "ca" in "en-u-ca-gregory" specifies a calendar.
+        let parts = language.split(separator: "-").prefix { $0.count > 1 }.map(String.init)
         guard let primary = parts.first else { return "" }
         let script = parts.dropFirst().first { $0.count == 4 && $0.allSatisfy(\.isLetter) }
         let country = parts.dropFirst().first { $0.count == 2 || ($0.count == 3 && $0.allSatisfy(\.isNumber)) }
+        // ODF 1.2 §§20.335–337 allow the full tag only when the three
+        // separate attributes cannot express it. Omit any unknown region
+        // since §20.181 disallows "none" for fo:country.
+        let needsTag = [primary, script, country].compactMap { $0 }.joined(separator: "-") != language
 
         /// The properties for one kind of script, `suffix` telling which.
         func properties(prefix: String, suffix: String) -> String {
             " \(prefix):language\(suffix)=\"\(XMLEscaping.attribute(primary))\""
                 + (script.map { " \(prefix):script\(suffix)=\"\(XMLEscaping.attribute($0))\"" } ?? "")
-                + " \(prefix):country\(suffix)=\"\(XMLEscaping.attribute(country ?? "none"))\""
+                + (country.map { " \(prefix):country\(suffix)=\"\(XMLEscaping.attribute($0))\"" } ?? "")
+                + (needsTag ? " style:rfc-language-tag\(suffix)=\"\(XMLEscaping.attribute(language))\"" : "")
         }
         return properties(prefix: "fo", suffix: "")
             + (ExportTextDirection.isEastAsian(language: language) ? properties(prefix: "style", suffix: "-asian") : "")

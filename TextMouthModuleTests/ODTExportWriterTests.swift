@@ -53,12 +53,33 @@ final class ODTExportWriterTests: XCTestCase {
         ] {
             XCTAssertTrue(metadata.contains(expected), "\(expected) in \(metadata)")
         }
-        XCTAssertTrue(try Support.part("styles.xml", of: full, by: writer).contains("fo:language=\"fr\" fo:country=\"CA\""))
+        let styles = try Support.part("styles.xml", of: full, by: writer)
+        XCTAssertTrue(styles.contains("fo:language=\"fr\" fo:country=\"CA\""))
+        XCTAssertFalse(styles.contains("style:rfc-language-tag"))
 
         let bare = try Support.document("Text.", author: nil, language: nil)
         let bareMetadata = try Support.part("meta.xml", of: bare, by: writer)
         XCTAssertFalse(bareMetadata.contains("dc:creator") || bareMetadata.contains("dc:language"), bareMetadata)
         XCTAssertFalse(try Support.part("styles.xml", of: bare, by: writer).contains("fo:language"))
+    }
+
+    /// The metadata keeps the full BCP 47 tag. Only a script and country
+    /// before any extension belong in the text style that chooses a voice.
+    func testLanguageExtensionsDoNotChooseACountryOrScript() throws {
+        for tag in ["en-u-ca-gregory", "en-x-Arab-US"] {
+            let book = try Support.document("Words.", language: tag)
+            let style = try Support.part("styles.xml", of: book, by: writer)
+            XCTAssertTrue(style.contains("fo:language=\"en\" style:rfc-language-tag=\"\(tag)\""), tag)
+            XCTAssertFalse(style.contains("fo:script=") || style.contains("fo:country="), tag)
+            XCTAssertTrue(try Support.part("meta.xml", of: book, by: writer).contains("<dc:language>\(tag)</dc:language>"))
+        }
+        let book = try Support.document("Words.", language: "zh-Hant-TW-u-ca-gregory")
+        let style = try Support.part("styles.xml", of: book, by: writer)
+        XCTAssertTrue(style.contains("fo:language=\"zh\" fo:script=\"Hant\" fo:country=\"TW\""))
+        XCTAssertTrue(style.contains("style:rfc-language-tag-asian=\"zh-Hant-TW-u-ca-gregory\""))
+
+        let plain = try Support.part("styles.xml", of: Support.document("Text.", language: "en"), by: writer)
+        XCTAssertFalse(plain.contains("fo:country=") || plain.contains("style:rfc-language-tag"))
     }
 
     // MARK: - Headings
