@@ -269,6 +269,95 @@ final class LibraryOnlyRemovalTests: XCTestCase {
 
     // MARK: - Removing from the Library
 
+    /// A mixed selection offers Remove from Library Only. Even before the
+    /// refusal, only the ordinary book may be prepared for removal.
+    @MainActor
+    func testMixedRemovalLeavesTheDownloadOutOfPreparation() throws {
+        let book = try makePackage(title: "Timetable")
+        var episode = fixtureBook(title: "Dispatch")
+        episode.feedLink = FeedBookLink(feedID: UUID(), itemID: "dispatch")
+        let model = LibraryViewModel(initializeServices: false)
+        model.library = Library(books: [book, episode])
+        // A queued conversion for the download must not even delay the other removal.
+        model.oggConversion.enqueue(bookID: episode.id) { .cancelled }
+        defer { _ = model.oggConversion.cancel(episode.id) }
+        model.unsavedEditsReview = { ids in
+            XCTAssertEqual(ids, [book.id])
+            return nil
+        }
+
+        model.confirmRemoval(of: [book, episode], mode: .keepFiles, syncWhenAsked: false, syncIsOn: { false }) { _ in
+            XCTFail("Reported a deleted download")
+        }
+
+        XCTAssertEqual(model.library.books.map(\.id), [episode.id])
+        XCTAssertTrue(model.oggConversion.holds(episode.id))
+        XCTAssertTrue(model.errorMessage?.contains(episode.title) == true)
+    }
+
+    /// An answer that keeps a package locally must not delete it elsewhere
+    /// when sync starts during the review of unsaved edits.
+    @MainActor
+    func testLibraryOnlyRemovalChecksSyncAfterReview() async throws {
+        let book = try makePackage(title: "Dispatch")
+        let model = LibraryViewModel(initializeServices: false)
+        model.library = Library(books: [book])
+        let before = try packageSnapshot(of: book)
+        var sync = false
+        model.unsavedEditsReview = { _ in
+            { sync = true; return true }
+        }
+        model.confirmRemoval(of: [book], mode: .keepFiles, syncWhenAsked: false, syncIsOn: { sync }) { _ in
+            XCTFail("Reported a deleted download")
+        }
+
+        let finished = await eventually(timeout: 10) { model.showError || model.library.books.isEmpty }
+        XCTAssertTrue(finished)
+        XCTAssertTrue(sync)
+        XCTAssertEqual(model.errorMessage, RemovalText.libraryChanged)
+        XCTAssertEqual(model.library.books, [book])
+        XCTAssertEqual(try packageSnapshot(of: book), before)
+    }
+
+    /// Move to Library keeps the ID. An earlier mixed selection did not
+    /// authorize retiring this download's new package and deleting its record.
+    @MainActor
+    func testLibraryOnlyRemovalCannotRetireAMovedDownload() throws {
+        let moved = try makePackage(title: "Dispatch")
+        var episode = moved
+        episode.feedLink = FeedBookLink(feedID: UUID(), itemID: "dispatch")
+        let model = LibraryViewModel(initializeServices: false)
+        model.library = Library(books: [moved])
+        let before = try packageSnapshot(of: moved)
+
+        model.removeBooksFromLibraryOnly([episode])
+
+        XCTAssertTrue(model.errorMessage?.contains(RemovalText.libraryChanged) == true)
+        XCTAssertEqual(model.library.books, [moved])
+        XCTAssertEqual(try packageSnapshot(of: moved), before)
+    }
+
+    /// Retiring a legacy package shared with another row would erase that row's bookInfo.json.
+    /// The refusal leaves the record and the reader untouched, just as Remove & Delete does.
+    @MainActor
+    func testLibraryOnlyRemovalCannotRetireAnotherBooksPackage() throws {
+        let owner = try makePackage(title: "The timetable")
+        let other = Book(
+            title: "Earlier listing", format: owner.format, filePath: owner.filePath, md5Hash: owner.md5Hash,
+            folderPath: owner.folderPath, tmbDirectoryName: owner.tmbDirectoryName
+        )
+        let model = LibraryViewModel(initializeServices: false)
+        model.library = Library(books: [owner, other])
+        model.readerCloser = { _ in XCTFail("Closed a reader for a shared package") }
+        let before = try packageSnapshot(of: owner)
+
+        model.removeBooksFromLibraryOnly([other])
+
+        XCTAssertTrue(model.errorMessage?.contains(RemovalText.filesAreShared) == true)
+        XCTAssertEqual(model.library.books.map(\.id), [owner.id, other.id])
+        XCTAssertEqual(try packageSnapshot(of: owner), before)
+    }
+
     /// Remove from Library Only takes the row out, marks the package, and
     /// keeps its content file; the other books and their records stay.
     @MainActor

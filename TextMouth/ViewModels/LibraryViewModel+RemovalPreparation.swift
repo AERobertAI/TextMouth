@@ -62,11 +62,20 @@ extension LibraryViewModel {
     /// are open, in a reader or the audio editor, and the conversions of the
     /// audio of any. None is of a book that stays for the work on it.
     private func whatStops(with books: some Collection<Book>) -> (playing: Book?, open: [Book], converting: Set<UUID>) {
-        let going = books.filter { workRefusal(of: $0) == nil }
+        let player = playingBookID()
+        let openInReaders = openBookIDsNow
+        // Only check package ownership if something could stop. A download
+        // has its own feed folder, so asking about it needs no library scan.
+        let active = books.filter { book in
+            guard book.id == player || openInReaders.contains(book.id) || audioEditActivity.isBeingEdited(book.id)
+                || oggConversion.isConverting(book.id) else { return false }
+            return !book.isFeedItem || !audioEditorIsAtWork(book.id)
+        }
+        let shared = active.contains { !$0.isFeedItem } ? sharedPackages() : []
+        let going = active.compactMap { removalCandidate($0, shared: shared) }
         let converting = Set(going.map(\.id).filter { oggConversion.isConverting($0) })
         // A reader that waits for a conversion shows Playing, but plays nothing yet.
-        let playing = playingBookID().flatMap { id in going.first { $0.id == id && !converting.contains(id) } }
-        let openInReaders = openBookIDsNow
+        let playing = going.first { $0.id == player && !converting.contains($0.id) }
         let open = going.filter { book in
             book.id != playing?.id && (openInReaders.contains(book.id) || audioEditActivity.isBeingEdited(book.id))
         }
@@ -87,12 +96,18 @@ extension LibraryViewModel {
     /// Runs `remove`, the listener's removal of `books`, once it can go ahead
     /// (`readyForRemoval(_:)`): at once when nothing has to be asked or
     /// stopped first, and never when the listener keeps the books.
-    func whenReadyForRemoval(of books: [Book], _ remove: @escaping @MainActor () -> Void) {
+    /// - Parameter checking: Refuses a stale request before asking about edits
+    ///   or stopping work, and again if anything could change during the wait.
+    func whenReadyForRemoval(
+        of books: [Book], checking: @escaping @MainActor () -> Bool = { true }, _ remove: @escaping @MainActor () -> Void
+    ) {
         guard unsavedEditsReview(Set(books.map(\.id))) != nil || books.contains(where: { oggConversion.holds($0.id) }) else {
-            return remove()
+            if checking() { remove() }
+            return
         }
         Task {
-            if await readyForRemoval(books) { remove() }
+            guard checking(), await readyForRemoval(books), checking() else { return }
+            remove()
         }
     }
 
@@ -107,7 +122,9 @@ extension LibraryViewModel {
     /// - Returns: Whether the removal goes ahead.
     func readyForRemoval(_ books: [Book]) async -> Bool {
         let shared = sharedPackages()
-        let going = Set(books.filter { removalRefusal(of: $0, shared: shared) == nil }.map(\.id))
+        // Use the same row Remove will check. A download moved to the library keeps its ID,
+        // and a book moved between folders can now share a package with another row.
+        let going = Set(books.compactMap { removalCandidate($0, shared: shared)?.id })
         if let review = unsavedEditsReview(going), await !review() { return false }
         booksBeingRemoved.formUnion(going)
         defer { booksBeingRemoved.subtract(going) }
@@ -122,13 +139,21 @@ extension LibraryViewModel {
 
     // MARK: - What Keeps a Book
 
-    /// Why `book` can't be removed now, whatever is stopped first, or nil.
-    /// - Parameter shared: The packages of several books (`sharedPackages()`).
-    private func removalRefusal(of book: Book, shared: Set<String>) -> String? {
-        if let work = feedBookWork(on: book.id), book.isFeedItem {
-            return FeedDownloadInUseError(title: book.title, use: work).localizedDescription
-        }
-        return removalRefusalWhileMoving(book) ?? packageRemovalRefusal(book, shared: shared)
+    /// The same ID survives Move to Library and Replace Existing. Neither the
+    /// new library book nor a replacement package was offered for removal.
+    /// Moving a folder and converting audio leave the package name alone.
+    func removalTargetChanged(_ requested: Book, current: Book) -> String? {
+        guard current.feedLink != requested.feedLink || current.tmbDirectoryName != requested.tmbDirectoryName else { return nil }
+        return "\(requested.title): \(RemovalText.libraryChanged)"
+    }
+
+    /// Only warn about stopping work that the removal can actually stop.
+    /// Check the current row again when the listener answers the question.
+    private func removalCandidate(_ requested: Book, shared: Set<String>) -> Book? {
+        guard let book = bookByID(requested.id), removalTargetChanged(requested, current: book) == nil,
+              removalRefusalWhileMoving(book) == nil, packageRemovalRefusal(book, shared: shared) == nil else { return nil }
+        if book.isFeedItem, feedBookWork(on: book.id) != nil { return nil }
+        return book
     }
 
     /// Refuses to take `book` away while something writes into it that the

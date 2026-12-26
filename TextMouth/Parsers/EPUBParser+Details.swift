@@ -89,7 +89,7 @@ extension EPUBParser {
         while let id = open.popLast() {
             // Each ID is looked at once, so a ring of refinements ends.
             for (place, element) in refining.removeValue(forKey: id) ?? [] {
-                if ids.contains(id), properties.contains(element.attribute(forName: "property")?.stringValue ?? "") { continue }
+                if properties.contains(element.attribute(forName: "property")?.stringValue ?? ""), ids.contains(id) { continue }
                 found.insert(place)
                 if let own = element.attribute(forName: "id")?.stringValue { open.append(own) }
             }
@@ -137,9 +137,18 @@ extension EPUBParser {
         let indexes = places { value("name", of: $0) == calibreSeriesIndex }
         let collections = seriesCollections(in: index)
 
+        // A position can have its own ID, just as the collection can.
+        // Remove references to either, even when only the number goes.
+        var removed = Set<ElementPlace>()
+        /// Takes out these meta elements and anything that refines them.
+        func remove(_ ordinals: [Int]) {
+            removed.formUnion(ordinals.map(ElementPlace.meta))
+            let ids = ordinals.compactMap { value("id", of: metas[$0]) }
+            if !ids.isEmpty { removed.formUnion(refiners(of: ids, in: index)) }
+        }
         if wanted.series.isEmpty {
-            let gone = Set((collections.map(\.meta) + names + indexes).map(ElementPlace.meta))
-            return gone.union(refiners(of: collections.map(\.id), in: index)).map { .remove($0) }
+            remove(collections.map(\.meta) + names + indexes)
+            return removed.map { .remove($0) }
         }
 
         var edits: [SeriesEdit] = []
@@ -166,13 +175,13 @@ extension EPUBParser {
             let id = target.id.isEmpty ? freshID() : target.id
             if name(of: target.element) != wanted.series {
                 edits.append(.setText(.meta(target.meta), wanted.series))
-                edits += refiners(of: [id], keeping: ["collection-type", "group-position"], in: index).map { .remove($0) }
+                removed.formUnion(refiners(of: [id], keeping: ["collection-type", "group-position"], in: index))
             }
             if target.id.isEmpty { edits.append(.setAttribute(.meta(target.meta), MetaAttribute(name: "id", value: id))) }
             if target.type == nil { edits.append(refinement("collection-type", of: id, "series")) }
             let positions = places { value("property", of: $0) == "group-position" && refinedID(of: $0) == id }
             if position.isEmpty {
-                edits += positions.map { .remove(.meta($0)) }
+                remove(positions)
             } else if let first = positions.first {
                 if metas[first].stringValue != position { edits.append(.setText(.meta(first), position)) }
             } else {
@@ -191,20 +200,20 @@ extension EPUBParser {
         /// `places`, hold `content`; none when `content` is empty.
         func calibre(_ name: String, at places: [Int], hold content: String) {
             guard !content.isEmpty else {
-                edits += places.map { .remove(.meta($0)) }
+                remove(places)
                 return
             }
             let held = MetaAttribute(name: "content", value: content)
             if let first = places.first {
                 if value("content", of: metas[first]) != content { edits.append(.setAttribute(.meta(first), held)) }
-                edits += places.dropFirst().map { .remove(.meta($0)) }
+                remove(Array(places.dropFirst()))
             } else {
                 edits.append(.add(attributes: [MetaAttribute(name: "name", value: name), held], text: nil))
             }
         }
         calibre(calibreSeries, at: names, hold: wanted.series)
         calibre(calibreSeriesIndex, at: indexes, hold: position.wholeMatch(of: /[0-9]+(\.[0-9]+)?/) != nil ? position : "")
-        return edits
+        return edits + removed.map { .remove($0) }
     }
 
     /// Whether the package `index` lists reads as holding `series`, as far as

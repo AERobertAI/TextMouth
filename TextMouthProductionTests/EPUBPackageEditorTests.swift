@@ -637,6 +637,24 @@ final class EPUBPackageEditorTests: XCTestCase {
         }
     }
 
+    /// Removing only the number must not strand a link to the removed
+    /// position. A link to the series itself still has its target.
+    func testClearingOnlyTheNumberRemovesItsRefinements() throws {
+        let source = Self.holding(Self.epub3, """
+            <meta property="belongs-to-collection" id="tales">The Tales</meta>
+            <meta refines="#tales" property="collection-type">series</meta>
+            <meta refines="#tales" property="group-position" id="number">7</meta>
+            <link refines="#number" rel="dcterms:source" href="number.xml"/>
+            <link refines="#tales" rel="dcterms:source" href="series.xml"/>
+        """)
+        let wanted = NamedDetails(series: "The Tales")
+        for (writer, package) in try saved(EPUBSeries(name: "The Tales", number: ""), in: source, reads: wanted) {
+            XCTAssertFalse(package.contains("group-position"), writer)
+            XCTAssertFalse(package.contains("#number"), writer)
+            XCTAssertTrue(package.contains("series.xml"), writer)
+        }
+    }
+
     /// Another series in place of the old one doesn't keep what was said of
     /// the old: how its name sorts, its identifier, and the collection it
     /// belongs to. The same series with another number keeps all of it.

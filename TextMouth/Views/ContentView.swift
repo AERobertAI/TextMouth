@@ -88,6 +88,11 @@ struct LibraryWindowView: View {
         // Read while the view is installed, as SwiftUI requires, and lent to
         // the router with this window's way of taking app-wide actions.
         let openReaderWindow = openWindow
+        // Use the same books, sync state and file choice for the words
+        // and the answer, even if another window changes the library.
+        let books = libraryViewModel.pendingRemoveBooks
+        let syncWhenAsked = !books.isEmpty && SyncCenter.shared.status.isOn
+        let removalChoice = RemovalChoiceWording(books: books, movesToTrash: removal.preferences.movesToTrash)
         ZStack {
             // While the data directory can't be used, the whole window says
             // why, with Try Again and Quit, in place of the library (FR02).
@@ -243,37 +248,26 @@ struct LibraryWindowView: View {
             isPresented: $libraryViewModel.showRemoveBookDialog
         ) {
             Button(removalChoice.deleteButtonTitle, role: .destructive) {
-                let books = libraryViewModel.pendingRemoveBooks
                 libraryViewModel.pendingRemoveBooks = []
-                libraryViewModel.whenReadyForRemoval(of: books) {
-                    // Feed items' Delete Download says what it kept once the
-                    // question has closed, so its closing never cuts the
-                    // words off (REV11 F6).
-                    if let report = libraryViewModel.removeBooksAndDelete(books) {
-                        VoiceOverAnnouncer.announceAfterSheetCloses(report, from: hostWindow)
-                    }
+                libraryViewModel.confirmRemoval(of: books, mode: removalChoice.deletion.mode, syncWhenAsked: syncWhenAsked) { report in
+                    // Say what Delete Download kept after the question closes (REV11 F6).
+                    VoiceOverAnnouncer.announceAfterSheetCloses(report, from: hostWindow)
                 }
             }
             // Not for feed items alone, which Remove from Library Only refuses:
             // their Remove is Delete Download (FR11).
             if removalChoice.offersLibraryOnly {
                 Button(removalChoice.keepButtonTitle) {
-                    let books = libraryViewModel.pendingRemoveBooks
                     libraryViewModel.pendingRemoveBooks = []
-                    libraryViewModel.whenReadyForRemoval(of: books) {
-                        libraryViewModel.removeBooksFromLibraryOnly(books)
-                    }
+                    libraryViewModel.confirmRemoval(of: books, mode: .keepFiles, syncWhenAsked: syncWhenAsked) { _ in }
                 }
             }
             Button(LibraryWindowWording.cancel, role: .cancel) {
                 libraryViewModel.pendingRemoveBooks = []
             }
         } message: {
-            if !libraryViewModel.pendingRemoveBooks.isEmpty {
-                Text(libraryViewModel.deletionMessage(
-                    removalChoice.message(syncIsOn: SyncCenter.shared.status.isOn),
-                    deleting: libraryViewModel.pendingRemoveBooks
-                ))
+            if !books.isEmpty {
+                Text(libraryViewModel.deletionMessage(removalChoice.message(syncIsOn: syncWhenAsked), deleting: books))
             }
         }
         // Import questions: replace or keep a duplicate, delete an original
@@ -319,15 +313,6 @@ struct LibraryWindowView: View {
             folderNav.recordVisit(to: newPath)
             announceFolderChange(newPath)
         }
-    }
-
-    /// The words for the Remove Book confirmation, in the mode the Trash
-    /// preference chooses.
-    private var removalChoice: RemovalChoiceWording {
-        RemovalChoiceWording(
-            books: libraryViewModel.pendingRemoveBooks,
-            movesToTrash: removal.preferences.movesToTrash
-        )
     }
 
     /// The window title: the location and the sort it shows, restored from

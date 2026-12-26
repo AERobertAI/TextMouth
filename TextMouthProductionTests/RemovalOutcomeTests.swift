@@ -127,6 +127,91 @@ final class RemovalOutcomeTests: XCTestCase {
 
     // MARK: - Remove & Delete
 
+    /// A question offering the Trash cannot authorize permanent deletion
+    /// once the preference changes. No package is needed for this refusal.
+    func testTrashAnswerCannotDeletePermanently() {
+        withRemovalPreferences(confirmsFirst: true, movesToTrash: false) {
+            let book = unpackagedBook("Edition")
+            let model = LibraryViewModel(initializeServices: false)
+            model.library = Library(books: [book])
+            model.readerCloser = { _ in XCTFail("Closed the book before checking the Trash preference") }
+            model.confirmRemoval(of: [book], mode: .moveToTrash, syncWhenAsked: false, syncIsOn: { false }) { _ in
+                XCTFail("Reported a deleted download")
+            }
+            XCTAssertEqual(model.errorMessage, RemovalText.libraryChanged)
+            XCTAssertEqual(model.library.books, [book])
+        }
+    }
+
+    /// Replace Existing carries the ID and date added and can even have
+    /// the same checksum. No answer about the old package applies to it.
+    func testEarlierRemovalCannotTakeAReplacementPackage() async {
+        var original = unpackagedBook("Dispatch")
+        original.tmbDirectoryName = "First.tmb"
+        var replacement = original
+        replacement.tmbDirectoryName = "Second.tmb"
+        let model = LibraryViewModel(initializeServices: false)
+        model.library = Library(books: [replacement])
+        model.readerCloser = { _ in XCTFail("Closed the replacement") }
+        model.unsavedEditsReview = { ids in
+            XCTAssertTrue(ids.isEmpty)
+            return nil
+        }
+
+        let ready = await model.readyForRemoval([original])
+        XCTAssertTrue(ready)
+        let result = model.removeBooksAndDeleteReturningOutcome([original]) { _ in XCTFail("Deleted the replacement") }
+        XCTAssertTrue(result.failureMessage?.contains(RemovalText.libraryChanged) == true)
+        XCTAssertEqual(model.library.books, [replacement])
+    }
+
+    /// Move to Library keeps the ID. An earlier offer to delete a download cannot authorize removing
+    /// the library book, even if the confirmation was still open in another window.
+    func testRemovingADownloadCannotRemoveTheBookItBecame() {
+        let book = unpackagedBook("Dispatch")
+        var download = book
+        download.feedLink = FeedBookLink(feedID: UUID(), itemID: "dispatch")
+        let model = LibraryViewModel(initializeServices: false)
+        model.library = Library(books: [book])
+        let outcome = model.removeBooksAndDeleteReturningOutcome([download]) { _ in XCTFail("Deleted the library book") }
+        XCTAssertTrue(outcome.failureMessage?.contains(RemovalText.libraryChanged) == true)
+        XCTAssertEqual(model.library.books, [book])
+    }
+
+    /// An out-of-date offer to delete a download must not ask to discard the library book's edits.
+    func testStaleDownloadDoesNotReviewTheNewBooksEdits() async {
+        let book = unpackagedBook("Dispatch")
+        var download = book
+        download.feedLink = FeedBookLink(feedID: UUID(), itemID: "dispatch")
+        let model = LibraryViewModel(initializeServices: false)
+        model.library = Library(books: [book])
+        model.unsavedEditsReview = { ids in
+            guard ids.contains(book.id) else { return nil }
+            return { XCTFail("Asked to discard the library book's edits"); return false }
+        }
+        let ready = await model.readyForRemoval([download])
+        XCTAssertTrue(ready, "The removal itself explains why the book stayed")
+    }
+
+    /// A move while Remove waits changes the package to check as well as the package to delete.
+    func testRemovalChecksOwnershipOfThePackageAtItsCurrentPath() {
+        var owner = unpackagedBook("Atlas")
+        owner.tmbDirectoryName = "Atlas.tmb"
+        var sharing = unpackagedBook("Second entry")
+        sharing.filePath = owner.filePath
+        sharing.tmbDirectoryName = owner.tmbDirectoryName
+        var earlier = sharing
+        earlier.folderPath = "Before"
+        let model = LibraryViewModel(initializeServices: false)
+        model.library = Library(books: [owner, sharing])
+        model.readerCloser = { _ in XCTFail("Closed a reader for a book that must stay") }
+        model.playingBookID = { sharing.id }
+        XCTAssertEqual(model.deletionMessage("Remove?", deleting: [earlier]), "Remove?", "The shared book keeps playing")
+        let outcome = model.removeBooksAndDeleteReturningOutcome([earlier]) { _ in XCTFail("Deleted the shared package") }
+        XCTAssertTrue(outcome.failureMessage?.contains(RemovalText.filesAreShared) == true)
+        XCTAssertEqual(model.library.books, [owner, sharing])
+    }
+
     /// Remove & Delete reports what it did in the words of the mode in
     /// force, and raises no alert of its own.
     func testRemoveAndDeleteReportsTheModesCompletion() {
@@ -502,6 +587,59 @@ final class RemovalOutcomeTests: XCTestCase {
             XCTAssertEqual(said, ["The library changed. Check your selection and try again."])
             XCTAssertEqual(finder.selectedForRemoval.count, 1, "the selection stays, to be asked about again")
         }
+    }
+
+    /// The Mac's finder can outlive a change in Settings. An answer to
+    /// Move to Trash must never delete the selected package permanently.
+    func testTheFinderKeepsTheCopyIfTheTrashIsTurnedOff() throws {
+        keepDeletionsOutOfTheTrash()
+        let copies = try identicalBooks(2, titled: "Edition")
+        let checked = try XCTUnwrap(copies.last)
+        let library = LibraryViewModel(initializeServices: false)
+        library.library = Library(books: copies)
+        let finder = DuplicateFinderModel(library: library, sayOutcome: { _ in })
+        scan(with: finder)
+        finder.selectedForRemoval = [checked.id]
+        finder.requestRemoval(preferences: RemovalPreferences(confirmsFirst: true, movesToTrash: true))
+
+        finder.confirm(try XCTUnwrap(finder.pendingRemoval))
+
+        XCTAssertEqual(finder.removalOutcome, .failure(RemovalText.libraryChanged))
+        XCTAssertEqual(library.library.books, copies)
+        XCTAssertTrue(FileManager.default.fileExists(atPath: checked.filePath))
+    }
+
+    /// The answer is still only for this device while the editor asks about
+    /// saving. Turning sync on there must not take copies on other devices.
+    func testTheFinderChecksSyncAgainAfterReviewingEdits() async throws {
+        keepDeletionsOutOfTheTrash()
+        let copies = try identicalBooks(2, titled: "Edition")
+        let checked = try XCTUnwrap(copies.last)
+        let library = LibraryViewModel(initializeServices: false)
+        library.library = Library(books: copies)
+        var sync = false
+        var said: [String] = []
+        let finder = DuplicateFinderModel(library: library, sayOutcome: { said.append($0) }, syncIsOn: { sync })
+        _ = await recordingAnnouncementsWhileAwaiting {
+            finder.performScan()
+            let finished = await eventually(timeout: 10) { !finder.isScanning }
+            XCTAssertTrue(finished)
+        }
+        finder.selectedForRemoval = [checked.id]
+        finder.requestRemoval(preferences: DuplicateRemoval.phonePreferences)
+        let question = try XCTUnwrap(finder.pendingRemoval)
+        library.unsavedEditsReview = { _ in
+            { sync = true; return true }
+        }
+
+        finder.confirm(question)
+
+        let finished = await eventually(timeout: 10) { finder.removalOutcome != nil }
+        XCTAssertTrue(finished)
+        XCTAssertTrue(sync)
+        XCTAssertEqual(said, [RemovalText.libraryChanged])
+        XCTAssertEqual(library.library.books, copies)
+        XCTAssertTrue(FileManager.default.fileExists(atPath: checked.filePath))
     }
 
     /// On the iPhone, which closes the readers of the books it deletes, the

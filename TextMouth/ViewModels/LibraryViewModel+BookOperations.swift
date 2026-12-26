@@ -27,9 +27,9 @@ extension LibraryViewModel {
             pendingRemoveBooks = books
             showRemoveBookDialog = true
         } else {
-            // Default: remove from library and delete .tmb
-            whenReadyForRemoval(of: books) { [self] in
-                if let report = performRemoveBooks(books, deleteTMB: true) { VoiceOverAnnouncer.announce(report) }
+            // Even without a question, a conversion can delay the command.
+            confirmRemoval(of: books, mode: removalPreferences.deletionMode, syncWhenAsked: SyncCenter.shared.status.isOn) {
+                VoiceOverAnnouncer.announce($0)
             }
         }
     }
@@ -41,6 +41,30 @@ extension LibraryViewModel {
         guard StorageBoundary.shared.heldFor == .movingBooksBetweenFolders,
               bookUpdates.isPackageMoving(book.id) else { return nil }
         return "\(book.title): \(StorageBusyError(reason: .movingBooksBetweenFolders).localizedDescription)"
+    }
+
+    /// Carry out the choice the Mac's command offered. While an editor asks
+    /// about saving or a conversion finishes, sync can start or the Trash
+    /// preference can change. Neither may widen what the listener agreed to.
+    func confirmRemoval(
+        of books: [Book], mode: RemovalMode, syncWhenAsked: Bool,
+        syncIsOn: @escaping @MainActor () -> Bool = { SyncCenter.shared.status.isOn },
+        announce: @escaping @MainActor (String) -> Void
+    ) {
+        // Remove from Library Only leaves downloads alone. Keep them in the
+        // request so the refusal names them, without stopping their work.
+        let preparing = mode == .keepFiles ? books.filter { !$0.isFeedItem } : books
+        let localOnly = books.allSatisfy(\.isFeedItem)
+        whenReadyForRemoval(of: preparing, checking: { [self] in
+            guard localOnly || syncWhenAsked == syncIsOn(), mode == .keepFiles || mode == removalPreferences.deletionMode else {
+                presentAlert(RemovalText.libraryChanged)
+                return false
+            }
+            return true
+        }) { [self] in
+            if mode == .keepFiles { removeBooksFromLibraryOnly(books) }
+            else if let report = removeBooksAndDelete(books) { announce(report) }
+        }
     }
 
     /// Remove books from the library index only, keeping each .tmb package
@@ -56,12 +80,15 @@ extension LibraryViewModel {
         var refused: [String] = []
         var recordsLeft: [String] = []
         var removedAny = false
+        // Retiring a package also deletes its record, which another owner may need.
+        let shared = sharedPackages()
         for requested in books {
             // The confirmation captured these books when it opened. Act on
             // the current row, so a book moved meanwhile is marked where its
             // package is now; a book no longer listed needs nothing.
             guard let current = bookByID(requested.id) else { continue }
-            if let refusal = removalRefusalWhileMoving(current) ?? workRefusal(of: current) {
+            if let refusal = removalTargetChanged(requested, current: current) ?? removalRefusalWhileMoving(current)
+                ?? packageRemovalRefusal(current, shared: shared) {
                 refused.append(refusal)
                 continue
             }
@@ -88,6 +115,8 @@ extension LibraryViewModel {
                 continue
             }
             library.removeBook(id: book.id)
+            // The pending choices live outside the package, which the listener asked to keep.
+            HeldTextReadings.remove(book.id)
             removedAny = true
         }
         if removedAny { saveRemoval([]) }
@@ -188,12 +217,16 @@ extension LibraryViewModel {
         // Leave a refused book open. Close the others before reading
         // their rows, since a reader saves its place as it closes.
         let shared = deletingPackages ? sharedPackages() : []
-        let allowed = books.filter { book in
-            if let refusal = removalRefusalWhileMoving(book) ?? (deletingPackages ? packageRemovalRefusal(book, shared: shared) : nil) {
+        // A conversion or an editor's question can keep Remove waiting. Check the very package
+        // about to go, and never turn Delete Download into Remove Book after Move to Library.
+        let allowed = books.compactMap { requested -> Book? in
+            guard let book = bookByID(requested.id) else { return nil }
+            if let refusal = removalTargetChanged(requested, current: book) ?? removalRefusalWhileMoving(book)
+                ?? (deletingPackages ? packageRemovalRefusal(book, shared: shared) : nil) {
                 failures.append(refusal)
-                return false
+                return nil
             }
-            return true
+            return book
         }
         // The feeds' own deletion, below, closes an episode's, once it has
         // found it neither being transcribed nor exported (B184).

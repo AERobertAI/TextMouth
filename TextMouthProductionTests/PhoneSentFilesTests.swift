@@ -38,6 +38,36 @@ final class PhoneSentFilesTests: XCTestCase {
 
     // MARK: - Which Files Go
 
+    /// The import reports success before the duplicate question. Cancel discards the new book, and Replace Existing
+    /// can discard its transcript. In either case the transcript's only copy is inside the sent archive (B284).
+    func testDiscardedTranscriptKeepsItsSentArchiveAndVolumes() throws {
+        let files = try receive("Reading.part1.rar", "Reading.part2.rar", "Other.epub")
+        let copies = files.map { file in
+            scratch.appendingPathComponent(file.pathExtension).appendingPathComponent(file.lastPathComponent)
+        }
+        let archive = try XCTUnwrap(copies.first)
+        for withBook in [false, true] {
+            var sent = PhoneSentFiles(inbox: inbox)
+            sent.handOver(files, copiedTo: copies, books: copies, cancellation: ImportCancellation())
+            for copy in copies { _ = sent.ended(copy, cameIn: true) }
+            let kept = sent.leaveOut(companionsOf: archive, withItsBook: withBook)
+            XCTAssertEqual(names(kept), ["Reading.part1.rar", "Reading.part2.rar"])
+            XCTAssertEqual(gone(&sent), ["Other.epub"])
+        }
+    }
+
+    /// After a quit the original ID proves Keep Both. A matching path alone can mean a replacement which
+    /// kept the old transcript, so the archive must still be available in Files Not Imported.
+    func testReplacementPathAloneCannotRetireASentArchive() {
+        let copy = scratch.appendingPathComponent("Reading.zip")
+        let newBook = UUID()
+        var record = PhoneImportRecord(entries: [
+            .init(name: "Reading", copyPath: copy.path, sentFile: copy.lastPathComponent, wholeIn: [newBook])
+        ])
+        XCTAssertEqual(record.takeSentFilesInLibrary(listed: [UUID()], importedPaths: [copy.path]), [])
+        XCTAssertEqual(record.takeSentFilesInLibrary(listed: [newBook], importedPaths: [copy.path]), ["Reading.zip"])
+    }
+
     /// Of two files sent together, the one that came in goes and the one that failed stays, and is named to be offered.
     func testOnlyAFileTheLibraryHasGoes() throws {
         let files = try receive("Dune.epub", "Emma.epub")
