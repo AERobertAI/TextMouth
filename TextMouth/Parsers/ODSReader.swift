@@ -212,10 +212,17 @@ package final class ODSContentReader: ODTXMLReader {
         case "text:p", "text:h":
             if cellAttributes != nil, paragraph == nil { paragraph = "" }
         case "text:s":
-            // A run of spaces, written as a count.
-            paragraph? += String(repeating: " ", count: min(Self.repeatCount(attributes["text:c"]), 64))
+            // A run of spaces is bounded even when the file gives a huge
+            // count. A clipped run cannot be used to match a file name.
+            guard paragraph != nil else { return }
+            let count = Self.repeatCount(attributes["text:c"])
+            let kept = min(count, 64)
+            if kept < count, writer?.requiresCompleteRows == true { return fail(unreadable) }
+            paragraph? += String(repeating: " ", count: kept)
         case "text:tab", "text:line-break":
-            paragraph? += " "
+            // A book's singleLine folds both to a space. A list must
+            // distinguish them from a space in the name of another track.
+            paragraph? += name == "text:tab" ? "\t" : "\n"
         case "office:annotation", "draw:frame", "draw:custom-shape", "table:shapes", "office:forms",
              "table:tracked-changes", "text:tracked-changes", "text:ruby-text", "text:note":
             // A comment, a drawing, a record of changes, a phonetic guide,
@@ -341,7 +348,8 @@ package final class ODSContentReader: ODTXMLReader {
         // Keep an explicit run of spaces intact for a track list. A book
         // still reads one space between words, even within a paragraph.
         let normalize = writer?.cellText ?? SheetBookWriter.singleLine
-        let shown = paragraphs.map(normalize).filter { !$0.isEmpty }.joined(separator: " ")
+        let separator = writer?.requiresCompleteRows == true ? "\n" : " "
+        let shown = paragraphs.map(normalize).filter { !$0.isEmpty }.joined(separator: separator)
         switch attributes["office:value-type"] {
         case "date":
             // The stored date, in the listener's language; the text shown

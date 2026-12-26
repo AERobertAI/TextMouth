@@ -197,6 +197,18 @@ final class AudioTrackListTests: XCTestCase {
         XCTAssertEqual(try sheetLines(of: url), ["# Index", "File, Title", "Tape 1.wav, First"])
     }
 
+    /// Speaking a tab or a line break as a space, or bounding a run of
+    /// spaces, must never select a different recording with that spelling.
+    func testOpenDocumentCannotMatchAFileByChangingItsWhitespace() throws {
+        for separator in ["<text:tab/>", "<text:line-break/>", "</text:p><text:p>", #"<text:s text:c="65"/>"#] {
+            let rows = odsRow(odsCell("File")) + odsRow(odsCell("Tape\(separator)1.wav"))
+            let url = try makeODSPackage(content: odsContentXML(odsTable("Index", rows)))
+            let clipped = "Tape" + String(repeating: " ", count: 64) + "1.wav"
+            XCTAssertNil(try list(in: url, tracks: ["Tape 1.wav", clipped]), separator)
+            XCTAssertEqual(try sheetLines(of: url), ["# Index", "File", "Tape 1.wav"], separator)
+        }
+    }
+
     /// The optional read can give up, but never on just the rows past a
     /// limit, nor can a bad spreadsheet turn Cancel into a successful import.
     func testBoundsAndCancellation() throws {
