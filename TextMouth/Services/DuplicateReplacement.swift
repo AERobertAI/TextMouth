@@ -1305,9 +1305,9 @@ enum DuplicateReplacement {
             keptText = copy
         }
         if let transcript = carried.transcript {
-            try transcript.write(to: TextMouthPaths.transcriptPath(in: package), options: .atomic)
+            try SavedFile.write(transcript, to: TextMouthPaths.transcriptPath(in: package))
             if let beforeCleanup = carried.transcriptBeforeCleanup {
-                try beforeCleanup.write(to: TextMouthPaths.transcriptBeforeCleanupPath(in: package), options: .atomic)
+                try SavedFile.write(beforeCleanup, to: TextMouthPaths.transcriptBeforeCleanupPath(in: package))
             }
         }
         if let droppedAt = carried.travelingEditDroppedAt {
@@ -1769,7 +1769,7 @@ enum DuplicateQuestionMarker {
     /// marker is either absent or whole.
     /// - Throws: why the marker could not be written.
     static func write(into package: URL) throws {
-        try Data().write(to: url(in: package), options: .atomic)
+        try SavedFile.write(Data(), to: url(in: package))
     }
 
     /// Removes the marker from the package `package`, once an answer keeps

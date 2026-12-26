@@ -167,7 +167,7 @@ enum RecordingTakeFiles {
     /// half a list. A failure is a log line: the take itself is unharmed.
     static func writeMarkers(_ markers: [TimeInterval], for take: URL) {
         do {
-            try JSONEncoder().encode(markers).write(to: markersURL(for: take), options: .atomic)
+            try SavedFile.write(JSONEncoder().encode(markers), to: markersURL(for: take))
         } catch {
             DiagnosticLog.event(.playback, "RECORDING_MARKERS_NOT_KEPT: \(RecordingCaptureFormat.describe(error))")
         }

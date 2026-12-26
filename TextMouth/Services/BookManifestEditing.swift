@@ -206,7 +206,7 @@ enum BookManifestFile {
         sessions: BookManifestEditSessions = .shared,
         hasher: FingerprintHasher = .md5
     ) throws {
-        try data.write(to: location.url, options: .atomic)
+        try SavedFile.write(data, to: location.url)
         if let bookID, let stamp = FileStamp(of: location.url) {
             sessions.noteWritten(bookID, FileFingerprint(stamp: stamp, digest: hasher.digestOfData(data)))
         }
