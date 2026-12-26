@@ -432,7 +432,9 @@ final class ScreenOpeningUITests: TextMouthUITestCase {
 
         tap(app.buttons["Search Library"], until: app.navigationBars["Search Library"], in: app, what: "Search Library")
         try type("ferry", intoFieldLabeled: "Search the library", in: app)
-        let stop = app.buttons["Stop"]
+        // XCUITest also exposes the zero-size shortcut button outside
+        // the list (as for Save). Only the actual row comes and goes.
+        let stop = app.cells.buttons["Stop"]
         XCTAssertTrue(stop.appears(within: Self.patience), "The search did not go on:\n\(app.debugDescription)")
         let places = app.navigationBars["Search in"]
         tap(app.buttons["Search in"], until: places, in: app, what: "Search in")
@@ -440,7 +442,7 @@ final class ScreenOpeningUITests: TextMouthUITestCase {
         assertStaysOpen(places, in: app)
         places.buttons["Cancel"].tap()
         XCTAssertTrue(places.waitForNonExistence(timeout: Self.patience), "Cancel left the places open")
-        XCTAssertTrue(stop.exists, "Command-Period stopped the search behind a sheet:\n\(app.debugDescription)")
+        XCTAssertTrue(stop.exists && stop.isEnabled, "Command-Period stopped the search behind a sheet:\n\(app.debugDescription)")
 
         app.textFields["Search the library"].tap()
         try press(".")
