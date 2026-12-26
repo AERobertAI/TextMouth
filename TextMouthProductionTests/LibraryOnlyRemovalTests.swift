@@ -269,6 +269,48 @@ final class LibraryOnlyRemovalTests: XCTestCase {
 
     // MARK: - Removing from the Library
 
+    /// A mixed selection offers Remove from Library Only. Even before the
+    /// refusal, only the ordinary book may be prepared for removal.
+    @MainActor
+    func testMixedRemovalLeavesTheDownloadOutOfPreparation() throws {
+        let book = try makePackage(title: "Timetable")
+        var episode = fixtureBook(title: "Dispatch")
+        episode.feedLink = FeedBookLink(feedID: UUID(), itemID: "dispatch")
+        let model = LibraryViewModel(initializeServices: false)
+        model.library = Library(books: [book, episode])
+        // A queued conversion for the download must not even delay the other removal.
+        model.oggConversion.enqueue(bookID: episode.id) { .cancelled }
+        defer { _ = model.oggConversion.cancel(episode.id) }
+        model.unsavedEditsReview = { ids in
+            XCTAssertEqual(ids, [book.id])
+            return nil
+        }
+
+        model.confirmLibraryOnlyRemoval(of: [book, episode])
+
+        XCTAssertEqual(model.library.books.map(\.id), [episode.id])
+        XCTAssertTrue(model.oggConversion.holds(episode.id))
+        XCTAssertTrue(model.errorMessage?.contains(episode.title) == true)
+    }
+
+    /// Move to Library keeps the ID. An earlier mixed selection did not
+    /// authorize retiring this download's new package and deleting its record.
+    @MainActor
+    func testLibraryOnlyRemovalCannotRetireAMovedDownload() throws {
+        let moved = try makePackage(title: "Dispatch")
+        var episode = moved
+        episode.feedLink = FeedBookLink(feedID: UUID(), itemID: "dispatch")
+        let model = LibraryViewModel(initializeServices: false)
+        model.library = Library(books: [moved])
+        let before = try packageSnapshot(of: moved)
+
+        model.removeBooksFromLibraryOnly([episode])
+
+        XCTAssertTrue(model.errorMessage?.contains(RemovalText.libraryChanged) == true)
+        XCTAssertEqual(model.library.books, [moved])
+        XCTAssertEqual(try packageSnapshot(of: moved), before)
+    }
+
     /// Retiring a legacy package shared with another row would erase that row's bookInfo.json.
     /// The refusal leaves the record and the reader untouched, just as Remove & Delete does.
     @MainActor

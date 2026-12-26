@@ -260,9 +260,7 @@ struct LibraryWindowView: View {
                 Button(removalChoice.keepButtonTitle) {
                     let books = libraryViewModel.pendingRemoveBooks
                     libraryViewModel.pendingRemoveBooks = []
-                    libraryViewModel.whenReadyForRemoval(of: books) {
-                        libraryViewModel.removeBooksFromLibraryOnly(books)
-                    }
+                    libraryViewModel.confirmLibraryOnlyRemoval(of: books)
                 }
             }
             Button(LibraryWindowWording.cancel, role: .cancel) {

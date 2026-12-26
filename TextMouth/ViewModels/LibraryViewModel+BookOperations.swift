@@ -43,6 +43,14 @@ extension LibraryViewModel {
         return "\(book.title): \(StorageBusyError(reason: .movingBooksBetweenFolders).localizedDescription)"
     }
 
+    /// Remove from Library Only never takes a feed download. Leave its conversion
+    /// alone, but keep it in the request so the refusal still names it.
+    func confirmLibraryOnlyRemoval(of books: [Book]) {
+        whenReadyForRemoval(of: books.filter { !$0.isFeedItem }) { [self] in
+            removeBooksFromLibraryOnly(books)
+        }
+    }
+
     /// Remove books from the library index only, keeping each .tmb package
     /// and its content file on disk for a later re-import (TODO S06). Each
     /// package is retired before its row is removed
@@ -63,6 +71,11 @@ extension LibraryViewModel {
             // the current row, so a book moved meanwhile is marked where its
             // package is now; a book no longer listed needs nothing.
             guard let current = bookByID(requested.id) else { continue }
+            // Move to Library can turn a refused download into an ordinary book while we wait.
+            guard current.feedLink == requested.feedLink else {
+                refused.append("\(requested.title): \(RemovalText.libraryChanged)")
+                continue
+            }
             if let refusal = removalRefusalWhileMoving(current) ?? packageRemovalRefusal(current, shared: shared) {
                 refused.append(refusal)
                 continue
