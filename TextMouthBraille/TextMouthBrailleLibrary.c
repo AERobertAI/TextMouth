@@ -207,6 +207,32 @@ static const struct {
 #define EMPHASIS_CLASS_COUNT (sizeof EMPHASIS_CLASSES / sizeof EMPHASIS_CLASSES[0])
 
 /*
+ * The hyphens, dashes and quotation marks of typeset books, each with what a table that has no cells for it is given in
+ * its place: the first of these that it has cells for. liblouis writes the code of a character it doesn't know, and wrote
+ * "well‐known" as "well'\x2010'known" with 62 of the app's 181 tables, German's and American braille's among them (B336).
+ */
+static const widechar TYPESET_MARKS[][4] = {
+		{0x2010, '-'},                 /* ‐ */
+		{0x2011, '-'},                 /* the one at which no line may end */
+		{0x2012, '-'},                 /* ‒ between figures */
+		{0x2013, 0x2014, '-'},         /* – */
+		{0x2014, 0x2013, '-'},         /* — */
+		{0x2015, 0x2014, 0x2013, '-'}, /* ― */
+		{0x2212, '-'},                 /* − */
+		{0x2018, '\''},                /* ‘ */
+		{0x2019, '\''},                /* ’ */
+		{0x201A, 0x2018, '\''},        /* ‚ */
+		{0x2039, 0x2018, '\''},        /* ‹ */
+		{0x203A, 0x2019, '\''},        /* › */
+		{0x201C, '"'},                 /* “ */
+		{0x201D, '"'},                 /* ” */
+		{0x201E, 0x201C, '"'},         /* „ */
+		{0xAB, 0x201C, '"'},           /* « */
+		{0xBB, 0x201D, '"'},           /* » */
+};
+#define TYPESET_MARK_COUNT (sizeof TYPESET_MARKS / sizeof TYPESET_MARKS[0])
+
+/*
  * The loaded table's emphasis: for each class of EMPHASIS_CLASSES, its
  * typeform bit in the table (0 when the table has no such class), the code
  * the table writes it in (`detect_codes`), and whether it is read back
@@ -242,6 +268,8 @@ typedef struct {
 	   of the ASCII characters in liblouis's escapes (`look_up_unknown_sign`). */
 	widechar unknown_sign;
 	widechar escape_cells[128];
+	/* What the table is given for each of TYPESET_MARKS when it writes (`look_up_typeset_marks`). */
+	widechar settled_marks[TYPESET_MARK_COUNT];
 } table_emphasis;
 
 /* The EBAE signs, as indexes of `table_emphasis.strippable`: italic's word
@@ -7909,6 +7937,48 @@ look_up_emphasis(const char *table, table_emphasis *emphasis) {
 	emphasis->is_written_contracted = (emphasis->rules == RULES_AMERICAN || emphasis->rules == RULES_BRITISH) && writes_contractions(table);
 }
 
+/* Whether `table` writes `mark` in cells of its own, all of six dots. A code such as '\x2010' takes eight cells or more,
+   and a table's one sign for all characters that it doesn't know has dot 7 or 8. */
+static int
+has_cells_for(const char *table, widechar mark) {
+	enum { SHORTEST_CODE = 8 };
+	translation t;
+	int has;
+	if (!translate(table, 1, &mark, NULL, 1, 0, &t)) return 0;
+	has = t.length > 0 && t.length < SHORTEST_CODE;
+	for (int i = 0; i < t.length; i++) has = has && (t.chars[i] & OWN_DOTS) == 0;
+	free_translation(&t);
+	return has;
+}
+
+/* Looks up what `table` is given for each of TYPESET_MARKS: the mark itself where the table has cells for it, or for none
+   of those that could stand in its place. */
+static void
+look_up_typeset_marks(const char *table, table_emphasis *emphasis) {
+	enum { CHOICES = sizeof TYPESET_MARKS[0] / sizeof TYPESET_MARKS[0][0] };
+	for (size_t k = 0; k < TYPESET_MARK_COUNT; k++) {
+		const widechar *choices = TYPESET_MARKS[k];
+		int first = 0;
+		emphasis->settled_marks[k] = choices[0];
+		/* "3−2" is "3 minus 2" in American braille (`put_sign`). */
+		if (choices[0] == 0x2212 && emphasis->rules == RULES_AMERICAN) continue;
+		while (first < CHOICES && choices[first] != 0 && !has_cells_for(table, choices[first])) first++;
+		if (first < CHOICES && choices[first] != 0) emphasis->settled_marks[k] = choices[first];
+	}
+}
+
+/* Puts in `print` what the table is given for each of TYPESET_MARKS (`look_up_typeset_marks`). */
+static void
+settle_typeset_marks(const table_emphasis *emphasis, widechar *print, int count) {
+	for (int i = 0; i < count; i++) {
+		size_t k = 0;
+		/* Nearly all print is below the first of them. */
+		if (print[i] < 0xAB) continue;
+		while (k < TYPESET_MARK_COUNT && print[i] != TYPESET_MARKS[k][0]) k++;
+		if (k < TYPESET_MARK_COUNT) print[i] = emphasis->settled_marks[k];
+	}
+}
+
 /*
  * Gives a table of Arabic (`table`) the percent sign, the decimal mark, and the mark of thousands in the
  * shapes it knows. liblouis's have no rule for ٪ ٫ ٬, which print has beside the digits ٠ to ٩, and wrote the
@@ -7976,6 +8046,7 @@ write_braille(const char *table, const table_emphasis *emphasis, widechar *origi
 	int *starts = NULL;
 	int ok = 0;
 	settle_arabic_marks(table, print, count);
+	settle_typeset_marks(emphasis, print, count);
 	if (is_settled) {
 		/* "×" between two digits, " times ", and "⁻" of UEB, ⠰⠰⠔⠣⠐⠤⠜, are the most that one character becomes. */
 		size_t room = 8 * (size_t)count + 1;
@@ -8279,11 +8350,6 @@ static const char *const BASHKIR_CAPITALS[] = {
 	"noback always \\x04A2 14569",
 };
 
-/* The hyphen at which no line may end, for the tables that write it with an eight-dot cell: it is a hyphen. */
-static const char *const FIRM_HYPHEN[] = {
-	"noback hyphen \\x2011 36",
-};
-
 /*
  * Swedish's angle quotation marks, with the cells of liblouis 3.39's plain Swedish: macOS's older tables know none of the
  * four, and those of 3.39 that write foreign letters exactly have eight dots for "‹" and "›".
@@ -8338,10 +8404,6 @@ add_rules(const char *table) {
 			{"hu-hu-g2.ctb", RULES(HUNGARIAN_MARKS)},
 			{"hu.tbl", RULES(HUNGARIAN_MARKS)},
 			{"ba.utb", RULES(BASHKIR_CAPITALS)},
-			{"ckb.tbl", RULES(FIRM_HYPHEN)},
-			{"en-gb-g1.utb", RULES(FIRM_HYPHEN)},
-			{"en_GB.tbl", RULES(FIRM_HYPHEN)},
-			{"sl.tbl", RULES(FIRM_HYPHEN)},
 			{"sv-g0.utb", RULES(SWEDISH_MARKS)},
 			{"sv-g1.ctb", RULES(SWEDISH_MARKS)},
 			{"sv-g2.ctb", RULES(SWEDISH_MARKS)},
@@ -8418,6 +8480,7 @@ tmb_translate_stream(const char *table, tmb_mode mode, FILE *input, FILE *output
 	look_up_emphasis(table, &emphasis);
 	/* Only these tables need the fallback. Reading and the English writing passes use no such sign. */
 	if (forward && emphasis.rules == RULES_OTHER && !look_up_unknown_sign(table, &emphasis)) return TMB_EXIT_TRANSLATION;
+	if (forward) look_up_typeset_marks(table, &emphasis);
 	/* With no code known, `read_braille` reads by liblouis alone, and
 	   `back` reports only the readable classes, as before the passes. */
 	for (size_t k = 0; mode == TMB_MODE_BACK_LIBLOUIS && k < EMPHASIS_CLASS_COUNT; k++) emphasis.code[k] = CODE_NONE;

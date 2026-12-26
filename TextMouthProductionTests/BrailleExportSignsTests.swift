@@ -359,6 +359,41 @@ final class BrailleExportSignsTests: XCTestCase {
         try assertCells([("ord¹", "⠕⠗⠙⠨⠼⠁"), ("1¹", "⠼⠁⠨⠁")], tableOfThisDevice("no-no-g1.ctb"))
     }
 
+    // MARK: - The Marks of Typeset Books
+
+    /// liblouis writes the code of a character that a table doesn't know. "well‐known", with the hyphen of typeset books, was
+    /// "well'\x2010'known" in American and German braille, and with 60 other tables of the pack's 181 (B336).
+    func testTypesetHyphensDashesAndQuotationMarksHaveCells() throws {
+        let samples = [
+            ("well\u{2010}known", "WELL-\"KN"), ("E\u{2010}COMMERCE", ";,,E-COMM]CE"), ("1914\u{2012}1918", "#AIAD-AIAH"),
+            ("now\u{2015}come", "N[--COME"), ("«Oui», he said", "8,\\I01 HE SD"),
+        ]
+        XCTAssertEqual(try written(samples.map(\.0), contracted), samples.map(\.1))
+        // American braille has a word for the minus sign.
+        XCTAssertEqual(try written(["3\u{2212}2"], contracted), ["#C M9US #B"])
+        XCTAssertEqual(try written(["well\u{2010}known", "«Oui»"], uncontracted), ["WELL-KNOWN", "8,OUI0"])
+        XCTAssertEqual(try written(["1914\u{2012}1918", "now\u{2015}come", "«Oui»"], "en-ueb-g2.ctb"), ["#AIAD-#AIAH", "N[\",-COME", "_8,\\I_0"])
+        try assertCells([("Nord\u{2010}Süd", "⠝⠕⠗⠙⠤⠎⠳⠙"), ("E\u{2011}Mail", "⠑⠤⠍⠁⠊⠇")], tableOfThisDevice("de-g0.utb"))
+        try assertCells([("“Jes”", "⠦⠨⠚⠑⠎⠴"), ("l’amo", "⠇⠄⠁⠍⠕")], tableOfThisDevice("eo.tbl"))
+        try skipWithoutBritishTables()
+        XCTAssertEqual(try written(["1914\u{2012}1918", "now\u{2015}come", "«Oui»"], british), ["#AIAD-#AIAH", "N[--COME", "8,\\I0"])
+    }
+
+    /// No table of the pack writes the code of such a mark, eight cells or more, if it has cells for the typed one.
+    func testNoTableWritesACodeWhereTheTypedMarkHasCells() throws {
+        let kinds = [("-", "\u{2010}\u{2011}\u{2012}\u{2013}\u{2014}\u{2015}\u{2212}"), ("'", "‘’‚‹›"), ("\"", "“”„«»")]
+        for table in BrailleTableCatalog.bundledAll.map(\.id) {
+            for (typed, marks) in kinds {
+                let cells = try BrailleTranslator.translate(
+                    [typed] + marks.map(String.init), table: table, direction: .printToBraille, workingIn: work
+                )
+                guard cells[0].count < 8 else { continue }
+                let codes = zip(marks, cells.dropFirst()).filter { $0.1.count >= 8 }.map(\.0)
+                XCTAssertEqual(codes, [], table)
+            }
+        }
+    }
+
     /// Liblouis 3.39 with only the eight-dot undefined rule omitted. The apostrophe around the code is
     /// dot 3 in lt-6dot.utb and dot 5 in sv-6common.uti. Swedish also signs an isolated a and b, as
     /// lou_translate does with the unchanged table, but leaves the pairs ab and cd unmarked.
