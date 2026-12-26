@@ -106,13 +106,15 @@ final class PhoneBookTextEditingTests: XCTestCase {
     }
 
     /// A text book imported from `markdown`, and an Edit Text… for it.
-    private func makeFixture(_ label: String, markdown: String = PhoneBookTextEditingTests.twoChapters) throws -> Fixture {
+    private func makeFixture(
+        _ label: String, markdown: String = PhoneBookTextEditingTests.twoChapters, access: MaintenanceFileAccess = .live
+    ) throws -> Fixture {
         let world = try makeIntegrationWorld(label)
         let source = try makeSandboxDirectory("Phone Edit Text Source").appendingPathComponent("Harbour Pilots.md")
         try Data(markdown.utf8).write(to: source)
         let book = try world.importBook(from: source)
         let readingTexts = ReadingTextCache(folder: HostedTestSandbox.home.appendingPathComponent("Phone Edit Text Reading Texts \(UUID().uuidString)"))
-        let sessions = BookTextEditSessions(access: .live, readingTexts: readingTexts, boundary: .shared)
+        let sessions = BookTextEditSessions(access: access, readingTexts: readingTexts, boundary: .shared)
         world.library.textEditSessions = sessions
         let said = Said()
         let editing = PhoneBookTextEditing(preferences: makeSandboxedPreferences("Phone Edit Text"), announce: { said.words.append($0) })
@@ -137,6 +139,29 @@ final class PhoneBookTextEditingTests: XCTestCase {
     }
 
     // MARK: - A Save Taken
+
+    /// Another device replaces the submitted text after the rename but
+    /// before the check. Neither taking its valid edit nor refusing its
+    /// blank edit may close this editor or roll the other device back.
+    func testAReplacementDuringTheCheckIsNotOurSave() async throws {
+        let submitted = "The pilot departs at eleven.\n"
+        for replacement in ["Another device saved this.\n", "  \n", Self.twoChapters] {
+            // The first cloud check of the new cache is just before its
+            // stamp is read. Match bytes so opening and rollback are inert.
+            let access = MaintenanceFileAccess(isDataless: { url in
+                if url.lastPathComponent == "content.md", (try? Data(contentsOf: url)) == Data(submitted.utf8) {
+                    try? Data(replacement.utf8).write(to: url, options: .atomic)
+                }
+                return false
+            })
+            let fixture = try makeFixture("Phone Save Interrupted", access: access)
+            let document = try await open(fixture)
+            let outcome = await document.save(submitted)
+            XCTAssertEqual(outcome, .refused(BookTextEditWording.stoppedBookReadAgain(bookTitle: fixture.book.title)))
+            await document.close()
+            XCTAssertEqual(try contentMarkdown(of: fixture.book), replacement)
+        }
+    }
 
     /// Save must never remove a Kept Copy the listener already had, even
     /// when that copy is byte-for-byte the one this save protects.

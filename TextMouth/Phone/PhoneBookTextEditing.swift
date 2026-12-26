@@ -297,17 +297,27 @@ final class PhoneBookTextEditing {
             return .refused(BookTextEditWording.refused(.failed(error.localizedDescription), bookTitle: book.title))
         }
         let found = await results.check(bookID, on: sessions.queue) { sessions.scheduleCheck(of: book) }
+        // The queue orders our checks, but a second device can still
+        // replace content.md between our rename and the check. Only the
+        // submitted bytes can justify closing the editor or rolling back.
+        let submitted = await OffMainWork.run { sessions.access.hasher.digestOfData(data) }
         switch found {
-        case .adopted(let taken)?:
+        case .adopted?, .unchanged?:
+            guard sessions.baseline(of: bookID)?.cache.digest == submitted else {
+                return .refused(BookTextEditWording.stoppedBookReadAgain(bookTitle: book.title))
+            }
             edits[bookID]?.takenBytes = data
             await recovery?.discard(in: sessions)
+            guard case .adopted(let taken)? = found else {
+                return .saved(announcement: copy == nil ? nil : KeptCopyWording.unchanged)
+            }
             // A feed episode's transcript says where it stays, as the first edit of a Mac session does.
             return .saved(announcement: taken.committed.isFeedItem ? BookTextEditWording.updatedInFeed : BookTextEditWording.updated)
-        case .unchanged?:
-            // content.md holds what TextMouth last took: there was nothing to take.
-            await recovery?.discard(in: sessions)
-            return .saved(announcement: copy == nil ? nil : KeptCopyWording.unchanged)
-        case .refused(let refusal, _, let keptCopy)?:
+        case .refused(let refusal, let digest, let keptCopy)?:
+            if let digest, digest != submitted {
+                return .refused(BookTextEditWording.stoppedBookReadAgain(bookTitle: book.title))
+            }
+            edits[bookID]?.refusedDigest = digest
             // The editor keeps the refused text; content.md gets back the text last taken before this answers.
             if await putBackRefusedSave(of: bookID) {
                 await recovery?.discard(in: sessions)
@@ -468,8 +478,8 @@ final class PhoneBookTextEditing {
     /// Acts on what a check of the book `bookID` found, or what a rebuild
     /// of its text did, and records it for the save that waits on it: an
     /// edit taken is given to the library, which refreshes the book's row
-    /// and its open readers; an edit refused is remembered, for the save
-    /// that waits to put back; text a rebuild replaced is said, with where the
+    /// and its open readers; only Save can identify a refusal as its
+    /// own to put back; text a rebuild replaced is said, with where the
     /// text it replaced was kept; a book gone from the library ends its
     /// session. The editor's own screen says what a save came to.
     func handle(_ found: BookTextEditCheck, for bookID: UUID) {
@@ -478,13 +488,11 @@ final class PhoneBookTextEditing {
         switch found {
         case .unchanged:
             isUnchanged = true
-        case .inCloud:
+        case .inCloud, .refused:
             break
         case .adopted(let taken):
             edit.library?.commitTextEdit(taken)
             edits[bookID]?.refusedDigest = nil
-        case .refused(_, let digest, _):
-            edits[bookID]?.refusedDigest = digest
         case .replaced:
             // content.md holds the rebuilt text now: nothing of the editor's is there to put back.
             edits[bookID]?.refusedDigest = nil
