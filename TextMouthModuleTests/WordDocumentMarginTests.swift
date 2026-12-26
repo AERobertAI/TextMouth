@@ -134,6 +134,10 @@ final class WordDocumentMarginTests: XCTestCase {
         let builder = document([([Run("One")], [:]), ([Run("Two")], [.oddHeader: header, .oddFooter: [Run("- \u{13} PAGE \u{14}7\u{15} -")]])])
         XCTAssertEqual(try heard(builder, as: .headersAndFooters), ["One", "Header: Harbour Report, page 7 of 12", "Two"])
         XCTAssertEqual(try heard(builder, as: .headersAndFooters, pages: true), ["One", "Header: Harbour Report, page 2 of 12", "Two"])
+        let only = document([([Run("Words")], [.oddFooter: [Run("\u{13} PAGE \u{14}7\u{15}")]])])
+        XCTAssertEqual(try heard(only, as: .neither, pages: true), ["Words"])
+        XCTAssertEqual(try heard(only, as: .headersAndFooters, pages: true), ["Page 1", "Words"])
+        XCTAssertEqual(try heard(only, as: .headersAndFooters), ["Page 7", "Words"])
     }
 
     /// A section may begin with a table, whose first cell may be empty: the
@@ -149,6 +153,22 @@ final class WordDocumentMarginTests: XCTestCase {
         let read = try body(builder, as: .headersAndFooters)
         XCTAssertTrue(read.hasPrefix("<p>Header: Tides</p>\n<table>"), read)
         XCTAssertEqual(read.replacingOccurrences(of: "<p>Header: Tides</p>\n", with: ""), try body(builder, as: .neither))
+    }
+
+    /// A lone section with no title or even pages uses only its odd
+    /// header and footer. Spare slots and oversized runs stop at the reader.
+    func testOnlyReachableHeaderRangesAreDecoded() {
+        let starts = [Int](repeating: 0, count: 6) + [0, 1, 100_000, 100_001, 100_002, 100_003, 100_004, 100_005, 100_006]
+        let table = OLEBytes(starts.flatMap(WordDocumentBuilder.le32))
+        var decoded: [Range<Int>] = []
+        let margins = WordHeaders.margins(
+            of: 0..<100_006, positions: 0..<table.count, in: table, titlePages: [false], hasEvenPages: false
+        ) { ranges in
+            decoded = ranges
+            return ranges.map { _ in ["Words"] }
+        }
+        XCTAssertEqual(decoded, [1..<(1 + MarginLines.inputLimit), 100_001..<100_002])
+        XCTAssertEqual(margins.first?.map(\.kind), [.header, .footer])
     }
 
     /// A table of the headers that does not fit their story loses the headers
@@ -193,6 +213,50 @@ final class WordDocumentMarginTests: XCTestCase {
             "Comment: Unsigned",
         ])
         XCTAssertEqual(try heard(builder, as: .headersAndFooters), ["Words go on", "A note", "An endnote", "A box"])
+    }
+
+    /// A long name stored once must also be formatted just once, however
+    /// often the comments refer to it before the writer limits its output.
+    func testCommentsShareTheIntroductionOfOneAuthor() throws {
+        var builder = WordDocumentBuilder()
+        let name = String(repeating: "Verbruggen ", count: 500)
+        let count = 100
+        addComments((0..<count).map { ($0, 0, [Paragraph("Yes")]) }, by: [name], to: &builder)
+        let references = try XCTUnwrap(builder.extraStructures[.commentReferences])
+        let texts = try XCTUnwrap(builder.extraStructures[.commentText])
+        let authors = try XCTUnwrap(builder.extraStructures[.commentAuthors])
+        let table = OLEBytes(references + texts + authors)
+        let start = references.count + texts.count
+        var introductions = 0
+        let comments = WordComments.shown(
+            of: 0..<(count * 4), references: 0..<references.count, texts: references.count..<start, authors: start..<table.count,
+            in: table, leadForAuthor: { author in
+                introductions += 1
+                return MarginWording.comment(by: author)
+            }, isNotShown: { $0.map { _ in false } }
+        )
+        XCTAssertEqual(comments.count, count)
+        XCTAssertEqual(introductions, 1)
+        XCTAssertEqual(comments.last?.lead, MarginWording.comment(by: name))
+    }
+
+    /// The body and comments, about 50 KB and 60 KB of escaped HTML, each
+    /// fit a 100 KB output allowance. Only their sum must be refused.
+    func testCommentsShareTheOutputLimitWithTheBody() throws {
+        let words = "Read " + String(repeating: "&", count: 10_000)
+        var builder = document([([Run(words)], [:])])
+        addComments((0..<3).map { ($0, 0, [Paragraph("Reported")]) }, by: [String(repeating: "&", count: 4_000)], to: &builder)
+        let file = builder.build()
+        XCTAssertLessThan(file.count, 50_000)
+        try MarginReading.$current.withValue(.comments) {
+            let full = try WordDocumentReader.html(from: file, includesPages: false)
+            XCTAssertGreaterThan(try XCTUnwrap(full).utf8.count, 100_000)
+            try DocumentByteLimit.$current.withValue(50_000) {
+                XCTAssertThrowsError(try WordDocumentReader.html(from: file, includesPages: false)) {
+                    XCTAssertEqual($0 as? DocumentTooLargeError, DocumentTooLargeError(limit: 100_000))
+                }
+            }
+        }
     }
 
     /// Tables of the comments that do not fit read them as one of nobody's:

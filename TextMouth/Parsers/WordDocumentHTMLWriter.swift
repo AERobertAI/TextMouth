@@ -185,6 +185,7 @@ package struct WordHTMLWriter {
     ///   - paragraphs: the paragraph formats by character position.
     ///   - characters: the character formats by character position.
     ///   - outputLimit: the most HTML to write; more throws `DocumentTooLargeError`.
+    ///   - previousSize: the HTML already written before these stories, in bytes.
     ///   - lists: the document's lists, for the paragraphs that are in one.
     ///   - numbersAreWords: whether a list's numbers are written as words
     ///     (`WordDocumentReader.speaksListNumbers`).
@@ -192,7 +193,7 @@ package struct WordHTMLWriter {
     ///   - margins: the headers and footers of each section, to be read before
     ///     its first words where they are new (`MarginTracker`).
     package init(
-        styles: WordStyleSheet, sections: WordSections, includesPages: Bool, outputLimit: Int,
+        styles: WordStyleSheet, sections: WordSections, includesPages: Bool, outputLimit: Int, previousSize: Int = 0,
         paragraphs: WordFormatRuns<WordParagraphFormat>, characters: WordFormatRuns<WordCharacterFormat>,
         lists: WordListTables = .none, numbersAreWords: Bool = false, fonts: WordFontTable = .none,
         pictures: WordPictures = .none, margins: [[MarginText]] = []
@@ -206,6 +207,7 @@ package struct WordHTMLWriter {
         self.sections = sections
         self.includesPages = includesPages
         self.outputLimit = outputLimit
+        self.outputSize = previousSize
         self.paragraphs = paragraphs.cursor()
         self.characters = characters.cursor()
     }

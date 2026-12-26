@@ -213,10 +213,9 @@ enum BookSharedValues {
 
     // MARK: What is read of a document's margins (DR15, DR16)
 
-    /// What is read of a document's margins, by its raw value: `"headersAndFooters"`, `"comments"`,
-    /// `"both"`, or, once a switch was turned off again, `"neither"`, as the Documents switches of the
-    /// device where they were last turned say. A book that records none reads neither and projects no
-    /// key. A device that has read the book reads it again with the value, as it does for its tables.
+    /// The book's own `MarginReading` as one raw string. A book that always used the original reading
+    /// projects no key. Turning the switches back projects `"neither"` to restore it elsewhere, too.
+    /// A reading for a different kind of document cannot replace this one's text (`TextRereadChoice.fits`).
     static let marginReading = BookSharedValue(
         name: "marginReading",
         rowKeys: ["marginReading"],

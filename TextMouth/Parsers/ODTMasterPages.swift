@@ -63,10 +63,10 @@ struct ODTMasterPageCollector {
     private static let marginElements = [
         "style:header-first", "style:header", "style:header-left", "style:footer-first", "style:footer", "style:footer-left",
     ]
-    /// What is not read of one, or holds no words of it.
+    /// In addition to what the body reader omits, a printed margin
+    /// leaves out notes, chapter titles and descriptions of a logo.
     private static let skippedElements: Set<String> = [
-        "text:chapter", "office:annotation", "text:note", "text:tracked-changes", "text:ruby-text", "text:hidden-text",
-        "draw:image", "draw:object", "draw:object-ole", "svg:title", "svg:desc", "office:binary-data",
+        "text:chapter", "text:note", "svg:title", "svg:desc",
     ]
 
     /// The master page open, and its headers and footers so far, by their
@@ -83,7 +83,7 @@ struct ODTMasterPageCollector {
 
     /// An element starts.
     /// - Returns: whether it is a master page, or is in one.
-    mutating func start(_ name: String, _ attributes: [String: String]) -> Bool {
+    mutating func start(_ name: String, _ attributes: [String: String], styles: ODTStyleSheet) -> Bool {
         guard isOpen else {
             guard name == "style:master-page" else { return false }
             page = ODTMasterPages.Page(name: attributes["style:name"] ?? "", next: attributes["style:next-style-name"])
@@ -94,16 +94,24 @@ struct ODTMasterPageCollector {
             skippedDepth += 1
         } else if margin == nil {
             // A master page holds other things (shapes behind the text) that are not read.
-            if let place = Self.marginElements.firstIndex(of: name), attributes["style:display"] != "false" {
+            if let place = Self.marginElements.firstIndex(of: name),
+               attributes["style:display"] != "false", attributes["style:display"] != "0" {
                 margin = (place, MarginLines())
             } else {
                 skippedDepth = 1
             }
-        } else if Self.skippedElements.contains(name) {
+        } else if Self.skippedElements.contains(name) || ODTContentReader.isSkipped(name, attributes) {
             skippedDepth = 1
         } else {
             switch name {
-            case "text:p", "text:h": margin?.lines.beginParagraph()
+            case "text:p", "text:h":
+                let style = styles.properties(family: "paragraph", name: attributes["text:style-name"])
+                if style.hidden == true { skippedDepth = 1 } else { margin?.lines.beginParagraph() }
+            case "text:span", "text:a":
+                let style = styles.properties(family: "text", name: attributes["text:style-name"])
+                if style.hidden == true { skippedDepth = 1 }
+            case "text:hidden-paragraph":
+                if attributes["text:is-hidden"] == "true" || attributes["text:is-hidden"] == "1" { margin?.lines.hideParagraph() }
             case "text:s": margin?.lines.add(" ")
             case "text:tab": margin?.lines.add("\t")
             case "text:line-break": margin?.lines.add("\n")

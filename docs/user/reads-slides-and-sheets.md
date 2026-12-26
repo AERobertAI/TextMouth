@@ -11,9 +11,12 @@ The file's bytes say what it is, never its name: a deck saved under a spreadshee
 
 - Read: PowerPoint presentations, shows, and templates (.pptx, .ppsx, .potx, and the macro-enabled .pptm, .ppsm, .potm), OpenDocument presentations (.odp, .otp, and flat .fodp), and PowerPoint 97-2003 presentations (.ppt, .pps, .pot).
   No macro ever runs.
-- Each slide that is shown is a heading of level 1 with its number and title, "Slide 12: Tide Windows", or "Slide 12" when it has no title.
+- Each slide that is shown has a heading of level 1.
+  By default it has the slide's number and title, "Slide 12: Tide Windows", or "Slide 12" when it has no title.
   A title that begins with the slide's number itself, such as "12 - Tide Windows", is read as it stands.
   "Slide" is in the language TextMouth has when it reads the file.
+- Turn off "Read slide numbers" under Documents in [Settings](settings.md#documents) to hear the title alone, or "Untitled slide" if it has none.
+  Numbers typed into the title stay, and you can still go to the slide by number.
 - The numbers are those PowerPoint shows, also in a deck that begins at another number than 1; an OpenDocument deck always counts from 1.
 - A hidden slide is not read, and keeps its number.
 - Each slide is a page, labelled with its number in the deck, so Go to Page 12 is slide 12 and the page announcements say where in the deck you are.
@@ -29,8 +32,10 @@ The file's bytes say what it is, never its name: a deck saved under a spreadshee
   In an OpenDocument or PowerPoint 97-2003 file, it is noted as a picture.
   The note Office adds to a description it wrote itself ("Description automatically generated") is left out.
 - The text of a diagram (SmartArt) is read where the slide holds it.
-- With "Read headers and footers" on, in [Settings](settings.md#documents), a slide's date and footer follow its text as one line, the date first, as in "Footer: Friday, Harbour Office".
-  A line that repeats is read on the first slide that has it, and again only after another one; the slide's number stays in the heading.
+- With "Read headers and footers" on, you hear the slide's header, if it has one, then its saved date and footer, as in "Footer: Friday, Harbour Office".
+  These follow the text and come before the speaker's notes.
+  Each line is read where it begins or changes.
+  PowerPoint 97-2003 saves the footer and a date the author typed.
   A slide's comments are not read.
 - The speaker's notes follow the slide's text, after the line "Speaker notes:", so Next Heading skips them.
 - A deck of more than 10,000 slides is refused, as is a damaged one: a deck read in part is never taken for the whole.
@@ -43,6 +48,11 @@ The file's bytes say what it is, never its name: a deck saved under a spreadshee
 
 - Read: Excel workbooks and templates (.xlsx, .xltx, and the macro-enabled .xlsm, .xltm), OpenDocument spreadsheets (.ods, .ots, and flat .fods), Excel 97-2003 workbooks (.xls, .xlt), and comma-separated and tab-separated values (.csv, .tsv).
 - Each sheet is a heading of level 1, its name; a sheet with no words is left out with its heading, and a .csv or .tsv has no heading.
+- Turn on "Read headers and footers" under [Documents](settings.md#documents) to hear print headers and footers in Excel and OpenDocument spreadsheets.
+  You hear them after the sheet's name and before the first row, only where they begin or change.
+  TextMouth reads saved dates and page numbers, including a starting page set in Excel.
+  It leaves out dates and numbers calculated only at print time.
+  A .csv or .tsv has no print headers or footers.
 - Each row is one paragraph, its cells joined by ", ", the header row first as the sheet has it.
 - An empty cell between two others keeps its place ("Pens, , 12"); empty cells at a row's end and rows with no words are dropped.
 - With "Say column names before cells" on, in [Settings](settings.md#spreadsheets), each cell follows its column's name ("Item: Pens, Count: 12"), and an empty cell says nothing.
@@ -71,13 +81,16 @@ The file's bytes say what it is, never its name: a deck saved under a spreadshee
 
 - Read: documents of 2013 and later, from their own files, with no Apple app.
 - Pages: the body in order, with its Title, Subtitle, and Heading 1 to 6 as headings, each table where it stands, footnotes after the text, and floating text boxes last.
-  Pages keeps no page numbers in its file, so a Pages book has no pages.
+  A Pages book has no pages to go to, but a header or footer can give a saved page number.
   Its headers, footers, and comments are read as you choose in [Settings](settings.md#documents), as in a [Word document](what-textmouth-reads.md#headers-footers-and-comments).
 - Keynote: a heading and a page for each slide, headed as a slide deck's are ("Slide 3: Tide Windows"), then what is on the slide, then the presenter notes after "Speaker notes:".
   A slide skipped in the show is not read and keeps its number.
+  "Read slide numbers" works as it does in PowerPoint.
+  TextMouth can't distinguish a header or footer from an ordinary text box in Keynote.
 - Numbers: a heading for each sheet, a smaller one for each table that shows its name, and a paragraph for each row, its cells joined by ", ", or after their columns' names, as in other spreadsheets.
   Hidden sheets, rows, and columns are left out, a formula is read as its last result, and a checkbox as "true" or "false" in the interface language.
   Numbers, prices, and shares are read as in other spreadsheets, and a duration with its units, as in "1h 30m".
+  TextMouth doesn't identify print headers or footers in Numbers.
 - A picture in any of the three is read as its description, or as "Image, no description." when it has none, and the [Pictures read setting](describing-pictures.md#the-pictures-read-setting) applies to it; charts without a description stay silent.
 - A table is cut at 100,000 rows or 1,000 columns, and a table cut at the row limit ends with a sentence that says so.
 - A document is titled by its file's name, since these files name no title or author.

@@ -53,18 +53,20 @@ final class OpenDocumentMarginTests: XCTestCase {
     /// The HTML of the document with `body` and `masters`, read as `reading`:
     /// that of the package, after checking that the flat document's is the same.
     private func html(
-        _ body: String, masters: String = "", styles: String = "", as reading: MarginReading, includesPages: Bool = false,
+        _ body: String, masters: String = "", styles: String = "", namedStyles: String = "",
+        as reading: MarginReading, includesPages: Bool = false,
         file: StaticString = #filePath, line: UInt = #line
     ) throws -> String {
         let masterStyles = "<office:master-styles>\(masters)</office:master-styles>"
         let package = try makeODT(
             content: odfContent(body: body, automaticStyles: styles),
-            styles: odfStyles("").replacingOccurrences(of: "</office:document-styles>", with: "\(masterStyles)</office:document-styles>")
+            styles: odfStyles(namedStyles).replacingOccurrences(of: "</office:document-styles>", with: "\(masterStyles)</office:document-styles>")
         )
         let flat = try makeSandboxDirectory("FlatMargins").appendingPathComponent("Harbour.fodt")
         try Data("""
             <?xml version="1.0" encoding="UTF-8"?>
             <office:document \(Self.odfNamespaces) office:mimetype="application/vnd.oasis.opendocument.text">\
+            <office:styles>\(namedStyles)</office:styles>\
             <office:automatic-styles>\(styles)</office:automatic-styles>\(masterStyles)\
             <office:body><office:text>\(body)</office:text></office:body></office:document>
             """.utf8).write(to: flat)
@@ -91,6 +93,27 @@ final class OpenDocumentMarginTests: XCTestCase {
     }
 
     // MARK: - Headers and footers
+
+    /// Hidden material on a master page must stay as private as hidden
+    /// body text. A hidden-paragraph field hides earlier words too.
+    func testTheHiddenWordsOfAnOpenDocumentHeaderStayHidden() throws {
+        let styles = """
+            <style:style style:family="text" style:name="omit">
+              <style:text-properties text:display="none"/>
+            </style:style>
+            <style:style style:family="text" style:name="child" style:parent-style-name="omit"/>
+            """
+        let header = """
+            <style:header>
+              <text:p>Visits<text:span text:style-name="child"> on Saturday</text:span></text:p>
+              <text:p>Names<text:hidden-paragraph text:is-hidden="true"/> and addresses</text:p>
+              <text:section text:display="none"><text:p>Phone list</text:p></text:section>
+              <text:p><text:variable-set text:display="none">Internal</text:variable-set>June</text:p>
+            </style:header>
+            """
+        let text = try html(paragraph("Appointments"), masters: master("Standard", header), namedStyles: styles, as: .headersAndFooters)
+        XCTAssertEqual(try officeHeard(text), ["Header: Visits, June", "Appointments"])
+    }
 
     /// The headers and footers of the master page the text begins with, and of
     /// the one that follows it, are read before the first words; a paragraph
@@ -139,6 +162,10 @@ final class OpenDocumentMarginTests: XCTestCase {
             try officeHeard(html(paragraph("Words"), masters: masters, as: .headersAndFooters, includesPages: true)),
             ["Header: Boxed, Harbour Report, 3 May 2026, Page 1 of 12", "Words"]
         )
+        let only = master("Standard", margin("footer", "- <text:page-number>7</text:page-number> -"))
+        XCTAssertEqual(try officeHeard(html(paragraph("Words"), masters: only, as: .neither)), ["Words"])
+        XCTAssertEqual(try officeHeard(html(paragraph("Words"), masters: only, as: .headersAndFooters)), ["Page 7", "Words"])
+        XCTAssertEqual(try officeHeard(html(paragraph("Words"), masters: only, as: .headersAndFooters, includesPages: true)), ["Page 1", "Words"])
     }
 
     /// A header stands on the page its section begins, after that page's
@@ -264,6 +291,52 @@ final class WordMLMarginTests: XCTestCase {
 
     // MARK: - Headers and footers
 
+    /// A split instruction, an outer hidden result and an excessive
+    /// nesting of field controls all end at the matching end control.
+    func testTheFieldStackRecoversAfterNestedHiddenAndOverlongInstructions() {
+        var fields = WordMarginFields()
+        fields.begin()
+        fields.addCode("  sty")
+        fields.addCode("leRef " + String(repeating: "unused ", count: 10_000))
+        XCTAssertEqual(fields.show(), "")
+        XCTAssertTrue(fields.leavesWordsOut)
+        XCTAssertEqual(fields.beginSimple(code: "PAGE"), "")
+        XCTAssertEqual(fields.end(), "")
+        XCTAssertTrue(fields.leavesWordsOut)
+        XCTAssertEqual(fields.end(), "")
+        XCTAssertFalse(fields.leavesWordsOut)
+
+        // Sibling controls can open more fields than the XML depth
+        // allows. Skip only the excess, and return to ordinary words.
+        for _ in 0..<500 { _ = fields.beginSimple(code: "DATE") }
+        XCTAssertTrue(fields.leavesWordsOut)
+        for _ in 0..<500 { _ = fields.end() }
+        XCTAssertFalse(fields.leavesWordsOut)
+        fields.begin()
+        fields.addCode(" p")
+        fields.addCode("Age\\* MERGEFORMAT")
+        XCTAssertEqual(fields.show(), MarginText.pageNumberStart)
+        XCTAssertEqual(fields.end(), MarginText.pageNumberEnd)
+    }
+
+    /// A single long XML text event or a stream of paragraphs is bounded
+    /// before splitting into words. Blank paragraphs cost no stored lines.
+    func testOnePrintedMarginCannotStoreTheWholeFile() {
+        var lines = MarginLines()
+        for _ in 0..<100 {
+            lines.beginParagraph()
+            lines.endParagraph()
+        }
+        lines.beginParagraph()
+        lines.addWords(String(repeating: "a", count: 100_000))
+        lines.endParagraph()
+        lines.beginParagraph()
+        lines.addWords("Not in this header")
+        lines.endParagraph()
+        XCTAssertEqual(lines.lines.count, 1)
+        XCTAssertEqual(lines.lines.first?.utf8.count, 65_536)
+    }
+
     /// A header is read where it first applies or changes; a section that has
     /// none of its own has those of the section before.
     func testAHeaderIsReadWhereItFirstAppliesOrChanges() throws {
@@ -299,6 +372,10 @@ final class WordMLMarginTests: XCTestCase {
         XCTAssertEqual(try officeHeard(html(body, as: .headersAndFooters)), ["One", "Two", "Header: Harbour Report, page 7", "Three"])
         let paged = try html("<wx:sect>\(body.replacingOccurrences(of: "Two</w:t></w:r></w:p>", with: "Two</w:t></w:r></w:p></wx:sect><wx:sect>"))</wx:sect>", as: .headersAndFooters, includesPages: true)
         XCTAssertEqual(try officeHeard(paged), ["One", "Two", "Header: Harbour Report, page 3", "Three"])
+        let only = paragraph(run("Words")) + "<w:sectPr>\(footer)</w:sectPr>"
+        XCTAssertEqual(try officeHeard(html(only, as: .neither)), ["Words"])
+        XCTAssertEqual(try officeHeard(html(only, as: .headersAndFooters)), ["Page 7", "Words"])
+        XCTAssertEqual(try officeHeard(html(only, as: .headersAndFooters, includesPages: true)), ["Page 1", "Words"])
     }
 
     // MARK: - Comments

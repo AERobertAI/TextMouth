@@ -66,6 +66,23 @@ final class IWorkMarginTests: XCTestCase {
         }
     }
 
+    /// Forty sections name the same page master. There is enough work
+    /// for the section lookups and one copy of the header, far too little
+    /// to reopen its storage for every section.
+    func testPagesReadsOneSharedPageMasterOnce() throws {
+        let entries: [(Int, UInt64?)] = (0..<40).map { ($0 * 2, 100) }
+        let text = String(repeating: "A\n", count: entries.count)
+        let header = String(repeating: "Detail ", count: 100) + "end"
+        let objects = body(text, [17: entries]) + section(100, ["odd header": header])
+        var limits = IWorkLimits.standard
+        limits.workFloor = 12_000
+        limits.workFactor = 0
+        let read = try IWorkLimits.$current.withValue(limits) {
+            try lines(objects, as: .headersAndFooters)
+        }
+        XCTAssertEqual(read, ["P: Header: " + header] + Array(repeating: "P: A", count: entries.count))
+    }
+
     /// The first page's and the even pages' are read only where they differ,
     /// and none of a first page that hides them.
     func testTheHeadersOfDifferentPages() throws {
@@ -79,7 +96,7 @@ final class IWorkMarginTests: XCTestCase {
     }
 
     /// The page's number and the count of pages read as the file last showed
-    /// them, and a header that is only a number is not read.
+    /// them, and a number on its own is read unless another line says it.
     func testTheNumbersInAHeader() throws {
         let number = { (identifier: UInt64, kind: UInt64, shown: String) in
             IWorkFixtureObject(identifier, 2043, [.message(1, [.int(2, kind)]), .string(3, shown)])
@@ -92,6 +109,9 @@ final class IWorkMarginTests: XCTestCase {
         ]
         XCTAssertEqual(try lines(objects, as: .headersAndFooters), ["P: Header: Page 3 of 12", "P: Words."])
         XCTAssertEqual(try lines(objects, as: .neither), ["P: Words."])
+        let only = objects.filter { $0.identifier != 131 }
+        XCTAssertEqual(try lines(only, as: .headersAndFooters), ["P: Page 3", "P: Words."])
+        XCTAssertEqual(try lines(only, as: .neither), ["P: Words."])
     }
 
     /// The two characters that mark a page's number in a header are taken out
@@ -143,6 +163,31 @@ final class IWorkMarginTests: XCTestCase {
         ])
         XCTAssertEqual(try lines(objects, as: .headersAndFooters), text)
         XCTAssertEqual(try lines(objects, as: .neither), text)
+    }
+
+    /// The body uses the only block. The first comment has to stop the
+    /// reading before the large reply has even been looked up.
+    func testPagesStopsBeforeTheNextReplyWhenTheBookIsFull() throws {
+        let objects = body("Words.", [23: [(0, 60)]]) + [
+            IWorkFixtureObject(60, 2013, [.reference(1, 70)]),
+            comment(70, "A remark.", author: nil, answers: [71]),
+            comment(71, String(repeating: "Reply.", count: 1_000), author: nil)
+        ]
+        var limits = IWorkLimits.standard
+        limits.blocks = 1
+        limits.workFloor = 2_000
+        limits.workFactor = 0
+        try IWorkLimits.$current.withValue(limits) {
+            XCTAssertEqual(try lines(objects, as: .neither), ["P: Words."])
+            try MarginReading.$current.withValue(.comments) {
+                let store = try IWorkFixture.store(objects)
+                var withComments = IWorkContentReader(store: store, labels: IWorkFixture.labels)
+                XCTAssertThrowsError(try withComments.read(expecting: .pages)) { error in
+                    XCTAssertEqual(error as? IWorkDamage, .tooLarge)
+                }
+                XCTAssertFalse(store.workIsSpent)
+            }
+        }
     }
 
     /// References that lead nowhere, or to an object of another type, read

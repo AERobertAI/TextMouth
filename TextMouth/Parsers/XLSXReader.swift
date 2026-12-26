@@ -102,7 +102,10 @@ package enum XLSXReader {
                   let data = try package.part(path) else { continue }
             let layout = XLSXSheetLayoutReader(data: data, file: path)
             try layout.read()
-            writer.beginSheet(named: sheet.name, hiddenColumns: layout.hiddenColumns, merges: layout.merges)
+            writer.beginSheet(
+                named: sheet.name, hiddenColumns: layout.hiddenColumns, merges: layout.merges,
+                margins: layout.printMargins.lines(for: sheet.name)
+            )
             try XLSXSheetReader(
                 data: data, file: path, strings: strings.strings, styles: styles, formatter: formatter, writer: writer
             ).read()
@@ -351,7 +354,8 @@ package final class XLSXStylesReader: XLSXPartReader {
 /// them: the hidden columns (`cols`, which come before the rows) and the
 /// merged ranges (`mergeCells`, which come after them, so the rows cannot be
 /// written as they are met without this pass). The rows themselves are
-/// skipped, and a sheet with no merged range is not read here at all.
+/// skipped. The pass ends at the rows unless it needs merged ranges or
+/// print headers and footers, which also follow them.
 package final class XLSXSheetLayoutReader: XLSXPartReader {
     /// Excel's last column, counted from 1.
     private static let lastColumn = 16_384
@@ -360,6 +364,13 @@ package final class XLSXSheetLayoutReader: XLSXPartReader {
     package private(set) var hiddenColumns = IndexSet()
     /// The merged ranges.
     package private(set) var merges = SheetMergedRanges()
+    /// Only the sheet's own print settings count. A custom view may have
+    /// its own, never shown in this reading.
+    private let readsMargins = MarginReading.current.readsHeadersAndFooters
+    private(set) var printMargins = ExcelPrintMargins()
+    private var inMargins = false
+    private var slot: ExcelPrintMargins.Slot?
+    private var words = ""
 
     /// Whether the rows are skipped for the ranges after them; false when
     /// the part holds no merged range, and the pass ends at the rows.
@@ -376,9 +387,16 @@ package final class XLSXSheetLayoutReader: XLSXPartReader {
                   first >= 1, last >= first, first <= Self.lastColumn else { return }
             hiddenColumns.insert(integersIn: (first - 1)..<min(last, Self.lastColumn))
         case "sheetData":
-            // The columns come before the rows: without merged ranges
-            // nothing after the rows is needed.
-            if hasMerges { skipSubtree() } else { finishEarly() }
+            if hasMerges || readsMargins { skipSubtree() } else { finishEarly() }
+        case "pageSetup" where readsMargins && depth == 2:
+            if Self.isTrue(attributes["useFirstPageNumber"]),
+               let first = attributes["firstPageNumber"].flatMap(UInt32.init) {
+                printMargins.firstPage = Int(first)
+            }
+        case "headerFooter" where readsMargins && depth == 2:
+            inMargins = true
+            printMargins.differentFirst = Self.isTrue(attributes["differentFirst"])
+            printMargins.differentEven = Self.isTrue(attributes["differentOddEven"])
         case "mergeCell":
             if let range = attributes["ref"].flatMap(SheetCellReference.range(of:)) {
                 merges.add(
@@ -387,8 +405,108 @@ package final class XLSXSheetLayoutReader: XLSXPartReader {
                 )
             }
         default:
-            break
+            if inMargins, depth == 3 {
+                slot = ExcelPrintMargins.Slot(rawValue: String(Self.local(name)))
+                words = ""
+            }
         }
+    }
+
+    /// Stop accumulating a malformed, overlong header. Excel allows 255
+    /// characters, which can take more space as XML character escapes.
+    package override func characters(_ text: String) {
+        guard slot != nil, words.utf8.count < ExcelPrintMargins.byteLimit else { return }
+        words += String(decoding: text.utf8.prefix(ExcelPrintMargins.byteLimit - words.utf8.count), as: UTF8.self)
+    }
+
+    /// Resolve Excel's XML escapes only once the whole value has arrived.
+    package override func endElement(_ name: String) {
+        guard inMargins else { return }
+        if depth == 3, let slot {
+            printMargins.text[slot] = Self.unescaped(words)
+            self.slot = nil
+        } else if depth == 2 {
+            inMargins = false
+        }
+    }
+}
+
+// MARK: - Print Headers and Footers of Both Excel Formats (DR16)
+
+/// Excel uses the same ampersand codes in SpreadsheetML and BIFF
+/// (ECMA-376 18.3.1.39 and MS-XLS, Header). Only saved words are read.
+/// A print-time date, file path or count of printed pages has no stored
+/// value. Never substitute this device's date or path.
+struct ExcelPrintMargins: Equatable, Sendable {
+    /// A sheet can print different words on its first and even pages.
+    enum Slot: String, CaseIterable, Sendable {
+        case firstHeader, oddHeader, evenHeader, firstFooter, oddFooter, evenFooter
+    }
+    static let byteLimit = 4096
+    var differentFirst = false
+    var differentEven = false
+    var firstPage: Int?
+    var text: [Slot: String] = [:]
+
+    /// Each active header or footer once. A stale first or even page
+    /// definition may remain in the file after that choice is turned off.
+    func lines(for sheet: String) -> [MarginText] {
+        guard !text.isEmpty else { return [] }
+        return Slot.allCases.compactMap { slot in
+            guard let raw = text[slot] else { return nil }
+            switch slot {
+            case .firstHeader, .firstFooter: guard differentFirst else { return nil }
+            case .evenHeader, .evenFooter: guard differentEven else { return nil }
+            case .oddHeader, .oddFooter: break
+            }
+            let kind: MarginText.Kind = slot.rawValue.hasSuffix("Header") ? .header : .footer
+            return MarginText(kind, lines: [words(of: raw, sheet: sheet)])
+        }
+    }
+
+    /// Formatting has no voice. Tabs separate the three regions, and a
+    /// doubled ampersand prints one. Keep literal dates among the words.
+    private func words(of raw: String, sheet: String) -> String {
+        var source = MarginText.cleaned(raw)[...]
+        var result = ""
+        while let character = source.popFirst(), result.utf8.count < Self.byteLimit {
+            guard character == "&" else { result.append(character); continue }
+            guard let code = source.popFirst() else { break }
+            switch code {
+            case "&": result.append("&")
+            case "L", "C", "R": result.append("\t")
+            case "A": result += MarginText.cleaned(String(sheet.prefix(31)))
+            case "P", "N":
+                // Excel can print &P+3 or &P-1. Consume the adjustment
+                // even if the printer alone knows the unadjusted value.
+                let adjustment = Self.takeAdjustment(from: &source)
+                guard code == "P", let firstPage, let adjustment else { continue }
+                let number = firstPage.addingReportingOverflow(adjustment)
+                if !number.overflow { result += MarginText.pageNumber(String(number.partialValue)) }
+            case "\"":
+                // Font name and face between quotes.
+                source = source.drop(while: { $0 != "\"" }).dropFirst()
+            case "K":
+                // Six characters for RGB, or the theme and tint.
+                source = source.dropFirst(6)
+            case "0"..."9":
+                // At most three digits for the font size.
+                for _ in 0..<2 where source.first?.isNumber == true { source.removeFirst() }
+            default: break
+            }
+        }
+        return result
+    }
+
+    /// A sign without digits belongs to the words after the field. An
+    /// out-of-range adjustment consumes its digits but gives no number.
+    private static func takeAdjustment(from source: inout Substring) -> Int? {
+        guard source.first == "+" || source.first == "-" else { return 0 }
+        let digits = source.dropFirst().prefix { $0.isASCII && $0.isNumber }
+        guard !digits.isEmpty else { return 0 }
+        let number = Int(source[..<digits.endIndex])
+        source = source[digits.endIndex...]
+        return number
     }
 }
 

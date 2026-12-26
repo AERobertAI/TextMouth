@@ -309,7 +309,8 @@ package struct IWorkContentReader {
 
     /// Adds the comments met in the texts read so far.
     mutating func appendComments() throws {
-        for paragraph in margins.takeComments() { try append(.paragraph(paragraph)) }
+        let collected = margins
+        try collected.readComments { try append(.paragraph($0)) }
     }
 
     /// Adds the footnotes gathered while a text was read, in the order

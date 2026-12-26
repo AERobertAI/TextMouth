@@ -739,8 +739,8 @@ struct PlaybackSettingsView: View {
 }
 
 extension PlaybackSettingsView {
-    /// Documents: whether their headers and footers (DR16) and the comments
-    /// on them (DR15) are read. Explicit bindings, so the model's setters
+    /// Documents: headers, footers, slide numbers (DR16) and comments
+    /// (DR15). Explicit bindings, so the model's setters
     /// write the preferences the library follows.
     private var documentsSection: some View {
         Section {
@@ -758,6 +758,14 @@ extension PlaybackSettingsView {
                 isOn: Binding(
                     get: { settingsViewModel.readsDocumentComments },
                     set: { settingsViewModel.readsDocumentComments = $0 }
+                )
+            )
+            hintedToggle(
+                DocumentWording.readsSlideNumbers,
+                hint: DocumentWording.readsSlideNumbersHint,
+                isOn: Binding(
+                    get: { settingsViewModel.readsSlideNumbers },
+                    set: { settingsViewModel.readsSlideNumbers = $0 }
                 )
             )
         } header: {

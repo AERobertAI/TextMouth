@@ -542,7 +542,7 @@ package final class WordMLSectionScanner: OfficeXMLReader {
 
     /// A section or its properties end.
     package override func endElement(_ name: String) {
-        if let finished = marginReader?.end(name) { margins.append(finished) }
+        if let finished = marginReader?.end(name), margins.count < Self.mostSections { margins.append(finished) }
         if name == "wx:sect" { _ = openSections.popLast() }
         if name == "w:sectPr" { inSectionProperties = false }
     }
@@ -573,7 +573,8 @@ private struct WordMLMarginReader {
 
     /// The header or footer open: its element, its place in `pages`, its
     /// lines, and the fields being read.
-    private var open: (element: String, place: Int, lines: MarginLines, fields: WordMarginFields)?
+    private var open: (element: String, place: Int, lines: MarginLines)?
+    private var fields = WordMarginFields()
     /// Whether the words being read are a run's text or a field's code, and
     /// whether the run is hidden.
     private var inText = false
@@ -590,7 +591,8 @@ private struct WordMLMarginReader {
             case "w:titlePg": hasTitlePage = DOCXOnOff.isOn(attributes["w:val"])
             case "w:hdr", "w:ftr":
                 let place = attributes["w:type"].flatMap { Self.pages.firstIndex(of: $0) } ?? 1
-                open = (name, place, MarginLines(), WordMarginFields())
+                open = (name, place, MarginLines())
+                fields = WordMarginFields()
                 return true
             default: break
             }
@@ -605,28 +607,22 @@ private struct WordMLMarginReader {
         case "w:tab": open?.lines.add("\t")
         case "w:br", "w:cr": open?.lines.add("\n")
         case "w:noBreakHyphen": open?.lines.add("-")
-        case "w:pgNum": open?.lines.add(MarginText.pageNumber(""))
-        case "w:fldSimple": add { $0.beginSimple(code: attributes["w:instr"]) }
-        case "w:fldChar": add { $0.character(type: attributes["w:fldCharType"]) }
+        case "w:pgNum" where !isHidden && !fields.leavesWordsOut: open?.lines.add(MarginText.pageNumber(""))
+        case "w:fldSimple": open?.lines.add(fields.beginSimple(code: attributes["w:instr"]))
+        case "w:fldChar": open?.lines.add(fields.character(type: attributes["w:fldCharType"]))
         default: break
         }
         return true
-    }
-
-    /// Adds what `advance` says to write where a field begins or ends.
-    private mutating func add(_ advance: (inout WordMarginFields) -> String) {
-        guard var fields = open?.fields else { return }
-        open?.lines.add(advance(&fields))
-        open?.fields = fields
     }
 
     /// An element ends.
     /// - Returns: the headers and footers of the section whose properties
     ///   ended, if they did.
     mutating func end(_ name: String) -> [MarginText]? {
-        guard let margin = open else { return name == "w:sectPr" ? section() : nil }
+        guard let element = open?.element else { return name == "w:sectPr" ? section() : nil }
         switch name {
-        case margin.element:
+        case element:
+            guard let margin = open else { return nil }
             if name == "w:hdr" {
                 headers[margin.place] = MarginText(.header, lines: margin.lines.lines)
             } else {
@@ -636,7 +632,7 @@ private struct WordMLMarginReader {
         case "w:p": open?.lines.endParagraph()
         case "w:t": inText = false
         case "w:instrText": inCode = false
-        case "w:fldSimple": add { $0.end() }
+        case "w:fldSimple": open?.lines.add(fields.end())
         default: break
         }
         return nil
@@ -650,7 +646,7 @@ private struct WordMLMarginReader {
 
     /// Text inside the element open now.
     mutating func characters(_ text: String) {
-        if inCode { open?.fields.addCode(text) }
-        if inText, !isHidden, open?.fields.leavesWordsOut == false { open?.lines.addWords(text) }
+        if inCode { fields.addCode(text) }
+        if inText, !isHidden, !fields.leavesWordsOut { open?.lines.addWords(text) }
     }
 }

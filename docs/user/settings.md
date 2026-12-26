@@ -13,7 +13,7 @@ Every tab but Text and Library scrolls when it is taller than the window, its gr
 A slider is labelled by its setting alone, as "Default speed" or "Bluetooth disconnect delay", since VoiceOver names the kind of control itself, and the value shown beside a slider is read once, as the slider's value, with its unit.
 
 On the iPhone, Settings is one list of sections, each under a heading that VoiceOver's Headings rotor moves by.
-They are Voice, Navigation, Rewind on Resume, Punctuation Pauses, Text, End of Book, Audiobooks, Sleep Timer, Reading, Braille, Times, Pages, Spreadsheets, Pictures, Transcription, Feeds, Removal Behavior, Storage, Library, Titles, Statistics, Interface Language, About, and Sync.
+They are Voice, Navigation, Rewind on Resume, Punctuation Pauses, Text, End of Book, Audiobooks, Sleep Timer, Reading, Braille, Times, Pages, Documents, Spreadsheets, Pictures, Transcription, Feeds, Removal Behavior, Storage, Library, Titles, Statistics, Interface Language, About, and Sync.
 Shortcuts is a row under Navigation, Views a button under Library, and Titles holds the leading articles and narrator choices (see [Settings: the Library tab](settings-library.md#on-the-iphone) and [Settings: the Shortcuts tab](settings-shortcuts.md#on-the-iphone)).
 Its Feeds section is in [Settings for feeds](feeds-on-iphone.md#settings-for-feeds).
 A row that offers several choices opens them as a list, with the present one selected, and VoiceOver starts on it.
@@ -247,20 +247,29 @@ The iPhone's Transcription section chooses the language and downloads its speech
 Its last row is the same offer to transcribe each audiobook it imports.
 
 ## Documents
-<!-- id: settings-documents; keys: Read headers and footers, Read comments, readsHeadersAndFooters, readsDocumentComments, Word, Pages, date, DR16; src: TextMouth/Models/DocumentReading.swift, TextMouth/ViewModels/LibraryViewModel+FollowedReadings.swift, TextMouth/Views/Settings/SettingsView.swift, TextMouth/Platform/iOS/Views/Settings/PhoneSettingsView.swift, TextMouthProductionTests/DocumentSwitchTests.swift -->
+<!-- id: settings-documents; keys: Read headers and footers, Read comments, Read slide numbers, readsHeadersAndFooters, readsDocumentComments, readsSlideNumbers, DR15, DR16; src: TextMouth/Models/DocumentReading.swift, TextMouth/ViewModels/LibraryViewModel+FollowedReadings.swift, TextMouth/Views/Settings/SettingsView.swift, TextMouth/Platform/iOS/Views/Settings/PhoneSettingsView.swift, TextMouthProductionTests/DocumentSwitchTests.swift -->
 
-The Documents group has two switches, off until you turn them on.
-It is in the Playback tab, after Transcription, and on the iPhone's Settings page.
-"Read headers and footers" reads each header and footer of a document's pages or slides once, where it begins or changes, with the dates in it.
-"Read comments" reads the comments on a document after its text, each with the name of who wrote it.
-Which formats have them, and how they are read, is in [Headers, footers, and comments](what-textmouth-reads.md#headers-footers-and-comments).
-Page and slide numbers have no switch here: a slide's number is in its heading, and [Pages](#pages-in-the-reader-and-where-am-i) sets what is said of pages.
+Find Documents after Transcription in the Playback tab on the Mac, or after Pages in Settings on the iPhone.
 
-Changing either reads the documents in your library that can have them again, one after another, and keeps your position and bookmarks at their words.
-A bookmark in a header or a comment that is no longer read moves to the text beside it.
-Once all are done, VoiceOver says how many, as in "TextMouth has read 3 documents again."
+- "Read headers and footers" starts off.
+  Turn it on to hear each header and footer where it begins or changes, including dates and page numbers.
+- "Read comments" starts off.
+  Turn it on to hear comments after the text, with the author's name when given.
+- "Read slide numbers" starts on.
+  Turn it off to leave the number out of each slide heading.
+  You can still go to a slide by number.
+
+See [Headers, footers, and comments](what-textmouth-reads.md#headers-footers-and-comments) for the formats each switch works with.
+[Pages](#pages-in-the-reader-and-where-am-i) controls the page shown in the reader and what Where Am I? says.
+
+When you change a switch, TextMouth reads the books it applies to again, one by one.
+An open reader gets the new text.
+TextMouth keeps your place, bookmarks, and bookmark notes.
+A bookmark in a header or comment you turn off moves to the text beside it.
+When the work finishes, VoiceOver says how many changed, as in "TextMouth has read 3 documents again."
 A document whose text you edited, or that has a password, stays as it was.
-One that can't be read now, as when its file is only in the cloud or you are editing its text, is tried again the next time TextMouth opens.
+If you quit partway through, TextMouth resumes the work when it next opens.
+It also tries again then if the file was only in the cloud or you were editing the text.
 
 ## Spreadsheets
 <!-- id: settings-spreadsheets; keys: Say column names before cells, namesSpreadsheetColumns, Excel, CSV, Numbers, column headers, FR58; src: TextMouth/Models/SpreadsheetReading.swift, TextMouth/ViewModels/LibraryViewModel+FollowedReadings.swift, TextMouth/Views/Settings/SettingsView.swift, TextMouth/Platform/iOS/Views/Settings/PhoneSettingsView.swift -->

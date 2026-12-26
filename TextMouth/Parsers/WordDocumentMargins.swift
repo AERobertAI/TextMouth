@@ -13,6 +13,8 @@ import Foundation
 enum WordHeaders {
     /// How many stories come before the first section's.
     private static let separatorCount = 6
+    /// As in Word 2003 XML, keep at most this many sets of margins.
+    private static let mostSections = 100_000
 
     /// The six of a section by their places in it, in the order they are read.
     private enum Place: Int, CaseIterable {
@@ -50,19 +52,33 @@ enum WordHeaders {
         of story: Range<Int>, positions: Range<Int>?, in table: OLEBytes, titlePages: [Bool], hasEvenPages: Bool,
         lines: ([Range<Int>]) -> [[String]]
     ) -> [[MarginText]] {
-        // Where each story begins, and where the last ends; the last position means nothing.
-        guard let positions, positions.count % 4 == 0,
-              let starts = try? (0..<max(positions.count / 4 - 1, 0)).map({ try table.u32(positions.lowerBound + $0 * 4) }),
+        // Only six stories per section can be addressed. An untrusted
+        // length must not allocate a table for millions of unused entries.
+        let sections = titlePages.prefix(mostSections)
+        guard !sections.isEmpty, let positions, positions.count % 4 == 0, positions.count >= 8 else { return [] }
+        let slots = Place.allCases.count
+        // One position ends the last story. A further one means nothing.
+        let count = min(positions.count / 4 - 1, separatorCount + sections.count * slots + 1)
+        guard let starts = try? (0..<count).map({ try table.u32(positions.lowerBound + $0 * 4) }),
               zip(starts, starts.dropFirst()).allSatisfy({ $0 <= $1 }), starts.last.map({ $0 <= story.count }) == true else { return [] }
-        // The stories that are not empty, by their numbers, read once each and in order.
-        let filled = starts.indices.dropLast().dropFirst(separatorCount).filter { starts[$0] < starts[$0 + 1] }
-        let read = lines(filled.map { story.lowerBound + starts[$0]..<story.lowerBound + starts[$0 + 1] })
+        // A later title page may inherit an earlier header. Skip a kind
+        // only if no section can use it.
+        let hasTitlePage = sections.contains(true)
+        let active = Set(Place.allCases.filter { $0.isShown(hasTitlePage: hasTitlePage, hasEvenPages: hasEvenPages) }.map(\.rawValue))
+        let filled = starts.indices.dropLast().dropFirst(separatorCount).filter {
+            active.contains(($0 - separatorCount) % slots) && starts[$0] < starts[$0 + 1]
+        }
+        // Bound the run of UTF-16 units before the first paragraph ends.
+        let read = lines(filled.map { index in
+            let start = story.lowerBound + starts[index]
+            return start..<min(start + MarginLines.inputLimit, story.lowerBound + starts[index + 1])
+        })
         let texts = Dictionary(uniqueKeysWithValues: zip(filled, read))
 
         var inForce: [Place: MarginText] = [:]
-        return titlePages.enumerated().map { section, hasTitlePage in
+        return sections.enumerated().map { section, hasTitlePage in
             for place in Place.allCases {
-                if let lines = texts[separatorCount + section * Place.allCases.count + place.rawValue] {
+                if let lines = texts[separatorCount + section * slots + place.rawValue] {
                     inForce[place] = MarginText(place.kind, lines: lines)
                 }
             }
@@ -146,25 +162,31 @@ enum WordComments {
     private static let authorOffset = 20
 
     /// The comments of `story` to read, in order: where each lies, and the
-    /// name of who wrote it, empty when the file does not say. One whose
+    /// words that introduce it, using the name when the file says. One whose
     /// reference is not shown is left out. Tables that do not fit read the
     /// whole story as one comment of nobody's, so no words are lost to damage.
     static func shown(
         of story: Range<Int>, references: Range<Int>?, texts: Range<Int>?, authors: Range<Int>?, in table: OLEBytes,
-        isNotShown: ([Int]) -> [Bool]
-    ) -> [(range: Range<Int>, author: String)] {
+        leadForAuthor: (String) -> String, isNotShown: ([Int]) -> [Bool]
+    ) -> [(range: Range<Int>, lead: String)] {
         guard !story.isEmpty else { return [] }
         guard let references,
               let (marks, starts) = WordNotes.positions(references: references, texts: texts, descriptorSize: descriptorSize, in: table)
-        else { return [(story, "")] }
+        else { return [(story, leadForAuthor(""))] }
         let names = names(at: authors, in: table)
         let descriptors = references.lowerBound + (marks.count + 1) * 4
+        // One long name may introduce thousands of comments. Share its
+        // formatted text until the writer charges each use to its byte limit.
+        var leads: [Int: String] = [:]
         return zip(marks.indices, isNotShown(marks)).compactMap { index, isHidden in
             let start = min(story.lowerBound + starts[index], story.upperBound)
             let end = min(story.lowerBound + starts[index + 1], story.upperBound)
             guard !isHidden, start < end else { return nil }
-            let number = try? table.u16(descriptors + index * descriptorSize + authorOffset)
-            return (start..<end, number.flatMap { names.indices.contains($0) ? names[$0] : nil } ?? "")
+            let number = (try? table.u16(descriptors + index * descriptorSize + authorOffset)) ?? -1
+            if let lead = leads[number] { return (start..<end, lead) }
+            let lead = leadForAuthor(names.indices.contains(number) ? names[number] : "")
+            leads[number] = lead
+            return (start..<end, lead)
         }
     }
 
@@ -174,7 +196,9 @@ enum WordComments {
         guard let range else { return [] }
         var names: [String] = []
         var position = range.lowerBound
-        while position + 2 <= range.upperBound, let count = try? table.u16(position), position + 2 + count * 2 <= range.upperBound,
+        // No descriptor can refer past the last unsigned 16-bit index.
+        while names.count <= Int(UInt16.max), position + 2 <= range.upperBound,
+              let count = try? table.u16(position), position + 2 + count * 2 <= range.upperBound,
               let units = try? (0..<count).map({ UInt16(truncatingIfNeeded: try table.u16(position + 2 + $0 * 2)) }) {
             names.append(String(decoding: units, as: UTF16.self))
             position += 2 + count * 2

@@ -75,7 +75,7 @@ Details: [What TextMouth reads: EPUB and word-processor documents](what-textmout
 
 - Word document and its templates and macro documents (.docx, .dotx, .docm, .dotm): text, headings from styles, lists, tables, notes, emphasis, picture descriptions, and pages; no macro runs; iPhone: yes; Tested with real files.
 - Word 97-2003 document and template (.doc, .dot): the same; iPhone: yes; Tested with real files.
-- Word 6 and Word 95 document (.doc, .dot, told from Word 97-2003 by its bytes): the same, except headers, footers, and pictures; iPhone: yes; Tested with real files.
+- Word 6 and Word 95 document (.doc, .dot, told from Word 97-2003 by its bytes): the same, except headers, footers, comments, and pictures; iPhone: yes; Tested with real files.
 - Word 1 and Word 2 document (.doc): refused at once; iPhone: no.
 - Word document older than Word 6 that is a compound file: read on the Mac by Apple's textutil, with headings guessed from font sizes; iPhone: no; Basic.
 - Rich text (.rtf): text, headings, lists, tables, emphasis, picture descriptions, and pages; iPhone: yes; Tested with real files.
@@ -102,7 +102,8 @@ Details: [Slides, sheets, and iWork documents](reads-slides-and-sheets.md).
 - Pages document (.pages): the body with its headings, tables, and footnotes, and no pages; iPhone: yes; Tested with made samples; iWork '09 files are read only from the PDF they carry.
 - Keynote presentation (.key): a heading and a page for each slide, its text, and its presenter notes; iPhone: yes; Tested with made samples.
 - Numbers spreadsheet (.numbers): a heading for each sheet, its tables, and a paragraph for each row; iPhone: yes; Tested with made samples.
-- A slide's date and footer, and a Pages document's headers, footers, and comments, are read once you [turn them on](settings.md#documents).
+- [Documents in Settings](settings.md#documents) lets you hear headers and footers in PowerPoint, Excel, OpenDocument, and Pages, including saved dates and page numbers.
+  You can also hear comments in Pages documents from 2013 on, and leave the slide number out of headings in all three presentation formats.
 - A document of these kinds saved with a password is added locked or refused, as the Word documents are.
 
 ## DAISY and braille books

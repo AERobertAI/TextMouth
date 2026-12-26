@@ -12,7 +12,7 @@ import TextMouthParsers
 /// at the next launch. A new spreadsheet is read as the switch says when it
 /// is added.
 ///
-/// Changing "Read headers and footers" or "Read comments"
+/// Changing "Read headers and footers", "Read comments" or "Read slide numbers"
 /// (`DocumentPreferences`) does the same for the library's documents, whose
 /// places go with their words (`PlaceRelocator`).
 extension LibraryViewModel {
@@ -44,24 +44,29 @@ extension LibraryViewModel {
         access: MaintenanceFileAccess = .live
     ) {
         guard columnNamesPass == nil else { return }
+        // A workbook can follow both switches. Wait for the pass that
+        // already exists, never one started later that may wait for us.
+        let earlier = documentSwitchesPass
         columnNamesPass = Task {
             defer { columnNamesPass = nil }
+            await earlier?.value
             await follow(TableReading.self, in: preferences, atLaunch: atLaunch, access: access)
         }
     }
 
-    /// Has every document of the library read as the two switches in
-    /// `preferences` now say, the same way, once the spreadsheets are done,
-    /// so a launch with both to follow reads one book at a time.
+    /// Has every document of the library read as the switches in
+    /// `preferences` now say, the same way. Take the two passes in the
+    /// order the listener asked for them, one book at a time.
     func followDocumentSwitches(
         in preferences: UserDefaults = TextMouthRuntime.current.preferences,
         atLaunch: Bool = false,
         access: MaintenanceFileAccess = .live
     ) {
         guard documentSwitchesPass == nil else { return }
+        let earlier = columnNamesPass
         documentSwitchesPass = Task {
             defer { documentSwitchesPass = nil }
-            await columnNamesPass?.value
+            await earlier?.value
             await follow(MarginReading.self, in: preferences, atLaunch: atLaunch, access: access)
         }
     }
@@ -101,10 +106,13 @@ extension LibraryViewModel {
         let books = library.libraryBooks.filter { Reading.concerns($0.format) && !$0.tmbDirectoryName.isEmpty }
         // A row that lost its reading takes its record's, a file each, which
         // is read off the main thread and never downloaded.
-        let waiting = await OffMainWork.run {
-            DatalessFiles.withoutDownloading { books.filter { !chosen.isReading(of: $0) }.map(\.id) }
+        return await OffMainWork.run {
+            DatalessFiles.withoutDownloading {
+                var pass = ReadingProgress(reading: chosen)
+                for book in books { pass.consider(book, since: followed) }
+                return pass
+            }
         }
-        return ReadingProgress(reading: chosen, waiting: waiting)
     }
 
     /// Reads the books of `pass` again, in order, and says what came of it
@@ -116,23 +124,25 @@ extension LibraryViewModel {
         Reading.progress.write(pass, to: preferences)
         var changed = 0
         var kept = 0
-        var waiting: [UUID] = []
+        var remaining = ReadingProgress(reading: pass.reading)
         for id in pass.waiting {
-            switch await readBookAgain(id, as: pass.reading, access: access) {
+            let change = pass.changes[id]
+            switch await readBookAgain(id, as: change?.to ?? pass.reading, replacing: change?.from, access: access) {
             case .changed: changed += 1
             case .kept: kept += 1
-            case .waits: waiting.append(id)
             // The next launch tries it again, as the listener is told, and
             // is the last to: no launch reads the same file for ever.
-            case .refused: if announcing { waiting.append(id) }
-            case .gone: break
+            case .refused where !announcing, .gone: break
+            case .waits, .refused:
+                remaining.waiting.append(id)
+                remaining.changes[id] = change
             }
             // Turned again meanwhile: the next pass looks at every book
             // afresh, and says what the two did together.
             guard Reading.chosen(in: preferences) == pass.reading else { return }
         }
-        Reading.progress.write(ReadingProgress(reading: pass.reading, waiting: waiting), to: preferences)
-        if announcing, let outcome = pass.reading.outcome(changed: changed, kept: kept, waiting: waiting.count) {
+        Reading.progress.write(remaining, to: preferences)
+        if announcing, let outcome = pass.reading.outcome(changed: changed, kept: kept, waiting: remaining.waiting.count) {
             VoiceOverAnnouncer.announce(outcome)
         }
     }
@@ -150,37 +160,85 @@ extension LibraryViewModel {
         case waits
         /// Its file is damaged or gone, and would be refused again as it is.
         case refused
-        /// It left the library.
+        /// It left the library or a newer reading superseded this change.
         case gone
+    }
+
+    /// How to apply a switch to a book whose row records no reading.
+    /// An interrupted save may already have written the package record.
+    enum FirstSwitchReading: Sendable {
+        case unopened
+        case reread
+        case kept
+        case waits
+    }
+
+    /// Check the same files for a local switch and a choice from sync.
+    /// A missing download cannot tell us whether a book has a password or
+    /// the listener has edited it. Never stamp a new choice on an old text.
+    nonisolated static func firstSwitchReading(of book: Book, access: MaintenanceFileAccess) -> FirstSwitchReading {
+        guard access.fileInCloud(of: book, reading: .all) == nil else { return .waits }
+        guard !book.isPasswordProtected else { return .kept }
+        let state = book.ownStoredRecord()?.state
+        guard state?.editedText == nil else { return .kept }
+        if state?.cacheFormatVersion != nil || state?.textCacheFingerprint != nil { return .reread }
+        // A place from an earlier device may have only an offset. Let
+        // the first opening locate it in the original reading before
+        // either sync or a local switch inserts words before it.
+        guard book.placesWithoutAnchors == 0 else { return .waits }
+        return .unopened
+    }
+
+    /// A synced "off" can be the first explicit choice for a document
+    /// already read that way. The matching record and file stamps must
+    /// confirm it before the row takes the choice without a new extraction.
+    nonisolated static func documentAlreadyRead(_ book: Book, as reading: MarginReading) -> Bool {
+        guard book.editedText == nil, let fingerprint = book.textCacheFingerprint,
+              let record = book.ownStoredRecord(), record.state.editedText == nil,
+              record.state.textCacheFingerprint == fingerprint,
+              (record.metadata.marginReading ?? .neither) == reading else { return false }
+        let source = book.bookFileURL, cache = MarkdownCacheService.cacheURL(for: book)
+        return fingerprint.source.comparison(with: FileStamp(of: source), isDataless: DatalessFiles.isDataless(source)) == .same
+            && fingerprint.cache.comparison(with: FileStamp(of: cache), isDataless: DatalessFiles.isDataless(cache)) == .same
     }
 
     /// Has the book `id` read as `reading` says, once nothing else rewrites
     /// its text.
-    private func readBookAgain(_ id: UUID, as reading: some FollowedReading, access: MaintenanceFileAccess) async -> FollowingStep {
+    private func readBookAgain<Reading: FollowedReading>(
+        _ id: UUID, as reading: Reading, replacing original: Reading?, access: MaintenanceFileAccess
+    ) async -> FollowingStep {
         await textExtraction.ended()
         await textRereads.ended(id)
-        guard let book = bookByID(id) else { return .gone }
-        // A book that came by sync and was never opened here is read so when
-        // it is, and a place another device saved in the other reading is
-        // found by its words then: one without any waits until it has some.
-        if book.recordsNoReadingHere {
-            guard book.placesWithoutAnchors == 0 else { return .waits }
-            updateBook(id: id) { reading.record(in: &$0) }
-            return .changed
-        }
-        let standing: FollowingStep? = await OffMainWork.run {
-            DatalessFiles.withoutDownloading { () -> FollowingStep? in
-                // Read so already: before a quit stopped the pass, or by a
-                // sync since it began.
-                if reading.isReading(of: book) { return .changed }
-                let stays = book.isPasswordProtected || (try? Self.unwrittenText(of: book, access: access)) != nil
-                return stays ? .kept : nil
+        guard let book = bookByID(id), type(of: reading).concerns(book.format) else { return .gone }
+        let (present, state) = await OffMainWork.run {
+            DatalessFiles.withoutDownloading { () -> (Reading, FirstSwitchReading) in
+                let current = Reading.present(in: book)
+                if book.recordsNoReadingHere { return (current, Self.firstSwitchReading(of: book, access: access)) }
+                let stays = book.isPasswordProtected || (try? Self.hasEditedText(book, access: access)) == true
+                return (current, stays ? .kept : .reread)
             }
         }
-        if let standing { return standing }
+        // Already read before a quit, or superseded by a later sync.
+        if present == reading { return .changed }
+        if let original, original != present { return .gone }
+        if state == .kept { return .kept }
+        if state == .waits { return .waits }
+        // The row can take a newer reading while its files are checked.
+        // A reader moving through the book, on the other hand, is fine.
+        guard let latest = bookByID(id), latest.format == book.format,
+              latest.marginReading == book.marginReading, latest.tableReading == book.tableReading else { return .waits }
         // Reading it again would end an edit under way, without a word. Asked
         // last, since one may have begun while the files were looked at.
         guard !textEditSessions.isEditing(id) else { return .waits }
+        // A protected import also has no cache or version. Only after the
+        // password check may an unopened book take its first reading. Its
+        // places need words to find them by when it opens. Recheck the row
+        // in case it was opened or replaced while we looked at the file.
+        if state == .unopened {
+            guard bookByID(id) == book, textEncodingChangeRefusal(of: book) == nil else { return .waits }
+            updateBook(id: id) { reading.record(in: &$0) }
+            return .changed
+        }
         let choice = reading.choice(for: book)
         var isRefused = false
         let outcome = await readTextAgain(
@@ -191,6 +249,11 @@ extension LibraryViewModel {
             return .changed
         case .failure(let reason):
             DiagnosticLog.event(.storage, "\(choice.logTag): \(book.title): not read again (\(reason))") // l10n: no (debug log text)
+            // A save between the first check and the write is kept for
+            // good, just as one already here is. Never queue it as damage.
+            if isRefused, await OffMainWork.run({ (try? Self.hasEditedText(book, access: access)) == true }) {
+                return .kept
+            }
             return isRefused ? .refused : .waits
         }
     }

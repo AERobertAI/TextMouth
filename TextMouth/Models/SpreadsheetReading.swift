@@ -43,7 +43,11 @@ extension TableReading: FollowedReading {
         SpreadsheetWording.outcome(names: self == .columnNames, changed: changed, kept: kept, waiting: waiting)
     }
 
-    func isReading(of book: Book) -> Bool { book.saysColumnNames == (self == .columnNames) }
+    /// The spreadsheet's present reading of its rows.
+    static func present(in book: Book) -> TableReading { book.saysColumnNames ? .columnNames : .commas }
+
+    /// The single column switch always chooses the whole table reading.
+    func applyingChanges(since previous: TableReading, to reading: TableReading, of book: Book) -> TableReading { self }
 
     func record(in book: inout Book) { book.tableReading = self }
 

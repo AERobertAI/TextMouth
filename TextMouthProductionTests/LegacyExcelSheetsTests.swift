@@ -39,6 +39,50 @@ final class LegacyExcelSheetsTests: XCTestCase {
 
     // MARK: - The Samples
 
+    /// Both old Excel layouts carry printed words. A custom view must
+    /// not replace them, and neither record should alter a cell.
+    func testPrintMarginsInBothExcelLayouts() throws {
+        for version in [LegacyExcelWorkbook.Version.biff5, .biff8] {
+            var report = BIFFWorkbookBuilder()
+            report.version = version
+            report.codePage = 1252
+            let width = version == .biff8 ? 2 : 1
+            let header = report.string("&LBookings && enquiries&R18 May", lengthWidth: width)
+            let covered = report.string("Private", lengthWidth: width)
+            let footer = report.string("&CCafé&R&P", lengthWidth: width)
+            let settings = LegacyOfficeBytes.joined([0, 0, 0, 0], [8, 0], [0, 0, 0, 0], [0x80, 0])
+            let records = LegacyOfficeBytes.joined(
+                BIFFWorkbookBuilder.record(0x0014, header), BIFFWorkbookBuilder.record(0x0015, footer),
+                BIFFWorkbookBuilder.record(0x00A1, settings), BIFFWorkbookBuilder.record(0x01AA),
+                BIFFWorkbookBuilder.record(0x0014, covered), BIFFWorkbookBuilder.record(0x01AB)
+            )
+            report.sheets = [.init(name: "Visits", cells: [(0, 0, .label("Seats"))], extraRecords: records)]
+            let file = report.file()
+            XCTAssertEqual(try LegacyExcelSheets.markdown(of: file), expectedMarkdown([("Visits", [["Seats"]])]))
+            let marked = try MarginReading.$current.withValue(.headersAndFooters) { try LegacyExcelSheets.markdown(of: file) }
+            XCTAssertEqual(marked, expectedMarkdown([("Visits", [
+                ["Header: Bookings & enquiries, 18 May"], ["Footer: Café"], ["Page 8"], ["Seats"],
+            ])]))
+        }
+    }
+
+    /// HeaderFooter's four length fields describe only the strings with
+    /// text. The first header comes before the ordinary and even ones.
+    func testFirstAndEvenPrintMarginsInExcel97() throws {
+        var report = BIFFWorkbookBuilder()
+        let extra = LegacyOfficeBytes.joined(
+            [0x9C, 0x08], [UInt8](repeating: 0, count: 26), [3, 0], [4, 0, 0, 0, 5, 0, 0, 0],
+            report.string("Even", lengthWidth: 2), report.string("First", lengthWidth: 2)
+        )
+        let records = BIFFWorkbookBuilder.record(0x0014, report.string("Odd", lengthWidth: 2))
+            + BIFFWorkbookBuilder.record(0x089C, extra)
+        report.sheets = [.init(name: "Seats", cells: [(0, 0, .label("Row one"))], extraRecords: records)]
+        let marked = try MarginReading.$current.withValue(.headersAndFooters) { try LegacyExcelSheets.markdown(of: report.file()) }
+        XCTAssertEqual(marked, expectedMarkdown([("Seats", [
+            ["Header: First"], ["Header: Odd"], ["Header: Even"], ["Row one"],
+        ])]))
+    }
+
     func testTheSampleReadsASheetToAHeadingAndARowToAParagraph() throws {
         let formatter = SheetCellFormatter(epoch: .year1900)
         let shortDate = SheetNumberFormats.builtInCode(14)

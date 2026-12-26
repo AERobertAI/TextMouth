@@ -21,7 +21,10 @@ Every one asks `ImportCancellation.throwIfCancelled()` and holds its parts to `D
 - The legacy reader keeps the compound file's records apart from their meaning: `LegacyPowerPointRecords` and `LegacyPowerPointText` read them, `LegacyPowerPointDeck` builds the deck, and `LegacyPowerPointSlides` applies the .pptx reader's rules.
   A bullet is the paragraph's own, or its main master's for its kind of text and level, or the document's (`PPTMasterStyles`); a title master is followed to its main master.
   Automatic numbers (the PowerPoint 2000 records) are not read, so such an item has a bullet.
-- `SlideWording.heading(number:title:)` words the heading for every slide reader, Keynote's too, and `SlideDeckLimits.firstNumber(_:)` says where a deck's numbers begin.
+- `SlideDeckLimits.firstNumber(_:)` says where a deck's numbers begin.
+  `SlideBookWriter` uses `SlideWording.heading(number:title:)` for numbered headings, including Keynote's.
+  With slide numbers off it keeps the title or uses `SlideWording.untitled`.
+  The page labels stay the same.
 - `PageReaderVersions` has a `.slides` version, raised when a reader or the writer changes what a deck's book holds.
 
 ## Sheet readers
@@ -29,6 +32,8 @@ Every one asks `ImportCancellation.throwIfCancelled()` and holds its parts to `D
 
 - `SpreadsheetReader` picks `XLSXReader`, `ODSReader`, or `LegacyExcelSheets` by the bytes; `DelimitedTextReader` is called for `.csv` and `.tsv` text decoded by `TextFileDecoder`.
 - Every reader feeds rows to one `SheetBookWriter` (`beginSheet`, `addRow` while `wantsMoreRows`, `endSheet`, `finish`), which writes Markdown literals, so no cell is markup, and never holds a row.
+- When requested, `ExcelPrintMargins` reads the printed words in XML or BIFF and `ODSReader` follows the sheet style to its master page.
+  `SheetBookWriter` adds those lines before the first row it writes, so an empty or hidden sheet contributes nothing.
 - `SheetLimits.current` holds the limits (a `@TaskLocal`, bound smaller in tests); the cut-sheet sentence is `SheetBookWording.rowLimitNotice`.
 - `SheetCellFormatter` and `SheetNumberFormat` write a number by its format code in the interface language's locale, with `SheetEpoch` for the 1900 or 1904 date system; every reader uses them, Numbers' too, so one workbook reads the same saved as .xls, .xlsx, .ods, or .numbers.
   A `Double` holds 15 digits at most, so a reader that has the number's own digits passes them as `exactly`.
@@ -54,17 +59,28 @@ Every one asks `ImportCancellation.throwIfCancelled()` and holds its parts to `D
   A place that another device saved in the other reading is found the same way.
 
 ## The switches for headers, footers, and comments
-<!-- id: document-margin-switches; keys: DR15, DR16, MarginReading, MarginTracker, FollowedReading, readsHeadersAndFooters, readsDocumentComments; src: TextMouth/Models/FollowedReading.swift, TextMouth/Models/DocumentReading.swift, TextMouth/ViewModels/LibraryViewModel+FollowedReadings.swift, TextMouth/Parsers/MarginReading.swift, TextMouth/Parsers/MarginLines.swift, TextMouth/Parsers/BookFormat.swift, TextMouth/Services/MarkdownCacheService.swift, TextMouthProductionTests/DocumentSwitchTests.swift -->
+<!-- id: document-margin-switches; keys: DR15, DR16, MarginReading, MarginTracker, FollowedReading, readsHeadersAndFooters, readsDocumentComments, readsSlideNumbers; src: TextMouth/Models/FollowedReading.swift, TextMouth/Models/DocumentReading.swift, TextMouth/ViewModels/LibraryViewModel+FollowedReadings.swift, TextMouth/Parsers/MarginReading.swift, TextMouth/Parsers/MarginLines.swift, TextMouth/Parsers/BookFormat.swift, TextMouth/Services/MarkdownCacheService.swift, TextMouthProductionTests/DocumentSwitchTests.swift, TextMouthProductionTests/BookInfoRereadModelTests.swift -->
 
-"Read headers and footers" and "Read comments" are followed as the column names switch is: `FollowedReading` is what the two have in common, and `follow` in `LibraryViewModel+FollowedReadings.swift` is the one pass that reads a library again for either.
+"Read headers and footers", "Read comments" and "Read slide numbers" follow the same rules as the column names switch.
+`LibraryViewModel.follow` runs one pass for the Documents switches and one for column names, in the order requested.
+Both passes can reach the same workbook.
 
-- Owner: `DocumentPreferences` holds the two switches and `progress`, and each book keeps its own reading in `Book.marginReading`.
-  Nil means neither was ever asked for; `.neither` is written once they were and are off again.
-- `BookFormat.margins` says what a format's reader can read of the two, and every reading is held to it, so the comments switch reads no slides again.
+- `DocumentPreferences` holds the three switches and `progress`.
+  Each book keeps its own choices in `Book.marginReading`.
+  A book with no choice on record reads as `.neither`, with slide numbers on and the other two switches off.
+  Returning to the original reading writes `.neither` explicitly so that the change travels by sync.
+- `BookFormat.margins` limits the choices to what that format can use.
+  For instance, changing comments leaves slides alone.
+  `ReadingProgress` stores the old and intended reading for each waiting document.
+  Changing one switch preserves the other choices received by sync, and a retry leaves a newer reading alone.
 - The readers take the reading from `MarginReading.current`, a task-local that `MarkdownCacheService` binds for one file.
   `.neither` is its default and leaves a reader's text byte for byte what it was, which the golden samples (`TestData/golden`) hold.
-- `MarginText` is one header or footer, told from another by its words without the page's number, and `MarginTracker` says which are read where.
-- Places go by their words (`PlaceRelocator`), since only whole paragraphs come and go.
+- `MarginTracker` compares the words of each `MarginText` without its page number.
+  It reads a number on its own once, where it first applies, unless another line already names the page.
+- Before a switch rewrites a saved text, `MarkdownCacheService.BatchWrite` checks its bytes against the last local reading and moves places from a snapshot.
+  A failed snapshot delays the change.
+  `RereadJournal` covers a stop between the text and the record.
+  A reader with the book open takes the new text with its places.
 
 ## The compound file reader
 <!-- id: compound-file-reader; keys: OLE, CFB, OLEBytes, OLEDamage, Word 97-2003, SummaryInformation; src: TextMouth/Parsers/CompoundFile.swift, TextMouth/Parsers/LegacyOfficeNames.swift -->

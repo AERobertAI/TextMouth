@@ -241,7 +241,7 @@ package final class ODTStyleCollector {
     /// An element starts. Whether the sheet outgrew its limit is for the
     /// caller to ask (`ODTStyleSheet.count`).
     package func start(_ name: String, attributes: [String: String]) {
-        if masterPages?.start(name, attributes) == true { return }
+        if masterPages?.start(name, attributes, styles: sheet) == true { return }
         switch name {
         case "style:style":
             style = (attributes["style:family"] ?? "", attributes["style:name"] ?? "", ODTStyleProperties(

@@ -136,7 +136,7 @@ Rich text, Word 97-2003, Word, OpenDocument text, and Word 2003 XML documents fo
 - Footnotes and endnotes follow the main text, in the order the file keeps them, with no invented heading and without their reference marks, a custom mark included.
 - In a Word 97-2003 document the symbol an author typed in place of a number is read, since the file does not say how long it is.
 - A note is read only if a person would see its reference: a note whose reference is hidden or deleted is left out.
-- Comments, headers, and footers are not read unless you turn them on (see [Headers, footers, and comments](#headers-footers-and-comments), below).
+- You can choose whether to hear [headers, footers, and comments](#headers-footers-and-comments).
 - A text box, or a shape that holds text, is read.
 - Word, Word 2003 XML, OpenDocument text, and rich text read a box right after the paragraph that holds its anchor, so a sentence stays whole around it.
 - A Word 97-2003 document keeps its text boxes in a story of their own, and they are read after the notes.
@@ -153,22 +153,30 @@ Rich text, Word 97-2003, Word, OpenDocument text, and Word 2003 XML documents fo
 ### Headers, footers, and comments
 <!-- id: headers-footers-comments; keys: Read headers and footers, Read comments, page header, running head, date, annotation, reviewer, print header; src: TextMouth/Parsers/MarginReading.swift, TextMouth/Parsers/MarginLines.swift, TextMouth/Parsers/BookFormat.swift, TextMouth/Parsers/DOCXParser+Margins.swift, TextMouth/Parsers/WordDocumentMargins.swift, TextMouth/Parsers/WordMLReader.swift, TextMouth/Parsers/ODTMasterPages.swift, TextMouth/Parsers/RTFMargins.swift, TextMouth/Parsers/IWork/IWorkMargins.swift, TextMouthModuleTests/OfficeMarginTests.swift -->
 
-"Read headers and footers" and "Read comments", under Documents in [Settings](settings.md#documents), are off until you turn them on.
+Under Documents in [Settings](settings.md#documents), "Read headers and footers" and "Read comments" start off.
+Both work in Word (.docx), Word 97-2003, Word 2003 XML, OpenDocument text, rich text with or without attachments, and Pages documents from 2013 on.
 
-- Both work in Word (.docx), Word 97-2003, Word 2003 XML, OpenDocument text, rich text, and Pages documents.
-  In a slide deck, headers and footers are read and comments are not (see [Slide decks](reads-slides-and-sheets.md#slide-decks)).
-- A header is a paragraph of its own, "Header: Harbour Report, page 3", and a footer one too, "Footer: Draft for the harbour board".
-  The words "Header" and "Footer" are in the language TextMouth has when it reads the file.
-- A header that repeats on every page is read once, where it begins, and another only where it takes the first one's place.
-  A section of the document with a different header for its first page, or for its left and right pages, has them all read where it begins.
-- A page number in a header is the page the header is read on, or in a book without pages the number the file last showed, and a header or footer that holds only a page number is not read.
-  A date is read as it stands in the file, and a chapter's name that Word repeats at the top of each page is left out.
-- Comments follow the text, after the notes, in the document's order: "Comment by Ada Moss:", or "Comment:" when the document gives no name, and then the comment.
-  A comment on words that aren't read, such as hidden or deleted ones, is not read.
-- TextMouth can't tell a header from the text in these, so the settings change nothing there:
-  - a PDF file or a scan, whose lines at the top and bottom of a page are read with the page;
-  - a Word 6 or Word 95 document.
-- A spreadsheet's headers for printing are never read, and the running heads of a braille book are [left out](reads-daisy-and-braille.md) whatever the setting.
+- Turn on "Read headers and footers" to hear each one where it begins or changes.
+  You might hear "Header: Harbour Report, page 3" and "Footer: Draft for the board" before the words of a chapter.
+  TextMouth says "Header" and "Footer" in the language it used when it read the file.
+- A header repeated on every page is read once.
+  If the first page, left pages, and right pages have different headers, you hear all three where the section begins.
+  A chapter name that Word copies from a heading onto each page is left out.
+- A date is read as the file saved it.
+  A page number is the page where you hear the header or footer, or the number saved in the file if the book has no pages.
+  A number by itself reads as "Page 3" where the section begins, unless another line already names the page.
+  TextMouth leaves out numbers it can't tell.
+- Turn on "Read comments" to hear them after the text and notes, in document order.
+  Each begins with "Comment by Oda Brandt:" or just "Comment:" if the file gives no name.
+  A comment attached to hidden or deleted text is left out when the file identifies it.
+- You can also hear print headers and footers in [Excel and OpenDocument spreadsheets](reads-slides-and-sheets.md#spreadsheets-and-delimited-text) and the dates, headers, and footers saved in [PowerPoint and OpenDocument presentations](reads-slides-and-sheets.md#slide-decks).
+  Slide numbers have their own switch, "Read slide numbers", on by default.
+  The comments switch doesn't apply to slides or sheets.
+
+In PDFs, including the previews in Pages ’09 files, and in scans, TextMouth can't reliably distinguish a running head or page number from a line of text.
+It reads those lines with the page.
+The switches leave Word 6 and Word 95 documents alone.
+The running heads of a braille book are [left out](reads-daisy-and-braille.md) whatever the setting.
 
 ### Other limits of each
 <!-- id: other-limits-each; keys: symbol font, w:sym, Wingdings, Symbol encoding, fontTable, .fodt, .sxw; src: TextMouth/Parsers/WordSymbolFontEncodings.swift, TextMouth/Parsers/AdobeSymbolEncoding.swift, TextMouth/Parsers/WordDocumentFonts.swift, TextMouth/Parsers/DOCXParser+Converter.swift, TextMouth/Parsers/ODTDocumentReader.swift -->

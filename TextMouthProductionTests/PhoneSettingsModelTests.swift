@@ -319,17 +319,23 @@ final class PhoneSettingsModelTests: XCTestCase {
                     + "Changing it reads your spreadsheets again and keeps your places in them.",
                 true
             ),
-            // The two under Documents (DR15, DR16).
+            // The three under Documents (DR15, DR16).
             (
                 .readHeadersAndFooters, "Read headers and footers", "Read headers and footers",
-                "Reads each one once, where it begins or changes. "
-                    + "Changing the switch reads your documents again and keeps your places in them.",
+                "Reads each one where it begins or changes, including dates and page numbers. "
+                    + "When this changes, TextMouth reads your documents again and keeps your places.",
                 true
             ),
             (
                 .readComments, "Read comments", "Read comments",
-                "Reads them after the text, each with the name of who wrote it. "
-                    + "Changing the switch reads your documents again and keeps your places in them.",
+                "Reads comments after the text, with the author's name when given. "
+                    + "When this changes, TextMouth reads your documents again and keeps your places.",
+                true
+            ),
+            (
+                .readSlideNumbers, "Read slide numbers", "Read slide numbers",
+                "Adds the slide number to each heading. "
+                    + "When this changes, TextMouth reads your presentations again and keeps your places.",
                 true
             ),
             // The three of formatted text (FR78), the first in Follow in
