@@ -46,8 +46,9 @@ struct PhoneShortcuts {
     /// What Settings' key does on this screen (FR123), or nil where it has
     /// none, as in a sheet.
     var openSettings: Handler? = nil
-    /// Whether an import or conversion card accepted Cancel. Ask at the press, even if the card has scrolled away.
-    var cancelProgress: (@MainActor () -> Bool)? = nil
+    /// Cancel of the import or conversion card, or nil while neither shows work. Ask at the press, even if the card has
+    /// scrolled away.
+    var cancelProgress: (@MainActor () -> Handler?)? = nil
     let handler: (ShortcutAction) -> Handler?
 
     /// Finish any outstanding Library scroll before the sheet opens.
@@ -73,7 +74,8 @@ struct PhoneShortcuts {
     /// Settings' key, the Mac's own, which no shortcut can take on either
     /// (`KeyBinding.systemCommands`).
     static let settings = KeyBinding(key: ",", command: true)
-    /// Stop in Search Library and Cancel on the Library's import and conversion cards.
+    /// Stop in Search Library and Cancel on the Library's import and conversion cards. Stop in New Recording has it by
+    /// default. iOS never gives the app a plain press of it (`PhoneShortcutHost.stopTitle`).
     static let stopProgress = KeyBinding(key: ".", command: true)
     /// Save in Book Information, even when the field takes the keyboard.
     static let saveBookInformation = KeyBinding(key: "return", command: true)
@@ -84,6 +86,9 @@ struct PhoneShortcuts {
     var fixedKeys: [(name: String, key: KeyBinding)] {
         var keys: [(name: String, key: KeyBinding)] = []
         if openSettings != nil { keys.append((PhoneRowWording.settingsTitle, Self.settings)) }
+        if cancelProgress != nil {
+            keys += [ImportProgressWording.cancelButtonLabel, OggConversionWording.cancelButtonLabel].map { ($0, Self.stopProgress) }
+        }
         if actions.contains(.searchLibrary) {
             keys.append((ShortcutsSettingsWording.labeled(PhoneLibrarySearchVocabulary.title, LibrarySearchWording.stopButton), Self.stopProgress))
         }
@@ -214,6 +219,8 @@ final class PhoneShortcutHost: UIView {
     private var made: Circumstances?
     /// The commands of the last press, which know whether it opened a sheet.
     private var pressed: PhoneShortcuts?
+    /// When Command-Period last pressed Cancel on a card of the Library.
+    private var lastCancel: TimeInterval = -.infinity
 
     /// All that decides which command a key is.
     private struct Circumstances: Equatable {
@@ -251,6 +258,25 @@ final class PhoneShortcutHost: UIView {
         commandsInForce != nil
     }
 
+    /// Whether the buttons of a sheet in front keep Return, Space and the rest, as on the Mac.
+    private var sheetKeepsItsKeys: Bool {
+        !belongsToFrontScreen || shortcuts?.kind.isReaderSheet == true
+    }
+
+    /// What Command-Period does on this screen now, as the title of its button, or nil while it does nothing. iOS keeps
+    /// a plain press of the key to itself (10 of 10 on iOS 27.2), and gives an app only a command that it has for it, so
+    /// the window asks each screen for one (`MagicTapWindow.keyCommands`).
+    ///
+    /// It is an action that has the key, as Stop in New Recording does, or Cancel on a card of the Library. Most screens
+    /// have neither, and end before anything reads their focus (B140).
+    var stopTitle: String? {
+        guard let shortcuts else { return nil }
+        let action = shortcuts.entries(Self.manager).first { $0.1.stroke == PhoneShortcuts.stopProgress }?.0
+        guard action != nil || shortcuts.cancelProgress?() != nil, !sheetKeepsItsKeys, acceptsKeys else { return nil }
+        guard let action else { return ReaderViewWording.cancelTitle }
+        return shortcuts.handler(action) == nil ? nil : action.title
+    }
+
     /// Help is presented by the shortcut bridge itself on every screen.
     var openedSheet: Bool {
         showingList() || pressed?.presentingSheet() == true
@@ -278,9 +304,7 @@ final class PhoneShortcutHost: UIView {
             open()
             return true
         }
-        // A sheet's buttons keep Return, Space and the rest, as on the Mac.
-        let isForSheet = (isCovered || commands.kind.isReaderSheet) && KeyBinding.dialogKeys.contains(key)
-        guard PhoneShortcuts.admits(key), !isForSheet else { return false }
+        guard PhoneShortcuts.admits(key), !(sheetKeepsItsKeys && KeyBinding.dialogKeys.contains(key)) else { return false }
         // Letter navigation changes the target at every press. Skip the
         // shortcut index and abandon any timer aimed at the previous row.
         if commands.kind == .library && key.isLetterAlone {
@@ -314,10 +338,13 @@ final class PhoneShortcutHost: UIView {
         }
         // These cards can appear on their own. As on the Mac, a shortcut the listener assigned wins (B143).
         // A sheet keeps Command-Period and a compact menu may still be in the Library's controller.
-        if !isCovered, let cancel = commands.cancelProgress, isPress(of: PhoneShortcuts.stopProgress),
+        if !isCovered, isPress(of: PhoneShortcuts.stopProgress),
            dispatcher.index.actions(for: key, in: commands.kind) == nil,
-           (window as? MagicTapWindow)?.menuInFront == false, cancel() {
+           (window as? MagicTapWindow)?.menuInFront == false, let cancel = commands.cancelProgress?() {
             self.dispatcher = nil
+            // A command can come again while its key is held, and the next book in line may have begun by then.
+            if time - lastCancel > 1 { cancel() }
+            lastCancel = time
             return true
         }
         return dispatcher.handle(.init(stroke: key, time: time,
