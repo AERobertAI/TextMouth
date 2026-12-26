@@ -124,6 +124,9 @@ A FLAC file TextMouth writes (FMT39): an export, never a save in place, which ma
   Core Audio's encoder makes the frames, and TextMouth writes what stands before them, since Core Audio's own FLAC files have no tags and FFmpeg is built in without its encoders.
   finish() writes the first block, STREAMINFO, again, with the length and the MD5 of the samples.
   An encoder that doesn't finish removes its file.
+- Two traps of Core Audio's encoder, measured on macOS 27 with `flac -t`:
+  - For more than two channels it writes silence of the right length unless the converter has a channelMap, even an unchanged one.
+  - For a sound shorter than one FLAC frame (4,608 samples) it gives nothing, so finish() fills that frame with silence.
 - Depths: 16 or 24 bits; Core Audio's encoder refuses 32, so floats and deeper samples become 24 bits.
 - Tags: FLACTag's Vorbis comment block holds the title, artist, narrator, series, and number (AudiobookTags.customTags), and CHAPTERnnn with CHAPTERnnnNAME for at most 999 chapters, which AVFoundation reads back.
 - Who may write it: AudioEditRenderer.renderFLAC, for the audio editor's export and the Export dialog's.
