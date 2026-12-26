@@ -324,9 +324,9 @@ final class BookInfoRereadModelTests: XCTestCase {
 
     // MARK: - Document Switches on Both Devices
 
-    /// A document with a saved place, a bookmark with a note, a header
-    /// before both places and a comment that follows them when read.
-    private func markedDocument() throws -> Book {
+    /// A document as it can arrive by sync, with its original file but
+    /// no reading yet on this device.
+    private func documentSource() throws -> Book {
         let name = "Minutes-\(UUID().uuidString).tmb"
         let package = TextMouthPaths.tmbPath(folderPath: folderPath, tmbName: name)
         try FileManager.default.createDirectory(at: package, withIntermediateDirectories: true)
@@ -338,14 +338,50 @@ final class BookInfoRereadModelTests: XCTestCase {
         {\*\annotation\pard\plain Ask about Saturdays.}}.\par}
         """#
         try Data(report.utf8).write(to: file)
-        let book = try cache(Book(
+        return Book(
             title: "Minutes", format: .rtf, filePath: file.path, md5Hash: UUID().uuidString, folderPath: folderPath,
-            tmbDirectoryName: name, cacheFormatVersion: MarkdownCacheService.currentCacheVersion
-        ))
+            tmbDirectoryName: name, cacheFormatVersion: nil
+        )
+    }
+
+    /// A document with a saved place, a bookmark with a note, a header
+    /// before both places and a comment that follows them when read.
+    private func markedDocument() throws -> Book {
+        var source = try documentSource()
+        source.cacheFormatVersion = MarkdownCacheService.currentCacheVersion
+        let book = try cache(source)
         return try placing(
             book, positionAt: place(of: "timetable", in: book), bookmarkAt: place(of: "ticket", in: book),
             label: "Check the opening time before buying a return."
         )
+    }
+
+    /// An older device supplied offsets without the words at them. A
+    /// synced header can't be put in front of them until we have read the
+    /// text those offsets were saved in. The pending update then works.
+    func testSyncedMarginsWaitForAnUnopenedBooksUnanchoredPlaces() async throws {
+        let original = try markedDocument()
+        var arrived = try documentSource()
+        arrived.readingPosition = original.readingPosition
+        arrived.bookmarks = original.bookmarks
+        try arrived.saveBookInfoThrowing()
+        XCTAssertTrue(arrived.recordsNoReadingHere)
+        XCTAssertEqual(arrived.placesWithoutAnchors, 2)
+        let library = makeLibrary(with: [arrived])
+        let record = try recordBytes(of: arrived)
+        let update = SyncSharedValueUpdate(bookID: arrived.id, name: "marginReading", value: .string("both"))
+        let pending = await library.syncApplySharedValue(update)
+        XCTAssertEqual(pending, .waits)
+        XCTAssertEqual(library.bookByID(arrived.id), arrived)
+        XCTAssertEqual(try recordBytes(of: arrived), record)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: MarkdownCacheService.cacheURL(for: arrived).path))
+
+        arrived.cacheFormatVersion = MarkdownCacheService.currentCacheVersion
+        let first = try cache(arrived)
+        let opened = makeLibrary(with: [first])
+        let taken = await opened.syncApplySharedValue(update)
+        XCTAssertEqual(taken, .landed)
+        try assertRecoveredDocument(first, in: opened)
     }
 
     /// After a switch starts extracting a new text, the editor saves one

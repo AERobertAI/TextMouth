@@ -182,6 +182,10 @@ extension LibraryViewModel {
         let state = book.ownStoredRecord()?.state
         guard state?.editedText == nil else { return .kept }
         if state?.cacheFormatVersion != nil || state?.textCacheFingerprint != nil { return .reread }
+        // A place from an earlier device may have only an offset. Let
+        // the first opening locate it in the original reading before
+        // either sync or a local switch inserts words before it.
+        guard book.placesWithoutAnchors == 0 else { return .waits }
         return .unopened
     }
 
@@ -218,7 +222,7 @@ extension LibraryViewModel {
         // places need words to find them by when it opens. Recheck the row
         // in case it was opened or replaced while we looked at the file.
         if state == .unopened {
-            guard book.placesWithoutAnchors == 0, bookByID(id) == book, textEncodingChangeRefusal(of: book) == nil else { return .waits }
+            guard bookByID(id) == book, textEncodingChangeRefusal(of: book) == nil else { return .waits }
             updateBook(id: id) { reading.record(in: &$0) }
             return .changed
         }
