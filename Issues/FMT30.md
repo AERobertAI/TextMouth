@@ -2,15 +2,15 @@
 id: FMT30
 title: Audiobooks exported in another format, and a book of tracks as one file
 kind: format
-status: open
+status: done
 priority: P2
 platform: mac
 assignee: audio-export
 created: 2026-10-17
-updated: 2026-12-25
+updated: 2026-12-26
 found-by: the user
 branch:
-merged:
+merged: 9c006aea8
 reason:
 related: FMT18
 docs:
@@ -39,3 +39,7 @@ Built on feature/0614-audio-export; the tests have not run yet.
 - A CUE sheet or labels exported beside it name the converted files, with times in the joined one.
 
 Open: closing the iPhone's sheet stops a conversion, a Mac quit doesn't wait for one, and MP3 and FLAC files carry no cover.
+
+### 2026-12-26, orchestrator, 1 line
+
+Closed as done: merged in 9c006aea8.
