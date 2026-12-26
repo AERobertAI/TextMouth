@@ -7779,6 +7779,39 @@ settle_arabic_marks(const char *table, widechar *print, int count) {
 }
 
 /*
+ * el.ctb gives a straight double quote dots 235678 when neither its prepunc (6-236) nor its
+ * postpunc (356-3) rule fits. Keep every sign the table settled. For the rest, open a quotation
+ * at a word boundary and close an open one, even around a symbol the table doesn't know.
+ * As with mend_ueb_cells, the input positions belong to the original cells only.
+ */
+static int
+mend_greek_quotes(const widechar *print, int count, translation *t) {
+	const widechar undecided = CELL(D2 | D3 | D5 | D6 | D7 | D8);
+	int inside = 0, extra = 0;
+	cell_list out;
+	/* Only an undecided quote needs a second cell. */
+	for (int i = 0; i < t->length; i++) if (t->chars[i] == undecided) extra++;
+	if (extra == 0) return 1;
+	if (!begin_mending(&out, (size_t)t->length + extra, t)) return 0;
+	for (int i = 0; i < t->length; i++) {
+		int at = t->input_pos[i];
+		widechar cell = t->chars[i];
+		if (at >= 0 && at < count && print[at] == '"') {
+			if (cell == CELL_236) inside = 1;
+			else if (cell == CELL_356) inside = 0;
+			else if (cell == undecided) {
+				inside = !inside && at + 1 < count && begins_quotation(print, at);
+				put_cell(&out, inside ? CELL_6 : CELL_356);
+				cell = inside ? CELL_236 : CELL_3;
+			}
+		}
+		put_cell(&out, cell);
+	}
+	end_mending(&out, t);
+	return 1;
+}
+
+/*
  * Translate print to braille, settling punctuation and substitutions before
  * liblouis and mending the cells afterwards, then adding American emphasis.
  * Other tables may need codes for characters they don't know. Keep the caller's
@@ -7828,6 +7861,7 @@ write_braille(const char *table, const table_emphasis *emphasis, widechar *origi
 	ok = translate(table, 1, has_stand_ins ? stand_ins : print, typeform, count, 0, result);
 	/* Only the original translation has liblouis's positions. Mending English cells can change their count. */
 	if (ok && emphasis->unknown_sign) ok = spell_unknown_characters(emphasis, print, count, result);
+	else if (ok && strcmp(table_name(table), "el.ctb") == 0) ok = mend_greek_quotes(print, count, result);
 	else if (ok) ok = mend(table, emphasis, print, count, result, starts);
 	if (ok && styles != NULL && !is_styled_quotation(print, styles, count))
 		try_ebae_emphasis(table, emphasis, print, styles, count, starts, result, original, length);
@@ -8028,9 +8062,7 @@ static const char *const GREEK_MARKS[] = {
 	"noback always } 13456",
 	"noback always \\x00AB 236",
 	"noback always \\x00BB 356",
-	/* The straight quotation mark opens after a blank or an opening bracket, and closes elsewhere. */
-	"match %[^_]|[([{] \" %[a#.$] 6-236",
-	"noback always \" 356-3",
+	/* A straight double quote can have a symbol or a blank on both sides. See mend_greek_quotes. */
 	/* The marks as books have them. The table knows the Greek question mark and semicolon only as U+037E and U+0387, which
 	   Unicode takes for ";" and "·", the dash of dialogue only as "―", and no curled quotation marks. */
 	"noback always ; 26",

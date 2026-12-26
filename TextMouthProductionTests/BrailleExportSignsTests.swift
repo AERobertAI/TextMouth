@@ -303,6 +303,17 @@ final class BrailleExportSignsTests: XCTestCase {
         )
     }
 
+    /// el.ctb's prepunc and postpunc signs for a double quote, as in "α". A symbol with
+    /// no letter or punctuation class used to get two closing signs, or the pair reversed.
+    func testGreekQuotesAroundASymbolOpenAndClose() throws {
+        try assertCells(
+            [
+                ("\"+\"", "⠠⠦⠬⠴⠄"), ("\"☐\"!", "⠠⠦⠄⡳⠰⠭⠃⠋⠁⠚⠄⠴⠄⠖"),
+                ("(\" δ \")", "⠶⠠⠦⠀⠙⠀⠴⠄⠶"), ("\"(\" και \"+\"", "⠠⠦⠶⠴⠄⠀⠅⠣⠀⠠⠦⠬⠴⠄"),
+            ], "el.ctb"
+        )
+    }
+
     /// Greek's question mark, semicolon, dash and curled quotation marks as books type them were written as codes: "Τι;" ended
     /// in '\x003b', cell for cell.
     func testGreekMarksAsBooksTypeThem() throws {
