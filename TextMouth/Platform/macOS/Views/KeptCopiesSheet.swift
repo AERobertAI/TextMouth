@@ -46,7 +46,9 @@ struct KeptCopiesSheet: View {
                 .accessibilityAddTraits(.isHeader)
             ScrollView {
                 VStack(alignment: .leading, spacing: 8) {
-                    ForEach(model.copies) { copy in row(copy) }
+                    ForEach(model.copies) { copy in
+                        Self.row(copy.label, commands: commands(for: copy), isWorking: model.isWorking)
+                    }
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
             }
@@ -81,14 +83,15 @@ struct KeptCopiesSheet: View {
         }
     }
 
-    /// The row of `copy`: its words, and the menu of what can be done with it.
-    private func row(_ copy: KeptCopiesModel.Copy) -> some View {
-        let commands = commands(for: copy)
-        return Menu(copy.label) {
+    /// The row of a kept copy. While a command runs, keep the name in place but offer no second command, either in
+    /// the menu or as a VoiceOver action. The model can only carry out one answer at a time.
+    static func row(_ label: String, commands: [VoiceOverAction], isWorking: Bool) -> some View {
+        Menu(label) {
             ForEach(Array(commands.enumerated()), id: \.offset) { _, command in Button(command.name, action: command.perform) }
         }
-        .voiceOverActions(commands)
-        .help(copy.label)
+        .voiceOverActions(isWorking ? [] : commands)
+        .disabled(isWorking)
+        .help(label)
     }
 
     /// What can be done with `copy`, in the iPhone's order.

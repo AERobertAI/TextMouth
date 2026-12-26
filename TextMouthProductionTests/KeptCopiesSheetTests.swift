@@ -67,6 +67,23 @@ final class KeptCopiesSheetTests: XCTestCase {
         }
     }
 
+    /// During a slow export the name stays readable, but the menu and the VoiceOver rotor must both stop offering
+    /// Delete. The question could otherwise open while the first command is still using the copy.
+    func testABusyListHasNoSecondCommandInTheMenuOrTheRotor() throws {
+        let label = "Earlier file “Pilot.txt”"
+        let delete = VoiceOverAction("Delete…") {}
+        for busy in [false, true] {
+            let menu = KeptCopiesSheet.row(label, commands: [delete], isWorking: busy)
+            try withHostedView(menu, until: { !self.accessibilityElements(labelled: label, in: $0).isEmpty }) { hosting in
+                let matches = accessibilityElements(labelled: label, in: hosting)
+                XCTAssertEqual(matches.count, 1)
+                let row = try XCTUnwrap(matches.first)
+                XCTAssertEqual(row.isAccessibilityEnabled(), !busy)
+                XCTAssertEqual(row.accessibilityCustomActions().map(\.name), busy ? [] : [delete.name])
+            }
+        }
+    }
+
     /// The list opens from Book Information, with its heading and each copy whole in one control, whose actions are the
     /// menu's. Delete asks, and only its answer deletes. The list stays open without a copy, and Done closes it back to
     /// Book Information, which then offers none.
