@@ -336,13 +336,19 @@ enum BrailleTranslator {
         return try checkedAmericanParagraphs(texts, cells: cells, table: table, workingIn: folder)
     }
 
-    /// BANA II §10c repeats the double sign in each paragraph of one
-    /// passage, with a single closing sign only in the final paragraph.
-    /// Markdown has no emphasis spanning blocks. Treat consecutive whole
-    /// paragraphs with the same style and passage signs as one passage.
-    /// Require both signs from the writer, so a fallback, a short phrase
-    /// or a paragraph with different emphasis breaks the sequence.
-    private static func continuedParagraph(_ source: EmphasizedText, cells: String) -> String? {
+    /// BANA II §10b–c counts the words of a passage across paragraphs.
+    /// Four words suffice for a double sign, so longer paragraphs count as four.
+    /// A one-word paragraph can continue a passage but has no separate
+    /// last word for a closing sign. Leave a trailing one independent.
+    private struct AmericanParagraph {
+        let open: String
+        let closed: String?
+        let words: Int
+    }
+
+    /// Only reuse signs already checked by the helper. A paragraph that
+    /// fell back to plain braille must break the passage.
+    private static func continuedParagraph(_ source: EmphasizedText, cells: String) -> AmericanParagraph? {
         let style = source.firstEmphasis
         guard !style.isEmpty, source.emphasis.allSatisfy({ $0 == style }) else { return nil }
         let sign: String
@@ -352,11 +358,27 @@ enum BrailleTranslator {
         case [.italic, .bold]: sign = "⠨⠸⠨"
         default: return nil
         }
-        guard cells.hasPrefix(sign + "⠨"),
-              let space = cells.unicodeScalars.lastIndex(of: BrailleCells.blank) else { return nil }
-        let last = cells.unicodeScalars.index(after: space)
-        guard cells[last...].hasPrefix(sign) else { return nil }
-        return String(cells[..<last]) + String(cells[last...].dropFirst(sign.count))
+        guard cells.hasPrefix(sign) else { return nil }
+        let double = sign + "⠨"
+        if cells.hasPrefix(double) {
+            guard let space = cells.unicodeScalars.lastIndex(of: BrailleCells.blank) else { return nil }
+            let last = cells.unicodeScalars.index(after: space)
+            guard cells[last...].hasPrefix(sign) else { return nil }
+            let open = String(cells[..<last]) + String(cells[last...].dropFirst(sign.count))
+            return AmericanParagraph(open: open, closed: cells, words: 4)
+        }
+
+        // One to three independently marked words. Keep the closing
+        // sign only for the final paragraph, and never split a contraction.
+        let blank = String(BrailleCells.blank)
+        let words = cells.split(separator: Character(blank), maxSplits: 3, omittingEmptySubsequences: false)
+        guard words.count <= 3, words.count == source.text.split(separator: " ", maxSplits: 3).count,
+              words.allSatisfy({ $0.hasPrefix(sign) && $0.count > sign.count }) else { return nil }
+        let bare = words.map { String($0.dropFirst(sign.count)) }
+        let open = double + bare.joined(separator: blank)
+        guard bare.count > 1, let last = words.last else { return AmericanParagraph(open: open, closed: nil, words: 1) }
+        let closed = double + bare.dropLast().joined(separator: blank) + blank + String(last)
+        return AmericanParagraph(open: open, closed: closed, words: bare.count)
     }
 
     /// The helper checks each record. Only here do we have both sides of
@@ -368,43 +390,59 @@ enum BrailleTranslator {
     ) throws -> [EmphasizedText] {
         guard cells.count == texts.count else { throw Failure.failed }
         var result = cells
-        var check: [Int] = []
-        var previous: (index: Int, open: String)?
+        var groups: [Range<Int>] = []
+        var passage: [AmericanParagraph] = []
+
+        /// Markdown does not link blocks. Join adjacent fully styled
+        /// paragraphs of the same kind only when they form a passage.
+        func finishPassage(before end: Int) {
+            guard !passage.isEmpty else { return }
+            defer { passage.removeAll(keepingCapacity: true) }
+            guard let last = passage.lastIndex(where: { $0.closed != nil }), last > 0,
+                  let closing = passage[last].closed,
+                  passage[...last].reduce(0, { $0 + $1.words }) >= 4 else { return }
+            let start = end - passage.count
+            for offset in 0..<last { result[start + offset] = EmphasizedText(passage[offset].open) }
+            result[start + last] = EmphasizedText(closing)
+            groups.append(start..<(start + last + 1))
+        }
+
         for index in texts.indices {
             let source = texts[index]
-            guard source.hasEmphasis else {
-                previous = nil
-                continue
+            if !passage.isEmpty && texts[index - 1].firstEmphasis != source.firstEmphasis {
+                finishPassage(before: index)
             }
+            guard source.hasEmphasis else { continue }
             if source.text.unicodeScalars.count > maximumPieceScalars || cells[index].text.unicodeScalars.count > maximumPieceScalars {
-                previous = nil
-                check.append(index)
-                continue
+                finishPassage(before: index)
+                groups.append(index..<(index + 1))
+            } else if let paragraph = continuedParagraph(source, cells: cells[index].text) {
+                passage.append(paragraph)
+            } else {
+                finishPassage(before: index)
             }
-            guard let open = continuedParagraph(source, cells: cells[index].text) else {
-                previous = nil
-                continue
-            }
-            if let previous, texts[previous.index].firstEmphasis == source.firstEmphasis {
-                result[previous.index] = EmphasizedText(previous.open)
-                check.append(previous.index)
-            }
-            previous = (index, open)
         }
-        guard !check.isEmpty else { return cells }
+        finishPassage(before: texts.count)
+        guard !groups.isEmpty else { return cells }
+        let check = groups.flatMap { $0 }
         let read = try translate(check.map { result[$0] }, table: table, direction: .brailleToPrint,
                                  workingIn: folder, checksMacTable: true)
         guard read.count == check.count else { throw Failure.failed }
         var plain: [Int] = []
-        for (index, back) in zip(check, read) {
-            let source = texts[index]
-            let unchanged = back.text.utf8.elementsEqual(source.text.utf8)
-            if result[index] != cells[index] {
-                if !unchanged { result[index] = cells[index] }
-            } else if !unchanged || !keptAmericanWords(source, back) {
+        var offset = 0
+        for group in groups {
+            defer { offset += group.count }
+            let safe = zip(group, read[offset...]).allSatisfy { index, back in
+                back.text.utf8.elementsEqual(texts[index].text.utf8) && keptAmericanWords(texts[index], back)
+            }
+            if safe { continue }
+            if group.count == 1 {
                 // If one record fell back, avoid marking just the rest
                 // of a split paragraph, even when it reads back intact.
-                plain.append(index)
+                plain.append(group.lowerBound)
+            } else {
+                // Never leave an opener without its matching closing sign.
+                result[group] = cells[group]
             }
         }
         if !plain.isEmpty {

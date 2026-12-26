@@ -323,6 +323,33 @@ final class BrailleEmphasisRoundTripTests: XCTestCase {
         }
     }
 
+    /// A paragraph shorter than four words still takes the double sign
+    /// within a longer passage (II §10c). Check each cell, including the
+    /// single sign before the final word, and a separate three-word run.
+    func testAmericanShortParagraphsCountTogether() throws {
+        let work = try makeSandboxDirectory("BrailleShortParagraphs")
+        let lines = ["Zoo now", "Zoo", "Zoo now", "Next", "Zoo", "Zoo now"]
+        let signs: [(BrailleEmphasis, String)] = [(.italic, "."), (.bold, "_."), ([.italic, .bold], "._.")]
+        for table in ["en-us-g1.ctb", "en_US.tbl"] {
+            let now = table == "en_US.tbl" ? "n[" : "now"
+            for (style, sign) in signs {
+                let texts = lines.map { line in
+                    var text = EmphasizedText()
+                    text.append(contentsOf: line, line == "Next" ? [] : style)
+                    return text
+                }
+                let open = sign + ".,zoo"
+                let single = sign + ",zoo"
+                let expected = [open + " " + now, open, open + " " + sign + now,
+                                ",next", single, single + " " + sign + now]
+                let cells = try BrailleTranslator.translate(texts, table: table, direction: .printToBraille, workingIn: work)
+                XCTAssertEqual(cells.map(\.text), expected.map { brailleCells($0) }, table)
+                let back = try BrailleTranslator.translate(cells, table: table, direction: .brailleToPrint, workingIn: work)
+                XCTAssertEqual(back, texts, table)
+            }
+        }
+    }
+
     /// Read the BRF itself, including a three-word span, a passage before
     /// punctuation, and a paragraph with a literal-looking period or equals
     /// sign where even the other, clear emphasis must be dropped.
