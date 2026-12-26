@@ -2,12 +2,52 @@ import Foundation
 
 // MARK: - Files TextMouth Replaces Whole
 
-/// A small file that TextMouth reads whole and replaces whole: here, the one
-/// step that replaces it, which needs nothing of the app. The reading, and
-/// the keeping of a file that can't be used, are the app's (`extension
-/// SavedFile`, in Services/SavedFile+App.swift).
+/// A small file that TextMouth reads whole and replaces whole: here, the
+/// writing and the one step that replaces it, which need nothing of the app.
+/// The reading, and the keeping of a file that can't be used, are the app's
+/// (`extension SavedFile`, in Services/SavedFile+App.swift).
 package enum SavedFile {
     // MARK: Replacing in one step
+
+    /// Writes `data` at `url` in one step, over whatever is there. Every file of TextMouth's own is written with this, and only
+    /// an export to a place the listener chose with `.atomic` itself.
+    ///
+    /// `.atomic` does the work, except over a file that its owner may not read. macOS 27.2.1 gives the new file the
+    /// permissions of the old one, so what was just saved could not be read either, and every launch would begin with nothing
+    /// again (B333). There TextMouth makes the new file itself, beside the old one, and renames it over that as the last step:
+    /// - The new file has its permissions from the moment it is there: the old ones, and its owner's to read and write. Given
+    ///   after the rename, they would be missing wherever TextMouth is stopped between the two.
+    /// - The old file is never changed. The copy kept of it is a link to it (`LibraryIndexQuarantine`) and would change too, and
+    ///   another program may have put it there.
+    /// - Nor is it moved aside first: a stop would then leave no file, which a launch takes for a new library.
+    ///
+    /// So whatever fails, as in a folder nothing can be written in, over a locked file, or on a full disk, the old file is still
+    /// there, and its copy. Two TextMouths each write a file of their own, and the later rename stays, as with `.atomic`.
+    /// - Throws: why the file could not be written.
+    package static func write(_ data: Data, to url: URL) throws {
+        var old = stat()
+        // The item at `url` itself, as `.atomic` looks at it: a link is replaced, and the file it leads to stays as it is.
+        guard lstat(url.path, &old) == 0, old.st_mode & S_IRUSR == 0 else { return try data.write(to: url, options: .atomic) }
+        let new = url.deletingLastPathComponent().appendingPathComponent(temporaryName())
+        let descriptor = open(new.path, O_WRONLY | O_CREAT | O_EXCL | O_CLOEXEC, old.st_mode & 0o777 | S_IRUSR | S_IWUSR)
+        guard descriptor >= 0 else { throw lastError() }
+        do {
+            let file = FileHandle(fileDescriptor: descriptor, closeOnDealloc: true)
+            try file.write(contentsOf: data)
+            try flush(descriptor)
+            try file.close()
+            try renameReplacing(new, url)
+        } catch {
+            unlink(new.path)
+            throw error
+        }
+    }
+
+    /// A name for the new file until it takes its place, made as Foundation makes its own for `.atomic`, so that a move of the
+    /// library and the sync leave it out too (`SaveTemporaryNames`).
+    package static func temporaryName() -> String {
+        ".dat.nosync\(String(getpid(), radix: 16, uppercase: true)).\(UUID().uuidString.prefix(6))"
+    }
 
     /// Renames `from` to `to` with rename(2), which replaces whatever is at
     /// `to` in the same step, as `FileManager.moveItem` never does. Both must
