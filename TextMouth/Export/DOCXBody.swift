@@ -88,7 +88,7 @@ package struct DOCXBody: IteratorProtocol {
         case .heading(let heading):
             // A heading of no visible words is a stop with nothing to say.
             guard XMLEscaping.hasVisibleText(heading.plainText) else { return "" }
-            return paragraph(Paragraph(style: "Heading\(Look.headingLevel(heading.level))", indent: indent.total), heading.runs)
+            return paragraph(Paragraph(style: Self.style(of: heading), indent: indent.total), heading.runs)
         case .paragraph(let runs):
             return paragraph(Paragraph(style: bodyStyle(at: indent), indent: indent.total), runs)
         case .list(let list):
@@ -107,6 +107,11 @@ package struct DOCXBody: IteratorProtocol {
             // document never keeps them.
             return ""
         }
+    }
+
+    /// The identifier of the style of `heading`'s level.
+    private static func style(of heading: ExportHeading) -> String {
+        "Heading\(Look.headingLevel(heading.level))"
     }
 
     /// The style of an ordinary paragraph set `indent` in: a quote's inside a
@@ -154,11 +159,15 @@ package struct DOCXBody: IteratorProtocol {
             properties += "<w:ind w:left=\"\(shape.indent)\"\(shape.hangs ? " w:hanging=\"\(Look.listStep)\"" : "")/>"
         }
 
-        var words = prefix.isEmpty ? "" : run(ExportRun(prefix + "\t"), fromTheRight: fromTheRight)
+        var words = prefix.isEmpty ? "" : run(prefix + "\t", in: ExportRun(""), isFromTheRight: fromTheRight)
+        var stretches = ExportTextDirection.Stretches(of: runs.plainText, inRightToLeftParagraph: fromTheRight)
         for group in runs.linkGroups {
             let place = group.link.flatMap { linkPlace($0) }
-            let inner = group.runs.reduce(into: "") {
-                $0 += run($1, isLink: place != nil, isBold: shape.isBold, fromTheRight: fromTheRight)
+            var inner = ""
+            for style in group.runs {
+                for (text, isFromTheRight) in stretches.take(style.text) {
+                    inner += run(text, in: style, isLink: place != nil, isBold: shape.isBold, isFromTheRight: isFromTheRight)
+                }
             }
             words += place.map { "<w:hyperlink r:id=\"\(Self.linkIdentifier($0))\" w:history=\"1\">\(inner)</w:hyperlink>" } ?? inner
         }
@@ -172,17 +181,19 @@ package struct DOCXBody: IteratorProtocol {
 
     // MARK: Runs
 
-    /// The markup of `run`, a stretch of a paragraph in one style.
-    private func run(_ run: ExportRun, isLink: Bool = false, isBold: Bool = false, fromTheRight: Bool) -> String {
-        guard !run.text.isEmpty else { return "" }
+    /// The markup of `text`, a stretch of a paragraph that goes one way, in
+    /// the style of `run`.
+    private func run(
+        _ text: String, in run: ExportRun, isLink: Bool = false, isBold: Bool = false, isFromTheRight: Bool
+    ) -> String {
         // The schema fixes the order of these too. Each style has a second
         // property for the scripts Word calls complex.
         var properties = isLink ? "<w:rStyle w:val=\"Hyperlink\"/>" : ""
         if run.isCode { properties += Self.fonts(Look.codeFont) }
         if run.isStrong || isBold { properties += "<w:b/><w:bCs/>" }
         if run.isEmphasis { properties += "<w:i/><w:iCs/>" }
-        if ExportTextDirection.isSetFromTheRight(run.text, inRightToLeftParagraph: fromTheRight) { properties += "<w:rtl/>" }
-        return "<w:r>" + (properties.isEmpty ? "" : "<w:rPr>\(properties)</w:rPr>") + Self.content(of: run.text) + "</w:r>"
+        if isFromTheRight { properties += "<w:rtl/>" }
+        return "<w:r>" + (properties.isEmpty ? "" : "<w:rPr>\(properties)</w:rPr>") + Self.content(of: text) + "</w:r>"
     }
 
     /// The property that sets the typeface `name` for every script.
@@ -226,7 +237,7 @@ package struct DOCXBody: IteratorProtocol {
     // MARK: Lists
 
     /// The markup of `list`: a numbered or bulleted paragraph for each item's
-    /// first paragraph, and paragraphs under it for the rest of the item.
+    /// first paragraph or heading, and paragraphs under it for the rest.
     /// The numbers and bullets are Word's own, so it can say "list" and
     /// number on when a person adds an item.
     private mutating func markup(of list: ExportList, indent: Look.Indent) -> String {
@@ -249,15 +260,17 @@ package struct DOCXBody: IteratorProtocol {
                 shape.indent = itemIndent.total
                 shape.hangs = true
             }
-            // An item that does not begin with a paragraph has its mark alone.
-            var blocks = item.blocks[...]
+            let blocks = item.markedBlocks
             var opening: [ExportRun] = []
-            if case .paragraph(let runs)? = blocks.first {
-                opening = runs
-                blocks = blocks.dropFirst()
+            switch blocks.first {
+            case .paragraph(let runs): opening = runs
+            case .heading(let heading):
+                shape.style = Self.style(of: heading)
+                opening = heading.runs
+            default: break
             }
             result += paragraph(shape, prefix: definition == nil ? Look.mark(of: number, in: list) : "", opening)
-            for block in blocks {
+            for block in blocks.dropFirst() {
                 result += markup(of: block, indent: itemIndent)
             }
         }

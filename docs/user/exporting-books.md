@@ -261,6 +261,8 @@ A heading is a real one, in the style "Heading 1" to "Heading 6" at its outline 
 The document's properties hold the book's title, its author when the library has one, its language, and the date of the export, and the text is marked with the language too.
 
 - A list is the word processor's own, with the book's numbers, and a list inside another is one level deeper.
+  TextEdit shows its own marks instead: a bullet for each item of a Word document, even one that Word made, and in an OpenDocument one a count from 1.
+  The RTF export has the numbers as text, which TextEdit shows as they are.
 - A table is a table, and its first row is marked as the header row when the book marks it.
   One of more than 63 columns is a paragraph for each row, its cells apart by tabs.
 - An OpenDocument list can't hold a table, so there the list ends before the table and goes on after it, with the numbers it would have had.

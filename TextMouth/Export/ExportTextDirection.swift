@@ -57,16 +57,69 @@ package enum ExportTextDirection {
         text.unicodeScalars.first(where: \.properties.isAlphabetic)?.isWrittenFromTheRight ?? false
     }
 
-    /// Whether `text`, a stretch of a paragraph, is set from right to left:
-    /// when it has a letter of a script written so, or, in a paragraph
-    /// `inRightToLeftParagraph`, when it has no letter of any other script
-    /// (its numbers and marks go the paragraph's way).
-    package static func isSetFromTheRight(_ text: String, inRightToLeftParagraph: Bool) -> Bool {
-        var hasOtherLetters = false
-        for scalar in text.unicodeScalars where scalar.value >= 0x41 {
-            if scalar.isWrittenFromTheRight { return true }
-            hasOtherLetters = hasOtherLetters || (inRightToLeftParagraph && scalar.properties.isAlphabetic)
+    /// The stretches of a paragraph's text that are set from right to left
+    /// and those that are not, for a format that marks each run of text with
+    /// its direction, as Word's does. Word's mark is for right-to-left letters
+    /// alone: the standard leaves open what it does to others (ISO/IEC
+    /// 29500-1, 17.3.2.30).
+    ///
+    /// A space, a number, or a mark goes with the letters on both its sides
+    /// when they go one way, and else the paragraph's way, as in the Unicode
+    /// Bidirectional Algorithm (N1 and N2).
+    package struct Stretches {
+        /// The stretches not yet taken: how many Unicode scalars each has, the
+        /// last also standing for whatever follows it.
+        private var stretches: ArraySlice<(length: Int, isFromTheRight: Bool)> = []
+
+        /// The stretches of `text`, a whole paragraph's.
+        package init(of text: String, inRightToLeftParagraph: Bool) {
+            guard inRightToLeftParagraph || text.unicodeScalars.contains(where: \.isWrittenFromTheRight) else {
+                add(0, isFromTheRight: false)
+                return
+            }
+            var last = inRightToLeftParagraph
+            var waiting = 0
+            for scalar in text.unicodeScalars {
+                // An accent goes with the letter it stands on.
+                if waiting == 0, scalar.properties.generalCategory == .nonspacingMark {
+                    add(1, isFromTheRight: last)
+                    continue
+                }
+                let isFromTheRight = scalar.isWrittenFromTheRight
+                guard isFromTheRight || scalar.properties.isAlphabetic else {
+                    waiting += 1
+                    continue
+                }
+                add(waiting, isFromTheRight: last == isFromTheRight ? last : inRightToLeftParagraph)
+                add(1, isFromTheRight: isFromTheRight)
+                waiting = 0
+                last = isFromTheRight
+            }
+            add(waiting, isFromTheRight: inRightToLeftParagraph)
         }
-        return inRightToLeftParagraph && !hasOtherLetters
+
+        /// Adds `length` scalars that go one way, to the last stretch when that goes the same.
+        private mutating func add(_ length: Int, isFromTheRight: Bool) {
+            if let last = stretches.indices.last, stretches[last].isFromTheRight == isFromTheRight {
+                stretches[last].length += length
+            } else {
+                stretches.append((length, isFromTheRight))
+            }
+        }
+
+        /// The next run of the paragraph, `text`, cut where the direction changes.
+        package mutating func take(_ text: String) -> [(text: String, isFromTheRight: Bool)] {
+            var parts: [(text: String, isFromTheRight: Bool)] = []
+            var rest = text.unicodeScalars[...]
+            while !rest.isEmpty, let stretch = stretches.first {
+                let part = stretches.count == 1 ? rest : rest.prefix(stretch.length)
+                if !part.isEmpty { parts.append((String(part), stretch.isFromTheRight)) }
+                rest = rest[part.endIndex...]
+                guard stretches.count > 1 else { break }
+                let left = stretch.length - part.count
+                if left == 0 { stretches.removeFirst() } else { stretches[stretches.startIndex].length = left }
+            }
+            return parts
+        }
     }
 }

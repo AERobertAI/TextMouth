@@ -64,7 +64,9 @@ TextMouth writes both formats itself (FMT29), on both platforms, since Apple's w
 - Lists, .odt: an item whose number isn't the next has `text:start-value`.
   An item can't hold a table, so the open lists end before it and go on in a `text:list-header`, which has no number.
 - Tables: Word joins two that meet and wants a paragraph at the document's end, so DOCXBody writes an empty one there.
+- An item's number or bullet stands on its first paragraph or heading, else on an empty paragraph (`ExportListItem.markedBlocks`).
 - Direction: the book's language decides, and in a book with none each paragraph's first letter (ExportTextDirection, which the EPUB's direction uses too).
+  A .docx marks right-to-left words with `w:rtl` as well, and those alone (ExportTextDirection.Stretches): the standard leaves open what the mark does to other letters.
 - A page's start and a contents place write nothing, and a picture is its alternative text.
 - The .doc is still Apple's writer's, on the Mac alone; a writer of TextMouth's own is FR47.
 

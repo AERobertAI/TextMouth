@@ -93,6 +93,19 @@ package enum WordProcessorLook {
     }
 }
 
+extension ExportListItem {
+    /// The item's blocks, the first the paragraph or heading its number or
+    /// bullet stands on: an empty paragraph when the item begins with
+    /// anything else.
+    package var markedBlocks: [ExportBlock] {
+        switch blocks.first {
+        case .paragraph: blocks
+        case .heading(let heading) where XMLEscaping.hasVisibleText(heading.plainText): blocks
+        default: [.paragraph([])] + blocks
+        }
+    }
+}
+
 /// A table as a grid, which a word processor's table must be.
 extension ExportTable {
     /// Its columns: the most cells any row has.

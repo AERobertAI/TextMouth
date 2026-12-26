@@ -81,18 +81,43 @@ final class ODTExportWriterTests: XCTestCase {
 
     // MARK: - Reading It Back
 
-    /// TextMouth's own reader gets the same headings, paragraphs, list items, and table rows from the file as the book has.
+    /// TextMouth's own reader gets the same headings, paragraphs, and list items from the file as the book has, and the
+    /// words of a table's cells, each a paragraph, which is how it reads this format's tables.
     func testEverythingReadsBack() throws {
         let document = try Support.document(Support.everything)
-        XCTAssertEqual(try outlineReadBack(from: document), Support.outline(of: document))
+        let cells = Support.outline(of: document).flatMap { $0.components(separatedBy: " | ") }
+        XCTAssertEqual(try outlineReadBack(from: document), cells)
     }
 
-    /// The styles of words read back too: emphasis, strong words, and a link with its address.
-    func testStylesAndLinksReadBack() throws {
+    /// The styles of words read back too.
+    func testStylesReadBack() throws {
         let markdown = try readBack(from: Support.document(Support.everything))
         XCTAssertTrue(markdown.contains("*emphasis*"), markdown)
         XCTAssertTrue(markdown.contains("**strong words**"), markdown)
-        XCTAssertTrue(markdown.contains("(https://example.com/tides?a=1&b=2)"), markdown)
+    }
+
+    /// What TextMouth's reader leaves out of this format is in the file: a link's address, words both strong and
+    /// emphasized, and a table's rows, the first marked as its header.
+    func testLinksStylesAndTableRowsAreInTheFile() throws {
+        let content = try XMLDocument(xmlString: Support.part("content.xml", of: Support.document(Support.everything), by: writer))
+        /// The text of each node at `path`.
+        func texts(_ path: String) throws -> [String] { try content.nodes(forXPath: path).compactMap(\.stringValue) }
+        XCTAssertEqual(try texts("//*[local-name()='a']/@*[local-name()='href']"), ["https://example.com/tides?a=1&b=2"])
+        XCTAssertEqual(try texts("//*[local-name()='a']"), ["a link"])
+        let style = "//*[local-name()='style'][*[@*[name()='fo:font-weight'] and @*[name()='fo:font-style']]]/@*[name()='style:name']"
+        let both = try XCTUnwrap(texts(style).first)
+        XCTAssertEqual(try texts("//*[local-name()='span'][@*[local-name()='style-name']='\(both)']"), ["both"])
+        XCTAssertEqual(try texts("//*[local-name()='table-header-rows']//*[local-name()='p']"), ["Rope", "Length"])
+        XCTAssertEqual(try texts("//*[local-name()='table']/*[local-name()='table-row']//*[local-name()='p']"), ["Hawser", "40 < 50", "Line", "12"])
+    }
+
+    /// An item that begins with a heading has its number on the heading; no empty item stands before it.
+    func testAnItemsNumberStandsOnItsHeading() throws {
+        let document = try Support.document("1. ## Inside\n\n   After.\n2. Two", title: "")
+        let content = try XMLDocument(xmlString: Support.part("content.xml", of: document, by: writer))
+        let first = try content.nodes(forXPath: "//*[local-name()='list-item']/*[1]")
+        XCTAssertEqual(first.map { $0.localName }, ["h", "p"])
+        XCTAssertEqual(first.map { $0.stringValue }, ["Inside", "Two"])
     }
 
     /// A list that begins at 5 says so at its first item, and one whose numbers run on from 1 says nothing.

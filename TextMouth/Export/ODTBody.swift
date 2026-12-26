@@ -207,11 +207,7 @@ package struct ODTBody: IteratorProtocol {
             let needsNumber = list.isOrdered && (number != expected || openLists[place].wasInterrupted)
             openLists[place] = OpenList(style: style)
             result += "<text:list-item\(needsNumber ? " text:start-value=\"\(number)\"" : "")>"
-            // An item that does not begin with a paragraph has its mark alone.
-            if case .paragraph? = item.blocks.first {} else {
-                result += paragraph(style: .listParagraph, indent: itemIndent, [])
-            }
-            for block in item.blocks {
+            for block in item.markedBlocks {
                 result += markup(of: block, indent: itemIndent)
             }
             result += "</text:\(openLists[place].element)>\n"

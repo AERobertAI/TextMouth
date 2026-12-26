@@ -101,6 +101,16 @@ final class DOCXExportWriterTests: XCTestCase {
         }
     }
 
+    /// An item that begins with a heading has its number on the heading, which stays one; no empty item stands before it.
+    func testAnItemsNumberStandsOnItsHeading() throws {
+        let document = try Support.document("1. ## Inside\n\n   After.\n2. Two", title: "")
+        let text = try XMLDocument(xmlString: Support.part("word/document.xml", of: document, by: writer))
+        let numbered = try text.nodes(forXPath: "//*[local-name()='p'][*/*[local-name()='numPr']]")
+        XCTAssertEqual(numbered.map { $0.stringValue }, ["Inside", "Two"])
+        XCTAssertEqual(try numbered.first?.nodes(forXPath: "*/*[local-name()='pStyle']/@*").first?.stringValue, "Heading2")
+        XCTAssertTrue(try outlineReadBack(from: document).contains { $0.hasPrefix("H2 ") && $0.hasSuffix("Inside") })
+    }
+
     // MARK: - Hard Text
 
     /// A character XML forbids is left out, and what is around it stays; the characters XML reserves are escaped.
@@ -134,6 +144,22 @@ final class DOCXExportWriterTests: XCTestCase {
         let mixed = try Support.document("English first.\n\n\u{05D9}\u{05D5}\u{05DD} \u{05D8}\u{05D5}\u{05D1}", language: nil)
         let text = try Support.part("word/document.xml", of: mixed, by: writer)
         XCTAssertEqual(text.components(separatedBy: "<w:bidi/>").count - 1, 1, text)
+    }
+
+    /// In a paragraph that goes one way, only the words that go the other are set apart: Word's mark is for right-to-left
+    /// letters alone. A space or a number between two words that go one way goes with them, in runs of their own too.
+    func testOnlyRightToLeftWordsAreMarkedSo() throws {
+        /// The words of `markdown`'s runs in a book in `language`, "<" before those set from right to left.
+        func runs(_ markdown: String, _ language: String) throws -> [String] {
+            let text = try Support.part("word/document.xml", of: Support.document(markdown, title: "", language: language), by: writer)
+            return try XMLDocument(xmlString: text).nodes(forXPath: "//*[local-name()='r']").map { run in
+                (try run.nodes(forXPath: "*/*[local-name()='rtl']").isEmpty ? "" : "<") + (run.stringValue ?? "")
+            }
+        }
+        let peace = "\u{05E9}\u{05DC}\u{05D5}\u{05DD}", world = "\u{05E2}\u{05D5}\u{05DC}\u{05DD}"
+        XCTAssertEqual(try runs("Say \(peace) 5 *\(world)*, 7 times.", "en"), ["Say ", "<\(peace) 5 ", "<\(world)", ", 7 times."])
+        XCTAssertEqual(try runs("\(peace) cafe\u{0301}, 7.", "he"), ["<\(peace) ", "cafe\u{0301}", "<, 7."])
+        XCTAssertEqual(try runs("Only English, 7.", "en"), ["Only English, 7."])
     }
 
     /// A book with no text, and a chapter with a heading and nothing under it, are documents Word opens: the text holds
