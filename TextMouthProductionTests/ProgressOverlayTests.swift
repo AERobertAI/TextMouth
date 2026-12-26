@@ -132,7 +132,7 @@ final class ProgressOverlayTests: XCTestCase {
                 "The status container holds the Cancel button"
             )
 
-            XCTAssertTrue(found[0].element.accessibilityPerformPress())
+            XCTAssertEqual(found.first?.element.accessibilityPerformPress(), true)
             XCTAssertTrue(waitUntil { cancels.count == 1 }, "The button was pressed \(cancels.count) times")
         }
     }
@@ -165,6 +165,37 @@ final class ProgressOverlayTests: XCTestCase {
     }
 
     // MARK: - The Library Window's Import Overlay
+
+    /// Import and conversion can run together. They need separate controls, with the import still first for Escape.
+    func testAnImportAndAConversionHaveSeparateButtonsAndOnlyOneEscape() throws {
+        let library = LibraryViewModel(initializeServices: false)
+        library.isImporting = true
+        library.importProgress.receive(.importingBook(number: 1, total: 2, book: "Notes.txt", step: .readingText))
+        let progress = library.oggConversion
+        progress.beginHold = { _ in {} }
+        let bookID = UUID()
+        progress.begin(bookID: bookID, title: "Readings", tracks: 2)
+        defer { progress.end(bookID: bookID) }
+
+        let size = NSSize(width: 600, height: 640)
+        let stack = LibraryWindowView.progressOverlays(for: library).frame(width: size.width, height: size.height)
+        try withHostedView(stack, size: size, until: { self.buttons(in: $0).count >= 2 }) { host in
+            let found = buttons(in: host)
+            XCTAssertEqual(found.map(\.label), ["Cancel Import", "Cancel Audio Conversion"])
+            let first = try XCTUnwrap(found.first?.element.frame)
+            let second = try XCTUnwrap(found.last?.element.frame)
+            XCTAssertFalse(first.isEmpty || second.isEmpty)
+            XCTAssertLessThan(first.maxY, second.minY, "The two Cancel buttons are drawn over each other")
+            XCTAssertNil(LibraryWindowView.conversionProgressOverlay(for: progress, in: library).cancelShortcut)
+            let queued = library.importOperationQueue.currentCancellation
+            guard pressKeyEquivalent(.escape, in: host) else {
+                throw XCTSkip("This macOS hands an offscreen window no key equivalents")
+            }
+            XCTAssertTrue(waitUntil { queued.isCancelled }, "Escape missed Cancel Import")
+        }
+        library.isImporting = false
+        XCTAssertNotNil(LibraryWindowView.conversionProgressOverlay(for: progress, in: library).cancelShortcut)
+    }
 
     /// The overlay the Library window shows while imports run reads the
     /// library's import progress under its own title and noun, and has a
