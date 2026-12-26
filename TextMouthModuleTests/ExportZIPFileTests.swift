@@ -83,14 +83,56 @@ final class ExportZIPFileTests: XCTestCase {
         XCTAssertFalse(FileManager.default.fileExists(atPath: failed.path))
     }
 
+    /// Foundation can return an NSError that does not cast back to CocoaError.
+    /// Both the domain and the code must identify a name already in use.
+    private func checkNameTaken(_ error: Error, file: StaticString = #filePath, line: UInt = #line) {
+        let failure = error as NSError
+        XCTAssertEqual(failure.domain, NSCocoaErrorDomain, file: file, line: line)
+        XCTAssertEqual(failure.code, CocoaError.Code.fileWriteFileExists.rawValue, file: file, line: line)
+    }
+
     /// A file already at the place is an error, and is left as it was.
     func testAFileAlreadyThereIsLeftAlone() throws {
         let url = newURL()
         try Data("the user's own".utf8).write(to: url)
         XCTAssertThrowsError(try write(to: url) { try $0.add("first.txt", "first") }) {
-            XCTAssertEqual(($0 as? CocoaError)?.code, .fileWriteFileExists)
+            checkNameTaken($0)
         }
         XCTAssertEqual(try Data(contentsOf: url), Data("the user's own".utf8))
+    }
+
+    /// A file that takes the name while a ZIP is being made must survive both
+    /// the final move and cleanup after a failed write.
+    func testAFileThatAppearsDuringTheWriteIsLeftAlone() throws {
+        struct Failure: Error {}
+        let other = Data("another file".utf8)
+        for fail in [true, false] {
+            let url = newURL()
+            XCTAssertThrowsError(try write(to: url, afterEachFile: { _ in
+                try other.write(to: url, options: .atomic)
+                if fail { throw Failure() }
+            }) { try $0.add("first.txt", "first") }) { error in
+                if fail {
+                    XCTAssertTrue(error is Failure, "\(error)")
+                } else {
+                    checkNameTaken(error)
+                }
+            }
+            XCTAssertEqual(try Data(contentsOf: url), other)
+        }
+    }
+
+    /// A dangling link has a name even though fileExists(atPath:) follows
+    /// the link and sees nothing. The writer may neither use nor remove it.
+    func testADanglingLinkIsLeftAlone() throws {
+        let url = newURL()
+        let missing = newURL()
+        try FileManager.default.createSymbolicLink(at: url, withDestinationURL: missing)
+        XCTAssertThrowsError(try write(to: url) { try $0.add("first.txt", "first") }) {
+            checkNameTaken($0)
+        }
+        XCTAssertEqual(try FileManager.default.destinationOfSymbolicLink(atPath: url.path), missing.path)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: missing.path))
     }
 
     /// The sentences of a document that could not be written.

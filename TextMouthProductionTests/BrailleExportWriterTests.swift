@@ -200,6 +200,22 @@ final class BrailleExportWriterTests: XCTestCase {
         XCTAssertEqual(marks, ["", "....iiii", "..iiiii.....bbbb.xxxx.iiii......", "...bbbb....", "", ""])
     }
 
+    /// Discarding a sole page label must leave the original emphasis
+    /// and space, whether the label stood before the title or mid-run.
+    func testASolePageStartLeavesTheOriginalBraillePrintBlocks() {
+        let page = ExportPageBreak(label: "1", id: "page_1")
+        let before = ExportRun("Before ", isEmphasis: true), after = ExportRun("after", isStrong: true)
+        var document = ExportDocument(
+            book: ExportBookDetails(title: "Notes"), titleHeading: heading(1, "Notes"),
+            blocks: [.paragraph([before, after])]
+        )
+        let expected = BrailleExportBlocks.printBlocks(of: document)
+        document.blocks.insert(.pageBreak(page), at: 0)
+        XCTAssertEqual(BrailleExportBlocks.printBlocks(of: document), expected)
+        document.blocks = [.paragraph([before, ExportRun("", pageBreak: page), after])]
+        XCTAssertEqual(BrailleExportBlocks.printBlocks(of: document), expected)
+    }
+
     /// The PEF has the book's title, author, and language, a `urn:uuid:`
     /// identifier, and today's date, and holds the pages the BRF's blocks
     /// make.
@@ -261,13 +277,40 @@ final class BrailleExportWriterTests: XCTestCase {
         func row(_ text: String, _ number: String) -> String {
             text + String(repeating: " ", count: 40 - text.count - number.count) + number
         }
-        let plain = ["  ,THE FIRST PAGE4", "  ,THE SECOND PAGE4", row("", "#A")]
+        let first = "  ,THE FIRST PAGE4", second = "  ,THE SECOND PAGE4", footer = row("", "#A")
+        let plain = [first, second, footer]
         XCTAssertEqual(try lines(markdown), [
-            row(plain[0], "#AA"), String(repeating: "-", count: 37) + "#AB", plain[1], plain[2],
+            row(first, "#AA"), String(repeating: "-", count: 37) + "#AB", second, footer,
         ])
         XCTAssertEqual(try lines(markdown, showsPages: false), plain)
         XCTAssertEqual(try lines(markdown, isMadeFromBraille: true), plain)
         XCTAssertEqual(try lines("The first page.\n\nThe second page."), plain)
+    }
+
+    /// Both real writers must carry the same words and pages all the
+    /// way from Markdown through contracted UEB into the braille reader.
+    /// The expected cells come from en-ueb-g2.ctb in the bundled tables.
+    func testPrintPagesAndTheirWordsSurviveBothWriters() throws {
+        let markers = [("iv", "alpha"), ("v", "again"), ("1", "title"), ("Plate", "item"), ("3", "gamma")]
+        let markdown = markers.map { "<!-- page: \($0.0) -->\n\n\($0.1)" }.joined(separator: "\n\n")
+        let folder = try makeSandboxDirectory("PrintPageRoundTrip")
+        let brf = folder.appendingPathComponent("book.brf"), pef = folder.appendingPathComponent("book.pef")
+        let options = BrailleExportOptions(page: BraillePageFormat(cellsPerLine: 20, linesPerPage: 4), table: "en-ueb-g2.ctb")
+        let book = ExportBookDetails(title: "", language: "en")
+        let first = BRFExportWriter(), second = PEFExportWriter()
+        let document = try ExportDocumentWalker.document(fromMarkdown: markdown, book: book, options: first.walkOptions)
+        let other = try ExportDocumentWalker.document(fromMarkdown: markdown, book: book, options: second.walkOptions)
+        try first.write(document, options: options, to: brf, cancellation: BookExportCancellation())
+        try second.write(other, options: options, to: pef, cancellation: BookExportCancellation())
+
+        let ascii = try BrailleFileReader.pages(fromASCII: Data(contentsOf: brf), kind: .brf)
+        let xml = try BrailleFileReader.pages(fromPEF: Data(contentsOf: pef))
+        let read = BraillePageAnalyzer.structure(of: ascii, code: .unified)
+        XCTAssertEqual(read, BraillePageAnalyzer.structure(of: xml, code: .unified))
+        XCTAssertEqual(read.blocks.map { brailleASCII($0.text) }, ["ALPHA", "AG", "TITLE", "ITEM", "GAMMA"])
+        XCTAssertEqual(read.pages.compactMap(\.printPageNumber).map(brailleASCII), ["IV", "#A", "#C"])
+        XCTAssertEqual(read.pages.flatMap(\.printPageChanges).map(brailleASCII), [";V"])
+        XCTAssertEqual(read.pages.compactMap(\.braillePageLabel), ["1", "2", "3"])
     }
 
     /// The metadata names an unknown author as nothing and an unknown

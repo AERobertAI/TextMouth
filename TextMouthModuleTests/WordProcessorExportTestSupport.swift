@@ -11,6 +11,47 @@ enum WordProcessorExportTestSupport {
     /// The date the tests' files carry: May 28, 2026, 20:26:40 UTC.
     static let date = Date(timeIntervalSince1970: 1_780_000_000)
 
+    /// A pair of spaces straddles a piece boundary. The second is
+    /// followed by a change of direction and a combining accent.
+    static let longParagraph = String(repeating: "x", count: 4_095) + "  שלום e\u{301}" + String(repeating: "z", count: 5_000)
+
+    /// A title followed by one long quotation containing text and code.
+    /// With the entire quotation in one piece, either writer would have
+    /// to build more than 128 KiB before the ZIP could take a byte.
+    static var longQuotation: ExportDocument {
+        let title = ExportHeading(level: 1, runs: [ExportRun("Unique title")], id: "unique")
+        let code = String(repeating: "  a\tb\n", count: 4_096)
+        return ExportDocument(
+            book: ExportBookDetails(title: "Unique title", language: "en"), titleHeading: title,
+            blocks: [.blockQuote([.paragraph([ExportRun(longParagraph)]), .codeBlock(code)])]
+        )
+    }
+
+    /// Either container alone would produce more than 128 KiB of markup
+    /// if a writer made a single piece of all its items or rows.
+    static var longListAndTable: ExportDocument {
+        let words = String(repeating: "Test words. ", count: 44)
+        let items = (1...512).map { ExportListItem(blocks: [.paragraph([ExportRun("Entry \($0) \(words)")])]) }
+        let rows = (1...512).map { ["Row \($0) \(words)", "2"] }
+        return ExportDocument(book: ExportBookDetails(title: "Reference", language: "en"), blocks: [
+            .list(ExportList(isOrdered: true, start: 17, depth: 0, items: items)),
+            .table(ExportTable(rows: rows, hasHeaderRow: true)),
+        ])
+    }
+
+    /// Check the size of each piece handed to the ZIP. Limit the number
+    /// requested so a writer that never finishes also fails the test.
+    static func checkPieces<Body: IteratorProtocol<String>>(
+        _ body: Body, file: StaticString = #filePath, line: UInt = #line
+    ) {
+        var pieces = body
+        for _ in 0..<4_096 {
+            guard let part = pieces.next() else { return }
+            XCTAssertLessThan(part.utf8.count, 128 * 1_024, file: file, line: line)
+        }
+        XCTFail("Body did not end", file: file, line: line)
+    }
+
     /// The document an export makes of `markdown`.
     static func document(
         _ markdown: String, title: String = "Tide Tables", author: String? = "O. Brennick", language: String? = "en"
@@ -34,13 +75,13 @@ enum WordProcessorExportTestSupport {
     /// The parts of the ZIP file `writer` makes of `document`, in the file's order.
     static func parts<Writer: TextExportFileWriter>(
         of document: ExportDocument, by writer: Writer
-    ) throws -> [(path: String, text: String, isStored: Bool)] where Writer.Options == NoTextExportOptions {
+    ) throws -> [(path: String, text: String)] where Writer.Options == NoTextExportOptions {
         try withFile(of: document, by: writer) { url in
             let archive = try Archive(url: url, accessMode: .read)
             return try archive.map { entry in
                 var data = Data()
                 _ = try archive.extract(entry) { data.append($0) }
-                return (entry.path, String(decoding: data, as: UTF8.self), entry.compressedSize == entry.uncompressedSize)
+                return (entry.path, String(decoding: data, as: UTF8.self))
             }
         }
     }
