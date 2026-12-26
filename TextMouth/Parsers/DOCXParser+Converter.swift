@@ -535,7 +535,7 @@ package class DOCXToMarkdownConverter: DOCXSAXParser {
             paragraph.isInHyperlink = true
             paragraph.hyperlinkRelId = attributes["r:id"] ?? ""
             paragraph.linkLine = StyledLine()
-        case "tblStyle" where elementStack.suffix(3) == ["tbl", "tblPr", "tblStyle"] && !tables.isEmpty:
+        case "tblStyle" where elementStack.suffix(3) == ["tbl", "tblPr", "tblStyle"] && !tables.isEmpty && !readingFlatTable:
             // The innermost table's style, which may hide its text (not the
             // style of a record of a change, which is nested deeper)
             tables[tables.count - 1].style = attributes["w:val"] ?? ""
@@ -544,12 +544,17 @@ package class DOCXToMarkdownConverter: DOCXSAXParser {
             // outermost one begins is written before it (PG07)
             pageTracker?.beginBlock()
             writePendingPageAsBlock()
-            // Start of a table, at the top level or inside a cell
-            tables.append(TableInProgress())
-        case "tr":
+            // Start of a table, at the top level or inside a cell. One past
+            // the limit is not opened: see `maximumNestedTables`.
+            if tables.count < Self.maximumNestedTables {
+                tables.append(TableInProgress())
+            } else {
+                tables[tables.count - 1].flatTables += 1
+            }
+        case "tr" where !readingFlatTable:
             // Table row
             startTableRow()
-        case "tc":
+        case "tc" where !readingFlatTable:
             // Table cell
             startTableCell()
         case "drawing", "pict", "object":
@@ -646,13 +651,16 @@ package class DOCXToMarkdownConverter: DOCXSAXParser {
         case "hyperlink":
             // End of hyperlink -- emit Markdown link
             endHyperlink()
+        case "tbl" where readingFlatTable:
+            // End of a table that was never opened
+            tables[tables.count - 1].flatTables -= 1
         case "tbl":
             // End of table -- written out, or kept in the cell holding it
             endTable()
-        case "tr":
+        case "tr" where !readingFlatTable:
             // End of table row
             endTableRow()
-        case "tc":
+        case "tc" where !readingFlatTable:
             // End of table cell
             endTableCell()
         case "drawing", "pict", "object":
@@ -1365,6 +1373,21 @@ package class DOCXToMarkdownConverter: DOCXSAXParser {
         var cell: ReadTable.Cell?
         /// The table's style (`w:tblStyle`), empty when it names none.
         var style = ""
+        /// How many tables past `maximumNestedTables` are open inside this one.
+        var flatTables = 0
+    }
+
+    /// The most tables read one inside another. A table is a value holding
+    /// the tables in its cells, so reading it, and even freeing it, takes
+    /// one call for each level, and a file with thousands overflowed the
+    /// stack and closed TextMouth (B300). Real documents nest three or four.
+    /// A table past the limit is not opened: its paragraphs, rows and all,
+    /// are read in order in the cell that holds it.
+    package static let maximumNestedTables = 64
+
+    /// Whether the element being read belongs to a table past the limit.
+    private var readingFlatTable: Bool {
+        (tables.last?.flatTables ?? 0) > 0
     }
 
     /// Start a row in the innermost table, finishing any row left open.
