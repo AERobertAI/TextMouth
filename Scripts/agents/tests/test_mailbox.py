@@ -682,6 +682,62 @@ class RehearsalTests(remote_case.RemoteTestCase):
                          "no [skip ci] letter was pushed to run 1 for the kept parts")
         self.assertTrue(any("kept for the next run:" in text and "1 of 5 Macs at work" in text for _, text in self.said), self.said)
 
+    def test_tl109_workflow_guard_refuses_tampered_letter_new_version_and_old_new_run(self):
+        """TL109 security: letters cannot alter workflow files, bring an unpublished altered version, or start a new run."""
+        old_main = self.commit(github_run.WORKFLOW_FILE, "old workflow")
+        self.git("update-ref", f"refs/remotes/{github_run.MAIN_REF}", old_main)
+        tip = github_run.commit_with_request(self.repo, old_main, {"list": [practice("a")]}, "run 1")
+        self.git("push", "-q", "--force", str(self.remote), f"{tip}:refs/heads/TestBuild")
+        # Move origin/main to a newer workflow, and create a rogue branch with a third workflow.
+        new_main = self.commit(github_run.WORKFLOW_FILE, "new workflow")
+        self.git("update-ref", f"refs/remotes/{github_run.MAIN_REF}", new_main)
+        rogue = self.commit(github_run.WORKFLOW_FILE, "rogue workflow")
+
+        # 1. A letter commit that changes a workflow file (matches neither tip nor origin/main) is refused.
+        tampered = github_run.commit_with_request(self.repo, rogue, {"mail_to": "7001", "list": [practice("a")]}, "letter [skip ci]")
+        with self.assertRaisesRegex(github_run.RemoteFailure, "only workflow changes already on main"):
+            github_run.check_push(self.repo, tampered, also_allowed=(tip,))
+
+        # 2. A letter naming a new version with changed workflow files not reachable from tip is refused.
+        with self.assertRaisesRegex(github_run.RemoteFailure, "only workflow changes already on main"):
+            github_run.mail(self.repo, 7001, tip, [practice("a"), practice("b", version=rogue)], {}, "letter")
+
+        # 3. A new run starting from the old workflow commit is refused by check_push and by _send_until_done.
+        old_run = github_run.commit_with_request(self.repo, old_main, {"list": [practice("a")]}, "new run")
+        with self.assertRaisesRegex(github_run.RemoteFailure, "only workflow changes already on main"):
+            github_run.check_push(self.repo, old_run)
+        self.github()
+        self.head = old_main
+        outcome = self.send(practice("a", 1))
+        self.assertEqual((outcome["missing"], len(self.hub.runs)), (["a"], 0))
+        self.assertTrue(any("send the rest (a) as a new list from a version with main's workflow files" in text
+                            for _, text in self.said), self.said)
+
+    def test_tl109_letter_passes_after_main_changes_and_next_run_stops_with_instruction(self):
+        """TL109: once origin/main's workflow changes mid-run, letters still go through, while a second run stops cleanly."""
+        self.github(jobs=1)
+        old_main = self.commit(github_run.WORKFLOW_FILE, "old workflow")
+        old_part_ver = self.commit("old_part.txt", "before push")
+        self.git("update-ref", f"refs/remotes/{github_run.MAIN_REF}", old_main)
+        self.head = old_main
+
+        def main_moves_and_adds():
+            """Advance origin/main's workflow while run 1 is running, then add a part on the new main."""
+            new_main = self.commit(github_run.WORKFLOW_FILE, "new workflow")
+            self.git("update-ref", f"refs/remotes/{github_run.MAIN_REF}", new_main)
+            self.assertTrue(self.add(practice("added", 1, version=new_main)))
+
+        # First part uses old_part_ver (published on TestBuild by run 1); b (170m) keeps run 1 alive for the letter;
+        # leftover (170m) cannot fit in run 1's remaining 330m budget, so the sender would try a second run for it.
+        self.events = [(2 * MINUTE, main_moves_and_adds)]
+        outcome = self.send(practice("a", 1, version=old_part_ver), practice("b", 170), practice("leftover", 170))
+        self.assertEqual(len(self.hub.runs), 1, "run 1 finished the mailed part, and no second run was started")
+        self.assertEqual(sorted(outcome["done"]), ["a", "added", "b"])
+        self.assertEqual(outcome["missing"], ["leftover"])
+        self.assertTrue(any("mailed to the run: added" in text for _, text in self.said), self.said)
+        self.assertTrue(any("send the rest (leftover) as a new list from a version with main's workflow files" in text
+                            for _, text in self.said), self.said)
+
 
 class VersionTests(remote_case.RemoteTestCase):
     """The commands of the mail and of a part with its own version, run by a real git in a clone like a runner's."""

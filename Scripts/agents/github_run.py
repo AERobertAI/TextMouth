@@ -202,7 +202,7 @@ def git(cwd, *args, env=None, input_text=None):
     return result.stdout.strip()
 
 
-def commit_with_request(cwd, parent, request, message):
+def commit_with_request(cwd, parent, request, message, *, already_published=()):
     """Makes a commit whose tree is `parent`'s plus the request file, with
     `parent` as its parent, and returns its SHA. The commits that parts of a
     list name (shared_list.commits) are parents too, so that a push takes them
@@ -217,18 +217,19 @@ def commit_with_request(cwd, parent, request, message):
         tree = git(cwd, "write-tree", env=env)
     versions = shared_list.commits(request) - {parent}
     for version in versions:
-        check_version(cwd, version)
+        check_version(cwd, version, already_published=already_published)
     return git(cwd, "commit-tree", tree, *(word for each in (parent, *sorted(versions)) for word in ("-p", each)), "-m", message)
 
 
-def check_version(cwd, commit):
+def check_version(cwd, commit, *, already_published=()):
     """Raises RemoteFailure unless `commit`, which a part of a list names, is here and may be published beside the run's own. No job uses
-    its .github, but a push's own check of the workflow files sees those of its last commit only. One that GitHub's main has already,
-    such as a published version of the app, may have older workflow files: the push publishes nothing of it."""
+    its .github, but a push's own check of the workflow files sees those of its last commit only. One that GitHub's main or a ref in
+    `already_published` (such as TestBuild's tip for a letter, TL109) already holds is not checked again: the push publishes nothing of it."""
     git(cwd, "rev-parse", "--verify", f"{commit}^{{commit}}")
-    if call(["git", "merge-base", "--is-ancestor", commit, MAIN_REF], cwd=cwd).returncode != 0:
-        check_public_tree(cwd, commit)
-        check_workflows(cwd, commit)
+    if any(call(["git", "merge-base", "--is-ancestor", commit, ref], cwd=cwd).returncode == 0 for ref in (MAIN_REF, *already_published)):
+        return
+    check_public_tree(cwd, commit)
+    check_workflows(cwd, commit)
 
 
 def nul_split(text):
@@ -280,21 +281,18 @@ def workflow_listing(cwd, ref):
     return set(nul_split(result.stdout))
 
 
-def check_workflows(cwd, commit):
+def check_workflows(cwd, commit, *, also_allowed=()):
     """Raises RemoteFailure when `commit`'s .github/workflows or .github/actions differ from origin's main, but only once
     origin's main holds .github/workflows/test-build.yml. GitHub runs the workflow files (and the local actions they use)
     of the pushed tree, so a branch that widened `permissions:` or added a step would run it on the public repository;
-    once the guard is on, only a change that is already on origin's main may run.
-
-    The guard is on: origin's main has held test-build.yml since the push of main at 0.4.10 (a1214dc0). So a change to
-    a workflow or an action runs on TestBuild only once it has been pushed to main, and a change the orchestrator merged
-    into the local main is refused until origin's main has it, the safe way round. A main without test-build.yml (a
-    fork, or a history before it) turns the guard off, and this returns at once."""
+    once the guard is on, only a change that is already on origin's main may run. For a [skip ci] letter (TL109),
+    `also_allowed` names the tip it stands on so its unchanged workflow files still pass after main moves on."""
     main = workflow_listing(cwd, MAIN_REF)
     if main is None or not any(entry.endswith("\t" + WORKFLOW_FILE) for entry in main):
         return
     ours = workflow_listing(cwd, commit)
-    if ours != main:
+    allowed = [main, *(listing for ref in also_allowed if (listing := workflow_listing(cwd, ref)) is not None)]
+    if ours not in allowed:
         changed = sorted({entry.split("\t", 1)[1] for entry in ours ^ main})
         raise RemoteFailure(f"refusing to push {commit[:8]}: its {' and '.join(GUARDED_FOLDERS)} differ from "
                             f"{MAIN_REF}'s in {', '.join(changed)}; only workflow changes already on main may run")
@@ -311,10 +309,13 @@ def check_remote(cwd):
         raise RemoteFailure(f"refusing to push: origin's push URL is {url or 'unknown'}, not {ORIGIN_URLS[0]}")
 
 
-def check_push(cwd, commit):
+def check_push(cwd, commit, *, also_allowed=()):
     """Raises RemoteFailure when `commit` may not be pushed to TestBuild from here."""
     check_public_tree(cwd, commit)
-    check_workflows(cwd, commit)
+    if also_allowed:
+        check_workflows(cwd, commit, also_allowed=also_allowed)
+    else:
+        check_workflows(cwd, commit)
     check_remote(cwd)
 
 
@@ -1378,8 +1379,8 @@ def mail(cwd, run_id, commit, listed, done, message):
     if new:
         letter = {shared_list.MAIL_KEY: str(run_id),
                   shared_list.LIST_KEY: [entry for entry in listed if entry["name"] in known or entry["name"] in new]}
-        made = commit_with_request(cwd, tip, letter, f"{message} {STARTS_NO_RUN}")
-        check_push(cwd, made)
+        made = commit_with_request(cwd, tip, letter, f"{message} {STARTS_NO_RUN}", already_published=(tip,))
+        check_push(cwd, made, also_allowed=(tip,))
         result = call(["git", "push", "--no-follow-tags", PUSH_REMOTE, f"{made}:refs/heads/{BRANCH}"], cwd=cwd)
         if result.returncode != 0:
             raise RemoteFailure(f"the mail was not pushed: {(result.stderr or result.stdout).strip()[:300]}")
@@ -1607,6 +1608,13 @@ def _send_until_done(cwd, parent, request, destination, message, progress):
             # Verify the original record without rewriting it as a request for zero parts.
             rest = left["request"]
             progress("checking for results still to come from the pending run")
+        if left is None:
+            try:
+                check_workflows(cwd, parent)
+            except RemoteFailure:
+                progress(f"cannot start a new run because this list's workflow files differ from {MAIN_REF}'s: "
+                         f"send the rest ({', '.join(missing)}) as a new list from a version with main's workflow files")
+                return {"done": done, "missing": missing, "runs": runs}
         previous = latest_run(destination)
         folder = destination / f"run-{int(previous.name[4:]) + 1 if previous else 1}"
         collect = Collector(cwd, destination, folder, message, mails, progress, collect_only=not missing)

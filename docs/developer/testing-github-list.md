@@ -147,6 +147,7 @@ A Mac takes an added part when it has ended the one it is at, so put it in front
   Add that one with the copy of `mac-list.py` in a checkout of its version; an older copy has no `--wait`.
 - Parts that come too late for the run are in the next ordinary one.
   When most Macs have ended and a new run with all its Macs would finish sooner, the sender keeps them for the next run and logs both times; `--now` mails them anyway (TL108).
+  If `origin/main`'s workflow files change while a run goes on, letters matching `TestBuild`'s tip still go through, while a new run stops and asks for the rest as a new list from a version with main's workflow files (TL109).
   If no sender is at work, `add` says so: send the same list again with the same folder.
 - A list may hold at most 20 unfinished parts at once: finished parts free their places for added ones, though each job still has 28 rounds in one run.
   A full list can't take an urgent part, so don't fill it: mail what is needed next, and keep the rest beside it.
