@@ -12,7 +12,7 @@ private extension PhoneSentFiles {
 
     /// Finish without any intervening removals.
     mutating func settle(saving save: () -> Bool) -> (whole: [URL], untold: [URL])? {
-        settle(stillListed: { _ in true }, saving: save)
+        settle(stillListed: { _ in true }, importedPaths: [], saving: save)
     }
 }
 
@@ -64,10 +64,40 @@ final class PhoneSentFilesTests: XCTestCase {
         _ = sent.ended(archive, wholeIn: [removed, kept])
         _ = sent.ended(recording, wholeIn: [discarded])
         _ = sent.ended(guide, wholeIn: [kept])
-        XCTAssertNil(sent.settle(stillListed: { _ in true }, saving: { false }))
-        let result = try XCTUnwrap(sent.settle(stillListed: { $0 == kept }, saving: { true }))
+        XCTAssertNil(sent.settle(stillListed: { _ in true }, importedPaths: [], saving: { false }))
+        // The archive's own path proves one of its books at most, never the one that is gone.
+        let result = try XCTUnwrap(sent.settle(stillListed: { $0 == kept }, importedPaths: [archive.path], saving: { true }))
         XCTAssertEqual(names(result.whole), ["Guide.txt"])
         XCTAssertEqual(names(result.untold), ["Books.zip", "Talk.mp3"])
+    }
+
+    /// Replace Existing lists the new copy under the old book's ID, so the ID the import ended with is never listed.
+    /// The file it came from goes all the same: else each would stay for good, and an alert would say so each time.
+    /// An archive goes too, unless its transcript was left out for the old copy's.
+    func testASentFileGoesAfterReplaceExisting() throws {
+        let files = try receive("Guide.epub", "Reading.zip", "Lecture.zip")
+        let copies = copies(of: files)
+        var sent = PhoneSentFiles(inbox: inbox)
+        sent.handOver(files, copiedTo: copies, books: copies, cancellation: ImportCancellation())
+        var listed: [Book] = []
+        for copy in copies {
+            let imported = Book(title: copy.lastPathComponent, format: .txt, filePath: copy.path, md5Hash: copy.path, sourceFilePath: copy.path)
+            _ = sent.ended(copy, wholeIn: [imported.id])
+            listed.append(imported.withID(UUID()))
+        }
+        // The same archive, followed on its own, whose transcript gave way to the old copy's.
+        let lecture = try XCTUnwrap(copies.last)
+        var lone = PhoneSentFiles(inbox: inbox)
+        lone.handOver([files[2]], copiedTo: [lecture], books: [lecture], cancellation: ImportCancellation())
+        _ = lone.ended(lecture, wholeIn: [UUID()])
+        _ = lone.leaveOut(companionsOf: lecture, withItsBook: false)
+
+        let ids = Set(listed.map(\.id)), paths = Set(listed.compactMap(\.sourceFilePath))
+        let settled = try XCTUnwrap(sent.settle(stillListed: ids.contains, importedPaths: paths, saving: { true }))
+        XCTAssertEqual(names(settled.whole), ["Guide.epub", "Lecture.zip", "Reading.zip"])
+        XCTAssertEqual(settled.untold, [])
+        let leftOut = try XCTUnwrap(lone.settle(stillListed: ids.contains, importedPaths: paths, saving: { true }))
+        XCTAssertEqual(leftOut.whole, [], "the old copy's transcript stands, so the archive has the only copy of the new one's")
     }
 
     /// The import reports success before the duplicate question. Cancel discards the new book, and Replace Existing

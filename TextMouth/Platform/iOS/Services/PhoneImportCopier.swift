@@ -662,6 +662,7 @@ final class PhoneImportCopier: ObservableObject {
     private func sweep() {
         guard let (whole, untold) = sentFiles.settle(
             stillListed: { library.bookByID($0) != nil },
+            importedPaths: Set(library.library.books.compactMap(\.sourceFilePath)),
             saving: { LibraryPersistenceService.saveAndWait(library.library) }
         ) else { return }
         let manager = FileManager.default

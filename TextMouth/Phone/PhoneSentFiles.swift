@@ -34,8 +34,8 @@ struct PhoneSentFiles {
         let isBook: Bool
         /// Whether the library has all it holds; nil until its import ends.
         var cameIn: Bool?
-        /// Every book needed at cleanup, including those reported separately for a folder.
-        var requiredBooks: [UUID] = []
+        /// The books needed at cleanup, with the path each import read them from: a folder's are reported separately.
+        var required: [(path: String, books: [UUID])] = []
         /// Whether only files in it were told of, as of a folder of several
         /// books: Cancel Import may have left others out.
         var isToldOfInParts = false
@@ -44,10 +44,19 @@ struct PhoneSentFiles {
         var isLeftOut = false
 
         /// A folder can report many books separately. Keep the IDs even across a failed save.
-        mutating func note(_ path: String, wholeIn books: [UUID]?) {
-            isToldOfInParts = isToldOfInParts || path != copyPath
+        mutating func note(_ source: URL, wholeIn books: [UUID]?) {
+            isToldOfInParts = isToldOfInParts || source.standardizedFileURL.path != copyPath
             cameIn = books != nil && (cameIn ?? true)
-            if let books { requiredBooks.append(contentsOf: books) }
+            if let books { required.append((source.path, books)) }
+        }
+
+        /// Whether the library still has every book needed. Replace Existing lists the new copy under the old one's ID,
+        /// so a lone book is also known by the path it came from, in `importedPaths`. What the new copy brought and
+        /// lost to the old one, as a transcript in an archive, has the file left out already (`isLeftOut`).
+        func isStillWhole(stillListed: (UUID) -> Bool, importedPaths: Set<String>) -> Bool {
+            !required.isEmpty && required.allSatisfy { path, books in
+                !books.isEmpty && (books.allSatisfy(stillListed) || (books.count == 1 && importedPaths.contains(path)))
+            }
         }
     }
 
@@ -133,7 +142,7 @@ struct PhoneSentFiles {
             guard let place = batches[batch].items.firstIndex(where: {
                 path == $0.copyPath || path.hasPrefix($0.copyPath + "/")
             }) else { continue }
-            batches[batch].items[place].note(path, wholeIn: books)
+            batches[batch].items[place].note(source, wholeIn: books)
             let file = batches[batch].items[place].file
             return isSent(file) ? file : nil
         }
@@ -181,12 +190,15 @@ struct PhoneSentFiles {
     /// cancelled, or a question about it. Of a file sent again the last
     /// import decides.
     /// - Parameter stillListed: Checks the current library, after duplicate questions and any removals (B311).
+    /// - Parameter importedPaths: Where the books listed now were imported from (`Book.sourceFilePath`).
     /// - Parameter save: Puts the library's index with its new books on the
     ///   disk, and says whether it could; asked only if a file may go.
     /// - Returns: The files the library has, which can be removed, and the
     ///   books that stay though no alert told of them. Nil, with nothing
     ///   forgotten, while the index can't be written.
-    mutating func settle(stillListed: (UUID) -> Bool, saving save: () -> Bool) -> (whole: [URL], untold: [URL])? {
+    mutating func settle(
+        stillListed: (UUID) -> Bool, importedPaths: Set<String>, saving save: () -> Bool
+    ) -> (whole: [URL], untold: [URL])? {
         // By name, since iOS and a listing of the Inbox spell one path in two ways.
         var fates: [String: (file: URL, isWhole: Bool, isUntold: Bool)] = [:]
         for batch in batches {
@@ -194,8 +206,8 @@ struct PhoneSentFiles {
             /// A missing book or a folder interrupted partway through stays without a prior alert.
             func howEnded(_ item: Item) -> Bool? {
                 guard item.cameIn == true else { return item.cameIn }
-                guard !(isCancelled && item.isToldOfInParts), !item.requiredBooks.isEmpty,
-                      item.requiredBooks.allSatisfy(stillListed) else { return nil }
+                guard !(isCancelled && item.isToldOfInParts),
+                      item.isStillWhole(stillListed: stillListed, importedPaths: importedPaths) else { return nil }
                 return true
             }
             let books = batch.items.filter(\.isBook)
