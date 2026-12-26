@@ -187,22 +187,31 @@ extension LibraryViewModel {
         LibraryPersistenceService.writePendingBookInfoNow(bookID: heir.id)
     }
 
-    /// Has the other books that share the package of `book`, and name the
-    /// same file in it, name `path` as well, the file's new name: a
-    /// conversion, a save in the audio editor or a sync gave it one, and the
-    /// old file goes (B321). Call it before the library is saved, so that no
-    /// saved row names a file that is gone.
-    /// - Parameters:
-    ///   - book: The book as it was, with the file's old name.
-    ///   - index: What is known of the file now, if it was read.
-    func haveSharingBooksFollow(_ book: Book, toFile path: String, index: BookContentIndex? = nil) {
-        guard path != book.filePath, FileImportService.namesManagedPackage(book), !book.isFeedItem else { return }
-        let key = RecentlyDeleted.Recovery.key(book), file = book.fileInPackage
-        for row in library.books.indices {
-            let other = library.books[row]
-            guard other.id != book.id, !other.isFeedItem, RecentlyDeleted.Recovery.key(other) == key, other.fileInPackage == file else { continue }
+    /// A conversion, audio edit or sync may retire the old file. Update the
+    /// other rows before saving the index. An edit also changes the sound
+    /// and its fingerprint even if the file keeps its name (B321).
+    func haveSharingBooksFollow(_ book: Book, toFile path: String, index: BookContentIndex? = nil, editedHash: String? = nil) {
+        guard path != book.filePath || index != nil else { return }
+        for row in rowsSharingContent(of: book) {
             library.books[row].filePath = path
+            if let editedHash {
+                library.books[row].md5Hash = editedHash
+                ReadingTextCache.shared.remove(bookID: library.books[row].id)
+            }
             if let index { library.books[row].applyContentAnalysis(index, cacheFormatVersion: nil) }
+        }
+    }
+
+    /// Two rows in one package can still name different files. Compare
+    /// the relative names under the volume's rule, even after a sync has
+    /// already taken the old file away.
+    func rowsSharingContent(of book: Book) -> [Int] {
+        guard FileImportService.namesManagedPackage(book), !book.isFeedItem else { return [] }
+        let key = RecentlyDeleted.Recovery.key(book), file = book.fileInPackage
+        return library.books.indices.filter { row in
+            let other = library.books[row]
+            return other.id != book.id && !other.isFeedItem && RecentlyDeleted.Recovery.key(other) == key
+                && FolderPathEquivalence.library.areEquivalent(other.fileInPackage, file)
         }
     }
 
