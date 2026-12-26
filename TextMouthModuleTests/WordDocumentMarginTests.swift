@@ -224,6 +224,25 @@ final class WordDocumentMarginTests: XCTestCase {
         XCTAssertEqual(comments.last?.lead, MarginWording.comment(by: name))
     }
 
+    /// The body and comments, about 50 KB and 60 KB of escaped HTML, each
+    /// fit a 100 KB output allowance. Only their sum must be refused.
+    func testCommentsShareTheOutputLimitWithTheBody() throws {
+        let words = "Read " + String(repeating: "&", count: 10_000)
+        var builder = document([([Run(words)], [:])])
+        addComments((0..<3).map { ($0, 0, [Paragraph("Reported")]) }, by: [String(repeating: "&", count: 4_000)], to: &builder)
+        let file = builder.build()
+        XCTAssertLessThan(file.count, 50_000)
+        try MarginReading.$current.withValue(.comments) {
+            let full = try WordDocumentReader.html(from: file, includesPages: false)
+            XCTAssertGreaterThan(try XCTUnwrap(full).utf8.count, 100_000)
+            try DocumentByteLimit.$current.withValue(50_000) {
+                XCTAssertThrowsError(try WordDocumentReader.html(from: file, includesPages: false)) {
+                    XCTAssertEqual($0 as? DocumentTooLargeError, DocumentTooLargeError(limit: 100_000))
+                }
+            }
+        }
+    }
+
     /// Tables of the comments that do not fit read them as one of nobody's:
     /// no words are lost to damage.
     func testDamagedCommentTables() throws {
