@@ -5,9 +5,9 @@ kind: format
 status: open
 priority: P2
 platform: mac
-assignee:
+assignee: heading-export
 created: 2026-10-17
-updated: 2026-11-16
+updated: 2026-12-25
 found-by: the user
 branch:
 merged:
