@@ -103,6 +103,20 @@ class SendTests(MacListCase):
         self.assertIn("Not passed: a.", said)
         self.assertIn("a: NO SIMULATOR in 2 minutes, on Mac 1, after nothing.", said)
 
+    def test_the_same_failure_is_told_with_the_time_at_each_poll(self):
+        """A timed-out result must never leave the sender's log silent while it keeps trying."""
+        self.github(a="PASSED", b="PASSED")
+        state = json.loads((self.gh.parent / "state.json").read_text())
+        self.gh_state({**state, "view": [remote_case.STARTED, remote_case.STARTED, *state["view"]],
+                       "break_off": {"part-a.1.1.1.1": 3 * github_run.GH_ATTEMPTS}})
+        status, said = self.do("send", self.results, entries=[practice("a"), practice("b")])
+        self.assertEqual(status, 1, said)
+        tries = [line for line in said.splitlines() if "while the run goes on" in line and "part-a." in line]
+        self.assertEqual(len(tries), 2, said)
+        for line in tries:
+            self.assertRegex(line, r"^\d\d:\d\d ")
+        self.assertIn("b: PASSED in 2 minutes", said)
+
     def test_a_dry_run_sends_nothing_and_refuses_what_a_send_would(self):
         entries = [{"name": "mac", "kind": "mac-tests", "request": {"classes": ["OneTests"]}}]
         self.assertEqual(self.do("send", self.results, "--dry-run", entries=entries), (1, "mac-list: no such test class: OneTests\n"))

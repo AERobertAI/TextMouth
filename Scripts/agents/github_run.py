@@ -825,20 +825,35 @@ def artifacts_of(run_id):
         page += 1
 
 
-def download_parts(run_id, destination, names):
-    """Downloads what the run has by now of the results of the parts `names` of a shared list and `destination` hasn't, each artifact
-    into a folder of its own in its part's. Yields each folder at once, so that one is known even if the next download breaks off. A
-    folder is there whole or not at all, so a download that broke off is simply made again."""
-    for artifact in (each["name"] for each in artifacts_of(run_id)):
-        # A mark is of no part (None), which `names` never has.
-        folder = Path(destination) / str(shared_list.part_of(artifact)) / artifact
-        if folder.parent.name in names and not folder.exists():
+def download_parts(run_id, destination, names, on_error=None):
+    """Yields each new result folder as soon as it is whole. One failed download must not hold back the others (TL104).
+    During a run, tell `on_error` at once and let the next poll try again. At the end raise after the other downloads, so the
+    record of this run stays for the next send."""
+    failures = []
+    for each in artifacts_of(run_id):
+        artifact = each["name"]
+        part = shared_list.part_of(artifact)
+        if part not in names or Path(artifact).name != artifact:
+            continue
+        folder = Path(destination) / part / artifact
+        if folder.exists():
+            continue
+        try:
             folder.parent.mkdir(parents=True, exist_ok=True)
             with tempfile.TemporaryDirectory(dir=destination) as scratch:
                 if not download(run_id, Path(scratch) / artifact, ("-n", artifact)):
                     continue
                 (Path(scratch) / artifact).rename(folder)
-            yield folder
+        except (RemoteFailure, ValueError, OSError) as error:
+            reason = f"{artifact}: {error}"
+            if on_error is None:
+                failures.append(reason)
+            else:
+                on_error(reason)
+            continue
+        yield folder
+    if failures:
+        raise RemoteFailure("; ".join(failures))
 
 
 def request_key(cwd, parent, request):
@@ -1153,15 +1168,34 @@ def mail(cwd, run_id, commit, listed, done, message):
 
 
 class Collector:
-    """What the sender of a shared list does while a run of it goes on, and once more at its end: it downloads each part's results as
-    soon as they are there, and mails the run the parts that were added to the list."""
+    """Mails new parts before looking for results at each poll. Collects once more when the run ends."""
 
     def __init__(self, cwd, destination, folder, message, mails, progress):
         """The list's folder is `destination`, and this run's results go to `folder`. Without `mails` nothing is mailed."""
         self.cwd, self.destination, self.folder, self.message, self.progress = cwd, destination, folder, message, progress
-        self.mails, self.mailed, self.seen, self.troubles, self.refusals = mails, [], None, set(), set()
+        self.mails, self.mailed, self.seen, self.refusals = mails, [], None, set()
         # What an earlier run brought isn't downloaded again, except a NO SIMULATOR part being tried a second time (TL103).
         self.here = set(shared_list.results(destination)) - shared_list.no_simulator_retries(destination)
+
+    def _trouble(self, reason):
+        """Report each failed attempt. The sender prints the time, even when the reason hasn't changed."""
+        self.progress(f"while the run goes on: {reason}")
+
+    def _mail(self, run_id, commit, listed):
+        """Try a changed list until a letter gets through. A failed attempt must still leave this poll free to collect."""
+        try:
+            new = mail(self.cwd, run_id, commit, listed, shared_list.results(self.destination), self.message)
+        except (RemoteFailure, ValueError, OSError) as error:
+            self._trouble(error)
+            return
+        self.seen = listed
+        if new:
+            self.mailed += new
+            pending = read_record(self.destination / PENDING_FILE)
+            if pending and pending.get("run_id") == run_id:
+                mailed = list(dict.fromkeys([*pending.get("mailed", []), *self.mailed]))
+                write_record(self.destination / PENDING_FILE, {**pending, "mailed": mailed})
+            self.progress(f"mailed to the run: {', '.join(new)}")
 
     def _check_mail_refusals(self, run_id, collected):
         """Records and logs any mail refusal seen in `collected` parts, and clears refused parts once they end."""
@@ -1195,34 +1229,25 @@ class Collector:
                 write_record(self.destination / PENDING_FILE, pending)
 
     def __call__(self, run, commit, going):
-        """Collects what `run` has by now. While it is `going`, trouble is told and tried again at the next call; at the end it is
-        raised."""
+        """Mail first, even if GitHub can't list artifacts. Never mail a finished run."""
+        run_id = run["databaseId"]
+        collected = []
         try:
             listed = read_list(self.destination)["request"][shared_list.LIST_KEY]
+            if going and self.mails and listed != self.seen:
+                self._mail(run_id, commit, listed)
             wanted = {entry["name"] for entry in listed} - self.here
-            collected = []
-            for folder in download_parts(run["databaseId"], self.folder, wanted):
+            for folder in download_parts(run_id, self.folder, wanted, self._trouble if going else None):
                 for content in shared_list.results(folder).values():
                     self.progress(shared_list.result_line(content))
                     collected.append(content)
-            if collected:
-                self._check_mail_refusals(run["databaseId"], collected)
-            if going and self.mails and listed != self.seen:
-                new = mail(self.cwd, run["databaseId"], commit, listed, shared_list.results(self.destination), self.message)
-                self.seen = listed
-                if new:
-                    self.mailed += new
-                    pending = read_record(self.destination / PENDING_FILE)
-                    if pending and pending.get("run_id") == run["databaseId"]:
-                        mailed = list(dict.fromkeys([*pending.get("mailed", []), *self.mailed]))
-                        write_record(self.destination / PENDING_FILE, {**pending, "mailed": mailed})
-                    self.progress(f"mailed to the run: {', '.join(new)}")
-        except (RemoteFailure, ValueError) as trouble:
+        except (RemoteFailure, ValueError, OSError) as trouble:
             if not going:
                 raise
-            if str(trouble) not in self.troubles:
-                self.troubles.add(str(trouble))
-                self.progress(f"while the run goes on: {trouble}")
+            self._trouble(trouble)
+        finally:
+            if collected:
+                self._check_mail_refusals(run_id, collected)
         return bool(shared_list.results(self.folder))
 
 

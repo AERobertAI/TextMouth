@@ -89,7 +89,51 @@ class ListSenderTests(remote_case.RemoteTestCase):
         first_end = [index for index, call in enumerate(calls) if call[1] == "view"][1]
         self.assertIn("part-a.1.1.1.1", str(calls[:first_end]))
         self.assertEqual(sum("a: PASSED" in text for text in self.said), 1)
-        self.assertTrue(any(text.startswith("while the run goes on: gh run download failed") for text in self.said))
+        self.assertTrue(any(text.startswith("while the run goes on: part-b.1.1.1.1: gh run download failed") for text in self.said))
+
+    def test_each_poll_tries_mail_first_and_collects_even_if_mail_failed(self):
+        """TL104: the list changes while downloads are broken, then the letter itself needs another try."""
+        folder = self.folder / self.results
+        run = folder / "run-1"
+        run.mkdir(parents=True)
+        github_run.write_list(folder, {"request": self.LIST})
+        events, said = [], []
+        collect = github_run.Collector(self.repo, folder, run, "letter", True, said.append)
+
+        def mail(*args):
+            """The first look at the branch fails. Only a successful look may mark this list seen."""
+            events.append("mail")
+            if events.count("mail") == 1:
+                raise github_run.RemoteFailure("branch unavailable")
+            return ["b"]
+
+        def artifacts(run_id):
+            """Looking for results independently fails on each call."""
+            events.append("results")
+            raise github_run.RemoteFailure("listing unavailable")
+
+        self.patch_github(mail=mail, artifacts_of=artifacts)
+        for _ in range(3):
+            self.assertFalse(collect(remote_case.STARTED, self.head, True))
+        self.assertEqual(events, ["mail", "results", "mail", "results", "results"])
+        self.assertEqual(collect.mailed, ["b"])
+        self.assertEqual(sum("listing unavailable" in line for line in said), 3)
+        self.assertEqual(sum("branch unavailable" in line for line in said), 1)
+        with self.assertRaisesRegex(github_run.RemoteFailure, "listing unavailable"):
+            collect(remote_case.STARTED, self.head, False)
+
+    def test_a_final_download_failure_keeps_the_record_and_saves_every_other_result(self):
+        """The last poll must finish the queue before reporting all the artifacts still missing."""
+        self.github(("failure", [], {**part("a"), **part("b", "FAILED"), **part("c")}),
+                    break_off={f"part-{name}.1.1.1.1": github_run.GH_ATTEMPTS for name in "ac"})
+        with self.assertRaises(github_run.RemoteFailure) as trouble:
+            self.send()
+        for name in "ac":
+            self.assertIn(f"part-{name}.1.1.1.1", str(trouble.exception))
+        folder = self.folder / self.results
+        self.assertEqual(github_run.shared_list.results(folder)["b"]["verdict"], "FAILED")
+        self.assertEqual(github_run.read_record(folder / github_run.PENDING_FILE)["run_id"], 7001)
+        self.assertEqual(self.asked, [["a", "b", "c"]])
 
     def test_only_the_missing_parts_are_asked_for_again_in_their_order(self):
         self.github(("failure", [job(1)], part("b")), ("success", [], {**part("a"), **part("c")}))
@@ -167,7 +211,8 @@ class ListSenderTests(remote_case.RemoteTestCase):
             self.send()
         # GitHub's answer about the run now names no commit, so it isn't collected. The next run has the rest.
         self.github(("success", [], {**part("b"), **part("c")}))
-        self.assertEqual((self.send()["missing"], self.asked), ([], [["b", "c"]]))
+        # The download of b failed, but c was still collected in the first run.
+        self.assertEqual((self.send()["missing"], self.asked), ([], [["b"]]))
 
     def test_a_folder_of_another_list_is_refused(self):
         self.github(("success", [], {**part("a"), **part("b"), **part("c")}))

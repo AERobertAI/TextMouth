@@ -313,6 +313,27 @@ class RehearsalTests(remote_case.RemoteTestCase):
         self.assertGreater(self.minute("long: PASSED"), 60)
         self.assertEqual([text for _, text in self.said if "PASSED" in text].count("short: PASSED in 2.0 minutes, on Mac 1, after nothing"), 1)
 
+    def test_a_result_that_never_comes_does_not_stop_a_letter_or_the_other_results(self):
+        """TL104: while the first download fails every time, a job must still get the letter and do its part."""
+        self.github()
+        folder = self.folder / "results"
+        self.events = [(5 * MINUTE, lambda: self.assertTrue(self.add(practice("new", 1))))]
+
+        def answer(args, final=None):
+            """Lose the connection to just the first artifact, even after the job ends."""
+            if list(args[:2]) == ["run", "download"] and args[args.index("-n") + 1].startswith("part-first."):
+                raise github_run.RemoteFailure("download timed out")
+            return self.hub.call(args, final)
+
+        self.patch_github(gh_call=answer)
+        with self.assertRaisesRegex(github_run.RemoteFailure, "download timed out"):
+            self.send(practice("first", 1), practice("second", 7))
+        self.assertEqual((len(self.hub.runs), self.pushes()), (1, 2), "one run, then a letter")
+        self.assertEqual(sorted(shared_list.results(folder)), ["new", "second"])
+        self.assertEqual(github_run.read_record(folder / github_run.PENDING_FILE)["mailed"], ["new"])
+        self.assertGreater(sum("download timed out" in line for _, line in self.said), 1)
+        self.assertLess(self.minute("mailed to the run: new"), self.minute("second: PASSED"))
+
     def test_parts_that_are_added_are_mailed_and_done_in_the_same_run_with_their_own_version(self):
         self.github(jobs=2)
         self.commit("later.txt")
