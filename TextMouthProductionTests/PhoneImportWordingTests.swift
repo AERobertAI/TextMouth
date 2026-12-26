@@ -158,6 +158,16 @@ final class PhoneImportWordingTests: XCTestCase {
 
     // MARK: - Refusals
 
+    /// A playlist must bring local files. Only the Mac names this Mac.
+    func testPlaylistOfWebAddressesGivesTheDeviceItsOwnNextStep() {
+        #if os(iOS)
+        let sentence = "It lists only web addresses. TextMouth needs audio files in the playlist’s folder."
+        #else
+        let sentence = "It lists only web addresses, and TextMouth imports only files on this Mac."
+        #endif
+        XCTAssertEqual(PlaylistImportError.onlyWebAddresses.errorDescription, sentence)
+    }
+
     /// The refusals, each naming the file and the next step, as the spec's
     /// "What can't be imported" gives them. Braille has none since DR34: the
     /// iPhone reads it. Nor has a format of audio since FMT55: the iPhone

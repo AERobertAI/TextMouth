@@ -177,11 +177,13 @@ From the top, it has these controls, and Escape presses Cancel and Return presse
 <!-- id: settings-library-iphone; keys: Views button, New View, view list, Titles category, leading articles, iPhone settings, device-local views; src: TextMouth/Platform/iOS/Views/Settings/PhoneLibraryViews.swift, TextMouth/Platform/iOS/Views/Settings/PhoneSettingsView.swift, TextMouth/Views/Settings/LibraryViewEditorSheet.swift, TextMouth/ViewModels/LibraryViewsSettingsActions.swift, TextMouth/Models/LeadingArticleWording.swift -->
 
 - In Settings, the Library category holds one button, Views, which opens a sheet called Views with Close at the top.
-  Its first row is "New View…", then one row for each view, in the order the Library's view menu offers them, and captions that say what Always, When Applicable and Hidden mean.
+  Its first row is "New View…", then one row for each view, in the order the Library's view menu offers them, and a caption that explains Show Always, Show When Applicable, and Hide.
 - A view's row is one stop, read as in the Mac's list: its name, built in or custom, when it shows, and its place, as in "Reading List, built in, always, 5 of 6"; its hint says what the view lists.
   Double tap it for a menu, or use the Actions rotor.
   Both have the commands of the Mac's list, in the same order and each only where it applies: Edit…, Move Up, Move Down, the visibility commands, Duplicate, Delete…, and Restore Default….
-  Delete… and Restore Default… ask first, in the words of the Mac's questions.
+  Delete… and Restore Default… ask first.
+  Deleting a view leaves everything it lists in the library.
+  If you were using that view, the Library switches to the first view it offers.
   A move says the view's new place, and a visibility change its new visibility, as in "Feeds, hidden", without moving VoiceOver off the row.
 - New View… and Edit… open the editor over the whole screen, so a swipe does not close it.
   It holds, in this order, Name, the conditions with Match and Add Condition, Lists, the order, and a sentence that counts what the view lists now.

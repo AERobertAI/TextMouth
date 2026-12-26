@@ -373033,6 +373033,162 @@
         }
       }
     },
+    "interfaceLanguage.hintPhone" : {
+      "comment" : "VoiceOver hint of the Interface Language row in iPhone Settings.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "يختار لغة عناصر التحكم والرسائل في TextMouth. يُطبَّق التغيير فورًا."
+          }
+        },
+        "bn" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth-এর নিয়ন্ত্রণ ও বার্তার ভাষা বেছে নেয়। পরিবর্তন সঙ্গে সঙ্গে কার্যকর হয়।"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Wählt die Sprache der Bedienelemente und Meldungen von TextMouth. Die Änderung gilt sofort."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Chooses the language of TextMouth’s controls and messages. The change applies at once."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Elige el idioma de los controles y los mensajes de TextMouth. El cambio se aplica al instante."
+          }
+        },
+        "fa" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "زبان کنترل‌ها و پیام‌های TextMouth را انتخاب می‌کند. تغییر بی‌درنگ اعمال می‌شود."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Choisit la langue des commandes et des messages de TextMouth. Le changement s’applique immédiatement."
+          }
+        },
+        "he" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "בוחר את השפה של הפקדים וההודעות של TextMouth. השינוי חל מיד."
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth के नियंत्रणों और संदेशों की भाषा चुनता है। बदलाव तुरंत लागू होता है।"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Memilih bahasa kontrol dan pesan TextMouth. Perubahan langsung berlaku."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Sceglie la lingua dei controlli e dei messaggi di TextMouth. La modifica si applica subito."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth のコントロールとメッセージの言語を選びます。変更はすぐに反映されます。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth의 제어 항목과 메시지 언어를 선택합니다. 변경 사항은 즉시 적용됩니다."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Kiest de taal van de bedieningselementen en berichten van TextMouth. De wijziging geldt meteen."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Wybiera język elementów sterujących i komunikatów TextMouth. Zmiana działa od razu."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Escolhe o idioma dos controles e das mensagens do TextMouth. A mudança é aplicada na hora."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Выбирает язык элементов управления и сообщений TextMouth. Изменение применяется сразу."
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Väljer språket för TextMouths reglage och meddelanden. Ändringen gäller direkt."
+          }
+        },
+        "th" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "เลือกภาษาของส่วนควบคุมและข้อความของ TextMouth การเปลี่ยนแปลงมีผลทันที"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth'un denetimlerinin ve iletilerinin dilini seçer. Değişiklik hemen uygulanır."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Вибирає мову елементів керування й повідомлень TextMouth. Зміна застосовується одразу."
+          }
+        },
+        "ur" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth کے کنٹرولز اور پیغامات کی زبان منتخب کرتا ہے۔ تبدیلی فوراً لاگو ہوتی ہے۔"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Chọn ngôn ngữ cho các nút điều khiển và thông báo của TextMouth. Thay đổi có hiệu lực ngay."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "选取 TextMouth 的控件和信息所用的语言。更改会立即生效。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "選取 TextMouth 的控制項目和訊息所用的語言。更改會立即生效。"
+          }
+        }
+      }
+    },
     "interfaceLanguage.languageChoice" : {
       "comment" : "One choice of the interface language picker. The first %@ is the language's name in that language (Español); the second is its name in the language the interface now speaks (Spanish). Keep the own name first.",
       "extractionState" : "manual",
@@ -519445,6 +519601,162 @@
         }
       }
     },
+    "libraryViewPicker.deletedViewPhone" : {
+      "comment" : "VoiceOver announcement in the iPhone Library. %@ is the name of the replacement view.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "حُذف هذا العرض. يُعرض الآن %@."
+          }
+        },
+        "bn" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "এই ভিউটি মুছে ফেলা হয়েছে। এখন %@ দেখানো হচ্ছে।"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Diese Ansicht wurde gelöscht. Jetzt wird %@ angezeigt."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This view was deleted. Now showing %@."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Esta vista se eliminó. Ahora se muestra %@."
+          }
+        },
+        "fa" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "این نما حذف شد. اکنون %@ نمایش داده می‌شود."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Cette vue a été supprimée. La vue %@ s’affiche maintenant."
+          }
+        },
+        "he" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "התצוגה הזאת נמחקה. כעת מוצגת התצוגה %@."
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "यह दृश्य मिटा दिया गया। अब %@ दिखाया जा रहा है।"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Tampilan ini telah dihapus. Sekarang menampilkan %@."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Questa vista è stata eliminata. Ora è visualizzata la vista %@."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "このビューは削除されました。現在は%@を表示しています。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "이 보기가 삭제되었습니다. 이제 %@을(를) 표시합니다."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Deze weergave is verwijderd. Je ziet nu %@."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Ten widok został usunięty. Teraz wyświetlany jest widok %@."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Esta visualização foi excluída. Agora a visualização é %@."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Это представление удалено. Теперь показано представление «%@»."
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Den här vyn raderades. Nu visas %@."
+          }
+        },
+        "th" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "มุมมองนี้ถูกลบแล้ว ตอนนี้แสดง %@"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Bu görünüm silindi. Şimdi %@ gösteriliyor."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Цей вигляд видалено. Тепер показано вигляд «%@»."
+          }
+        },
+        "ur" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "یہ منظر حذف کر دیا گیا ہے۔ اب %@ دکھایا جا رہا ہے۔"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Chế độ xem này đã bị xóa. Hiện đang hiển thị %@."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "此视图已被删除。现在显示 %@。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "此顯示方式已被刪除，現在改為顯示 %@。"
+          }
+        }
+      }
+    },
     "libraryViewPicker.emptyView" : {
       "comment" : "Text of the Library window's View pop-up and Go to View. The row a view shows while it lists nothing at all: the Feeds view, a view the listener made, and any view without a Books section (LibraryView.showsEmptySentence).",
       "extractionState" : "manual",
@@ -521973,6 +522285,162 @@
           "stringUnit" : {
             "state" : "machine_translated",
             "value" : "它的條件和排序會被刪除。它所列出的書籍、單集、文章和訂閱源仍會留在書庫中，顯示它的書庫視窗會改為顯示另一個顯示方式。"
+          }
+        }
+      }
+    },
+    "libraryViewsSettings.deleteMessagePhone" : {
+      "comment" : "Confirmation on iPhone after choosing Delete on a Library view.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "سيؤدي هذا إلى حذف شروط العرض وترتيب الفرز. تظل كتبه وحلقاته ومقالاته وخلاصاته في المكتبة. إذا كان هذا العرض مفتوحًا، يحل محله عرض آخر."
+          }
+        },
+        "bn" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "এতে ভিউটির শর্ত ও সাজানোর ক্রম মুছে যাবে। এর বই, পর্ব, নিবন্ধ ও ফিড লাইব্রেরিতে থাকবে। এই ভিউটি খোলা থাকলে এর জায়গায় অন্য ভিউ খুলবে।"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Damit werden die Bedingungen und die Sortierung der Ansicht gelöscht. Ihre Bücher, Folgen, Artikel und Feeds bleiben in der Bibliothek. Ist diese Ansicht geöffnet, wird sie durch eine andere ersetzt."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This deletes the view’s conditions and sort. Its books, episodes, articles, and feeds stay in the library. If this view is open, another takes its place."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Se eliminarán las condiciones y el orden de la vista. Sus libros, episodios, artículos y canales se conservarán en la Biblioteca. Si esta vista está abierta, otra ocupará su lugar."
+          }
+        },
+        "fa" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "شرط‌ها و ترتیب مرتب‌سازی نما حذف می‌شوند. کتاب‌ها، قسمت‌ها، مقاله‌ها و خوراک‌های آن در کتابخانه می‌مانند. اگر این نما باز باشد، نمای دیگری جای آن را می‌گیرد."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Les conditions et le tri de la vue seront supprimés. Ses livres, épisodes, articles et flux resteront dans la bibliothèque. Si cette vue est ouverte, une autre la remplacera."
+          }
+        },
+        "he" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "התנאים וסדר המיון של התצוגה יימחקו. הספרים, הפרקים, המאמרים וההזנות שלה יישארו בספרייה. אם התצוגה הזאת פתוחה, תצוגה אחרת תחליף אותה."
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "इससे दृश्य की शर्तें और क्रम हट जाएँगे। इसकी पुस्तकें, एपिसोड, लेख और फ़ीड लाइब्रेरी में रहेंगे। अगर यह दृश्य खुला है, तो इसकी जगह दूसरा दृश्य खुलेगा।"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Ketentuan dan urutan tampilan ini akan dihapus. Buku, episode, artikel, dan umpan di dalamnya tetap ada di Pustaka. Jika tampilan ini terbuka, tampilan lain akan menggantikannya."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Verranno eliminati i criteri e l’ordinamento della vista. I libri, gli episodi, gli articoli e i feed che contiene resteranno nella libreria. Se la vista è aperta, verrà sostituita da un’altra."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "ビューの条件と並べ替え順が削除されます。ブック、エピソード、記事、フィードはライブラリに残ります。このビューが開いている場合は、別のビューに切り替わります。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "보기의 조건과 정렬 순서가 삭제됩니다. 여기에 표시된 책, 에피소드, 기사 및 피드는 보관함에 남습니다. 이 보기가 열려 있으면 다른 보기로 바뀝니다."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Hiermee verwijder je de voorwaarden en sortering van de weergave. De boeken, afleveringen, artikelen en feeds blijven in de bibliotheek. Als deze weergave open is, komt er een andere voor in de plaats."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Warunki i sortowanie widoku zostaną usunięte. Jego książki, odcinki, artykuły i kanały pozostaną w bibliotece. Jeśli ten widok jest otwarty, zastąpi go inny."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "As condições e a ordenação da visualização serão excluídas. Os livros, episódios, artigos e feeds continuarão na Biblioteca. Se esta visualização estiver aberta, outra ficará no lugar dela."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Условия и порядок сортировки представления будут удалены. Его книги, эпизоды, статьи и ленты останутся в библиотеке. Если это представление открыто, его сменит другое."
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Vyns villkor och sortering raderas. Böckerna, avsnitten, artiklarna och flödena finns kvar i biblioteket. Om vyn är öppen tar en annan vy dess plats."
+          }
+        },
+        "th" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "การดำเนินการนี้จะลบเงื่อนไขและลำดับการจัดเรียงของมุมมอง หนังสือ ตอน บทความ และฟีดจะยังอยู่ในไลบรารี หากมุมมองนี้เปิดอยู่ มุมมองอื่นจะเข้ามาแทนที่"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Bu işlem görünümün koşullarını ve sıralamasını siler. Kitaplar, bölümler, makaleler ve akışlar Kitaplıkta kalır. Bu görünüm açıksa yerini başka bir görünüm alır."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Умови й порядок сортування вигляду буде видалено. Книги, епізоди, статті й стрічки залишаться в бібліотеці. Якщо цей вигляд відкрито, його замінить інший."
+          }
+        },
+        "ur" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "اس سے منظر کی شرائط اور ترتیب حذف ہو جائیں گی۔ اس کی کتابیں، اقساط، مضامین اور فیڈز لائبریری میں رہیں گے۔ اگر یہ منظر کھلا ہے تو اس کی جگہ دوسرا منظر کھل جائے گا۔"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Điều kiện và thứ tự sắp xếp của chế độ xem sẽ bị xóa. Sách, tập, bài viết và nguồn cấp dữ liệu vẫn còn trong Thư viện. Nếu chế độ xem này đang mở, một chế độ xem khác sẽ thay thế."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "这会删除视图的条件和排序方式。图书、单集、文章和订阅源仍留在资料库中。如果此视图已打开，将切换到其他视图。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "這會刪除顯示方式的條件和排序方式。書籍、單集、文章和訂閱來源仍會留在書庫中。如果正在使用此顯示方式，將改用其他顯示方式。"
           }
         }
       }
@@ -527817,6 +528285,162 @@
           "stringUnit" : {
             "state" : "machine_translated",
             "value" : "「一律」會隨時提供顯示方式。「適用時」只在顯示方式有內容時才提供：閱讀列表在包含書籍、單集或文章時提供，訂閱源則在有訂閱源時提供。「隱藏」則不提供。視窗會保留其顯示方式，直到你選擇另一個。"
+          }
+        }
+      }
+    },
+    "libraryViewsSettings.visibilityCaptionPhone" : {
+      "comment" : "Explanation below the list of Library views on iPhone. %1$@ is Show Always, %2$@ is Show When Applicable, %3$@ is Hide.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "يتيح «%1$@» العرض حتى إذا كان فارغًا. ولا يتيحه «%2$@» إلا إذا كان فيه عناصر. ويستبعده «%3$@». يظل العرض الحالي مفتوحًا حتى تختار غيره."
+          }
+        },
+        "bn" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "%1$@ বেছে নিলে ভিউটি খালি থাকলেও পাওয়া যায়। %2$@ বেছে নিলে তাতে কিছু থাকলেই শুধু পাওয়া যায়। %3$@ ভিউটিকে বাদ দেয়। অন্য ভিউ না বাছা পর্যন্ত বর্তমান ভিউটি খোলা থাকে।"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Mit „%1$@“ wird die Ansicht auch leer angeboten. Mit „%2$@“ wird sie nur angeboten, wenn sie Einträge enthält. „%3$@“ blendet sie aus. Die aktuelle Ansicht bleibt geöffnet, bis du eine andere wählst."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ offers a view even when empty. %@ offers it only when it lists something. %@ leaves it out. The current view stays open until you choose another."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "«%1$@» ofrece la vista aunque esté vacía. «%2$@» solo la ofrece si contiene elementos. «%3$@» la omite. La vista actual sigue abierta hasta que elijas otra."
+          }
+        },
+        "fa" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "«%1$@» نما را حتی وقتی خالی است ارائه می‌کند. «%2$@» آن را فقط وقتی موردی دارد ارائه می‌کند. «%3$@» آن را از فهرست کنار می‌گذارد. نمای کنونی تا زمانی که نمای دیگری انتخاب کنید باز می‌ماند."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "« %1$@ » propose la vue même vide. « %2$@ » ne la propose que si elle contient des éléments. « %3$@ » la retire de la liste. La vue actuelle reste ouverte jusqu’à ce que vous en choisissiez une autre."
+          }
+        },
+        "he" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "״%1$@״ מציע את התצוגה גם כשהיא ריקה. ״%2$@״ מציע אותה רק כשיש בה פריטים. ״%3$@״ מסתיר אותה. התצוגה הנוכחית תישאר פתוחה עד לבחירת תצוגה אחרת."
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "“%1$@” खाली होने पर भी दृश्य का विकल्प देता है। “%2$@” यह विकल्प तभी देता है जब दृश्य में कुछ हो। “%3$@” इसे सूची से हटा देता है। दूसरा दृश्य चुनने तक मौजूदा दृश्य खुला रहता है।"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "%1$@ menawarkan tampilan meskipun kosong. %2$@ hanya menawarkannya jika ada isi. %3$@ menghilangkannya dari daftar. Tampilan saat ini tetap terbuka sampai Anda memilih yang lain."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "“%1$@” propone la vista anche se è vuota. “%2$@” la propone solo se contiene elementi. “%3$@” la esclude dall’elenco. La vista attuale resta aperta finché non ne scegli un’altra."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "「%1$@」では空のビューも選べます。「%2$@」では項目があるときだけ選べます。「%3$@」では一覧から外れます。現在のビューは別のビューを選ぶまで開いたままです。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "‘%1$@’을 선택하면 비어 있는 보기까지 제공됩니다. ‘%2$@’을 선택하면 항목이 있을 때만 제공됩니다. ‘%3$@’를 선택하면 목록에서 빠집니다. 현재 보기는 다른 보기를 선택할 때까지 열려 있습니다."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Met ‘%1$@’ wordt de weergave ook aangeboden als deze leeg is. Met ‘%2$@’ alleen als er iets in staat. ‘%3$@’ laat de weergave weg. De huidige weergave blijft open tot je een andere kiest."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Opcja „%1$@” udostępnia widok nawet wtedy, gdy jest pusty. „%2$@” udostępnia go tylko wtedy, gdy zawiera elementy. „%3$@” pomija go. Bieżący widok pozostaje otwarty do czasu wybrania innego."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "“%1$@” oferece a visualização mesmo vazia. “%2$@” só a oferece quando há itens. “%3$@” a omite. A visualização atual fica aberta até você escolher outra."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "«%1$@» предлагает представление, даже если оно пусто. «%2$@» предлагает его, только когда в нём что-то есть. «%3$@» убирает его из списка. Текущее представление остаётся открытым, пока вы не выберете другое."
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "”%1$@” erbjuder vyn även när den är tom. ”%2$@” erbjuder den bara när den har innehåll. ”%3$@” utelämnar den. Den aktuella vyn är öppen tills du väljer en annan."
+          }
+        },
+        "th" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "“%1$@” จะแสดงมุมมองให้เลือกแม้จะว่างเปล่า “%2$@” จะแสดงให้เลือกเฉพาะเมื่อมีรายการ “%3$@” จะไม่นำมาแสดงให้เลือก มุมมองปัจจุบันจะยังเปิดอยู่จนกว่าคุณจะเลือกมุมมองอื่น"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "“%1$@” görünümü boşken bile sunar. “%2$@” yalnızca içinde öğe varsa sunar. “%3$@” görünümü listeden çıkarır. Siz başka bir görünüm seçene kadar geçerli görünüm açık kalır."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "«%1$@» пропонує вигляд, навіть якщо він порожній. «%2$@» пропонує його, лише коли в ньому є елементи. «%3$@» прибирає його зі списку. Поточний вигляд залишається відкритим, доки ви не виберете інший."
+          }
+        },
+        "ur" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "”%1$@“ سے خالی منظر بھی دستیاب ہوتا ہے۔ ”%2$@“ سے منظر صرف تب دستیاب ہوتا ہے جب اس میں کچھ ہو۔ ”%3$@“ سے منظر فہرست سے ہٹ جاتا ہے۔ دوسرا منظر منتخب کرنے تک موجودہ منظر کھلا رہتا ہے۔"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "“%1$@” cho phép chọn chế độ xem ngay cả khi trống. “%2$@” chỉ cho phép chọn khi có mục. “%3$@” bỏ chế độ xem khỏi danh sách. Chế độ xem hiện tại vẫn mở cho đến khi bạn chọn chế độ xem khác."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "“%1$@”让空视图也可供选择。“%2$@”仅在视图中有项目时才提供该视图。“%3$@”将其从列表中隐藏。当前视图会保持打开，直到你选择其他视图。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "「%1$@」讓空白的顯示方式也可供選擇。「%2$@」只在有項目時才提供此顯示方式。「%3$@」會將它從列表中隱藏。除非你選擇其他顯示方式，否則目前的顯示方式會保持開啟。"
           }
         }
       }
@@ -581269,6 +581893,162 @@
         }
       }
     },
+    "persistenceBannerRow.announcement.detailsPhone" : {
+      "comment" : "Where to find the notice of a failed save on iPhone. Library is the name of the screen.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "التفاصيل في أعلى المكتبة."
+          }
+        },
+        "bn" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "বিবরণ লাইব্রেরির উপরে আছে।"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Details stehen oben in der Bibliothek."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Details are at the top of the Library."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Los detalles están en la parte superior de la Biblioteca."
+          }
+        },
+        "fa" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "جزئیات در بالای کتابخانه است."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Les détails se trouvent en haut de la bibliothèque."
+          }
+        },
+        "he" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "הפרטים נמצאים בראש הספרייה."
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "विवरण लाइब्रेरी में सबसे ऊपर हैं।"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Detail ada di bagian atas Pustaka."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "I dettagli si trovano in alto nella libreria."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "詳細はライブラリの上部にあります。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "자세한 내용은 보관함 상단에 있습니다."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Details staan boven in de bibliotheek."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Szczegóły są u góry biblioteki."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Os detalhes estão na parte superior da Biblioteca."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Подробности вверху библиотеки."
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Detaljer finns högst upp i biblioteket."
+          }
+        },
+        "th" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "ดูรายละเอียดที่ด้านบนของไลบรารี"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Ayrıntılar Kitaplığın üst kısmındadır."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Подробиці наведено вгорі бібліотеки."
+          }
+        },
+        "ur" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "تفصیلات لائبریری میں سب سے اوپر ہیں۔"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Chi tiết ở đầu Thư viện."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "详细信息位于资料库顶部。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "詳細資訊在書庫頂端。"
+          }
+        }
+      }
+    },
     "persistenceBannerRow.announcement.retry" : {
       "comment" : "Said after a failure notice: where to find the Retry button.",
       "extractionState" : "manual",
@@ -581421,6 +582201,162 @@
           "stringUnit" : {
             "state" : "machine_translated",
             "value" : "「重試」位於書庫視窗頂端。"
+          }
+        }
+      }
+    },
+    "persistenceBannerRow.announcement.retryPhone" : {
+      "comment" : "Where to find the Retry button after a failed save on iPhone. Library is the name of the screen.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "«إعادة المحاولة» في أعلى المكتبة."
+          }
+        },
+        "bn" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "“আবার চেষ্টা করুন” লাইব্রেরির উপরে আছে।"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "„Erneut versuchen“ steht oben in der Bibliothek."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Retry is at the top of the Library."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Reintentar está en la parte superior de la Biblioteca."
+          }
+        },
+        "fa" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "«تلاش دوباره» در بالای کتابخانه است."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Le bouton Réessayer se trouve en haut de la bibliothèque."
+          }
+        },
+        "he" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "“נסה שוב” נמצא בראש הספרייה."
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "“फिर से प्रयास करें” लाइब्रेरी में सबसे ऊपर है।"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Coba Lagi ada di bagian atas Pustaka."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Riprova si trova in alto nella libreria."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "「再試行」はライブラリの上部にあります。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "재시도는 보관함 상단에 있습니다."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "De knop Probeer opnieuw staat boven in de bibliotheek."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Przycisk Spróbuj ponownie jest u góry biblioteki."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Tentar novamente fica na parte superior da Biblioteca."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Кнопка «Повторить» вверху библиотеки."
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "”Försök igen” finns högst upp i biblioteket."
+          }
+        },
+        "th" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "ปุ่มลองอีกครั้งอยู่ที่ด้านบนของไลบรารี"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Tekrar Dene düğmesi Kitaplığın üst kısmındadır."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Кнопка «Повторити» вгорі бібліотеки."
+          }
+        },
+        "ur" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "“دوبارہ کوشش کریں” لائبریری میں سب سے اوپر ہے۔"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Nút Thử lại nằm ở đầu Thư viện."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "“重试”位于资料库顶部。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "「重試」位於書庫頂端。"
           }
         }
       }
@@ -626013,6 +626949,162 @@
           "stringUnit" : {
             "state" : "machine_translated",
             "value" : "其中只列出網址，而 TextMouth 只輸入這部 Mac 上的檔案。"
+          }
+        }
+      }
+    },
+    "playlistImport.onlyWebAddresses.phone" : {
+      "comment" : "A playlist of web addresses on iPhone. TextMouth imports only local tracks in the playlist's folder.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "لا تتضمن قائمة التشغيل إلا عناوين ويب. يحتاج TextMouth إلى ملفات صوتية في مجلد قائمة التشغيل."
+          }
+        },
+        "bn" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "এতে শুধু ওয়েব ঠিকানা আছে। TextMouth-এর জন্য প্লেলিস্টের ফোল্ডারে অডিও ফাইল থাকতে হবে।"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Die Wiedergabeliste enthält nur Webadressen. TextMouth benötigt Audiodateien im Ordner der Wiedergabeliste."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "It lists only web addresses. TextMouth needs audio files in the playlist’s folder."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "La lista de reproducción solo contiene direcciones web. TextMouth necesita archivos de audio en la carpeta de la lista de reproducción."
+          }
+        },
+        "fa" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "این فهرست فقط نشانی‌های وب دارد. TextMouth به فایل‌های صوتی در پوشهٔ فهرست پخش نیاز دارد."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "La playlist ne contient que des adresses web. TextMouth a besoin de fichiers audio dans le dossier de la playlist."
+          }
+        },
+        "he" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "הפלייליסט מכיל רק כתובות אינטרנט. ל־TextMouth דרושים קובצי שמע בתיקיית הפלייליסט."
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "इसमें सिर्फ़ वेब पते हैं। TextMouth को प्लेलिस्ट के फ़ोल्डर में ऑडियो फ़ाइलें चाहिए।"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Playlist ini hanya berisi alamat web. TextMouth memerlukan file audio di folder playlist."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "La playlist contiene solo indirizzi web. TextMouth richiede file audio nella cartella della playlist."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "プレイリストにはウェブアドレスしかありません。TextMouth にはプレイリストと同じフォルダにあるオーディオファイルが必要です。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "재생목록에 웹 주소만 있습니다. TextMouth에는 재생목록 폴더에 있는 오디오 파일이 필요합니다."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "De afspeellijst bevat alleen webadressen. TextMouth heeft audiobestanden nodig in de map van de afspeellijst."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Playlista zawiera tylko adresy internetowe. TextMouth potrzebuje plików audio w folderze playlisty."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "A playlist contém apenas endereços da web. O TextMouth precisa de arquivos de áudio na pasta da playlist."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "В плейлисте есть только веб-адреса. Приложению TextMouth нужны аудиофайлы в папке плейлиста."
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Spellistan innehåller bara webbadresser. TextMouth behöver ljudfiler i spellistans mapp."
+          }
+        },
+        "th" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "เพลย์ลิสต์นี้มีเฉพาะที่อยู่เว็บ TextMouth ต้องใช้ไฟล์เสียงในโฟลเดอร์ของเพลย์ลิสต์"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Çalma listesinde yalnızca web adresleri var. TextMouth, çalma listesinin klasöründe ses dosyalarına ihtiyaç duyar."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Список відтворення містить лише вебадреси. TextMouth потрібні аудіофайли в папці списку відтворення."
+          }
+        },
+        "ur" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "اس میں صرف ویب پتے ہیں۔ TextMouth کو پلے لسٹ کے فولڈر میں آڈیو فائلیں درکار ہیں۔"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Danh sách phát chỉ chứa địa chỉ web. TextMouth cần các tệp âm thanh trong thư mục của danh sách phát."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "播放列表中只有网址。TextMouth 需要播放列表所在文件夹中的音频文件。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "播放列表中只有網址。TextMouth 需要播放列表所在檔案夾中的音訊檔案。"
           }
         }
       }
@@ -786493,6 +787585,162 @@
         }
       }
     },
+    "speechRefusal.announcement.iphone" : {
+      "comment" : "VoiceOver announcement when speech stops on the iPhone. A separate sheet gives the details when available.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "توقف النطق لأن محرك النطق رفض قراءة هذا المقطع."
+          }
+        },
+        "bn" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "স্পিচ ইঞ্জিন এই অংশটি পড়তে অস্বীকার করায় পড়া থেমে গেছে।"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Die Sprachausgabe wurde angehalten, weil die Sprachengine diese Passage abgelehnt hat."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Speech stopped because the speech engine refused this passage."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "La lectura se detuvo porque el motor de voz se negó a leer este pasaje."
+          }
+        },
+        "fa" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "خواندن متوقف شد چون موتور گفتار از خواندن این بخش خودداری کرد."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "La lecture s’est arrêtée car le moteur de synthèse vocale a refusé de lire ce passage."
+          }
+        },
+        "he" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "ההקראה נעצרה כי מנוע הדיבור סירב להקריא את הקטע הזה."
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "वाक् इंजन ने इस अंश को पढ़ने से इनकार कर दिया, इसलिए पठन रुक गया।"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Pembacaan berhenti karena mesin suara menolak membacakan bagian ini."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "La lettura si è interrotta perché il motore di sintesi vocale si è rifiutato di leggere questo passaggio."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "音声エンジンがこの箇所の読み上げを拒否したため、読み上げを停止しました。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "음성 엔진이 이 구절을 읽지 않아 읽기가 중단되었습니다."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Het voorlezen is gestopt omdat de spraakengine weigerde deze passage voor te lezen."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Czytanie zatrzymało się, ponieważ syntezator mowy odmówił odczytania tego fragmentu."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "A leitura parou porque o mecanismo de fala se recusou a ler este trecho."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Чтение остановлено, поскольку синтезатор речи отказался читать этот отрывок."
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Uppläsningen stoppades eftersom talsyntesen vägrade läsa upp det här avsnittet."
+          }
+        },
+        "th" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "การอ่านหยุดลงเนื่องจากกลไกเสียงพูดปฏิเสธที่จะอ่านข้อความส่วนนี้"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Konuşma motoru bu bölümü okumayı reddettiği için okuma durdu."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Читання зупинено, бо синтезатор мовлення відмовився читати цей уривок."
+          }
+        },
+        "ur" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "تقریر کے انجن نے یہ عبارت پڑھنے سے انکار کیا، اس لیے پڑھنا رک گیا۔"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Đã dừng đọc vì bộ máy giọng nói từ chối đọc đoạn này."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "语音引擎拒绝朗读这一段，朗读已停止。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "語音引擎拒絕朗讀此段落，朗讀已停止。"
+          }
+        }
+      }
+    },
     "speechRefusal.book" : {
       "comment" : "A line of the speech refusal report naming the book. %1$@ is its title and %2$@ its format, such as EPUB.",
       "extractionState" : "manual",
@@ -791241,6 +792489,162 @@
                 }
               }
             }
+          }
+        }
+      }
+    },
+    "speechRefusal.refusedHere.iphone" : {
+      "comment" : "Label before the count of speech refusals at this place in the book on the iPhone.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "عدد مرات رفض القراءة هنا منذ فتح الكتاب"
+          }
+        },
+        "bn" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "বইটি খোলার পর থেকে এখানে যতবার পড়তে অস্বীকার করেছে"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Ablehnungen an dieser Stelle seit dem Öffnen des Buchs"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Refusals here since you opened the book"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Rechazos en este punto desde que abriste el libro"
+          }
+        },
+        "fa" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "تعداد دفعات رد شدن این بخش از زمان باز کردن کتاب"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Nombre de refus ici depuis l’ouverture du livre"
+          }
+        },
+        "he" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "מספר הסירובים להקריא כאן מאז פתיחת הספר"
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "पुस्तक खोलने के बाद से यहाँ पढ़ने से इनकार की संख्या"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Jumlah penolakan di sini sejak Anda membuka buku"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Rifiuti in questo punto dall’apertura del libro"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "ブックを開いてからこの箇所で読み上げを拒否された回数"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "책을 연 후 이 위치에서 읽기를 거부한 횟수"
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Aantal weigeringen op deze plek sinds je het boek hebt geopend"
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Liczba odmów w tym miejscu od otwarcia książki"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Recusas neste ponto desde que você abriu o livro"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Число отказов в этом месте с момента открытия книги"
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Antal gånger talsyntesen har vägrat här sedan du öppnade boken"
+          }
+        },
+        "th" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "จำนวนครั้งที่ปฏิเสธการอ่านตรงนี้ตั้งแต่เปิดหนังสือ"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Kitabı açtığınızdan beri bu noktadaki ret sayısı"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Кількість відмов у цьому місці з часу відкриття книги"
+          }
+        },
+        "ur" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "کتاب کھولنے کے بعد سے یہاں پڑھنے سے انکار کی تعداد"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Số lần từ chối đọc tại đây kể từ khi bạn mở sách"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "打开图书后在此处拒绝朗读的次数"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "打開書籍後在此處拒絕朗讀的次數"
           }
         }
       }

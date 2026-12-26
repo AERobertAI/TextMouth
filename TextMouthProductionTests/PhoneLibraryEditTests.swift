@@ -4,6 +4,37 @@ import XCTest
 /// Exercise the iPhone's actual list and command inputs on both platforms.
 @MainActor
 final class PhoneLibraryEditTests: XCTestCase {
+    /// An edit that couldn't be saved points to the banner once and
+    /// promises Retry only if at least one of the buttons is present.
+    func testFailedEditsPointToTheLibraryOnThePhone() {
+        let row = PersistenceBannerRow(subsystem: .libraryIndex, text: "Not saved.", canRetry: false)
+        let retry = PersistenceBannerRow(subsystem: .bookRecord, text: "Try again.", canRetry: true)
+        XCTAssertEqual(PersistenceBannerRow.announcement(for: [row], isPhone: true),
+                       "Not saved. Details are at the top of the Library.")
+        XCTAssertEqual(PersistenceBannerRow.announcement(for: [row, retry], isPhone: true),
+                       "Not saved. Try again. Retry is at the top of the Library.")
+        #if os(iOS)
+        XCTAssertEqual(retry.announcement, "Try again. Retry is at the top of the Library.")
+        #else
+        XCTAssertEqual(retry.announcement, "Try again. Retry is at the top of the Library window.")
+        #endif
+    }
+
+    /// A folder can disappear after the rename sheet opens. The phone
+    /// explains that without sending the user to another window.
+    func testRenamingAFolderThatDisappeared() async throws {
+        let library = PhoneLibraryFixture.model(books: [])
+        let result = await library.renameFolderReturningOutcome(BookFolder(name: "Travel"), to: "Trips")
+        let message = try XCTUnwrap(result.failureMessage)
+        #if os(iOS)
+        XCTAssertTrue(message.contains("This folder is no longer in the library."))
+        XCTAssertFalse(message.contains("window"))
+        #else
+        XCTAssertTrue(message.contains("in another window."))
+        #endif
+        XCTAssertTrue(library.library.folders.isEmpty)
+    }
+
     /// Only a book can start checked. Taps select and deselect, and the
     /// first escape consumes Edit Mode without clearing a folder's search.
     func testEntryTapsAndEscape() throws {

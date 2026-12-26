@@ -136,7 +136,9 @@ Part of [Import progress and errors](import-progress-and-errors.md).
 
 - A playlist that can't be imported is refused at the step "Reading the file", as in "It is a streaming playlist for web audio, which TextMouth does not import."
 - The other reasons are:
-  - "It lists only web addresses, and TextMouth imports only files on this Mac."
+  - On the Mac, "It lists only web addresses, and TextMouth imports only files on this Mac."
+    On the iPhone, "It lists only web addresses.
+    TextMouth needs audio files in the playlist’s folder."
   - "It names no audio file in its own folder that TextMouth can import.", followed, when entries were skipped, by "It skipped 3 entries: " and the entries, named as the notice in [Adding playlists, CUE sheets, and audio to convert](adding-audio.md) names them.
   - "The playlist “mix.m3u” is too large to read." for a playlist file of more than 4 MiB.
   - "The playlist “mix.xspf” is not a complete, valid playlist file." for an XSPF playlist that breaks off or is no XML, and "The playlist “mix.xspf” uses XML entities of its own, which TextMouth does not read."

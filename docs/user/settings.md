@@ -99,7 +99,10 @@ A line that has no translation in a language shows English.
 
 On the Mac, the Interface Language group is at the top of the Miscellaneous tab in Settings.
 On the iPhone, it is a section of Settings called Interface Language, with one row that shows the current choice and opens a list of choices.
-VoiceOver reads the Mac's pop-up, and the iPhone's row, as "Interface Language", with the current choice as its value and the hint "Chooses the language of TextMouth's menus, windows, and messages.
+VoiceOver reads the Mac's pop-up and the iPhone's row as "Interface Language", with the current choice as its value.
+On the Mac, the hint is "Chooses the language of TextMouth's menus, windows, and messages.
+The change applies at once."
+On the iPhone, it is "Chooses the language of TextMouth’s controls and messages.
 The change applies at once."
 
 The list holds System first, then the 25 languages in the order of their own names.
