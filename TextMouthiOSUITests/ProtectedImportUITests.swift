@@ -333,7 +333,7 @@ final class ProtectedImportUITests: TextMouthUITestCase {
 
     /// Writes a PDF of one page, named `title`, that opens with `password` alone, and returns its path. The page says
     /// the title, so two books are never the same bytes.
-    private func writeProtectedPDF(named title: String = title, password: String = password) throws -> String {
+    private func writeProtectedPDF(named title: String = ProtectedImportUITests.title, password: String = ProtectedImportUITests.password) throws -> String {
         let plain = UIGraphicsPDFRenderer(bounds: CGRect(x: 0, y: 0, width: 400, height: 300)).pdfData { context in
             context.beginPage()
             NSString(string: "\(title): pay the harbour master before noon.").draw(at: CGPoint(x: 20, y: 20), withAttributes: [:])
