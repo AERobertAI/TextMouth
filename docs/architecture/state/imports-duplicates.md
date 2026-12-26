@@ -35,9 +35,10 @@ Import questions.
   - replacingWithNarrationSentence when the new copy is a recording of the words the old one is read aloud from, as a narrated EPUB is (DuplicateBook.narratesExisting, FU83); and
   - replacingAcrossKindsSentence for any other two copies of which one is an audiobook (BookFormat.isAudio) and the other is not, which says "played from its recording" and "read aloud from its text" rather than "not an audiobook", so that it is true of a DAISY book too.
 
-  Then replacedCopySentence(movesToTrash:) follows the Trash setting (RemovalPreferences.movesToTrash):
+  Then replacedCopySentence(movesToTrash:filesStay:) follows the Trash setting (RemovalPreferences.movesToTrash):
   - with the Trash on it says that the files go to the Trash but putting them back won't return that copy to the library, since the package's record names the book the new copy now is, which no launch adopts a second time (adoptOrphanedTMBPackages);
-  - with it off it is RemovalMode.deletePermanently's files clause.
+  - with it off it is RemovalMode.deletePermanently's files clause; and
+  - whatever the setting, it says that the files stay when another book uses them (allFilesStay(removing:)), as removeReplacedPackage(of:) then leaves them.
 
   The choice's hint is ImportDecisionChoiceWording.replaceExisting(keeping:), which across kinds promises only the folder and the place on the reading list, and for a recording of the old copy's words the reading position and bookmarks too.
   The words say what Replace Existing does (replacing a duplicate, below).

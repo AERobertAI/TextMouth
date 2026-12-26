@@ -355285,6 +355285,162 @@
         }
       }
     },
+    "importDecision.replacedCopySentence.stay" : {
+      "comment" : "Part of the question asked about a duplicate book, when replacing the library's copy leaves its files on the disk: two books in the library are kept in one folder there, and the other one still needs them.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "تبقى ملفات النسخة الموجودة لأن كتابًا آخر في مكتبتك يستخدمها."
+          }
+        },
+        "bn" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "আপনার লাইব্রেরির আরেকটি বই বিদ্যমান কপির ফাইলগুলো ব্যবহার করে বলে সেগুলো থেকে যায়।"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Die Dateien der vorhandenen Kopie bleiben erhalten, weil ein anderes Buch in deiner Bibliothek sie verwendet."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The existing copy's files stay because another book in your library uses them."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Los archivos de la copia existente se conservan porque otro libro de tu biblioteca los usa."
+          }
+        },
+        "fa" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "فایل‌های نسخه‌ی موجود باقی می‌مانند چون کتاب دیگری در کتابخانه‌ی شما از آن‌ها استفاده می‌کند."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Les fichiers de la copie existante sont conservés, car un autre livre de votre bibliothèque les utilise."
+          }
+        },
+        "he" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "קבצי העותק הקיים נשארים כי ספר אחר בספרייה שלך משתמש בהם."
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "मौजूदा प्रति की फ़ाइलें बनी रहती हैं क्योंकि आपकी लाइब्रेरी की एक और पुस्तक उनका उपयोग करती है।"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "File salinan yang ada tetap disimpan karena digunakan oleh buku lain di pustaka Anda."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "I file della copia esistente restano perché un altro libro nella tua libreria li usa."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "既存のコピーのファイルは、ライブラリ内の別のブックが使っているため残ります。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "기존 사본의 파일은 보관함의 다른 책이 사용하므로 그대로 남습니다."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "De bestanden van de bestaande kopie blijven staan omdat een ander boek in je bibliotheek ze gebruikt."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Pliki istniejącej kopii pozostaną, ponieważ korzysta z nich inna książka w Twojej bibliotece."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Os arquivos da cópia existente são mantidos porque outro livro da sua biblioteca os usa."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Файлы существующей копии останутся, поскольку их использует другая книга в вашей библиотеке."
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Den befintliga kopians filer blir kvar eftersom en annan bok i ditt bibliotek använder dem."
+          }
+        },
+        "th" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "ไฟล์ของสำเนาที่มีอยู่จะยังอยู่ เพราะหนังสืออีกเล่มในไลบรารีของคุณใช้ไฟล์เหล่านี้"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Mevcut kopyanın dosyaları kalır, çünkü kitaplığınızdaki başka bir kitap onları kullanıyor."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Файли наявної копії залишаться, бо їх використовує інша книга у вашій бібліотеці."
+          }
+        },
+        "ur" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "موجودہ کاپی کی فائلیں برقرار رہتی ہیں کیونکہ آپ کی لائبریری کی ایک اور کتاب انہیں استعمال کرتی ہے۔"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Các tệp của bản hiện có được giữ lại vì một cuốn sách khác trong thư viện của bạn đang dùng chúng."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "现有副本的文件会保留，因为你资料库中的另一本图书正在使用它们。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "現有副本的檔案會保留，因為你書庫中的另一本書籍正在使用它們。"
+          }
+        }
+      }
+    },
     "importDecision.replacingAcrossKindsSentence" : {
       "comment" : "Part of the question asked about a duplicate where one copy is an audiobook played from a recording and the other is read aloud from text: what Replace Existing keeps of the library's copy. \"The existing copy\" is the library's copy.",
       "extractionState" : "manual",
