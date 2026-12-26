@@ -45,21 +45,20 @@ final class TextMouthAppDelegate: UIResponder, UIApplicationDelegate {
                               NSStringFromClass(PhoneApplication.self), NSStringFromClass(TextMouthAppDelegate.self))
     }
 
-    /// UIKit's Preferences command otherwise takes Command-Comma before the
-    /// Library can answer, even over a sheet, and opens Settings outside the
-    /// app (FR123). Keep the menu action. Give the key to the ordinary press
-    /// route, with its checks for VoiceOver, typing and the front screen.
+    /// Removing the key from UIKit's Preferences item still opened Apple's
+    /// Settings, even over Shortcuts. With our own priority command the
+    /// Library heard the key and a sheet kept it out (FR123, iOS 27.2).
     override func buildMenu(with builder: UIMenuBuilder) {
         super.buildMenu(with: builder)
         guard builder.system === UIMenuSystem.main else { return }
-        builder.replaceChildren(ofMenu: .preferences) { children in
-            children.map { item in
-                guard let key = item as? UIKeyCommand, key.input == PhoneShortcuts.settings.key,
-                      key.modifierFlags == .command, let action = key.action else { return item }
-                return UICommand(title: key.title, image: key.image, action: action, propertyList: key.propertyList,
-                                 alternates: key.alternates, discoverabilityTitle: key.discoverabilityTitle,
-                                 attributes: key.attributes, state: key.state)
-            }
+        let command = MagicTapWindow.priorityCommand(PhoneShortcuts.settings, title: PhoneRowWording.settingsTitle,
+                                                     action: #selector(MagicTapWindow.openLibrarySettings(_:)))
+        let menu = UIMenu(title: "", identifier: .preferences, options: .displayInline, children: [command])
+        if builder.menu(for: .preferences) != nil {
+            builder.replace(menu: .preferences, with: menu)
+        } else {
+            let parent: UIMenu.Identifier = builder.menu(for: .application) == nil ? .root : .application
+            builder.insertChild(menu, atStartOfMenu: parent)
         }
     }
 

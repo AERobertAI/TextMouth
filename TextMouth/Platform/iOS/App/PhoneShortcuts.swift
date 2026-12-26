@@ -72,7 +72,7 @@ struct PhoneShortcuts {
     /// (`KeyBinding.systemCommands`).
     static let settings = KeyBinding(key: ",", command: true)
     /// The keys of Stop while Search Library searches, and of Save in Book
-    /// Information: the Mac's own too (`View.phoneButtonKey`).
+    /// Information, listed here even when the field takes the keyboard.
     static let stopSearch = KeyBinding(key: ".", command: true)
     static let saveBookInformation = KeyBinding(key: "return", command: true)
 

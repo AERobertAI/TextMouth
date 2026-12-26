@@ -341,6 +341,8 @@ private struct PhoneBookInfoForm<Fields: View>: View {
     @Environment(\.dismiss) private var dismiss
     /// The reader the sheet is over, or nil.
     @Environment(\.bookInfoReader) private var reader
+    /// SwiftUI can send a shortcut through a sheet of choices over this form.
+    @State private var place = PhoneButtonPlace()
 
     var body: some View {
         NavigationStack {
@@ -356,17 +358,23 @@ private struct PhoneBookInfoForm<Fields: View>: View {
                 }
             }
             .phoneSheetEscape { if !isReadingAgain { dismiss() } }
-            .phoneButtonKey(PhoneAppWording.save, PhoneShortcuts.saveBookInformation, isEnabled: isSaveEnabled) {
-                save { dismiss() }
-            }
+            .background(PhoneButtonPlaceReader(place: place))
             .navigationTitle(PhoneLibraryVocabulary.bookInformation)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 // In this order, so VoiceOver reads the title, then Cancel,
                 // then Save (the spec).
                 PhoneSheetButton(title: PhoneAppWording.cancel, isEnabled: !isReadingAgain) { dismiss() }
-                PhoneSheetButton(title: PhoneAppWording.save, isEnabled: isSaveEnabled) {
-                    save { dismiss() }
+                // SwiftUI reported handling Command-Return on a hidden button
+                // without calling Save. The visible toolbar button gets it (FR123).
+                ToolbarItem(placement: PhoneSheetButtonPlacement.placement) {
+                    PhoneActionButton(title: PhoneAppWording.save) {
+                        guard isSaveEnabled, place.view?.belongsToFrontScreen == true else { return }
+                        save { dismiss() }
+                    }
+                    .accessibilityLabel(PhoneAppWording.save)
+                    .keyboardShortcut(.return, modifiers: .command)
+                    .disabled(!isSaveEnabled)
                 }
             }
         }
