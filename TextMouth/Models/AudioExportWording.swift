@@ -34,7 +34,7 @@ enum AudioExportWording {
             return InterfaceText.line("audioExport.hint.aac", "Small files with chapters.")
         case .mp3:
             // Translators: The hint of the MP3 choice of the Convert audio to picker in the Export dialog. %@ is the most chapters an MP3 file can have, 255.
-            return InterfaceText.line("audioExport.hint.mp3", "Small files for any player, with at most \(String(MP3Tag.maximumChapters)) chapters each.")
+            return InterfaceText.line("audioExport.hint.mp3", "Small files for any player, with at most \(MP3Tag.maximumChapters.interfaceFormatted()) chapters each.")
         case .appleLossless, .flac:
             // Translators: The hint of the Apple Lossless and FLAC choices of the Convert audio to picker in the Export dialog: the sound loses nothing.
             return InterfaceText.line("audioExport.hint.lossless", "Large files with all of the sound and with chapters.")

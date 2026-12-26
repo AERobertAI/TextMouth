@@ -698,8 +698,8 @@ extension BookExportWording {
     static func chaptersLeftOut(_ losses: [BookExportChapterLoss]) -> [String] {
         let without = losses.filter { $0.kept == 0 }.map(\.fileName)
         let short = losses.filter { $0.kept > 0 }.prefix(namesGiven).map { loss in
-            // Translators: A sentence of what an export says once it ends: an audio format holds only so many chapters. %1$@ is the file's name, %2$@ how many chapters it has, such as 255, and %3$lld how many it was to have.
-            InterfaceText.line("audioExport.chaptersLeftOut.some", "\(loss.fileName) has only the first \(String(loss.kept)) of \(number: loss.total) chapters, the most its format holds.")
+            // Translators: A sentence of what an export says once it ends: an audio format holds only so many chapters. %1$@ is the file's name, %2$@ how many chapters it has, such as 255, and %3$@ how many it was to have, always more than that.
+            InterfaceText.line("audioExport.chaptersLeftOut.some", "\(loss.fileName) has only the first \(loss.kept.interfaceFormatted()) of \(loss.total.interfaceFormatted()) chapters, the most its format holds.")
         }
         guard !without.isEmpty else { return short }
         // Translators: A sentence of what an export says once it ends: audio files were written, but their chapters could not be. %@ is the files' names as a list, such as "A.wav, B.wav, C.wav, and 4 more".
