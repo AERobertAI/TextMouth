@@ -194,9 +194,10 @@ extension TextFileDecoder {
             var spaceUnits = 0
             /// Units containing a control byte other than text separators.
             var unitsWithControlBytes = 0
-            /// Units in the Tamil block whose low byte lies in the C1
-            /// range. Their high byte alone could just be a vertical tab.
-            var tamilWithC1LowByte = 0
+            /// Tamil consonants followed by a vowel sign or pulli. Their
+            /// shared high byte alone could just be a vertical tab.
+            var markedTamilConsonants = 0
+            private var followsTamilConsonant = false
             /// How many of the units with a nonzero high byte are Hangul, and
             /// how many are Han or kana (`eastAsianKind(of:)`).
             var hangulUnits = 0
@@ -214,7 +215,10 @@ extension TextFileDecoder {
                     if low == 0x20 { spaceUnits += 1 }
                 }
                 if Self.isControlByte(high) || Self.isControlByte(low) { unitsWithControlBytes += 1 }
-                if high == 0x0B, (0x85...0x9F).contains(low) { tamilWithC1LowByte += 1 }
+                if followsTamilConsonant, high == 0x0B, (0xBE...0xCD).contains(low) {
+                    markedTamilConsonants += 1
+                }
+                followsTamilConsonant = high == 0x0B && (0x95...0xB9).contains(low)
                 if high != 0 {
                     nonZeroHighBytes += 1
                     if low >= 0x80 { nonZeroHighBytesWithHighBitLow += 1 }
@@ -318,11 +322,11 @@ extension TextFileDecoder {
         /// are among the high bytes, so a list of single characters, one to
         /// a line, would fit. Require at least `minimumProof` units with a control
         /// byte, with a space (a zero byte beside 0x20), or with a Tamil
-        /// letter whose low byte is uncommon in a column of 8-bit text.
+        /// sign after a consonant.
         static func isOfIndia(_ order: Order) -> Bool {
             guard order.nonZeroHighBytes >= minimumNonZeroHighBytes,
                   order.asciiTextUnits * 10 >= order.highByteCounts[0] * 9,
-                  max(order.unitsWithControlBytes, order.spaceUnits, order.tamilWithC1LowByte) >= minimumProof else { return false }
+                  max(order.unitsWithControlBytes, order.spaceUnits, order.markedTamilConsonants) >= minimumProof else { return false }
             let shared = indicHighBytes.map { order.highByteCounts[$0] }.max() ?? 0
             return shared * 100 >= order.nonZeroHighBytes * 85
         }
