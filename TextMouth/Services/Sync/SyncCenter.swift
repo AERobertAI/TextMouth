@@ -1,4 +1,5 @@
 import Foundation
+import os
 import TextMouthBase
 import TextMouthFeeds
 import TextMouthParsers
@@ -1452,6 +1453,9 @@ struct SyncCenterEnvironment {
     /// not track, has nothing to update: its key lands, so it is not asked about again.
     /// - Parameter mayDownload: whether the network allows the fetches now (`mayDownload(asked:)`).
     private func updateContents(_ updates: [SyncContentUpdate], host: any SyncLibraryHost, mayDownload: Bool) async -> Set<SyncKey> {
+        // Counted anew each time, so the status never tells of a book that has its files.
+        var shortOfRoom = 0
+        defer { if status.updatesShortOfRoom != shortOfRoom { status.updatesShortOfRoom = shortOfRoom } }
         guard !updates.isEmpty, let engine, let access, let storeID, let local, let dataDirectory else { return [] }
         let staging = local.stagingFolder
         let freeSpace = environment.freeSpace
@@ -1480,6 +1484,7 @@ struct SyncCenterEnvironment {
             // so it comes with them. A text book's text never does: this device reads the new file itself, from
             // its own old text, so every saved place moves by the words around it.
             let takesDerivedText = update.content.format.isAudio
+            let lacksRoom = OSAllocatedUnfairLock(initialState: false)
             do {
                 var outcome = try await access.withFolder { root -> StoreUpdateOutcome in
                     let fetch = StoreFetch(folder: SyncFolder(root: root, access: access), storeID: storeID, staging: staging)
@@ -1488,7 +1493,12 @@ struct SyncCenterEnvironment {
                         changesKind: takesDerivedText != book.format.isAudio,
                         source: book.bookFileURL.lastPathComponent,
                         // Read for each book: the ones before it may have filled the disk (FU21).
-                        mayFetch: { bytes in mayDownload && bytes <= freeSpace(dataDirectory) - StoreBackupBudget.reserve },
+                        mayFetch: { bytes in
+                            guard mayDownload else { return false }
+                            let fits = bytes <= freeSpace(dataDirectory) - StoreBackupBudget.reserve
+                            lacksRoom.withLock { $0 = !fits }
+                            return fits
+                        },
                         // Asked again once the files are here: the book may have been opened meanwhile.
                         mayReplace: { [weak self] in await self?.mayReplaceFiles(of: id) ?? false }
                     )
@@ -1506,6 +1516,7 @@ struct SyncCenterEnvironment {
                 // No pointer: the copy here was never this store's, and stays as it is.
                 landed.insert(key)
             } catch {
+                if lacksRoom.withLock({ $0 }) { shortOfRoom += 1 }
                 DiagnosticLog.event(.storage, "SYNC_RUN: a book another device changed keeps its files for now (\(type(of: error)))") // l10n: no (debug log text)
             }
         }

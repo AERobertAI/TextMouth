@@ -1184,7 +1184,8 @@ final class SyncChangedContentTests: XCTestCase {
     }
 
     /// Two books changed on the Mac, and the iPhone's disk has room for either, not for both. One is taken, and the other
-    /// waits until there is room again. Each used to be compared with the room there was before the first (FU21).
+    /// waits until there is room again, which the status says (FU109). Each used to be compared with the room there was
+    /// before the first (FU21).
     func testEachUpdateNeedsTheRoomThatTheOnesBeforeItLeft() async throws {
         let world = try await makeWorld()
         let other = try importBook("Another book.", on: world.mac)
@@ -1213,6 +1214,7 @@ final class SyncChangedContentTests: XCTestCase {
             await sync(phone)
             let editions = [world.phonePackage, otherPackage].map { text(of: Name.book, in: $0)?.hasPrefix(longer) }
             XCTAssertEqual(editions.filter { $0 == true }.count, taken)
+            XCTAssertEqual(phone.center.status.updatesShortOfRoom, 2 - taken)
         }
     }
 

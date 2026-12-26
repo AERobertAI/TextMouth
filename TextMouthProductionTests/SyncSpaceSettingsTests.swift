@@ -266,7 +266,7 @@ final class SyncSpaceSettingsTests: XCTestCase {
     }
 
     /// The status's details say what the device's choice left undone: books kept for want of a proven copy, and books
-    /// not downloaded for want of room, in the device's own words.
+    /// not downloaded for want of room, a changed book's new files among them, in the device's own words.
     func testTheStatusSaysWhatTheChoiceLeftUndone() {
         var status = SyncStatus()
         status.isOn = true
@@ -274,7 +274,7 @@ final class SyncSpaceSettingsTests: XCTestCase {
         XCTAssertEqual(SyncStatusLine.detailLines(for: status, time: { _ in "9:41 AM" }, isPhone: false), [])
 
         status.removalsWaiting = 3
-        status.booksShortOfRoom = 2
+        (status.booksShortOfRoom, status.updatesShortOfRoom) = (1, 1)
         XCTAssertEqual(SyncStatusLine.detailLines(for: status, time: { _ in "9:41 AM" }, isPhone: false), [
             "Staying on this Mac for now, until iCloud Drive's copies are confirmed: 3 books.",
             "There isn't room on this Mac to download 2 books. The books already here stay.",

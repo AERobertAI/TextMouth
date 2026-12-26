@@ -104,6 +104,8 @@ struct SyncStatus: Equatable, Sendable {
     var removalsWaiting = 0
     /// How many books "All books" would download but cannot, for want of room on this device (FR45).
     var booksShortOfRoom = 0
+    /// How many books of this device keep their old files, for want of room for the ones another device made (FU109).
+    var updatesShortOfRoom = 0
     /// What of the library doesn't sync, since this version can't read it (B134).
     var unreadable = SyncUnreadableParts()
     /// The titles of the books whose newest files the backup could not copy: refused for this launch, replaced here by a
