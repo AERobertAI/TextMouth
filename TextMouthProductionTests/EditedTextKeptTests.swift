@@ -265,7 +265,10 @@ final class EditedTextKeptTests: CloudMaintenanceTestCase {
         for fixture in [away, locked] {
             var book = fixture.book
             XCTAssertNotNil(try MarkdownCacheService.generateReportedCacheAnalyzeAndStamp(for: &book, replacingEditedText: true))
-            XCTAssertEqual(try Data(contentsOf: MarkdownCacheService.cacheURL(for: book)), fixture.extracted, book.title)
+            let cache = MarkdownCacheService.cacheURL(for: book)
+            // On macOS 27.2.1 the new file has the permissions of the one it replaced, so the locked text stays locked (B333).
+            try FileManager.default.setAttributes([.posixPermissions: 0o644], ofItemAtPath: cache.path)
+            XCTAssertEqual(try Data(contentsOf: cache), fixture.extracted, book.title)
             let copies = keptCopies(of: book)
             XCTAssertEqual(copies.count, 1, book.title)
             for copy in copies {

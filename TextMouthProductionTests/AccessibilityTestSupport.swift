@@ -146,12 +146,28 @@ extension XCTestCase {
 
     /// Spin the main run loop until `condition` holds or `timeout` passes,
     /// letting SwiftUI apply asynchronous view updates. Returns the outcome.
+    ///
+    /// The time is counted by the turns the app had, not by the clock: one
+    /// pass counts for a quarter of a second at most. XCTest reports a
+    /// runtime warning on the main thread, in the middle of whatever turn it
+    /// comes in, and its first report in a process reads the debug symbols of
+    /// the app and the tests: 3.5 seconds on the developer's Mac, 5.8 on
+    /// GitHub's. A wait of two seconds by the clock was over then before the
+    /// app had its next turn (B296).
     @MainActor
     func waitUntil(timeout: TimeInterval = 2, _ condition: () -> Bool) -> Bool {
-        let deadline = Date().addingTimeInterval(timeout)
+        var timeLeft = timeout
+        var passBegan = ProcessInfo.processInfo.systemUptime
         while !condition() {
-            guard Date() < deadline else { return false }
+            guard timeLeft > 0 else { return false }
             RunLoop.main.run(until: Date().addingTimeInterval(0.02))
+            let now = ProcessInfo.processInfo.systemUptime
+            // Said in the log, so that a stall of the app's own doesn't go by unseen.
+            if now - passBegan > 1 {
+                print("WAIT_HELD: the main thread was busy for \(now - passBegan) seconds in one pass of a wait")
+            }
+            timeLeft -= min(now - passBegan, 0.25)
+            passBegan = now
         }
         return true
     }
