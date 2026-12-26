@@ -726236,151 +726236,151 @@
         "ar" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "سيعيد TextMouth قراءة الصفحات الممسوحة ضوئيًا من “%@” في الخلفية، وقد يستغرق ذلك عدة دقائق. أصبح يقرأ الصفحات الممسوحة ضوئيًا أفضل مما كان عند إنشاء نص هذا الكتاب. يمكنك الضغط على “تشغيل” فورًا. سيتم الاحتفاظ بموضعك وإشاراتك المرجعية. إغلاق الكتاب يوقف القراءة ويترك النص كما هو."
+            "value" : "سيعيد TextMouth قراءة الصفحات الممسوحة ضوئيًا من “%@” في الخلفية، وقد يستغرق ذلك عدة دقائق. قد يعثر على المزيد من النص. يمكنك الضغط على “تشغيل” فورًا. سيتم الاحتفاظ بموضعك وإشاراتك المرجعية. إغلاق الكتاب يوقف القراءة ويترك النص كما هو."
           }
         },
         "bn" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "TextMouth “%@”-এর স্ক্যান করা পৃষ্ঠাগুলি ব্যাকগ্রাউন্ডে আবার পড়বে, এতে কয়েক মিনিট লাগতে পারে। এই বইয়ের পাঠ্য তৈরির সময়ের চেয়ে এখন এটি স্ক্যান ভালো পড়ে। আপনি সঙ্গে সঙ্গে “চালান” টিপতে পারেন। আপনার অবস্থান ও বুকমার্ক রাখা হয়। বইটি বন্ধ করলে পড়া থেমে যায় এবং পাঠ্য যেমন আছে তেমনই থাকে।"
+            "value" : "TextMouth “%@”-এর স্ক্যান করা পৃষ্ঠাগুলি ব্যাকগ্রাউন্ডে আবার পড়বে, এতে কয়েক মিনিট লাগতে পারে। এতে আরও পাঠ্য পাওয়া যেতে পারে। আপনি সঙ্গে সঙ্গে “চালান” টিপতে পারেন। আপনার অবস্থান ও বুকমার্ক রাখা হয়। বইটি বন্ধ করলে পড়া থেমে যায় এবং পাঠ্য যেমন আছে তেমনই থাকে।"
           }
         },
         "de" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "TextMouth liest die gescannten Seiten von „%@“ im Hintergrund erneut, was mehrere Minuten dauern kann. Es liest Scans jetzt besser als damals, als es den Text dieses Buchs erstellt hat. Du kannst sofort „Wiedergeben“ drücken. Deine Stelle und deine Lesezeichen bleiben erhalten. Wenn du das Buch schließt, endet das Lesen und der Text bleibt, wie er ist."
+            "value" : "TextMouth liest die gescannten Seiten von „%@“ im Hintergrund erneut, was mehrere Minuten dauern kann. Dabei findet es vielleicht mehr Text. Du kannst sofort „Wiedergeben“ drücken. Deine Stelle und deine Lesezeichen bleiben erhalten. Wenn du das Buch schließt, endet das Lesen und der Text bleibt, wie er ist."
           }
         },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "TextMouth will read the scanned pages of “%@” again in the background, which can take several minutes. It reads scans better now than when it made this book's text. You can press Play at once. Your place and bookmarks are kept. Closing the book stops the reading and leaves the text as it is."
+            "value" : "TextMouth will read the scanned pages of “%@” again in the background, which can take several minutes. It may find more text. You can press Play at once. Your place and bookmarks are kept. Closing the book stops the reading and leaves the text as it is."
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "TextMouth volverá a leer las páginas escaneadas de “%@” en segundo plano, lo que puede tardar varios minutos. Ahora lee los escaneos mejor que cuando creó el texto de este libro. Puedes pulsar Reproducir de inmediato. Se conservan tu posición y tus marcadores. Si cierras el libro, la lectura se detiene y el texto queda como está."
+            "value" : "TextMouth volverá a leer las páginas escaneadas de “%@” en segundo plano, lo que puede tardar varios minutos. Es posible que encuentre más texto. Puedes pulsar Reproducir de inmediato. Se conservan tu posición y tus marcadores. Si cierras el libro, la lectura se detiene y el texto queda como está."
           }
         },
         "fa" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "TextMouth صفحه‌های اسکن‌شدهٔ «%@» را در پس‌زمینه دوباره می‌خواند که ممکن است چند دقیقه طول بکشد. اکنون اسکن‌ها را بهتر از زمانی می‌خواند که متن این کتاب را ساخت. می‌توانید همین حالا «پخش» را فشار دهید. جای شما و نشانک‌هایتان حفظ می‌شوند. بستن کتاب، خواندن را متوقف می‌کند و متن را همان‌طور که هست می‌گذارد."
+            "value" : "TextMouth صفحه‌های اسکن‌شدهٔ «%@» را در پس‌زمینه دوباره می‌خواند که ممکن است چند دقیقه طول بکشد. ممکن است متن بیشتری پیدا کند. می‌توانید همین حالا «پخش» را فشار دهید. جای شما و نشانک‌هایتان حفظ می‌شوند. بستن کتاب، خواندن را متوقف می‌کند و متن را همان‌طور که هست می‌گذارد."
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "TextMouth va relire les pages numérisées de « %@ » en arrière-plan, ce qui peut prendre plusieurs minutes. Il lit maintenant mieux les pages numérisées que lorsqu’il a créé le texte de ce livre. Vous pouvez appuyer tout de suite sur Lire. Votre position et vos signets sont conservés. Si vous fermez le livre, cette relecture s’arrête et le texte reste tel quel."
+            "value" : "TextMouth va relire les pages numérisées de « %@ » en arrière-plan, ce qui peut prendre plusieurs minutes. Il pourra peut-être reconnaître davantage de texte. Vous pouvez appuyer tout de suite sur Lire. Votre position et vos signets sont conservés. Si vous fermez le livre, cette relecture s’arrête et le texte reste tel quel."
           }
         },
         "he" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "TextMouth יקרא שוב ברקע את העמודים הסרוקים של “%@”, וזה עשוי לקחת כמה דקות. עכשיו הוא קורא סריקות טוב יותר מאשר כשיצר את הטקסט של הספר הזה. אפשר ללחוץ מיד על “נגן”. המיקום והסימניות שלך נשמרים. סגירת הספר עוצרת את הקריאה ומשאירה את הטקסט כפי שהוא."
+            "value" : "TextMouth יקרא שוב ברקע את העמודים הסרוקים של “%@”, וזה עשוי לקחת כמה דקות. ייתכן שיימצא עוד טקסט. אפשר ללחוץ מיד על “נגן”. המיקום והסימניות שלך נשמרים. סגירת הספר עוצרת את הקריאה ומשאירה את הטקסט כפי שהוא."
           }
         },
         "hi" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "TextMouth “%@” के स्कैन किए गए पृष्ठों को बैकग्राउंड में फिर से पढ़ेगा, जिसमें कई मिनट लग सकते हैं। यह अब स्कैन को उस समय से बेहतर पढ़ता है जब इसने इस पुस्तक का पाठ बनाया था। आप तुरंत “चलाएँ” दबा सकते हैं। आपका स्थान और बुकमार्क बने रहेंगे। पुस्तक बंद करने पर पढ़ना रुक जाता है और पाठ जैसा है वैसा ही रहता है।"
+            "value" : "TextMouth “%@” के स्कैन किए गए पृष्ठों को बैकग्राउंड में फिर से पढ़ेगा, जिसमें कई मिनट लग सकते हैं। इस बार ज़्यादा पाठ मिल सकता है। आप तुरंत “चलाएँ” दबा सकते हैं। आपका स्थान और बुकमार्क बने रहेंगे। पुस्तक बंद करने पर पढ़ना रुक जाता है और पाठ जैसा है वैसा ही रहता है।"
           }
         },
         "id" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "TextMouth akan membaca ulang halaman pindaian “%@” di latar belakang, yang dapat memakan waktu beberapa menit. TextMouth kini membaca pindaian lebih baik daripada saat membuat teks buku ini. Anda dapat langsung menekan Putar. Posisi dan markah Anda dipertahankan. Menutup buku menghentikan pembacaan dan membiarkan teks seperti semula."
+            "value" : "TextMouth akan membaca ulang halaman pindaian “%@” di latar belakang, yang dapat memakan waktu beberapa menit. TextMouth mungkin menemukan lebih banyak teks. Anda dapat langsung menekan Putar. Posisi dan markah Anda dipertahankan. Menutup buku menghentikan pembacaan dan membiarkan teks seperti semula."
           }
         },
         "it" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "TextMouth rileggerà in background le pagine scansionate di “%@”, operazione che può richiedere diversi minuti. Ora legge le scansioni meglio di quando ha creato il testo di questo libro. Puoi premere subito Riproduci. La tua posizione e i tuoi segnalibri vengono mantenuti. Se chiudi il libro, la lettura si interrompe e il testo resta com’è."
+            "value" : "TextMouth rileggerà in background le pagine scansionate di “%@”, operazione che può richiedere diversi minuti. Potrebbe trovare più testo. Puoi premere subito Riproduci. La tua posizione e i tuoi segnalibri vengono mantenuti. Se chiudi il libro, la lettura si interrompe e il testo resta com’è."
           }
         },
         "ja" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "TextMouth は「%@」のスキャンされたページをバックグラウンドで読み込み直します。数分かかることがあります。このブックのテキストを作成したときより、スキャンをうまく読み取れるようになりました。すぐに「再生」を押せます。現在の位置とブックマークは保持されます。ブックを閉じると読み込みは停止し、テキストはそのまま残ります。"
+            "value" : "TextMouth は「%@」のスキャンされたページをバックグラウンドで読み込み直します。数分かかることがあります。さらに多くのテキストを読み取れる場合があります。すぐに「再生」を押せます。現在の位置とブックマークは保持されます。ブックを閉じると読み込みは停止し、テキストはそのまま残ります。"
           }
         },
         "ko" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "TextMouth가 “%@”의 스캔한 페이지를 백그라운드에서 다시 읽습니다. 몇 분 정도 걸릴 수 있습니다. 이 책의 텍스트를 만들 때보다 이제 스캔을 더 잘 읽습니다. 바로 재생을 누를 수 있습니다. 현재 위치와 북마크는 유지됩니다. 책을 닫으면 읽기가 중단되고 텍스트는 그대로 남습니다."
+            "value" : "TextMouth가 “%@”의 스캔한 페이지를 백그라운드에서 다시 읽습니다. 몇 분 정도 걸릴 수 있습니다. 더 많은 텍스트를 찾을 수도 있습니다. 바로 재생을 누를 수 있습니다. 현재 위치와 북마크는 유지됩니다. 책을 닫으면 읽기가 중단되고 텍스트는 그대로 남습니다."
           }
         },
         "nl" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "TextMouth leest de gescande pagina’s van “%@” op de achtergrond opnieuw, wat enkele minuten kan duren. Het leest scans nu beter dan toen het de tekst van dit boek maakte. Je kunt meteen op Speel af drukken. Je plaats en bladwijzers blijven behouden. Als je het boek sluit, stopt het lezen en blijft de tekst zoals die is."
+            "value" : "TextMouth leest de gescande pagina’s van “%@” op de achtergrond opnieuw, wat enkele minuten kan duren. Misschien vindt het meer tekst. Je kunt meteen op Speel af drukken. Je plaats en bladwijzers blijven behouden. Als je het boek sluit, stopt het lezen en blijft de tekst zoals die is."
           }
         },
         "pl" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "TextMouth ponownie odczyta w tle zeskanowane strony książki „%@”, co może potrwać kilka minut. Teraz odczytuje skany lepiej niż wtedy, gdy tworzył tekst tej książki. Możesz od razu nacisnąć Odtwórz. Twoje miejsce i zakładki zostaną zachowane. Zamknięcie książki przerywa odczytywanie i pozostawia tekst bez zmian."
+            "value" : "TextMouth ponownie odczyta w tle zeskanowane strony książki „%@”, co może potrwać kilka minut. Może znaleźć więcej tekstu. Możesz od razu nacisnąć Odtwórz. Twoje miejsce i zakładki zostaną zachowane. Zamknięcie książki przerywa odczytywanie i pozostawia tekst bez zmian."
           }
         },
         "pt-BR" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "O TextMouth vai ler novamente as páginas digitalizadas de “%@” em segundo plano, o que pode levar vários minutos. Ele agora lê digitalizações melhor do que quando criou o texto deste livro. Você pode pressionar Reproduzir imediatamente. Sua posição e seus marcadores são mantidos. Se você fechar o livro, a leitura para e o texto fica como está."
+            "value" : "O TextMouth vai ler novamente as páginas digitalizadas de “%@” em segundo plano, o que pode levar vários minutos. Talvez encontre mais texto. Você pode pressionar Reproduzir imediatamente. Sua posição e seus marcadores são mantidos. Se você fechar o livro, a leitura para e o texto fica como está."
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "TextMouth прочитает отсканированные страницы книги «%@» заново в фоновом режиме; это может занять несколько минут. Сейчас сканы читаются лучше, чем когда создавался текст этой книги. Можно сразу нажать «Воспроизвести». Ваше место и закладки сохранятся. Если закрыть книгу, чтение прекратится, а текст останется как есть."
+            "value" : "TextMouth прочитает отсканированные страницы книги «%@» заново в фоновом режиме; это может занять несколько минут. Возможно, удастся распознать больше текста. Можно сразу нажать «Воспроизвести». Ваше место и закладки сохранятся. Если закрыть книгу, чтение прекратится, а текст останется как есть."
           }
         },
         "sv" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "TextMouth läser de skannade sidorna i ”%@” igen i bakgrunden, vilket kan ta flera minuter. Skannade sidor läses bättre nu än när bokens text skapades. Du kan trycka på Spela upp direkt. Din plats och dina bokmärken behålls. Om du stänger boken avbryts läsningen och texten lämnas som den är."
+            "value" : "TextMouth läser de skannade sidorna i ”%@” igen i bakgrunden, vilket kan ta flera minuter. Det kan hända att mer text hittas. Du kan trycka på Spela upp direkt. Din plats och dina bokmärken behålls. Om du stänger boken avbryts läsningen och texten lämnas som den är."
           }
         },
         "th" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "TextMouth จะอ่านหน้าที่สแกนของ “%@” ใหม่ในเบื้องหลัง ซึ่งอาจใช้เวลาหลายนาที ตอนนี้ TextMouth อ่านหน้าที่สแกนได้ดีกว่าตอนที่สร้างข้อความของหนังสือเล่มนี้ คุณกดเล่นได้ทันที ตำแหน่งและที่คั่นหน้าของคุณจะยังอยู่ การปิดหนังสือจะหยุดการอ่านและปล่อยข้อความไว้ตามเดิม"
+            "value" : "TextMouth จะอ่านหน้าที่สแกนของ “%@” ใหม่ในเบื้องหลัง ซึ่งอาจใช้เวลาหลายนาที อาจพบข้อความเพิ่มขึ้น คุณกดเล่นได้ทันที ตำแหน่งและที่คั่นหน้าของคุณจะยังอยู่ การปิดหนังสือจะหยุดการอ่านและปล่อยข้อความไว้ตามเดิม"
           }
         },
         "tr" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "TextMouth “%@” kitabının taranmış sayfalarını arka planda yeniden okuyacak; bu birkaç dakika sürebilir. Taranmış sayfaları şimdi, bu kitabın metnini oluşturduğu zamankinden daha iyi okuyor. Oynat düğmesine hemen basabilirsiniz. Yeriniz ve yer imleriniz korunur. Kitabı kapatırsanız okuma durur ve metin olduğu gibi kalır."
+            "value" : "TextMouth “%@” kitabının taranmış sayfalarını arka planda yeniden okuyacak; bu birkaç dakika sürebilir. Daha fazla metin bulabilir. Oynat düğmesine hemen basabilirsiniz. Yeriniz ve yer imleriniz korunur. Kitabı kapatırsanız okuma durur ve metin olduğu gibi kalır."
           }
         },
         "uk" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "TextMouth знову прочитає відскановані сторінки книги «%@» у фоновому режимі; це може тривати кілька хвилин. Тепер скани читаються краще, ніж коли створювався текст цієї книги. Можна відразу натиснути «Відтворити». Ваше місце й закладки збережуться. Якщо закрити книгу, читання припиниться, а текст залишиться без змін."
+            "value" : "TextMouth знову прочитає відскановані сторінки книги «%@» у фоновому режимі; це може тривати кілька хвилин. Можливо, вдасться розпізнати більше тексту. Можна відразу натиснути «Відтворити». Ваше місце й закладки збережуться. Якщо закрити книгу, читання припиниться, а текст залишиться без змін."
           }
         },
         "ur" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "TextMouth “%@” کے اسکین شدہ صفحات کو پس منظر میں دوبارہ پڑھے گا، جس میں کئی منٹ لگ سکتے ہیں۔ یہ اب اسکین کو اس وقت سے بہتر پڑھتا ہے جب اس نے اس کتاب کا متن بنایا تھا۔ آپ فوراً “چلائیں” دبا سکتے ہیں۔ آپ کی جگہ اور بک مارک برقرار رہتے ہیں۔ کتاب بند کرنے سے پڑھنا رک جاتا ہے اور متن جیسا ہے ویسا ہی رہتا ہے۔"
+            "value" : "TextMouth “%@” کے اسکین شدہ صفحات کو پس منظر میں دوبارہ پڑھے گا، جس میں کئی منٹ لگ سکتے ہیں۔ ممکن ہے اس بار مزید متن ملے۔ آپ فوراً “چلائیں” دبا سکتے ہیں۔ آپ کی جگہ اور بک مارک برقرار رہتے ہیں۔ کتاب بند کرنے سے پڑھنا رک جاتا ہے اور متن جیسا ہے ویسا ہی رہتا ہے۔"
           }
         },
         "vi" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "TextMouth sẽ đọc lại các trang quét của “%@” trong nền, việc này có thể mất vài phút. Hiện TextMouth đọc bản quét tốt hơn so với khi tạo văn bản của sách này. Bạn có thể nhấn Phát ngay. Vị trí và dấu trang của bạn được giữ lại. Đóng sách sẽ dừng việc đọc lại và giữ nguyên văn bản."
+            "value" : "TextMouth sẽ đọc lại các trang quét của “%@” trong nền, việc này có thể mất vài phút. TextMouth có thể tìm thấy thêm văn bản. Bạn có thể nhấn Phát ngay. Vị trí và dấu trang của bạn được giữ lại. Đóng sách sẽ dừng việc đọc lại và giữ nguyên văn bản."
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "TextMouth 将在后台重新读取“%@”的扫描页面，可能需要几分钟。与当初生成这本图书的文本时相比，它现在读取扫描件的效果更好。你可以立即按“播放”。你的位置和书签会保留。关闭图书会停止读取，文本保持原样。"
+            "value" : "TextMouth 将在后台重新读取“%@”的扫描页面，可能需要几分钟。这次可能会识别出更多文本。你可以立即按“播放”。你的位置和书签会保留。关闭图书会停止读取，文本保持原样。"
           }
         },
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "TextMouth 將在背景重新讀取「%@」的掃描頁面，可能需要幾分鐘。與當初產生這本書籍的文字時相比，它現在讀取掃描頁面的效果更好。你可以立即按「播放」。你的位置和書籤會保留。關閉書籍會停止讀取，文字維持原樣。"
+            "value" : "TextMouth 將在背景重新讀取「%@」的掃描頁面，可能需要幾分鐘。這次可能會辨識出更多文字。你可以立即按「播放」。你的位置和書籤會保留。關閉書籍會停止讀取，文字維持原樣。"
           }
         }
       }
