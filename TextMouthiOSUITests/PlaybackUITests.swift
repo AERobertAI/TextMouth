@@ -423,7 +423,8 @@ final class PlaybackUITests: TextMouthUITestCase {
         for answer in ["Cancel", "Remove"] {
             XCTAssertTrue(row.appears(within: Self.patience), "No row for the book before \(answer):\n\(app.debugDescription)")
             row.press(forDuration: 1.5)
-            tap(app.buttons["Remove from Library"], until: question, in: app, what: "Remove from Library")
+            let command = "Remove from Library..."
+            tap(app.buttons[command], until: question, in: app, what: command)
             let words = question.staticTexts.allElementsBoundByIndex.map(\.label)
             XCTAssertTrue(words.contains { $0.hasSuffix(" “\(Self.bookTitle)” stops playing and closes.") }, "\(words)")
             keepScreenshot(of: app, named: "Library, removing the book that plays, before \(answer)")
