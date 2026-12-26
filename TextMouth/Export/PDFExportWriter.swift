@@ -60,7 +60,7 @@ package struct PDFExportWriter: TextExportFileWriter {
         let drawn = url.deletingLastPathComponent()
             .appendingPathComponent(".\(UUID().uuidString).pdf-pages") // l10n: no (a scratch file's name)
         defer { try? FileManager.default.removeItem(at: drawn) }
-        let drawing = try PDFPageComposer.draw(document, to: drawn, cancellation: cancellation)
+        let drawing = try PDFPageComposer.draw(document, to: PDFDrawingFile(PDFOutput(creating: drawn)), cancellation: cancellation)
         try cancellation.checkCancelled()
         try PDFFileRewriter.rewrite(
             drawn,

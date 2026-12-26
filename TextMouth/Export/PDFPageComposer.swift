@@ -80,6 +80,55 @@ struct PDFDrawing {
     var outline: [PDFOutlineEntry]
 }
 
+/// The file Core Graphics draws the pages into. Core Graphics can write a file
+/// itself, but says nothing when a write fails: on a full disk the pages would
+/// end somewhere, and the export would blame their shape. So it hands its
+/// bytes over, and the first error is kept for the composer to throw.
+final class PDFDrawingFile {
+    /// Where the bytes go.
+    private var output: PDFOutput
+    /// The first error a write met.
+    private var error: Error?
+
+    /// A file drawn into `output`.
+    init(_ output: PDFOutput) {
+        self.output = output
+    }
+
+    /// What Core Graphics hands its bytes to, which keeps this file as long as it lives.
+    func consumer() -> CGDataConsumer? {
+        var callbacks = CGDataConsumerCallbacks(
+            putBytes: { file, bytes, count in
+                guard let file else { return 0 }
+                Unmanaged<PDFDrawingFile>.fromOpaque(file).takeUnretainedValue().write(UnsafeRawBufferPointer(start: bytes, count: count))
+                return count
+            },
+            releaseConsumer: { file in
+                if let file { Unmanaged<PDFDrawingFile>.fromOpaque(file).release() }
+            }
+        )
+        return CGDataConsumer(info: Unmanaged.passRetained(self).toOpaque(), cbks: &callbacks)
+    }
+
+    /// Writes `bytes`, unless a write failed before.
+    private func write(_ bytes: UnsafeRawBufferPointer) {
+        guard error == nil else { return }
+        do { try output.write(bytes) } catch { self.error = error }
+    }
+
+    /// Throws the error a write met, if one did.
+    func checkWritten() throws {
+        if let error { throw error }
+    }
+
+    /// Writes what is gathered and closes the file.
+    /// - Throws: the first error any write met.
+    func close() throws {
+        try checkWritten()
+        try output.close()
+    }
+}
+
 // MARK: - The Composer
 
 /// Draws an `ExportDocument` as the pages of a PDF with Core Text, and records
@@ -99,8 +148,9 @@ struct PDFDrawing {
 final class PDFPageComposer {
     // MARK: What It Draws With
 
-    /// The PDF being drawn.
+    /// The PDF being drawn, and the file it is drawn into.
     private let context: CGContext
+    private let file: PDFDrawingFile
     /// Checked between blocks, rows, and pages.
     private let cancellation: BookExportCancellation
     /// Whether the book's language is written from right to left, which sets its
@@ -226,39 +276,43 @@ final class PDFPageComposer {
 
     // MARK: Drawing a Document
 
-    /// Draws `document` as a new PDF file at `url`, and answers its structure
-    /// and its headings.
-    /// - Throws: `PDFExportError` when Core Graphics makes no file there, and
-    ///   `CancellationError` when stopped: a file half drawn is then left for
-    ///   the caller to remove.
-    static func draw(_ document: ExportDocument, to url: URL, cancellation: BookExportCancellation) throws -> PDFDrawing {
+    /// Draws `document` as a PDF into `file`, and answers its structure and its
+    /// headings.
+    /// - Throws: what writing the file threw, `PDFExportError` when Core
+    ///   Graphics makes no PDF, and `CancellationError` when stopped: a file
+    ///   half drawn is then left for the caller to remove.
+    static func draw(_ document: ExportDocument, to file: PDFDrawingFile, cancellation: BookExportCancellation) throws -> PDFDrawing {
         var box = CGRect(origin: .zero, size: PDFPageLook.pageSize)
         var information: [CFString: Any] = [kCGPDFContextCreator: "TextMouth"] // l10n: no (the app's name)
         if XMLEscaping.hasVisibleText(document.book.title) { information[kCGPDFContextTitle] = document.book.title }
         if let author = document.book.author, XMLEscaping.hasVisibleText(author) { information[kCGPDFContextAuthor] = author }
-        guard let context = CGContext(url as CFURL, mediaBox: &box, information as CFDictionary) else {
+        guard let consumer = file.consumer(), let context = CGContext(consumer: consumer, mediaBox: &box, information as CFDictionary) else {
             throw PDFExportError(detail: "Core Graphics made no PDF context") // l10n: no (log text)
         }
         let composer = PDFPageComposer(
-            context: context, cancellation: cancellation,
+            context: context, file: file, cancellation: cancellation,
             isRightToLeft: document.book.knownLanguage.map(ExportTextDirection.isRightToLeft) ?? false
         )
-        // The file is ended however the drawing ends, so nothing is left open.
-        defer {
+        do {
+            // The PDF is ended however the drawing ends, so nothing is left open.
+            defer {
+                composer.endPage()
+                context.closePDF()
+            }
+            try composer.compose(document)
             composer.endPage()
-            context.closePDF()
+            composer.structure.putCutContentInSpans()
+            composer.addOutline()
+            context.addDocumentMetadata(PDFDocumentMetadata.packet(for: document.book, outline: composer.outline) as CFData)
         }
-        try composer.compose(document)
-        composer.endPage()
-        composer.structure.putCutContentInSpans()
-        composer.addOutline()
-        context.addDocumentMetadata(PDFDocumentMetadata.packet(for: document.book, outline: composer.outline) as CFData)
+        try file.close()
         return PDFDrawing(structure: composer.structure, outline: composer.outline)
     }
 
-    /// A composer that draws into `context`.
-    private init(context: CGContext, cancellation: BookExportCancellation, isRightToLeft: Bool) {
+    /// A composer that draws into `context`, whose bytes go to `file`.
+    private init(context: CGContext, file: PDFDrawingFile, cancellation: BookExportCancellation, isRightToLeft: Bool) {
         self.context = context
+        self.file = file
         self.cancellation = cancellation
         self.isRightToLeft = isRightToLeft
     }
@@ -304,10 +358,11 @@ final class PDFPageComposer {
         pageIsOpen = false
     }
 
-    /// Ends the page and opens the next, unless the export is to stop.
+    /// Ends the page and opens the next, unless the export is to stop, or the file can't be written any more.
     private func newPage() throws {
         endPage()
         try cancellation.checkCancelled()
+        try file.checkWritten()
         beginPage()
     }
 

@@ -513,6 +513,21 @@ final class PDFExportWriterTests: XCTestCase {
         XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: folder.path), ["Taken.pdf"])
     }
 
+    /// A write that fails while the pages are drawn, as on a full disk, is the
+    /// error thrown. Core Graphics says nothing of one: the pages would only
+    /// end somewhere, and be refused for their shape.
+    func testAWriteThatFailsWhileThePagesAreDrawnIsTheErrorThrown() throws {
+        let folder = try makeSandboxDirectory("PDF Export Unwritten")
+        let url = folder.appendingPathComponent("Drawn.pdf")
+        try Data().write(to: url)
+        let document = ExportDocument(book: ExportBookDetails(title: "Unwritten"), blocks: [.paragraph([ExportRun("Words.")])])
+        // A file open for reading takes no writes.
+        let file = PDFDrawingFile(PDFOutput(to: try FileHandle(forReadingFrom: url)))
+        XCTAssertThrowsError(try PDFPageComposer.draw(document, to: file, cancellation: BookExportCancellation())) { error in
+            XCTAssertEqual((error as NSError).domain, NSCocoaErrorDomain, "\(error)")
+        }
+    }
+
     /// Pages that are not of the shape the tags are written into are refused
     /// with the export's sentence, and no file is made: there is no PDF
     /// without its tags. The log gets what was found, in English.
@@ -521,7 +536,7 @@ final class PDFExportWriterTests: XCTestCase {
         let target = folder.appendingPathComponent("Out.pdf")
         let document = ExportDocument(book: ExportBookDetails(title: "Shape"), blocks: [.paragraph([ExportRun("Words.")])])
         let drawn = folder.appendingPathComponent("Drawn.pdf")
-        let drawing = try PDFPageComposer.draw(document, to: drawn, cancellation: BookExportCancellation())
+        let drawing = try PDFPageComposer.draw(document, to: PDFDrawingFile(PDFOutput(creating: drawn)), cancellation: BookExportCancellation())
 
         // Not a PDF at all.
         let text = folder.appendingPathComponent("Text.pdf")

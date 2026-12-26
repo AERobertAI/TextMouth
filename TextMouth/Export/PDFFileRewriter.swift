@@ -241,7 +241,7 @@ struct PDFDrawnFile {
 
 /// Writes a file a buffer at a time, counting the bytes, so the rewriter knows
 /// where each object begins.
-private struct PDFOutput {
+struct PDFOutput {
     /// The file written to.
     private let handle: FileHandle
     /// The bytes not yet written.
@@ -256,7 +256,12 @@ private struct PDFOutput {
     /// - Throws: what creating the file throws, a file already there included.
     init(creating url: URL) throws {
         try Data().write(to: url, options: .withoutOverwriting)
-        handle = try FileHandle(forWritingTo: url)
+        try self.init(to: FileHandle(forWritingTo: url))
+    }
+
+    /// An output into the file that `handle` writes to.
+    init(to handle: FileHandle) {
+        self.handle = handle
     }
 
     /// Adds `data` to the file.
