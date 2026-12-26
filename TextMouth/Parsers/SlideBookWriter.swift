@@ -47,7 +47,8 @@ package enum SlideBookWriter {
         for (index, slide) in shown.enumerated() {
             // The first slide's page begins the body (`firstPageNumber`);
             // each later slide's begins its heading.
-            margins.begin(slide.margins)
+            // A slide number set apart belongs to the heading alone.
+            margins.begin(slide.margins, readsSeparatePage: false)
             document.blocks += blocks(
                 of: slide, margins: margins.take(page: String(slide.number)), beginsWithPageBreak: index > 0
             )

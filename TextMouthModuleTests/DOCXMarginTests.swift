@@ -217,8 +217,8 @@ final class DOCXMarginTests: XCTestCase {
 
     /// The page's number is that of the page the header is read on, in the
     /// section's own numbering, or what the file last showed when the book has
-    /// no pages. Two headers that differ in it alone are one, and a header
-    /// that is nothing else is silent: the book says its pages itself.
+    /// no pages. Two headers that differ in it alone are one, and a number
+    /// repeated in the footer is spoken just once.
     func testThePageNumberOfAHeader() throws {
         let numbered = marginXML(docxParagraph(docxRun("Tides, page ") + field("PAGE \\* MERGEFORMAT", "7")))
         let simple = marginXML(docxParagraph(docxRun("Tides, page ") + "<w:fldSimple w:instr=\" PAGE \">\(docxRun("9"))</w:fldSimple>"))
@@ -230,6 +230,10 @@ final class DOCXMarginTests: XCTestCase {
             try heard(markdown(body, margins: margins, as: .headersAndFooters, includesPages: true)), ["Header: Tides, page iv", "One", "Two"]
         )
         XCTAssertEqual(try heard(markdown(body, margins: margins, as: .headersAndFooters)), ["Header: Tides, page 7", "One", "Two"])
+        let only = docxParagraph(docxRun("Words")) + "<w:sectPr>\(reference("footer", "f"))<w:pgNumType w:fmt=\"lowerRoman\" w:start=\"4\"/></w:sectPr>"
+        XCTAssertEqual(try heard(markdown(only, margins: margins, as: .neither)), ["Words"])
+        XCTAssertEqual(try heard(markdown(only, margins: margins, as: .headersAndFooters)), ["Page 7", "Words"])
+        XCTAssertEqual(try heard(markdown(only, margins: margins, as: .headersAndFooters, includesPages: true)), ["Page iv", "Words"])
     }
 
     /// A date is read as the file last showed it. A heading that the header
@@ -356,7 +360,12 @@ final class MarginTrackerTests: XCTestCase {
         tracker.begin([
             MarginText(.header, lines: ["Tides\t\(page)"]), MarginText(.header, lines: ["\(page)", "Tides"]), MarginText(.footer, lines: ["Tides"]),
         ])
-        XCTAssertEqual(tracker.take(page: "5"), ["Header: Tides", "Footer: Tides"])
+        XCTAssertEqual(tracker.take(page: "5"), ["Header: Tides", "Footer: Tides", "Page 5"])
+        XCTAssertEqual(tracker.take(page: "5"), [])
+        tracker.begin([MarginText(.footer, lines: [page])])
+        XCTAssertEqual(tracker.take(page: "5"), [], "another margin repeated the page")
+        tracker.begin([MarginText(.footer, lines: [page])])
+        XCTAssertEqual(tracker.take(page: "6"), ["Page 6"])
     }
 
     /// A file that holds the marks of the page's number itself can't pretend

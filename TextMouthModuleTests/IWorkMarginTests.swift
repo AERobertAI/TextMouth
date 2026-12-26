@@ -79,7 +79,7 @@ final class IWorkMarginTests: XCTestCase {
     }
 
     /// The page's number and the count of pages read as the file last showed
-    /// them, and a header that is only a number is not read.
+    /// them, and a number on its own is read unless another line says it.
     func testTheNumbersInAHeader() throws {
         let number = { (identifier: UInt64, kind: UInt64, shown: String) in
             IWorkFixtureObject(identifier, 2043, [.message(1, [.int(2, kind)]), .string(3, shown)])
@@ -92,6 +92,9 @@ final class IWorkMarginTests: XCTestCase {
         ]
         XCTAssertEqual(try lines(objects, as: .headersAndFooters), ["P: Header: Page 3 of 12", "P: Words."])
         XCTAssertEqual(try lines(objects, as: .neither), ["P: Words."])
+        let only = objects.filter { $0.identifier != 131 }
+        XCTAssertEqual(try lines(only, as: .headersAndFooters), ["P: Page 3", "P: Words."])
+        XCTAssertEqual(try lines(only, as: .neither), ["P: Words."])
     }
 
     /// The two characters that mark a page's number in a header are taken out

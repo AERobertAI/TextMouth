@@ -139,6 +139,10 @@ final class OpenDocumentMarginTests: XCTestCase {
             try officeHeard(html(paragraph("Words"), masters: masters, as: .headersAndFooters, includesPages: true)),
             ["Header: Boxed, Harbour Report, 3 May 2026, Page 1 of 12", "Words"]
         )
+        let only = master("Standard", margin("footer", "- <text:page-number>7</text:page-number> -"))
+        XCTAssertEqual(try officeHeard(html(paragraph("Words"), masters: only, as: .neither)), ["Words"])
+        XCTAssertEqual(try officeHeard(html(paragraph("Words"), masters: only, as: .headersAndFooters)), ["Page 7", "Words"])
+        XCTAssertEqual(try officeHeard(html(paragraph("Words"), masters: only, as: .headersAndFooters, includesPages: true)), ["Page 1", "Words"])
     }
 
     /// A header stands on the page its section begins, after that page's
@@ -299,6 +303,10 @@ final class WordMLMarginTests: XCTestCase {
         XCTAssertEqual(try officeHeard(html(body, as: .headersAndFooters)), ["One", "Two", "Header: Harbour Report, page 7", "Three"])
         let paged = try html("<wx:sect>\(body.replacingOccurrences(of: "Two</w:t></w:r></w:p>", with: "Two</w:t></w:r></w:p></wx:sect><wx:sect>"))</wx:sect>", as: .headersAndFooters, includesPages: true)
         XCTAssertEqual(try officeHeard(paged), ["One", "Two", "Header: Harbour Report, page 3", "Three"])
+        let only = paragraph(run("Words")) + "<w:sectPr>\(footer)</w:sectPr>"
+        XCTAssertEqual(try officeHeard(html(only, as: .neither)), ["Words"])
+        XCTAssertEqual(try officeHeard(html(only, as: .headersAndFooters)), ["Page 7", "Words"])
+        XCTAssertEqual(try officeHeard(html(only, as: .headersAndFooters, includesPages: true)), ["Page 1", "Words"])
     }
 
     // MARK: - Comments

@@ -134,6 +134,10 @@ final class WordDocumentMarginTests: XCTestCase {
         let builder = document([([Run("One")], [:]), ([Run("Two")], [.oddHeader: header, .oddFooter: [Run("- \u{13} PAGE \u{14}7\u{15} -")]])])
         XCTAssertEqual(try heard(builder, as: .headersAndFooters), ["One", "Header: Harbour Report, page 7 of 12", "Two"])
         XCTAssertEqual(try heard(builder, as: .headersAndFooters, pages: true), ["One", "Header: Harbour Report, page 2 of 12", "Two"])
+        let only = document([([Run("Words")], [.oddFooter: [Run("\u{13} PAGE \u{14}7\u{15}")]])])
+        XCTAssertEqual(try heard(only, as: .neither, pages: true), ["Words"])
+        XCTAssertEqual(try heard(only, as: .headersAndFooters, pages: true), ["Page 1", "Words"])
+        XCTAssertEqual(try heard(only, as: .headersAndFooters), ["Page 7", "Words"])
     }
 
     /// A section may begin with a table, whose first cell may be empty: the
