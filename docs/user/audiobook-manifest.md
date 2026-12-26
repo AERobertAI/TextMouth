@@ -182,9 +182,9 @@ The import checks:
 - Your place, bookmarks, and skipped headings stay on their tracks, at the same time into each; titles and group headings change only the headings.
 - On the iPhone, the command is Edit Manifest…, in the reader's Book Actions menu and among the book's row's commands in the Library, and the manifest opens in TextMouth's own editor (see [The editor on the iPhone](reader-on-iphone.md#the-editor)).
   Save in the editor is the save: a good manifest closes the editor and rearranges the book, and a mistake stays in the editor with "Manifest not updated" and the mistake above it.
-  Closing the editor after a mistake puts the manifest back as TextMouth last took it.
+  TextMouth tries at once to put the manifest back as it last took it, leaving a newer change alone.
   While some of the book's tracks are only in the cloud, Save says that the book isn't downloaded; press it again once they are here.
-  Changes you have not saved are kept, so iOS ending TextMouth in the background loses none of them.
+  If iOS ends TextMouth in the background, the editor opens on the draft it could keep the next time.
   The explanation stands above the manifest the first time, and there is no Edit Manifest With….
 - A book open in a reader shows its new headings at once.
   One that is playing plays on without a break, then goes on to the next track in the new order.
