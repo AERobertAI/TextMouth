@@ -511381,6 +511381,162 @@
         }
       }
     },
+    "libraryViewModel.closedWhileReading" : {
+      "comment" : "Message of an alert at launch, whose title is a book's title. The app crashed, or was ended, while it read that book's file by itself, as it does after an update. \"It\" is the book.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "أُغلق TextMouth أثناء تحديث هذا الكتاب، لذلك يبقى الكتاب كما كان حتى الإصدار التالي من TextMouth. قد يؤدي فتحه إلى إغلاق TextMouth مرة أخرى."
+          }
+        },
+        "bn" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "এই বইটি আপডেট করার সময় TextMouth বন্ধ হয়ে গিয়েছিল, তাই TextMouth-এর পরবর্তী সংস্করণ পর্যন্ত বইটি যেমন ছিল তেমনই থাকবে। এটি খুললে TextMouth আবার বন্ধ হয়ে যেতে পারে।"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth wurde beendet, während es dieses Buch auf den neuesten Stand brachte. Das Buch bleibt deshalb bis zur nächsten Version von TextMouth, wie es war. Wenn du es öffnest, wird TextMouth möglicherweise wieder beendet."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "TextMouth closed while it was bringing this book up to date, so the book stays as it was until the next version of TextMouth. Opening it may close TextMouth again."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth se cerró mientras ponía al día este libro, así que el libro se queda como estaba hasta la próxima versión de TextMouth. Si lo abres, TextMouth podría cerrarse otra vez."
+          }
+        },
+        "fa" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth هنگام به‌روزرسانی این کتاب بسته شد، بنابراین کتاب تا نسخهٔ بعدی TextMouth همان‌طور که بود می‌ماند. باز کردن آن ممکن است دوباره TextMouth را ببندد."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth s’est fermé pendant la mise à jour de ce livre ; le livre reste donc tel qu’il était jusqu’à la prochaine version de TextMouth. L’ouvrir peut fermer TextMouth à nouveau."
+          }
+        },
+        "he" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth נסגר בזמן עדכון הספר הזה, ולכן הספר יישאר כפי שהיה עד לגרסה הבאה של TextMouth. פתיחת הספר עלולה לסגור את TextMouth שוב."
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "इस पुस्तक को अपडेट करते समय TextMouth बंद हो गया, इसलिए TextMouth के अगले वर्ज़न तक पुस्तक वैसी ही रहेगी जैसी थी। इसे खोलने से TextMouth फिर से बंद हो सकता है।"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth tertutup saat memperbarui buku ini, jadi buku tetap seperti semula sampai versi TextMouth berikutnya. Membukanya dapat membuat TextMouth tertutup lagi."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth si è chiuso mentre aggiornava questo libro, quindi il libro resta com’era fino alla prossima versione di TextMouth. Aprirlo potrebbe far chiudere di nuovo TextMouth."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth はこのブックを更新している間に終了したため、TextMouth の次のバージョンまでブックは元のままになります。開くと、TextMouth が再び終了することがあります。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth가 이 책을 업데이트하는 중에 종료되어, TextMouth의 다음 버전까지 책은 이전 상태 그대로 유지됩니다. 책을 열면 TextMouth가 다시 종료될 수 있습니다."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth werd gesloten tijdens het bijwerken van dit boek, dus het boek blijft zoals het was tot de volgende versie van TextMouth. Als je het opent, wordt TextMouth mogelijk opnieuw gesloten."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth zamknął się podczas aktualizowania tej książki, więc książka pozostanie taka, jaka była, do następnej wersji TextMouth. Otwarcie jej może ponownie zamknąć TextMouth."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "O TextMouth fechou enquanto atualizava este livro, então o livro fica como estava até a próxima versão do TextMouth. Abri-lo pode fechar o TextMouth de novo."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth закрылся, когда обновлял данные этой книги, поэтому книга останется прежней до следующей версии TextMouth. Если открыть её, TextMouth может снова закрыться."
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth stängdes medan den här boken uppdaterades, så boken förblir som den var till nästa version av TextMouth. Om du öppnar den kan TextMouth stängas igen."
+          }
+        },
+        "th" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth ปิดลงขณะอัปเดตหนังสือเล่มนี้ หนังสือจึงจะคงอยู่ตามเดิมจนกว่าจะถึง TextMouth เวอร์ชันถัดไป การเปิดหนังสืออาจทำให้ TextMouth ปิดลงอีกครั้ง"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth bu kitabı güncellerken kapandı, bu yüzden kitap TextMouth’un bir sonraki sürümüne kadar olduğu gibi kalacak. Kitabı açmak TextMouth’u yeniden kapatabilir."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth закрився, коли оновлював дані цієї книги, тому книга залишиться такою, як була, до наступної версії TextMouth. Якщо відкрити її, TextMouth може знову закритися."
+          }
+        },
+        "ur" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "اس کتاب کو اپ ڈیٹ کرتے وقت TextMouth بند ہو گیا، اس لیے TextMouth کے اگلے ورژن تک کتاب ویسی ہی رہے گی جیسی تھی۔ اسے کھولنے سے TextMouth دوبارہ بند ہو سکتا ہے۔"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth đã đóng khi đang cập nhật sách này, nên sách được giữ nguyên cho đến phiên bản TextMouth tiếp theo. Mở sách có thể lại khiến TextMouth đóng."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth 在更新这本图书时关闭，因此在 TextMouth 的下一版本之前，这本图书会保持原样。打开它可能会使 TextMouth 再次关闭。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth 在更新這本書時關閉了，因此在 TextMouth 的下一版本之前，這本書會保持原樣。打開它可能會使 TextMouth 再次關閉。"
+          }
+        }
+      }
+    },
     "libraryViewModel.couldNotCreateFolder" : {
       "comment" : "Start of the error message when a new folder could not be created. The reason follows it after a colon.",
       "extractionState" : "manual",

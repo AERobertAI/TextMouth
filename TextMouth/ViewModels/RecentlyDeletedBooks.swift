@@ -135,6 +135,34 @@ extension LibraryViewModel {
         return shared
     }
 
+    /// Whether a row of the library, or one this TextMouth can't read, names
+    /// the package `former` had: a row that has since been given another
+    /// package, so that every row still naming the old one is another
+    /// book's (`removeReplacedPackage(of:)`).
+    /// - Parameter id: A row to pass over: that of `former` while it is listed.
+    func isPackageNamed(like former: Book, besides id: UUID? = nil) -> Bool {
+        library.keptRowPackages.owns(folderPath: former.folderPath, tmbDirectoryName: former.tmbDirectoryName)
+            || bookNamingPackage(of: former, besides: id) != nil
+    }
+
+    /// The first book but `id` whose row names the package of `former`.
+    private func bookNamingPackage(of former: Book, besides id: UUID? = nil) -> Book? {
+        let key = RecentlyDeleted.Recovery.key(former)
+        return library.books.first { $0.id != id && !$0.isFeedItem && RecentlyDeleted.Recovery.key($0) == key }
+    }
+
+    /// Makes the package that `former` shared, and has left, the other
+    /// book's: its record may still name `former`, which a rebuilt index
+    /// would then list again in the other's place. Text edited by hand is in
+    /// the one content.md, so the mark that keeps it goes along. The record
+    /// is written at once: until then the package holds the place and the
+    /// bookmarks of a book that is gone, and nothing of the one that stays.
+    func handOverPackage(of former: Book) {
+        guard let heir = bookNamingPackage(of: former) else { return }
+        updateBook(id: heir.id) { $0.editedText = $0.editedText ?? former.editedText }
+        LibraryPersistenceService.writePendingBookInfoNow(bookID: heir.id)
+    }
+
     /// Both the folder loop and all single and multiple removals use this
     /// boundary. The phone keeps packages, including cloud placeholders.
     /// - Parameter delete: Deletes the Mac's package; a test gives its own.
@@ -184,7 +212,7 @@ extension LibraryViewModel {
         guard let bin = recentlyDeleted, !pending.isEmpty else {
             // On a syncing Mac, finish the index before returning from the
             // command. A launch with the old row must treat it as a survivor.
-            if SyncCenter.shared.status.isOn { _ = LibraryPersistenceService.saveAndWait(library) }
+            if SyncCenter.shared.maySendRemovals(from: self) { _ = LibraryPersistenceService.saveAndWait(library) }
             else { save() }
             return
         }

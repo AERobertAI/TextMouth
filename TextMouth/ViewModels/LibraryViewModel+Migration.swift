@@ -615,7 +615,9 @@ extension LibraryViewModel {
             // An audiobook the analyzer refuses launch after launch is left
             // until it, TextMouth, or the system changes (B105).
             guard !book.format.isAudio || !AudioAnalysisFailures.stillStands(for: book) else { return nil }
-            return try access.read(book.bookFileURL) {
+            // So is a book that ended TextMouth as it was read (B298).
+            guard !ReadingNotes.closedTextMouth(book) else { return nil }
+            return try access.read(book.bookFileURL) { try ReadingNotes.whileReading(book) {
                 guard try needsContentAnalysis(book) || recordHoldsOtherWordCount(than: book) else { return nil }
                 let analysis = try BookContentAnalysisService.load(
                     book: book,
@@ -633,7 +635,7 @@ extension LibraryViewModel {
                     movedPlaces: analysis.movedPlaces
                 ) else { return nil }
                 return ContentAnalysisSummary(committed: committed, movedPlaces: analysis.movedPlaces)
-            }
+            } }
         } catch where DatalessFiles.isDownloadRefusal(error) {
             skips.record(book)
             return nil
@@ -653,9 +655,9 @@ extension LibraryViewModel {
     /// `RereadJournal`), and each conversion of audio that a stop left with a
     /// converted file beside its source is settled
     /// (`settleStoppedConversions(access:)`). Then each pass on a
-    /// background queue: first, once for each library, the titles and
-    /// authors edited by hand before FR17 kept in their books' manifests,
-    /// queued at once on the manifest sessions' queue, so it comes before
+    /// background queue: first, once for each library, the titles, authors
+    /// and details typed before manifests took them kept in their books'
+    /// manifests, queued at once on the manifest sessions' queue, so it comes before
     /// every look at a manifest, a reader's included
     /// (`keepHandEditedTitlesInManifestsOnce`); beside them all, once for
     /// each library, its Ogg audio converted to AAC, a book at a time
@@ -681,6 +683,9 @@ extension LibraryViewModel {
         settleStoppedRereads(access: access)
         // So is a conversion that was stopped as its files took their places (FU107).
         settleStoppedConversions(access: access)
+        // A book that ended TextMouth as it was read is named before the
+        // passes, which leave it alone, begin (B298).
+        tellOfBooksThatClosedTextMouth()
         keepHandEditedTitlesInManifestsOnce(access: access)
         // Ogg audio is converted to AAC beside the other passes, a book at a
         // time, since a large book takes minutes (B06).
@@ -874,9 +879,10 @@ extension LibraryViewModel {
                     return hasResizedTextCacheFile(book, isDataless: access.isDataless)
                         || hasRedatedTextCache(book, isDataless: access.isDataless)
                 }()
-                // A protected book has no cache to keep up to date (FR41);
-                // asked last, since it looks at the file.
-                return needsUpdate && !book.isPasswordProtected
+                // A protected book has no cache to keep up to date (FR41),
+                // and one that ended TextMouth as it was read is left alone
+                // (B298); asked last, since both look at files.
+                return needsUpdate && !book.isPasswordProtected && !ReadingNotes.closedTextMouth(book)
             }
         }
     }
@@ -1268,12 +1274,12 @@ extension LibraryViewModel {
         do {
             try access.requireOnThisMac(book, reading: needed)
             stamp = FileStamp(of: book.bookFileURL)
-            return try access.read(book.bookFileURL) {
+            return try access.read(book.bookFileURL) { try ReadingNotes.whileReading(book) {
                 try committedTextCache(
                     of: book, force: force, from: source, adoptingTableCommas: adoptingTableCommas,
                     reading: needed, access: access, pages: pages, isOpenInReader: isOpenInReader
                 )
-            }
+            } }
         } catch where DatalessFiles.isDownloadRefusal(error) {
             skips.record(book)
             pages?.record(.skippedInCloud)

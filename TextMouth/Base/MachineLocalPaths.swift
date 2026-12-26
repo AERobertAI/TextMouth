@@ -77,6 +77,15 @@ package enum MachineLocalPaths {
         root.appendingPathComponent("Conversion Journals", isDirectory: true)
     }
 
+    /// A note of each book whose file TextMouth reads by itself at this
+    /// moment (`ReadingNotes`, B298): this device's own, never in the data
+    /// directory. A launch that finds one was ended by that reading, and
+    /// leaves the book as it is. Not in the Caches folder, which the system
+    /// may empty between the two.
+    package static var readingNotes: URL {
+        root.appendingPathComponent("Reading Notes", isDirectory: true)
+    }
+
     /// Archives being extracted for import, while the data directory is on
     /// the startup volume.
     package static var archiveExtraction: URL {

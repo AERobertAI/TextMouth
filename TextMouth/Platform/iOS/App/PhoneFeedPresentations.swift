@@ -64,7 +64,7 @@ struct PhoneFeedPresentations: ViewModifier {
                     onUnsubscribe: { confirmation in presenter.confirm(confirmation, in: context) },
                     onResubscribe: { presenter.resubscribe(info.feedID, in: context) },
                     deleteFeedConfirmation: { presenter.deleteFeedConfirmation(for: info.feedID, in: context) },
-                    onDeleteFeed: { presenter.deleteFeed(info.feedID, in: context) },
+                    onDeleteFeed: { confirmation in presenter.confirm(confirmation, in: context) },
                     onDone: { presenter.feedInfo = nil }
                 )
             })

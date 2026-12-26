@@ -38,6 +38,18 @@ final class ConflictCopyTests: XCTestCase {
 
     // MARK: - Finding Them
 
+    /// Scale the launch limit down to the copy's size. The larger current index must not be read
+    /// again to report a small conflict, but the listener still hears what the copy holds.
+    func testSmallConflictDoesNotReopenAnOversizedLibraryIndex() throws {
+        let library = try makeLibrary()
+        let copy = library.root.appendingPathComponent("library (1).json")
+        let size = try XCTUnwrap(FileStamp(of: copy)).byteCount
+        let finder = ConflictCopyFinder(itemStatus: FakeDrive(), indexInspectionLimit: size)
+        let finding = try XCTUnwrap(finder.findAll(in: library.root).first { $0.subject == .libraryIndex })
+        XCTAssertTrue(finding.sentence.contains("It holds 1 book"), finding.sentence)
+        XCTAssertFalse(finding.sentence.contains("library.json holds"), finding.sentence)
+    }
+
     /// TextMouth's own index copies are reported by name even when the
     /// drive has no recognized provider. Ignore other people's backups.
     func testTextMouthsIndexCopiesReachTheLaunchReport() throws {

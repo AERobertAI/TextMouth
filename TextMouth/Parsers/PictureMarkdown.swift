@@ -663,7 +663,8 @@ package enum PictureMarkdown {
         let bytes = Array(markdown.utf8)
         var plain: [UInt8] = []
         var copiedUpTo = 0
-        for image in images(in: markdown) {
+        // A damaged marker that never closes ends at a later picture's ">", and that picture is then part of it.
+        for image in images(in: markdown) where image.range.lowerBound >= copiedUpTo {
             let after = bytes[image.range.upperBound...]
             // A marker holds no ">" but its last byte.
             guard after.starts(with: MarkdownPictureMarker.prefix.utf8), let end = after.firstIndex(of: UInt8(ascii: ">")) else { continue }

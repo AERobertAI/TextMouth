@@ -239,7 +239,8 @@ extension RemovedFromLibraryMarker {
 /// (`LibraryPersistenceService.retirePackage(of:)`).
 struct PackageRetirement {
     /// Whether the package now holds a removal marker. False only for a
-    /// record with no package on disk, which adoption could never find.
+    /// record with no package on disk, which adoption could never find, and
+    /// for a package that another book uses too, which stays listed.
     let isPackageMarked: Bool
     /// Why the package's bookInfo.json could not be deleted, when it could
     /// not. The book stays out of the library regardless: the marker, not

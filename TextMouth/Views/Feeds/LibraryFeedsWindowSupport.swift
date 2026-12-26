@@ -253,7 +253,7 @@ struct LibraryFeedsWindowSupport: ViewModifier {
                     onUnsubscribe: { confirmation in presenter.confirm(confirmation, in: context) },
                     onResubscribe: { presenter.resubscribe(model.feedID, in: context) },
                     deleteFeedConfirmation: { presenter.deleteFeedConfirmation(for: model.feedID, in: context) },
-                    onDeleteFeed: { presenter.deleteFeed(model.feedID, in: context) },
+                    onDeleteFeed: { confirmation in presenter.confirm(confirmation, in: context) },
                     onDone: { presenter.feedInfo = nil }
                 )
             }

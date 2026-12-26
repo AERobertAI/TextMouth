@@ -114,6 +114,8 @@ struct PhoneLibraryView: View {
     /// The Library's alert, if one shows: the removal question about a book, or why Remove Download left a book's
     /// download (FR46). One state and one alert modifier for both (`PhoneLibraryAlert`).
     @State private var alert: PhoneLibraryAlert?
+    /// The reach of a single row's Remove when asked, shared by the message and the button (B313).
+    @State private var rowSyncWhenAsked = false
     /// The row left for a book's, a folder's, or a feed's screen, which focus
     /// returns to, with the rows around it then, for the one that takes its
     /// place if it has gone.
@@ -174,6 +176,7 @@ struct PhoneLibraryView: View {
 
     var body: some View {
         let bar = rows.editBar
+        let syncWhenAsked = rowSyncWhenAsked
         let typedRow = typing.reached
         // Format the count once, even with thousands of book rows.
         let selectionCount = bar?.count
@@ -382,7 +385,7 @@ struct PhoneLibraryView: View {
             switch shown {
             case .removal(let book):
                 Button(PhoneRowWording.removalButton(for: book), role: .destructive) {
-                    remove(book)
+                    remove(book, syncWhenAsked: syncWhenAsked)
                 }
                 Button(PhoneAppWording.cancel, role: .cancel) {}
             case .selection(let request):
@@ -394,7 +397,7 @@ struct PhoneLibraryView: View {
                 Button(PhoneAppWording.close, role: .cancel) {}
             }
         } message: { shown in
-            Text(shown.message(syncIsOn: SyncCenter.shared.status.isOn, in: library))
+            Text(shown.message(syncIsOn: syncWhenAsked, in: library))
         }
     }
 
@@ -646,7 +649,7 @@ struct PhoneLibraryView: View {
 
     /// A selection always asks, even with single-row confirmation off.
     func askToRemove(_ books: [Book]) {
-        alert = .selection(rows.removalQuestion(for: books, syncIsOn: SyncCenter.shared.status.isOn))
+        alert = .selection(rows.removalQuestion(for: books, syncIsOn: SyncCenter.shared.maySendRemovals(from: library)))
     }
 
     // MARK: - Sheets
@@ -1163,7 +1166,7 @@ struct PhoneLibraryView: View {
            endTyping: endTyping, presentingSheet: {
                sheet != nil || PhoneImportCopier.shared.addToLibraryFolder != nil
            }, inSheet: { _ in
-               .overLibrary(library) { PhoneRoute.showsLibrary(at: rows.location.folderPath, on: model.path) }
+               .overLibrary(library) { PhoneRoute.showsLibrary(at: routeFolder, on: model.path) }
            }, openSettings: { model.path.append(.settings) }, handler: libraryHandler)
     }
 
@@ -1407,10 +1410,12 @@ struct PhoneLibraryView: View {
             move(book, direction: action == .moveUp ? -1 : 1)
         case .remove:
             guard !library.refusesRemoval(of: [book]) else { return }
+            let sync = SyncCenter.shared.maySendRemovals(from: library)
             if library.asksBeforeRemoving([book]) {
+                rowSyncWhenAsked = sync
                 alert = .removal(book)
             } else {
-                remove(book)
+                remove(book, syncWhenAsked: sync)
             }
         case .feedItem:
             // The commands of the feed item the book was downloaded from (FR53).
@@ -1492,16 +1497,24 @@ struct PhoneLibraryView: View {
     }
 
     /// Removes the book once nothing writes into it any more.
-    private func remove(_ requested: Book) {
-        library.whenReadyForRemoval(of: [requested]) { removeNow(requested) }
+    private func remove(_ requested: Book, syncWhenAsked: Bool) {
+        library.whenReadyForPhoneRemoval(
+            of: requested, syncWhenAsked: syncWhenAsked, syncIsOn: { SyncCenter.shared.maySendRemovals(from: library) },
+            changed: removalChanged
+        ) { removeNow(requested) }
+    }
+
+    /// The question no longer describes what would be removed or where.
+    private func removalChanged() {
+        rows.rebuild()
+        PhoneLibraryEdit.announceResult(PhoneLibraryEditWording.changed)
     }
 
     /// Move the book to Recently Deleted after the reader saves its place.
     /// A book that stays is named by the library's own alert.
     private func removeNow(_ requested: Book) {
         guard let book = library.confirmedPhoneBook(requested) else {
-            rows.rebuild()
-            PhoneLibraryEdit.announceResult(PhoneLibraryEditWording.changed)
+            removalChanged()
             return
         }
         let neighbor = rows.neighbor(of: .book(book.id))

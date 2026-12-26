@@ -1096,7 +1096,15 @@ extension LibraryViewModel {
     /// replacement stands whatever happens: a package that cannot be removed
     /// stays in its folder, and the library's alert says so; it names a
     /// listed book, so no launch adopts it as a second one.
+    ///
+    /// A package that another row still names (`sharedPackages()`) is that
+    /// book's only file, and stays without a word: nothing went wrong, and
+    /// the two books have a package each from now on.
     private func removeReplacedPackage(of existing: Book) {
+        guard !isPackageNamed(like: existing) else {
+            DiagnosticLog.event(.storage, "DUPLICATE_REPLACED_SHARED: another book uses the old package of \(existing.title), so it stays")
+            return
+        }
         let movesToTrash = removalPreferences.movesToTrash
         do {
             try removesReplacedPackage(existing, movesToTrash)

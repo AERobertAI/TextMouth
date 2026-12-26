@@ -347,6 +347,10 @@ extension LibraryViewModel {
         if let refusal = textEncodingChangeRefusal(of: book) {
             return .failure(refusal)
         }
+        // A book that ended TextMouth as it was read is read again only for a listener who asks for it (B298).
+        guard !quietly || !ReadingNotes.closedTextMouth(book) else {
+            return .failure(TextEncodingWording.failedRefusal(bookTitle: book.title, reason: nil))
+        }
         // The book is busy until its row has the new reading: whatever would
         // rewrite its text meanwhile waits (`readingAgainRefusal(of:)`).
         textRereads.begin(bookID, for: TextRereadWork(choice))
@@ -438,9 +442,9 @@ extension LibraryViewModel {
             // The file as it is before it is read, which a failure is judged by.
             let stamp = FileStamp(of: book.bookFileURL)
             do {
-                return try access.read(book.bookFileURL) {
+                return try access.read(book.bookFileURL) { try ReadingNotes.whileReading(book) {
                     try rereadFiles(of: book, as: choice, access: access, isOpenInReader: isOpenInReader)
-                }
+                } }
             } catch where DatalessFiles.isDownloadRefusal(error) {
                 return notDownloaded
             } catch is UnwrittenTextNotKept {

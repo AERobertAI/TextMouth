@@ -1098,6 +1098,31 @@ final class ImportDecisionFlowTests: XCTestCase {
         )
     }
 
+    /// Two books of an old library can share one package, which the launch
+    /// leaves shared once the text of one of them was edited
+    /// (`separateSharedTMBPackages`). Replacing one of them gives it the new
+    /// copy's package and leaves the shared one, the other book's only file,
+    /// where it is; the replacement went well, so no alert tells of it.
+    func testReplacingABookLeavesAPackageThatAnotherBookUses() throws {
+        let scene = try makeScene()
+        let atlas = try existingBookAndCopy("Atlas of Tides", in: scene)
+        let neighbor = atlas.existing.withID(UUID())
+        scene.model.library = Library(books: [atlas.existing, neighbor])
+        useAfterImportingBehavior(.keepOriginal)
+        scene.model.importFiles(urls: [atlas.copy], toFolder: scene.folder.path)
+        drainImports(of: scene.model)
+        let copy = try XCTUnwrap(scene.model.importDecisions.current?.duplicate?.book)
+
+        XCTAssertTrue(scene.model.answerCurrentImportDecision(.replaceExisting).succeeded)
+
+        XCTAssertNil(scene.model.errorMessage)
+        let packages = scene.model.library.books.map(\.tmbDirectoryName)
+        XCTAssertEqual(Set(packages), [atlas.existing.tmbDirectoryName, copy.tmbDirectoryName], "one book took the new copy")
+        for book in scene.model.library.books {
+            XCTAssertTrue(FileManager.default.fileExists(atPath: book.bookFileURL.path), "\(book.tmbDirectoryName) lost its file")
+        }
+    }
+
     /// With the Trash off, an old package holding a read-only folder, as an
     /// imported RTFD's can be, which a plain deletion stops partway through,
     /// is set aside and deleted whole: nothing of it stays in its folder,

@@ -185,6 +185,147 @@ final class RemovalStopsConversionTests: OpusConversionTestCase {
         }
     }
 
+    /// A folder's Delete Everything may wait, as here for the answer about
+    /// unsaved edits. A book that comes into the folder meanwhile was not in
+    /// the question's count, so it stays, its files and the folder with it,
+    /// and the alert names it. The books that were counted go.
+    func testABookThatComesWhileAFolderWaitsToBeDeletedStays() async throws {
+        keepDeletionsOutOfTheTrash()
+        let world = try makeIntegrationWorld("Removal Late Book")
+        let library = world.library
+        let counted = try world.makeSilentAudioBook(title: "Towpath", trackDurations: [0.2])
+        let late = try world.makeSilentAudioBook(title: "Slipway", trackDurations: [0.2])
+        let folder = BookFolder(name: counted.folderPath)
+        library.library.folders = [folder]
+        library.library.books.removeAll { $0.id == late.id }
+        library.unsavedEditsReview = { _ in
+            {
+                library.library.books.append(late)
+                return true
+            }
+        }
+
+        await PhoneFolderOperations.calling(library).removeFolderAndEverything(folder)
+
+        XCTAssertNil(library.bookByID(counted.id))
+        XCTAssertFalse(FileManager.default.fileExists(atPath: counted.tmbDirectory.path))
+        XCTAssertNotNil(library.bookByID(late.id), "A book that the question never counted went")
+        XCTAssertTrue(FileManager.default.fileExists(atPath: late.filePath))
+        XCTAssertEqual(library.library.folders.map(\.id), [folder.id])
+        XCTAssertTrue(library.errorMessage?.contains("Slipway") == true, library.errorMessage ?? "Nothing was said")
+
+        // Asked again, now that it counts that book too, the folder goes.
+        library.unsavedEditsReview = { _ in nil }
+        await PhoneFolderOperations.calling(library).removeFolderAndEverything(folder)
+
+        XCTAssertNil(library.bookByID(late.id))
+        XCTAssertFalse(FileManager.default.fileExists(atPath: late.tmbDirectory.path))
+        XCTAssertEqual(library.library.folders.map(\.id), [])
+    }
+
+    /// A sync or import can arrive while the listener is still hearing the
+    /// question. Replace Existing even retains the ID the question counted.
+    /// Neither new package belongs to that answer.
+    func testDeleteEverythingKeepsArrivalsAndReplacementsWhileTheQuestionIsOpen() async throws {
+        keepDeletionsOutOfTheTrash()
+        let world = try makeIntegrationWorld("Removal During Question")
+        let library = world.library
+        let before = try world.makeSilentAudioBook(title: "Towpath", trackDurations: [0.2])
+        let folder = BookFolder(name: before.folderPath)
+        library.library.folders = [folder]
+        let sheet = PhoneFolderSheetModel(task: .deleteFolder(folder), library: library)
+        XCTAssertEqual(sheet.deleteWording?.bookCount, 1)
+
+        let late = try world.makeSilentAudioBook(title: "Slipway", trackDurations: [0.2])
+        let revised = try world.makeSilentAudioBook(title: "Towpath revised", trackDurations: [0.2])
+        library.library.books = [revised.withID(before.id), late]
+        XCTAssertEqual(sheet.deleteWording?.bookCount, 1)
+        let result = await sheet.deleteEverything()
+
+        XCTAssertNil(result)
+        XCTAssertEqual(library.library.books.map(\.id), [before.id, late.id])
+        for book in [late, revised] {
+            XCTAssertTrue(FileManager.default.fileExists(atPath: book.filePath))
+            XCTAssertTrue(library.errorMessage?.contains(book.title) == true)
+        }
+    }
+
+    /// The preference can change in another window while the question is
+    /// open. A move to Trash cannot become a permanent delete.
+    func testDeleteEverythingStopsIfTheTrashSettingChangesBeforeTheAnswer() async throws {
+        keepDeletionsOutOfTheTrash()
+        let world = try makeIntegrationWorld("Removal Preference Change")
+        let library = world.library
+        let book = try world.makeSilentAudioBook(title: "Index", trackDurations: [0.2])
+        let folder = BookFolder(name: book.folderPath)
+        library.library.folders = [folder]
+        ConfigService.shared.config.moveToTrashInsteadOfDeleting = true
+        let sheet = PhoneFolderSheetModel(task: .deleteFolder(folder), library: library)
+        ConfigService.shared.config.moveToTrashInsteadOfDeleting = false
+
+        let result = await sheet.deleteEverything()
+        XCTAssertNil(result)
+        XCTAssertEqual(library.errorMessage, RemovalText.libraryChanged)
+        XCTAssertNotNil(library.bookByID(book.id))
+        XCTAssertTrue(FileManager.default.fileExists(atPath: book.filePath))
+    }
+
+    /// Even a request with the right books must stop when its sync warning
+    /// no longer matches. Simulate the earlier state without starting sync.
+    func testDeleteEverythingRefusesAChangeInSync() throws {
+        keepDeletionsOutOfTheTrash()
+        let world = try makeIntegrationWorld("Removal Sync Change")
+        let library = world.library
+        let book = try world.makeSilentAudioBook(title: "Index", trackDurations: [0.2])
+        let folder = BookFolder(name: book.folderPath)
+        library.library.folders = [folder]
+        let now = library.folderDeletion(folder)
+        let before = LibraryViewModel.FolderDeletion(
+            books: now.books, mode: now.mode, syncIsOn: !now.syncIsOn, retention: now.retention
+        )
+
+        library.removeFolderAndEverything(folder, confirmed: before)
+        XCTAssertEqual(library.errorMessage, RemovalText.libraryChanged)
+        XCTAssertNotNil(library.bookByID(book.id))
+        XCTAssertTrue(FileManager.default.fileExists(atPath: book.filePath))
+    }
+
+    /// Delete Folder asks in the window it was chosen in, and in no other:
+    /// a second Library window once asked too, about 0 books, and its button
+    /// did nothing. The answer takes the books that the question counted,
+    /// Cancel forgets them, and an empty folder goes unasked.
+    func testDeleteFolderAsksInTheWindowThatAsked() async throws {
+        keepDeletionsOutOfTheTrash()
+        let world = try makeIntegrationWorld("Removal Two Windows")
+        let library = world.library
+        let book = try world.makeSilentAudioBook(title: "Causeway", trackDurations: [0.2])
+        let folder = BookFolder(name: book.folderPath)
+        let empty = BookFolder(name: "Nothing Here")
+        library.library.folders = [folder, empty]
+        var (asking, other) = (LibraryViewModel.FolderDeletionQuestion(), LibraryViewModel.FolderDeletionQuestion())
+
+        asking.ask(about: empty, in: library)
+        XCTAssertFalse(asking.asksWhatBecomes, "An empty folder was asked about")
+        await waitFor("the empty folder to go") { library.library.folders.map(\.id) == [folder.id] }
+
+        asking.ask(about: folder, in: library)
+        XCTAssertTrue(asking.asksWhatBecomes)
+        XCTAssertEqual(asking.deletion?.books.map(\.id), [book.id])
+        XCTAssertFalse(other.asksWhatBecomes, "The other window asks too")
+        other.deleteEverything(in: library)
+        asking.end()
+        XCTAssertNil(asking.deletion)
+        asking.deleteEverything(in: library)
+        XCTAssertNotNil(library.bookByID(book.id), "A book went after Cancel, or from a window that never asked")
+
+        asking.ask(about: folder, in: library)
+        asking.deleteEverything(in: library)
+        await waitFor("the folder to go") { library.library.folders.isEmpty }
+        XCTAssertNil(library.bookByID(book.id))
+        XCTAssertNil(asking.folder)
+        XCTAssertNil(library.errorMessage)
+    }
+
     // MARK: - The Question
 
     /// The question says in one sentence which book stops playing, that open

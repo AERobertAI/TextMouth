@@ -177,7 +177,7 @@ final class PhoneImportCopier: ObservableObject {
         // Each volume of an archive is told of with its first (B281).
         library.importEnded = { [weak self] sources, books in
             guard let self else { return [] }
-            let files = sources.map { sentFiles.ended($0, cameIn: books != nil) }
+            let files = sources.map { sentFiles.ended($0, wholeIn: books) }
             guard let books else { return sentFiles.stillHere(files.compactMap { $0 }) }
             if let source = sources.first, files.first != .some(nil) {
                 PhoneImportRecord.noteWhole(
@@ -665,7 +665,11 @@ final class PhoneImportCopier: ObservableObject {
     /// files that stay because of Cancel Import or of a question cancelled,
     /// which no alert told of.
     private func sweep() {
-        guard let (whole, untold) = sentFiles.settle(saving: { LibraryPersistenceService.saveAndWait(library.library) }) else { return }
+        guard let (whole, untold) = sentFiles.settle(
+            stillListed: { library.bookByID($0) != nil },
+            importedPaths: Set(library.library.books.compactMap(\.sourceFilePath)),
+            saving: { LibraryPersistenceService.saveAndWait(library.library) }
+        ) else { return }
         let manager = FileManager.default
         try? manager.removeItem(at: Self.recordFile)
         let scratchRoot = PhoneImportCopyPlan.scratchRoot(in: manager.temporaryDirectory)

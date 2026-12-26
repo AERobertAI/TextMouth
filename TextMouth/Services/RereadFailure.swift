@@ -1,4 +1,10 @@
+#if os(macOS)
+import AppKit
+#else
+import UIKit
+#endif
 import Foundation
+import os
 import TextMouthBase
 import TextMouthParsers
 
@@ -123,7 +129,7 @@ enum AudioAnalysisFailures {
     private static let tag = "AUDIO_ANALYSIS_FAILED"
 
     /// This TextMouth, its index, and the system, whose decoders it uses.
-    private static let analyzer = "\(ReadingTextCache.currentProducer); \(ProcessInfo.processInfo.operatingSystemVersionString)" // l10n: no (a stored stamp)
+    fileprivate static let analyzer = "\(ReadingTextCache.currentProducer); \(ProcessInfo.processInfo.operatingSystemVersionString)" // l10n: no (a stored stamp)
 
     /// Whether `book`'s analysis on this device failed often enough to be
     /// left alone, and all it was a failure of is as it was then.
@@ -184,10 +190,12 @@ enum AudioAnalysisFailures {
     /// A digest of the name, size, and date of each file the analysis of
     /// `book` reads: its one file, or its tracks and their manifest. Nil when
     /// none can be stamped.
-    private static func signature(of book: Book) -> String? {
+    fileprivate static func signature(of book: Book) -> String? {
         let audio = book.bookFileURL
         var files = [audio]
-        if FolderContents.isFolder(audio) {
+        // FileStamp already measures an RTFD's document and attachments.
+        // Looking for tracks there would yield no stamp and no crash note.
+        if book.format.isAudio, FolderContents.isFolder(audio) {
             files = (try? AudioBookParser.audioFiles(in: audio, scan: .package)) ?? []
             if let manifest = AudioManifestLocation.find(in: audio) { files.append(manifest.url) }
         }
@@ -196,5 +204,153 @@ enum AudioAnalysisFailures {
         }
         guard !lines.isEmpty, lines.count == files.count else { return nil }
         return FingerprintHasher.md5.digestOfData(Data(lines.joined(separator: "\n").utf8))
+    }
+}
+
+// MARK: - A Book That Ended TextMouth as It Was Read (B298)
+
+/// Which books' files TextMouth reads by itself at this moment: a small note for each, in a folder of this device's own, written
+/// before one of the launch's passes reads the file and removed once it is read.
+///
+/// A file that ends TextMouth as it is read would end it at every launch, since the same pass reads it again: a listener could
+/// not get in, and nothing would say why. Its note outlives the end. The next launch leaves such a book as it is, names it once
+/// (`LibraryViewModel.tellOfBooksThatClosedTextMouth()`), and no pass reads it until its file, TextMouth, or the system changes.
+/// Opening the book and Redo Text Extraction always try, as after a refusal, and a reading that ends well removes the note.
+///
+/// An end that is no book's fault takes the notes away first: a quit, and on the iPhone leaving the screen, after which the
+/// system may end the app without a word. The quit of the memory guard leaves them, since a reading may have taken the memory.
+/// At most two books are read at once (`TextCacheUpdateQueue`), so one that only stood beside the other may be left alone too.
+enum ReadingNotes {
+    /// What a note says of a book.
+    private struct Note: Codable {
+        /// What read it (`AudioAnalysisFailures.analyzer`).
+        var reader: String
+        /// Its files as they were (`AudioAnalysisFailures.signature(of:)`).
+        var files: String
+        /// Whether the listener was told that TextMouth ended as it read them.
+        var isTold = false
+    }
+
+    /// What this run of TextMouth has under way.
+    private struct Run {
+        /// The books it reads now, whose notes blame nobody.
+        var reading: Set<UUID> = []
+        /// Whether it is about to end, or may be ended, for a reason of its own.
+        var isLeaving = false
+    }
+
+    /// Held while a note is written, read, or removed, so that none is written once `leave()` has removed them.
+    private static let run = OSAllocatedUnfairLock(initialState: Run())
+
+    /// Does `work`, which reads `book`'s file, with a note of it on the disk meanwhile. A note that can't be written costs only
+    /// the protection.
+    static func whileReading<Value>(_ book: Book, _ work: () throws -> Value) rethrows -> Value {
+        let id = book.id
+        guard let files = AudioAnalysisFailures.signature(of: book) else { return try work() }
+        let isNoted = run.withLock { run in
+            guard !run.isLeaving, run.reading.insert(id).inserted else { return false }
+            write(Note(reader: AudioAnalysisFailures.analyzer, files: files), of: id)
+            return true
+        }
+        defer {
+            if isNoted {
+                run.withLock { run in
+                    run.reading.remove(id)
+                    try? FileManager.default.removeItem(at: url(of: id))
+                }
+            }
+        }
+        return try work()
+    }
+
+    /// Whether an earlier run of TextMouth ended as it read `book`, and all that reading depended on is as it was then: the
+    /// launch's passes leave such a book alone.
+    static func closedTextMouth(_ book: Book) -> Bool {
+        standing(of: book) != nil
+    }
+
+    /// Those of `books` that `closedTextMouth(_:)` and the listener has not heard of yet; from now on they count as told of.
+    /// With no notes, as at nearly every launch, it only lists one folder. The launch asks before its first pass reads a book,
+    /// so TextMouth is listened to for leaving from here on.
+    @MainActor
+    static func takeUntold(among books: [Book]) -> [Book] {
+        _ = listening
+        let names = Set((try? FileManager.default.contentsOfDirectory(atPath: MachineLocalPaths.readingNotes.path)) ?? [])
+        guard !names.isEmpty else { return [] }
+        return books.filter { book in
+            guard names.contains(url(of: book.id).lastPathComponent), var note = standing(of: book), !note.isTold else { return false }
+            note.isTold = true
+            write(note, of: book.id)
+            return true
+        }
+    }
+
+    // MARK: Leaving
+
+    /// TextMouth is about to end, or may be ended, for a reason that is no book's: the notes of this run go, and no more are written.
+    static func leave() {
+        run.withLock { run in
+            run.isLeaving = true
+            for id in run.reading { try? FileManager.default.removeItem(at: url(of: id)) }
+        }
+    }
+
+    /// The iPhone app is on the screen again: the books read from now on are noted. One whose reading went on meanwhile is not.
+    static func comeBack() {
+        run.withLock { $0.isLeaving = false }
+    }
+
+    /// Hears, for as long as TextMouth runs, that it leaves and comes back. The notices come on the main thread.
+    @MainActor private static let listening: Void = {
+        #if os(macOS)
+        hear(NSApplication.willTerminateNotification) {
+            if !PlaybackMemoryGuard.shared.isQuittingToProtectTheMac { leave() }
+        }
+        #else
+        hear(UIApplication.willTerminateNotification, leave)
+        hear(UIApplication.didEnterBackgroundNotification, leave)
+        hear(UIApplication.willEnterForegroundNotification, comeBack)
+        #endif
+    }()
+
+    /// Calls `act` as each `notice` is posted, before the system goes on.
+    @MainActor
+    private static func hear(_ notice: Notification.Name, _ act: @escaping @MainActor @Sendable () -> Void) {
+        _ = NotificationCenter.default.addObserver(forName: notice, object: nil, queue: nil) { _ in
+            MainActor.assumeIsolated { act() }
+        }
+    }
+
+    // MARK: On the Disk
+
+    /// Where the note of the book `id` is kept.
+    static func url(of id: UUID) -> URL {
+        MachineLocalPaths.readingNotes.appendingPathComponent("\(id.uuidString).json", isDirectory: false)
+    }
+
+    /// Writes `note` of the book `id`.
+    private static func write(_ note: Note, of id: UUID) {
+        try? FileManager.default.createDirectory(at: MachineLocalPaths.readingNotes, withIntermediateDirectories: true)
+        try? JSONEncoder().encode(note).write(to: url(of: id), options: .atomic)
+    }
+
+    /// The note an earlier run left of `book`, while its files, TextMouth, and the system are as they were then.
+    private static func standing(of book: Book) -> Note? {
+        let id = book.id
+        guard let data = run.withLock({ $0.reading.contains(id) ? nil : (try? Data(contentsOf: url(of: id))) }),
+              let note = try? JSONDecoder().decode(Note.self, from: data), note.reader == AudioAnalysisFailures.analyzer,
+              note.files == DatalessFiles.withoutDownloading({ AudioAnalysisFailures.signature(of: book) }) else { return nil }
+        return note
+    }
+}
+
+extension LibraryViewModel {
+    /// Names each book of the library that TextMouth was reading by itself as it ended (`ReadingNotes`), once, in the library's
+    /// alert, under the book's title.
+    func tellOfBooksThatClosedTextMouth() {
+        for book in ReadingNotes.takeUntold(among: library.books) {
+            DiagnosticLog.event(.storage, "READING_CLOSED_TEXTMOUTH: \(book.title): not read again until its files, TextMouth, or the system change")
+            presentAlert(LibraryViewModelWording.closedWhileReading, title: book.title)
+        }
     }
 }

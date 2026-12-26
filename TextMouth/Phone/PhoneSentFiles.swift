@@ -34,12 +34,30 @@ struct PhoneSentFiles {
         let isBook: Bool
         /// Whether the library has all it holds; nil until its import ends.
         var cameIn: Bool?
+        /// The books needed at cleanup, with the path each import read them from: a folder's are reported separately.
+        var required: [(path: String, books: [UUID])] = []
         /// Whether only files in it were told of, as of a folder of several
         /// books: Cancel Import may have left others out.
         var isToldOfInParts = false
         /// Whether it stays though the library has its book, for what came
         /// beside it (`leaveOut(companionsOf:withItsBook:)`).
         var isLeftOut = false
+
+        /// A folder can report many books separately. Keep the IDs even across a failed save.
+        mutating func note(_ source: URL, wholeIn books: [UUID]?) {
+            isToldOfInParts = isToldOfInParts || source.standardizedFileURL.path != copyPath
+            cameIn = books != nil && (cameIn ?? true)
+            if let books { required.append((source.path, books)) }
+        }
+
+        /// Whether the library still has every book needed. Replace Existing lists the new copy under the old one's ID,
+        /// so a lone book is also known by the path it came from, in `importedPaths`. What the new copy brought and
+        /// lost to the old one, as a transcript in an archive, has the file left out already (`isLeftOut`).
+        func isStillWhole(stillListed: (UUID) -> Bool, importedPaths: Set<String>) -> Bool {
+            !required.isEmpty && required.allSatisfy { path, books in
+                !books.isEmpty && (books.allSatisfy(stillListed) || (books.count == 1 && importedPaths.contains(path)))
+            }
+        }
     }
 
     /// Files sent together, from the hand-over of their copies on.
@@ -115,20 +133,18 @@ struct PhoneSentFiles {
     }
 
     /// Notes how the import of `source` ended, a scratch copy or a file in
-    /// one: `cameIn` when the library has all it holds. One failure among a
+    /// one: `books` holds the IDs that account for it, nil on failure. One failure among a
     /// folder's files counts for the folder.
     /// - Returns: The sent file it was copied from; nil for any other.
-    mutating func ended(_ source: URL, cameIn: Bool) -> URL? {
+    mutating func ended(_ source: URL, wholeIn books: [UUID]?) -> URL? {
         let path = source.standardizedFileURL.path
         for batch in batches.indices.reversed() {
             guard let place = batches[batch].items.firstIndex(where: {
                 path == $0.copyPath || path.hasPrefix($0.copyPath + "/")
             }) else { continue }
-            var item = batches[batch].items[place]
-            item.isToldOfInParts = path != item.copyPath
-            item.cameIn = cameIn && item.cameIn ?? true
-            batches[batch].items[place] = item
-            return isSent(item.file) ? item.file : nil
+            batches[batch].items[place].note(source, wholeIn: books)
+            let file = batches[batch].items[place].file
+            return isSent(file) ? file : nil
         }
         return nil
     }
@@ -136,17 +152,22 @@ struct PhoneSentFiles {
     /// Notes that the transcripts, page file or correction file copied beside `source`, the scratch copy of a book that
     /// the library has, are in no book (B281): the listener discarded the new copy they came in with, or the older
     /// copy's transcript was kept. They stay, and with `withItsBook` the files of that book do too, which they are of
-    /// no use without. A book that nothing came beside goes as ever.
+    /// no use without. An archive holds its companions inside it, so it stays with all its volumes even when
+    /// the listener kept the recording. A single recording without companions goes as ever.
     /// - Returns: The sent files that stay so, which no alert told of.
     mutating func leaveOut(companionsOf source: URL, withItsBook: Bool) -> [URL] {
-        let folder = source.standardizedFileURL.deletingLastPathComponent().path + "/"
+        let copy = source.standardizedFileURL
+        let folder = copy.deletingLastPathComponent().path + "/"
+        let isArchive = ArchiveInspection.isArchiveOrCompressedFile(named: copy.lastPathComponent)
         for batch in batches.indices.reversed() {
             let items = batches[batch].items
             let together = items.indices.filter { items[$0].copyPath.hasPrefix(folder) }
             guard !together.isEmpty else { continue }
             let companions = together.filter { !items[$0].isBook && items[$0].cameIn == nil && Self.goesWithABook(items[$0].copyPath) }
-            guard !companions.isEmpty else { return [] }
-            let staying = withItsBook ? together : companions
+            // Each archive has its own scratch folder, shared only with its later volumes.
+            let holdsArchive = isArchive && together.contains { items[$0].copyPath == copy.path }
+            guard holdsArchive || !companions.isEmpty else { return [] }
+            let staying = withItsBook || holdsArchive ? together : companions
             for place in staying { batches[batch].items[place].isLeftOut = true }
             return staying.map { items[$0].file }.filter(isSent)
         }
@@ -168,26 +189,34 @@ struct PhoneSentFiles {
     /// of them came in. A book nothing told of stays: its import was
     /// cancelled, or a question about it. Of a file sent again the last
     /// import decides.
+    /// - Parameter stillListed: Checks the current library, after duplicate questions and any removals (B311).
+    /// - Parameter importedPaths: Where the books listed now were imported from (`Book.sourceFilePath`).
     /// - Parameter save: Puts the library's index with its new books on the
     ///   disk, and says whether it could; asked only if a file may go.
     /// - Returns: The files the library has, which can be removed, and the
     ///   books that stay though no alert told of them. Nil, with nothing
     ///   forgotten, while the index can't be written.
-    mutating func settle(saving save: () -> Bool) -> (whole: [URL], untold: [URL])? {
+    mutating func settle(
+        stillListed: (UUID) -> Bool, importedPaths: Set<String>, saving save: () -> Bool
+    ) -> (whole: [URL], untold: [URL])? {
         // By name, since iOS and a listing of the Inbox spell one path in two ways.
         var fates: [String: (file: URL, isWhole: Bool, isUntold: Bool)] = [:]
         for batch in batches {
             let isCancelled = batch.cancellation.isCancelled
-            /// How `item` ended; nil too for a folder of which Cancel Import may have left books out.
+            /// A missing book or a folder interrupted partway through stays without a prior alert.
             func howEnded(_ item: Item) -> Bool? {
-                isCancelled && item.isToldOfInParts && item.cameIn == true ? nil : item.cameIn
+                guard item.cameIn == true else { return item.cameIn }
+                guard !(isCancelled && item.isToldOfInParts),
+                      item.isStillWhole(stillListed: stillListed, importedPaths: importedPaths) else { return nil }
+                return true
             }
             let books = batch.items.filter(\.isBook)
-            let allCameIn = !isCancelled && !books.isEmpty && books.allSatisfy { $0.cameIn == true }
+            let allCameIn = !isCancelled && !books.isEmpty && books.allSatisfy { howEnded($0) == true }
             for item in batch.items where isSent(item.file) {
                 let end = howEnded(item)
+                let companion = !item.isBook && item.cameIn == nil
                 fates[item.file.lastPathComponent] = (
-                    item.file, !item.isLeftOut && end ?? (allCameIn && !item.isBook), !item.isLeftOut && end == nil && item.isBook
+                    item.file, !item.isLeftOut && (end ?? (allCameIn && companion)), !item.isLeftOut && end == nil && item.isBook
                 )
             }
         }
@@ -202,7 +231,7 @@ struct PhoneSentFiles {
     /// `files`, sent or sent again, with the other volumes of their RAR archives that the Inbox already holds (B281):
     /// volumes sent one by one come together there, since each on its own could only fail. Of each set the first
     /// volume and those that follow it without a gap are taken, also while an import of them that began without
-    /// `files` is still under way: it can only fail, and the last import decides (`settle(saving:)`). A file that is no
+    /// `files` is still under way: it can only fail, and the last import decides at settlement. A file that is no
     /// volume, and a volume whose first is not there, adds nothing. It reads the Inbox's names only.
     static func withVolumes(_ files: [URL], in inbox: URL?) -> [URL] {
         /// Whether `url` lies in the Inbox.

@@ -398,12 +398,6 @@ final class LibraryViewModel: ObservableObject {
     /// Last folder path a book was moved to, used as default in move sheet
     @Published var lastMovedFolderPath: String = ""
 
-    /// Folder deletion dialogs
-    @Published var showDeleteFolderDialog = false
-    @Published var pendingDeleteFolder: BookFolder?
-    @Published var showDeleteFolderDestinationSheet = false
-    @Published var showDeleteEverythingConfirm = false
-
     /// Whether any import is queued or running, which shows the import
     /// overlay in every Library window.
     @Published var isImporting = false
@@ -1586,6 +1580,12 @@ enum LibraryViewModelWording {
     static var available: String {
         // Translators: VoiceOver announcement when the library, which had been missing, is found again.
         InterfaceText.line("libraryViewModel.available", "The library is available.")
+    }
+
+    /// Why a launch left a book alone (B298), in an alert under the book's title.
+    static var closedWhileReading: String {
+        // Translators: Message of an alert at launch, whose title is a book's title. The app crashed, or was ended, while it read that book's file by itself, as it does after an update. "It" is the book.
+        InterfaceText.line("libraryViewModel.closedWhileReading", "TextMouth closed while it was bringing this book up to date, so the book stays as it was until the next version of TextMouth. Opening it may close TextMouth again.")
     }
 
     // MARK: Failure contexts

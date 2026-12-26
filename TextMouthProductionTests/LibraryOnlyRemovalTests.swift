@@ -269,6 +269,166 @@ final class LibraryOnlyRemovalTests: XCTestCase {
 
     // MARK: - Removing from the Library
 
+    /// A mixed selection offers Remove from Library Only. Even before the
+    /// refusal, only the ordinary book may be prepared for removal.
+    @MainActor
+    func testMixedRemovalLeavesTheDownloadOutOfPreparation() throws {
+        let book = try makePackage(title: "Timetable")
+        var episode = fixtureBook(title: "Dispatch")
+        episode.feedLink = FeedBookLink(feedID: UUID(), itemID: "dispatch")
+        let model = LibraryViewModel(initializeServices: false)
+        model.library = Library(books: [book, episode])
+        // A queued conversion for the download must not even delay the other removal.
+        model.oggConversion.enqueue(bookID: episode.id) { .cancelled }
+        defer { _ = model.oggConversion.cancel(episode.id) }
+        model.unsavedEditsReview = { ids in
+            XCTAssertEqual(ids, [book.id])
+            return nil
+        }
+
+        model.confirmRemoval(of: [book, episode], mode: .keepFiles, syncWhenAsked: false, syncIsOn: { false }) { _ in
+            XCTFail("Reported a deleted download")
+        }
+
+        XCTAssertEqual(model.library.books.map(\.id), [episode.id])
+        XCTAssertTrue(model.oggConversion.holds(episode.id))
+        XCTAssertTrue(model.errorMessage?.contains(episode.title) == true)
+    }
+
+    /// An answer that keeps a package locally must not delete it elsewhere
+    /// when sync starts during the review of unsaved edits.
+    @MainActor
+    func testLibraryOnlyRemovalChecksSyncAfterReview() async throws {
+        let book = try makePackage(title: "Dispatch")
+        let model = LibraryViewModel(initializeServices: false)
+        model.library = Library(books: [book])
+        let before = try packageSnapshot(of: book)
+        var sync = false
+        model.unsavedEditsReview = { _ in
+            { sync = true; return true }
+        }
+        model.confirmRemoval(of: [book], mode: .keepFiles, syncWhenAsked: false, syncIsOn: { sync }) { _ in
+            XCTFail("Reported a deleted download")
+        }
+
+        let finished = await eventually(timeout: 10) { model.showError || model.library.books.isEmpty }
+        XCTAssertTrue(finished)
+        XCTAssertTrue(sync)
+        XCTAssertEqual(model.errorMessage, RemovalText.libraryChanged)
+        XCTAssertEqual(model.library.books, [book])
+        XCTAssertEqual(try packageSnapshot(of: book), before)
+    }
+
+    /// Move to Library keeps the ID. An earlier mixed selection did not
+    /// authorize retiring this download's new package and deleting its record.
+    @MainActor
+    func testLibraryOnlyRemovalCannotRetireAMovedDownload() throws {
+        let moved = try makePackage(title: "Dispatch")
+        var episode = moved
+        episode.feedLink = FeedBookLink(feedID: UUID(), itemID: "dispatch")
+        let model = LibraryViewModel(initializeServices: false)
+        model.library = Library(books: [moved])
+        let before = try packageSnapshot(of: moved)
+
+        model.removeBooksFromLibraryOnly([episode])
+
+        XCTAssertTrue(model.errorMessage?.contains(RemovalText.libraryChanged) == true)
+        XCTAssertEqual(model.library.books, [moved])
+        XCTAssertEqual(try packageSnapshot(of: moved), before)
+    }
+
+    /// Remove & Delete refuses a book whose files are another's too, so
+    /// Remove from Library Only must take it off the list. Retiring the
+    /// package would erase the other book's record and drop its saves: it is
+    /// left as it is, and the last book that names it is removed as ever.
+    @MainActor
+    func testABookLeavesThePackageItSharesToTheOther() throws {
+        let owner = try makePackage(title: "The timetable")
+        let other = Book(
+            title: "Earlier listing", format: owner.format, filePath: owner.filePath, md5Hash: owner.md5Hash,
+            folderPath: owner.folderPath, tmbDirectoryName: owner.tmbDirectoryName
+        )
+        // The record names the book that goes, as after it was saved last.
+        try other.saveBookInfoThrowing()
+        let model = LibraryViewModel(initializeServices: false)
+        model.library = Library(books: [owner, other])
+        var closed: [UUID] = []
+        model.readerCloser = { closed.append($0) }
+        model.playingBookID = { other.id }
+        XCTAssertEqual(model.deletionMessage("Remove?", deleting: [other]), "Remove?", "Deleting it is refused, so it plays on")
+        XCTAssertNotEqual(model.deletionMessage("Remove?", deleting: [other], keepingFiles: true), "Remove?")
+
+        model.confirmRemoval(of: [other], mode: .keepFiles, syncWhenAsked: false, syncIsOn: { false }) { _ in }
+        LibraryPersistenceService.saveBookInfo(for: other)
+        LibraryPersistenceService.flushPendingSave()
+
+        XCTAssertNil(model.errorMessage)
+        XCTAssertEqual(closed, [other.id])
+        XCTAssertEqual(model.library.books.map(\.id), [owner.id])
+        XCTAssertFalse(exists(marker(of: owner)))
+        XCTAssertTrue(exists(URL(fileURLWithPath: owner.filePath)))
+        XCTAssertEqual(try BookInfo.load(from: owner.tmbDirectory).metadata.bookID, owner.id)
+
+        // Both at once: the last one has the package alone, and it is marked.
+        model.library = Library(books: [owner, other.withID(UUID())])
+        model.removeBooksFromLibraryOnly(model.library.books)
+        XCTAssertNil(model.errorMessage)
+        XCTAssertEqual(model.library.books, [])
+        XCTAssertTrue(exists(marker(of: owner)))
+        XCTAssertFalse(exists(record(of: owner)))
+    }
+
+    /// Whichever of two books that share a package goes, the other keeps its
+    /// place and its bookmarks: in its record at once, though that was the
+    /// other's until now, after a restart, after Rebuild Directory, and in a
+    /// library made again from the files alone. The one removed stays out.
+    @MainActor
+    func testTheOtherBookOfASharedPackageLosesNothing() throws {
+        for removesTheFirst in [true, false] {
+            /// `book` with a place and a bookmark of its own, both at `offset`.
+            func marked(_ book: Book, at offset: Int) -> Book {
+                var book = book
+                book.readingPosition = ReadingPosition(characterOffset: offset)
+                book.bookmarks = [Bookmark(number: 1, chapterIndex: 0, characterOffset: offset, label: "Stop \(offset)")]
+                return book
+            }
+            let first = marked(try makePackage(title: "The Timetable"), at: 5)
+            let second = marked(first.withID(UUID()), at: 9)
+            let (gone, stays, offset) = removesTheFirst ? (first, second, 9) : (second, first, 5)
+            try gone.saveBookInfoThrowing()
+            let model = LibraryViewModel(initializeServices: false)
+            model.library = Library(books: [first, second])
+            /// That `book` is the one that stays, with all that was its own.
+            func check(_ book: Book?, _ place: String, line: UInt = #line) {
+                XCTAssertEqual(book?.id, stays.id, place, line: line)
+                XCTAssertEqual(book?.readingPosition?.characterOffset, offset, place, line: line)
+                XCTAssertEqual(book?.bookmarks.map(\.label), ["Stop \(offset)"], place, line: line)
+                // A walk of the folder may spell the way to it differently.
+                XCTAssertEqual(
+                    book.map { URL(fileURLWithPath: $0.filePath).resolvingSymlinksInPath().path },
+                    URL(fileURLWithPath: stays.filePath).resolvingSymlinksInPath().path, place, line: line
+                )
+            }
+
+            model.removeBooksFromLibraryOnly([gone])
+
+            XCTAssertNil(model.errorMessage)
+            check(model.library.books.first, "in the library")
+            XCTAssertEqual(try BookInfo.load(from: stays.tmbDirectory).metadata.bookID, stays.id, "the record waits to be written")
+            LibraryPersistenceService.flushPendingSave()
+            let restarted = LibraryViewModel(initializeServices: false)
+            restarted.loadLibraryIndex()
+            check(restarted.bookByID(stays.id), "after a restart")
+            try FileImportService.rebuildDirectoryStructure(library: &restarted.library)
+            check(restarted.bookByID(stays.id), "after Rebuild Directory")
+            XCTAssertNil(restarted.bookByID(gone.id))
+            let adopted = adoptedFromLibraryDirectory().books.filter { $0.tmbDirectoryName == stays.tmbDirectoryName }
+            XCTAssertEqual(adopted.count, 1)
+            check(adopted.first, "made again from the files")
+            XCTAssertTrue(exists(URL(fileURLWithPath: stays.filePath)))
+        }
+    }
+
     /// Remove from Library Only takes the row out, marks the package, and
     /// keeps its content file; the other books and their records stay.
     @MainActor
