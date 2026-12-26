@@ -751,8 +751,8 @@ extension LibraryViewModel {
     /// under their hidden names beside `book`'s tracks in `folder`, take
     /// their final names, the manifest and the record's content index
     /// rename them, and the edit an open reader takes is returned. Should
-    /// any step fail, the manifest's names and the saved index are put back
-    /// and the converted files removed, so the book is as it was. Once the record names them,
+    /// any step fail, restore the saved index and the manifest's names
+    /// before removing the converted files. Once the record names them,
     /// the book's transcript and edits follow (`haveKeptDataFollow`).
     /// - Returns: The edit, and the conversions with their final names; nil
     ///   when the record could not take it now (it is only in the cloud, or
@@ -760,7 +760,10 @@ extension LibraryViewModel {
     nonisolated static func commitTracks(
         _ conversions: [ImportAudioConverter.Conversion],
         of book: Book,
-        folder: URL
+        folder: URL,
+        save: (Book, BookContentIndex) throws -> Book? = { book, index in
+            try LibraryPersistenceService.saveContentAnalysis(for: book, index: index, cacheFormatVersion: nil)
+        }
     ) throws -> (edit: BookManifestEdit, named: [ImportAudioConverter.Conversion])? {
         // The index as the book plays it now, read before any file is
         // named, so it names the Ogg files.
@@ -793,21 +796,29 @@ extension LibraryViewModel {
         // The index is written before the record, which a full disk can still refuse. No load would doubt an index that
         // names files which are gone, and the book would play nothing.
         let indexBefore = PackageFileBeforeInstall(TextMouthPaths.contentIndexPath(in: book.tmbDirectory))
-        /// Leaves the book as it was before its files were named.
+        /// The index decides which tracks the book plays. Restore it first,
+        /// then the manifest. The journal checks that index at launch.
+        /// If either still names the new files, leave both sets for that
+        /// recovery. A full disk can stop the undo itself (B315).
         func undo() {
-            _ = try? ImportAudioConverter.renameTracks(of: named.map(\.reversed), inManifestOf: folder, bookID: book.id)
             PackageFileBeforeInstall.putBack(
                 [(indexBefore, FileStamp(of: indexBefore.url))],
                 of: book,
                 after: "the conversion", // l10n: no (written to the debug log)
                 logTag: "OGG_CONVERSION_NOT_UNDONE"
             )
+            let restored = PackageFileBeforeInstall(indexBefore.url)
+            guard indexBefore.isKept, restored.isKept, indexBefore.keptBytes == restored.keptBytes,
+                  (try? ImportAudioConverter.renameTracks(of: named.map(\.reversed), inManifestOf: folder, bookID: book.id)) == true else {
+                DiagnosticLog.event(.storage, "OGG_CONVERSION_NOT_UNDONE: \(book.title): kept both sets of tracks")
+                return
+            }
             ImportAudioConverter.discard(named)
         }
         do {
             try ImportAudioConverter.renameTracks(of: named, inManifestOf: folder, bookID: book.id)
             let index = current.renamingAudioFiles(renames)
-            guard let committed = try LibraryPersistenceService.saveContentAnalysis(for: book, index: index, cacheFormatVersion: nil) else {
+            guard let committed = try save(book, index) else {
                 undo()
                 return nil
             }

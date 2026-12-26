@@ -115,6 +115,67 @@ final class OggBookCommitTests: XCTestCase {
         XCTAssertEqual(try Data(contentsOf: index), before, "The index names files that are gone")
     }
 
+    /// The new index is on disk when the record write fails. A second
+    /// failure can stop the old index going back too (B315).
+    func testASecondFailureWritingTheIndexKeepsItsConvertedTracks() throws {
+        try checkInterruptedRollback(lockIndex: true)
+    }
+
+    /// The index can go back while the manifest still names the converted
+    /// tracks. Keep both sets until the journal can put the names right.
+    func testASecondFailureWritingTheManifestKeepsItsConvertedTracks() throws {
+        try checkInterruptedRollback(lockIndex: false)
+    }
+
+    /// Write the converted index, then lock the file that the undo will
+    /// have to write. Once it is unlocked, run the same recovery as at launch.
+    private func checkInterruptedRollback(lockIndex: Bool) throws {
+        let world = try makeIntegrationWorld("Track rollback")
+        let (book, folder) = try makeJunkBook(in: world, index: true)
+        let indexURL = TextMouthPaths.contentIndexPath(in: book.tmbDirectory)
+        let manifest = folder.appendingPathComponent(AudioManifest.fileName)
+        try JSONEncoder().encode(["order": Self.trackNames]).write(to: manifest)
+        let locked = lockIndex ? indexURL : manifest
+        let conversions = try makeConversions(in: folder)
+        let journal = try XCTUnwrap(AudioConversionJournal.begin(
+            for: book.id, conversions, in: folder, folder: makeSandboxDirectory("CheckedConversion")
+        ))
+        let converted = ["01.m4a", "02.m4a", "03.m4a"]
+        let files = FileManager.default
+        defer { try? files.setAttributes([.immutable: false], ofItemAtPath: locked.path) }
+
+        XCTAssertThrowsError(try LibraryViewModel.commitTracks(conversions, of: book, folder: folder) { _, index in
+            // Match BookInfo's date format so launch can read the new index.
+            let encoder = JSONEncoder()
+            encoder.dateEncodingStrategy = .iso8601
+            try encoder.encode(index).write(to: indexURL, options: .atomic)
+            try files.setAttributes([.immutable: true], ofItemAtPath: locked.path)
+            throw CocoaError(.fileWriteOutOfSpace)
+        }) { error in
+            XCTAssertEqual((error as? CocoaError)?.code, .fileWriteOutOfSpace)
+        }
+
+        // Every path still in either file must work before the next launch.
+        let index = try XCTUnwrap(try BookInfo.load(from: book.tmbDirectory).contentIndex)
+        let expected = lockIndex ? converted : Self.trackNames
+        XCTAssertEqual(index.chapters.compactMap(\.audioFilePath), expected)
+        XCTAssertEqual(AudioManifest.read(inAudioFolder: folder)?.manifest.order, converted)
+        for name in converted + Self.trackNames {
+            XCTAssertTrue(files.fileExists(atPath: folder.appendingPathComponent(name).path), name)
+        }
+
+        try files.setAttributes([.immutable: false], ofItemAtPath: locked.path)
+        try journal.settle(book, access: .live)
+        XCTAssertEqual(AudioManifest.read(inAudioFolder: folder)?.manifest.order, expected)
+        XCTAssertEqual(OggTestFixtures.names(in: folder), (expected + [AudioManifest.fileName]).sorted())
+        let originals = lockIndex
+            ? ImportAudioConverter.keptOriginals(inPackage: book.tmbDirectory)
+            : Self.trackNames.map { folder.appendingPathComponent($0) }
+        XCTAssertEqual(originals.map(\.lastPathComponent), Self.trackNames)
+        for file in originals { XCTAssertEqual(try Data(contentsOf: file), Data("not audio".utf8)) }
+        XCTAssertFalse(files.fileExists(atPath: journal.url.path))
+    }
+
     // MARK: - Helpers
 
     /// Hand-made conversions of the junk book's tracks in `folder`: each hidden file is a real file beside its source.
