@@ -285,6 +285,31 @@ final class AudioTrackListTests: XCTestCase {
         return (try FileImportService.importAudioZipWithReport(from: archive, toFolder: path), archive)
     }
 
+    /// Replace Existing can add the list to an older import without moving
+    /// a file. The old first heading now names the whole group. Skipping its
+    /// track must still skip that track alone, with places on the same audio.
+    func testReplacementKeepsASkippedTrackUnderItsNewHeading() throws {
+        let (before, _) = try importTracks(beside: [:])
+        let text = "File,Title,Chapter\n01.wav,Introduction,01\n02.wav,Interview,01"
+        let (after, _) = try importTracks(beside: ["Sessions/Index.csv": Data(text.utf8)])
+        let old = try XCTUnwrap(BookInfo.load(from: before.book.tmbDirectory).contentIndex)
+        let new = try XCTUnwrap(BookInfo.load(from: after.book.tmbDirectory).contentIndex)
+        XCTAssertEqual(old.chapters.compactMap(\.audioFilePath), new.chapters.compactMap(\.audioFilePath))
+        let skip = SkippedHeading(level: 1, label: "01", chapterIndex: 0, characterOffset: 0)
+        XCTAssertEqual(old.chapters.first?.headings.first?.id, skip.id)
+        XCTAssertEqual(new.chapters.first?.headings.first?.id, skip.id)
+        let places = PlaceRelocator.Places(
+            position: ReadingPosition(chapterIndex: 1, characterOffset: 3),
+            bookmarks: [Bookmark(number: 1, chapterIndex: 0, characterOffset: 2, label: "Question", dateCreated: Date())],
+            skippedHeadings: [skip]
+        )
+        let moved = DuplicateReplacement.movedAudioPlaces(places, from: old, to: new)
+        XCTAssertEqual(moved.position, places.position)
+        XCTAssertEqual(moved.bookmarks, places.bookmarks)
+        XCTAssertEqual(moved.skippedHeadings, [SkippedHeading(level: 2, label: "Introduction", chapterIndex: 0, characterOffset: 0)])
+        XCTAssertTrue(moved.waitingSkippedHeadings.isEmpty)
+    }
+
     /// The recorded book opens in list order with its own heading levels.
     /// Name the list once as used, the other book once as left behind.
     func testCSVArrangesTheSavedBookAndAccountsForTheOtherFiles() throws {
