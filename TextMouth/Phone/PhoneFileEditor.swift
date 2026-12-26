@@ -80,9 +80,10 @@ struct PhoneFileEditorDocument {
 ///   advantage that shows in the peak, and TextKit 2, the system's own,
 ///   stays.
 ///
-/// The original figures excluded deferred layout at the end of a long
-/// scroll (Q68). B75 measures the destination before saving and checks
-/// each route against the same budget. The original calculation follows.
+/// Those figures left out what UIKit lays out when a long scroll ends
+/// (Q68). The test now goes to the end of the text as a listener does, by
+/// Command-Down's and by VoiceOver's insertion point, waits until the
+/// scroll has ended, and holds the whole edit to the same budget (B75).
 ///
 /// 8 MB stays the limit: at the worst factor measured (24.5) its peak is
 /// 205 MB, 51 MB (20%) under `memoryBudgetBytes`, a margin that the 7%
@@ -174,6 +175,9 @@ final class PhoneFileEditorModel: ObservableObject, Identifiable {
     /// Gives the text view's text now, or nil before the view is made; set
     /// by the screen, and asked whenever a draft is kept.
     var currentText: @MainActor () -> String? = { nil }
+    /// Make the text read-only before the document starts closing. Ending
+    /// a session can take another turn while the screen is still visible.
+    var stopEditing: @MainActor () -> Void = {}
 
     /// What the screen says above the text: the explanation it opened with,
     /// then why the last save was refused. Static text, so VoiceOver and a
@@ -203,7 +207,7 @@ final class PhoneFileEditorModel: ObservableObject, Identifiable {
     private var isDraftWaiting = false
     /// If typing continued during Save, compare against the text just
     /// taken, even when Undo gets all the way back to the opening text.
-    private var savedBookText: String?
+    private var savedText: String?
     /// The first draft computes this. A save that leaves the editor open
     /// gives subsequent drafts a new baseline.
     private lazy var openedDigest = PhoneFileEditorDrafts.digest(of: document.text)
@@ -292,15 +296,16 @@ final class PhoneFileEditorModel: ObservableObject, Identifiable {
         }
     }
 
-    /// Whether `text`, the text view's, holds changes that closing would
-    /// lose: it differs from the latest saved text.
+    /// Compare the bytes that Save writes. Swift's String equality treats
+    /// a composed letter and a letter plus its accent as interchangeable.
+    /// They have different offsets and the listener may have edited just that.
     func hasChanges(in text: String) -> Bool {
-        text != (savedBookText ?? document.text)
+        !text.utf8.elementsEqual((savedText ?? document.text).utf8)
     }
 
     /// Save: hands `text` to the document. A text taken closes the editor
-    /// unless a newer book edit is already on screen;
-    /// one refused leaves it open with the text as it is, shows why above
+    /// unless a newer edit is already on screen. A refusal leaves it
+    /// open with the text as it is, shows why above
     /// the text, and says it once. A text the same as the editor opened
     /// with, before any save, has nothing to save, and closes the editor.
     func save(_ text: String) async {
@@ -315,18 +320,27 @@ final class PhoneFileEditorModel: ObservableObject, Identifiable {
         // before starting a book's expensive check, so an interruption
         // leaves both the edit and the previous text recoverable (B75).
         if let drafts, case .bookText = document.kind {
-            let kind = document.kind
-            let digest = openedDigest
-            await OffMainWork.run { drafts.keepNow(text, openedDigest: digest, for: kind) }
+            // Enqueue before yielding. Hopping to a global queue first
+            // could put this older draft behind a newer background write.
+            await withCheckedContinuation { continuation in
+                drafts.keep(text, openedDigest: openedDigest, for: document.kind) { continuation.resume() }
+            }
         }
         let outcome = await document.save(text)
         isSaving = false
+        // The Clean Up sheet can take the editor away during this save.
+        // Its draft may already belong to a reopened editor. Finish the
+        // document's work without deleting that draft or speaking over it.
+        if isClosed {
+            await document.close()
+            return
+        }
         switch outcome {
         case .saved(let announcement):
             // A large book takes seconds to check. A later keystroke,
             // paste or Undo belongs to the next save, not to this one.
-            if case .bookText = document.kind, let latest = currentText(), latest != text {
-                savedBookText = text
+            if let latest = currentText(), !latest.utf8.elementsEqual(text.utf8) {
+                savedText = text
                 openedDigest = PhoneFileEditorDrafts.digest(of: text)
                 drafts?.keep(latest, openedDigest: openedDigest, for: document.kind)
                 showRefusal(OperationOutcomeWording.unsavedChanges)
@@ -363,12 +377,29 @@ final class PhoneFileEditorModel: ObservableObject, Identifiable {
         await close(saying: nil)
     }
 
+    /// Stop the field and its draft timer synchronously. A SwiftUI update
+    /// can arrive after document.close has suspended.
+    private func endEditing() {
+        isClosed = true
+        stopEditing()
+    }
+
+    /// The sheet that presents Edit Rules is going away. Keep the text
+    /// before losing its view. A save in progress finishes the document
+    /// itself, after its write returns.
+    fileprivate func leaveKeepingDraft() {
+        guard !isClosed else { return }
+        keepDraftNow()
+        endEditing()
+        if !isSaving { Task { [document] in await document.close() } }
+    }
+
     /// Closes the editor, once: the draft goes, since its text was saved or
     /// given up; the document ends what it began; and `finished` hears what
     /// to say.
     private func close(saying announcement: String?) async {
         guard !isClosed else { return }
-        isClosed = true
+        endEditing()
         drafts?.remove(document.kind)
         await document.close()
         finished(self, announcement)
@@ -426,8 +457,8 @@ final class PhoneFileEditorHub: ObservableObject {
     /// from opening.
     var isCleanUpSheetOpen = false {
         didSet {
-            guard !isCleanUpSheetOpen, screen(overCleanUpSheet: true) != nil else { return }
-            keepDraftNow()
+            guard !isCleanUpSheetOpen, let editor = screen(overCleanUpSheet: true) else { return }
+            editor.leaveKeepingDraft()
             screen = nil
         }
     }
@@ -512,7 +543,7 @@ final class PhoneFileEditorHub: ObservableObject {
     /// nothing unsaved: it is removed, and nil is the answer.
     private func unsavedChanges(to document: PhoneFileEditorDocument) async -> PhoneFileEditorDraft? {
         guard let drafts, let draft = await drafts.draft(for: document.kind) else { return nil }
-        guard draft.text != document.text else {
+        guard !draft.text.utf8.elementsEqual(document.text.utf8) else {
             drafts.remove(document.kind)
             return nil
         }

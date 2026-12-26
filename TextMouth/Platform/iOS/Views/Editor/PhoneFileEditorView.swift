@@ -40,8 +40,7 @@ struct PhoneFileEditorView: View {
                 )
                 .accessibilityIdentifier(PhoneFileEditorView.textIdentifier)
             }
-            // The model asks for the text whenever it keeps the unsaved changes (`PhoneFileEditorDrafts`).
-            .onAppear { model.currentText = { [textBox] in textBox.text } }
+            .onAppear { textBox.connect(to: model) }
             .navigationTitle(model.document.title)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -84,19 +83,20 @@ struct PhoneFileEditorView: View {
         .frame(maxHeight: noticeHeight)
     }
 
-    /// Save: hands the text view's text to the model. Nothing happens
-    /// before the text view exists, when there is no text to save.
+    /// Take the snapshot inside the task so a key delivered before it
+    /// starts is included even when Save would just close the editor.
     private func save() {
-        guard let text = textBox.text else { return }
-        Task { await model.save(text) }
+        Task {
+            guard let text = textBox.view?.text else { return }
+            await model.save(text)
+        }
     }
 
     /// Cancel: the model closes the editor, or asks first when the text
     /// holds changes. With no text view yet, the text is the one the editor
     /// opened on, which holds changes when it is a draft's.
     private func cancel() {
-        let text = textBox.text ?? model.openingText
-        Task { await model.cancel(text: text) }
+        Task { await model.cancel(text: textBox.view?.text ?? model.openingText) }
     }
 }
 
@@ -108,11 +108,13 @@ struct PhoneFileEditorView: View {
 @MainActor
 final class PhoneEditableTextBox {
     /// The text view, once it is made.
-    fileprivate weak var view: UITextView?
+    weak var view: UITextView?
 
-    /// The text view's text now; nil before the view is made.
-    var text: String? {
-        view?.text
+    /// Let the model read the current view even if SwiftUI remakes it.
+    /// Take keys throughout validation and stop only once closing is final.
+    func connect(to model: PhoneFileEditorModel) {
+        model.currentText = { [self] in view?.text }
+        model.stopEditing = { [self] in view?.isEditable = false }
     }
 }
 
@@ -184,7 +186,7 @@ enum PhoneEditorTextView {
     /// break, and a book's text keeps its markers as typed. The type
     /// follows the person's text size.
     static func make(text: String, usingTextKit2: Bool) -> UITextView {
-        let view = usingTextKit2 ? JumpingTextView(frame: .zero, textContainer: nil) : UITextView(usingTextLayoutManager: false)
+        let view = UITextView(usingTextLayoutManager: usingTextKit2)
         if !usingTextKit2 {
             // TextKit 1 lays out only what is asked for, so a long text opens without being measured whole.
             view.layoutManager.allowsNonContiguousLayout = true
@@ -202,46 +204,5 @@ enum PhoneEditorTextView {
         view.alwaysBounceVertical = true
         view.text = text
         return view
-    }
-
-    /// An animated jump across a book makes UIKit lay out the intervening
-    /// text when the animation ends (B75). Move the viewport directly on
-    /// long jumps. TextKit still owns one document, its selection, undo
-    /// history and accessibility. Leave ordinary typing and drags alone.
-    private final class JumpingTextView: UITextView {
-        /// The visible area plus one more screen in either direction.
-        private var nearby: CGRect { bounds.insetBy(dx: 0, dy: -bounds.height) }
-
-        /// For a distant caret or single-line match, ask TextKit for just
-        /// the destination. UIKit handles other selections, including
-        /// multiline ranges and selections made before the first layout.
-        override func scrollRangeToVisible(_ range: NSRange) {
-            guard bounds.height > 0, range.location >= 0, range.length >= 0,
-                  range.location <= textStorage.length, range.length <= textStorage.length - range.location,
-                  let start = position(from: beginningOfDocument, offset: range.location),
-                  let end = position(from: start, offset: range.length) else {
-                super.scrollRangeToVisible(range)
-                return
-            }
-            let first = caretRect(for: start)
-            let last = range.length == 0 ? first : caretRect(for: end)
-            guard first.height > 0, last.height > 0, first.midY == last.midY, !nearby.contains(first.origin) else {
-                super.scrollRangeToVisible(range)
-                return
-            }
-            super.scrollRectToVisible(first.union(last).insetBy(dx: -1, dy: -1), animated: false)
-        }
-
-        /// UIKit can reveal a selection by rectangle, without asking the
-        /// public range method. Keep animations to one screen of travel.
-        override func scrollRectToVisible(_ rect: CGRect, animated: Bool) {
-            super.scrollRectToVisible(rect, animated: animated && rect.minY <= nearby.maxY && rect.maxY >= nearby.minY)
-        }
-
-        /// A scroll with an already resolved destination needs the same
-        /// rule, including a return to the beginning of the document.
-        override func setContentOffset(_ offset: CGPoint, animated: Bool) {
-            super.setContentOffset(offset, animated: animated && abs(offset.y - bounds.minY) <= bounds.height)
-        }
     }
 }
