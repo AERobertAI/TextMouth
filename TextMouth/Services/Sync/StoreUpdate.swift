@@ -695,8 +695,10 @@ extension StoreFetch {
     /// from the ones that `version` of the other book has. It was where the former book's version has those as well, or
     /// where this device made that version from one that has them. Who made any version before that, nothing tells.
     private func isChangeMadeHere(to version: StoreManifest, in former: StorePointer) async throws -> Bool {
-        // TextMouth was stopped as another device's files came in, and some of them can be in place.
-        guard former.arriving == nil else { return false }
+        // TextMouth was stopped as another device's files came in, and some of them can be in place. Or the pointer says
+        // itself that the file here wasn't made from its version's: it goes on in the place of another device's (FU104), or
+        // came with the package from a book before this one, and hasn't gone up since.
+        guard former.arriving == nil, former.madeWithout?.contains(former.manifest) != true else { return false }
         let own = Self.marks(version.files, own: true)
         if Self.marks(former.files.map(\.manifestEntry), own: true) == own { return true }
         guard former.madeHere == true, let before = former.madeFrom?.first else { return false }
