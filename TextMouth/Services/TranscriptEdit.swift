@@ -186,6 +186,9 @@ extension TranscriptStore {
         let source: FileFingerprint
         /// The new cache bytes if the save needed its time comments refreshed.
         let markedBytes: Data?
+        /// The text cache as the listener's edit left it, before its time
+        /// comments were refreshed: what a save compares its own bytes with.
+        let edited: FileFingerprint
     }
 
     /// Takes the edit `chapters`, content.md as the user saved it, holding
@@ -297,7 +300,7 @@ extension TranscriptStore {
         ) else { return nil }
         saved = true
         return TakenEdit(committed: committed, text: TranscriptText(chapters: chapters, index: layer),
-                         source: source, markedBytes: replacement?.bytes)
+                         source: source, markedBytes: replacement?.bytes, edited: cache)
     }
 
     /// Exchange a complete marked file for the edit and check what we

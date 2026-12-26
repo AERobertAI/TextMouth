@@ -1,6 +1,7 @@
 import Foundation
 import TextMouthBase
 import TextMouthParsers
+import TextMouthSearch
 
 /// Edit Text… on the iPhone (FR84): a book's text, or a transcribed
 /// audiobook's transcript text, edited in TextMouth's own editor and taken
@@ -278,33 +279,53 @@ final class PhoneBookTextEditing {
                 edits[bookID]?.refusedDigest = nil
             }
         }
-        // A kept copy goes back byte for byte.
-        let data = copy == nil ? Self.bytes(of: text, replacing: edits[bookID]?.takenBytes ?? edit.takenBytes) : Data(text.utf8)
+        // A restarted session may have read a different original. Use it
+        // for both the marker and the copy protecting this save.
+        let before = edits[bookID]?.takenBytes ?? edit.takenBytes
+        let data = copy == nil ? Self.bytes(of: text, replacing: before) : Data(text.utf8)
+        let recovery: SaveRecovery?
         do {
-            let before = edit.takenBytes
             // Put Back saves immediately after opening. Queue the write behind
             // keepOldText so the places always move from the previous text.
             let write = await OffMainWork.run(on: sessions.queue) {
                 Result { try Self.write(data, asTextOf: book, sessions: sessions, restoring: copy, over: before) }
             }
-            try write.get()
+            recovery = try write.get()
         } catch let refusal as PhoneFileEditorRefusal {
             return .refused(refusal.message)
         } catch {
             return .refused(BookTextEditWording.refused(.failed(error.localizedDescription), bookTitle: book.title))
         }
         let found = await results.check(bookID, on: sessions.queue) { sessions.scheduleCheck(of: book) }
+        // The queue orders our checks, but a second device can still
+        // replace content.md between our rename and the check. Only the
+        // submitted bytes can justify closing the editor or rolling back.
+        let submitted = await OffMainWork.run { sessions.access.hasher.digestOfData(data) }
         switch found {
-        case .adopted(let taken)?:
+        case .adopted?, .unchanged?:
+            // A transcript's time lines may have been refreshed since it was
+            // read, so its own edit is compared, not what lies there now.
+            var read = sessions.baseline(of: bookID)?.cache
+            if case .adopted(let taken)? = found, let edited = taken.edited { read = edited }
+            guard read?.digest == submitted else {
+                return .refused(BookTextEditWording.stoppedBookReadAgain(bookTitle: book.title))
+            }
+            edits[bookID]?.takenBytes = data
+            await recovery?.discard(in: sessions)
+            guard case .adopted(let taken)? = found else {
+                return .saved(announcement: copy == nil ? nil : KeptCopyWording.unchanged)
+            }
             edits[bookID]?.takenBytes = taken.markedBytes ?? data
             // A feed episode's transcript says where it stays, as the first edit of a Mac session does.
             return .saved(announcement: taken.committed.isFeedItem ? BookTextEditWording.updatedInFeed : BookTextEditWording.updated)
-        case .unchanged?:
-            // content.md holds what TextMouth last took: there was nothing to take.
-            return .saved(announcement: copy == nil ? nil : KeptCopyWording.unchanged)
-        case .refused(let refusal, _, let keptCopy)?:
+        case .refused(let refusal, let digest, let keptCopy)?:
+            if let digest, digest != submitted {
+                return .refused(BookTextEditWording.stoppedBookReadAgain(bookTitle: book.title))
+            }
+            edits[bookID]?.refusedDigest = digest
             // The editor keeps the refused text; content.md gets back the text last taken before this answers.
             if await putBackRefusedSave(of: bookID) {
+                await recovery?.discard(in: sessions)
                 // The session finds the text it last took, and no longer holds a refusal against a rebuild.
                 _ = await results.check(bookID, on: sessions.queue) { sessions.scheduleCheck(of: book) }
             }
@@ -329,31 +350,79 @@ final class PhoneBookTextEditing {
         return taken.starts(with: marker) && !bytes.starts(with: marker) ? marker + bytes : bytes
     }
 
-    /// Writes `data` as `book`'s content.md in one step, as storage work,
-    /// with the book's paths under the data directory in use.
-    private nonisolated static func write(
+    /// An atomic write alone protects only until the rename. The expensive
+    /// parse and diff follow it. Until the record takes the edit or the old
+    /// text is back in place, keep the original in Kept Copies (B75). No
+    /// cleanup on deinit: an interrupted save must leave it there.
+    struct SaveRecovery: Sendable {
+        private let url: URL
+        private let identity: ContentFileIdentity
+
+        /// A new file owned by this save alone. A normal keepCopy may
+        /// instead return a user's existing copy, which must never go.
+        init(
+            _ before: Data, beside cache: URL,
+            write: (Data, URL) throws -> Void = { try $0.write(to: $1, options: .withoutOverwriting) }
+        ) throws {
+            let base = LibraryIndexQuarantine.copyURL(for: cache, at: Date(), marker: TextMouthPaths.keptTextCopyMarker)
+            url = base.deletingLastPathComponent().appendingPathComponent(base.lastPathComponent + "-" + UUID().uuidString)
+            // A partial file under its final name already appears in
+            // Kept Copies. Finish the write away from the package first.
+            let folder = try BookExportService.makeScratchFolder(near: cache)
+            defer { try? FileManager.default.removeItem(at: folder) }
+            let staged = folder.appendingPathComponent(cache.lastPathComponent)
+            try write(before, staged)
+            try SavedFile.flushToDisk(staged)
+            try BookExportService.moveExclusively(staged, to: url)
+            guard let written = ContentFileIdentity(of: url), written.byteCount == before.count else {
+                throw CocoaError(.fileReadUnknown)
+            }
+            identity = written
+        }
+
+        /// Leave a moved or replaced file alone. A failed unlink just
+        /// leaves another copy for the listener.
+        func discard(in sessions: BookTextEditSessions) async {
+            await OffMainWork.run(on: sessions.queue) {
+                sessions.boundary.perform(.contentAnalysis) { _ in
+                    guard ContentFileIdentity(of: url) == identity else { return }
+                    _ = unlink(url.path)
+                }
+            }
+        }
+    }
+
+    /// Publish in one step, after preserving the previous bytes. Exposed
+    /// to tests so they can stop before the session even begins checking.
+    nonisolated static func write(
         _ data: Data, asTextOf book: Book, sessions: BookTextEditSessions, restoring copy: PhoneKeptCopy?, over before: Data
-    ) throws {
+    ) throws -> SaveRecovery? {
         try sessions.boundary.perform(.contentAnalysis) { _ in
             let url = MarkdownCacheService.cacheURL(for: sessions.boundary.rebasedToCurrent(book))
-            if let copy {
-                // Check both before preserving and after the copy's disk work.
-                func requireOriginal() throws {
-                    guard sessions.isEditing(book.id), textBytes(of: book, sessions: sessions) == before else {
-                        throw PhoneFileEditorRefusal(BookTextEditWording.stoppedBookReadAgain(bookTitle: book.title))
-                    }
-                }
-                try copy.check(in: book.tmbDirectory)
-                // Keep the exact pre-edit bytes, including a transcript's
-                // Markdown. Never replace a newer save or lose the only copy.
-                try requireOriginal()
-                if before == data { return }
+            try copy?.check(in: book.tmbDirectory)
+            // Compare the bytes once. Don't load an unexpectedly large
+            // replacement, or read another whole book after making a copy.
+            func changed() -> PhoneFileEditorRefusal {
+                PhoneFileEditorRefusal(BookTextEditWording.stoppedBookReadAgain(bookTitle: book.title))
+            }
+            guard sessions.isEditing(book.id), let original = ContentFileIdentity(of: url),
+                  original.byteCount == before.count, textBytes(of: book, sessions: sessions) == before
+            else { throw changed() }
+            if before == data { return nil }
+            let recovery: SaveRecovery?
+            if copy != nil {
+                // Put Back keeps a permanent copy even after adoption.
                 guard BookTextEditSessions.keepCopy(of: url, bytes: before) != nil else {
                     throw PhoneFileEditorRefusal(BookTextEditWording.refused(.failed(BookTextEditWording.noCopyKept), bookTitle: book.title))
                 }
-                try requireOriginal()
+                recovery = nil
+            } else {
+                recovery = try SaveRecovery(before, beside: url)
             }
+            // An in-place change moves ctime, a replacement changes the inode.
+            guard sessions.isEditing(book.id), ContentFileIdentity(of: url) == original else { throw changed() }
             try data.write(to: url, options: .atomic)
+            return recovery
         }
     }
 
@@ -426,8 +495,8 @@ final class PhoneBookTextEditing {
     /// Acts on what a check of the book `bookID` found, or what a rebuild
     /// of its text did, and records it for the save that waits on it: an
     /// edit taken is given to the library, which refreshes the book's row
-    /// and its open readers; an edit refused is remembered, for the save
-    /// that waits to put back; text a rebuild replaced is said, with where the
+    /// and its open readers; only Save can identify a refusal as its
+    /// own to put back; text a rebuild replaced is said, with where the
     /// text it replaced was kept; a book gone from the library ends its
     /// session. The editor's own screen says what a save came to.
     func handle(_ found: BookTextEditCheck, for bookID: UUID) {
@@ -436,13 +505,11 @@ final class PhoneBookTextEditing {
         switch found {
         case .unchanged:
             isUnchanged = true
-        case .inCloud:
+        case .inCloud, .refused:
             break
         case .adopted(let taken):
             edit.library?.commitTextEdit(taken)
             edits[bookID]?.refusedDigest = nil
-        case .refused(_, let digest, _):
-            edits[bookID]?.refusedDigest = digest
         case .replaced:
             // content.md holds the rebuilt text now: nothing of the editor's is there to put back.
             edits[bookID]?.refusedDigest = nil

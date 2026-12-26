@@ -106,13 +106,15 @@ final class PhoneBookTextEditingTests: XCTestCase {
     }
 
     /// A text book imported from `markdown`, and an Edit Text… for it.
-    private func makeFixture(_ label: String, markdown: String = PhoneBookTextEditingTests.twoChapters) throws -> Fixture {
+    private func makeFixture(
+        _ label: String, markdown: String = PhoneBookTextEditingTests.twoChapters, access: MaintenanceFileAccess = .live
+    ) throws -> Fixture {
         let world = try makeIntegrationWorld(label)
         let source = try makeSandboxDirectory("Phone Edit Text Source").appendingPathComponent("Harbour Pilots.md")
         try Data(markdown.utf8).write(to: source)
         let book = try world.importBook(from: source)
         let readingTexts = ReadingTextCache(folder: HostedTestSandbox.home.appendingPathComponent("Phone Edit Text Reading Texts \(UUID().uuidString)"))
-        let sessions = BookTextEditSessions(access: .live, readingTexts: readingTexts, boundary: .shared)
+        let sessions = BookTextEditSessions(access: access, readingTexts: readingTexts, boundary: .shared)
         world.library.textEditSessions = sessions
         let said = Said()
         let editing = PhoneBookTextEditing(preferences: makeSandboxedPreferences("Phone Edit Text"), announce: { said.words.append($0) })
@@ -137,6 +139,77 @@ final class PhoneBookTextEditingTests: XCTestCase {
     }
 
     // MARK: - A Save Taken
+
+    /// Kept Copies recognizes the recovery name as soon as it exists.
+    /// A short write must never leave an apparently usable partial book.
+    func testFullDiskWhileKeepingThePreviousTextOffersNoFragment() throws {
+        let folder = try makeSandboxDirectory("Phone Short Recovery Write")
+        let cache = folder.appendingPathComponent("content.md")
+        let before = Data(Self.twoChapters.utf8)
+        try before.write(to: cache)
+        XCTAssertThrowsError(try PhoneBookTextEditing.SaveRecovery(before, beside: cache) { bytes, url in
+            try bytes.prefix(20).write(to: url, options: .withoutOverwriting)
+            XCTAssertTrue(try PhoneKeptCopy.list(in: folder).isEmpty)
+            throw CocoaError(.fileWriteOutOfSpace)
+        }) { error in
+            XCTAssertEqual((error as? CocoaError)?.code, .fileWriteOutOfSpace)
+        }
+        XCTAssertEqual(try Data(contentsOf: cache), before)
+        XCTAssertTrue(try PhoneKeptCopy.list(in: folder).isEmpty)
+    }
+
+    /// Another device replaces the submitted text after the rename but
+    /// before the check. Neither taking its valid edit nor refusing its
+    /// blank edit may close this editor or roll the other device back.
+    func testAReplacementDuringTheCheckIsNotOurSave() async throws {
+        let submitted = "The pilot departs at eleven.\n"
+        for replacement in ["Another device saved this.\n", "  \n", Self.twoChapters] {
+            // The first cloud check of the new cache is just before its
+            // stamp is read. Match bytes so opening and rollback are inert.
+            let access = MaintenanceFileAccess(isDataless: { url in
+                if url.lastPathComponent == "content.md", (try? Data(contentsOf: url)) == Data(submitted.utf8) {
+                    try? Data(replacement.utf8).write(to: url, options: .atomic)
+                }
+                return false
+            })
+            let fixture = try makeFixture("Phone Save Interrupted", access: access)
+            let document = try await open(fixture)
+            let outcome = await document.save(submitted)
+            XCTAssertEqual(outcome, .refused(BookTextEditWording.stoppedBookReadAgain(bookTitle: fixture.book.title)))
+            await document.close()
+            XCTAssertEqual(try contentMarkdown(of: fixture.book), replacement)
+        }
+    }
+
+    /// Save must never remove a Kept Copy the listener already had, even
+    /// when that copy is byte-for-byte the one this save protects.
+    func testSaveLeavesTheListenersExistingCopyAlone() async throws {
+        let fixture = try makeFixture("Phone Save Recovery")
+        let book = fixture.book
+        let document = try await open(fixture)
+        let url = MarkdownCacheService.cacheURL(for: book)
+        let before = try Data(contentsOf: url)
+        let existing = try XCTUnwrap(BookTextEditSessions.keepCopy(of: url, bytes: before))
+        let outcome = await document.save(document.text + "\nThe harbour reopens.\n")
+        XCTAssertEqual(outcome, .saved(announcement: BookTextEditWording.updated))
+        await document.close()
+        let texts = try PhoneKeptCopy.list(in: book.tmbDirectory).filter { $0.kind == .text }
+        XCTAssertEqual(texts.map(\.id.path), [existing.path])
+        XCTAssertEqual(try Data(contentsOf: existing), before)
+    }
+
+    /// A newer file under the editor must survive even a valid edit.
+    func testSaveRefusesToOverwriteAChangedOriginal() async throws {
+        let fixture = try makeFixture("Phone Save Replaced")
+        let document = try await open(fixture)
+        let url = MarkdownCacheService.cacheURL(for: fixture.book)
+        let newer = Data((document.text + "\nA newer edit.\n").utf8)
+        try newer.write(to: url, options: .atomic)
+        let outcome = await document.save(document.text + "\nA different edit.\n")
+        XCTAssertEqual(outcome, .refused(BookTextEditWording.stoppedBookReadAgain(bookTitle: fixture.book.title)))
+        await document.close()
+        XCTAssertEqual(try Data(contentsOf: url), newer)
+    }
 
     /// The editor opens on the text content.md holds, under a title that
     /// names the book. Save writes the edit and the Mac's session takes it:
@@ -257,6 +330,8 @@ final class PhoneBookTextEditingTests: XCTestCase {
         // The copy the check kept of the refused text stays beside content.md.
         let beside = try FileManager.default.contentsOfDirectory(atPath: MarkdownCacheService.cacheURL(for: book).deletingLastPathComponent().path)
         XCTAssertTrue(beside.contains { $0.contains(TextMouthPaths.keptTextCopyMarker) }, "no copy of the refused text was kept: \(beside)")
+        let copies = try PhoneKeptCopy.list(in: book.tmbDirectory).filter { $0.kind == .text }
+        XCTAssertEqual(try copies.map { try $0.text(in: book.tmbDirectory) }, ["   \n"])
     }
 
     /// After a refusal, a good save in the same editor is taken, and closing

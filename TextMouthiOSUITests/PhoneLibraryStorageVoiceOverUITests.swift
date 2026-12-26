@@ -1,5 +1,85 @@
 import XCTest
 
+/// B75. Check the actual system commands in a focused editor. The in-process
+/// memory tests can set the same ranges but cannot send hardware keys or
+/// operate VoiceOver. Avoid logging the text view's multi-megabyte value.
+extension FileEditorUITests {
+    /// Open just under the editor's 8 MiB limit. Start with the insertion
+    /// point in the first line, with the onscreen keyboard already up.
+    private func openLargeText() throws -> (XCUIApplication, XCUIElement) {
+        try requireSound("Typing in Edit Text")
+        let paragraph = "The pilot checked the time of departure in the log and signed below the entry. "
+        let entry = String(repeating: paragraph, count: 3) + "\n\n"
+        let text = String(repeating: entry, count: ((8 << 20) - 4096) / entry.utf8.count) + "End of log."
+        let path = try writeFileToSend(named: "Logbook.md", data: Data(text.utf8))
+        let app = try launchIntoTheReader(sendingBookAt: path)
+        openTheTextEditor(in: app)
+        let field = textView(in: app)
+        field.coordinate(withNormalizedOffset: CGVector(dx: 0.01, dy: 0.01)).tap()
+        XCTAssertTrue(app.keyboards.firstMatch.appears(within: Self.patience))
+        dismissKeyboardIntroduction(in: app)
+        return (app, field)
+    }
+
+    /// One cold jump. A repeated double tap goes the opposite way, so
+    /// bracket just this invocation with XCTest's metric callbacks. The
+    /// app's total includes its reader. The unit test gates the editor's
+    /// own increase over baseline. Time here includes UI automation.
+    private func measureJump(_ route: String, in app: XCUIApplication, perform: () -> Void) throws {
+        let memory: XCTMetric = XCTMemoryMetric(application: app)
+        memory.willBeginMeasuring?()
+        let start = XCTPerformanceMeasurementTimestamp()
+        perform()
+        let end = XCTPerformanceMeasurementTimestamp()
+        memory.didStopMeasuring?()
+        let readings = try memory.reportMeasurements(from: start, to: end)
+        XCTAssertFalse(readings.isEmpty, "No app memory measurement for \(route)")
+        let values = readings.map { "\($0.identifier)=\($0.doubleValue)\($0.unitSymbol)" }.joined(separator: " ")
+        print("PHONE_EDITOR_UI route=\(route) seconds=\(end.date.timeIntervalSince(start.date)) \(values)")
+    }
+
+    /// Type without a tap, which would move the caret again. Undo must
+    /// restore every character, including any trailing Markdown newlines.
+    private func verifyEndAndUndo(_ field: XCUIElement, in app: XCUIApplication) throws {
+        let original = try XCTUnwrap(field.value as? String)
+        XCTAssertGreaterThan(original.utf8.count, 7 << 20)
+        XCTAssertTrue(original.trimmingCharacters(in: .whitespacesAndNewlines).hasSuffix("End of log."))
+        // Never let the typing helper have to tap the field to refocus it.
+        guard app.keyboards.firstMatch.exists else { return XCTFail("Lost the editor keyboard") }
+        try type("zqxj", into: field, named: "editor's text view", in: app)
+        XCTAssertTrue((field.value as? String) == original + "zqxj", "Typing missed the end")
+        app.typeKey("z", modifierFlags: .command)
+        XCTAssertTrue((field.value as? String) == original, "Undo changed the book")
+        app.buttons["Cancel"].tap()
+        XCTAssertTrue(field.waitForNonExistence(timeout: Self.patience))
+    }
+
+    /// The keyboard's own Command-Down, with the editor taking keys.
+    func testCommandDownReachesTheEnd() throws {
+        let (app, field) = try openLargeText()
+        // Warm up delivery of Command as typeCommandKey does, outside
+        // the measurement and without changing the document.
+        app.typeKey("y", modifierFlags: .command)
+        try measureJump("commandDown", in: app) {
+            app.typeKey(XCUIKeyboardKey.downArrow.rawValue, modifierFlags: .command)
+        }
+        try verifyEndAndUndo(field, in: app)
+    }
+
+    /// VoiceOver double-tap in an already editing field moves the insertion
+    /// point between the start and end. Turn speech off before typing.
+    func testVoiceOverDoubleTapReachesTheEnd() throws {
+        guard #available(iOS 27.0, *) else { throw VoiceOverProbeUITests.needsIOS27() }
+        let (service, record) = try voiceOver(place: "editor-end")
+        let (app, field) = try openLargeText()
+        try turnOn(service, record: record)
+        field.tap()
+        try measureJump("voiceOver", in: app) { field.doubleTap() }
+        try service.disable()
+        try verifyEndAndUndo(field, in: app)
+    }
+}
+
 /// VoiceOver in what Settings' Storage section opens (FR91, FR93), driven
 /// through Xcode 27's `XCUIDevice.shared.voiceOverService` as TL50's probe is:
 /// where it is each time a question or a sheet closes, and that what was done

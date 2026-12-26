@@ -95,6 +95,9 @@ struct BookTextEdit: Sendable {
     /// A transcript whose generated time lines changed on save. The phone
     /// restores these exact bytes if it must undo a later refused save.
     var markedBytes: Data? = nil
+    /// A transcript's text cache as it was read, before its time lines were
+    /// refreshed; nil for every other text, whose baseline is that itself.
+    var edited: FileFingerprint? = nil
 }
 
 /// What checking a book's content.md for an edit found, or what a rebuild
@@ -1290,7 +1293,8 @@ final class BookTextEditSessions: Sendable {
         let wordCount = taken.text.index.totalWordCount
         logLine("TEXT_EDIT_ADOPTED", about: book, "the transcript took it: \(chapterCount) chapter(s), \(wordCount) word(s)")
         return (
-            .adopted(BookTextEdit(committed: taken.committed, text: .transcript(taken.text), markedBytes: taken.markedBytes)),
+            .adopted(BookTextEdit(committed: taken.committed, text: .transcript(taken.text), markedBytes: taken.markedBytes,
+                                  edited: taken.edited)),
             BookTextBaseline(source: taken.source, cache: taken.text.index.textCacheFingerprint.cache)
         )
     }

@@ -80,6 +80,10 @@ struct PhoneFileEditorDocument {
 ///   advantage that shows in the peak, and TextKit 2, the system's own,
 ///   stays.
 ///
+/// The original figures excluded deferred layout at the end of a long
+/// scroll (Q68). B75 measures the destination before saving and checks
+/// each route against the same budget. The original calculation follows.
+///
 /// 8 MB stays the limit: at the worst factor measured (24.5) its peak is
 /// 205 MB, 51 MB (20%) under `memoryBudgetBytes`, a margin that the 7%
 /// spread of the factor across the three sizes does not use up. 10 MB
@@ -157,8 +161,8 @@ enum PhoneFileEditorLimits {
 /// (`textChanged()`), and at once as TextMouth goes to the background
 /// (`keepDraftNow()`). An editor opened where a draft was kept opens on the
 /// draft's text (`openingText`) and says so above it, and its Save and
-/// Cancel still measure changes against the text that is saved
-/// (`document.text`), so Cancel asks before the draft is thrown away. The
+/// Cancel still measure changes against the latest saved text, so
+/// Cancel asks before the draft is thrown away. The
 /// draft goes as the editor closes, by Save or by Discard.
 @MainActor
 final class PhoneFileEditorModel: ObservableObject, Identifiable {
@@ -197,8 +201,11 @@ final class PhoneFileEditorModel: ObservableObject, Identifiable {
     /// Whether a change is waiting to be kept, so that a burst of typing
     /// asks for one write.
     private var isDraftWaiting = false
-    /// The digest of `document.text`, worked out once, when the first draft
-    /// is kept.
+    /// If typing continued during Save, compare against the text just
+    /// taken, even when Undo gets all the way back to the opening text.
+    private var savedBookText: String?
+    /// The first draft computes this. A save that leaves the editor open
+    /// gives subsequent drafts a new baseline.
     private lazy var openedDigest = PhoneFileEditorDrafts.digest(of: document.text)
 
     /// A model of an editor on `document`, which says a refused save's
@@ -274,7 +281,7 @@ final class PhoneFileEditorModel: ObservableObject, Identifiable {
     /// done before this returns.
     private func keepDraft(waiting: Bool) {
         guard let drafts, !isClosed, let text = currentText() else { return }
-        guard hasChanges(in: text) else {
+        guard isSaving || hasChanges(in: text) else {
             drafts.remove(document.kind)
             return
         }
@@ -286,12 +293,13 @@ final class PhoneFileEditorModel: ObservableObject, Identifiable {
     }
 
     /// Whether `text`, the text view's, holds changes that closing would
-    /// lose: it differs from the text the editor opened with.
+    /// lose: it differs from the latest saved text.
     func hasChanges(in text: String) -> Bool {
-        text != document.text
+        text != (savedBookText ?? document.text)
     }
 
-    /// Save: hands `text` to the document. A text taken closes the editor;
+    /// Save: hands `text` to the document. A text taken closes the editor
+    /// unless a newer book edit is already on screen;
     /// one refused leaves it open with the text as it is, shows why above
     /// the text, and says it once. A text the same as the editor opened
     /// with, before any save, has nothing to save, and closes the editor.
@@ -303,15 +311,37 @@ final class PhoneFileEditorModel: ObservableObject, Identifiable {
         }
         isSaving = true
         hasSaved = true
+        // Save can beat the draft timer. Keep exactly the submitted edit
+        // before starting a book's expensive check, so an interruption
+        // leaves both the edit and the previous text recoverable (B75).
+        if let drafts, case .bookText = document.kind {
+            let kind = document.kind
+            let digest = openedDigest
+            await OffMainWork.run { drafts.keepNow(text, openedDigest: digest, for: kind) }
+        }
         let outcome = await document.save(text)
         isSaving = false
         switch outcome {
         case .saved(let announcement):
+            // A large book takes seconds to check. A later keystroke,
+            // paste or Undo belongs to the next save, not to this one.
+            if case .bookText = document.kind, let latest = currentText(), latest != text {
+                savedBookText = text
+                openedDigest = PhoneFileEditorDrafts.digest(of: text)
+                drafts?.keep(latest, openedDigest: openedDigest, for: document.kind)
+                showRefusal(OperationOutcomeWording.unsavedChanges)
+                return
+            }
             await close(saying: announcement)
         case .refused(let why):
-            notice = why
-            announce(why)
+            showRefusal(why)
         }
+    }
+
+    /// Keep the reason available to braille after speaking it once.
+    private func showRefusal(_ why: String) {
+        notice = why
+        announce(why)
     }
 
     /// Cancel: closes the editor at once when `text` holds no changes, and
