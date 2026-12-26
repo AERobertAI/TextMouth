@@ -130,6 +130,10 @@ So a stray .aifc, .au, or .ac3 left in a package is neither played nor counted a
 Ogg stays, since the library converts the Ogg books it holds and that conversion needs their tracks found.
 TextMouth's own CAF is taken by its name and place (isOwnCAF(atPath:)).
 
+In an archive with neither a manifest nor a cue sheet that arranges the tracks, `arrangeByTrackList(among:in:)` tries its one spreadsheet (FR59).
+`AudioTrackList` matches each cell with a track the import has found, never opens one as a path, and gives nothing when a file or number is unclear.
+What it gives is written into staging as an ordinary manifest without pauses, so the conversion and the index know of no other case.
+
 ## TextMouth's own TTA, WavPack, and Monkey's Audio readers
 <!-- id: own-audio-readers; keys: OwnAudioFormat, OwnAudioConverter, TTADecoder, WavPackDecoder, MonkeysAudioDecoder, OwnAudioError, .wvc, APEv2; src: TextMouth/Parsers/OwnAudio/OwnAudioFormat.swift, TextMouth/Parsers/OwnAudio/OwnAudioSource.swift, TextMouth/Parsers/OwnAudio/OwnAudioTags.swift, TextMouth/Services/OwnAudioConverter.swift, TextMouth/Parsers/OwnAudio/WavPackUnpack.swift, TextMouth/Parsers/OwnAudio/MonkeysAudioDecoder.swift, TextMouth/Parsers/OwnAudio/TTADecoder.swift, TextMouth/Platform/iOS/Services/OwnAudioMemoryWatch+iOS.swift, TextMouth/Services/ImportAudioConverter.swift, TextMouth/Services/FileImportService+AudioConversion.swift -->
 
