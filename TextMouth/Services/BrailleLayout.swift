@@ -378,6 +378,9 @@ enum BrailleLayout {
         private let runIndent: Int
         /// Where in `cells` the next line begins.
         private var next = 0
+        /// End of the word being fitted. A long unbroken string may
+        /// span many pages. Search for its following blank only once.
+        private var wordEnd = 0
 
         init(cells: Row, width: Int, firstIndent: Int, runIndent: Int) {
             self.cells = cells
@@ -399,15 +402,17 @@ enum BrailleLayout {
             // Whether the line holds a word yet (an indent alone is not one).
             var hasWord = false
             while !isAtEnd {
-                let end = cells[next...].firstIndex(of: BrailleCells.blank) ?? cells.count
-                let word = cells[next..<end]
+                if next >= wordEnd {
+                    wordEnd = cells[next...].firstIndex(of: BrailleCells.blank) ?? cells.count
+                }
+                let word = cells[next..<wordEnd]
                 // The word follows on the line, with a blank cell before it
                 // when the line already has a word.
                 guard line.count + (hasWord ? 1 : 0) + word.count > room else {
                     if hasWord { line.append(BrailleCells.blank) }
                     line.append(contentsOf: word)
                     hasWord = true
-                    next = end + 1
+                    next = wordEnd + 1
                     continue
                 }
                 if hasWord { break }
