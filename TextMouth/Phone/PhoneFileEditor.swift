@@ -80,9 +80,10 @@ struct PhoneFileEditorDocument {
 ///   advantage that shows in the peak, and TextKit 2, the system's own,
 ///   stays.
 ///
-/// The original figures excluded deferred layout at the end of a long
-/// scroll (Q68). B75 measures the destination before saving and checks
-/// each route against the same budget. The original calculation follows.
+/// Those figures left out what UIKit lays out when a long scroll ends
+/// (Q68). The test now goes to the end of the text as a listener does, by
+/// Command-Down's and by VoiceOver's insertion point, waits until the
+/// scroll has ended, and holds the whole edit to the same budget (B75).
 ///
 /// 8 MB stays the limit: at the worst factor measured (24.5) its peak is
 /// 205 MB, 51 MB (20%) under `memoryBudgetBytes`, a margin that the 7%

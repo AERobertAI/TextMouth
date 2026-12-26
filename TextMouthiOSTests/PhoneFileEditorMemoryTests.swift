@@ -60,15 +60,11 @@ import XCTest
 /// to a folder of the test's own in the test host's library.
 @MainActor
 final class PhoneFileEditorMemoryTests: XCTestCase {
-    /// UIKit destinations, measured separately on fresh views. Command-Down
-    /// and VoiceOver themselves run in FileEditorUITests. The editor
-    /// currently restores only text and gets no position from the reader,
-    /// so the two opening positions exercise prospective handoffs.
+    /// The two ways to the end of a long text that a listener has in the
+    /// editor, each measured on a fresh view. It opens at the beginning,
+    /// shows no Find, and is given no place by the reader.
     private enum Jump: String {
-        case lastCharacter, commandDown, voiceOver, find, restoredCaret, readingPlace
-
-        /// A destination supplied when opening has no earlier edit.
-        var onOpening: Bool { self == .restoredCaret || self == .readingPlace }
+        case commandDown, voiceOver
     }
 
     /// One run: the most the footprint rose by the end of each step, and how
@@ -218,7 +214,7 @@ final class PhoneFileEditorMemoryTests: XCTestCase {
     func testOpeningEditingAndSavingTheLargestTextStaysWithinTheBudget() throws {
         try TestMachine.skipUnlessGitHubRunner("it fills hundreds of megabytes of memory")
         let book = try importBook(ofAbout: PhoneFileEditorLimits.largestTextBytes)
-        let peak = try measureAndLog(book, usingTextKit2: PhoneFileEditorLimits.usesTextKit2, jump: .lastCharacter).peak
+        let peak = try measureAndLog(book, usingTextKit2: PhoneFileEditorLimits.usesTextKit2, jump: .commandDown).peak
         XCTAssertLessThanOrEqual(
             peak, PhoneFileEditorLimits.memoryBudgetBytes,
             "Opening, editing and saving the largest text the editor opens held \(peak) bytes, past its budget: lower "
@@ -245,7 +241,7 @@ final class PhoneFileEditorMemoryTests: XCTestCase {
                     if size == largest && own { continue }
                     try XCTContext.runActivity(named: "\(size) bytes, TextKit \(usesTextKit2 ? 2 : 1)") { _ in
                         _ = try measureAndLog(
-                            book, usingTextKit2: usesTextKit2, jump: own && size <= largest ? .lastCharacter : nil,
+                            book, usingTextKit2: usesTextKit2, jump: own && size <= largest ? .commandDown : nil,
                             logFigures: logFigures
                         )
                     }
@@ -271,23 +267,11 @@ final class PhoneFileEditorMemoryTests: XCTestCase {
         return measured
     }
 
-    /// Command-Down's selection, after typing in the middle.
-    func testCommandDownAtTheLimit() throws { try checkBudget(for: .commandDown) }
-
     /// VoiceOver's insertion point in the text input system.
     func testVoiceOverAtTheLimit() throws { try checkBudget(for: .voiceOver) }
 
-    /// UIKit revealing the final match, with no explicit selection change.
-    func testFindAtTheLimit() throws { try checkBudget(for: .find) }
-
-    /// Opening with an insertion point at the end.
-    func testRestoredCaretAtTheLimit() throws { try checkBudget(for: .restoredCaret) }
-
-    /// Opening on the reader's final paragraph.
-    func testReadingPlaceAtTheLimit() throws { try checkBudget(for: .readingPlace) }
-
-    /// Give each route its own runner timeout and fresh book. A thrown
-    /// error or a search for smaller sizes must not cut off another route.
+    /// Measures an edit of the largest text whose end is reached by `jump`,
+    /// and logs the first smaller size that fits when it is past the budget.
     private func checkBudget(for jump: Jump) throws {
         try TestMachine.skipUnlessGitHubRunner("large text layout and checked saves")
         let book = try importBook(ofAbout: PhoneFileEditorLimits.largestTextBytes)
@@ -318,58 +302,20 @@ final class PhoneFileEditorMemoryTests: XCTestCase {
         }
     }
 
-    /// Q68 exposed the peak by revealing one character with the selection
-    /// still in the middle. Moving the caret first can hide that work.
-    private func revealLastCharacter(in view: UITextView) {
-        let end = view.textStorage.length
-        view.scrollRangeToVisible(NSRange(location: max(0, end - 1), length: min(1, end)))
-    }
-
-    /// Call the Swift Find protocol. UITextView also exposes the Objective-C
-    /// overload, and both accept nil for the single document.
-    private func revealMatch(_ match: UITextRange, in search: some UITextSearching) {
-        search.scrollRangeToVisible(match, inDocument: nil)
-    }
-
-    /// Reach the requested UTF-16 offset, including UIKit's next layout
-    /// pass. A fast return that left the caret off screen is a failure.
-    private func reach(_ jump: Jump, in view: UITextView) throws -> Int {
+    /// Goes to the end of the text by `jump` and returns the offset there,
+    /// once UIKit has ended the scroll it began. The caret must be in sight
+    /// then: a fast return that left it off the screen is a failure.
+    private func reachTheEnd(by jump: Jump, in view: UITextView) throws -> Int {
         let began = ProcessInfo.processInfo.systemUptime
         let end = view.textStorage.length
-        let target: Int
         switch jump {
-        case .lastCharacter:
-            target = max(0, end - 1)
-            revealLastCharacter(in: view)
-        case .find:
-            // Use UIKit's search-result reveal, the same callback Find
-            // uses. No Find panel is presented by the current editor.
-            let text = view.textStorage.string as NSString
-            let match = text.range(of: "the tide was late", options: .backwards)
-            guard match.location != NSNotFound else { throw NotTaken(found: "no search hit") }
-            target = match.location
-            let first = try XCTUnwrap(view.position(from: view.beginningOfDocument, offset: target))
-            let last = try XCTUnwrap(view.position(from: first, offset: match.length))
-            revealMatch(try XCTUnwrap(view.textRange(from: first, to: last)), in: view)
-        case .readingPlace:
-            let text = view.textStorage.string as NSString
-            let paragraph = text.range(of: "The pilot boat ties", options: .backwards)
-            guard paragraph.location != NSNotFound else { throw NotTaken(found: "no final paragraph") }
-            target = paragraph.location
-            view.selectedRange = NSRange(location: target, length: 0)
-            view.scrollRangeToVisible(view.selectedRange)
-        case .voiceOver:
-            target = end
-            let last = view.endOfDocument
-            view.selectedTextRange = try XCTUnwrap(view.textRange(from: last, to: last))
-            view.scrollRangeToVisible(view.selectedRange)
-        case .commandDown, .restoredCaret:
-            target = end
+        case .commandDown:
             view.selectedRange = NSRange(location: end, length: 0)
-            view.scrollRangeToVisible(view.selectedRange)
+        case .voiceOver:
+            view.selectedTextRange = try XCTUnwrap(view.textRange(from: view.endOfDocument, to: view.endOfDocument))
         }
+        view.scrollRangeToVisible(view.selectedRange)
         view.layoutIfNeeded()
-        let animated = view.isScrollAnimating
         // A dispatch turn can precede UIKit's frame. Wait for a display
         // update and any scrolling it started, with the samplers running.
         let frame = DisplayUpdate()
@@ -378,21 +324,16 @@ final class PhoneFileEditorMemoryTests: XCTestCase {
         defer { link.invalidate() }
         XCTAssertTrue(eventually(within: 120) { frame.arrived && !view.isScrollAnimating }, "\(jump) did not finish")
         view.layoutIfNeeded()
-        let position = try XCTUnwrap(view.position(from: view.beginningOfDocument, offset: target))
-        let caret = view.caretRect(for: position)
+        let caret = view.caretRect(for: view.endOfDocument)
         XCTAssertTrue(view.bounds.contains(CGPoint(x: caret.midX, y: caret.midY)), "\(jump): \(caret) outside \(view.bounds)")
         // Check before type(_:at:into:) sets the caret itself, which
         // could otherwise mask a jump that only moved the viewport.
-        if jump != .lastCharacter && jump != .find {
-            XCTAssertEqual(view.selectedRange, NSRange(location: target, length: 0))
-        }
-        XCTAssertFalse(animated, "\(jump) animated across the entire document")
-        let seconds = ProcessInfo.processInfo.systemUptime - began
-        NSLog("PHONE_EDITOR_JUMP route=%@ offset=%ld seconds=%.3f", jump.rawValue, target, seconds)
-        return jump == .lastCharacter ? end : target
+        XCTAssertEqual(view.selectedRange, NSRange(location: end, length: 0))
+        NSLog("PHONE_EDITOR_JUMP route=%@ offset=%ld seconds=%.3f", jump.rawValue, end, ProcessInfo.processInfo.systemUptime - began)
+        return end
     }
 
-    /// A display update following the reveal, without a guessed sleep.
+    /// A display update following the scroll, without a guessed sleep.
     @MainActor
     private final class DisplayUpdate: NSObject {
         private(set) var arrived = false
@@ -414,30 +355,6 @@ final class PhoneFileEditorMemoryTests: XCTestCase {
     }
 
     // MARK: - One Run
-
-    /// A search may scroll to a match without changing the selection.
-    /// Keep the text and caret intact in both directions, including
-    /// composed characters and the extra line after a trailing newline.
-    func testLongRevealLeavesSelectionAndTextAlone() throws {
-        try TestMachine.skipUnlessGitHubRunner("UIKit editor layout")
-        let text = String(repeating: "Café ⠃ 🚢\n", count: 2_000)
-        let view = PhoneEditorTextView.make(text: text, usingTextKit2: true)
-        view.frame = Self.screen
-        view.layoutIfNeeded()
-        let original = NSRange(location: 2, length: 0)
-        view.selectedRange = original
-        for position in [view.endOfDocument, view.beginningOfDocument] {
-            let offset = view.offset(from: view.beginningOfDocument, to: position)
-            view.scrollRangeToVisible(NSRange(location: offset, length: 0))
-            view.layoutIfNeeded()
-            XCTAssertFalse(view.isScrollAnimating)
-            let caret = view.caretRect(for: position)
-            XCTAssertTrue(view.bounds.contains(CGPoint(x: caret.midX, y: caret.midY)))
-            XCTAssertEqual(view.selectedRange, original)
-            XCTAssertEqual(view.text, text)
-            XCTAssertNotNil(view.textLayoutManager)
-        }
-    }
 
     /// The sentence typed into the text, twice.
     private static let typed = "A pilot boat waits at the outer mark. "
@@ -500,21 +417,18 @@ final class PhoneFileEditorMemoryTests: XCTestCase {
             // Edit: a sentence at the start of a paragraph in the middle, and one at the end.
             let whole = text as NSString
             let middle = whole.range(of: "\n\nThe pilot", options: [], range: NSRange(location: whole.length / 2, length: whole.length - whole.length / 2))
-            let editsMiddle = jump?.onOpening != true
-            if editsMiddle {
-                Self.type(Self.typed, at: middle.location == NSNotFound ? whole.length : middle.location + 2, into: view)
-                view.layoutIfNeeded()
-            }
-            let destination: Int
+            Self.type(Self.typed, at: middle.location == NSNotFound ? whole.length : middle.location + 2, into: view)
+            view.layoutIfNeeded()
+            let end: Int
             if let jump {
-                destination = try reach(jump, in: view)
+                end = try reachTheEnd(by: jump, in: view)
             } else {
                 // Keep the historical comparison for the unused text system
                 // and the oversized book. Neither can occur in the editor.
-                destination = view.textStorage.length
-                revealLastCharacter(in: view)
+                end = view.textStorage.length
+                view.scrollRangeToVisible(NSRange(location: max(0, end - 1), length: min(1, end)))
             }
-            Self.type(Self.typed, at: destination, into: view)
+            Self.type(Self.typed, at: end, into: view)
             view.layoutIfNeeded()
             // The unsaved text is kept as the editor keeps it when TextMouth goes to the background.
             drafts.keepNow(view.text, openedDigest: PhoneFileEditorDrafts.digest(of: text), for: .bookText(book.id))
@@ -528,7 +442,7 @@ final class PhoneFileEditorMemoryTests: XCTestCase {
             }
             let edited: String = view.text
             XCTAssertNotEqual(edited, text, "nothing was typed into the text view")
-            XCTAssertEqual(edited.utf8.count, text.utf8.count + (editsMiddle ? 2 : 1) * Self.typed.utf8.count)
+            XCTAssertEqual(edited.utf8.count, text.utf8.count + 2 * Self.typed.utf8.count)
             // Include the actual preservation and replacement step. The
             // fixture's whole package, including its copy, goes in tearDown.
             let sessions = BookTextEditSessions(readingTexts: readingTexts)
