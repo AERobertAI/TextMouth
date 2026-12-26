@@ -170,7 +170,9 @@ final class FLACEncoder {
             }
         } else {
             let stream = input.streamDescription.pointee
-            let frame = Self.verbatimFrame(firstBlock, channels: Int(stream.mChannelsPerFrame), width: Int(stream.mBitsPerChannel) / 8)
+            let frame = Self.verbatimFrame(
+                firstBlock, channels: Int(stream.mChannelsPerFrame), width: Int(stream.mBitsPerChannel) / 8, sampleRate: Int(stream.mSampleRate.rounded())
+            )
             try frame.withUnsafeBytes { try writeFrame($0) }
         }
         do {
@@ -224,14 +226,28 @@ final class FLACEncoder {
         }
     }
 
-    /// A single short final block (RFC 9639 §9). Use the rate and sample
-    /// depth from STREAMINFO, independent channels, fixed blocking, frame
-    /// number zero and a 16-bit block length minus one. Only the final block
-    /// may be smaller than 16 samples.
-    private static func verbatimFrame(_ samples: Data, channels: Int, width: Int) -> Data {
+    /// The codes by which a frame's header names its sample rate (RFC 9639 §9.1.2).
+    private static let rateCodes: [Int: UInt8] = [
+        88_200: 1, 176_400: 2, 192_000: 3, 8_000: 4, 16_000: 5, 22_050: 6, 24_000: 7, 32_000: 8, 44_100: 9, 48_000: 10, 96_000: 11,
+    ]
+
+    /// A single short final block (RFC 9639 §9), with independent channels,
+    /// fixed blocking, frame number zero and a 16-bit block length minus one.
+    /// Only the final block may be smaller than 16 samples.
+    ///
+    /// The header names the rate and the depth itself, as Core Audio's own
+    /// frames do. The format also lets it leave them to STREAMINFO, but then
+    /// Core Audio finds no sound in a file with no other frame (measured on
+    /// macOS 27.2.1). Rates without a code are given in Hz up to 65,535, and
+    /// only those above are left to STREAMINFO.
+    private static func verbatimFrame(_ samples: Data, channels: Int, width: Int, sampleRate: Int) -> Data {
         let frameBytes = channels * width
-        var frame = Data([0xff, 0xf8, 0x70, UInt8(channels - 1) << 4, 0])
+        let inHertz = rateCodes[sampleRate] == nil && sampleRate <= UInt16.max
+        let rate = rateCodes[sampleRate] ?? (inHertz ? 13 : 0)
+        // 16 bits have the code 4 and 24 bits the code 6, before a zero bit.
+        var frame = Data([0xff, 0xf8, 0x70 | rate, UInt8(channels - 1) << 4 | (width == 3 ? 0x0c : 0x08), 0])
         frame += bigEndian(UInt64(samples.count / frameBytes - 1), bytes: 2)
+        if inHertz { frame += bigEndian(UInt64(sampleRate), bytes: 2) }
         frame.append(crc(frame, polynomial: UInt8(0x07)))
         // One subframe per channel. The input is little-endian and
         // interleaved, the stored integers are big-endian and consecutive.
