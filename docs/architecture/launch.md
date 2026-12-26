@@ -55,7 +55,7 @@ Loading reads library.json and every feed's own index, the feeds' rows onto the 
 - equivalent folder rows merge;
 - stale file paths are fixed;
 - a book's own file (`unlockFile(of:)`), and in the background every file in the packages of audiobooks, braille, DAISY, Kindle, and RTFD books (`unlockPackages(of:)`, FU97), that is locked in Finder is unlocked: only inside the library's own packages, never behind a symbolic link;
-- legacy books move into packages, and packages that two books shared are separated; a package that a stopped run left is found by its ending, the book's ID, whatever an older version made of the title (`TextMouthPaths.ownTMBName`, B84);
+- legacy books move into packages, and [packages that two books shared](state/shared-packages.md) are separated; a package that a stopped run left is found by its ending, the book's ID, whatever an older version made of the title (`TextMouthPaths.ownTMBName`, B84);
 - a package found after an interrupted folder move can supply its row's new location (`PACKAGE_FOLLOWED`);
 - misplaced packages move into their folders;
 - packages missing from the index are adopted;

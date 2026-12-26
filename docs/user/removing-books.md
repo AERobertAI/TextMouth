@@ -21,8 +21,9 @@ Delete Folder… deletes an empty folder at once, and asks about any other:
 ## Two books that use the same files
 <!-- id: books-sharing-files; keys: shared files, shared package, Remove from Library Only, sync may bring it back, B322; src: TextMouth/ViewModels/RecentlyDeletedBooks.swift, TextMouth/ViewModels/LibraryViewModel+RemovalPreparation.swift, TextMouth/Models/RemovalWording.swift -->
 
-Two books in your library can use the same files, after a library was put together from copies.
-You can remove either one:
+Two books in your library can use the same files, since early versions of TextMouth could put two books imported together into one [package](book-packages.md).
+TextMouth gives each its own package as it starts, unless you edited the text of one of them or some of the files are only in the cloud.
+Until then you can remove either one:
 
 - It leaves the list with its place and bookmarks, and the files stay for the other book.
   The question says so, and on the Mac its only choice is then Remove from Library Only.

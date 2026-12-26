@@ -191,6 +191,7 @@ With sync active and a device identity on disk, `SyncCenter.removing` asks for a
 So it does while a launch still looks whether the library may sync (`SyncCenter.installing`, B228).
 Each question about a removal asks `maySendRemovals(from:)`, which is true just when a receipt would be written, and not `status.isOn`, which is false until then (B314).
 A removal from sync already has a stamp and makes no new sync receipt.
+Neither does that of a book whose [package another row names](shared-packages.md#with-sync-on).
 On iPhone, Recently Deleted keeps its own separate receipts for the packages.
 On a syncing Mac, `saveRemoval` waits for the index write before the local command returns.
 
