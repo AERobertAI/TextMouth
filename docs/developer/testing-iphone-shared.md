@@ -54,7 +54,7 @@ A test that makes sound is never shared: the check in `test_run_ios_ui_tests.py`
   It makes its own packages and sets `RereadSettle.afterConfirmation` to nothing.
 - `BrailleSampleInAnotherCode.swift` holds `copyOfBrailleSample(_:writtenIn:)`, moved out of `BrailleFileCodeImportTests` so both bundles write a sample in another code one way.
 - `PhoneBookRereadTests` (3 tests, the iPhone's own): the row lists only the pack's tables; a Mac's value the pack has selects the pack's row; a Mac's own table is named, refused by the reader, and replaced by a chosen table.
-- `BookInfoRereadUITests` has two tests of the rows, each about two minutes (in `ScreenOrderUITests` they pushed its job past the runner's time limit): a text file sent to the app is read again as Windows-1252 through the row, its list, and the alert, and a BRF's two rows and lists are read.
+- `BookInfoRereadUITests` has two tests of the rows, since with them `ScreenOrderUITests` took its job past the runner's time limit: a text file sent to the app is read again as Windows-1252 through the row, its list, and the alert, and a BRF's two rows and lists are read.
   Neither runs the accessibility audit.
 
 ## The eBraille classes the iPhone shares
