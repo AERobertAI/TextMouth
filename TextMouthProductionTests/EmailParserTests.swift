@@ -5,6 +5,135 @@ import XCTest
 
 /// All messages are written here. No mail account or external file is used.
 final class EmailParserTests: XCTestCase {
+    /// Write only a new fixture in the test sandbox.
+    private func file(_ text: String, name: String = "Desk.eml") throws -> URL {
+        let url = try makeSandboxDirectory("Mail").appendingPathComponent(name)
+        try Data(text.utf8).write(to: url)
+        return url
+    }
+
+    /// Prefer plain mail, keep the quote and skip the attached text.
+    func testMixedMail() throws {
+        let message = """
+        Subject: =?utf-8?Q?Desk_=231?=
+        From: desk@example.org
+        Date: Fri, 12 Jul 2024 10:00:00 +0200
+        Content-Type: multipart/mixed; boundary="outer"
+
+        Ignore the preamble.
+        --outer
+        Content-Type: multipart/alternative; boundary=a
+
+        --a
+        Content-Type: text/html
+
+        <p>duplicate</p>
+        --a
+        Content-Type: text/plain; charset=ISO-8859-1; format=flowed
+        Content-Transfer-Encoding: quoted-printable
+
+        Caf=E9=20
+        closes today.
+        > Quoted=20
+        > reply
+        # A body line
+        --almost
+        --a--
+        --outer
+        Content-Type: text/plain
+        Content-Disposition: attachment;
+         filename*=utf-8''caf%C3%A9.txt
+
+        Hidden words
+        --outer--
+        Ignore the epilogue.
+        """
+        let book = try EmailParser.parse(url: file(message.replacingOccurrences(of: "\n", with: "\r\n")))
+        XCTAssertEqual(book.title, "Desk #1")
+        XCTAssertEqual(book.author, "desk@example.org")
+        XCTAssertEqual(headingLines(of: book), ["1: Desk #1, From desk@example.org, Date Fri, 12 Jul 2024 10:00:00 +0200"])
+        let text = allText(of: book)
+        XCTAssertTrue(text.contains("Café closes today."), text)
+        XCTAssertEqual(text.components(separatedBy: "> Quoted reply").count, 2)
+        XCTAssertTrue(text.contains("# A body line"), text)
+        XCTAssertTrue(text.contains("--almost"), text)
+        XCTAssertTrue(text.contains("Attachment café.txt"), text)
+        for absent in ["duplicate", "Hidden words", "preamble", "epilogue"] {
+            XCTAssertFalse(text.contains(absent), text)
+        }
+    }
+
+    /// HTML fallback reads words, never remote image URLs or extra headings.
+    func testHTMLAndEmbeddedMessage() throws {
+        let html = "<h1>Hours</h1><img src='https://example.invalid/p.gif'><p>Ten</p>"
+        let original = "Subject: Earlier\nContent-Type: text/html\n\n\(html)"
+        let outer = """
+        From: help@example.org
+        Content-Type: message/rfc822
+        Content-Transfer-Encoding: base64
+
+        \(Data(original.utf8).base64EncodedString())
+        """
+        let book = try EmailParser.parse(url: file(outer))
+        XCTAssertEqual(headingLines(of: book), ["1: No subject, From help@example.org", "1: Earlier"])
+        XCTAssertTrue(allText(of: book).contains("Hours"))
+        XCTAssertTrue(allText(of: book).contains("Ten"))
+        XCTAssertFalse(allText(of: book).contains("example.invalid"))
+    }
+
+    /// Only the From line with an envelope date starts a message, even
+    /// when a read ends halfway through it. The final line has no newline.
+    func testMailbox() throws {
+        let separator = "From desk@example.org Mon Jan  5 08:00:00 2026\n"
+        let first = separator + "Subject: First\n\nFrom there\n>From here\n>>From above\n"
+        let padding = String(repeating: "a", count: 65_520 - first.utf8.count)
+        let source = first + padding + "\n\n" + separator + "Subject: Second\n\nEnd"
+        let book = try EmailParser.parse(url: file(source, name: "Mail.MBOX"))
+        XCTAssertEqual(book.title, "Mail")
+        XCTAssertEqual(headingLines(of: book), ["1: First", "1: Second"])
+        let text = allText(of: book)
+        XCTAssertTrue(text.contains("From there"))
+        XCTAssertTrue(text.contains("From here"))
+        XCTAssertFalse(text.contains(">From here"))
+        XCTAssertTrue(text.contains(">From above"))
+        XCTAssertFalse(text.contains(">>From above"))
+        XCTAssertTrue(text.contains("End"))
+    }
+
+    /// The limit is per message and for the resulting text, never for the
+    /// mailbox as a whole. Use a small limit to exercise both sides.
+    func testMailboxBudget() throws {
+        let separator = "From sender Tue Jun 16 09:10:11 2026\n"
+        let part = separator + "Subject: Note\nContent-Type: image/png; name=one.png\n\n" + String(repeating: "x", count: 200) + "\n"
+        let archive = try file(String(repeating: part, count: 3), name: "Short.mbox")
+        let long = try file(String(repeating: part, count: 15), name: "Long.mbox")
+        try DocumentByteLimit.$current.withValue(300) {
+            XCTAssertEqual(headingLines(of: try EmailParser.parse(url: archive)).count, 3)
+            XCTAssertThrowsError(try EmailParser.markdown(url: long)) { XCTAssertTrue($0 is DocumentTooLargeError) }
+        }
+    }
+
+    /// A signature breaks a flow. Stuffing protects a literal greater-than
+    /// sign, and a change in quote depth never joins two speakers.
+    func testDelSpAndQuoteDepth() throws {
+        let message = "Subject: Time\nContent-Type: text/plain; format=flowed; delsp=yes\n\n" +
+            "To \nday\n >literal\n> A \n>> B \n>> -- \n>> desk"
+        let text = allText(of: try EmailParser.parse(url: file(message)))
+        for words in ["Today", ">literal", "> A", ">> B", ">> --", ">> desk"] {
+            XCTAssertTrue(text.contains(words), text)
+        }
+    }
+
+    /// Broken boundaries, runaway nesting and absent envelopes fail closed.
+    func testMalformedMail() throws {
+        let nested = String(repeating: "Content-Type: message/rfc822\n\n", count: 40) + "Subject: Deep\n\nText"
+        let partial = "Content-Type: multipart/mixed; boundary=b\n\n--b\n\nText"
+        for (sample, name) in [(nested, "deep.eml"), (partial, "part.eml"), ("Subject: No envelope\n\nFirst", "bad.mbox")] {
+            let url = try file(sample, name: name)
+            XCTAssertThrowsError(try EmailParser.markdown(url: url)) { XCTAssertTrue($0 is EmailDamage) }
+        }
+    }
+
     /// The localized labels leave names and dates from the file untouched.
     func testSpanishMail() {
         InterfaceLanguage.withScope(language: "es", region: "ES") {

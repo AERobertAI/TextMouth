@@ -11,6 +11,7 @@ struct EmailDamage: LocalizedError, LogDescribing {
 /// Work on byte slices until the transfer encoding has been removed. A part
 /// can use an entirely different character set from its enclosing message.
 struct EmailPart {
+    static let headerLimit = 256 * 1024
     let fields: [String: String]
     let body: Data
     let type: Field
@@ -23,7 +24,7 @@ struct EmailPart {
         var name = ""
         var value = Data()
         var rest = bytes
-        let limit = 256 * 1024
+        let limit = Self.headerLimit
         while !rest.isEmpty {
             let line = try Self.takeLine(from: &rest, limit: limit)
             guard bytes.count - rest.count <= limit else { throw DocumentTooLargeError(limit: Int64(limit)) }
