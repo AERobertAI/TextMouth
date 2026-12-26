@@ -573,9 +573,11 @@ final class EpisodeDownloadContinuationTests: FeedItemIndexTestCase {
         reader.handleEndOfBook()
         reader.hasFinishedBook = false
         setup.world.center.cancelDownload("guid:ep-1", of: setup.feedID)
-        // The cancel is heard once the download task has wound up.
-        await waitFor("the wait hears the cancel") { reader.nextEpisodeWait == nil }
+        await waitForDownload(heard, in: setup, expecting: .cancellation)
+        XCTAssertNil(reader.nextEpisodeWait, "The wait outlived the cancel")
 
+        XCTAssertEqual(heard.asked, [])
+        XCTAssertEqual(heard.opened, [])
         XCTAssertEqual(heard.announced, ["Finished: Middle part. Downloading the next episode: Bottom part."])
     }
 
@@ -589,7 +591,11 @@ final class EpisodeDownloadContinuationTests: FeedItemIndexTestCase {
         reader.handleEndOfBook()
         reader.close()
         setup.world.center.cancelDownload("guid:ep-1", of: setup.feedID)
+        // A running download publishes its cancellation only when its task ends.
+        await waitForDownload(heard, in: setup, expecting: .cancellation)
 
+        XCTAssertEqual(heard.asked, [])
+        XCTAssertEqual(heard.opened, [])
         XCTAssertEqual(heard.announced, ["Finished: Middle part. Downloading the next episode: Bottom part."])
     }
 
@@ -1358,18 +1364,25 @@ final class EpisodeDownloadContinuationTests: FeedItemIndexTestCase {
         await waitOutAnotherAskAsync()
 
         let expected: FeedEvent
+        let state = setup.world.center.store.record(of: setup.feedID)?.item(itemID)?.state
         switch outcome {
         case .arrival:
             guard let arrived = book(of: itemID, in: setup) else {
                 return XCTFail("No book for \(itemID) after \(heard.downloadsEnded)", file: file, line: line)
             }
+            XCTAssertEqual(state, .downloaded(bookID: arrived.id), "Wrong feed record for \(itemID)", file: file, line: line)
             expected = .downloadFinished(feedID: setup.feedID, itemID: itemID, bookID: arrived.id)
         case .failure:
-            guard let reason = setup.world.center.store.record(of: setup.feedID)?.item(itemID)?.state.failureReason else {
+            guard let reason = state?.failureReason else {
                 return XCTFail("The download of \(itemID) did not fail", file: file, line: line)
             }
+            XCTAssertNil(book(of: itemID, in: setup), "The failed download added \(itemID)", file: file, line: line)
             expected = .downloadFailed(feedID: setup.feedID, itemID: itemID, reason: reason)
         case .cancellation:
+            // The cancel event alone cannot show that the item is no
+            // longer downloading or that the import did not race the stop.
+            XCTAssertEqual(state, .notDownloaded, "Cancellation left \(itemID) pending", file: file, line: line)
+            XCTAssertNil(book(of: itemID, in: setup), "The cancelled download added \(itemID)", file: file, line: line)
             expected = .downloadCancelled(feedID: setup.feedID, itemID: itemID)
         }
         XCTAssertEqual(heard.downloadsEnded, [expected], file: file, line: line)
