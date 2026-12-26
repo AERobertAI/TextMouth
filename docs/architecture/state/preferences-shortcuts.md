@@ -144,16 +144,14 @@ While a keyboard is connected (`PhoneHardwareKeyboard`), menus, VoiceOver action
 The Add to Library sheet takes the Library's keys for its own choices (`PhoneShortcuts.imports`), so that a press does what the row's hint says (B200).
 `PhoneBookmarksSheet` takes Add Bookmark's key the same way while its list is empty.
 The app replaces UIKit's Preferences menu so Command-Comma reaches the Library's `PhoneShortcuts.openSettings` without opening Apple's Settings.
-In Search Library, `MagicTapWindow` takes Command-Period even while typing or with Stop scrolled away.
-In Book Information the visible Save button takes Command-Return.
-Each checks that its screen is in front, and Command-Slash's list names all three (`fixedKeys`, FR123).
+With each screen in front, `MagicTapWindow` takes Command-Period in Search Library even with Stop scrolled away, and the visible Save button takes Command-Return in Book Information.
 While only sheets cover the reader or the Library, the front sheet takes the keys a Mac sheet takes (`PhoneShortcuts.inSheet`, FU89), except while a text field has the keyboard; another sheet's key replaces the open sheet unless Book Info or Export is open.
 A menu shows them as an item's second line (`PhoneMenuItem`), and an action says them after its name.
 A Shift fallback on a skip asks for the second step.
 The recorder checks the completed binding against the action and scope, including the requirement for Command or Control on destructive actions.
 `PhoneTitleNavigation` caches rows by revision and article setting and leaves idle Space for playback.
 Its `row(focus:voiceOverOn:)` gives a row's key no row while VoiceOver is in the navigation bar or on a heading, though the focus state can still name the row left last.
-Command-Slash ends title typing before showing help.
+Command-Slash ends title typing before showing help, which lists all three fixed keys (`fixedKeys`, FR123).
 
 `PhoneApplication.sendEvent` lets `MagicTapWindow` observe presses and releases even when a field or a list keeps the key.
 For bare Escape it remembers the [front sheet](../platforms-phone-interface.md#phoneescapepolicy), then passes the event to UIKit.
