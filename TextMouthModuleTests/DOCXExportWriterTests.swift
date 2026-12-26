@@ -137,6 +137,23 @@ final class DOCXExportWriterTests: XCTestCase {
 
     // MARK: - Hard Text
 
+    /// The numbering, header and all the entries survive the cuts between
+    /// items and rows, including the last row before the closing paragraph.
+    func testLongListAndTableReachTheZIPInPieces() throws {
+        let document = Support.longListAndTable
+        Support.checkPieces(DOCXBody(document))
+        let parts = try Support.parts(of: document, by: writer)
+        let numbering = try XCTUnwrap(parts.first { $0.path == "word/numbering.xml" }?.text)
+        XCTAssertTrue(numbering.contains("<w:startOverride w:val=\"17\"/>"))
+        let text = try XCTUnwrap(parts.first { $0.path == "word/document.xml" }?.text)
+        XCTAssertNoThrow(try XMLDocument(xmlString: text))
+        XCTAssertEqual(text.components(separatedBy: "<w:tblHeader/>").count - 1, 1)
+        XCTAssertEqual(text.components(separatedBy: "<w:tr>").count - 1, 512)
+        XCTAssertEqual(text.components(separatedBy: "<w:numPr>").count - 1, 512)
+        XCTAssertTrue(text.contains("Entry 512 "))
+        XCTAssertTrue(text.contains("Row 512 "))
+    }
+
     /// Paragraphs stay intact and the direction follows the words when
     /// the ZIP consumes a long quotation in several pieces.
     func testLongQuotationStreamsWithoutSplittingParagraphs() throws {

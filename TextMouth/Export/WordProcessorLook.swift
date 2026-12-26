@@ -97,32 +97,71 @@ package enum WordProcessorLook {
 /// position in the same book, without copying the blocks to add a title
 /// or building one XML string for a quotation of many paragraphs.
 struct WordProcessorBlocks: IteratorProtocol {
-    private typealias Level = (blocks: ArraySlice<ExportBlock>, indent: WordProcessorLook.Indent)
+    typealias Indent = WordProcessorLook.Indent
+
+    /// What to resume after a nested block, a list item or a table row.
+    /// Slices and indices keep the original book, one position per level.
+    private enum Pending {
+        case blocks(ArraySlice<ExportBlock>, Indent)
+        case items(ExportList, numbers: [Int], index: Int, Indent)
+        case endItem
+        case rows(ExportTable, columns: Int, index: Int, Indent)
+    }
+
+    /// The opening paragraph of an item and the number on it. The rest
+    /// of the item's blocks, including nested lists, follow separately.
+    struct Item {
+        let list: ExportList
+        let number: Int
+        let isFirst: Bool
+        let restarts: Bool
+        let indent: Indent
+        let heading: ExportHeading?
+        let runs: [ExportRun]
+    }
+
+    /// One row of a rectangular table. A wide table has already been
+    /// turned into paragraphs with tabs by the time the writer sees it.
+    struct Row {
+        let cells: [String]
+        let indent: Indent
+        let isFirst: Bool
+        let isHeader: Bool
+        let isLast: Bool
+    }
+
+    /// The smallest parts that both formats can write independently.
+    enum Piece {
+        case heading(ExportHeading, Indent)
+        case paragraph([ExportRun], Indent)
+        case code(String, Indent)
+        case opening(String, isCode: Bool, Indent)
+        case words(String, last: Bool)
+        case line
+        case list(ExportList, Indent)
+        case item(Item)
+        case endItem
+        case endList
+        case row(Row)
+    }
+
     private var title: ExportHeading?
-    private var levels: [Level]
+    private var pending: [Pending]
     private var remaining: Substring = ""
 
     /// A few thousand characters bound the work between cancellation
     /// checks even when every tab or newline expands into an XML element.
     private static let pieceLength = 4_096
 
-    /// A whole block, or one paragraph's opening followed by its text
-    /// in pieces. Only the final piece closes the paragraph.
-    enum Piece {
-        case block(ExportBlock, WordProcessorLook.Indent)
-        case opening(String, isCode: Bool, WordProcessorLook.Indent)
-        case words(String, last: Bool)
-    }
-
     /// Start at the optional book title, then walk the original blocks.
     init(_ document: ExportDocument) {
         title = document.titleHeading
-        levels = [(document.blocks[...], .init())]
+        pending = [.blocks(document.blocks[...], .init())]
     }
 
-    /// A paragraph made of a single plain run or a block of code can
-    /// fill an entire book. Keep its style, direction and whitespace
-    /// across pieces and split only between complete characters.
+    /// Visit a block's children before the block that follows it. Splitting
+    /// at item and row boundaries keeps lists and tables out of a single
+    /// growing XML string, even when they fill the entire book.
     mutating func next() -> Piece? {
         if !remaining.isEmpty {
             let part = remaining.prefix(Self.pieceLength)
@@ -130,44 +169,86 @@ struct WordProcessorBlocks: IteratorProtocol {
             if remaining.isEmpty { remaining = "" }
             return .words(String(part), last: remaining.isEmpty)
         }
-        if let title = title.take() { return .block(.heading(title), .init()) }
-        while let level = levels.indices.last {
-            guard let block = levels[level].blocks.popFirst() else {
-                levels.removeLast()
-                continue
-            }
-            let indent = levels[level].indent
-            switch block {
-            case .blockQuote(let quoted):
-                levels.append((quoted[...], indent.inQuote))
-                continue
-            case .codeBlock(let code) where code.utf8.count > Self.pieceLength:
-                remaining = code[...]
-                return .opening(code, isCode: true, indent)
-            case .paragraph(let runs) where runs.count == 1:
-                if let run = runs.first, run.text.utf8.count > Self.pieceLength,
-                   !run.isStrong, !run.isEmphasis, !run.isCode, run.link == nil {
-                    remaining = run.text[...]
-                    return .opening(run.text, isCode: false, indent)
+        if let title = title.take(), XMLEscaping.hasVisibleText(title.plainText) { return .heading(title, .init()) }
+        while let operation = pending.popLast() {
+            switch operation {
+            case let .blocks(blocks, indent):
+                guard let block = blocks.first else { continue }
+                if blocks.count > 1 { pending.append(.blocks(blocks.dropFirst(), indent)) }
+                if let piece = begin(block, indent: indent) { return piece }
+            case let .items(list, numbers, index, indent):
+                guard index < list.items.count else { return .endList }
+                let marked = list.items[index].markedBlocks
+                pending.append(.items(list, numbers: numbers, index: index + 1, indent))
+                pending.append(.endItem)
+                if !marked.rest.isEmpty { pending.append(.blocks(marked.rest, indent)) }
+                // Match the wrapping count used by ExportList.numbers.
+                let expected = index == 0 ? 1 : numbers[index - 1] &+ 1
+                return .item(Item(list: list, number: numbers[index], isFirst: index == 0, restarts: numbers[index] != expected,
+                                  indent: indent, heading: marked.heading, runs: marked.runs))
+            case .endItem:
+                return .endItem
+            case let .rows(table, columns, index, indent):
+                let last = index + 1 == table.rows.count
+                if !last { pending.append(.rows(table, columns: columns, index: index + 1, indent)) }
+                let cells = table.rows[index]
+                if columns > WordProcessorLook.mostTableColumns {
+                    return paragraph([ExportRun(cells.joined(separator: "\t"))], indent: indent)
                 }
-            default:
-                break
+                return .row(Row(cells: ExportTable.cells(of: cells, columns: columns), indent: indent,
+                                isFirst: index == 0, isHeader: index == 0 && table.hasHeaderRow, isLast: last))
             }
-            return .block(block, indent)
         }
         return nil
+    }
+
+    /// Enter a container or hand its first piece to the writer. A page
+    /// marker would be spoken in the text, so neither format writes one.
+    private mutating func begin(_ block: ExportBlock, indent: Indent) -> Piece? {
+        switch block {
+        case let .heading(heading):
+            return XMLEscaping.hasVisibleText(heading.plainText) ? .heading(heading, indent) : nil
+        case let .paragraph(runs):
+            return paragraph(runs, indent: indent)
+        case let .codeBlock(code):
+            if code.utf8.count <= Self.pieceLength { return .code(code, indent) }
+            remaining = code[...]
+            return .opening(code, isCode: true, indent)
+        case .thematicBreak:
+            return .line
+        case let .blockQuote(quoted):
+            pending.append(.blocks(quoted[...], indent.inQuote))
+        case let .list(list):
+            pending.append(.items(list, numbers: list.numbers, index: 0, indent.inItems(of: list)))
+            return .list(list, indent)
+        case let .table(table):
+            let columns = table.columnCount
+            if columns > 0 { pending.append(.rows(table, columns: columns, index: 0, indent)) }
+        case .pageBreak, .navigationTarget:
+            break
+        }
+        return nil
+    }
+
+    /// A single plain run can span an entire book. Keep its style,
+    /// direction and whitespace across pieces, splitting between characters.
+    private mutating func paragraph(_ runs: [ExportRun], indent: Indent) -> Piece {
+        guard runs.count == 1, let run = runs.first, run.text.utf8.count > Self.pieceLength,
+              !run.isStrong, !run.isEmphasis, !run.isCode, run.link == nil else { return .paragraph(runs, indent) }
+        remaining = run.text[...]
+        return .opening(run.text, isCode: false, indent)
     }
 }
 
 extension ExportListItem {
-    /// The item's blocks, the first the paragraph or heading its number or
-    /// bullet stands on: an empty paragraph when the item begins with
-    /// anything else.
-    package var markedBlocks: [ExportBlock] {
+    /// A number stands on the first paragraph or heading. For an item
+    /// starting with anything else, give it an empty paragraph of its own.
+    var markedBlocks: (heading: ExportHeading?, runs: [ExportRun], rest: ArraySlice<ExportBlock>) {
         switch blocks.first {
-        case .paragraph: blocks
-        case .heading(let heading) where XMLEscaping.hasVisibleText(heading.plainText): blocks
-        default: [.paragraph([])] + blocks
+        case let .paragraph(runs): (nil, runs, blocks.dropFirst())
+        case let .heading(heading) where XMLEscaping.hasVisibleText(heading.plainText):
+            (heading, heading.runs, blocks.dropFirst())
+        default: (nil, [], blocks[...])
         }
     }
 }
@@ -176,7 +257,7 @@ extension ExportListItem {
 extension ExportTable {
     /// Its columns: the most cells any row has.
     package var columnCount: Int {
-        rows.map(\.count).max() ?? 0
+        rows.lazy.map(\.count).max() ?? 0
     }
 
     /// The cells of `row`, a shorter row padded with empty cells to

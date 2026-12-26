@@ -3,9 +3,8 @@ import TextMouthBase
 
 // MARK: - The Text of a Word Document (FMT29)
 
-/// Makes the text of a Word document, WordprocessingML, one block of the book
-/// at a time, and keeps what its other parts must hold: the addresses of its
-/// links and the numbering of its lists.
+/// Makes the text of a Word document, WordprocessingML, one piece at a
+/// time. Keeps the link addresses and list numbering for the other parts.
 ///
 /// It is an iterator, and a struct that shares nothing, since the ZIP file
 /// goes through the text twice (`ExportZIPFile.add(_:opening:pieces:closing:)`):
@@ -78,10 +77,29 @@ package struct DOCXBody: IteratorProtocol {
             return last == .paragraph ? nil : emptyParagraph()
         }
         switch piece {
-        case let .block(block, indent):
-            return markup(of: block, indent: indent)
+        case let .heading(heading, indent):
+            return paragraph(Paragraph(style: Self.style(of: heading), indent: indent.total), heading.runs)
+        case let .paragraph(runs, indent):
+            return paragraph(Paragraph(style: bodyStyle(at: indent), indent: indent.total), runs)
+        case let .code(text, indent):
+            return paragraph(Paragraph(style: Self.codeStyle, indent: indent.total), [ExportRun(text)])
+        case .line:
+            return paragraph(Paragraph(hasLineUnder: true), [])
+        case let .list(list, _):
+            listDefinitions.append(list.isOrdered ? nil : Self.bulletNumbering)
+            return ""
+        case let .item(item):
+            return markup(of: item)
+        case .endItem:
+            return ""
+        case .endList:
+            // A list stays on this stack through all its nested items.
+            listDefinitions.removeLast()
+            return ""
+        case let .row(row):
+            return markup(of: row)
         case let .opening(text, isCode, indent):
-            let style = isCode ? "HTMLPreformatted" : bodyStyle(at: indent) // l10n: no (a style's name in the file)
+            let style = isCode ? Self.codeStyle : bodyStyle(at: indent)
             let rtl = isRightToLeft ?? ExportTextDirection.opensFromTheRight(text)
             directions = .init(of: text, inRightToLeftParagraph: rtl)
             return opening(Paragraph(style: style, indent: indent.total), fromTheRight: rtl)
@@ -94,34 +112,8 @@ package struct DOCXBody: IteratorProtocol {
         }
     }
 
-    // MARK: Blocks
-
-    /// The markup of `block`, set `indent` in.
-    private mutating func markup(of block: ExportBlock, indent: Look.Indent) -> String {
-        switch block {
-        case .heading(let heading):
-            // A heading of no visible words is a stop with nothing to say.
-            guard XMLEscaping.hasVisibleText(heading.plainText) else { return "" }
-            return paragraph(Paragraph(style: Self.style(of: heading), indent: indent.total), heading.runs)
-        case .paragraph(let runs):
-            return paragraph(Paragraph(style: bodyStyle(at: indent), indent: indent.total), runs)
-        case .list(let list):
-            return markup(of: list, indent: indent)
-        case .blockQuote(let quoted):
-            return quoted.reduce(into: "") { $0 += markup(of: $1, indent: indent.inQuote) }
-        case .codeBlock(let code):
-            return paragraph(Paragraph(style: "HTMLPreformatted", indent: indent.total), [ExportRun(code)]) // l10n: no (a style's name in the file)
-        case .thematicBreak:
-            // A paragraph with a line under it.
-            return paragraph(Paragraph(hasLineUnder: true), [])
-        case .table(let table):
-            return markup(of: table, indent: indent)
-        case .pageBreak, .navigationTarget:
-            // A page's number would be read into the text; this writer's
-            // document never keeps them.
-            return ""
-        }
-    }
+    /// Word's style for paragraphs of code.
+    private static let codeStyle = "HTMLPreformatted" // l10n: no (a style's name in the file)
 
     /// The identifier of the style of `heading`'s level.
     private static func style(of heading: ExportHeading) -> String {
@@ -256,45 +248,27 @@ package struct DOCXBody: IteratorProtocol {
 
     // MARK: Lists
 
-    /// The markup of `list`: a numbered or bulleted paragraph for each item's
-    /// first paragraph or heading, and paragraphs under it for the rest.
-    /// The numbers and bullets are Word's own, so it can say "list" and
-    /// number on when a person adds an item.
-    private mutating func markup(of list: ExportList, indent: Look.Indent) -> String {
-        let level = Look.listLevel(list)
-        let itemIndent = indent.inItems(of: list)
-        var result = ""
-        // The numbering of the items so far, and the number it comes to next.
-        var definition: Int? = list.isOrdered ? nil : Self.bulletNumbering
-        var expected: Int?
+    /// Each open list keeps its place while another is nested inside it.
+    /// A nil definition writes the mark as ordinary text.
+    private var listDefinitions: [Int?] = []
 
-        for (item, number) in zip(list.items, list.numbers) {
-            if list.isOrdered, number != expected {
-                definition = newNumbering(level: level, start: number)
-            }
-            expected = number + 1
-
-            var shape = Paragraph(style: "ListParagraph", numbering: definition.map { ($0, level) })
-            // The numbering's own indent serves outside a quote.
-            if definition == nil || indent.quotes > 0 {
-                shape.indent = itemIndent.total
-                shape.hangs = true
-            }
-            let blocks = item.markedBlocks
-            var opening: [ExportRun] = []
-            switch blocks.first {
-            case .paragraph(let runs): opening = runs
-            case .heading(let heading):
-                shape.style = Self.style(of: heading)
-                opening = heading.runs
-            default: break
-            }
-            result += paragraph(shape, prefix: definition == nil ? Look.mark(of: number, in: list) : "", opening)
-            for block in blocks.dropFirst() {
-                result += markup(of: block, indent: itemIndent)
-            }
+    /// Write the first paragraph, or heading, of a list item. Word
+    /// numbers each uninterrupted sequence with a single definition.
+    private mutating func markup(of item: WordProcessorBlocks.Item) -> String {
+        let level = Look.listLevel(item.list)
+        let place = listDefinitions.count - 1
+        if item.list.isOrdered, item.isFirst || item.restarts {
+            listDefinitions[place] = newNumbering(level: level, start: item.number)
         }
-        return result
+        let definition = listDefinitions[place]
+        let style = item.heading.map(Self.style) ?? "ListParagraph" // l10n: no (a style's name in the file)
+        var shape = Paragraph(style: style, numbering: definition.map { ($0, level) })
+        if definition == nil || item.indent.quotes > 0 {
+            shape.indent = item.indent.total
+            shape.hangs = true
+        }
+        let prefix = definition == nil ? Look.mark(of: item.number, in: item.list) : ""
+        return paragraph(shape, prefix: prefix, item.runs)
     }
 
     /// The numbering definition of an ordered list, or the rest of one, that
@@ -307,39 +281,33 @@ package struct DOCXBody: IteratorProtocol {
 
     // MARK: Tables
 
-    /// `table` as Word's rows and cells, its header row marked as one, which
-    /// is what a screen reader names a cell's column by; or, when it has more
-    /// columns than Word accepts, a paragraph for each row with its cells
-    /// apart by tabs.
-    private mutating func markup(of table: ExportTable, indent: Look.Indent) -> String {
-        let columns = table.columnCount
-        guard columns > 0 else { return "" }
-        if columns > Look.mostTableColumns {
-            return table.rows.reduce(into: "") {
-                $0 += paragraph(Paragraph(style: bodyStyle(at: indent), indent: indent.total), [ExportRun($1.joined(separator: "\t"))])
-            }
+    /// A row in Word's table. The first opens the table and identifies
+    /// the header a screen reader can use to name each cell's column.
+    private mutating func markup(of row: WordProcessorBlocks.Row) -> String {
+        let columns = row.cells.count
+        let indent = row.indent.total
+        let width = max(1, (Look.textWidth - indent) / columns)
+        var result = ""
+        if row.isFirst {
+            // An empty paragraph keeps adjacent tables separate.
+            if last == .table { result += emptyParagraph() }
+            result += "<w:tbl><w:tblPr><w:tblStyle w:val=\"TableGrid\"/>"
+            if isRightToLeft == true { result += "<w:bidiVisual/>" }
+            result += "<w:tblW w:w=\"\(width * columns)\" w:type=\"dxa\"/>"
+            if indent > 0 { result += "<w:tblInd w:w=\"\(indent)\" w:type=\"dxa\"/>" }
+            result += "<w:tblLook w:val=\"\(row.isHeader ? "0620" : "0600")\"/></w:tblPr>"
+            result += "<w:tblGrid>" + String(repeating: "<w:gridCol w:w=\"\(width)\"/>", count: columns) + "</w:tblGrid>\n"
         }
-
-        var result = last == .table ? emptyParagraph() : ""
-        // The columns share the width left of the indent.
-        let width = max(1, (Look.textWidth - indent.total) / columns)
-        result += "<w:tbl><w:tblPr><w:tblStyle w:val=\"TableGrid\"/>"
-        if isRightToLeft == true { result += "<w:bidiVisual/>" }
-        result += "<w:tblW w:w=\"\(width * columns)\" w:type=\"dxa\"/>"
-        if indent.total > 0 { result += "<w:tblInd w:w=\"\(indent.total)\" w:type=\"dxa\"/>" }
-        // Which parts of the table its style marks: the header row, or none.
-        result += "<w:tblLook w:val=\"\(table.hasHeaderRow ? "0620" : "0600")\"/></w:tblPr>"
-        result += "<w:tblGrid>" + String(repeating: "<w:gridCol w:w=\"\(width)\"/>", count: columns) + "</w:tblGrid>\n"
-        for (place, row) in table.rows.enumerated() {
-            let isHeader = table.hasHeaderRow && place == 0
-            result += "<w:tr>" + (isHeader ? "<w:trPr><w:tblHeader/></w:trPr>" : "")
-            for cell in ExportTable.cells(of: row, columns: columns) {
-                result += "<w:tc><w:tcPr><w:tcW w:w=\"\(width)\" w:type=\"dxa\"/></w:tcPr>"
-                    + paragraph(Paragraph(isBold: isHeader), [ExportRun(cell)]) + "</w:tc>"
-            }
-            result += "</w:tr>\n"
+        result += "<w:tr>" + (row.isHeader ? "<w:trPr><w:tblHeader/></w:trPr>" : "")
+        for cell in row.cells {
+            result += "<w:tc><w:tcPr><w:tcW w:w=\"\(width)\" w:type=\"dxa\"/></w:tcPr>"
+                + paragraph(Paragraph(isBold: row.isHeader), [ExportRun(cell)]) + "</w:tc>"
         }
-        last = .table
-        return result + "</w:tbl>\n"
+        result += "</w:tr>\n"
+        if row.isLast {
+            last = .table
+            result += "</w:tbl>\n"
+        }
+        return result
     }
 }

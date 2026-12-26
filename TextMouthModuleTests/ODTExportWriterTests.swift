@@ -197,6 +197,20 @@ final class ODTExportWriterTests: XCTestCase {
         XCTAssertTrue(text.contains("><text:s/>two</text:span><text:line-break/>four<text:tab/>five</text:p>"), text)
     }
 
+    /// One table and one ordered list, split only in the byte stream
+    /// handed to the ZIP. The header and numbering stay in the document.
+    func testLongListAndTableReachTheZIPInPieces() throws {
+        let document = Support.longListAndTable
+        Support.checkPieces(ODTBody(document))
+        let text = try Support.part("content.xml", of: document, by: writer)
+        XCTAssertTrue(text.contains("<text:list-item text:start-value=\"17\">"))
+        XCTAssertEqual(text.components(separatedBy: "<table:table-header-rows>").count - 1, 1)
+        XCTAssertEqual(text.components(separatedBy: "<table:table-row>").count - 1, 512)
+        XCTAssertEqual(text.components(separatedBy: "<text:list-item").count - 1, 512)
+        XCTAssertTrue(text.contains("Entry 512 "))
+        XCTAssertTrue(text.contains("Row 512 "))
+    }
+
     /// The two spaces that span a piece boundary are still two spaces.
     /// Every indentation, tab and line break survives the block of code.
     func testLongQuotationStreamsWithoutLosingWhitespace() throws {
