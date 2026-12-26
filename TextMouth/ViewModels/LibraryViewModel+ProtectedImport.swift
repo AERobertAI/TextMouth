@@ -97,6 +97,13 @@ private struct ImportPasswordAttempt {
     var opened: [ImportPasswordRequest.File] = []
     /// The books it did not open.
     var locked: [ImportPasswordRequest.File] = []
+    /// Why the last of these did not open.
+    private var failure = UnlockFailure.wrongPassword
+
+    /// What the listener hears when it opened none: why, when one book is
+    /// left, which may be damaged or protected in a way TextMouth can't
+    /// open. Of several, only that the password is wrong.
+    var refusal: String { (locked.count == 1 ? failure : .wrongPassword).words }
 
     /// Tries `password` on `files`; off the main thread, since each may be
     /// long. Opening is the check: a book that opens is let go at once, since
@@ -117,6 +124,7 @@ private struct ImportPasswordAttempt {
                 continue
             } catch {
                 locked.append(file)
+                failure = error as? UnlockFailure ?? .damaged
             }
         }
     }
@@ -271,7 +279,7 @@ extension LibraryViewModel {
         guard request.remaining.isEmpty else {
             request.state.wrongAttempts += 1
             request.state.failure = attempt.opened.isEmpty
-                ? ProtectionWording.wrongPassword
+                ? attempt.refusal
                 : ProtectionWording.partlyOpened(request.opened, of: request.opened + request.remaining.count)
             importPasswordRequest = request
             VoiceOverAnnouncer.announce(request.state.failure ?? "")

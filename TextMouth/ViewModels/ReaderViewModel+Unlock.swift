@@ -139,20 +139,10 @@ extension ReaderViewModel {
         case .failure(let failure):
             var prompt = unlockPrompt ?? UnlockPromptState()
             prompt.isWorking = false
-            switch failure {
-            case .wrongPassword:
-                prompt.failure = ProtectionWording.wrongPassword
-                prompt.wrongAttempts += 1
-            case .wrongPasswordOrDamaged:
-                prompt.failure = RARWording.wrongPasswordOrDamaged
-                prompt.wrongAttempts += 1
-            case .unsupported:
-                prompt.failure = ProtectionWording.unsupported
-            case .damaged, .notProtected:
-                prompt.failure = ProtectionWording.damaged
-            }
+            if failure == .wrongPassword || failure == .wrongPasswordOrDamaged { prompt.wrongAttempts += 1 }
+            prompt.failure = failure.words
             unlockPrompt = prompt
-            announceToVoiceOver(prompt.failure ?? "")
+            announceToVoiceOver(failure.words)
         }
     }
 
@@ -218,5 +208,17 @@ extension ReaderViewModel {
         UnlockedSources.release(book.bookFileURL)
         // The row says "Locked" again once the last window lets go.
         libraryViewModel.objectWillChange.send()
+    }
+}
+
+extension UnlockFailure {
+    /// Why the password typed did not open the book, for the panel and VoiceOver.
+    var words: String {
+        switch self {
+        case .wrongPassword: ProtectionWording.wrongPassword
+        case .wrongPasswordOrDamaged: RARWording.wrongPasswordOrDamaged
+        case .unsupported: ProtectionWording.unsupported
+        case .damaged, .notProtected: ProtectionWording.damaged
+        }
     }
 }

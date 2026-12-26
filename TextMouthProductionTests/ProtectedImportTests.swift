@@ -151,6 +151,24 @@ final class ProtectedImportTests: XCTestCase {
         XCTAssertFalse(UnlockedSources.isUnlocked(locked), "checking the password holds nothing open")
     }
 
+    /// A book that no password opens says why, in the words its reader has: after "Wrong password. Try again." the listener
+    /// typed the right one again and again.
+    func testABookThatNoPasswordOpensSaysWhy() throws {
+        try prepare()
+        let locked = try zipLockedDocx()
+        // Marks the first entry, in the archive's directory, as strongly encrypted, which TextMouth doesn't open.
+        var bytes = try Data(contentsOf: locked)
+        let header = try XCTUnwrap(bytes.range(of: Data([0x50, 0x4B, 0x01, 0x02]))).lowerBound
+        bytes[header + 8] |= 0x40
+        try bytes.write(to: locked)
+        let library = LibraryViewModel(initializeServices: false)
+        XCTAssertTrue(library.askForPasswordsBeforeImporting([locked]) {})
+
+        library.submitImportPassword(UnlockChoice(password: Secret("secret"), remember: false, removePassword: false))
+        wait(for: library, "the refusal") { $0.importPasswordRequest?.state.failure != nil }
+        XCTAssertEqual(library.importPasswordRequest?.state.failure, ProtectionWording.unsupported)
+    }
+
     /// Import Locked carries on with nothing remembered; Cancel adds nothing; a list with no protected book asks nothing.
     func testImportLockedAndCancel() throws {
         try prepare()
