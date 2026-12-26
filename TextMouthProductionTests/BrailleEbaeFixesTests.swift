@@ -458,6 +458,7 @@ final class BrailleEbaeFixesTests: BrailleReadingTestCase {
     func testAHyphenBeforeANameIsNotCom() throws {
         try assertFixed([
             ("-,JOHN ,SMI?", "-John Smith"), ("8,NO40 -,ANNE", "\"No.\" -Anne"), ("7-,,NASA7", "(-NASA)"), ("-,COME", "-Come"),
+            (",,N[---,,JOHN", "NOW -- -JOHN"),
         ])
         try assertUnchanged([("-,-E", "-Come"), ("-MON", "common"), (",-PANY", "Company"), ("--,JOHN", " -- John"), (",,0-PANY", "BY COMPANY")])
     }

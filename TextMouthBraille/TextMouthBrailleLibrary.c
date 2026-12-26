@@ -2277,8 +2277,8 @@ is_mark_between_words(const widechar *cells, int start, int i, int end) {
 
 /*
  * Whether ⠤ at `cells[i]` is the hyphen before a name, "-John" ⠤⠠⠚⠕⠓⠝, and not "com", which no capital sign follows but the one
- * that `repeat_capitals` puts in "BY COMPANY" ⠠⠠⠴⠤⠏⠁⠝⠽. The second ⠤ of a dash is none, and ⠤⠠⠤⠑, "-Come" as TextMouth 0.6.12
- * wrote it, is read right.
+ * that `repeat_capitals` puts in "BY COMPANY" ⠠⠠⠴⠤⠏⠁⠝⠽, and never after a dash, "NOW---JOHN". The second ⠤ of a dash is none, and
+ * ⠤⠠⠤⠑, "-Come" as TextMouth 0.6.12 wrote it, is read right.
  */
 static int
 is_hyphen_before_capital(const widechar *cells, int start, int i, int end) {
@@ -2287,7 +2287,7 @@ is_hyphen_before_capital(const widechar *cells, int start, int i, int end) {
 	while (dash > start && cells[dash - 1] == CELL_36) dash--;
 	while (letter < end && cells[letter] == CELL_6) letter++;
 	if (letter == i + 1 || letter == end || cells[letter] == CELL_36 || (i - dash) % 2 != 0 || !opens_word(cells, start, i)) return 0;
-	for (int k = start; k + 1 < i; k++)
+	for (int k = start; dash == i && k + 1 < i; k++)
 		if (cells[k] == CELL_6 && cells[k + 1] == CELL_6) return 0;
 	return 1;
 }
