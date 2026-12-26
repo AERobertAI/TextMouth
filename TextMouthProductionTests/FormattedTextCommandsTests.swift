@@ -350,6 +350,30 @@ final class FormattedTextCommandsTests: XCTestCase {
         _ = await host.coordinator.scriptState()
     }
 
+    /// The page tells when its window gets the DOM's `focus`: WebKit sends it
+    /// as the page learns that its view has the keyboard, and only from then
+    /// on answers VoiceOver's question about the focus (B290). A `focus` of a
+    /// paragraph's is not that.
+    func testThePageTellsWhenItGetsTheKeyboard() async throws {
+        let host = FormattedTextHost(chapters: [Fixtures.sample().chapter])
+        defer { host.takeDown() }
+        guard await host.load(place(0)) else { return }
+        var told = 0
+        host.coordinator.pageHasKeyboard = { told += 1 }
+
+        _ = try? await host.coordinator.webView.callAsyncJavaScript(
+            "return textmouth.focusBlock(2)", arguments: [:], in: nil, contentWorld: FormattedTextLockdown.world
+        )
+        _ = await host.coordinator.scriptState()
+        let afterAParagraph = told
+        _ = try? await host.coordinator.webView.callAsyncJavaScript(
+            "window.dispatchEvent(new Event('focus'))", arguments: [:], in: nil, contentWorld: FormattedTextLockdown.world
+        )
+        _ = await host.coordinator.scriptState()
+        // WebKit's own `focus` may come as well, where the test's window is the key window.
+        XCTAssertGreaterThan(told, afterAParagraph, "the page didn't tell of its window's focus")
+    }
+
     /// Each focus the page reports is told to `pageTookFocus`, which is how
     /// the iPhone learns where VoiceOver was taken in web content; VoiceOver's
     /// own landing in the text is not, since the iPhone told of it. Nothing

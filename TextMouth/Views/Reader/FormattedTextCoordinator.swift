@@ -214,6 +214,12 @@ final class FormattedTextCoordinator: NSObject, ObservableObject, WKNavigationDe
     /// VoiceOver lands on the page's focus (`PhoneFormattedFocusWatcher`).
     var pageTookFocus: () -> Void = {}
 
+    /// Told when the page says that it has the keyboard: its window got the
+    /// DOM's `focus`. WebKit tells a page of the keyboard later than AppKit
+    /// tells VoiceOver, and until then has no answer for VoiceOver's question
+    /// where the focus is (B290, `FormattedTextWebView`).
+    var pageHasKeyboard: () -> Void = {}
+
     /// The time, which a test sets.
     var now: () -> Date = { Date() }
 
@@ -1668,6 +1674,8 @@ final class FormattedTextCoordinator: NSObject, ObservableObject, WKNavigationDe
             partButtonHasFocus = false
             linkHasFocus = false
             focusLeft()
+        case "live": // l10n: no (a message's type)
+            pageHasKeyboard()
         case "scroll": // l10n: no (a message's type)
             lastScroll = now()
         case "part": // l10n: no (a message's type)
