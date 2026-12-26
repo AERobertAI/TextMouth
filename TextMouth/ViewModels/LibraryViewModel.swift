@@ -394,12 +394,6 @@ final class LibraryViewModel: ObservableObject {
     /// Last folder path a book was moved to, used as default in move sheet
     @Published var lastMovedFolderPath: String = ""
 
-    /// Folder deletion dialogs
-    @Published var showDeleteFolderDialog = false
-    @Published var pendingDeleteFolder: BookFolder?
-    @Published var showDeleteFolderDestinationSheet = false
-    @Published var showDeleteEverythingConfirm = false
-
     /// Whether any import is queued or running, which shows the import
     /// overlay in every Library window.
     @Published var isImporting = false

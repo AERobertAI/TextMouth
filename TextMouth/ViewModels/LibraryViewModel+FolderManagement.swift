@@ -159,6 +159,49 @@ extension LibraryViewModel {
         )
     }
 
+    /// Delete Folder's questions in one Library window, which holds them.
+    /// The library is every window's: questions it held opened in each, and
+    /// only the window that asked knew which books they counted.
+    struct FolderDeletionQuestion {
+        /// The folder asked about; nil while none is.
+        private(set) var folder: BookFolder?
+        /// What Delete Everything takes, as it was when the first question opened.
+        private(set) var deletion: FolderDeletion?
+        /// Whether the first question shows: move the contents out, or delete everything.
+        var asksWhatBecomes = false
+        /// Whether the second shows, about deleting everything.
+        var asksAgain = false
+        /// Whether the sheet shows that asks where the contents go.
+        var choosesDestination = false
+
+        /// Deletes `folder` at once if it is empty, and asks about any other.
+        @MainActor mutating func ask(about folder: BookFolder, in library: LibraryViewModel) {
+            guard library.folderHasContents(folder) else {
+                library.removeFolder(folder)
+                return
+            }
+            self.folder = folder
+            deletion = library.folderDeletion(folder)
+            asksWhatBecomes = true
+        }
+
+        /// Forgets the folder: the listener cancelled, or it is dealt with.
+        mutating func end() {
+            self = FolderDeletionQuestion()
+        }
+
+        /// Deletes everything the second question named, once nothing
+        /// writes into it any more.
+        @MainActor mutating func deleteEverything(in library: LibraryViewModel) {
+            guard let folder, let deletion else { return }
+            end()
+            guard let checked = library.checkedFolderDeletion(deletion) else { return }
+            library.whenReadyForRemoval(of: checked.books) {
+                library.removeFolderAndEverything(folder, confirmed: checked)
+            }
+        }
+    }
+
     /// Check before stopping any work and after waiting. A different
     /// setting could turn a move to Trash into permanent deletion. A
     /// replacement keeps the ID but brings its own package.

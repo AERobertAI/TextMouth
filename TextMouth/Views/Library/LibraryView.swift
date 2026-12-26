@@ -257,8 +257,8 @@ struct LibraryView: View {
     @State private var afterMoveSheet = AnnouncementAfterSheet()
     /// The folder the Move Folder... sheet moves while it shows; nil closes it.
     @State private var folderToMove: BookFolder?
-    /// Both questions and the deletion use the books counted before the first question opened.
-    @State private var folderDeletion: LibraryViewModel.FolderDeletion?
+    /// Delete Folder's questions, which show and are answered in this window alone.
+    @State private var folderQuestion = LibraryViewModel.FolderDeletionQuestion()
     /// The folder the Rename Folder... sheet renames while it shows; nil
     /// closes it.
     @State private var folderToRename: BookFolder?
@@ -888,54 +888,44 @@ struct LibraryView: View {
         // permanently, as the Trash preference chooses (TODO A08).
         .alert(
             LibraryListWording.deleteFolderQuestion,
-            isPresented: $libraryViewModel.showDeleteFolderDialog
+            isPresented: $folderQuestion.asksWhatBecomes
         ) {
             Button(LibraryListWording.moveContentsOut) {
-                folderDeletion = nil
-                libraryViewModel.showDeleteFolderDestinationSheet = true
+                folderQuestion.choosesDestination = true
             }
             Button(deleteEverythingWording.buttonTitle, role: .destructive) {
-                libraryViewModel.showDeleteEverythingConfirm = true
+                folderQuestion.asksAgain = true
             }
             Button(LibraryWindowWording.cancel, role: .cancel) {
-                libraryViewModel.pendingDeleteFolder = nil
-                folderDeletion = nil
+                folderQuestion.end()
             }
         } message: {
-            if libraryViewModel.pendingDeleteFolder != nil {
+            if folderQuestion.folder != nil {
                 Text(deleteEverythingWording.choiceMessage)
             }
         }
         // Second confirmation for Delete Everything
         .alert(
             deleteEverythingWording.confirmationTitle,
-            isPresented: $libraryViewModel.showDeleteEverythingConfirm
+            isPresented: $folderQuestion.asksAgain
         ) {
             Button(deleteEverythingWording.buttonTitle, role: .destructive) {
-                if let folder = libraryViewModel.pendingDeleteFolder {
-                    libraryViewModel.pendingDeleteFolder = nil
-                    defer { folderDeletion = nil }
-                    guard let request = folderDeletion, let checked = libraryViewModel.checkedFolderDeletion(request) else { return }
-                    libraryViewModel.whenReadyForRemoval(of: checked.books) {
-                        libraryViewModel.removeFolderAndEverything(folder, confirmed: checked)
-                    }
-                }
+                folderQuestion.deleteEverything(in: libraryViewModel)
             }
             Button(LibraryWindowWording.cancel, role: .cancel) {
-                libraryViewModel.pendingDeleteFolder = nil
-                folderDeletion = nil
+                folderQuestion.end()
             }
         } message: {
-            if let folderDeletion {
+            if let deletion = folderQuestion.deletion {
                 Text(libraryViewModel.deletionMessage(
-                    deleteEverythingWording.confirmationMessage(syncIsOn: folderDeletion.syncIsOn),
-                    deleting: folderDeletion.books
+                    deleteEverythingWording.confirmationMessage(syncIsOn: deletion.syncIsOn),
+                    deleting: deletion.books
                 ))
             }
         }
         // Move contents destination picker
-        .sheet(isPresented: $libraryViewModel.showDeleteFolderDestinationSheet) {
-            if let folder = libraryViewModel.pendingDeleteFolder {
+        .sheet(isPresented: $folderQuestion.choosesDestination) {
+            if let folder = folderQuestion.folder {
                 DeleteFolderMoveContentsSheet(
                     folder: folder,
                     library: libraryViewModel.library,
@@ -944,14 +934,10 @@ struct LibraryView: View {
                             folder,
                             toPath: destination
                         )) {
-                            libraryViewModel.pendingDeleteFolder = nil
-                            libraryViewModel.showDeleteFolderDestinationSheet = false
+                            folderQuestion.end()
                         }
                     },
-                    onCancel: {
-                        libraryViewModel.pendingDeleteFolder = nil
-                        libraryViewModel.showDeleteFolderDestinationSheet = false
-                    }
+                    onCancel: { folderQuestion.end() }
                 )
             }
         }
@@ -1147,11 +1133,11 @@ struct LibraryView: View {
     /// With no folder pending, no dialog shows, and only the mode-dependent
     /// button title matters.
     private var deleteEverythingWording: FolderRemovalWording {
-        let folder = libraryViewModel.pendingDeleteFolder
+        let folder = folderQuestion.folder
         return FolderRemovalWording(
-            mode: folderDeletion?.mode ?? removalPreferences.deletionMode,
+            mode: folderQuestion.deletion?.mode ?? removalPreferences.deletionMode,
             folderName: folder?.name ?? "",
-            bookCount: folderDeletion?.books.count ?? 0,
+            bookCount: folderQuestion.deletion?.books.count ?? 0,
             feedTitles: folder.map { libraryViewModel.feedTitles(inside: $0) } ?? [],
             ownFeedTitles: folder.map { libraryViewModel.feedTitles(of: $0) } ?? [],
             keptBookCount: folder.map { libraryViewModel.keptBookCount(inFolderTree: $0.fullPath) } ?? 0
@@ -1373,14 +1359,7 @@ struct LibraryView: View {
         if libraryViewModel.offersDeleteFolder(folder) {
             Divider()
             Button(LibraryListWording.deleteFolder, role: .destructive) {
-                if libraryViewModel.folderHasContents(folder) {
-                    folderDeletion = libraryViewModel.folderDeletion(folder)
-                    libraryViewModel.pendingDeleteFolder = folder
-                    libraryViewModel.showDeleteFolderDialog = true
-                } else {
-                    // Empty folder — just delete it
-                    libraryViewModel.removeFolder(folder)
-                }
+                folderQuestion.ask(about: folder, in: libraryViewModel)
             }
         }
     }

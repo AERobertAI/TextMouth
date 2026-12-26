@@ -290,6 +290,42 @@ final class RemovalStopsConversionTests: OpusConversionTestCase {
         XCTAssertTrue(FileManager.default.fileExists(atPath: book.filePath))
     }
 
+    /// Delete Folder asks in the window it was chosen in, and in no other:
+    /// a second Library window once asked too, about 0 books, and its button
+    /// did nothing. The answer takes the books that the question counted,
+    /// Cancel forgets them, and an empty folder goes unasked.
+    func testDeleteFolderAsksInTheWindowThatAsked() async throws {
+        keepDeletionsOutOfTheTrash()
+        let world = try makeIntegrationWorld("Removal Two Windows")
+        let library = world.library
+        let book = try world.makeSilentAudioBook(title: "Causeway", trackDurations: [0.2])
+        let folder = BookFolder(name: book.folderPath)
+        let empty = BookFolder(name: "Nothing Here")
+        library.library.folders = [folder, empty]
+        var (asking, other) = (LibraryViewModel.FolderDeletionQuestion(), LibraryViewModel.FolderDeletionQuestion())
+
+        asking.ask(about: empty, in: library)
+        XCTAssertFalse(asking.asksWhatBecomes, "An empty folder was asked about")
+        await waitFor("the empty folder to go") { library.library.folders.map(\.id) == [folder.id] }
+
+        asking.ask(about: folder, in: library)
+        XCTAssertTrue(asking.asksWhatBecomes)
+        XCTAssertEqual(asking.deletion?.books.map(\.id), [book.id])
+        XCTAssertFalse(other.asksWhatBecomes, "The other window asks too")
+        other.deleteEverything(in: library)
+        asking.end()
+        XCTAssertNil(asking.deletion)
+        asking.deleteEverything(in: library)
+        XCTAssertNotNil(library.bookByID(book.id), "A book went after Cancel, or from a window that never asked")
+
+        asking.ask(about: folder, in: library)
+        asking.deleteEverything(in: library)
+        await waitFor("the folder to go") { library.library.folders.isEmpty }
+        XCTAssertNil(library.bookByID(book.id))
+        XCTAssertNil(asking.folder)
+        XCTAssertNil(library.errorMessage)
+    }
+
     // MARK: - The Question
 
     /// The question says in one sentence which book stops playing, that open
