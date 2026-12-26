@@ -483,10 +483,13 @@ final class DocumentSwitchTests: CloudMaintenanceTestCase {
     /// Asserts that `book` has every place where the text read as `reading`
     /// says has its words, and skips the same section there.
     private func assertPlaces(
-        of book: Book, in reading: MarginReading, _ whose: String, file: StaticString = #filePath, line: UInt = #line
+        of book: Book, in reading: MarginReading, matching original: Book, _ whose: String,
+        file: StaticString = #filePath, line: UInt = #line
     ) throws {
         let found = [book.readingPosition?.characterOffset ?? -1] + book.bookmarks.map(\.characterOffset)
         XCTAssertEqual(found, try offsets(in: reading), whose, file: file, line: line)
+        XCTAssertEqual(book.bookmarks.map(\.id), original.bookmarks.map(\.id), whose, file: file, line: line)
+        XCTAssertEqual(book.bookmarks.map(\.label), original.bookmarks.map(\.label), whose, file: file, line: line)
         XCTAssertEqual(book.skippedHeadingIDs, [try skippedSection(reading).id], "\(whose): skipped section", file: file, line: line)
     }
 
@@ -507,9 +510,9 @@ final class DocumentSwitchTests: CloudMaintenanceTestCase {
             try assertReads(book, in: model, reading)
             XCTAssertEqual(reader.content?.chapters.map(\.text), [Self.text(reading)], "\(reading)")
             XCTAssertEqual(reader.currentCharacterOffset, try offsets(in: reading).first, "\(reading)")
-            try assertPlaces(of: XCTUnwrap(model.bookByID(book.id)), in: reading, "the row, \(reading)")
-            try assertPlaces(of: recordedBook(like: book), in: reading, "the record, \(reading)")
-            try assertPlaces(of: reader.book, in: reading, "the reader, \(reading)")
+            try assertPlaces(of: XCTUnwrap(model.bookByID(book.id)), in: reading, matching: book, "the row, \(reading)")
+            try assertPlaces(of: recordedBook(like: book), in: reading, matching: book, "the record, \(reading)")
+            try assertPlaces(of: reader.book, in: reading, matching: book, "the reader, \(reading)")
         }
     }
 
