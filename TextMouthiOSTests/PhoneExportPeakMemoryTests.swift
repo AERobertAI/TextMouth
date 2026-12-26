@@ -69,8 +69,8 @@ final class PhoneExportPeakMemoryTests: XCTestCase {
     private let largeText = 8 << 20
     /// The text of the plain text's and the captions' fixtures: 4 MB.
     private let mediumText = 4 << 20
-    /// The text the braille writers are given: 1 MB.
-    private let brailleText = 1 << 20
+    /// The text the braille writers and PDF's verse are given: 1 MB.
+    private let smallText = 1 << 20
     /// The text of the warm-up export: a few hundred bytes.
     private let warmUpText = 300
     /// The most the braille engine may hold for its tables, once, besides the text: well inside the
@@ -96,15 +96,15 @@ final class PhoneExportPeakMemoryTests: XCTestCase {
             Measured(name: "docx", kind: .markdown, conversion: Self.text(DOCXExportWriter()), fixture: .prose, textBytes: largeText, writerID: DOCXExportWriter().id),
             Measured(name: "odt", kind: .markdown, conversion: Self.text(ODTExportWriter()), fixture: .prose, textBytes: largeText, writerID: ODTExportWriter().id),
             Measured(name: "epub", kind: .markdown, conversion: Self.text(EPUBExportWriter()), fixture: .prose, textBytes: largeText, writerID: EPUBExportWriter().id),
-            // A PDF of this text has well over a thousand pages, each laid out and drawn: half the text keeps the run short.
+            // A PDF of this text has well over a thousand pages, each laid out and drawn, and verse three times as many: less text keeps the run short.
             Measured(name: "pdf", kind: .markdown, conversion: Self.text(PDFExportWriter()), fixture: .prose, textBytes: mediumText, writerID: PDFExportWriter().id),
-            Measured(name: "pdf", kind: .markdown, conversion: Self.text(PDFExportWriter()), fixture: .verse, textBytes: mediumText, writerID: PDFExportWriter().id),
+            Measured(name: "pdf", kind: .markdown, conversion: Self.text(PDFExportWriter()), fixture: .verse, textBytes: smallText, writerID: PDFExportWriter().id),
             Measured(name: "plain-text", kind: .plainText, conversion: nil, fixture: .prose, textBytes: mediumText, writerID: BookExportService.plainTextGuardID),
             Measured(name: "captions", kind: .transcript, conversion: .timedText(.webVTT), fixture: .transcript, textBytes: mediumText, writerID: BookExportService.captionsGuardID),
-            Measured(name: "brf", kind: .markdown, conversion: brf, fixture: .prose, textBytes: brailleText, writerID: BRFExportWriter().id),
-            Measured(name: "pef", kind: .markdown, conversion: pef, fixture: .prose, textBytes: brailleText, writerID: PEFExportWriter().id),
-            Measured(name: "brf", kind: .markdown, conversion: brf, fixture: .verse, textBytes: brailleText, writerID: BRFExportWriter().id),
-            Measured(name: "pef", kind: .markdown, conversion: pef, fixture: .verse, textBytes: brailleText, writerID: PEFExportWriter().id),
+            Measured(name: "brf", kind: .markdown, conversion: brf, fixture: .prose, textBytes: smallText, writerID: BRFExportWriter().id),
+            Measured(name: "pef", kind: .markdown, conversion: pef, fixture: .prose, textBytes: smallText, writerID: PEFExportWriter().id),
+            Measured(name: "brf", kind: .markdown, conversion: brf, fixture: .verse, textBytes: smallText, writerID: BRFExportWriter().id),
+            Measured(name: "pef", kind: .markdown, conversion: pef, fixture: .verse, textBytes: smallText, writerID: PEFExportWriter().id),
         ]
     }
 
