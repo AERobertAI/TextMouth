@@ -668,9 +668,9 @@ extension StoreFetch {
                 pointer.files[index].onThisDevice = try !mayBeOlderDownload(url, digest: digest, in: bookFolder)
             }
         }
-        // The book's file here can be one that another device gave the former book, or that was changed beside another
-        // device's change. So the others keep theirs, and say so (FU104).
-        if held == nil || former.madeHere != true, try Self.holdsOwnBookFile(pointer, in: package) {
+        // The book's file here can be one that another device gave the former book, even where TextMouth was stopped as it
+        // came, or that was changed beside another device's change. So the others keep theirs, and say so (FU104).
+        if held == nil || former.madeHere != true || former.arriving != nil, try Self.holdsOwnBookFile(pointer, in: package) {
             pointer.madeWithout = [version] + (manifest.madeWithout ?? [])
         }
 

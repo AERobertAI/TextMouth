@@ -1947,6 +1947,19 @@ final class StoreUpdateTests: XCTestCase {
         }
     }
 
+    /// TextMouth was stopped as another device's edition of the former book came into the package, whose pointer says still
+    /// that its version was made here. The file goes up as the other book's, and the other devices keep theirs beside it.
+    func testAnEditionThatAStopLeftInThePackageIsNoChangeMadeHere() async throws {
+        let world = try await makeWorld(), heir = try addSharingBook(to: world)
+        var stopped = try XCTUnwrap(StoreFetch.pointer(in: world.first))
+        XCTAssertEqual(stopped.madeHere, true)
+        stopped.arriving = StorePointer.Arrival(files: [])
+        try StoreFetch.write(stopped, in: world.first)
+        try write("Another edition of the former book.", as: Name.book, in: world.first)
+        try await handOver(to: heir, in: world)
+        XCTAssertEqual(try world.backup.back(up: world.first, bookID: heir.id).manifest.madeWithout, [heir.version])
+    }
+
     /// A power cut left half of a file that only the former book's version has. It is whole again before the package is the
     /// other book's, for which half a file would be a change. While its copy may not be fetched, the pointer stays.
     func testAFileCutShortIsWholeBeforeThePointerIsHandedOn() async throws {
