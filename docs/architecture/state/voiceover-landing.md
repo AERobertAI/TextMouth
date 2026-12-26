@@ -121,8 +121,8 @@ The window names the control as its focused element once the app has moved the k
 
 Plain Text never has the keyboard, so Play mostly has it already, and VoiceOver is asked for Play at once.
 While it could see the text it stayed there, 35 of 35 in three ways to ask, so the text is hidden from it (`accessibilityHidden`) as it is asked (`hidesText`, B249).
-With the text hidden for 1.5 seconds it was on Play after 0.3 and said it once, 12 of 12 (part `b249-ways`).
-The text is back 0.5 seconds after VoiceOver's landing on Play, or on another control that the listener went on to, sooner than was measured.
+So it was on Play after 0.3 to 0.4 seconds and said it once and whole, 54 of 54 (part `tabs-1`).
+The text is back 0.5 seconds after VoiceOver's landing on Play, or on another control that the listener went on to, and VoiceOver said nothing of its return.
 It is back at once with a click, Control-Tab into it again, a sheet, another window or another book, and after 1.5 seconds at the latest, by a timer that nothing cancels (`HiddenText`).
 Each window hides its own text.
 Where the keyboard was on another control, VoiceOver follows it to Play, 12 of 12, and nothing is hidden.
@@ -146,6 +146,7 @@ It is in the page, and VoiceOver counts as there from the start:
 
 Any other landing is where AppKit says.
 So with VoiceOver on Skip Forward and the keyboard still in the page, a press of that button leaves it there.
+By this rule VoiceOver went along with 56 of 56 skips and 28 of 28 moves by heading (`inside-1`).
 Replayed over three runs, this told all of 182 landings in a page from 113 in a sheet over it, with WebKit's taking of the keyboard for the `focusin`, which the logs didn't hold.
 None of these landings was on a control beside a page that kept the keyboard, so that case is told by the unit tests alone.
 
