@@ -777,28 +777,31 @@ final class NextBookWindowReaderTests: XCTestCase {
         timer.start(duration: .minutes(30), ownerID: old.readerID, onExpire: {})
         XCTAssertTrue(timer.hold(forBook: folder.second.id, from: old.readerID))
 
+        let delay: TimeInterval = 0.1
+        let sentence = SleepTimerHandOverWording.noBook
+        // Prove that a delayed sentence fits the observation window first.
+        // A late one from the restart case must not satisfy this check.
+        recordingAnnouncementsAsHeard { heard in
+            XCTAssertTrue(timer.releaseHeld(forBook: folder.second.id, announcingAfter: delay))
+            XCTAssertFalse(heard.announcements.contains { $0.message == sentence }, "The sentence interrupted the reason")
+            letTheMainQueueRun(for: delay * 3)
+            XCTAssertEqual(heard.announcements.filter { $0.message == sentence }.count, 1, "Expected one delayed sentence")
+        }
+
+        timer.start(duration: .minutes(30), ownerID: old.readerID, onExpire: {})
+        XCTAssertTrue(timer.hold(forBook: folder.second.id, from: old.readerID))
         let meanwhile = recordingAnnouncements {
-            XCTAssertTrue(timer.releaseHeld(forBook: folder.second.id, announcingAfter: 0.1))
+            XCTAssertTrue(timer.releaseHeld(forBook: folder.second.id, announcingAfter: delay))
             timer.start(duration: .minutes(10), ownerID: old.readerID, onExpire: {})
-            // Three times the delay the sentence would come after.
-            spinMainRunLoop(for: 0.3)
+            // Keep the original window. End it on the same queue as the
+            // announcement even when a long run-loop turn delays both.
+            letTheMainQueueRun(for: 0.8)
         }
         XCTAssertFalse(
-            meanwhile.announcements.contains { $0.message == SleepTimerHandOverWording.noBook },
+            meanwhile.announcements.contains { $0.message == sentence },
             "The sentence was said over a timer that is running"
         )
         XCTAssertTrue(timer.isActive)
-
-        // With nothing started meanwhile, the sentence is said after the delay.
-        timer.start(duration: .minutes(30), ownerID: old.readerID, onExpire: {})
-        XCTAssertTrue(timer.hold(forBook: folder.second.id, from: old.readerID))
-        recordingAnnouncementsAsHeard { heard in
-            XCTAssertTrue(timer.releaseHeld(forBook: folder.second.id, announcingAfter: 0.1))
-            XCTAssertTrue(
-                eventually { heard.announcements.contains { $0.message == SleepTimerHandOverWording.noBook } },
-                "The sentence was never said"
-            )
-        }
     }
 
     /// The expiry is said even if the reader whose handler it is has gone: a
