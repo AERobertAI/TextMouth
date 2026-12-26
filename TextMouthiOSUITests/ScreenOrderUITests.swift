@@ -62,7 +62,7 @@ final class ScreenOrderUITests: TextMouthUITestCase {
 
     /// The Add to Library sheet reads its title, Cancel, "Open Book…" with the
     /// Mac's summary as its hint, "Import Folder…" (the spec, under "Adding a
-    /// book"), "New Recording…" and "Add Feed…" in the Mac's order, with nothing
+    /// book"), "New from Text…" (FR85), "New Recording…" and "Add Feed…" in the Mac's order, with nothing
     /// after them (the note on what only the Mac had went with DR27), and passes the audit.
     /// Cancel leaves the Library with its button marked, so that VoiceOver can return to it (FR109).
     func testTheAddToLibrarySheetHasTheSpecsOrder() throws {
@@ -73,7 +73,7 @@ final class ScreenOrderUITests: TextMouthUITestCase {
 
         let elements = try elementsOfSheet(titled: "Add to Library", in: app)
         assertOrder(
-            ["Add to Library", "Cancel", "Open Book…", "Import Folder…", "New Recording…", "Add Feed…", "Add from URL…"],
+            ["Add to Library", "Cancel", "Open Book…", "Import Folder…", "New from Text…", "New Recording…", "Add Feed…", "Add from URL…"],
             in: elements
         )
         try audit(app, screen: "Add to Library sheet", accepting: [

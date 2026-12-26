@@ -40,9 +40,9 @@ extension TextMouthUITestCase {
 }
 
 /// New from Text… on the iPhone, as XCUITest reads it in the simulator
-/// (FR85): the Add to Library sheet offers it in the Mac's place, its screen
-/// reads its fields in the Mac's order and passes the audit, Cancel makes no
-/// book, and text typed into it becomes a book in the Library.
+/// (FR85): its screen reads its fields in the Mac's order and passes the
+/// audit, Cancel makes no book, and text typed into it becomes a book in the
+/// Library. Its place in the Add to Library sheet is `ScreenOrderUITests`'.
 ///
 /// **Sound.** The test that types runs only where nobody is listening, as
 /// every test of the app that types does (`requireSound`): the keyboard
@@ -76,23 +76,6 @@ final class NewFromTextUITests: TextMouthUITestCase {
             type: .dynamicType, label: words,
             why: "the folder line's words: a plain row that grows and wraps, flagged as the Library's summary is",
             description: "Dynamic Type font sizes are partially unsupported"
-        )
-    }
-
-    // MARK: - Add to Library
-
-    /// The Add to Library sheet offers New from Text… third, between Import Folder… and New Recording…, as the Mac's
-    /// does (its summary's words are `PhoneNewFromTextTests`'s, and the sheet's audit `ScreenOrderUITests`'s).
-    func testAddToLibraryOffersNewFromTextInTheMacsPlace() throws {
-        let app = try launch(sendingTheBook: false)
-        XCTAssertTrue(app.buttons["Add to Library"].appears(within: Self.patience), "No Add to Library:\n\(app.debugDescription)")
-        app.buttons["Add to Library"].tap()
-        XCTAssertTrue(app.buttons["Open Book…"].waitForExistence(timeout: Self.patience), "The sheet never opened:\n\(app.debugDescription)")
-
-        let elements = try elementsOfSheet(titled: "Add to Library", in: app)
-        assertOrder(
-            ["Add to Library", "Cancel", "Open Book…", "Import Folder…", "New from Text…", "New Recording…", "Add Feed…", "Add from URL…"],
-            in: elements
         )
     }
 
