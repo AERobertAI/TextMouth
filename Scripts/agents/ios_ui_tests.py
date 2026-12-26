@@ -684,7 +684,7 @@ MAX_SHARDS_WITH_ROOM = 4
 # The most iPhone jobs the plan takes for a request that runs interface tests (B70, TL93): as many as the macOS jobs a free
 # account runs at once. A sixth would wait for a free one, and the whole suite would take two rounds of jobs, not one.
 # Each job must fit in its 55-minute step: the boot, the wait for a calm simulator, and its interface tests, up to 28.6 minutes
-# of them in five jobs of the whole suite.
+# of them in five jobs of the whole suite when the numbers below were found. Since TL93 it is 24, so there is more room now.
 #
 # - The wait: five jobs leave it 11 minutes after the boot (test_plan_shards.py holds the plan to it). Without its idle
 #   services (quiet_simulator.py) the simulator was calm after 7.7 to 10.8 minutes in the four jobs of run 51537469925, and at
