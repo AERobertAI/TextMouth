@@ -295,6 +295,10 @@ struct RecentlyDeleted: Sendable {
         guard try isDirectory(source), !batch.packages.contains(Recovery.key(book)),
               !batch.kept.owns(folderPath: path, tmbDirectoryName: book.tmbDirectoryName)
         else { throw CocoaError(.fileWriteFileExists) }
+        // Recover answers a duplicate's outstanding question (B309). Wait
+        // until now to clear it, so even a quit during the original move
+        // leaves either a marked package or a copy in Recently Deleted.
+        try DuplicateQuestionMarker.remove(from: source)
         let target = book.packageDirectory(inDataDirectory: root)
         try files.createDirectory(at: target.deletingLastPathComponent(), withIntermediateDirectories: true)
         record.returningTo = path

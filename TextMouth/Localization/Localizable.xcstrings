@@ -683005,6 +683005,162 @@
         }
       }
     },
+    "recent.unansweredCopies" : {
+      "comment" : "After moving new duplicate copies to Recently Deleted on iPhone. Recover is the command on a book in that list.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "أُغلق TextMouth قبل أن تختار النسخ التي تريد الاحتفاظ بها. اختر «استرداد» لإضافة نسخة إلى مكتبتك."
+          }
+        },
+        "bn" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "আপনি কোন কপিগুলি রাখতে চান তা বেছে নেওয়ার আগেই TextMouth বন্ধ হয়ে গেছে। লাইব্রেরিতে একটি কপি যোগ করতে “ফিরিয়ে আনুন” বেছে নিন।"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth wurde geschlossen, bevor du entscheiden konntest, welche Exemplare du behalten möchtest. Wähle „Wiederherstellen“, um ein Exemplar zu deiner Bibliothek hinzuzufügen."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "TextMouth closed before you chose which copies to keep. Choose Recover to add a copy to your library."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth se cerró antes de que eligieras qué copias conservar. Elige «Recuperar» para añadir una copia a tu biblioteca."
+          }
+        },
+        "fa" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "پیش از اینکه انتخاب کنید کدام نسخه‌ها را نگه دارید، TextMouth بسته شد. برای افزودن یک نسخه به کتابخانه‌تان، «بازیابی» را انتخاب کنید."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth s’est fermé avant que vous ayez choisi les exemplaires à conserver. Choisissez « Récupérer » pour ajouter un exemplaire à votre bibliothèque."
+          }
+        },
+        "he" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth נסגר לפני שבחרת אילו עותקים לשמור. כדי להוסיף עותק לספרייה, יש לבחור ב״שחזור״."
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "आपके यह चुनने से पहले ही TextMouth बंद हो गया कि कौन सी कॉपियाँ रखनी हैं। अपनी लाइब्रेरी में कोई कॉपी जोड़ने के लिए “वापस पाएँ” चुनें।"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth ditutup sebelum Anda memilih salinan yang ingin disimpan. Pilih Pulihkan untuk menambahkan salinan ke pustaka Anda."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth è stato chiuso prima che tu scegliessi quali copie conservare. Scegli Recupera per aggiungere una copia alla libreria."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "どのコピーを残すか選ぶ前にTextMouthが終了しました。ライブラリにコピーを追加するには「復元」を選択してください。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "보관할 사본을 선택하기 전에 TextMouth가 종료되었습니다. 보관함에 사본을 추가하려면 ‘복구’를 선택하세요."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth is afgesloten voordat je kon kiezen welke exemplaren je wilt bewaren. Kies ‘Zet terug’ om een exemplaar aan je bibliotheek toe te voegen."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Aplikacja TextMouth została zamknięta przed wyborem kopii do zachowania. Aby dodać kopię do biblioteki, wybierz „Odzyskaj”."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "O TextMouth foi fechado antes de você escolher quais cópias manter. Escolha Recuperar para adicionar uma cópia à biblioteca."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Приложение TextMouth закрылось до того, как вы выбрали, какие копии оставить. Чтобы добавить копию в библиотеку, выберите «Восстановить»."
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth avslutades innan du hann välja vilka exemplar du ville behålla. Välj Återskapa för att lägga till ett exemplar i biblioteket."
+          }
+        },
+        "th" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth ปิดก่อนที่คุณจะเลือกสำเนาที่ต้องการเก็บไว้ เลือก “กู้คืน” เพื่อเพิ่มสำเนาในไลบรารีของคุณ"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Hangi kopyaların saklanacağını seçmeden önce TextMouth kapandı. Kitaplığınıza bir kopya eklemek için Kurtar’ı seçin."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth закрився до того, як ви вибрали, які копії залишити. Щоб додати копію до бібліотеки, виберіть «Відновити»."
+          }
+        },
+        "ur" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "آپ کے یہ منتخب کرنے سے پہلے ہی TextMouth بند ہو گیا کہ کون سی نقول رکھنی ہیں۔ اپنی لائبریری میں ایک نقل شامل کرنے کے لیے ”بحال کریں“ منتخب کریں۔"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth đã đóng trước khi bạn chọn những bản sao cần giữ. Chọn Khôi phục để thêm một bản sao vào thư viện của bạn."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth 在你选择要保留哪些副本之前就已关闭。请选择“恢复”将副本添加到资料库。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth 在你選擇要保留哪些副本之前就已關閉。請選擇「復原」將副本加入書庫。"
+          }
+        }
+      }
+    },
     "recent.unlimited" : {
       "comment" : "Confirmation with no automatic expiry. Recently Deleted is a list.",
       "extractionState" : "manual",

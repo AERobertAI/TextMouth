@@ -1722,8 +1722,8 @@ extension Book {
 /// copy, so no package the library lists ever holds it; Cancel discards
 /// the package with it; and no adoption of orphaned packages ever adopts a
 /// package holding it (`FileImportService.adoptOrphanedTMBPackages`). The
-/// launch's repair discards each such package whose question no longer
-/// waits (`LibraryViewModel.adoptOrphanedPackages`).
+/// launch puts an unanswered copy in the Mac's Trash or the iPhone's
+/// Recently Deleted (`LibraryViewModel.adoptOrphanedPackages`).
 ///
 /// Only the file's presence counts, so it is empty: unlike
 /// `RemovedFromLibraryMarker`, it is never read back, and nothing in it
@@ -1758,14 +1758,17 @@ enum DuplicateQuestionMarker {
     /// - Throws: why a marker that is there could not be removed.
     static func remove(from package: URL) throws {
         let marker = url(in: package)
-        guard FileManager.default.fileExists(atPath: marker.path) else { return }
-        try FileManager.default.removeItem(at: marker)
+        // Recover also sees packages with their own files. Never delete a
+        // directory and its contents just because it has the marker's name.
+        if unlink(marker.path) != 0, errno != ENOENT {
+            throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO)
+        }
     }
 }
 
 /// The packages holding a `DuplicateQuestionMarker` that an adoption of
 /// orphaned packages passed over (`FileImportService.adoptOrphanedTMBPackages`),
-/// gathered for the launch's repair, which discards those whose questions
+/// gathered for the launch's repair, which puts aside those whose questions
 /// no longer wait (`LibraryViewModel.adoptOrphanedPackages`). An adoption
 /// given none of these only passes such packages over.
 final class UnansweredDuplicates {

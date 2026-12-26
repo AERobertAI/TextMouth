@@ -125,7 +125,7 @@ extension LibraryViewModel {
 
         // Adopt any .tmb packages on disk that aren't tracked in library.json.
         // This recovers books left behind by interrupted imports or crashes,
-        // and discards the duplicates' copies whose questions went unanswered.
+        // and puts aside the duplicates whose questions went unanswered.
         let adopted = adoptOrphanedPackages(access: access, skips: skips)
         if adopted > 0 || relocated > 0 {
             // A journaled package missing at the first pass can now be

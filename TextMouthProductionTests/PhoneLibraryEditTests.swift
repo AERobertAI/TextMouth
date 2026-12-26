@@ -658,6 +658,93 @@ extension PhoneLibraryEditTests {
         return (store, book, folder)
     }
 
+    /// The phone has no Finder Trash. A duplicate nobody agreed to discard
+    /// must survive even the shortest retention setting, and Recover must
+    /// restore the new package without changing the original row.
+    func testRecoverUnansweredDuplicateAfterRelaunch() throws {
+        let (store, copy, folder) = try removalFixture(current: true, file: "book.txt")
+        try copy.bookInfo(replacing: nil, contentIndex: nil).save(to: copy.tmbDirectory)
+        try DuplicateQuestionMarker.write(into: copy.tmbDirectory)
+        let original = PhoneLibraryFixture.book(copy.title, in: folder.name)
+        let host = PhoneLibraryFixture.model(books: [original], folders: [folder])
+        host.recentlyDeleted = RecentlyDeletedBooks()
+        let later = Date().addingTimeInterval(2 * 86_400)
+        let neverTrash: (URL) throws -> Void = { _ in XCTFail("An iPhone tried to use the Trash") }
+
+        XCTAssertEqual(host.adoptOrphanedPackages(trashItem: neverTrash), 0)
+        XCTAssertTrue(try store.entries().isEmpty)
+        XCTAssertTrue(DuplicateQuestionMarker.isHeld(by: copy.tmbDirectory))
+        XCTAssertEqual(host.adoptOrphanedPackages(trashItem: neverTrash, now: later), 0)
+        XCTAssertEqual(host.library.books, [original])
+        XCTAssertEqual(host.errorTitle, "Recently Deleted")
+        let message = try XCTUnwrap(host.errorMessage)
+        XCTAssertTrue(message.contains("“Venice”"))
+        XCTAssertTrue(message.contains("Recover"))
+        XCTAssertFalse(message.contains("Trash"))
+
+        let entry = try XCTUnwrap(store.entries().first)
+        let record = try XCTUnwrap(entry.record)
+        XCTAssertNil(record.deadline)
+        XCTAssertEqual(record.book.id, copy.id)
+        XCTAssertFalse(entry.pending)
+        XCTAssertEqual(host.recoverBooks([entry]), ["Recovered “Venice” in Travel."])
+        XCTAssertEqual(host.library.books.first, original)
+        XCTAssertEqual(host.bookByID(copy.id)?.bookmarks, copy.bookmarks)
+        XCTAssertFalse(DuplicateQuestionMarker.isHeld(by: copy.tmbDirectory))
+        XCTAssertEqual(try Data(contentsOf: copy.bookFileURL), Data("Edited text".utf8))
+        XCTAssertTrue(try store.entries().isEmpty)
+    }
+
+    /// A refusal before the rename must leave the marker and book in
+    /// place for another launch, without falling back to the Trash.
+    func testUnansweredDuplicateStaysWhenRecentlyDeletedIsBlocked() throws {
+        let (store, copy, folder) = try removalFixture(current: true, file: "book.txt")
+        try copy.bookInfo(replacing: nil, contentIndex: nil).save(to: copy.tmbDirectory)
+        try DuplicateQuestionMarker.write(into: copy.tmbDirectory)
+        let blocker = URL(fileURLWithPath: store.directory.path, isDirectory: false)
+        try Data().write(to: blocker, options: .withoutOverwriting)
+        let host = PhoneLibraryFixture.model(books: [], folders: [folder])
+        host.recentlyDeleted = RecentlyDeletedBooks()
+        let later = Date().addingTimeInterval(2 * 86_400)
+        XCTAssertEqual(host.adoptOrphanedPackages(trashItem: { _ in XCTFail("Used Trash") }, now: later), 0)
+        XCTAssertTrue(host.library.books.isEmpty)
+        XCTAssertEqual(host.errorTitle, "Recently Deleted")
+        XCTAssertTrue(DuplicateQuestionMarker.isHeld(by: copy.tmbDirectory))
+        XCTAssertEqual(try Data(contentsOf: copy.bookFileURL), Data("Edited text".utf8))
+    }
+
+    /// A directory with the marker's name is not a marker. A failed
+    /// Recover must leave its contents and the receipt intact.
+    func testRecoverNeverErasesADirectoryNamedLikeTheQuestionMarker() throws {
+        let (store, copy, folder) = try removalFixture()
+        let marker = DuplicateQuestionMarker.url(in: copy.packageDirectory(inDataDirectory: store.root))
+        try FileManager.default.createDirectory(at: marker, withIntermediateDirectories: false)
+        let note = Data("Keep".utf8)
+        try note.write(to: marker.appendingPathComponent("note"))
+        let id = try store.put(copy, folderID: folder.id, retention: .indefinitely)
+        try store.commit(id)
+        var library = Library(books: [], folders: [folder])
+        XCTAssertThrowsError(try store.recover(id, into: &library))
+        XCTAssertTrue(library.books.isEmpty)
+        let package = store.folder(id).appendingPathComponent(copy.tmbDirectoryName)
+        XCTAssertEqual(try Data(contentsOf: DuplicateQuestionMarker.url(in: package).appendingPathComponent("note")), note)
+        XCTAssertEqual(try store.entries().first?.record?.book.id, copy.id)
+    }
+
+    /// If the phone stopped after the rename, reconciliation must still
+    /// leave a copy that Recover can put back without a duplicate marker.
+    func testInterruptedUnansweredDuplicateRecovery() throws {
+        let (store, copy, folder) = try removalFixture()
+        let package = copy.packageDirectory(inDataDirectory: store.root)
+        try DuplicateQuestionMarker.write(into: package)
+        let id = try store.put(copy, folderID: folder.id, retention: .indefinitely)
+        var library = Library(books: [], folders: [folder])
+        try store.reconcile(&library)?()
+        XCTAssertEqual(try store.recover(id, into: &library), copy)
+        XCTAssertFalse(DuplicateQuestionMarker.isHeld(by: package))
+        XCTAssertEqual(try Data(contentsOf: package.appendingPathComponent("transcript.txt")), Data("Transcript".utf8))
+    }
+
     /// A stop on either side of the rename has opposite answers. Losing
     /// the index save must leave enough to repeat the same decision.
     func testStoppedRemovalAndRecoveryKeepTheWholePackage() throws {

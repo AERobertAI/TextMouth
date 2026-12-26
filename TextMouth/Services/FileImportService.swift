@@ -4866,7 +4866,7 @@ enum FileImportService {
     /// before its record is read, whoever runs the walk, so it never becomes
     /// a book the listener did not choose to keep, and it is recorded in
     /// `unanswered` when one is given: the launch's repair gives one, and
-    /// discards those no question waits for any more
+    /// sets aside those no question waits for any more
     /// (`LibraryViewModel.adoptOrphanedPackages`). A walk run while a question
     /// waits (a rebuild, a recovery) gives none, and leaves every such
     /// package as it is. A package the library lists, or a kept row owns, is
@@ -4975,8 +4975,8 @@ enum FileImportService {
 
                 // Skip a duplicate's new copy whose question waits, or was
                 // never answered: adopting it would keep a copy the listener
-                // never chose to keep. The launch's repair discards it once no
-                // question waits for it; one in the cloud decides nothing.
+                // never chose to keep. The launch's repair sets it aside once
+                // no question waits for it. One in the cloud decides nothing.
                 if passesOverUnansweredDuplicate(at: url, of: missing, access: access, skips: skips, unanswered: unanswered) {
                     continue
                 }
@@ -5100,7 +5100,7 @@ enum FileImportService {
     /// Whether the adoption passes over the package at `url` because it
     /// holds a duplicate question's marker (`DuplicateQuestionMarker`): a
     /// new copy whose question waits, or was never answered. Such a package
-    /// is recorded in `unanswered`, for the launch's repair to discard, only
+    /// is recorded in `unanswered`, for the launch's repair to set aside, only
     /// when its folder and the marker are both on this Mac. When either is in
     /// the cloud, another Mac sharing the library may still be asking that
     /// question, so it is counted in `skips` instead and decided at a launch
@@ -5158,7 +5158,7 @@ enum FileImportService {
     ///   the package, its record, or its removal marker is in the cloud, or
     ///   its book file can't be looked for without a download (FR02), so
     ///   nothing is decided about the package.
-    private static func orphanedBook(
+    static func orphanedBook(
         in url: URL,
         libraryDirectory libraryDir: URL,
         access: MaintenanceFileAccess

@@ -121,6 +121,15 @@ enum RecentlyDeletedWording {
         InterfaceText.line("recent.moved", "Moved \(subject) to Recently Deleted.")
     }
 
+    /// One alert for the duplicate questions left open at quit. Name up to
+    /// three copies, as on the Mac, and give the command on the phone.
+    static func unansweredCopies(_ titles: [String]) -> String {
+        let subject = titles.count <= 3 ? CountWording.list(titles.map(RemovalText.quoted)) : CountWording.books(titles.count)
+        // Translators: After moving new duplicate copies to Recently Deleted on iPhone. Recover is the command on a book in that list.
+        let next = InterfaceText.line("recent.unansweredCopies", "TextMouth closed before you chose which copies to keep. Choose Recover to add a copy to your library.")
+        return SentenceWording.joined([moved(subject), next])
+    }
+
     /// Say the actual destination, especially when the old folder is gone.
     static func recovered(_ title: String, in folder: String) -> String {
         // Translators: %1$@ is the book title. %2$@ is the folder or Library.
