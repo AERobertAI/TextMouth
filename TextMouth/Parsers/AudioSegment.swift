@@ -127,6 +127,31 @@ package struct AudioSegment: Hashable, Sendable {
         mapped.clips = try clips.map(transform)
         return mapped
     }
+
+    /// Count the time the listener actually hears before a page, using the
+    /// clips after their ends have been fitted to their files. For each
+    /// clip, remember its start once, even when thousands of pages share it.
+    package func pageBreaks(characterCount: Int, duration: TimeInterval, limit: Int) -> [PageBreak] {
+        guard !pages.isEmpty, limit > 0, characterCount > 0 else { return [] }
+        var elapsed: TimeInterval = 0
+        let starts = clips.map { clip in
+            defer { elapsed += clip.endTime - clip.startTime }
+            return elapsed
+        }
+        return pages.prefix(limit).compactMap { page in
+            guard clips.indices.contains(page.clipIndex), !page.label.isEmpty,
+                  page.label.count <= MarkdownPageMarker.maximumLabelLength else { return nil }
+            let clip = clips[page.clipIndex]
+            guard page.startTime >= clip.startTime, clip.endTime == 0 || page.startTime < clip.endTime else { return nil }
+            let time = starts[page.clipIndex] + (page.startTime - clip.startTime)
+            guard time >= 0, time < duration, time < AudioBookParser.time(forCharacterOffset: BookContentIndex.maximumCharacterCount)
+            else { return nil }
+            // Compensate for floating-point subtraction at an exact tenth.
+            // A final partial tenth belongs to the last reachable position.
+            let offset = min(characterCount - 1, AudioBookParser.characterOffset(forTime: time + 1e-9))
+            return PageBreak(label: page.label, characterOffset: offset)
+        }
+    }
 }
 
 /// A heading that begins where a section of a segmented audiobook begins,

@@ -58,6 +58,42 @@ final class DAISYAudioFileTests: XCTestCase {
         }
     }
 
+    /// 7.25 seconds of the first track and 6.25 of the second put the
+    /// return at 13.5, whatever the original files' clocks said.
+    func testPrintedPagesCountOnlyPlayedTimeAtTenCharactersPerSecond() async throws {
+        let prober = AudioMediaProber { url in .success(url.lastPathComponent == "b.mp3" ? 10.25 : 21) }
+        for version in Self.versions {
+            let folder = try pagedBook(version)
+            let parsed = try await AudioBookParser.parseDirectory(url: folder, prober: prober)
+            XCTAssertEqual(parsed.content.pages.breaks, [
+                PageBreak(label: "iv", characterOffset: 0),
+                PageBreak(label: "84", characterOffset: 35),
+                PageBreak(label: "Plate A", characterOffset: 72),
+                PageBreak(label: "84", characterOffset: 135),
+                PageBreak(label: "85", chapterIndex: 1, characterOffset: 0)
+            ], "\(version)")
+            XCTAssertEqual(parsed.content.totalCharacterCount, 215, "Pages must never lengthen the book")
+        }
+    }
+
+    /// Untrusted times and clip numbers must not move good pages or trap
+    /// a conversion to Int. A page in the final fraction remains reachable.
+    func testBadPageTimesLeaveTheOtherPagesInPlace() {
+        var section = AudioSegment(title: "Sewing", file: "a.mp3", startTime: 1.1, endTime: 2.36)
+        section.pages = [
+            .init(label: "3", clipIndex: 0, startTime: 1.2),
+            .init(label: "4", clipIndex: -1, startTime: 1.3),
+            .init(label: "5", clipIndex: .max, startTime: 1.3),
+            .init(label: "6", clipIndex: 0, startTime: .greatestFiniteMagnitude),
+            .init(label: "7", clipIndex: 0, startTime: 0),
+            .init(label: "8", clipIndex: 0, startTime: 2.34)
+        ]
+        XCTAssertEqual(section.pageBreaks(characterCount: 12, duration: 1.26, limit: 6), [
+            PageBreak(label: "3", characterOffset: 1), PageBreak(label: "8", characterOffset: 11)
+        ])
+        XCTAssertEqual(section.pageBreaks(characterCount: 12, duration: 1.26, limit: 1).map(\.label), ["3"])
+    }
+
     /// A talking book converted into its audio folder, with stand-in files
     /// that need no decoder. Read the manifest back as the app does.
     private func pagedBook(_ version: DAISYVersion) throws -> URL {
