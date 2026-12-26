@@ -366,6 +366,14 @@ extension PhoneLibraryRows {
         return question
     }
 
+    /// Whether the question `request` still describes what would go, and how
+    /// far: asked before a conversion is stopped, or an edit asked about, for
+    /// a removal that would only be refused. The question stays unanswered,
+    /// and work on a book is no reason yet: the wait may end it.
+    func stillAsks(_ request: PhoneLibraryRemoval, syncIsOn: Bool) -> Bool {
+        pendingRemovalID == request.id && request.syncIsOn == syncIsOn && currentSelection(matching: request.books) != nil
+    }
+
     /// Answer a removal question once. The removal closes the readers of
     /// what goes through readerCloser, as for a single book. Let the shared
     /// removal report name successes and failures together, then rebuild to

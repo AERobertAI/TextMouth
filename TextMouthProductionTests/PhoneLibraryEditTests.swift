@@ -330,11 +330,19 @@ extension PhoneLibraryEditTests {
         rows.toggleEditing(selecting: a.id)
         XCTAssertTrue(rows.toggleCheck(b.id))
         let first = rows.removalQuestion(for: [a, b], syncIsOn: false)
+        // Asked before any conversion stops for the removal, and as often as need be: only the removal answers it.
+        XCTAssertFalse(rows.stillAsks(first, syncIsOn: true))
+        XCTAssertTrue(rows.stillAsks(first, syncIsOn: false))
+        XCTAssertTrue(rows.stillAsks(first, syncIsOn: false))
+        XCTAssertTrue(rows.toggleCheck(b.id))
+        XCTAssertFalse(rows.stillAsks(first, syncIsOn: false), "The selection changed")
+        XCTAssertTrue(rows.toggleCheck(b.id))
         let changed = rows.removeConfirmed(first, syncIsOn: true) { _ in
             XCTFail("Deleted after sync changed")
             return .success(nil)
         }
         XCTAssertFalse(changed.succeeded)
+        XCTAssertFalse(rows.stillAsks(first, syncIsOn: false), "It was answered")
         let request = rows.removalQuestion(for: [a, b], syncIsOn: false)
         let report = OperationOutcome.failure("Deleted Atlas. Couldn't delete Venice.")
         let result = rows.removeConfirmed(request, syncIsOn: false) { current in
