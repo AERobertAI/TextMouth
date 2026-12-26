@@ -512,16 +512,19 @@ enum MarkdownCacheService {
         let keepsRows = keepingSheetRows || (changesRows && cacheExists(for: book))
         let asked = adoptingTableCommas || keepsRows || reading != nil || hasTableMarker(for: book)
         let tables = asked ? TableExtraction(reading: reading ?? .commas, keepingSheetRows: keepsRows) : nil
-        var result = try TableExtraction.$current.withValue(tables) {
-            try extractCache(
-                from: URL(fileURLWithPath: book.filePath), format: book.format, brailleTable: book.brailleTable,
-                brailleTableVersion: book.brailleTableVersion,
-                brailleFileCode: brailleFileCode(of: book, decidingEncoding: decidingEncoding),
-                encodingPolicy: encodingPolicy(of: book, decidingEncoding: decidingEncoding),
-                includesPages: includesPages, kindleHalf: kindleHalf,
-                pictureDescriptions: try pictureDescriptions(of: book), htmlArticle: book.htmlArticleRequest,
-                earlierRecognizedText: earlierRecognizedText
-            )
+        // What is read of its margins is the book's own reading too (DR15, DR16).
+        var result = try MarginReading.$current.withValue(book.marginReadingForReading()) {
+            try TableExtraction.$current.withValue(tables) {
+                try extractCache(
+                    from: URL(fileURLWithPath: book.filePath), format: book.format, brailleTable: book.brailleTable,
+                    brailleTableVersion: book.brailleTableVersion,
+                    brailleFileCode: brailleFileCode(of: book, decidingEncoding: decidingEncoding),
+                    encodingPolicy: encodingPolicy(of: book, decidingEncoding: decidingEncoding),
+                    includesPages: includesPages, kindleHalf: kindleHalf,
+                    pictureDescriptions: try pictureDescriptions(of: book), htmlArticle: book.htmlArticleRequest,
+                    earlierRecognizedText: earlierRecognizedText
+                )
+            }
         }
         /// `markdown` as content.md holds it, and whether a picture's note was written into it.
         func finished(_ markdown: String) -> (markdown: String, wroteNotes: Bool) {

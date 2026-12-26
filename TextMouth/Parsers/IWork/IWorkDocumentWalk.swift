@@ -59,9 +59,16 @@ extension IWorkContentReader {
     /// (`body_storage`, 4) with its headings, tables, and footnotes, then
     /// the text boxes and tables that float on its pages
     /// (`floating_drawables`, 3), which is all the text a page-layout
-    /// document has. Headers and footers are not read.
+    /// document has. The headers and footers of the body's sections, and the
+    /// comments, are read only when they are asked for (`IWorkMargins`).
     private mutating func readPages(_ document: IWorkMessage) throws {
         try appendText(ofStorage: document.reference(4), headings: true, depth: 0)
+        try appendFloatingDrawables(of: document)
+        try appendComments()
+    }
+
+    /// Adds what floats on a Pages document's pages.
+    private mutating func appendFloatingDrawables(of document: IWorkMessage) throws {
         // `page_groups` (1), each with its background, foreground, and
         // plain drawables (2, 3, 4), each entry a `drawable` (1).
         guard let floating = store.object(document.reference(3))?.message else { return }

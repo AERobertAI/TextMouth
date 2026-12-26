@@ -29,6 +29,9 @@ The file's bytes say what it is, never its name: a deck saved under a spreadshee
   A chart without a description is read by its own title, whatever the setting, or as "Image, no description." when a PowerPoint chart has no title either.
   The note Office adds to a description it wrote itself ("Description automatically generated") is left out.
 - Text of a diagram (SmartArt) or chart that a slide links to is read where the slide holds it.
+- With "Read headers and footers" on, in [Settings](settings.md#documents), a slide's date and footer follow its text as one line, the date first, as in "Footer: Friday, Harbour Office".
+  A line that repeats is read on the first slide that has it, and again only after another one; the slide's number stays in the heading.
+  A slide's comments are not read.
 - The speaker's notes follow the slide's text, after the line "Speaker notes:", so Next Heading skips them.
 - A deck of more than 10,000 slides is refused, as is a damaged one: a deck read in part is never taken for the whole.
 - A deck saved with a password is added locked, as a Word document is (see [Adding books](import-progress-and-errors.md)).
@@ -67,6 +70,7 @@ The file's bytes say what it is, never its name: a deck saved under a spreadshee
 - Read: documents of 2013 and later, from their own files, with no Apple app.
 - Pages: the body in order, with its Title, Subtitle, and Heading 1 to 6 as headings, each table where it stands, footnotes after the text, and floating text boxes last.
   Pages keeps no page numbers in its file, so a Pages book has no pages.
+  Its headers, footers, and comments are read as you choose in [Settings](settings.md#documents), as in a [Word document](what-textmouth-reads.md#headers-footers-and-comments).
 - Keynote: a heading and a page for each slide, headed as a slide deck's are ("Slide 3: Tide Windows"), then what is on the slide, then the presenter notes after "Speaker notes:".
   A slide skipped in the show is not read and keeps its number.
 - Numbers: a heading for each sheet, a smaller one for each table that shows its name, and a paragraph for each row, its cells joined by ", ", or after their columns' names, as in other spreadsheets.

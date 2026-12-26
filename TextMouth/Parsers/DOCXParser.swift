@@ -80,6 +80,11 @@ package enum DOCXParser {
         package static let footnotes = "word/footnotes.xml"
         /// The document's endnotes, read after its footnotes.
         package static let endnotes = "word/endnotes.xml"
+        /// The comments on the document's words, read last when they are read.
+        package static let comments = "word/comments.xml"
+        /// The document's settings, which say whether its even pages have
+        /// headers and footers of their own.
+        package static let settings = "word/settings.xml"
     }
 
     /// Parse a DOCX file into DocumentContent for reading/playback
@@ -153,6 +158,22 @@ package enum DOCXParser {
         // Parse relationships for hyperlink targets
         let relationships = try parseRelationships(from: archive)
 
+        // The headers and footers, when the listener asks for them (DR16)
+        let reading = MarginReading.current
+        var margins: [[MarginText]] = []
+        if reading.readsHeadersAndFooters {
+            var reader = DOCXMarginReader(
+                part: { try extractOptionalData(from: archive, path: $0) },
+                lines: { [styles] data, path in
+                    try DOCXToMarkdownConverter(
+                        data: data, file: path, styles: styles, numbering: numbering, relationships: [:], readsMargin: true
+                    ).marginLines()
+                }
+            )
+            margins = try reader.margins(of: DOCXSections.read(from: documentXML).sections, targets: relationships)
+            reader.damage.forEach(reportIncompleteContent)
+        }
+
         let conversion = try DOCXToMarkdownConverter(
             data: documentXML,
             file: Part.document,
@@ -160,7 +181,8 @@ package enum DOCXParser {
             numbering: numbering,
             relationships: relationships,
             includesPages: includesPages,
-            keepsLineBreaks: keepsLineBreaks
+            keepsLineBreaks: keepsLineBreaks,
+            margins: margins
         ).convert()
         if let diagnostic = conversion.diagnostic {
             reportIncompleteContent(diagnostic)
@@ -168,12 +190,20 @@ package enum DOCXParser {
 
         // The footnotes and then the endnotes follow the text, each in the
         // order its part keeps them (a Word document reads them the same way),
-        // those a read reference points to. A notes part that is damaged, or
-        // larger than a part may be, loses its notes and is reported, but never
-        // refuses the book: the notes change nothing about how the body reads.
+        // those a read reference points to, and last, when the listener asks
+        // for them (DR15), the comments on the text and on its notes. A notes
+        // part that is damaged, or larger than a part may be, loses its notes
+        // and is reported, but never refuses the book: the notes change nothing
+        // about how the body reads.
         var markdown = conversion.markdown
         let references = conversion.references
-        for (notesPart, ids) in [(Part.footnotes, references.footnotes), (Part.endnotes, references.endnotes)] {
+        var comments = references.comments
+        for notesPart in [Part.footnotes, Part.endnotes] + (reading.readsComments ? [Part.comments] : []) {
+            let ids = switch notesPart {
+            case Part.footnotes: references.footnotes
+            case Part.endnotes: references.endnotes
+            default: comments
+            }
             try ImportCancellation.throwIfCancelled()
             do {
                 let notes = try convertNotes(
@@ -183,6 +213,7 @@ package enum DOCXParser {
                 if let diagnostic = notes?.diagnostic {
                     reportIncompleteContent(diagnostic)
                 }
+                if let ofNotes = notes?.references.comments { comments.formUnion(ofNotes) }
                 if let notesMarkdown = notes?.markdown, !notesMarkdown.isEmpty {
                     markdown = markdown.isEmpty ? notesMarkdown : markdown + "\n\n" + notesMarkdown
                 }

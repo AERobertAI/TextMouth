@@ -56,6 +56,13 @@ package struct WordHTMLWriter {
     private var inMainStory = true
     /// The position of the last character added, where a story's last paragraph ends.
     private var lastPosition = 0
+    /// The headers and footers of each section, empty when they are not read,
+    /// and those that wait for the first words of the section being written.
+    private let margins: [[MarginText]]
+    private var waitingMargins = MarginTracker()
+    /// What the first words of the comment being written follow, until they
+    /// are written.
+    private var commentLead: String?
     /// Whether a number is written as words before its paragraph, rather than
     /// the paragraph being an item of an `ol` whose number is not heard.
     private let numbersAreWords: Bool
@@ -163,6 +170,8 @@ package struct WordHTMLWriter {
 
     // Tables.
     private var tableIsOpen = false
+    /// Where in `blocks` the table that is open begins.
+    private var tableStart = 0
     private var rowIsOpen = false
     private var cellIsOpen = false
 
@@ -180,12 +189,15 @@ package struct WordHTMLWriter {
     ///   - numbersAreWords: whether a list's numbers are written as words
     ///     (`WordDocumentReader.speaksListNumbers`).
     ///   - fonts: the document's fonts, for its symbols.
+    ///   - margins: the headers and footers of each section, to be read before
+    ///     its first words where they are new (`MarginTracker`).
     package init(
         styles: WordStyleSheet, sections: WordSections, includesPages: Bool, outputLimit: Int,
         paragraphs: WordFormatRuns<WordParagraphFormat>, characters: WordFormatRuns<WordCharacterFormat>,
         lists: WordListTables = .none, numbersAreWords: Bool = false, fonts: WordFontTable = .none,
-        pictures: WordPictures = .none
+        pictures: WordPictures = .none, margins: [[MarginText]] = []
     ) {
+        self.margins = margins
         self.pictures = pictures
         self.fonts = fonts
         self.lists = WordListNumbering(tables: lists)
@@ -257,6 +269,7 @@ package struct WordHTMLWriter {
             // section break is a paragraph's mark all the same.
             if !isHidden(at: position) { try addPageBreak(at: position) }
             if sections.endsSection(at: position) { try endParagraph(mark: unit, at: position) }
+            if let next = sections.section(beginningAfter: position) { beginSection(next) }
         case 0x0B:
             // A line break that is a style separator ends the paragraph, so
             // that a run-in heading stays a heading of its own words.
@@ -358,6 +371,7 @@ package struct WordHTMLWriter {
         pendingWhitespace = ""
         if TextutilPageBreaks.isCounted(scalar) {
             wroteCountedCharacter = true
+            if waitingMargins.isWaiting { writeWaitingMargins() }
             if !pendingPages.isEmpty { writePendingPages(separated: needsSeparator) }
         }
         if emphasis.bold && !boldIsOpen {
@@ -394,6 +408,7 @@ package struct WordHTMLWriter {
         pendingWhitespace = ""
         if words.unicodeScalars.contains(where: TextutilPageBreaks.isCounted) {
             wroteCountedCharacter = true
+            if waitingMargins.isWaiting { writeWaitingMargins() }
             if !pendingPages.isEmpty { writePendingPages(separated: false) }
         }
         paragraph += PictureMarkdown.element(words)
@@ -500,6 +515,33 @@ package struct WordHTMLWriter {
         try beginPage()
     }
 
+    // MARK: Headers and footers (DR16)
+
+    /// The section `index` of the main story begins: the headers and footers
+    /// on its pages that are new are read before its first words.
+    private mutating func beginSection(_ index: Int) {
+        if inMainStory, margins.indices.contains(index) { waitingMargins.begin(margins[index]) }
+    }
+
+    /// Writes the headers and footers that wait, each a paragraph of its own,
+    /// before the paragraph being written, or before the table that holds it.
+    /// The pages that wait for the same words begin before them.
+    private mutating func writeWaitingMargins() {
+        var block = ""
+        for line in waitingMargins.take(page: includesPages ? String(pageBreakCount + 1) : nil) {
+            let pages = pendingPages.map(Self.pageSpan).joined()
+            pendingPages.removeAll()
+            block += "<p>" + pages + Self.escaped(line) + "</p>\n"
+        }
+        guard !block.isEmpty else { return }
+        if tableIsOpen {
+            blocks.insert(block, at: tableStart)
+            outputSize += block.utf8.count
+        } else {
+            write(block)
+        }
+    }
+
     // MARK: Paragraphs
 
     /// The format of the paragraph that holds `position`. It moves the
@@ -563,8 +605,13 @@ package struct WordHTMLWriter {
     private mutating func endParagraph(mark: UInt16, at position: Int) throws {
         let format = currentParagraphFormat(at: position)
         closeEmphasis()
-        let content = paragraph
+        var content = paragraph
         let hasText = paragraphHasText
+        // The first words of a comment follow the name of who wrote it.
+        if hasText, let lead = commentLead {
+            content = Self.escaped(lead) + " " + content
+            commentLead = nil
+        }
         let census = paragraphCensus
         let length = paragraphLength
         let startsWithLetter = paragraphFirst.properties.isAlphabetic
@@ -627,6 +674,8 @@ package struct WordHTMLWriter {
         let depth = max(format.tableDepth, format.isInTable ? 1 : 0)
         if depth > 0 {
             if !tableIsOpen {
+                closeLists()
+                tableStart = blocks.count
                 write("<table>\n")
                 tableIsOpen = true
             }
@@ -847,8 +896,11 @@ package struct WordHTMLWriter {
     /// again from the start, as a story's paragraphs are counted among
     /// themselves ([MS-DOC] Determining Level Number). Only the main story
     /// has pages, and the guess at headings is made from it alone.
-    /// - Parameter isMain: whether it is the main story.
-    package mutating func beginStory(isMain: Bool) throws {
+    /// - Parameters:
+    ///   - isMain: whether it is the main story.
+    ///   - commentLead: for a comment, what its first words follow
+    ///     (`MarginWording.comment(by:)`).
+    package mutating func beginStory(isMain: Bool, commentLead: String? = nil) throws {
         try endOpenParagraph(at: lastPosition)
         closeTable()
         closeLists()
@@ -859,6 +911,11 @@ package struct WordHTMLWriter {
         joinsNextToItem = false
         lists.startAgain()
         inMainStory = isMain
+        self.commentLead = commentLead
+        // The main story begins the first section; what waited for words the
+        // main story did not have is not another story's.
+        waitingMargins.begin([])
+        beginSection(0)
     }
 
     /// Ends the paragraph that no mark ended, if there is one.

@@ -22,7 +22,7 @@ final class PhoneSettingsModelTests: XCTestCase {
             PhoneSettingsSection.allCases.filter { $0 != .text }.map(\.title),
             [
                 "Voice", "Navigation", "Rewind on Resume", "Punctuation Pauses", "End of Book", "Audiobooks", "Sleep Timer",
-                "Reading", "Braille", "Times", "Pages", "Spreadsheets", "Pictures", "Transcription", "Feeds", "Removal Behavior", "Storage", "Library", "Titles", "Statistics",
+                "Reading", "Braille", "Times", "Pages", "Documents", "Spreadsheets", "Pictures", "Transcription", "Feeds", "Removal Behavior", "Storage", "Library", "Titles", "Statistics",
                 "Interface Language", "About", "Sync",
             ]
         )
@@ -317,6 +317,19 @@ final class PhoneSettingsModelTests: XCTestCase {
                 .nameSpreadsheetColumns, "Say column names before cells", "Say column names before cells",
                 "Reads a row as “Product: Rope, Amount: 40” instead of “Rope, 40”. "
                     + "Changing it reads your spreadsheets again and keeps your places in them.",
+                true
+            ),
+            // The two under Documents (DR15, DR16).
+            (
+                .readHeadersAndFooters, "Read headers and footers", "Read headers and footers",
+                "Reads each one once, where it begins or changes. "
+                    + "Changing the switch reads your documents again and keeps your places in them.",
+                true
+            ),
+            (
+                .readComments, "Read comments", "Read comments",
+                "Reads them after the text, each with the name of who wrote it. "
+                    + "Changing the switch reads your documents again and keeps your places in them.",
                 true
             ),
             // The three of formatted text (FR78), the first in Follow in

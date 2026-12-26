@@ -22,8 +22,10 @@ import TextMouthBase
 ///   file keeps them, with no heading of their own and no page of their own;
 /// - a picture or shape is read as its description (`wzDescription`), one
 ///   in the line where it stands and a floating one after its paragraph;
-/// - headers, footers, hidden text, text a tracked change deleted, and objects
-///   are not read, and a field is read for its result alone;
+/// - headers and footers are read where they begin, and comments after the
+///   notes, for a listener who asks for them (`MarginReading`, DR15, DR16);
+/// - hidden text, text a tracked change deleted, and objects are not read,
+///   and a field is read for its result alone;
 /// - in an .rtfd package, an attached picture is read as a picture (DR17),
 ///   and any other attached file is named at its place and not read.
 ///

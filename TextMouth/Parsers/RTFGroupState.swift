@@ -55,6 +55,18 @@ package enum RTFDestination: Equatable {
     /// apart. (Started by the interpreter, which knows whether the note's
     /// reference is read; no name leads here.)
     case note
+    /// A comment on the document (`\annotation`), read after the notes when
+    /// comments are read (DR15), and the name of who wrote it
+    /// (`\atnauthor`). Started by the interpreter, as a note is.
+    case comment
+    case commentAuthor
+    /// A header or a footer (`\header` and the rest), when they are read
+    /// (DR16); a field in one (`\field`), whose code (`\fldinst`) says
+    /// whether it is the page's number, and whose result is the header's own
+    /// text. Started by the interpreter, which gathers them (`RTFMargins`).
+    case margin
+    case marginField
+    case marginFieldCode
 
     /// Whether the text of the destination is read by nobody: skipped
     /// groups and attachments.
@@ -63,9 +75,14 @@ package enum RTFDestination: Equatable {
     }
 
     /// Whether the text of the destination is the document's own words,
-    /// set in paragraphs: the body and a note.
+    /// set in paragraphs: the body, a note, a text box, and a comment.
     package var isBody: Bool {
-        self == .body || self == .note || self == .box
+        self == .body || self == .note || self == .box || self == .comment
+    }
+
+    /// Whether it is a header or footer that is read, or a field in one.
+    var isMargin: Bool {
+        self == .margin || self == .marginField || self == .marginFieldCode
     }
 
     /// The destination the control word `name` starts when it is the first
@@ -90,7 +107,8 @@ package enum RTFDestination: Equatable {
             "shp": .shape, "shpgrp": .shape, "do": .shape,
             "pict": .picture, "shppict": .picture
         ]
-        // Destinations that hold nothing a listener should hear.
+        // Destinations that hold nothing a listener should hear, unless the
+        // interpreter was asked for headers and footers, or for comments.
         let skippedNames = [
             "colortbl", "object", "header", "headerl", "headerr", "headerf",
             "footer", "footerl", "footerr", "footerf", "fldinst",

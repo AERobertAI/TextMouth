@@ -1,0 +1,248 @@
+import Foundation
+import TextMouthBase
+
+// MARK: - What Is Read of a Document's Margins
+
+/// Which of the words beside a document's text are read with it: the headers
+/// and footers of its pages or slides (DR16), and the comments on it (DR15).
+/// Neither is read unless the listener asks, as no reader read them before.
+///
+/// A book records the reading its text was made with (`Book.marginReading`),
+/// so that every later reading of its file makes the same text, one that
+/// rebuilds a lost content.md included, whatever the settings say by then.
+///
+/// The readers ask `current` as they begin, on the thread that called them,
+/// and never again: one book is read one way from its first word to its last.
+package enum MarginReading: String, Codable, Hashable, Sendable, CaseIterable {
+    /// The text alone.
+    case neither
+    case headersAndFooters
+    case comments
+    case both
+
+    /// How the document being read now is to be read.
+    @TaskLocal package static var current: MarginReading = .neither
+
+    package init(headersAndFooters: Bool, comments: Bool) {
+        switch (headersAndFooters, comments) {
+        case (false, false): self = .neither
+        case (true, false): self = .headersAndFooters
+        case (false, true): self = .comments
+        case (true, true): self = .both
+        }
+    }
+
+    package var readsHeadersAndFooters: Bool { self == .headersAndFooters || self == .both }
+    package var readsComments: Bool { self == .comments || self == .both }
+
+    /// What the two readings have in common: `self` held to what a format has.
+    package func intersection(_ other: MarginReading) -> MarginReading {
+        MarginReading(
+            headersAndFooters: readsHeadersAndFooters && other.readsHeadersAndFooters,
+            comments: readsComments && other.readsComments
+        )
+    }
+}
+
+// MARK: - One Header or Footer
+
+/// The words of one header or footer, as its reader found them.
+///
+/// The number of the page is no word of it: it is another on every page, and
+/// a header is read once. The reader marks where it stands
+/// (`pageNumber(_:)`), so that two headers that differ in it alone are one
+/// (`key`), and the page the header is read on can be put there.
+package struct MarginText: Equatable, Sendable {
+    /// Which margin of the page it stands in.
+    package enum Kind: Equatable, CaseIterable, Sendable {
+        case header
+        case footer
+    }
+
+    /// The marks around a page's number: scalars no text may hold (Unicode
+    /// sets them apart for a program's own use), which `cleaned(_:)` takes
+    /// out of a file that holds them all the same. (`PictureMarkdown` and
+    /// `KFXInlineText` use two others.)
+    private static let pageStart = Unicode.Scalar(0xFDD2 as UInt32) ?? "\u{FFFD}"
+    private static let pageEnd = Unicode.Scalar(0xFDD3 as UInt32) ?? "\u{FFFD}"
+
+    package let kind: Kind
+    /// What stands apart in it, in order: its paragraphs, the cells of a
+    /// table, and the words at the left, in the middle, and at the right of
+    /// one line, which a tab parts. One that holds no letter or digit besides
+    /// the page's number ("- 3 -") is left out: the book says its pages itself.
+    private let parts: [String]
+
+    /// The most kept of one, in bytes. A real one is a line or two; a file
+    /// made to change a long one with every section could take hours.
+    private static let limit = 10_000
+
+    /// The header or footer that holds `lines`, each a paragraph or a cell.
+    package init(_ kind: Kind, lines: [String]) {
+        self.kind = kind
+        var bytesLeft = Self.limit
+        parts = Array(lines
+            .flatMap { $0.split(whereSeparator: { $0 == "\t" || $0.isNewline }) }
+            .map { $0.split(whereSeparator: \.isWhitespace).joined(separator: " ") }
+            .filter { Self.words(of: $0, pageNumber: "").unicodeScalars.contains(where: TextutilPageBreaks.isCounted) }
+            .prefix(while: { part in
+                bytesLeft -= part.utf8.count
+                return bytesLeft >= 0
+            }))
+    }
+
+    /// The number of the page, standing in a line where the file last showed
+    /// it as `stored`.
+    package static func pageNumber(_ stored: String) -> String {
+        "\(pageStart)\(cleaned(stored))\(pageEnd)"
+    }
+
+    /// The two marks of `pageNumber(_:)`, for a reader that meets the number
+    /// a piece at a time.
+    package static var pageNumberStart: String { String(pageStart) }
+    package static var pageNumberEnd: String { String(pageEnd) }
+
+    /// `text`, the file's own words, without the marks.
+    package static func cleaned(_ text: String) -> String {
+        guard text.unicodeScalars.contains(where: { $0 == pageStart || $0 == pageEnd }) else { return text }
+        var cleaned = text
+        cleaned.unicodeScalars.removeAll { $0 == pageStart || $0 == pageEnd }
+        return cleaned
+    }
+
+    /// `part` with each page number in it replaced by `number`, or by what
+    /// the file last showed there when `number` is nil.
+    private static func words(of part: String, pageNumber number: String?) -> String {
+        var words = String.UnicodeScalarView()
+        var isInNumber = false
+        for scalar in part.unicodeScalars {
+            switch scalar {
+            case pageStart:
+                isInNumber = true
+                words.append(contentsOf: (number ?? "").unicodeScalars)
+            case pageEnd:
+                isInNumber = false
+            default:
+                if !isInNumber || number == nil { words.append(scalar) }
+            }
+        }
+        return String(words)
+    }
+
+    /// The whole of it as one line, its parts a comma apart, or only a space
+    /// after one that ends as a sentence does.
+    private func words(pageNumber number: String?) -> String {
+        parts.reduce(into: "") { line, part in
+            if let last = line.last { line += ".!?:;,".contains(last) ? " " : SheetBookWriter.cellSeparator }
+            line += Self.words(of: part, pageNumber: number)
+        }
+    }
+
+    /// What tells it from another: its words without the page's number.
+    var key: String { words(pageNumber: "") }
+
+    /// Whether it holds anything to read.
+    package var hasWords: Bool { !parts.isEmpty }
+
+    /// The line it is read as, "Header: Harbour Report, page 3", on the page
+    /// named `page`; nil for a book without pages.
+    package func line(page: String?) -> String {
+        let words = words(pageNumber: page)
+        switch kind {
+        case .header: return MarginWording.header(words)
+        case .footer: return MarginWording.footer(words)
+        }
+    }
+}
+
+// MARK: - Which Are Read Where
+
+/// Follows a document's headers and footers from section to section, or from
+/// slide to slide, and says which are read where: each once, before the first
+/// words of the section where it first applies or has changed.
+///
+/// A section without a header is no change: the header that comes back after
+/// it, as after a chapter's first page, was read already.
+package struct MarginTracker {
+    /// The most text the headers and footers may add to one book, in bytes.
+    /// A book's are a few lines for each chapter; a file made to name two
+    /// long ones by turns, in every paragraph, could fill the memory with
+    /// them, and hears no more of them past this.
+    private static let limit = 1_000_000
+
+    /// What was read last of each kind: the headers of the last section that
+    /// had any, by their keys.
+    private var heard: [MarginText.Kind: Set<String>] = [:]
+    /// The headers and footers of the section, and those of them that wait
+    /// for its first words.
+    private var section: [MarginText] = []
+    private var waiting: [MarginText] = []
+    private var bytesLeft = Self.limit
+
+    package init() {}
+
+    /// Whether anything waits to be read.
+    package var isWaiting: Bool { !waiting.isEmpty }
+
+    /// A section begins, on whose pages `texts` stand: what waited for the
+    /// words of the section before it, which had none, is forgotten.
+    package mutating func begin(_ texts: [MarginText]) {
+        section = texts.filter(\.hasWords)
+        waiting = []
+        for text in section where heard[text.kind]?.contains(text.key) != true {
+            if !waiting.contains(where: { $0.kind == text.kind && $0.key == text.key }) { waiting.append(text) }
+        }
+        if waiting.isEmpty { noteHeard() }
+    }
+
+    /// The lines to read now, before the section's first words, on the page
+    /// named `page` (nil for a book without pages).
+    package mutating func take(page: String?) -> [String] {
+        guard isWaiting else { return [] }
+        let lines = waiting.map { $0.line(page: page) }
+        waiting = []
+        noteHeard()
+        bytesLeft -= lines.reduce(0) { $0 + $1.utf8.count }
+        return bytesLeft >= 0 ? lines : []
+    }
+
+    /// Notes the section's headers and footers as read.
+    private mutating func noteHeard() {
+        for kind in MarginText.Kind.allCases {
+            let keys = section.filter { $0.kind == kind }.map(\.key)
+            if !keys.isEmpty { heard[kind] = Set(keys) }
+        }
+    }
+}
+
+// MARK: - Wording
+
+/// The words TextMouth puts before what it reads from a document's margins,
+/// so that a listener can tell it from the text. They are written into the
+/// book's text when it is read, in the interface language of that moment, as
+/// a slide's "Speaker notes:" is.
+package enum MarginWording {
+    /// A header, where it first applies.
+    static func header(_ words: String) -> String {
+        // Translators: A line read aloud in a document's or a presentation's book: the header printed at the top of the document's pages, read once where it begins. %@ is the header's own words.
+        InterfaceText.line("marginWording.header", "Header: \(words)")
+    }
+
+    /// A footer, where it first applies.
+    static func footer(_ words: String) -> String {
+        // Translators: A line read aloud in a document's or a presentation's book: the footer printed at the bottom of the pages or slides, read once where it begins. %@ is the footer's own words.
+        InterfaceText.line("marginWording.footer", "Footer: \(words)")
+    }
+
+    /// What begins a comment, before its words: who wrote it, when the
+    /// document says.
+    package static func comment(by author: String) -> String {
+        let author = author.split(whereSeparator: \.isWhitespace).joined(separator: " ")
+        guard !author.isEmpty else {
+            // Translators: Read aloud in a document's book before the words of a comment somebody put on the document (a remark beside the text), when the document doesn't say who wrote it. The comment's words follow.
+            return InterfaceText.line("marginWording.comment", "Comment:")
+        }
+        // Translators: Read aloud in a document's book before the words of a comment somebody put on the document (a remark beside the text). %@ is the name of the person who wrote it. The comment's words follow.
+        return InterfaceText.line("marginWording.commentBy", "Comment by \(author):")
+    }
+}

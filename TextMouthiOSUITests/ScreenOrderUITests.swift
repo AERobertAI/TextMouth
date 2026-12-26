@@ -177,7 +177,8 @@ final class ScreenOrderUITests: TextMouthUITestCase {
             "Ask before opening web links", "Use the book's style",
             "Book content height", "Hide skip buttons from VoiceOver", "Sounds",
             "Braille code", "Braille file characters", "Guess the braille code of new books",
-            // The Spreadsheets section, after Pages and before Pictures (FR58).
+            // The Documents section, after Pages (DR16, DR15), then Spreadsheets, before Pictures (FR58).
+            "Read headers and footers", "Read comments",
             "Say column names before cells",
             // Which descriptions are read, and the sound before each (FR64).
             "Pictures read", "Picture Description sound", "Preview Picture Description sound",
@@ -286,6 +287,31 @@ final class ScreenOrderUITests: TextMouthUITestCase {
         // `audit`). The first header, "Voice", is accepted for contrast: a
         // false positive (`Accepted.firstHeader`).
         try audit(app, screen: "Settings", informing: .dynamicType, accepting: [.navigationTitle("Settings"), .firstHeader("Voice")])
+    }
+
+    // MARK: - Settings, Documents (DR15, DR16)
+
+    /// The Documents section's two switches are off until the listener turns
+    /// them on, each turns by itself, and what they were turned to is there
+    /// when Settings is opened again.
+    func testTheDocumentsSwitchesStartOffAndKeepWhatTheyAreTurnedTo() throws {
+        let app = try launch(sendingTheBook: false)
+        tap(app.buttons["Settings"], until: app.navigationBars["Settings"], in: app, what: "Settings")
+        let headers = app.switches["Read headers and footers"]
+        let comments = app.switches["Read comments"]
+        try scrollToTheRun(from: headers, through: comments, in: app)
+        XCTAssertEqual(headers.value as? String, "0", "Read headers and footers is on before the listener turned it on")
+        XCTAssertEqual(comments.value as? String, "0", "Read comments is on before the listener turned it on")
+        press(switch: comments, expecting: true, in: app)
+        XCTAssertEqual(headers.value as? String, "0", "Read comments turned the other switch too")
+        keepScreenshot(of: app, named: "Settings, Documents")
+
+        app.navigationBars["Settings"].buttons.firstMatch.tap()
+        XCTAssertTrue(app.navigationBars["Settings"].waitForNonExistence(timeout: Self.patience), "Settings never closed:\n\(app.debugDescription)")
+        tap(app.buttons["Settings"], until: app.navigationBars["Settings"], in: app, what: "Settings, again")
+        try scrollToTheRun(from: headers, through: comments, in: app)
+        XCTAssertEqual(comments.value as? String, "1", "Read comments did not stay on")
+        press(switch: comments, expecting: false, in: app)
     }
 
     // MARK: - Settings, Feeds (FR53, phases F2 and F3)

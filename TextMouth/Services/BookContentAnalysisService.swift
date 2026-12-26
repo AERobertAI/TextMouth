@@ -83,7 +83,7 @@ enum BookContentAnalysisService {
         // (`UnlockedSources`), and its index is never saved.
         if book.isPasswordProtected {
             guard UnlockedSources.isUnlocked(book.bookFileURL) else { throw BookLockedError() }
-            let content = try TableExtraction.$current.withValue(tables(of: book)) {
+            let content = try readingAsRecorded(book) {
                 try BookParser.parse(url: book.bookFileURL, format: book.format)
             }
             let index = content.contentIndex.replacingFormat(book.format)
@@ -111,7 +111,7 @@ enum BookContentAnalysisService {
                 // A damaged archive, which an import refuses and the
                 // generation above did, is read as far as it goes (B76).
                 let content = try ArchiveListing.$isEnforced.withValue(false) {
-                    try TableExtraction.$current.withValue(tables(of: book)) {
+                    try readingAsRecorded(book) {
                         try BookParser.parse(
                             url: url, format: book.format, brailleTable: book.brailleTable,
                             brailleTableVersion: book.brailleTableVersion,
@@ -575,12 +575,16 @@ enum BookContentAnalysisService {
         }
     }
 
-    /// How a reading of the book's file that writes no content.md reads its
-    /// tables: as its content.md would, with commas for a book that records
-    /// them (B26) and a spreadsheet's column names for one that records
-    /// those (FR58), so the places made in that text keep their words.
-    private static func tables(of book: Book) -> TableExtraction? {
-        book.tableReadingForReading().reading.map { TableExtraction(reading: $0) }
+    /// Has `read` read the book's file, writing no content.md, as its
+    /// content.md would be made: its tables with commas for a book that
+    /// records them (B26) and a spreadsheet's column names for one that
+    /// records those (FR58), and of its margins what it records (DR15, DR16),
+    /// so the places made in that text keep their words.
+    private static func readingAsRecorded<Content>(_ book: Book, read: () throws -> Content) rethrows -> Content {
+        let tables = book.tableReadingForReading().reading.map { TableExtraction(reading: $0) }
+        return try MarginReading.$current.withValue(book.marginReadingForReading()) {
+            try TableExtraction.$current.withValue(tables, operation: read)
+        }
     }
 
     /// The index saved in `book`'s package, when it passes validation. A

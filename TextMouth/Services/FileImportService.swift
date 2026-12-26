@@ -1630,6 +1630,9 @@ enum FileImportService {
                 // A spreadsheet says its columns' names when the switch is on
                 // (FR58), a locked one too, whose reading never changes after.
                 tableReading: SpreadsheetPreferences.tableReading(ofNew: format, in: TextMouthRuntime.current.preferences),
+                // And a document is read with its headers and footers, or its
+                // comments, when their switches are (DR15, DR16).
+                marginReading: DocumentPreferences.marginReading(ofNew: format, in: TextMouthRuntime.current.preferences),
                 webSource: web?.source
             )
             // A book whose file has a password is added locked: nothing of it

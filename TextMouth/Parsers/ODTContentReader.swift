@@ -21,8 +21,9 @@ import Foundation
 /// - the body of a footnote or endnote follows the main text, in the order
 ///   the file keeps them, with no heading and without its mark
 ///   (`text:note-citation`), and only if its reference is read;
-/// - comments (`office:annotation`) are not read, nor are headers and
-///   footers (they live in the master pages, which are read for nothing);
+/// - comments (`office:annotation`) follow the notes, and headers and footers
+///   (they live in the master pages) are read where they first apply, each
+///   only when the listener asks for them (`MarginReading`);
 /// - text boxes and shapes are read right after the paragraph that holds
 ///   their anchor, and a picture, formula, or chart is read as its
 ///   description (`svg:desc`, or else `svg:title`), the only way into it for
@@ -44,6 +45,14 @@ package final class ODTContentReader: ODTXMLReader {
 
     /// Gathers the blocks.
     private let writer: OfficeBlockWriter
+
+    /// Whether comments are read, and the name of who wrote the one that has
+    /// begun, while it is being read.
+    private let readsComments = MarginReading.current.readsComments
+    private var commentAuthor: String?
+    /// Whether the main text has begun a section of its own: its first
+    /// paragraph or table stands on the document's first page.
+    private var hasBegunSection = false
 
     /// Whether the body of a text document has begun, which stays true to the
     /// end of the reading: data that holds none is another kind of document.
@@ -127,9 +136,11 @@ package final class ODTContentReader: ODTXMLReader {
             // document (a file may name it other than `office:text`). Before
             // it come the automatic styles, and in a flat document the names,
             // the named styles, and the master pages, whose headers and
-            // footers are not read, nor the comments in them, which name
-            // their own `dc:creator`.
-            if name == "office:body" {
+            // footers are read only when they are asked for, and never the
+            // comments in them, which name their own `dc:creator`.
+            if collector.isInMasterPage {
+                collector.start(name, attributes: attributes)
+            } else if name == "office:body" {
                 bodyDepth = depth
             } else if let bodyDepth, depth == bodyDepth + 1 {
                 if Self.notTextBodies.contains(name) {
@@ -137,7 +148,7 @@ package final class ODTContentReader: ODTXMLReader {
                 } else {
                     hasTextBody = true
                 }
-            } else if ODTStyleCollector.isMasterPages(name) {
+            } else if collector.skips(name) {
                 skipSubtree()
             } else if ODTStyleCollector.handles(name) {
                 collector.start(name, attributes: attributes)
@@ -156,7 +167,7 @@ package final class ODTContentReader: ODTXMLReader {
     /// An element ends.
     package override func endElement(_ name: String) {
         guard hasTextBody else {
-            names.endElement(name)
+            if !collector.isInMasterPage { names.endElement(name) }
             collector.end(name)
             // A style is added where it ends, so this is where the limit is met.
             if sheet.count > ODTStyleSheet.maximumStyles { fail(unreadable) }
@@ -172,7 +183,13 @@ package final class ODTContentReader: ODTXMLReader {
     /// Text: a description's, or a paragraph's words. White space of the
     /// markup between a note's or a frame's tags is no part of the paragraph.
     package override func characters(_ text: String) {
-        guard hasTextBody else { return names.characters(text) }
+        guard hasTextBody else {
+            return collector.isInMasterPage ? collector.characters(text) : names.characters(text)
+        }
+        if commentAuthor != nil {
+            commentAuthor? += text
+            return
+        }
         if var current = describing {
             // A description is a few words; a part that holds more is cut.
             if current.text.utf8.count < 4_096 { current.text += text }
@@ -194,6 +211,7 @@ package final class ODTContentReader: ODTXMLReader {
         if Self.pictureElements.contains(name), let last = anchored.indices.last, anchored[last].picture == nil {
             anchored[last].picture = attributes["xlink:href"] ?? ""
         }
+        if readsComments, name == "office:annotation" { return beginComment() }
         // What is skipped altogether: not text, or text that is not read.
         if ODTContentReader.isSkipped(name, attributes) {
             // Hidden text left out of a paragraph is noted: a paragraph that
@@ -242,11 +260,22 @@ package final class ODTContentReader: ODTXMLReader {
             try writer.beginCell(repeated: attributes["table:number-columns-repeated"].flatMap { Int($0) } ?? 1)
         // Text boxes
         case "draw:text-box": writer.beginTextBox()
-        // Notes
+        // Notes and comments
         case "text:note-body": writer.beginNote()
+        case "dc:creator" where writer.flow.isComment: commentAuthor = ""
         default:
             break
         }
+    }
+
+    /// A comment on the words around it begins; one on hidden words is hidden
+    /// with them.
+    private func beginComment() {
+        if writer.currentRun?.hidden == true {
+            writer.markHiddenText()
+            return skipSubtree()
+        }
+        writer.beginNote(commentLead: MarginWording.comment(by: ""))
     }
 
     /// What ending the element `name` does.
@@ -268,7 +297,10 @@ package final class ODTContentReader: ODTXMLReader {
         case "table:table-row": try writer.endRow()
         case "table:table": try writer.endTable()
         case "draw:text-box": writer.endTextBox()
-        case "text:note-body": writer.endNote()
+        case "text:note-body", "office:annotation": writer.endNote()
+        case "dc:creator":
+            if let author = commentAuthor { writer.flow.commentLead = MarginWording.comment(by: author) }
+            commentAuthor = nil
         default:
             break
         }
@@ -344,6 +376,7 @@ package final class ODTContentReader: ODTXMLReader {
     /// A paragraph or heading starts.
     private func beginParagraph(isHeading: Bool, _ attributes: [String: String]) throws {
         let style = sheet.properties(family: "paragraph", name: attributes["text:style-name"])
+        beginSection(style)
 
         // Whether it is a heading: `text:h`, or a paragraph whose style
         // carries an outline level (an empty one carries none).
@@ -376,6 +409,15 @@ package final class ODTContentReader: ODTXMLReader {
             return skipSubtree()
         }
         if let run = writer.currentRun { writer.beginSpan(run.applying(style)) }
+    }
+
+    /// A paragraph or table of the main text begins, in `style`: when it names
+    /// a master page, or is the document's first, it begins a section, whose
+    /// pages have the headers and footers of that master page.
+    private func beginSection(_ style: ODTStyleProperties) {
+        guard !sheet.masterPages.isEmpty, writer.isInMainText, !hasBegunSection || style.hasMasterPage == true else { return }
+        hasBegunSection = true
+        writer.beginSection(margins: sheet.masterPages.margins(from: style.masterPage))
     }
 
     // MARK: Lists
@@ -425,6 +467,7 @@ package final class ODTContentReader: ODTXMLReader {
     /// A table begins.
     private func beginTable(_ attributes: [String: String]) throws {
         let style = sheet.properties(family: "table", name: attributes["table:style-name"])
+        beginSection(style)
         try writer.beginTable(
             startsPage: style.breaksBefore == true || style.hasMasterPage == true,
             startsPageAfter: style.breaksAfter == true

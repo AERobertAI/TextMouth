@@ -279,6 +279,16 @@ Transcription, the Playback tab's Transcription group: transcriptionLocale, the 
 An underscore reads as a hyphen, as in "en_GB"; an empty value, or anything that can't be a language identifier, keeps the current language.
 TextMouth writes the language in use, this Mac's English until one is chosen. offerTranscriptionAfterImport, whether TextMouth offers to transcribe each audiobook it imports (false by default).
 
+### Document settings
+<!-- id: config-document-settings; keys: readsHeadersAndFooters, readsDocumentComments, headers, footers, comments, DR15, DR16; src: TextMouth/Services/ConfigService.swift, TextMouth/Models/DocumentReading.swift -->
+
+Documents, the Playback tab's Documents group, both false by default:
+
+- readsHeadersAndFooters, whether the headers and footers of a document's pages or slides are read;
+- readsDocumentComments, whether the comments on a document are read.
+
+A change here reads the library's documents again, as the switches do (see [Settings](settings.md#documents)).
+
 ### Spreadsheet settings
 <!-- id: config-spreadsheet-settings; keys: namesSpreadsheetColumns, column names, Say column names before cells, FR58; src: TextMouth/Services/ConfigService.swift, TextMouth/Models/SpreadsheetReading.swift -->
 

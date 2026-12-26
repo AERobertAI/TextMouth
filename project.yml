@@ -1662,6 +1662,7 @@ targets:
       - TextMouthModuleTests/DOCXHiddenTextTests.swift
       - TextMouthModuleTests/DOCXLineBreakTests.swift
       - TextMouthProductionTests/DOCXMalformedXMLTests.swift
+      - TextMouthModuleTests/DOCXMarginTests.swift
       - TextMouthModuleTests/DOCXNotesTests.swift
       - TextMouthModuleTests/DOCXPictureAttributeTests.swift
       - TextMouthModuleTests/DOCXStructureTests.swift
@@ -1716,6 +1717,7 @@ targets:
       - TextMouthProductionTests/FinishedBookModelTests.swift
       - TextMouthProductionTests/FlatODTImportTests.swift
       - TextMouthModuleTests/FlatODTReaderTests.swift
+      - TextMouthModuleTests/OfficeMarginTests.swift
       - TextMouthProductionTests/FolderDuplicateRepairTests.swift
       - TextMouthProductionTests/FolderPathEquivalenceTests.swift
       - TextMouthProductionTests/FolderSafetyTests.swift
@@ -1726,6 +1728,7 @@ targets:
       - TextMouthProductionTests/HostedTestIsolationSupport.swift
       - TextMouthProductionTests/IOSInfoPlistTests.swift
       - TextMouthModuleTests/IWorkBytesTests.swift
+      - TextMouthModuleTests/IWorkMarginTests.swift
       - TextMouthProductionTests/IWorkSampleTests.swift
       - TextMouthModuleTests/IWorkTableTests.swift
       - TextMouthProductionTests/IWorkTestSupport.swift
@@ -1901,6 +1904,7 @@ targets:
       - TextMouthProductionTests/PublicationFolderFixtures.swift
       - TextMouthProductionTests/RARTestSupport.swift
       - TextMouthProductionTests/RTFExportWriterTests.swift
+      - TextMouthModuleTests/RTFMarginTests.swift
       - TextMouthProductionTests/ReadingListImportRuleTests.swift
       - TextMouthProductionTests/ReadingStatsDayAttributionTests.swift
       - TextMouthProductionTests/ReadingTextCacheTests.swift
@@ -1919,6 +1923,7 @@ targets:
       - TextMouthProductionTests/SoftHyphenEffectTests.swift
       - TextMouthProductionTests/SourceScanSymlinkTests.swift
       - TextMouthProductionTests/SlideBookWriterTests.swift
+      - TextMouthModuleTests/SlideFooterTests.swift
       - TextMouthProductionTests/SlideImportTests.swift
       - TextMouthProductionTests/SlideTestSupport.swift
       - TextMouthProductionTests/SoundEffectBundleTests.swift

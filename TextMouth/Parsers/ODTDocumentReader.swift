@@ -25,9 +25,9 @@ import ZIPFoundation
 /// - page breaks (a style's `fo:break-before` and `fo:break-after`, a
 ///   paragraph or table that names a master page, and the layout's own
 ///   `text:soft-page-break`) are pages, where textutil's HTML loses them;
-/// - hidden text, tracked deletions, comments, headers, and footers are not
-///   read; notes follow the text; a field is read for its result
-///   (`ODTContentReader` lists every rule).
+/// - hidden text and tracked deletions are not read, and comments, headers,
+///   and footers only when the listener asks for them; notes follow the text;
+///   a field is read for its result (`ODTContentReader` lists every rule).
 ///
 /// The package is a ZIP archive read with ZIPFoundation and, for its XML
 /// parts, `XMLParser` with external entities off and no document type

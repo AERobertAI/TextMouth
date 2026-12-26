@@ -36,7 +36,7 @@ Every one asks `ImportCancellation.throwIfCancelled()` and holds its parts to `D
 - `LegacyOfficeNames` reads the title and author of a legacy Excel or PowerPoint file from its summary stream.
 
 ## The column names switch
-<!-- id: column-names-switch; keys: FR58, namesSpreadsheetColumns, ColumnNamesProgress, SheetRowLines, SheetCellMap, TableReading; src: TextMouth/Models/SpreadsheetReading.swift, TextMouth/ViewModels/LibraryViewModel+ColumnNames.swift, TextMouth/Parsers/SheetRows.swift, TextMouth/Parsers/SheetCellMap.swift, TextMouth/ViewModels/LibraryViewModel+TextEncoding.swift, TextMouthProductionTests/SpreadsheetSwitchTests.swift, TextMouthProductionTests/SpreadsheetColumnNamesTests.swift -->
+<!-- id: column-names-switch; keys: FR58, namesSpreadsheetColumns, ColumnNamesProgress, SheetRowLines, SheetCellMap, TableReading; src: TextMouth/Models/FollowedReading.swift, TextMouth/Models/SpreadsheetReading.swift, TextMouth/ViewModels/LibraryViewModel+FollowedReadings.swift, TextMouth/Parsers/SheetRows.swift, TextMouth/Parsers/SheetCellMap.swift, TextMouth/ViewModels/LibraryViewModel+TextEncoding.swift, TextMouthProductionTests/SpreadsheetSwitchTests.swift, TextMouthProductionTests/SpreadsheetColumnNamesTests.swift -->
 
 "Say column names before cells" reads each cell of a spreadsheet after its column's name.
 - Owner: the preference `SpreadsheetPreferences.namesColumns`, off at first and mirrored in config.json, says how a new spreadsheet is read (`tableReading(ofNew:in:)`).
@@ -52,6 +52,19 @@ Every one asks `ImportCancellation.throwIfCancelled()` and holds its parts to `D
 - Places go with their cells.
   The extraction that writes the new text keeps its rows (`TableExtraction.sheetRows`), and `SheetCellMap` takes each place to the same character of the same cell.
   A place that another device saved in the other reading is found the same way.
+
+## The switches for headers, footers, and comments
+<!-- id: document-margin-switches; keys: DR15, DR16, MarginReading, MarginTracker, FollowedReading, readsHeadersAndFooters, readsDocumentComments; src: TextMouth/Models/FollowedReading.swift, TextMouth/Models/DocumentReading.swift, TextMouth/ViewModels/LibraryViewModel+FollowedReadings.swift, TextMouth/Parsers/MarginReading.swift, TextMouth/Parsers/MarginLines.swift, TextMouth/Parsers/BookFormat.swift, TextMouth/Services/MarkdownCacheService.swift, TextMouthProductionTests/DocumentSwitchTests.swift -->
+
+"Read headers and footers" and "Read comments" are followed as the column names switch is: `FollowedReading` is what the two have in common, and `follow` in `LibraryViewModel+FollowedReadings.swift` is the one pass that reads a library again for either.
+
+- Owner: `DocumentPreferences` holds the two switches and `progress`, and each book keeps its own reading in `Book.marginReading`.
+  Nil means neither was ever asked for; `.neither` is written once they were and are off again.
+- `BookFormat.margins` says what a format's reader can read of the two, and every reading is held to it, so the comments switch reads no slides again.
+- The readers take the reading from `MarginReading.current`, a task-local that `MarkdownCacheService` binds for one file.
+  `.neither` is its default and leaves a reader's text byte for byte what it was, which the golden samples (`TestData/golden`) hold.
+- `MarginText` is one header or footer, told from another by its words without the page's number, and `MarginTracker` says which are read where.
+- Places go by their words (`PlaceRelocator`), since only whole paragraphs come and go.
 
 ## The compound file reader
 <!-- id: compound-file-reader; keys: OLE, CFB, OLEBytes, OLEDamage, Word 97-2003, SummaryInformation; src: TextMouth/Parsers/CompoundFile.swift, TextMouth/Parsers/LegacyOfficeNames.swift -->

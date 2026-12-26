@@ -126,8 +126,14 @@ package enum ODPDeckReader {
 /// - the notes: the text of the frame of class `notes` in the page's
 ///   `presentation:notes`.
 ///
-/// **What is not read:** frames of class `page-number`, `date-time`,
-/// `footer`, and `header`; an empty placeholder
+/// **Headers and footers**, when the listener asks for them
+/// (`MarginReading`): the frames of class `date-time`, `footer`, and `header`,
+/// and the footer and the date a page takes from the presentation's
+/// declarations (`presentation:footer-decl`, `presentation:date-time-decl`),
+/// where its style says it shows them.
+///
+/// **What is not read:** frames of class `page-number`, and, unless they are
+/// asked for, of the classes `date-time`, `footer`, and `header`; an empty placeholder
 /// (`presentation:placeholder="true"`); comments (`office:annotation`),
 /// tracked changes, and ruby text; and the fields of the slide's number
 /// and the deck's count (`text:page-number`, `text:page-count`) wherever
@@ -170,8 +176,26 @@ package final class ODPContentReader: ODTXMLReader {
         "draw:frame", "draw:custom-shape", "draw:rect", "draw:ellipse", "draw:circle", "draw:line", "draw:connector",
         "draw:polygon", "draw:polyline", "draw:path", "draw:regular-polygon", "draw:caption", "draw:measure", "draw:g",
     ]
-    /// The classes of frame that repeat on every slide and are not read.
+    /// The classes of frame that repeat on every slide and are no text of it.
     private static let furnitureClasses: Set<String> = ["page-number", "date-time", "footer", "header"]
+    /// What a page can show of its own footer: the class of frame it stands
+    /// for, the attribute by which the page names its declaration, the
+    /// element that declares it, and the attribute by which the page's style
+    /// shows it. The date stands before the footer, as on the slide.
+    private static let declared = [
+        (use: "presentation:use-date-time-name", declaration: "presentation:date-time-decl", display: "presentation:display-date-time"),
+        (use: "presentation:use-footer-name", declaration: "presentation:footer-decl", display: "presentation:display-footer"),
+    ]
+    /// Whether headers and footers are read.
+    private let readsMargins = MarginReading.current.readsHeadersAndFooters
+    /// The words of the declarations, by element and name; the one being read;
+    /// and the drawing-page styles that show each, by the attribute that says so.
+    private var declarations: [String: String] = [:]
+    private var openDeclaration: String?
+    private var showingStyles: [String: Set<String>] = [:]
+    /// The words of the header and the footer of the open slide.
+    private var headerLines: [String] = []
+    private var footerLines: [String] = []
     /// The elements whose whole content is not read.
     private static let unreadElements: Set<String> = [
         "office:annotation", "office:annotation-end", "text:tracked-changes", "text:ruby-text", "text:note",
@@ -238,8 +262,16 @@ package final class ODPContentReader: ODTXMLReader {
             return
         }
         guard slide != nil else {
-            if name == "draw:page" { beginSlide(attributes) }
+            if name == "draw:page" {
+                beginSlide(attributes)
+            } else if readsMargins, Self.declared.contains(where: { $0.declaration == name }) {
+                openDeclaration = "\(name) \(attributes["presentation:name"] ?? "")"
+            }
             return
+        }
+        if name == "text:page-number", shapes.last.map({ Self.furnitureClasses.contains($0.presentationClass) }) == true {
+            // A footer says the slide's number as the page it is read on.
+            addText(MarginText.pageNumber(""))
         }
         if Self.unreadElements.contains(name) {
             skipSubtree()
@@ -299,7 +331,9 @@ package final class ODPContentReader: ODTXMLReader {
         case "style:style":
             openStyle = attributes["style:family"] == "drawing-page" ? attributes["style:name"] : nil
         case "style:drawing-page-properties":
-            if let openStyle, attributes["presentation:visibility"] == "hidden" { hidingStyles.insert(openStyle) }
+            guard let openStyle else { break }
+            if attributes["presentation:visibility"] == "hidden" { hidingStyles.insert(openStyle) }
+            for (_, _, display) in Self.declared where attributes[display] == "true" { showingStyles[display, default: []].insert(openStyle) }
         default:
             names.startElement(name)
         }
@@ -310,6 +344,10 @@ package final class ODPContentReader: ODTXMLReader {
         guard inPresentation else {
             if name == "style:style" { openStyle = nil }
             names.endElement(name)
+            return
+        }
+        if openDeclaration != nil {
+            openDeclaration = nil
             return
         }
         switch name {
@@ -350,6 +388,11 @@ package final class ODPContentReader: ODTXMLReader {
             names.characters(text)
             return
         }
+        if let openDeclaration {
+            chargeDeck { try budget.spend(text: text) }
+            declarations[openDeclaration, default: ""] += MarginText.cleaned(text)
+            return
+        }
         if let describing, !shapes.isEmpty {
             // A description is a sentence or two; one that holds more is not read further.
             if describing == "svg:desc", shapes[shapes.count - 1].description.utf8.count < 16_384 {
@@ -359,7 +402,7 @@ package final class ODPContentReader: ODTXMLReader {
             }
             return
         }
-        addText(text)
+        addText(readsMargins ? MarginText.cleaned(text) : text)
     }
 
     // MARK: Slides
@@ -372,6 +415,12 @@ package final class ODPContentReader: ODTXMLReader {
         }
         let isHidden = attributes["draw:style-name"].map(hidingStyles.contains) ?? false
         slide = Slide(number: slides.count + 1, isHidden: isHidden)
+        headerLines = []
+        footerLines = Self.declared.compactMap { use, declaration, display in
+            guard let style = attributes["draw:style-name"], showingStyles[display]?.contains(style) == true,
+                  let name = attributes[use] else { return nil }
+            return declarations["\(declaration) \(name)"].map(SlideBookWriter.tidied)
+        }
     }
 
     /// The open slide ends. Whatever it left open (damaged markup ends the
@@ -383,6 +432,8 @@ package final class ODPContentReader: ODTXMLReader {
             if slide.isHidden {
                 slide.blocks = []
                 slide.notes = []
+            } else {
+                slide.margins = [MarginText(.header, lines: headerLines), MarginText(.footer, lines: footerLines)].filter(\.hasWords)
             }
             slides.append(slide)
         }
@@ -404,7 +455,7 @@ package final class ODPContentReader: ODTXMLReader {
         // The date, footer, header, and number repeat on every slide; an
         // empty placeholder holds only its prompt; and of a page's notes
         // only the notes' own frame is read, not the slide's small picture.
-        let isUnread = Self.furnitureClasses.contains(presentationClass)
+        let isUnread = (Self.furnitureClasses.contains(presentationClass) && (!readsMargins || presentationClass == "page-number"))
             || attributes["presentation:placeholder"] == "true"
             || (inNotes && name == "draw:frame" && presentationClass != "notes")
         guard !isUnread else {
@@ -419,6 +470,11 @@ package final class ODPContentReader: ODTXMLReader {
     /// A shape ended: its title becomes the slide's, or what it gives is
     /// added to the group it is in, to the slide, or to the slide's notes.
     private func finish(_ shape: Shape) {
+        if Self.furnitureClasses.contains(shape.presentationClass) {
+            let words = shape.paragraphs.map(\.text)
+            if shape.presentationClass == "header" { headerLines += words } else { footerLines += words }
+            return
+        }
         if shape.presentationClass == "title", !inNotes, slide?.title.isEmpty == true, !shape.paragraphs.isEmpty {
             // The first title is the slide's heading; a second is text.
             slide?.title = shape.paragraphs.map(\.text).joined(separator: " ")

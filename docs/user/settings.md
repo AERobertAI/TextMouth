@@ -196,11 +196,27 @@ The Playback tab's Transcription group chooses the language audiobooks are trans
 The iPhone's Transcription section chooses the language and downloads its speech model, which naming a talking book's chapters at import needs too (see [Transcription in the iPhone's Settings](transcribing.md#transcription-in-the-iphones-settings)).
 Its last row is the same offer to transcribe each audiobook it imports.
 
+## Documents
+<!-- id: settings-documents; keys: Read headers and footers, Read comments, readsHeadersAndFooters, readsDocumentComments, Word, Pages, date, DR16; src: TextMouth/Models/DocumentReading.swift, TextMouth/ViewModels/LibraryViewModel+FollowedReadings.swift, TextMouth/Views/Settings/SettingsView.swift, TextMouth/Platform/iOS/Views/Settings/PhoneSettingsView.swift, TextMouthProductionTests/DocumentSwitchTests.swift -->
+
+The Documents group has two switches, off until you turn them on.
+It is in the Playback tab, after Transcription, and on the iPhone's Settings page.
+"Read headers and footers" reads each header and footer of a document's pages or slides once, where it begins or changes, with the dates in it.
+"Read comments" reads the comments on a document after its text, each with the name of who wrote it.
+Which formats have them, and how they are read, is in [Headers, footers, and comments](what-textmouth-reads.md#headers-footers-and-comments).
+Page and slide numbers have no switch here: a slide's number is in its heading, and [Pages](#pages-in-the-reader-and-where-am-i) sets what is said of pages.
+
+Changing either reads the documents in your library that can have them again, one after another, and keeps your position and bookmarks at their words.
+A bookmark in a header or a comment that is no longer read moves to the text beside it.
+Once all are done, VoiceOver says how many, as in "TextMouth has read 3 documents again."
+A document whose text you edited, or that has a password, stays as it was.
+One that can't be read now, as when its file is only in the cloud or you are editing its text, is tried again the next time TextMouth opens.
+
 ## Spreadsheets
-<!-- id: settings-spreadsheets; keys: Say column names before cells, namesSpreadsheetColumns, Excel, CSV, Numbers, column headers, FR58; src: TextMouth/Models/SpreadsheetReading.swift, TextMouth/ViewModels/LibraryViewModel+ColumnNames.swift, TextMouth/Views/Settings/SettingsView.swift, TextMouth/Platform/iOS/Views/Settings/PhoneSettingsView.swift -->
+<!-- id: settings-spreadsheets; keys: Say column names before cells, namesSpreadsheetColumns, Excel, CSV, Numbers, column headers, FR58; src: TextMouth/Models/SpreadsheetReading.swift, TextMouth/ViewModels/LibraryViewModel+FollowedReadings.swift, TextMouth/Views/Settings/SettingsView.swift, TextMouth/Platform/iOS/Views/Settings/PhoneSettingsView.swift -->
 
 "Say column names before cells" reads each cell of a spreadsheet after its column's name, as in "Product: Rope, Amount: 40" in place of "Rope, 40".
-It is in the Playback tab's Spreadsheets group, after Transcription, and under Spreadsheets on the iPhone's Settings page, and it is off until you turn it on.
+It is in the Playback tab's Spreadsheets group, after Documents, and under Spreadsheets on the iPhone's Settings page, and it is off until you turn it on.
 Which row gives the names is in [Spreadsheets and delimited text](reads-slides-and-sheets.md#spreadsheets-and-delimited-text).
 
 Changing it reads the spreadsheets in your library again and keeps your position and bookmarks in their cells.

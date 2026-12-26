@@ -293,6 +293,8 @@ final class LogContentPolicyTests: XCTestCase {
         "CHECKSUM_CORRECTED",
         // A book read again with the table reading another device gave it (B26).
         "TABLE_READING_CHANGED",
+        // A document read again with its headers and footers or its comments, or without them (DR15, DR16).
+        "MARGIN_READING_CHANGED",
         // The data directory: a move and what it waits for (TODO S04); a library found again, lost,
         // or back, a switch to another library, the library's identity and session lease, and the
         // files read once it is back (FR02).

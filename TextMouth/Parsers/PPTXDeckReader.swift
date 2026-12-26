@@ -121,6 +121,7 @@ package enum PPTXDeckReader {
 
         // A hidden slide is not read aloud, so its other parts are not opened.
         guard !slide.isHidden else { return slide }
+        slide.margins = reader.margins
         var linkedPartsRead = 0
         for item in reader.items {
             // A diagram's words and a chart's title are in parts of their own.
@@ -420,8 +421,9 @@ package final class PPTXPresentationReader: PPTXXMLReader {
 ///   (`mc:AlternateContent`), the choice, never the fallback, so nothing is
 ///   read twice.
 ///
-/// **What is not read:** a hidden shape (`hidden="1"`); the date, footer,
-/// header, and slide-number placeholders, which repeat on every slide; and,
+/// **What is not read:** a hidden shape (`hidden="1"`); the slide-number
+/// placeholder, and unless the listener asks for them (`MarginReading`) the
+/// date, footer, and header placeholders, which repeat on every slide; and,
 /// on a notes slide, everything but the body placeholder's text.
 package final class PPTXSlideReader: PPTXXMLReader {
     /// What kind of part is read.
@@ -456,6 +458,11 @@ package final class PPTXSlideReader: PPTXXMLReader {
     package private(set) var title = ""
     /// What the part holds, in reading order, its title apart.
     package private(set) var items: [Item] = []
+    /// The slide's header, and its footer, the date among its words; none
+    /// unless they are read.
+    var margins: [MarginText] {
+        [MarginText(.header, lines: headerLines), MarginText(.footer, lines: footerLines)].filter(\.hasWords)
+    }
 
     private let mode: Mode
     private let budget: SlideReadingBudget
@@ -522,8 +529,12 @@ package final class PPTXSlideReader: PPTXXMLReader {
     private static let recordingElements: Set<String> = [
         "a:audioCd", "a:audioFile", "a:quickTimeFile", "a:videoFile", "a:wavAudioFile",
     ]
-    /// The placeholders that repeat on every slide and are not read.
+    /// The placeholders that repeat on every slide and are no text of it.
     private static let furniturePlaceholders: Set<String> = ["dt", "ftr", "hdr", "sldNum"]
+    /// Whether the words of those are read, and what they hold so far.
+    private let readsMargins: Bool
+    private var headerLines: [String] = []
+    private var footerLines: [String] = []
     /// The placeholders that hold a slide's title.
     private static let titlePlaceholders: Set<String> = ["title", "ctrTitle"]
     /// How deep a chart's own title is: `c:chartSpace`, `c:chart`, `c:title`.
@@ -553,6 +564,7 @@ package final class PPTXSlideReader: PPTXXMLReader {
         self.mode = mode
         self.budget = budget
         self.inheritance = inheritance
+        readsMargins = mode == .slide && MarginReading.current.readsHeadersAndFooters
         super.init(data: data, file: file)
     }
 
@@ -638,8 +650,12 @@ package final class PPTXSlideReader: PPTXXMLReader {
             // A line break within a paragraph keeps its words apart.
             addText(" ")
         case "a:fld":
-            // The number of the slide is the book's page, not its words.
-            if (attributes["type"] ?? "").hasPrefix("slidenum") { skipSubtree() }
+            // The number of the slide is the book's page, not its words; a
+            // footer says it as the page the footer is read on.
+            if (attributes["type"] ?? "").hasPrefix("slidenum") {
+                if readsMargins, shapes.last?.placeholder == "ftr" { addText(MarginText.pageNumber("")) }
+                skipSubtree()
+            }
         case "a:t", "m:t":
             inText = true
         default:
@@ -689,7 +705,7 @@ package final class PPTXSlideReader: PPTXXMLReader {
     /// Text inside the element open now: read only inside a run's text.
     package override func characters(_ text: String) {
         guard inText else { return }
-        addText(text)
+        addText(readsMargins ? MarginText.cleaned(text) : text)
     }
 
     // MARK: Paragraphs
@@ -771,7 +787,10 @@ package final class PPTXSlideReader: PPTXXMLReader {
             return picture + held
         }
         if let placeholder = shape.placeholder {
-            guard !Self.furniturePlaceholders.contains(placeholder) else { return [] }
+            guard !Self.furniturePlaceholders.contains(placeholder) else {
+                noteMargin(shape)
+                return []
+            }
             if Self.titlePlaceholders.contains(placeholder), title.isEmpty, !shape.words.isEmpty {
                 // The first title is the slide's heading; a second is text.
                 title = shape.words
@@ -781,6 +800,13 @@ package final class PPTXSlideReader: PPTXXMLReader {
         let text = inheritedParagraphs(of: shape)
         // A shape with words is read by them; one without, by its description.
         return text.isEmpty ? picture : text
+    }
+
+    /// Keeps the words of `shape`, a placeholder that repeats on every slide,
+    /// for the slide's header or footer. The slide's number is neither.
+    private func noteMargin(_ shape: Shape) {
+        guard readsMargins, shape.placeholder != "sldNum" else { return }
+        if shape.placeholder == "hdr" { headerLines.append(shape.words) } else { footerLines.append(shape.words) }
     }
 
     /// The paragraphs of `shape` as blocks, each with the bullet it names, or
