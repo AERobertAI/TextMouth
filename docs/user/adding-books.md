@@ -8,12 +8,12 @@ The duplicate question, Replace Existing, and the questions that wait their turn
 Playlists, CUE sheets, and audio that TextMouth converts are in [Adding playlists, CUE sheets, and audio to convert](adding-audio.md).
 
 ## The Add to Library sheet
-<!-- id: add-library-sheet; keys: plus button, toolbar, AddToLibraryChoice, ways to add, hints, Escape; src: TextMouth/Models/AddToLibraryWording.swift, TextMouth/Models/AddToLibraryChoice.swift, TextMouth/Views/Library/AddToLibrarySheet.swift; status: incomplete; issues: FU68 -->
+<!-- id: add-library-sheet; keys: plus button, toolbar, AddToLibraryChoice, ways to add, hints, Escape; src: TextMouth/Models/AddToLibraryWording.swift, TextMouth/Models/AddToLibraryChoice.swift, TextMouth/Views/Library/AddToLibrarySheet.swift, TextMouth/Phone/PhoneRowWording.swift, TextMouth/Platform/iOS/Views/Import/PhoneAddToLibrarySheet.swift; status: incomplete; issues: FU68 -->
 
 - Add to Library, the plus button in the Library toolbar, opens the sheet.
 - At the Reading List, books from Open Book…, Import Folder…, New from Text… and Add from URL… join its end, and a recording from New Recording… doesn't.
   The Mac puts the books in the folder the window showed last, the iPhone in Library Root.
-- VoiceOver calls the button "Add to Library", and on the Mac its hint is "Opens a sheet to open a book, import a folder, make a book from text, record audio, add a feed, or add from a web address".
+- On both devices VoiceOver calls the button "Add to Library" and gives the hint "Opens a sheet to open a book, import a folder, make a book from text, record audio, add a feed, or add from a web address".
 - In an empty window without Continue, VoiceOver starts on Add to Library.
 - The sheet has a heading, "Add to Library", a button for each way to add, and Cancel, which Escape presses.
   VoiceOver starts on the first button.

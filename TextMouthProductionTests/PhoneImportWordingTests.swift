@@ -347,11 +347,11 @@ final class PhoneImportWordingTests: XCTestCase {
 
     // MARK: - The Library's Button
 
-    /// The phone's hint offers only what its sheet does.
+    /// The toolbar hint includes making a book from text and adding a URL.
     func testAddToLibraryButtonHint() {
         XCTAssertEqual(
-            PhoneImportWording.addToLibraryButtonHint,
-            "Opens options to open a book, import a folder, record audio, or add a feed."
+            PhoneRowWording.addToLibraryHint,
+            "Opens a sheet to open a book, import a folder, make a book from text, record audio, add a feed, or add from a web address"
         )
     }
 
@@ -364,12 +364,14 @@ final class PhoneImportWordingTests: XCTestCase {
         let file = AppSourceFile.folder.appendingPathComponent("Platform/iOS/Views/Import/PhoneAddToLibrarySheet.swift")
         let source = try String(contentsOf: file, encoding: .utf8)
         let importFolder = try XCTUnwrap(source.range(of: "row(for: .importFolder, mode: .folder)"))
-        // New Recording… follows Import Folder…, in the Mac's order, then Add Feed… (FR53).
+        // Both sheets offer New from Text… between the folder and recording.
+        let newFromText = try XCTUnwrap(source.range(of: "                    newFromTextRow\n"))
         let newRecording = try XCTUnwrap(source.range(of: "                    newRecordingRow\n"))
         let addFeed = try XCTUnwrap(source.range(of: "                    addFeedRow\n"))
         // Add from URL… is the last row (FR67).
         let addFromURL = try XCTUnwrap(source.range(of: "                    addFromURLRow\n"))
-        XCTAssertLessThan(importFolder.lowerBound, newRecording.lowerBound)
+        XCTAssertLessThan(importFolder.lowerBound, newFromText.lowerBound)
+        XCTAssertLessThan(newFromText.lowerBound, newRecording.lowerBound)
         XCTAssertLessThan(newRecording.lowerBound, addFeed.lowerBound)
         XCTAssertLessThan(addFeed.lowerBound, addFromURL.lowerBound)
         XCTAssertFalse(source.contains("footer:"), "nothing follows the rows")

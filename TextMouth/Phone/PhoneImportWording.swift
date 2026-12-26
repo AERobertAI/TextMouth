@@ -239,17 +239,6 @@ enum PhoneImportWording {
     static func cardSummary(copying copy: PhoneImportCopyRun.Status?, state: ImportProgressState, at now: Date) -> String {
         ImportProgressWording.spokenStatus(title: ImportProgressWording.title, lines: cardLines(copying: copy, state: state, at: now))
     }
-
-    // MARK: - The Library's Button
-
-    /// The hint of the Library's Add to Library button on the phone, which
-    /// offers only what the phone's sheet does (the spec's "The Library's
-    /// top", item 11). Its label and title are the Mac's
-    /// (`AddToLibraryWording.buttonLabel`).
-    static var addToLibraryButtonHint: String {
-        // Translators: Hint of the iPhone Library's Add to Library button.
-        InterfaceText.line("phoneImport.addToLibraryButtonHint", "Opens options to open a book, import a folder, record audio, or add a feed.")
-    }
 }
 
 /// The two Library cards available from Book Actions and Settings (FR106).
