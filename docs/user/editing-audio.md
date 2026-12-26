@@ -91,14 +91,15 @@ Editing:
 - The main Edit menu's Undo, Redo, Cut, Copy, Paste, and Select All are the editor's own while its window is in front, Undo and Redo named as their buttons are, and each available when its button is; in a sheet over the editor, and in every other window, they keep their usual meaning.
 
 ## Saving and exporting
-<!-- id: audio-editor-saving; keys: save, revert to original, Audio Info, bookmarks move, close window, quit with unsaved edits; src: TextMouth/ViewModels/AudioEditorModel+Saving.swift, TextMouth/Views/AudioEditor/AudioEditorFileSheets.swift, TextMouth/Services/AudioEditing/AudioExportFormat.swift, TextMouth/Views/AudioEditor/AudioEditorWording.swift -->
+<!-- id: audio-editor-saving; keys: save, revert to original, Audio Info, bookmarks move, close window, quit with unsaved edits; src: TextMouth/ViewModels/AudioEditorModel+Saving.swift, TextMouth/Views/AudioEditor/AudioEditorFileSheets.swift, TextMouth/Services/AudioEditing/AudioExportFormat.swift, TextMouth/Views/AudioEditor/AudioEditorWording.swift, TextMouth/ViewModels/LibraryViewModel+AudioEditing.swift -->
 
 Saving and exporting:
 
 - Command-S saves into the book's file, in the format it keeps, saying the length and the format first; a save that takes a while announces each quarter.
 - If TextMouth is stopped while it writes the new audio, the book's audio stays as it was, and your edits wait to be saved.
   The unfinished file is deleted when TextMouth starts an hour or more later.
-  If it is stopped once the new audio is in the book, the next launch finishes the save, and no edit is made twice.
+  If TextMouth stops once the new audio is in the book, it finishes the save at the next launch without making the edits twice.
+  A book already open in a reader or the editor then waits for the editor to save it or for a later launch.
 - A save moves the book's bookmarks and its saved reading position with the sound: one before every edit stays, one after an edit moves with the sound, and one inside a stretch cut or trimmed away goes to where that stretch was.
   In a book of several tracks, only those in the track saved move.
   A bookmark keeps its number and note.
