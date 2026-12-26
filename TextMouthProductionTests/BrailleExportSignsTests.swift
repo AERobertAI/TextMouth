@@ -980,6 +980,19 @@ final class BrailleExportSignsTests: XCTestCase {
         XCTAssertEqual(try written(["Bl-blood"], british), [",BL-BLOOD"])
     }
 
+    /// A word drawn out at its end, "so-o-o", has no whole-word sign, as a stammered one has none (Rule II.13.a; British 8.13.3): its
+    /// single letters have no letter sign (Rule II.13.b), and with them the sign for "so" came back as "s-o-o" (B324).
+    func testAWordDrawnOutHasNoWordSign() throws {
+        let samples = [
+            ("so-o-o", "SO-O-O"), ("“Let me go-o-o-o!”", "8,LET ME GO-O-O-O60"), ("that-t-t", "?AT-T-T"), ("s-so-o-o", "S-SO-O-O"), ("So-o-o big", ",SO-O-O BIG"),
+            ("no-o-o", "NO-O-O"),
+        ]
+        // One letter alone may mean a letter.
+        try assertWrites(samples + [("SO-O-O", ",,SO-O-O"), ("so-o", "S-;O")], contracted)
+        try skipWithoutBritishTables()
+        try assertWrites(samples + [("SO-O-O", ",,SO-,O-,O")], british)
+    }
+
     /// "Com" after a hyphen in a word in capitals, in one with "'s", and in a stammer. Since no capital sign is repeated after the
     /// hyphen (`testAnAmericanWordInCapitalsHasOneSign`), "THE HOME-COMING" had the hyphen and the sign for "com" side by side, the
     /// cells of a dash, and came back as "THE HOME -- ing"; the others had the letters twice, "new-comcomer's" and "c-comcome" (B324).

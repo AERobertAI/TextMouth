@@ -7292,6 +7292,16 @@ is_spoken_letter(const widechar *print, int i, int count) {
 			((end > i + 2 && is_same_letter(print[i + 2], print[i])) || i == start + 2 || print[i - 3] == '-');
 }
 
+/*
+ * Whether the word that ends before `print[i]` is drawn out, "so-o-o": its last letter is spoken again after the hyphen
+ * there. Its whole-word sign, with the letters that then have no letter sign, ⠎⠤⠕⠤⠕, would be "s-o-o" (Rule II.13.a).
+ */
+static int
+is_drawn_out(const widechar *print, int i, int count) {
+	return is_compound_hyphen(print, i, count) && i + 1 < count && is_same_letter(print[i - 1], print[i + 1]) &&
+			(i + 2 == count || !is_print_letter(print[i + 2])) && is_spoken_letter(print, i + 1, count);
+}
+
 /* Writes the letters `print[i..i + length)` of a stammer to `out`, "th" and the like in one cell. */
 static void
 put_stammer(const widechar *print, int i, int length, cell_list *out) {
@@ -7374,6 +7384,7 @@ mend_stammers(const char *table, int is_contracted, const widechar *print, int c
 	for (; ok && out.places != NULL && piece.i < count; piece.i = piece.next, piece.start = piece.end) {
 		int length = 0;
 		int is_stammer = 0;
+		int is_drawn = 0;
 		piece.next = is_print_letter(print[piece.i]) ? word_end(print, piece.i, count) : piece.i + 1;
 		while (piece.end < t->length && t->input_pos[piece.end] < piece.next) piece.end++;
 		if (is_plain_word(print, t, piece)) {
@@ -7381,19 +7392,22 @@ mend_stammers(const char *table, int is_contracted, const widechar *print, int c
 			int is_spoken = is_letter && is_spoken_letter(print, piece.i, count);
 			length = stammered_letters(print, piece.i, count);
 			is_stammer = is_spoken == is_letter && piece.next < count && stammered_letters(print, piece.next + 1, count) == piece.next - piece.i;
+			is_drawn = !is_letter && is_drawn_out(print, piece.next, count);
 			/* The letter sign goes, and a capital sign after it stays, "Bl-blood" ⠠⠃⠇⠤⠃⠇⠕⠕⠙. */
 			if ((is_spoken || is_stammer) && t->chars[piece.start] == CELL_56) piece.start++;
 		}
 		out.at = piece.i;
-		if (is_contracted && (is_stammer || length > 0)) {
+		if (is_contracted && (is_stammer || is_drawn || length > 0)) {
 			cell_list stammer = {.cells = (widechar[3]){0}};
+			int stands;
 			while (piece.start < piece.end && t->chars[piece.start] == CELL_6) put_cell(&out, t->chars[piece.start++]);
 			put_stammer(print, piece.i, is_stammer ? piece.next - piece.i : length, &stammer);
+			/* The one cell of a word that is only drawn out is its whole-word sign. */
+			stands = length > 0 ? continues_stammer(t->chars, piece.start, piece.end, stammer.cells, stammer.count) : piece.end > piece.start + 1;
 			if (is_stammer) {
 				for (int k = 0; k < stammer.count; k++) put_cell(&out, stammer.cells[k]);
 				piece.start = piece.end;
-			} else if (piece.next > piece.i + length && !is_listed(print, piece.i, piece.next, " hm ") &&
-					!continues_stammer(t->chars, piece.start, piece.end, stammer.cells, stammer.count)) {
+			} else if (piece.next > piece.i + length && !stands && !is_listed(print, piece.i, piece.next, " hm ")) {
 				/* "Hm" keeps its ⠓⠄⠍, for ⠓⠍ is "him" (Rule XVI.47.h). */
 				ok = put_stammered_word(table, print, piece, length, &out);
 				piece.start = piece.end;
