@@ -14,18 +14,10 @@ enum SpreadsheetPreferences {
     static let namesColumns = StoredPreference.flag("namesSpreadsheetColumns", default: false)
 
     /// How far this device's library has followed the switch.
-    static let progress = StoredPreference<ColumnNamesProgress>(
-        key: "spreadsheetColumnNamesProgress",
-        read: { store, key in
-            let kept = store.dictionary(forKey: key) ?? [:]
-            return ColumnNamesProgress(
-                names: kept["names"] as? Bool ?? false,
-                waiting: (kept["waiting"] as? [String] ?? []).compactMap(UUID.init(uuidString:))
-            )
-        },
-        write: { progress, store, key in
-            store.set(["names": progress.names, "waiting": progress.waiting.map(\.uuidString)] as [String: Any], forKey: key)
-        }
+    static let progress: StoredPreference<ColumnNamesProgress> = .readingProgress(
+        "spreadsheetColumnNamesProgress", readingKey: "names",
+        read: { $0 as? Bool == true ? .columnNames : .commas },
+        write: { $0 == .columnNames }
     )
 
     /// How a book of `format` added now reads its tables, for its row
@@ -36,22 +28,38 @@ enum SpreadsheetPreferences {
     }
 }
 
-/// How far a device's library has followed the switch (FR58). Kept in the
-/// preferences store so a pass that a quit stopped goes on at the next
-/// launch; state and not a setting, so config.json never holds it.
-///
-/// The library is compared with the switch only when the switch changes,
-/// never at every launch: a book's reading travels to the listener's other
-/// devices, and two of them with the switch set apart would otherwise read
-/// the same spreadsheets again and again.
-struct ColumnNamesProgress: Equatable, Sendable {
+/// The library's spreadsheets follow the switch.
+extension TableReading: FollowedReading {
+    static var switches: [StoredPreference<Bool>] { [SpreadsheetPreferences.namesColumns] }
+    static var progress: StoredPreference<ColumnNamesProgress> { SpreadsheetPreferences.progress }
+
+    static func chosen(in preferences: UserDefaults) -> TableReading {
+        SpreadsheetPreferences.namesColumns.read(from: preferences) ? .columnNames : .commas
+    }
+
+    static func concerns(_ format: BookFormat) -> Bool { format.isSpreadsheet }
+
+    func outcome(changed: Int, kept: Int, waiting: Int) -> String? {
+        SpreadsheetWording.outcome(names: self == .columnNames, changed: changed, kept: kept, waiting: waiting)
+    }
+
+    func isReading(of book: Book) -> Bool { book.saysColumnNames == (self == .columnNames) }
+
+    func record(in book: inout Book) { book.tableReading = self }
+
+    func choice(for book: Book) -> TextRereadChoice { .tableReading(self) }
+}
+
+/// How far a device's library has followed the switch.
+typealias ColumnNamesProgress = ReadingProgress<TableReading>
+
+extension ReadingProgress where Reading == TableReading {
+    init(names: Bool = false, waiting: [UUID] = []) {
+        self.init(reading: names ? .columnNames : .commas, waiting: waiting)
+    }
+
     /// The switch as the library last began to follow it.
-    var names = false
-    /// The spreadsheets still to be read again for it: each one when a pass
-    /// begins, and afterwards those that couldn't be read, such as one only
-    /// in the cloud, which the next launch tries again. One whose file is
-    /// damaged or gone leaves after that launch.
-    var waiting: [UUID] = []
+    var names: Bool { reading == .columnNames }
 }
 
 // MARK: - The Words

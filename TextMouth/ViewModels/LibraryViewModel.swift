@@ -528,6 +528,10 @@ final class LibraryViewModel: ObservableObject {
     /// The library's spreadsheets being read again as the switch says, while
     /// they are (`followColumnNamesSwitch(in:atLaunch:access:)`).
     var columnNamesPass: Task<Void, Never>?
+    /// The same for the Documents switches (DR15, DR16,
+    /// `followDocumentSwitches(in:atLaunch:access:)`).
+    var documentSwitchesObserver: PreferenceObserver?
+    var documentSwitchesPass: Task<Void, Never>?
     /// Finished books' analysis summaries, on their way to `library`
     /// together: in one change and one save at most every half second, at
     /// the end of each pass, and at quit (TODO PERF12).
@@ -774,8 +778,9 @@ final class LibraryViewModel: ObservableObject {
         observeImportProgressRequests()
         // Speak Download Progress, from any window (FR10's feed half).
         observeDownloadProgressRequests()
-        // The library's spreadsheets follow the Spreadsheets switch (FR58).
-        observeColumnNamesSwitch()
+        // The library's spreadsheets follow the Spreadsheets switch (FR58),
+        // and its documents the Documents switches (DR15, DR16).
+        observeReadingSwitches()
         // Once the rows are measured, the books Books Finished counts at
         // 100 percent are put at their ends, once (TODO P07), and then
         // Search Library's texts are prepared in the background.
@@ -815,10 +820,12 @@ final class LibraryViewModel: ObservableObject {
     /// the app's unless a test gives its own; the app's prepares nothing in
     /// a process hosting tests.
     ///
-    /// The spreadsheets the switch of FR58 has still to change are read again
-    /// now too: one turned while TextMouth was closed, or what a quit left.
+    /// The books the switches of FR58, DR15, and DR16 have still to change
+    /// are read again now too: one turned while TextMouth was closed, or what
+    /// a quit left.
     func startupMaintenanceDidEnd(preparation: LibrarySearchPreparation = .shared) {
         followColumnNamesSwitch(atLaunch: true)
+        followDocumentSwitches(atLaunch: true)
         preparation.libraryIsReady(
             books: { [weak self] in
                 self.map { LibrarySearchModel.searchableBooks(in: $0.library) } ?? []
