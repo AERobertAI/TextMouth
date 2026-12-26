@@ -410,7 +410,7 @@ package enum BookFormat: String, Codable, CaseIterable {
             return .headersAndFooters
         case .epub, .txt, .markdown, .html, .webarchive, .ssml, .braille, .daisy, .pdf, .audio, .mobi, .kfx,
              .picture, .comic, .spreadsheet, .csv, .iworkKeynote, .iworkNumbers, .webVTT, .subRip, .lrc, .ttml,
-             .fictionBook:
+             .fictionBook, .email:
             return .neither
         }
     }

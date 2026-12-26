@@ -87,7 +87,7 @@ final class PhoneExportOfferTests: XCTestCase {
         let sentences = TranscriptTextBuilder.locate([
             .init(text: "One.", startMilliseconds: 125, endMilliseconds: 750),
             .init(text: "Two.", startMilliseconds: 1500, endMilliseconds: 2250),
-        ], in: chapter.text)
+        ], in: chapter)
         let audio = BookContentIndex.build(fromChapters: [Chapter(title: "Hall", text: String(repeating: " ", count: 30))], format: .audio)
         let marked = TranscriptTextBuilder.refreshingTimes(in: source, chapters: chapters, sentences: [sentences], audio: audio)
         XCTAssertEqual(marked, "<!-- chapter: Hall -->\n# Hall\n\n<!-- time: 125ms -->\nOne.\n<!-- time: 1500ms -->\nTwo.")

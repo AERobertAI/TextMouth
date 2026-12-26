@@ -375,7 +375,7 @@ enum TranscriptTextBuilder {
     /// itself, a separator away from the one before, so each is found at
     /// once; one not found, which would mean the text was not read back as
     /// written, is left out rather than placed wrongly.
-    private static func locate(_ sentences: [ChapterSentence], in chapter: Chapter) -> [BookContentSentenceIndex] {
+    static func locate(_ sentences: [ChapterSentence], in chapter: Chapter) -> [BookContentSentenceIndex] {
         let haystack = Array(chapter.text.utf16)
         var located: [BookContentSentenceIndex] = []
         var cursor = bodyStart(in: chapter)
