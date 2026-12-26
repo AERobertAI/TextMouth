@@ -172,6 +172,8 @@ VoiceOver hears "Syncing.", and when the sync ends one of:
   4 changes from iPhone.", naming the device the changes came from as it names itself;
 - "Synced.
   Nothing new.";
+- "There isn't room on this Mac to download 3 books.
+  The books already here stay.", when books that another device changed don't fit;
 - the status line, when something is wrong or changes are still waiting.
 
 If a sync is already running, another follows it, and you hear what came of that one.
@@ -188,7 +190,8 @@ A sync runs
 - when the network comes back, once it has stayed back 30 seconds, and at most once in five minutes;
 - three minutes after your first change that hasn't been sent, and then at most every three minutes;
 - when you choose Sync Now;
-- when TextMouth quits, which only sends your changes and waits at most 2 seconds.
+- when TextMouth quits, which only sends your changes, also while a book is still downloading.
+  It waits at most 2 seconds, and what hasn't reached the folder by then goes at the next launch.
 
 Only one sync runs at a time; a moment that comes during one makes one more run after it.
 Syncing waits while the library is busy with a move, a recovery, or other storage work, and never blocks the Library window.
@@ -255,6 +258,7 @@ On the Mac and the iPhone, the question about removing books ends with "Sync is 
 It says so while sync is still starting after a launch, too.
 When downloads of episodes or articles go with the books, it says "books you remove here" instead, since the other devices keep those downloads.
 The same warning ends the second question after Delete Folder… when you choose Move Everything to Trash or Delete Everything Permanently.
+A book that [shares its files](removing-books.md#two-books-that-use-the-same-files) with another goes from this device alone, and the question says that instead.
 
 A download is removed only when the TextMouth Sync folder holds every file of the book.
 TextMouth reads the copy back and checks it against what was backed up, and looks again just before the files go.
@@ -348,6 +352,7 @@ If you remove another book on its own while you decide, TextMouth sends that rem
 
 - To remove the books from your other devices too, choose Sync Now on this Mac.
   This confirms only the removals already held.
+  TextMouth reads your other devices' changes first, and if it can't read them all, it says why and holds the removals back as before.
 - To get the books back, choose Stop Syncing… on this Mac and confirm.
   Then choose Join Sync Folder… and select the same TextMouth Sync folder.
   TextMouth puts back the books still in that folder.

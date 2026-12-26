@@ -71,6 +71,7 @@ If you remove another book on its own while you decide, TextMouth sends that rem
 The moments are the Mac's (launch, hourly, the network coming back, three minutes after a change, Sync Now), and two of the iPhone's life cycle:
 - Each time TextMouth becomes active after the first, it syncs.
 - When TextMouth goes to the background, it records and sends its outbox, and reads nothing.
+  A book that is still downloading doesn't hold this up.
   It asks the system for time to do this, at most 20 seconds, and ends the request when the send is done or the limit is reached, whichever is first.
 
 Changes made with no network stay on the iPhone until iCloud Drive has uploaded them; the status line counts them.
