@@ -33,6 +33,11 @@ package struct Slide: Equatable {
     package var blocks: [SlideBlock] = []
     /// The speaker's notes for the slide, in reading order.
     package var notes: [SlideBlock] = []
+    /// Its header, and its footer: the date and the words that stand at the
+    /// bottom of the slide (DR16). A reader fills it only when headers and
+    /// footers are read (`MarginReading`). The slide's number is no part of
+    /// it: the slide's heading says it.
+    var margins: [MarginText] = []
 }
 
 /// One thing a slide holds.

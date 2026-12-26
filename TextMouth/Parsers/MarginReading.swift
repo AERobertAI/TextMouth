@@ -52,9 +52,9 @@ package enum MarginReading: String, Codable, Hashable, Sendable, CaseIterable {
 /// a header is read once. The reader marks where it stands
 /// (`pageNumber(_:)`), so that two headers that differ in it alone are one
 /// (`key`), and the page the header is read on can be put there.
-package struct MarginText: Equatable {
+package struct MarginText: Equatable, Sendable {
     /// Which margin of the page it stands in.
-    package enum Kind: Equatable, CaseIterable {
+    package enum Kind: Equatable, CaseIterable, Sendable {
         case header
         case footer
     }
