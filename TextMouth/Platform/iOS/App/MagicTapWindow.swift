@@ -19,6 +19,23 @@ final class MagicTapWindow: UIWindow {
 
     let shortcutHosts = NSHashTable<PhoneShortcutHost>.weakObjects()
 
+    /// The fixed Command keys UIKit must deliver even when a system
+    /// command or the field being edited would otherwise take them (FR123).
+    static func priorityCommand(_ binding: KeyBinding, title: String, action: Selector) -> UIKeyCommand {
+        let command = UIKeyCommand(input: binding.key, modifierFlags: .command, action: action)
+        command.title = title
+        command.wantsPriorityOverSystemBehavior = true
+        return command
+    }
+
+    /// UIKit may dispatch the menu command instead of an ordinary press.
+    /// Consume it even over a sheet, where no Library can answer.
+    @objc func openLibrarySettings(_ command: UIKeyCommand) {
+        guard !menuInFront else { return }
+        let host = answeringHosts.first { $0.belongsToFrontScreen && $0.shortcuts?.openSettings != nil }
+        host?.press(PhoneShortcuts.settings, at: ProcessInfo.processInfo.systemUptime)
+    }
+
     /// Escape can answer a sheet that has no other shortcuts. A text
     /// field need not resign first, and the window keeps no sheet alive.
     private let escapeHosts = NSHashTable<PhoneSheetEscapeHost>.weakObjects()
