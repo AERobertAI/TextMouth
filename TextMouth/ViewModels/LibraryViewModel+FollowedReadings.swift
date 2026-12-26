@@ -164,6 +164,27 @@ extension LibraryViewModel {
         case gone
     }
 
+    /// How to apply a switch to a book whose row records no reading.
+    /// An interrupted save may already have written the package record.
+    enum FirstSwitchReading: Sendable {
+        case unopened
+        case reread
+        case kept
+        case waits
+    }
+
+    /// Check the same files for a local switch and a choice from sync.
+    /// A missing download cannot tell us whether a book has a password or
+    /// the listener has edited it. Never stamp a new choice on an old text.
+    nonisolated static func firstSwitchReading(of book: Book, access: MaintenanceFileAccess) -> FirstSwitchReading {
+        guard access.fileInCloud(of: book, reading: .all) == nil else { return .waits }
+        guard !book.isPasswordProtected else { return .kept }
+        let state = book.ownStoredRecord()?.state
+        guard state?.editedText == nil else { return .kept }
+        if state?.cacheFormatVersion != nil || state?.textCacheFingerprint != nil { return .reread }
+        return .unopened
+    }
+
     /// Has the book `id` read as `reading` says, once nothing else rewrites
     /// its text.
     private func readBookAgain<Reading: FollowedReading>(
@@ -172,18 +193,19 @@ extension LibraryViewModel {
         await textExtraction.ended()
         await textRereads.ended(id)
         guard let book = bookByID(id), type(of: reading).concerns(book.format) else { return .gone }
-        let standing: FollowingStep? = await OffMainWork.run {
-            DatalessFiles.withoutDownloading { () -> FollowingStep? in
-                // Read so already: before a quit stopped the pass, or by a
-                // sync since it began.
-                let present = Reading.present(in: book)
-                if present == reading { return .changed }
-                if let original, original != present { return .gone }
+        let (present, state) = await OffMainWork.run {
+            DatalessFiles.withoutDownloading { () -> (Reading, FirstSwitchReading) in
+                let current = Reading.present(in: book)
+                if book.recordsNoReadingHere { return (current, Self.firstSwitchReading(of: book, access: access)) }
                 let stays = book.isPasswordProtected || (try? Self.hasEditedText(book, access: access)) == true
-                return stays ? .kept : nil
+                return (current, stays ? .kept : .reread)
             }
         }
-        if let standing { return standing }
+        // Already read before a quit, or superseded by a later sync.
+        if present == reading { return .changed }
+        if let original, original != present { return .gone }
+        if state == .kept { return .kept }
+        if state == .waits { return .waits }
         // The row can take a newer reading while its files are checked.
         // A reader moving through the book, on the other hand, is fine.
         guard let latest = bookByID(id), latest.format == book.format,
@@ -195,7 +217,7 @@ extension LibraryViewModel {
         // password check may an unopened book take its first reading. Its
         // places need words to find them by when it opens. Recheck the row
         // in case it was opened or replaced while we looked at the file.
-        if book.recordsNoReadingHere {
+        if state == .unopened {
             guard book.placesWithoutAnchors == 0, bookByID(id) == book, textEncodingChangeRefusal(of: book) == nil else { return .waits }
             updateBook(id: id) { reading.record(in: &$0) }
             return .changed

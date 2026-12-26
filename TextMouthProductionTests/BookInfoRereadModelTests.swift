@@ -440,6 +440,34 @@ final class BookInfoRereadModelTests: XCTestCase {
         XCTAssertEqual(journalCount(of: row), 0, file: file, line: line)
     }
 
+    /// The row once had a reading but lost its analysis. Its package
+    /// still holds the text and the unanchored places point into it. A
+    /// local switch and sync must move both, not stamp a first reading.
+    func testTheRecordCanShowThatAnApparentlyNewBookHasPlacesToMove() async throws {
+        let first = try markedDocument()
+        let second = try markedDocument()
+        let rows = [first, second].map { book in
+            var row = book
+            row.textCacheFingerprint = nil
+            row.cacheFormatVersion = nil
+            return row
+        }
+        XCTAssertTrue(rows.allSatisfy(\.recordsNoReadingHere))
+        let library = makeLibrary(with: rows)
+        let result = await library.syncApplySharedValue(
+            SyncSharedValueUpdate(bookID: first.id, name: "marginReading", value: .string("both"))
+        )
+        XCTAssertEqual(result, .landed)
+        try assertRecoveredDocument(first, in: library)
+        let store = makeSandboxedPreferences("document-incomplete-row")
+        DocumentPreferences.readsHeadersAndFooters.write(true, to: store)
+        DocumentPreferences.readsComments.write(true, to: store)
+        library.followDocumentSwitches(in: store, atLaunch: true)
+        await library.documentSwitchesPass?.value
+        XCTAssertTrue(DocumentPreferences.progress.read(from: store).waiting.isEmpty)
+        try assertRecoveredDocument(second, in: library)
+    }
+
     /// A quit before the record changes restores the old words and places.
     /// The unfinished local pass then reads the document once at launch.
     func testDocumentSwitchResumesAfterAStopBeforeTheRecord() async throws {

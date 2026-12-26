@@ -389,13 +389,19 @@ final class DocumentSwitchTests: CloudMaintenanceTestCase {
         XCTAssertEqual(DocumentPreferences.progress.read(from: store), ReadingProgress(reading: .both))
     }
 
+    /// The package has arrived but no device here has read it yet.
+    private func unopenedReport() throws -> Book {
+        var arrived = try makePackagedFile("Harbour", format: .rtf, fileExtension: "rtf") { try Self.report.write(to: $0) }
+        arrived.cacheFormatVersion = nil
+        try arrived.saveBookInfoThrowing()
+        return arrived
+    }
+
     /// A document that came by sync and was never opened here takes the
     /// reading for its first opening, with nothing read now.
     func testADocumentNeverReadHereIsReadSoWhenItIsOpened() async throws {
         let store = makeSandboxedPreferences("document-unread")
-        var arrived = try makePackagedFile("Harbour", format: .rtf, fileExtension: "rtf") { try Self.report.write(to: $0) }
-        arrived.cacheFormatVersion = nil
-        try arrived.saveBookInfoThrowing()
+        let arrived = try unopenedReport()
         let model = makeModel(with: [arrived])
 
         _ = await follow(store, turnedTo: .headersAndFooters, in: model)
@@ -404,6 +410,23 @@ final class DocumentSwitchTests: CloudMaintenanceTestCase {
         let row = try XCTUnwrap(model.bookByID(arrived.id))
         XCTAssertEqual(row.marginReading, .headersAndFooters)
         XCTAssertEqual(try openedContent(of: row).chapters.map(\.text), [Self.text(.headersAndFooters)])
+    }
+
+    /// An unopened document may have a password that we cannot detect
+    /// until its file is here. Do not change its record while it is away.
+    func testAnUnopenedDocumentWaitsForItsFileBeforeTakingTheSwitch() async throws {
+        let store = makeSandboxedPreferences("document-unread-away")
+        let book = try unopenedReport()
+        let model = makeModel(with: [book])
+        cloud.markDataless(book.bookFileURL)
+        _ = await follow(store, turnedTo: .both, in: model, access: cloud.access)
+        XCTAssertNil(model.bookByID(book.id)?.marginReading)
+        XCTAssertEqual(DocumentPreferences.progress.read(from: store).waiting, [book.id])
+        _ = await follow(store, in: model, atLaunch: true)
+        let ready = try XCTUnwrap(model.bookByID(book.id))
+        XCTAssertEqual(ready.marginReading, .both)
+        XCTAssertNil(contents(of: MarkdownCacheService.cacheURL(for: ready)))
+        XCTAssertEqual(try openedContent(of: ready).chapters.map(\.text), [Self.text(.both)])
     }
 
     /// A started library follows either switch wherever it is turned, at once.

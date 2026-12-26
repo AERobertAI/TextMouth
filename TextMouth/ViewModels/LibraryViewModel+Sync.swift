@@ -733,20 +733,22 @@ extension LibraryViewModel: SyncLibraryHost {
     ///   another kind of book, leave the book its own reading.
     func syncApplySharedValue(_ update: SyncSharedValueUpdate) async -> SyncSharedValueOutcome {
         guard let shared = BookSharedValues.named(update.name), let book = bookByID(update.bookID), !book.isFeedItem else { return .left }
-        if book.recordsNoReadingHere {
-            // Protected imports deliberately keep no cache. A switch from
-            // another device must leave them alone just as a local one does.
-            // A first opening or edit may have begun during the file check.
-            if let choice = shared.reread(update.value), choice.leavesEditedText(of: book) {
-                guard choice.fits(book) else { return .left }
-                let mayChoose = await OffMainWork.run {
-                    DatalessFiles.withoutDownloading {
-                        !book.isPasswordProtected && EditedTextTravel.hasNoReadingHere(book, access: .live)
-                    }
-                }
-                guard mayChoose else { return .left }
-                guard bookByID(book.id) == book, isFreeForEditedText(book) else { return .waits }
+        var unopened = book.recordsNoReadingHere
+        if unopened, let choice = shared.reread(update.value), choice.leavesEditedText(of: book) {
+            guard choice.fits(book) else { return .left }
+            let state = await OffMainWork.run {
+                DatalessFiles.withoutDownloading { Self.firstSwitchReading(of: book, access: .live) }
             }
+            // A first opening or edit may have begun during the file check.
+            guard bookByID(book.id) == book, isFreeForEditedText(book) else { return .waits }
+            switch state {
+            case .kept: return .left
+            case .waits: return .waits
+            case .reread: unopened = false
+            case .unopened: break
+            }
+        }
+        if unopened {
             var changed = book
             guard shared.set(update.value, &changed) else { return .left }
             guard let index = library.books.firstIndex(where: { $0.id == update.bookID }) else { return .left }
