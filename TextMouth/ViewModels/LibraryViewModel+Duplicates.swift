@@ -105,8 +105,8 @@ extension LibraryViewModel {
             switch checkChecksum(of: book) {
             case .isTheFiles:
                 // Prefer a recording if another format happens to have the same bytes.
-                if case .heldAudio = match { break }
-                match = book.format.isAudio ? .heldAudio(book) : .held
+                if case .verified(let first) = match, first.format.isAudio || !book.format.isAudio { break }
+                match = .verified(book)
             case .isUnproven, nil: if match == .none { match = .unproven }
             case .isAnothers: break
             }

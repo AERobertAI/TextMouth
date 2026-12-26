@@ -795,8 +795,9 @@ struct ZipImportResult {
     var skippedDuplicates = 0
     /// Library matches to recheck at insertion, excluding repeats within the batch.
     var skippedLibraryHashes: Set<String> = []
-    /// Only the recording checked for a transcript can vouch for it, even among identical tracks (B312).
-    var skippedRecordingIDs: [String: UUID] = [:]
+    /// Each verified copy's ID. A second row with its checksum can have
+    /// different or missing files, including a missing transcript (B312).
+    var skippedBookIDs: [String: UUID] = [:]
     /// Whether one of those may not be there after all: the library's row has
     /// its checksum, and the book's files couldn't show that they are that
     /// file (B254); or it is a package, whose notes and places nothing has
@@ -2963,7 +2964,7 @@ enum FileImportService {
                 cancellation: imported.cancellation,
                 skippedDuplicates: imported.skippedDuplicates,
                 skippedLibraryHashes: imported.skippedLibraryHashes,
-                skippedRecordingIDs: imported.skippedRecordingIDs,
+                skippedBookIDs: imported.skippedBookIDs,
                 skippedUnproven: imported.skippedUnproven,
                 nonBookFiles: candidates.nonBookFiles,
                 tookOnlyPartOfABook: imported.tookOnlyPartOfABook,
@@ -3186,8 +3187,9 @@ enum FileImportService {
         var skippedDuplicates = 0
         var skippedLibraryHashes: Set<String> = []
         var companions = ArchiveCompanions(files: companionFiles)
-        // The library's recordings whose files were read, by checksum, for
-        // the transcripts beside further copies of them.
+        // Keep the ID for insertion and Inbox cleanup. Only a recording's
+        // transcript needs its whole row, also for repeats within the batch.
+        var skippedBookIDs: [String: UUID] = [:]
         var verifiedAudio: [String: Book] = [:]
         // Whether one of them may not be in the library after all (B254).
         var skippedUnproven = false
@@ -3214,7 +3216,7 @@ enum FileImportService {
                 cancellation: cancellation,
                 skippedDuplicates: skippedDuplicates,
                 skippedLibraryHashes: skippedLibraryHashes,
-                skippedRecordingIDs: verifiedAudio.filter { skippedLibraryHashes.contains($0.key) }.mapValues(\.id),
+                skippedBookIDs: skippedBookIDs,
                 skippedUnproven: skippedUnproven,
                 tookOnlyPartOfABook: tookOnlyPartOfABook,
                 lockedBookIDs: lockedBookIDs
@@ -3265,7 +3267,9 @@ enum FileImportService {
             if let hash, unprovenHashes.remove(hash) != nil {
                 switch match(hash) {
                 case .held: break
-                case .heldAudio(let recording): verifiedAudio[hash] = recording
+                case .verified(let book):
+                    skippedBookIDs[hash] = book.id
+                    if book.format.isAudio { verifiedAudio[hash] = book }
                 case .unproven: skippedUnproven = true
                 case .none:
                     seenHashes.remove(hash)
