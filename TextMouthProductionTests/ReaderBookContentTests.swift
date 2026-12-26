@@ -323,7 +323,10 @@ final class ReaderBookContentTests: XCTestCase {
         // An hour from now, by a clock that only this test moves: nothing of what came before is still waited for.
         time = now() + 3600
         VoiceOverLanding.now = { [weak self] in self?.time ?? 0 }
-        for (what, comesIntoText) in [("the page's focus", text.pageTookFocus), ("the app's own way in", text.takeKeyboardFocus)] {
+        for (what, comesIntoText) in [
+            ("the page's focus", text.pageTookFocus), ("the app's own way in", text.takeKeyboardFocus),
+            ("the keyboard, by WebKit", { hosted.window.makeFirstResponder(nil); hosted.window.makeFirstResponder(text.webView) }),
+        ] {
             comesIntoText()
             VoiceOverLanding.shared.voiceOverLanded(on: play)
             XCTAssertTrue(text.holdsListener, what)
