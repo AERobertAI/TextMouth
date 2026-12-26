@@ -451,14 +451,15 @@ final class BrailleEbaeFixesTests: BrailleReadingTestCase {
     }
 
     /// A letter sign holds up to a hyphen or a dash with a word after it (British 5.6.7), for letters that go on there have a sign of
-    /// their own (Rules II.12.a(4) and VII.30.a). liblouis took it on to the blank: "vitamin C -- t is" (B338).
+    /// their own (Rule II.12.a(4)). liblouis took it on to the blank: "vitamin C -- t is" (B338).
     func testALetterSignEndsBeforeTheNextWord() throws {
         try assertFixed([
             (";X-B", "x-but"), (";,AL-AL", "Al-also"), (";AL-ALW", "al-always"), ("VITAM9 ;,C--T IS", "vitamin C -- that is"),
             ("HA';AF--B N", "ha'af -- but not"), (",8;,AL0'--T IS", "'Al' -- that is"), ("8;,AL10--B M", "\"Al,\" -- but more"),
             (",,*APT] ;,V--,,:", "CHAPTER V -- WHICH"), (";,N--N S", "N -- not so"), ("'N--;N--N A", "'n -- n -- not a"),
+            (";,W--,W Y", "W -- Will you"), (",MR4 ;,C--,T M", "Mr. C -- That more"),
         ])
-        // Letters drawn out have no sign of their own (Rule II.13.b), nor have capitals after a hyphen. ⠰ begins "-tion" too.
+        // Letters drawn out have no sign of their own (Rule II.13.b), and TextMouth signs capitals after a hyphen. ⠰ begins "-tion" too.
         try assertUnchanged([
             ("WE-;L-L", "we-l-l"), ("SU-;U-*", "su-u-ch"), ("FR5-;N-*", "fren-n-ch"), (";,V-,X", "V-X"), (";,X--;Y", "X -- y"), ("M5;N--AT", "mention -- at"),
         ])

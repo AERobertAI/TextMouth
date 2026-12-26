@@ -4022,16 +4022,17 @@ repeat_capitals(const widechar *cells, int start, int end, int n, int flag, cell
 }
 
 /*
- * Whether the reach of a letter sign ends before the part of a word at `cells[at]`, after a hyphen or a dash and before `end`.
- * It goes on over letters drawn out, which have no sign of their own (Rule II.13.b), "we-l-l" ⠰⠇⠤⠇, and over capitals after a
- * hyphen, "V-X" (Rule VII.30.a) and "AB-CD". "a", "i", and "o" are no word signs, and liblouis may capitalize them alone.
+ * Whether the reach of a letter sign ends before the part of a word at `cells[at]`, after a hyphen or a dash and before `end`:
+ * a letter there has a sign of its own. It goes on over letters drawn out, which have none (Rule II.13.b), "we-l-l" ⠰⠇⠤⠇, and
+ * over capitals after a hyphen, whose sign may be TextMouth's: "AB-CD" (`repeat_capitals`) and "Chapters V-X". "a", "i", and
+ * "o" are no word signs, and liblouis may capitalize them alone.
  */
 static int
 ends_letter_sign(const widechar *cells, int at, int end) {
 	spoken_part part = part_at(cells, at, end);
 	int is_alone = only_trailing_marks(cells, at + 1, part.end);
 	if (part.first == part.end) return 0;
-	if (part.first > at) return cells[at] == CELL_56 || (cells[at - 2] == CELL_36 && is_in_capitals(cells, at, end));
+	if (part.first > at) return cells[at] == CELL_56 || cells[at - 2] == CELL_36;
 	return is_upper_sign(cells[at]) && !(is_alone && (cells[at] == cells[at - 2] || is_one_of(cells[at], "aio")));
 }
 
@@ -4056,7 +4057,7 @@ signed_letters_end(const widechar *cells, int start, int at, int end) {
 
 /*
  * Writes the word `cells[start..end)` with the letters after a letter sign as TextMouth's own (`put_own_letters`) where a hyphen
- * or a dash and another word follow, since the sign's influence ends there (British 5.6.7; Rules II.12.a(4) and VII.30.a):
+ * or a dash and another word follow, since the sign's influence ends there (British 5.6.7; Rule II.12.a(4)):
  * liblouis took it on to the blank, and read "al-always" ⠰⠁⠇⠤⠁⠇⠺ as "al-alw" and "vitamin C--that" ⠰⠠⠉⠤⠤⠞ as "vitamin
  * C--t" (B338). After the letters of a word ⠰ is no such sign, but begins "-tion" ⠰⠝ and its like.
  */
