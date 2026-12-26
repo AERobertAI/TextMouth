@@ -4,9 +4,10 @@ import Foundation
 /// Anyway chosen, must not cut off, and how it waits for it: feed downloads
 /// keeping their place (`FeedQuitHold`, FR03), feed records still being
 /// written (`FeedStore.quitWork()`), a book's text being read again in
-/// another encoding (`TextRereads`, encodingchoice), and a book being spoken
+/// another encoding (`TextRereads`, encodingchoice), a book being spoken
 /// into an audio file, stopped with its chapters kept
-/// (`SpeechExportsUnderWay`, FMT43).
+/// (`SpeechExportsUnderWay`, FMT43), and the last changes on their way to the
+/// sync folder (`SyncCenter.quitWork()`, B299).
 ///
 /// There are two ways, by who asks (`AppDelegate.applicationShouldTerminate`):
 ///
@@ -43,7 +44,8 @@ enum QuitHold {
         /// finishing up before it quits:", such as "reading a book's text
         /// again". It is said aloud and shown (`QuitHoldWording`), and counts
         /// the work when several pieces of a kind run, so it is read when the
-        /// quit is asked, not when the work is made.
+        /// quit is asked, not when the work is made. An empty phrase is work
+        /// too short to speak of: the quit waits for it without a word.
         let finishing: @MainActor () -> String
         /// What the work does when the quit stops waiting for it, its longest
         /// wait past, before the quit goes on: such as reporting the changes

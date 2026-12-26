@@ -1134,6 +1134,58 @@ final class SyncCenterTests: XCTestCase {
         return book
     }
 
+    // MARK: - As the Mac's TextMouth quits (B299)
+
+    /// A quit sends the last change at once and says nothing. With sync off, or with nothing new, it waits for nothing.
+    func testAQuitSendsTheLastChange() async throws {
+        let world = try makeWorld(), work = world.center.quitWork()
+        world.center.install(host: world.host, dataDirectory: world.dataDirectory)
+        world.center.libraryDidChange()
+        XCTAssertFalse(work.isRunning(), "sync is off")
+        try await world.center.setUp(in: world.parent)
+        await world.center.waitUntilIdle()
+        XCTAssertFalse(work.isRunning(), "nothing is new")
+        world.spoken.lines = []
+
+        let book = SyncTestFixtures.book(title: "The Mill")
+        world.host.library = library([book])
+        world.center.libraryDidChange()
+        XCTAssertTrue(work.isRunning())
+        await QuitHold.end(work)
+
+        XCTAssertFalse(work.isRunning(), "it went")
+        let (other, folder) = try anotherDevice(in: world)
+        let heard = try await other.exchange(in: folder).changedKeys
+        XCTAssertTrue(heard.contains(.book(book.id, .title)))
+        XCTAssertEqual(world.spoken.lines + [work.finishing()], [""])
+    }
+
+    /// With the sync folder away, a quit goes on, and the change isn't taken for sent: it goes once the folder is back.
+    func testAQuitWithoutTheSyncFolderLosesNoChange() async throws {
+        let world = try makeWorld(), work = world.center.quitWork()
+        world.center.install(host: world.host, dataDirectory: world.dataDirectory)
+        try await world.center.setUp(in: world.parent)
+        await world.center.waitUntilIdle()
+        // The first sync's backup would make its folders again, if it came to them after this.
+        await world.center.waitUntilBackupEnds()
+        let away = world.dataDirectory.deletingLastPathComponent().appendingPathComponent("away")
+        try FileManager.default.moveItem(at: world.parent, to: away)
+        let book = SyncTestFixtures.book(title: "The Mill")
+        world.host.library = library([book])
+        world.center.libraryDidChange()
+
+        XCTAssertEqual(work.longestWait, .seconds(2))
+        await QuitHold.end(work)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: world.parent.path), "nothing is made where the folder was")
+
+        try FileManager.default.moveItem(at: away, to: world.parent)
+        world.center.moment(.active)
+        await world.center.waitUntilIdle()
+        let (other, folder) = try anotherDevice(in: world)
+        let heard = try await other.exchange(in: folder).changedKeys
+        XCTAssertTrue(heard.contains(.book(book.id, .title)))
+    }
+
     // MARK: - Rules changed on several devices (FR117)
 
     /// Once a rule changed here and on another device has come together, the center says so, for the lists' screens to

@@ -32,6 +32,8 @@ struct SyncScheduler: Equatable, Sendable {
     private(set) var isRunning = false
     /// When the first change not yet sent was made, if any.
     private var firstUnsentChange: Date?
+    /// Whether a change waits that no run has sent.
+    var hasUnsentChange: Bool { firstUnsentChange != nil }
     /// When the last run of any kind finished, which the hourly moment counts from.
     private var lastRunEnd: Date?
     /// When the network came back as a satisfied path, if it is waiting out its hold.
