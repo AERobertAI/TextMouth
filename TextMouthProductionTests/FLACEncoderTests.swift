@@ -47,19 +47,19 @@ final class FLACEncoderTests: XCTestCase {
     /// eight channels, each with a sound of its own, handed over in pieces that
     /// match no FLAC frame, and the first block names their number and their
     /// checksum. Core Audio's encoder writes silence for more than two channels
-    /// unless it is given a channel map, and nothing for a sound shorter than
-    /// one FLAC frame of 4,608 samples, which silence therefore fills.
+    /// unless it is given a channel map. A recording shorter than one block
+    /// must come back without padding, including at the lowest speech rates.
     func testTheSamplesAreKeptToTheLastBit() throws {
         let folder = try makeSandboxDirectory("FLAC samples")
         var cases: [(Double, Int, Int, Int)] = [
             (8_000, 1, 16, 20_000), (44_100, 2, 16, 20_000), (48_000, 2, 24, 20_000),
             (44_100, 1, 16, 1), (96_000, 2, 24, 960), (44_100, 2, 16, 4_608),
+            (8_000, 1, 16, 800), (16_000, 3, 24, 4_607), (48_000, 8, 16, 4_609),
         ]
         for channels in 3...FLACEncoder.maximumChannels { cases.append((48_000, channels, channels.isMultiple(of: 2) ? 24 : 16, 12_000)) }
         for (rate, channels, bits, frames) in cases {
             let name = "\(Int(rate)) Hz, \(channels) channels, \(bits) bits, \(frames) frames"
             let samples = Self.samples(frames: frames, channels: channels, bits: bits)
-            let written = samples + Data(count: max(0, 4_608 - frames) * channels * bits / 8)
             let url = folder.appendingPathComponent("\(Int(rate))-\(channels)-\(bits)-\(frames).flac")
 
             let encoder = try FLACEncoder(writingTo: url, sampleRate: rate, channels: channels, bitsPerSample: bits, tag: FLACTag(title: "Tide Clock"))
@@ -72,15 +72,15 @@ final class FLACEncoderTests: XCTestCase {
             try encoder.finish()
 
             let file = try AVAudioFile(forReading: url, commonFormat: .pcmFormatInt32, interleaved: true)
-            XCTAssertEqual(file.length, Int64(max(4_608, frames)), name)
-            XCTAssertEqual(try Self.bytes(of: file, bits: bits), written, name)
+            XCTAssertEqual(file.length, Int64(frames), name)
+            XCTAssertEqual(try Self.bytes(of: file, bits: bits), samples, name)
             let start = try Data(contentsOf: url).prefix(42)
             XCTAssertEqual(start.prefix(4), Data("fLaC".utf8), name)
             // The last 36 bits of bytes 18 to 25 are the length, and the 16 bytes after them the checksum.
             XCTAssertEqual(start.count, 42, name)
             let length = start.dropFirst(21).prefix(5).reduce(0) { $0 << 8 | Int64($1) } & (1 << 36 - 1)
             XCTAssertEqual(length, file.length, name)
-            XCTAssertEqual(Data(start.suffix(16)), Data(Insecure.MD5.hash(data: written)), name)
+            XCTAssertEqual(Data(start.suffix(16)), Data(Insecure.MD5.hash(data: samples)), name)
         }
     }
 
@@ -92,6 +92,20 @@ final class FLACEncoderTests: XCTestCase {
         try [UInt8](repeating: 0, count: 40_000).withUnsafeBytes { try encoder?.encode(interleaved: $0) }
         XCTAssertTrue(FileManager.default.fileExists(atPath: url.path))
         encoder = nil
+        XCTAssertFalse(FileManager.default.fileExists(atPath: url.path))
+    }
+
+    /// Half a stereo frame cannot count as sound or leave a file containing
+    /// only tags. The length and checksum must describe the same data.
+    func testIncompleteFramesAndEmptyFilesAreRefused() throws {
+        let folder = try makeSandboxDirectory("FLAC empty")
+        let url = folder.appendingPathComponent("Empty.flac")
+        do {
+            let encoder = try FLACEncoder(writingTo: url, sampleRate: 8_000, channels: 2, bitsPerSample: 16, tag: FLACTag())
+            XCTAssertThrowsError(try Data([1, 2]).withUnsafeBytes { try encoder.encode(interleaved: $0) })
+            XCTAssertEqual(encoder.framesEncoded, 0)
+            XCTAssertThrowsError(try encoder.finish())
+        }
         XCTAssertFalse(FileManager.default.fileExists(atPath: url.path))
     }
 
