@@ -23,6 +23,7 @@ The kinds are
   - one file named after the book, as in "Moby-Dick - Original Audio.mp3", or, for a book of tracks, the edited tracks' originals in a folder of that name;
 - and Transcript, with a Convert transcript to pop-up of its own (see [Exporting captions](exporting-captions.md)):
   - JSON and Markdown, the first choice, copies its transcript.json as it is and, for an audiobook, its text as Markdown, written as Text as Markdown is (below);
+  - Markdown with times and Plain text with times write the transcript's text with the time each paragraph starts at, and Plain Text its words alone;
   - a text writer writes the transcript's text;
   - WebVTT and SubRip write captions.
 
