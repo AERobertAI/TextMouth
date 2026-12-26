@@ -319,6 +319,15 @@ final class UnlockedSourcesTests: XCTestCase {
         XCTAssertEqual(store.rememberedPasswords(), [Secret("two")])
     }
 
+    /// The answers kept between launches drop files that are gone (FU10).
+    func testKeptLooksDropMissingFiles() throws {
+        let folder = try makeSandboxDirectory("KeptLooks")
+        let here = folder.appendingPathComponent("here.pdf")
+        try Data().write(to: here)
+        let gone = folder.appendingPathComponent("gone.pdf")
+        XCTAssertEqual(ProtectionDetector.existingFilesOnly([here.path: 1, gone.path: 2]), [here.path: 1])
+    }
+
     /// Only the formats a password can lock cost a Keychain call when a book of one is deleted (FU10).
     func testOnlySomeFormatsCanBeProtected() {
         for format in [BookFormat.pdf, .epub, .daisy, .comic, .docx, .spreadsheet] {
