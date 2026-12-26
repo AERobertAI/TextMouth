@@ -136,17 +136,22 @@ struct PhoneSentFiles {
     /// Notes that the transcripts, page file or correction file copied beside `source`, the scratch copy of a book that
     /// the library has, are in no book (B281): the listener discarded the new copy they came in with, or the older
     /// copy's transcript was kept. They stay, and with `withItsBook` the files of that book do too, which they are of
-    /// no use without. A book that nothing came beside goes as ever.
+    /// no use without. An archive holds its companions inside it, so it stays with all its volumes even when
+    /// the listener kept the recording. A single recording without companions goes as ever.
     /// - Returns: The sent files that stay so, which no alert told of.
     mutating func leaveOut(companionsOf source: URL, withItsBook: Bool) -> [URL] {
-        let folder = source.standardizedFileURL.deletingLastPathComponent().path + "/"
+        let copy = source.standardizedFileURL
+        let folder = copy.deletingLastPathComponent().path + "/"
+        let isArchive = ArchiveInspection.isArchiveOrCompressedFile(named: copy.lastPathComponent)
         for batch in batches.indices.reversed() {
             let items = batches[batch].items
             let together = items.indices.filter { items[$0].copyPath.hasPrefix(folder) }
             guard !together.isEmpty else { continue }
             let companions = together.filter { !items[$0].isBook && items[$0].cameIn == nil && Self.goesWithABook(items[$0].copyPath) }
-            guard !companions.isEmpty else { return [] }
-            let staying = withItsBook ? together : companions
+            // Each archive has its own scratch folder, shared only with its later volumes.
+            let holdsArchive = isArchive && together.contains { items[$0].copyPath == copy.path }
+            guard holdsArchive || !companions.isEmpty else { return [] }
+            let staying = withItsBook || holdsArchive ? together : companions
             for place in staying { batches[batch].items[place].isLeftOut = true }
             return staying.map { items[$0].file }.filter(isSent)
         }
