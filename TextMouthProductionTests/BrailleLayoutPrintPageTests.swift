@@ -238,6 +238,35 @@ final class BrailleLayoutPrintPageTests: XCTestCase {
         XCTAssertEqual(read.pages.first?.printPageNumber, brailleCells("#A"))
     }
 
+    /// A number after a long hyphenated word is no pair of page numbers.
+    /// Neither the first row nor the footer can lose the word.
+    func testSectionReferencesAreNotPageRanges() throws {
+        let format = BraillePageFormat(cellsPerLine: 20, linesPerPage: 4)
+        let rows = ["  WORD    SECTION-#A", "LEFT", "", "  END     SECTION-#B"].map(brailleCells)
+        let read = try readBoth([rows], format: format)
+        XCTAssertNil(read.pages.first?.printPageNumber)
+        XCTAssertNil(read.pages.first?.braillePageNumber)
+        XCTAssertEqual(read.blocks.map { brailleASCII($0.text) }, ["WORD SECTION-#A LEFT", "END SECTION-#B"])
+    }
+
+    /// A lettered number can take more than eight cells. A pair of
+    /// facing pages keeps both numbers on every continuation (§1.12.1).
+    func testLongPrintNumbersRoundTrip() throws {
+        let format = BraillePageFormat(cellsPerLine: 20, linesPerPage: 4)
+        let blocks = [paragraph("NORTH", pages: ["S123456"]), paragraph("SOUTH", pages: ["1000", "1001"])]
+        let read = try readBoth(BrailleLayout.pages(of: blocks, format: format), format: format)
+        XCTAssertEqual(read.blocks, blocks.map(\.block))
+        XCTAssertEqual(read.pages.compactMap(\.printPageNumber).map(brailleASCII), [",S#ABCDEF"])
+        XCTAssertEqual(read.pages.flatMap(\.printPageChanges).map(brailleASCII), ["#AJJJ-#AJJA"])
+
+        let facing = [paragraph("NORTH", pages: ["1000-10001"])] + Array(repeating: paragraph("AGAIN"), count: 55)
+        let continued = try readBoth(BrailleLayout.pages(of: facing, format: format), format: format)
+        let numbers = continued.pages.compactMap(\.printPageNumber).map(brailleASCII)
+        XCTAssertEqual(continued.blocks, facing.map(\.block))
+        XCTAssertEqual(numbers.count, 28)
+        XCTAssertEqual(numbers.last, "AA#AJJJ-#AJJJA")
+    }
+
     /// Plain words at the margin and a few hyphens before a letter do
     /// not establish a Roman number. Check older English codes as well.
     func testWordsThatCouldBeRomanNumbersStayInTheText() throws {

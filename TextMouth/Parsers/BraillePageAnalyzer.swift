@@ -117,9 +117,9 @@ package enum BraillePageAnalyzer {
     package static let widthRange = 18...80
     /// The most cells a number word (such as ⠼⠁ or ⠏⠼⠁) holds.
     private static let maxNumberWordLength = 8
-    /// The most cells of a number word that names several pages, two numbers
-    /// with a hyphen between them (such as ⠼⠉⠃⠙⠤⠼⠉⠃⠑).
-    private static let maxCombinedNumberLength = 13
+    /// A print page number can also have two continuation letters
+    /// (§1.11.7c), even on a pair of facing pages (§1.12.1).
+    private static let maxPrintWordLength = BraillePageNumbers.maximumPrintCells + 2
     /// The fewest blank cells that stand before a page number at the right
     /// of a row, and on each side of a centered heading.
     private static let minGap = 3
@@ -760,16 +760,29 @@ package enum BraillePageAnalyzer {
 
         /// Whether `word` is a number word: at most 8 cells, none blank, with the
         /// number sign directly followed by a digit cell. It may have letters
-        /// before or after (⠏⠼⠁ is page p1, ⠁⠼⠁ page a1). One that names several
-        /// pages (⠼⠙⠙⠤⠼⠙⠑, Braille Formats 2016, §1.11.8 and §1.12.1) may
-        /// have 13.
+        /// before or after (⠏⠼⠁ is page p1, ⠁⠼⠁ page a1).
         private func isNumberWord(_ word: Span) -> Bool {
-            guard !word.isEmpty, word.count <= maxCombinedNumberLength else { return false }
+            guard !word.isEmpty, word.count <= maxNumberWordLength else { return false }
             let slice = cells[word.range]
-            guard !slice.contains(blank) else { return false }
-            let isCombined = zip(slice, slice.dropFirst()).contains { $0 == hyphen && $1 == numberSign }
-            return (isCombined || word.count <= maxNumberWordLength)
-                && zip(slice, slice.dropFirst()).contains { $0 == numberSign && digits.contains($1) }
+            return !slice.contains(blank) && zip(slice, slice.dropFirst()).contains { $0 == numberSign && digits.contains($1) }
+        }
+
+        /// Longer words qualify only in a print number's place and form
+        /// (BF 2016 §§1.11–1.13). In Braille ASCII, a continuation letter
+        /// or two, a prefix and a chapter number can precede the number.
+        /// In a range both sides must be numbers: "section-1" is text.
+        private func isPrintNumberWord(_ word: Span) -> Bool {
+            if word.count <= maxNumberWordLength { return isNumberWord(word) }
+            guard word.count <= maxPrintWordLength else { return false }
+            let slice = cells[word.range]
+            guard slice.contains(numberSign), slice.allSatisfy({ $0 < 64 }) else { return false }
+            let ascii = String(decoding: slice.map { BrailleCells.asciiByDots[Int($0)] }, as: UTF8.self)
+            let parts = ascii.split(separator: "-", maxSplits: 1, omittingEmptySubsequences: false)
+            let prefix = /[A-Z]{0,2}(?:,?[A-Z]|,,[A-Z]{2,3}|,,[IVXLCDM]+)?(?:#[A-J]{1,6})?/
+            let number = /#[A-J]{1,6}(?:[K-Z]|,[A-Z]|;[A-J])?/
+            guard let first = parts.first, let sign = first.lastIndex(of: "#"),
+                  first[..<sign].wholeMatch(of: prefix) != nil, first[sign...].wholeMatch(of: number) != nil else { return false }
+            return parts.count == 1 || parts.last?.wholeMatch(of: number) != nil
         }
 
         /// Whether `word` is a Roman numeral word: a letter sign, or one or
@@ -822,7 +835,7 @@ package enum BraillePageAnalyzer {
         /// Braille most need no sign (BF 2016, Sample 2-12). Older English
         /// codes mark lowercase numerals with the letter sign.
         private func romanPage(_ word: Span, code: EnglishBrailleCode?) -> RomanPage? {
-            guard word.count <= maxCombinedNumberLength, let start = cells[word.range].first,
+            guard word.count <= maxPrintWordLength, let start = cells[word.range].first,
                   start == letterSign || start == capitalSign || romanLetters.contains(start) else { return nil }
             /// Read one side of a page range, keeping the signs out of its value.
             func value(of numeral: ArraySlice<UInt8>) -> Int? {
@@ -887,7 +900,7 @@ package enum BraillePageAnalyzer {
             for page in 0..<file.pageCount {
                 let lines = rows(ofPage: page)
                 if let first = lines.first(where: { !$0.isEmpty }), first.count == width,
-                   let (word, _) = wordAtRight(of: first, where: { !$0.isEmpty && $0.count <= maxCombinedNumberLength }) {
+                   let (word, _) = wordAtRight(of: first, where: { !$0.isEmpty && $0.count <= maxPrintWordLength }) {
                     note(word, isChange: false)
                 } else {
                     previous = nil
@@ -917,7 +930,7 @@ package enum BraillePageAnalyzer {
         /// Returns the number word, or nil.
         private func changeLineNumber(of row: Span) -> Span? {
             guard let word = changeLineSuffix(of: row) else { return nil }
-            return isNumberWord(word) || isRomanNumeralWord(word) || romanPrintNumbers.contains(word.range.lowerBound) ? word : nil
+            return isPrintNumberWord(word) || isRomanNumeralWord(word) || romanPrintNumbers.contains(word.range.lowerBound) ? word : nil
         }
 
         /// Everything after the leading dots 36 of a possible change line.
@@ -956,7 +969,7 @@ package enum BraillePageAnalyzer {
         /// none (NLS manual 2009, 17.7a): which, `TopLineTally` says.
         private func pageNumberAtRight(ofFirstRow row: Span, width: Int) -> (word: Span, rest: Span)? {
             guard row.count == width else { return nil }
-            return wordAtRight(of: row) { isNumberWord($0) || isFrontMatterNumeral($0) || romanPrintNumbers.contains($0.range.lowerBound) }
+            return wordAtRight(of: row) { isPrintNumberWord($0) || isFrontMatterNumeral($0) || romanPrintNumbers.contains($0.range.lowerBound) }
         }
 
         /// `numberAtRight(of:width:)` for a row of any length: the number word
@@ -974,7 +987,7 @@ package enum BraillePageAnalyzer {
             // its start stops one cell past that.
             let rowStart = row.range.lowerBound
             var start = row.range.upperBound
-            while start > rowStart, cells[start - 1] != blank, row.range.upperBound - start <= maxCombinedNumberLength {
+            while start > rowStart, cells[start - 1] != blank, row.range.upperBound - start <= maxPrintWordLength {
                 start -= 1
             }
             let word = Span(start..<row.range.upperBound)
@@ -2092,6 +2105,10 @@ package enum BraillePageAnalyzer {
 // MARK: - Page labels
 
 extension BraillePageNumbers {
+    /// TextMouth's limit leaves room even on an 18-cell line for two
+    /// continuation letters and the three blanks before a print number.
+    package static let maximumPrintCells = 12
+
     /// The prefix shared by the writer and reader of continued print pages.
     /// Braille Formats 2016 §1.11.7 uses a through z, then "double letters,
     /// aa, bb, etc." TextMouth stops after zz, the final double letter.
