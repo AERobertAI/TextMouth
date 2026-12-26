@@ -213,6 +213,14 @@ struct LibrarySearchCloud: Sendable {
               current.pointer.storeID == storeID, ContentFileIdentity(of: book.contentURL) == nil else {
             throw Failure.changed
         }
+        // A previous request may have stopped between the atomic write
+        // and the search. The engine will reopen this same checked file.
+        if !checking, FileManager.default.fileExists(atPath: store.url(for: book.id).path),
+           case .stored(let cached, let key) = store.lookUp(book, fileAccess: MaintenanceFileAccess.live) {
+            cached.close()
+            guard key.content == version else { throw Failure.changed }
+            return item
+        }
         let name = current.pointer.manifest
         let digest = String(name.prefix(64))
         guard SyncNames.isDigest(digest), SyncNames.manifestName(sha256: digest) == name else { throw Failure.damaged }

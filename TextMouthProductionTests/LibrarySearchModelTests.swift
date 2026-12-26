@@ -371,14 +371,16 @@ final class LibrarySearchModelTests: XCTestCase {
 
     /// Use the real search engine with a test drive, even on a host
     /// that hasn't installed the app's search access at launch.
-    private func cloudModel(_ cloud: LibrarySearchCloud, list: BookList, spoken: AnnouncementLog) -> LibrarySearchModel {
+    private func cloudModel(
+        _ cloud: LibrarySearchCloud, list: BookList, spoken: AnnouncementLog, runner: LibrarySearchModel.Runner? = nil
+    ) -> LibrarySearchModel {
         let source = LibrarySearchSource(
             shownPlace: { nil }, books: { _ in list.books },
             currentBook: { id in list.books.first { $0.id == id } }
         )
         return LibrarySearchModel(
             source: source, cloudService: { cloud },
-            runner: LibrarySearchModel.engineRunner(store: cloud.store, preparer: nil, fileAccess: MaintenanceFileAccess.live),
+            runner: runner ?? LibrarySearchModel.engineRunner(store: cloud.store, preparer: nil, fileAccess: MaintenanceFileAccess.live),
             sweep: { _ in }, debounceInterval: .zero, announce: spoken.record
         )
     }
@@ -443,6 +445,44 @@ final class LibrarySearchModelTests: XCTestCase {
         XCTAssertTrue(model.statusLine.contains(LibrarySearchWording.noSeparateText))
         XCTAssertEqual(drive.readNames.filter { $0 == blob }.count, books.count)
         XCTAssertNil(model.cloudAction)
+    }
+
+    /// Hold the second search after its download. Stop must show the
+    /// first hit, ignore the late second one, then let a retry search
+    /// what has arrived without downloading the same bytes twice.
+    func testStopDuringAnArrivalKeepsHitsAndReusesCompletedDownloads() async throws {
+        let (cloud, item, drive, blob) = try cloudFixture()
+        let second = try cloudFixture(sharing: cloud).1.book
+        let wasOn = SyncActivity.isOn
+        SyncActivity.set(true)
+        defer { SyncActivity.set(wasOn) }
+        let engine = LibrarySearchModel.engineRunner(store: cloud.store, preparer: nil, fileAccess: MaintenanceFileAccess.live)
+        let log = RunLog()
+        let list = BookList([item.book, second])
+        let model = cloudModel(cloud, list: list, spoken: AnnouncementLog()) { query, options, books, limits, cancelled, report in
+            let outcome = engine(query, options, books, limits, cancelled, report)
+            if books.count == 1 {
+                log.record(query: query, options: options, books: books, limits: limits)
+                if log.calls.count == 2 { log.recordCancellation(waitOnSearchThread(cancelled)) }
+            }
+            return outcome
+        }
+        await searchAndWait(model)
+        model.includeCloudText()
+        await model.searchTask?.value
+        model.includeCloudText()
+        let running = model.searchTask
+        let stillSearching = await eventually { log.calls.count == 2 && model.groups.count == 1 }
+        model.stopSearch()
+        await running?.value
+        XCTAssertTrue(stillSearching)
+        XCTAssertEqual(log.cancellations, [true])
+        XCTAssertEqual(model.groups.map(\.id), log.calls.first?.bookIDs)
+        XCTAssertTrue(model.statusLine.contains(LibrarySearchWording.cloudStopped))
+        model.includeCloudText()
+        await model.searchTask?.value
+        XCTAssertEqual(model.groups.map(\.id), list.books.map(\.id))
+        XCTAssertEqual(drive.readNames.filter { $0 == blob }.count, 2)
     }
 
     /// A cancelled check, a backgrounded phone and a deletion before
