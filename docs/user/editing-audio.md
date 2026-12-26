@@ -251,7 +251,7 @@ The reader does not open again when the editor closes, whether Edit Audio… was
 A book that was playing stays paused.
 
 ### The screen
-<!-- id: audio-editor-iphone-screen; keys: Position, Step, time display, adjustable, Actions rotor, Headings rotor, iPad keyboard; src: TextMouth/Phone/PhoneAudioEditor.swift, TextMouth/Platform/iOS/Views/AudioEditor/PhoneAudioEditorView.swift, TextMouth/Views/ShortcutKeys.swift -->
+<!-- id: audio-editor-iphone-screen; keys: Position, Step, time display, adjustable, Actions rotor, Headings rotor, iPad keyboard; src: TextMouth/Phone/PhoneAudioEditor.swift, TextMouth/Platform/iOS/Views/AudioEditor/PhoneAudioEditorView.swift, TextMouth/Platform/iOS/App/PhoneShortcuts.swift, TextMouth/Views/ShortcutKeys.swift -->
 
 VoiceOver's order is the title, "Edit Audio:" and the book's name, Close, Position, Step, Status, Last message, then the Mac's four groups of buttons under their headings, which the Headings rotor moves between.
 VoiceOver starts on Position, which says the time as the Mac's does, and is adjustable: a swipe up or down moves the cursor by the step and reads the new time, and says "Already at the start." or "Already at the end." when it can go no further.
@@ -267,9 +267,10 @@ Shortcuts: J or Comma."
 A dimmed button names none, nor does a command that has no key on the iPhone, and Position's actions follow the same rule.
 On the iPhone, Escape presses Close, as VoiceOver's two-finger scrub does.
 It asks about unsaved edits and leaves a recording in progress alone.
-To clear a selection, press Clear Selection.
-A key without Command or Control only plays, moves, shows the markers, or says something there (see [Settings: the Shortcuts tab](settings-shortcuts.md#on-the-iphone)).
-So the Mac's I, O, C, Option-N, Option-Shift-N, M, Delete, T, Shift-S, Shift-C, F, and R do nothing; press the buttons, or give those commands keys with Command or Control.
+To clear a selection, press Clear Selection or give it a key of its own.
+The Mac's I, O, C, Option-N, Option-Shift-N, M, Delete, T, Shift-S, Shift-C, F, and R do nothing here by default.
+Use the buttons, or give those commands keys with [Command or Control](settings-shortcuts.md#on-the-iphone).
+Command-X still cuts the selection.
 Nothing is announced while the audio plays.
 The drawn waveform is hidden from VoiceOver.
 
