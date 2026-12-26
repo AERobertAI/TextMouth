@@ -81,6 +81,9 @@ package enum RawChapterLines {
         }
         for rawLine in content.split(omittingEmptySubsequences: false, whereSeparator: \.isNewline) {
             let line = rawLine.trimmingCharacters(in: .whitespaces)
+            // A transcript time occupies a line of its own. Keep it out of
+            // speech and exports even if an edit forced a raw chapter.
+            if MarkdownTranscriptTime.milliseconds(in: line) != nil { continue }
             if line.isEmpty {
                 endParagraph()
             } else {

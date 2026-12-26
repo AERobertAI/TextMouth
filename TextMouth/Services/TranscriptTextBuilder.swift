@@ -25,6 +25,8 @@ enum TranscriptTextBuilder {
     struct ChapterTranscript: Equatable, Sendable {
         var title: String
         var sentences: [ChapterSentence]
+        /// The chapter's start on the same timeline Search in Book uses.
+        var bookStartMilliseconds = 0
     }
 
     // MARK: - Laying a Transcript over Chapters
@@ -90,7 +92,11 @@ enum TranscriptTextBuilder {
     static func chapters(of transcript: Transcript, over audio: BookContentIndex, bookFileName: String) -> [ChapterTranscript] {
         let placed = placedSentences(of: transcript, over: audio, bookFileName: bookFileName)
         return zip(audio.chapters, placed).map { chapter, sentences in
-            ChapterTranscript(title: chapter.title, sentences: sentences.map(\.sentence))
+            ChapterTranscript(
+                title: chapter.title,
+                sentences: sentences.map(\.sentence),
+                bookStartMilliseconds: Transcript.milliseconds(AudioBookParser.time(forCharacterOffset: chapter.startCharacterOffset))
+            )
         }
     }
 
@@ -222,11 +228,14 @@ enum TranscriptTextBuilder {
             let title = headingTitle(of: chapter, number: number)
             let opening = MarkdownCacheService.chapterMarker(title: title)
                 + "\n# " + MarkdownLiteral.minimallyEscaped(title, smartPunctuation: true)
-            let paragraphs = paragraphs(of: chapter.sentences).map { paragraph in
+            let paragraphs = paragraphs(of: chapter.sentences).compactMap { paragraph -> String? in
+                guard let first = paragraph.first else { return nil }
+                let start = chapter.bookStartMilliseconds.clampedPlus(first.startMilliseconds)
                 // Joined first, so a run of dashes or dots across a join is
                 // seen as the one piece the reader sees.
                 let joined = paragraph.map(\.text).joined(separator: " ")
-                return MarkdownLiteral.guardingLineStart(MarkdownLiteral.minimallyEscaped(joined, smartPunctuation: true))
+                let line = MarkdownLiteral.guardingLineStart(MarkdownLiteral.minimallyEscaped(joined, smartPunctuation: true))
+                return MarkdownTranscriptTime.marker(start) + "\n" + line
             }
             return ([opening] + paragraphs).joined(separator: "\n\n")
         }.joined(separator: "\n\n")
