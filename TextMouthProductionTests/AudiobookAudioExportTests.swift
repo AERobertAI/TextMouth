@@ -282,6 +282,32 @@ final class AudiobookAudioExportTests: XCTestCase {
         XCTAssertEqual(try Data(contentsOf: destination.appendingPathComponent("Lock Lore.mp3")), try Data(contentsOf: one.bookFileURL))
     }
 
+    /// A one-file import can keep a link to the recording. Copying that
+    /// link leaves a broken file in a different folder. Both copy paths
+    /// must export the recording and leave the link and its target alone.
+    func testACopyOfALinkedRecordingContainsTheSoundItself() throws {
+        let world = try makeIntegrationWorld("Audio Linked")
+        let book = try world.makeSilentAudioFileBook(title: "Berth Fees", duration: 1)
+        let link = book.bookFileURL
+        let target = link.deletingLastPathComponent().appendingPathComponent("Master.wav")
+        let manager = FileManager.default
+        try manager.moveItem(at: link, to: target)
+        try manager.createSymbolicLink(atPath: link.path, withDestinationPath: target.lastPathComponent)
+        let original = try Data(contentsOf: target)
+        let offer = BookExportService.offer(for: book)
+        let destination = try makeSandboxDirectory("Audio Linked Result")
+
+        for choices in [[:], conversions(.wav)] {
+            let outcome = BookExportService.export([offer], kinds: [.audio], conversions: choices, to: destination)
+            XCTAssertTrue(outcome.failures.isEmpty)
+            let copy = try XCTUnwrap(outcome.exported.first)
+            XCTAssertFalse(FileImportService.isSymbolicLink(copy))
+            XCTAssertEqual(try Data(contentsOf: copy), original)
+            XCTAssertEqual(try manager.destinationOfSymbolicLink(atPath: link.path), target.lastPathComponent)
+            XCTAssertEqual(try Data(contentsOf: target), original)
+        }
+    }
+
     // MARK: - What Is Refused
 
     /// The file in the panel can be replaced before Export is pressed.

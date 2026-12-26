@@ -94,6 +94,16 @@ struct AudioExportSource: Equatable, Sendable {
                 throw AudioExportError.changedSource(url.lastPathComponent)
             }
         }
+
+        /// A one-file import may have kept a symbolic link. A plain
+        /// copy of the link could be broken the moment it leaves the
+        /// book's folder. Copy the same recording we checked for reading.
+        func copy(at url: URL, to scratch: URL) throws {
+            try check(at: url)
+            let recording = url.resolvingSymlinksInPath()
+            try FileManager.default.copyItem(at: recording, to: scratch)
+            try check(at: url)
+        }
     }
 
     /// One heading: its title, the number of the track it begins in, counted

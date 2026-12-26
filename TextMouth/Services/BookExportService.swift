@@ -1514,9 +1514,11 @@ enum BookExportService {
                 // A file, or a folder such as an RTFD package.
                 try writeThroughScratchFile(to: planned.target, cancellation: cancellation, delivery: delivery) { scratch in
                     try access.read(url) {
-                        try planned.file.audioTrack?.check(at: url)
-                        try FileManager.default.copyItem(at: url, to: scratch)
-                        try planned.file.audioTrack?.check(at: url)
+                        if let track = planned.file.audioTrack {
+                            try track.copy(at: url, to: scratch)
+                        } else {
+                            try FileManager.default.copyItem(at: url, to: scratch)
+                        }
                     }
                 }
             case .readingText(let markdown, let tables):

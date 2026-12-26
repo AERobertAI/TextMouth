@@ -87,11 +87,10 @@ enum AudioExportJob {
     ) async throws -> (kept: Int, total: Int)? {
         let tracks = try await loadedTracks(of: source, readingChapters: source.usesEmbeddedChapters)
         guard let base = richest(of: tracks) else { throw AudioExportError.notConverted("no tracks") } // l10n: no (for the debug log: AudioExportError.notConverted)
-        if tracks.count == 1, format.isFormat(of: base) {
-            let bytes = source.tracks[0].byteCount
-            try checkRoom(for: bytes, and: source.bytesToFollow, writing: scratch, in: room)
+        if tracks.count == 1, let track = source.tracks.first, format.isFormat(of: base) {
+            try checkRoom(for: track.byteCount, and: source.bytesToFollow, writing: scratch, in: room)
             do {
-                try DatalessFiles.withoutDownloading { try FileManager.default.copyItem(at: base.url, to: scratch) }
+                try DatalessFiles.withoutDownloading { try track.copy(at: base.url, to: scratch) }
             } catch where DatalessFiles.isDownloadRefusal(error) {
                 throw AudioEditError.audioInCloud
             }
