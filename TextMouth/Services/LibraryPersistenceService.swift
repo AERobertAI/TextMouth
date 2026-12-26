@@ -1500,6 +1500,21 @@ enum LibraryPersistenceService {
         }
     }
 
+    /// Takes `book` out of a package that another book uses too, for Remove
+    /// from Library Only: nothing in the package changes, and no marker or
+    /// missing record tells of a removal, since the package is still listed.
+    /// Writes queued for `book`, and any later one, are dropped all the same:
+    /// they would put its record in the place of the other book's.
+    static func leaveSharedPackage(of book: Book) -> PackageRetirement {
+        bookInfoSaveQueue.sync {
+            retiredPackages.insert(RetiredPackage(book))
+            cancelQueuedWrites(for: book)
+            failureCenter.withdraw(.book(book.id))
+            RemovedFromLibraryMarker.log("removed from the library; its package stays another book's", for: book)
+            return PackageRetirement(isPackageMarked: false, recordDeletionError: nil)
+        }
+    }
+
     /// Forgets `book`, which has just left the library with its package
     /// deleted (TODO S09). Writes still queued for it are dropped, since its
     /// package is gone, and a failed write of its record is withdrawn, since

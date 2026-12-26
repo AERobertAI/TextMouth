@@ -267,7 +267,9 @@ struct LibraryWindowView: View {
             }
         } message: {
             if !books.isEmpty {
-                Text(libraryViewModel.deletionMessage(removalChoice.message(syncIsOn: syncWhenAsked), deleting: books))
+                Text(libraryViewModel.deletionMessage(
+                    removalChoice.message(syncIsOn: syncWhenAsked), deleting: books, keepingFiles: removalChoice.offersLibraryOnly
+                ))
             }
         }
         // Import questions: replace or keep a duplicate, delete an original

@@ -139,10 +139,25 @@ extension LibraryViewModel {
     /// the package `former` had: a row that has since been given another
     /// package, so that every row still naming the old one is another
     /// book's (`removeReplacedPackage(of:)`).
-    func isPackageNamed(like former: Book) -> Bool {
+    /// - Parameter id: A row to pass over: that of `former` while it is listed.
+    func isPackageNamed(like former: Book, besides id: UUID? = nil) -> Bool {
+        library.keptRowPackages.owns(folderPath: former.folderPath, tmbDirectoryName: former.tmbDirectoryName)
+            || bookNamingPackage(of: former, besides: id) != nil
+    }
+
+    /// The first book but `id` whose row names the package of `former`.
+    private func bookNamingPackage(of former: Book, besides id: UUID? = nil) -> Book? {
         let key = RecentlyDeleted.Recovery.key(former)
-        return library.keptRowPackages.owns(folderPath: former.folderPath, tmbDirectoryName: former.tmbDirectoryName)
-            || library.books.contains { !$0.isFeedItem && RecentlyDeleted.Recovery.key($0) == key }
+        return library.books.first { $0.id != id && !$0.isFeedItem && RecentlyDeleted.Recovery.key($0) == key }
+    }
+
+    /// Makes the package that `former` shared, and has left, the other
+    /// book's: its record may still name `former`, which a rebuilt index
+    /// would then list again in the other's place. Text edited by hand is in
+    /// the one content.md, so the mark that keeps it goes along.
+    func handOverPackage(of former: Book) {
+        guard let heir = bookNamingPackage(of: former) else { return }
+        updateBook(id: heir.id) { $0.editedText = $0.editedText ?? former.editedText }
     }
 
     /// Both the folder loop and all single and multiple removals use this

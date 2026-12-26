@@ -55,7 +55,7 @@ extension LibraryViewModel {
         // request so the refusal names them, without stopping their work.
         let preparing = mode == .keepFiles ? books.filter { !$0.isFeedItem } : books
         let localOnly = books.allSatisfy(\.isFeedItem)
-        whenReadyForRemoval(of: preparing, checking: { [self] in
+        whenReadyForRemoval(of: preparing, keepingFiles: mode == .keepFiles, checking: { [self] in
             guard localOnly || syncWhenAsked == syncIsOn(), mode == .keepFiles || mode == removalPreferences.deletionMode else {
                 presentAlert(RemovalText.libraryChanged)
                 return false
@@ -76,11 +76,14 @@ extension LibraryViewModel {
     /// dropped. A book whose package cannot be marked stays in the library,
     /// and a bookInfo.json that cannot be deleted does not undo the removal;
     /// either problem is reported through the library's error alert.
+    ///
+    /// A package that another book uses too stays that book's, unmarked and
+    /// with its record. Remove & Delete refuses such a book, so this is the
+    /// listener's one way to take it off the list.
     func removeBooksFromLibraryOnly(_ books: [Book]) {
         var refused: [String] = []
         var recordsLeft: [String] = []
         var removedAny = false
-        // Retiring a package also deletes its record, which another owner may need.
         let shared = sharedPackages()
         for requested in books {
             // The confirmation captured these books when it opened. Act on
@@ -88,7 +91,7 @@ extension LibraryViewModel {
             // package is now; a book no longer listed needs nothing.
             guard let current = bookByID(requested.id) else { continue }
             if let refusal = removalTargetChanged(requested, current: current) ?? removalRefusalWhileMoving(current)
-                ?? packageRemovalRefusal(current, shared: shared) {
+                ?? packageRemovalRefusal(current, shared: []) {
                 refused.append(refusal)
                 continue
             }
@@ -102,10 +105,13 @@ extension LibraryViewModel {
             readerCloser(current.id)
             // The reader saved its place in the row as it closed.
             guard let book = bookByID(current.id) else { continue }
+            // Asked again for each: the last of several books that share a
+            // package has it alone once the others have gone, and it is marked.
+            let isShared = shared.contains(RecentlyDeleted.Recovery.key(book)) && isPackageNamed(like: book, besides: book.id)
             do {
                 try requireNothingWrites(into: book)
                 let retirement = try SyncCenter.shared.removing(book.id, from: self) {
-                    try LibraryPersistenceService.retirePackage(of: book)
+                    isShared ? LibraryPersistenceService.leaveSharedPackage(of: book) : try LibraryPersistenceService.retirePackage(of: book)
                 }
                 if let error = retirement.recordDeletionError {
                     recordsLeft.append("\(book.title): \(error.localizedDescription)")
@@ -115,6 +121,7 @@ extension LibraryViewModel {
                 continue
             }
             library.removeBook(id: book.id)
+            if isShared { handOverPackage(of: book) }
             // The pending choices live outside the package, which the listener asked to keep.
             HeldTextReadings.remove(book.id)
             removedAny = true

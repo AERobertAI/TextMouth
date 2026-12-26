@@ -337,25 +337,45 @@ final class LibraryOnlyRemovalTests: XCTestCase {
         XCTAssertEqual(try packageSnapshot(of: moved), before)
     }
 
-    /// Retiring a legacy package shared with another row would erase that row's bookInfo.json.
-    /// The refusal leaves the record and the reader untouched, just as Remove & Delete does.
+    /// Remove & Delete refuses a book whose files are another's too, so
+    /// Remove from Library Only must take it off the list. Retiring the
+    /// package would erase the other book's record and drop its saves: it is
+    /// left as it is, and the last book that names it is removed as ever.
     @MainActor
-    func testLibraryOnlyRemovalCannotRetireAnotherBooksPackage() throws {
+    func testABookLeavesThePackageItSharesToTheOther() throws {
         let owner = try makePackage(title: "The timetable")
         let other = Book(
             title: "Earlier listing", format: owner.format, filePath: owner.filePath, md5Hash: owner.md5Hash,
             folderPath: owner.folderPath, tmbDirectoryName: owner.tmbDirectoryName
         )
+        // The record names the book that goes, as after it was saved last.
+        try other.saveBookInfoThrowing()
         let model = LibraryViewModel(initializeServices: false)
         model.library = Library(books: [owner, other])
-        model.readerCloser = { _ in XCTFail("Closed a reader for a shared package") }
-        let before = try packageSnapshot(of: owner)
+        var closed: [UUID] = []
+        model.readerCloser = { closed.append($0) }
+        model.playingBookID = { other.id }
+        XCTAssertEqual(model.deletionMessage("Remove?", deleting: [other]), "Remove?", "Deleting it is refused, so it plays on")
+        XCTAssertNotEqual(model.deletionMessage("Remove?", deleting: [other], keepingFiles: true), "Remove?")
 
-        model.removeBooksFromLibraryOnly([other])
+        model.confirmRemoval(of: [other], mode: .keepFiles, syncWhenAsked: false, syncIsOn: { false }) { _ in }
+        LibraryPersistenceService.saveBookInfo(for: other)
+        LibraryPersistenceService.flushPendingSave()
 
-        XCTAssertTrue(model.errorMessage?.contains(RemovalText.filesAreShared) == true)
-        XCTAssertEqual(model.library.books.map(\.id), [owner.id, other.id])
-        XCTAssertEqual(try packageSnapshot(of: owner), before)
+        XCTAssertNil(model.errorMessage)
+        XCTAssertEqual(closed, [other.id])
+        XCTAssertEqual(model.library.books.map(\.id), [owner.id])
+        XCTAssertFalse(exists(marker(of: owner)))
+        XCTAssertTrue(exists(URL(fileURLWithPath: owner.filePath)))
+        XCTAssertEqual(try BookInfo.load(from: owner.tmbDirectory).metadata.bookID, owner.id)
+
+        // Both at once: the last one has the package alone, and it is marked.
+        model.library = Library(books: [owner, other.withID(UUID())])
+        model.removeBooksFromLibraryOnly(model.library.books)
+        XCTAssertNil(model.errorMessage)
+        XCTAssertEqual(model.library.books, [])
+        XCTAssertTrue(exists(marker(of: owner)))
+        XCTAssertFalse(exists(record(of: owner)))
     }
 
     /// Remove from Library Only takes the row out, marks the package, and
