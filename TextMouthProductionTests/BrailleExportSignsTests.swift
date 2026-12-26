@@ -323,6 +323,17 @@ final class BrailleExportSignsTests: XCTestCase {
     }
     #endif
 
+    /// en-gb-g1.utb spells out "com" after a hyphen. With the nonbreaking hyphen
+    /// the reader used to lose all three letters, reading "e − merce" (B316).
+    func testBritishNonbreakingHyphenKeepsComInTheWord() throws {
+        let table = try tableOfThisDevice(british)
+        let words = ["e-commerce", "non-commercial", "self-composed"]
+        let firm = words.map { $0.replacingOccurrences(of: "-", with: "\u{2011}") }
+        let cells = try BrailleTranslator.translate(firm, table: table, direction: .printToBraille, workingIn: work)
+        XCTAssertEqual(cells, try BrailleTranslator.translate(words, table: table, direction: .printToBraille, workingIn: work))
+        XCTAssertEqual(try BrailleTranslator.translate(cells, table: table, direction: .brailleToPrint, workingIn: work), words)
+    }
+
     /// The other tables with eight dots for a mark in some places, or everywhere: Hungarian's "’" that closes no word, Hebrew's
     /// "[" that opens none, the hyphen at which no line ends, Swedish's "«", and Norwegian's "¹".
     func testMarksOfOtherLanguagesInSixDots() throws {

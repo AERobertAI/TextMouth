@@ -7967,6 +7967,9 @@ translate_record(const char *table, int forward, const table_emphasis *emphasis,
  * these rules both write the same.
  */
 static const char *const BRITISH_SHORTFORMS[] = {
+	/* Apply en-gb-g1.utb's "always -com" after the nonbreaking hyphen too. Otherwise en-GB-g2.ctb's
+	   "begword com 36" gives "e‑commerce" two adjacent ⠤ cells and it reads back as "e − merce". */
+	"noback always \\x2011com 36-14-135-134",
 	/* "Lower contractions should not be used at the beginning of a word when unspaced from" a sign of arithmetic (6.5.4),
 	   ⠰ and ⠖, ⠶, ⠦, ⠲, or ⠤ (`british_sign`). */
 	"match \\x2830[\\x2816\\x2836\\x2826\\x2832\\x2824] en - 15-1345",
