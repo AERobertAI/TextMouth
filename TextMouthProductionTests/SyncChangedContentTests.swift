@@ -384,6 +384,27 @@ final class SyncChangedContentTests: XCTestCase {
         XCTAssertTrue(phone.host.updates.isEmpty)
     }
 
+    /// The book's checksum alone can't tell the host that it still needs to read the picture descriptions
+    /// it received just before a stop. They change the words of the book without changing its source (FU109).
+    func testAStopBeforeSavingDoesNotLeaveTheOldDescriptionsInTheText() async throws {
+        let world = try await makeWorld()
+        try write("{\"pictures\":2,\"described\":\"the receipts\"}", as: Name.descriptions, in: world.macPackage)
+        await sync(world.mac)
+        let saved = world.phone.host.library
+        world.phone.host.savesRows = false
+        await sync(world.phone)
+        XCTAssertEqual(world.phone.host.updates.first?.changedPaths, [Name.descriptions])
+
+        let phone = try restartPhone(of: world, with: saved)
+        await sync(phone)
+        let update = try XCTUnwrap(phone.host.updates.first)
+        XCTAssertFalse(update.changedContent)
+        XCTAssertTrue(update.readsTextAgain(ofAudiobook: false))
+        XCTAssertFalse(update.readsTextAgain(ofAudiobook: true))
+        await sync(phone)
+        XCTAssertEqual(phone.host.updates.count, 1)
+    }
+
     /// A new device downloads a book whose text in the sync folder is damaged for good, no device having those bytes any
     /// more (B275). The book comes, and reads as whole. When a person had changed that text and nothing else brings the
     /// change, the listener hears of it, once, and not of a text that was only read from the book. Where the text is whole,

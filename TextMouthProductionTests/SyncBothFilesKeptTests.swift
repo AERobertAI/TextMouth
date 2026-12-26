@@ -64,10 +64,14 @@ final class SyncBothFilesKeptTests: XCTestCase {
         return result.manifestName
     }
 
-    /// Has `device`, whose row names `source`, take `version`.
+    /// Has `device`, whose row names `source`, take `version` and report any kept copy, as the sync center does.
     @discardableResult
     private func take(_ version: String, on device: Device, source: String? = nil) async throws -> StoreUpdateOutcome {
-        try await device.fetch.update(package: device.package, to: version, takesDerivedText: false, source: source ?? minutes)
+        let outcome = try await device.fetch.update(package: device.package, to: version, takesDerivedText: false, source: source ?? minutes)
+        if outcome.keptBothFiles {
+            try StoreFetch.reportedKeptFiles(in: device.package, bookID: bookID, storeID: device.backup.storeID, manifest: version)
+        }
+        return outcome
     }
 
     /// The manifest of `version`, from the store.

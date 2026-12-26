@@ -1612,6 +1612,15 @@ struct SyncCenterEnvironment {
                           current.bookFileURL == row.bookFileURL, current.md5Hash == row.md5Hash else { continue }
                 }
                 host.syncDidUpdateContent(bookID: book.id, content: update.content, outcome: outcome)
+                if outcome.keptBothFiles {
+                    // A stop before the host was told leaves the notice due. At worst a failed write here
+                    // lets the listener hear it again. It must not hold back an otherwise complete update.
+                    let currentPackage = host.syncPackage(of: row).url
+                    _ = await OffMainWork.run {
+                        try? StoreFetch.reportedKeptFiles(in: currentPackage, bookID: id, storeID: storeID, manifest: update.content.manifest)
+                    }
+                    guard self.engine === engine else { break }
+                }
                 await noteTurned([book], with: engine, host: host)
                 landed.insert(key)
             } catch SyncProblem.notASyncFolder {
