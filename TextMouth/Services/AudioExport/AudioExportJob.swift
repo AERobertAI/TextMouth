@@ -40,6 +40,10 @@ enum AudioExportJob {
     /// never stands more than this away from its words.
     static let lengthTolerance = ImportAudioConverter.soundLengthError
 
+    /// The name the power assertion is held under, as `pmset -g assertions`
+    /// lists it.
+    static let powerAssertionReason = "TextMouth is converting an audiobook for an export" // l10n: no (the name of a power assertion, which pmset lists)
+
     /// Converts `source` to `format` as the new file `scratch`, tagged with
     /// its title, `author`, and `details`, telling `progress` how far it is,
     /// from 0 to 1.

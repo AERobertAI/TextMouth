@@ -128,7 +128,8 @@ extension BookExportService {
     /// of tracks, as `conversion` asks (`AudioExportJob`), tagged with the
     /// book's title and author, and the narrator, series, and number the
     /// library knows, telling `progress` how far it is. It is made as every
-    /// exported file is, in a scratch folder, and delivered once whole.
+    /// exported file is, in a scratch folder, and delivered once whole. A Mac
+    /// left idle stays awake for it, as for a speech export.
     /// - Returns: The chapters it couldn't hold; nil when it has them all.
     /// - Throws: as `AudioExportJob.run` and `audioSource` do.
     static func writeConvertedAudio(
@@ -147,19 +148,21 @@ extension BookExportService {
         let details = try? access.read(package) { try BookInfo.load(from: package) }.metadata.details
         var chapters: (kept: Int, total: Int)?
         try writeThroughScratchFile(to: target, cancellation: cancellation, delivery: delivery) { scratch in
-            chapters = try AudioExportJob.run(
-                source,
-                as: conversion.format,
-                author: book.author,
-                details: details?.over(NamedDetails()) ?? NamedDetails(),
-                to: scratch,
-                room: AudioExportJob.Room(
-                    target: target.deletingLastPathComponent(), copies: delivery.copies,
-                    freeSpace: environment.freeSpace, sameVolume: environment.sameVolume
-                ),
-                cancellation: cancellation,
-                progress: progress
-            )
+            chapters = try environment.power.whileHeld(reason: AudioExportJob.powerAssertionReason) {
+                try AudioExportJob.run(
+                    source,
+                    as: conversion.format,
+                    author: book.author,
+                    details: details?.over(NamedDetails()) ?? NamedDetails(),
+                    to: scratch,
+                    room: AudioExportJob.Room(
+                        target: target.deletingLastPathComponent(), copies: delivery.copies,
+                        freeSpace: environment.freeSpace, sameVolume: environment.sameVolume
+                    ),
+                    cancellation: cancellation,
+                    progress: progress
+                )
+            }
         }
         return chapters.map { BookExportChapterLoss(fileName: target.lastPathComponent, kept: $0.kept, total: $0.total) }
     }

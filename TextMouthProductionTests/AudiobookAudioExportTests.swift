@@ -239,6 +239,28 @@ final class AudiobookAudioExportTests: XCTestCase {
         XCTAssertEqual(try names(in: destination), [])
     }
 
+    /// A Mac left idle is kept awake while audio is converted, once for each
+    /// file, and let go when the conversion fails too.
+    func testTheMacStaysAwakeWhileAudioIsConverted() throws {
+        let world = try makeIntegrationWorld("Audio Awake")
+        let book = try world.makeSilentAudioBook(title: "Tide Clock Recordings", trackDurations: [1, 1])
+        let held = ["hold \(AudioExportJob.powerAssertionReason)", "release 7"]
+        for (joined, room) in [(true, Int64.max), (false, .max), (true, 1_000)] {
+            let power = RecordedPower()
+            var speech = SpeechExportContext.live
+            speech.environment.power = power.assertion
+            speech.environment.freeSpace = { _ in room }
+
+            let outcome = BookExportService.export(
+                [BookExportService.offer(for: book)], kinds: [.audio], conversions: conversions(.m4b, joined: joined),
+                to: try makeSandboxDirectory("Audio Awake Folder \(joined) \(room)"), speech: speech
+            )
+
+            XCTAssertEqual(outcome.failures.isEmpty, room == .max)
+            XCTAssertEqual(power.entries, joined ? held : held + held)
+        }
+    }
+
     /// A WAVE file holds 4 GB and an AIFF file 2 GB, which a long book passes:
     /// it is refused before it is begun, with both sizes. The others hold any.
     func testAFileLargerThanItsFormatHoldsIsRefused() throws {

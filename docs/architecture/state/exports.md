@@ -111,6 +111,7 @@ An audiobook's audio converted (FMT30): joined into one file, or track by track.
   The file is opened afterwards, and its length may differ from the tracks' by ImportAudioConverter.soundLengthError at most (B266).
 - A chapter list exported with it names the converted files (BookExportService.entries(_:in:…)).
 - How others observe it: BookExportOutcome.chapterLosses names a file without every chapter, and BookExportProgress.audio is how much of the file under way is done.
+  The Mac is held awake by SpeechExportPower, as for spoken audio.
   On the iPhone a conversion asks for the continued processing task, as spoken audio does, but its sheet stays open.
 - Not done: the iPhone's sheet closing on a conversion, a Mac quit that waits for one, and a cover in FLAC and MP3 files.
 
