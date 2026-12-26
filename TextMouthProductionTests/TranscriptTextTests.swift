@@ -1219,13 +1219,27 @@ final class TranscriptTextTests: XCTestCase {
             row.setSkippedHeadings([SkippedHeading(level: 1, label: "Index", chapterIndex: 1, characterOffset: 0)])
         }
         let merged = try XCTUnwrap(world.library.bookByID(book.id))
-        reader.takeSyncedReadingState(SyncedReadingState(bookID: book.id, state: merged.readingState, device: "iPhone"))
+        world.library.syncedReadingStates.send(SyncedReadingState(bookID: book.id, state: merged.readingState, device: "iPhone"))
         XCTAssertEqual(reader.currentCharacterOffset, 51)
         reader.pause(playingPauseSound: false)
-        reader.chooseNarrationText(false)
+        NarrationChoice.save(prefersText: false, for: book.id)
         XCTAssertFalse(reader.isPlaybackUnderWay)
-        reader.restartPlaybackAtCursor()
+        // Read the actual package, including the skip IDs that older
+        // readers use. The only preference saved is outside the package.
+        LibraryPersistenceService.flushPendingSave()
+        let record = try BookInfo.load(from: book.tmbDirectory)
+        XCTAssertEqual(record.state.readingPosition?.characterOffset, 51)
+        XCTAssertEqual(record.bookmarks.map(\.label), ["Call before boarding", "Check the return"])
+        XCTAssertEqual(record.bookmarks.map(\.characterOffset), [31, 52])
+        XCTAssertEqual(record.state.skippedHeadingIDs, merged.skippedHeadingIDs)
+        XCTAssertEqual(record.state.skippedHeadings, merged.skippedHeadings)
+
+        // Exercise Play's choice of backend. Forcing a restart here would
+        // bypass the very decision the paused switch needs to change.
+        reader.playOrResume()
         XCTAssertTrue(reader.usesAudioPlayer)
+        XCTAssertTrue(reader.audioPlaybackService.isPlaying)
+        XCTAssertEqual(reader.currentCharacterOffset, 51)
         oldEnd?()
         XCTAssertEqual(reader.currentChapterIndex, 0)
         XCTAssertEqual(reader.bookmarks, merged.bookmarks)
