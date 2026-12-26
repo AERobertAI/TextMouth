@@ -2,6 +2,7 @@ import AVFoundation
 import os
 import XCTest
 @testable import TextMouth
+@testable import TextMouthBase
 @testable import TextMouthExport
 @testable import TextMouthParsers
 
@@ -256,6 +257,41 @@ final class AudiobookAudioExportTests: XCTestCase {
         XCTAssertTrue(outcome.exported.isEmpty)
         XCTAssertTrue(try names(in: folder).isEmpty)
         XCTAssertEqual(try Data(contentsOf: first), bytes)
+    }
+
+    /// A sync can put the date back after writing new samples in place.
+    /// The same file number, byte count and date do not prove this is
+    /// still the recording that was offered.
+    func testAnEditThatKeptTheSizeAndDateStillInvalidatesTheOffer() throws {
+        let world = try makeIntegrationWorld("Audio In Place")
+        let book = try world.makeSilentAudioFileBook(title: "Lading Fees", duration: 1)
+        let file = book.bookFileURL
+        let date = Date(timeIntervalSince1970: 1_500_000_000)
+        try FileManager.default.setAttributes([.modificationDate: date], ofItemAtPath: file.path)
+        let offer = BookExportService.offer(for: book)
+        let identity = try XCTUnwrap(BookExportService.ItemIdentity(ofItemAt: file))
+        let stamp = try XCTUnwrap(FileStamp(of: file))
+        let before = try Data(contentsOf: file)
+        let handle = try FileHandle(forWritingTo: file)
+        defer { try? handle.close() }
+        let end = try handle.seekToEnd()
+        guard end > 0, let last = before.last else { return XCTFail("The sample was empty") }
+        try handle.seek(toOffset: end - 1)
+        try handle.write(contentsOf: Data([last ^ 1]))
+        try handle.synchronize()
+        try FileManager.default.setAttributes([.modificationDate: date], ofItemAtPath: file.path)
+        XCTAssertEqual(BookExportService.ItemIdentity(ofItemAt: file), identity)
+        XCTAssertEqual(FileStamp(of: file), stamp)
+        let edited = try Data(contentsOf: file)
+        XCTAssertNotEqual(edited, before)
+        let destination = try makeSandboxDirectory("Audio In Place Result")
+        for choices in [[:], conversions(.wav)] {
+            let outcome = BookExportService.export([offer], kinds: [.audio], conversions: choices, to: destination)
+            XCTAssertEqual(outcome.failures.map(\.reason), [AudioExportError.changedSource(file.lastPathComponent).localizedDescription])
+            XCTAssertTrue(outcome.exported.isEmpty)
+            XCTAssertTrue(try names(in: destination).isEmpty)
+            XCTAssertEqual(try Data(contentsOf: file), edited)
+        }
     }
 
     /// A sync can remove the index along with a track. Relisting the

@@ -2,6 +2,7 @@ import Foundation
 import TextMouthBase
 import TextMouthExport
 import TextMouthParsers
+import TextMouthSearch
 
 // MARK: - What Is Asked
 
@@ -64,7 +65,9 @@ struct AudioExportSource: Equatable, Sendable {
         let title: String
         /// The item the listener was offered and the version of its contents.
         private let identity: BookExportService.ItemIdentity?
-        private let stamp: FileStamp?
+        // An in-place write can leave the size and modification date
+        // unchanged. The status-change time still records the edit.
+        private let stamp: ContentFileIdentity?
 
         /// Collect metadata without reading or downloading any sound.
         init(path: String, in folder: URL, name: String, title: String) {
@@ -73,7 +76,7 @@ struct AudioExportSource: Equatable, Sendable {
             self.title = title
             let url = folder.appendingPathComponent(path)
             (identity, stamp) = DatalessFiles.withoutDownloading {
-                (BookExportService.ItemIdentity(ofItemAt: url), FileStamp(of: url))
+                (BookExportService.ItemIdentity(ofItemAt: url), ContentFileIdentity(of: url))
             }
         }
 
@@ -84,7 +87,7 @@ struct AudioExportSource: Equatable, Sendable {
         /// or a different track now reachable under the same capitals.
         func check(at url: URL) throws {
             guard let current = BookExportService.ItemIdentity(ofItemAt: url),
-                  let contents = FileStamp(of: url) else {
+                  let contents = ContentFileIdentity(of: url) else {
                 throw AudioExportError.missingTrack(url.lastPathComponent)
             }
             guard current == identity, contents == stamp else {
