@@ -5,6 +5,26 @@ import XCTest
 @testable import TextMouthSearch
 @testable import TextMouthParsers
 
+extension XCTestCase {
+    /// Search in Book and Search Library both cancel a pending task as
+    /// their screen closes. A separate delayed callback could still speak
+    /// after that task ended, so listen past the phone's full typing pause.
+    @MainActor
+    func waitForCancelledPhoneSearch(
+        _ task: Task<Void, Never>, file: StaticString = #filePath, line: UInt = #line
+    ) async throws {
+        XCTAssertTrue(task.isCancelled, "Leaving did not cancel the pending search", file: file, line: line)
+        let ended = expectation(description: "The cancelled search ended")
+        ended.assertForOverFulfill = false
+        Task {
+            await task.value
+            ended.fulfill()
+        }
+        await fulfillment(of: [ended], timeout: 10)
+        try await Task.sleep(for: .milliseconds(1_400))
+    }
+}
+
 /// The phone's Search in Book, in the parts the Mac's test host can run: its
 /// words, what each result's row says, and the model that runs its searches
 /// over the Mac's own engine. The sheet itself is iOS's alone, and the
@@ -223,7 +243,7 @@ final class PhoneBookSearchTests: XCTestCase {
 
         let earliest = ContinuousClock.now.advanced(by: .seconds(1))
         model.query = "ferry"
-        XCTAssertEqual(model.status, .searching)
+        XCTAssertEqual(model.status, .searching, "The search ran before typing had paused for a second")
         XCTAssertEqual(model.results, [])
         let status = model.$status.sink { value in
             if value != .searching { XCTAssertGreaterThanOrEqual(ContinuousClock.now, earliest, "The search ended early") }
@@ -300,9 +320,10 @@ final class PhoneBookSearchTests: XCTestCase {
         let model = Self.source(chapters: ["The ferry left late."]).makeModel { said.append($0) }
 
         model.query = "ferry"
-        let pending = model.searchTask
+        let pending = try XCTUnwrap(model.searchTask)
         model.cancelSearch()
-        await pending?.value
+        XCTAssertNil(model.searchTask, "Leaving left the search under way")
+        try await waitForCancelledPhoneSearch(pending)
 
         XCTAssertEqual(said, [])
         XCTAssertEqual(model.results, [])

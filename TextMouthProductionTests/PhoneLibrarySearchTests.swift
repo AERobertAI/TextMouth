@@ -242,7 +242,7 @@ final class PhoneLibrarySearchTests: XCTestCase {
         XCTAssertEqual(Mirror(reflecting: world.model).descendant("debounceInterval") as? Duration, .seconds(1))
         let earliest = ContinuousClock.now.advanced(by: .seconds(1))
         world.model.query = "ferry"
-        XCTAssertTrue(world.model.status.isSearching)
+        XCTAssertTrue(world.model.status.isSearching, "The search ran before typing had paused for a second")
         XCTAssertEqual(world.model.groups.count, 0)
         let status = world.model.$status.sink { value in
             if !value.isSearching { XCTAssertGreaterThanOrEqual(ContinuousClock.now, earliest, "The search ended early") }
@@ -327,16 +327,9 @@ final class PhoneLibrarySearchTests: XCTestCase {
         model.screenClosed()
         XCTAssertNil(model.searchTask, "Leaving left the search under way")
         XCTAssertTrue(model.searchWasCutOff)
-        // Merely clearing the reference and discarding stale results would
-        // hide a search left running. Wait for the cancelled task to return.
-        XCTAssertTrue(waiting.isCancelled, "Leaving did not cancel the pending search")
-        let ended = expectation(description: "The cancelled search ended")
-        ended.assertForOverFulfill = false
-        Task {
-            await waiting.value
-            ended.fulfill()
-        }
-        await fulfillment(of: [ended], timeout: 10)
+        // Check before reopening, which would give a delayed callback a
+        // screen to speak on and make its words look like the new search's.
+        try await waitForCancelledPhoneSearch(waiting)
         XCTAssertNil(world.asked.firstRead, "The search read books for a screen that had gone")
         XCTAssertEqual(model.groups.count, 0, "A search listed results for a screen that had gone")
         XCTAssertEqual(world.said.words, [], "A search spoke for a screen that had gone")
