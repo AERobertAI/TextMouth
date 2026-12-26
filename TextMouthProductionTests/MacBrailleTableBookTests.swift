@@ -450,14 +450,17 @@ final class MacBrailleTableBookTests: XCTestCase {
         )
         let options = BrailleExportOptions(table: swedish)
         let brf = folder.appendingPathComponent("bok.brf")
+        let pef = folder.appendingPathComponent("bok.pef")
         try MacBrailleTableCheck.$verdicts.withValue(MacBrailleTableCheck.Verdicts()) {
             _ = try BRFExportWriter().write(quoted, options: options, to: brf, cancellation: BookExportCancellation())
-            XCTAssertNoThrow(try PEFExportWriter().write(
-                quoted, options: options, to: folder.appendingPathComponent("bok.pef"), cancellation: BookExportCancellation()
-            ))
+            _ = try PEFExportWriter().write(quoted, options: options, to: pef, cancellation: BookExportCancellation())
         }
+        // Swedish's dot 5 around liblouis's code is a double quote in en-us-brf.dis. Both files keep
+        // the backslash as its six-dot part (BrailleFileWriter).
         let text = try String(contentsOf: brf, encoding: .ascii)
-        XCTAssertTrue(text.contains("SA ;HEJ7B '\\YAFFDB'"), text)
+        XCTAssertTrue(text.contains("SA ;HEJ7B \"\\YAFFDB\""), text)
+        let xml = try String(contentsOf: pef, encoding: .utf8)
+        XCTAssertTrue(xml.contains("⠐⠳⠽⠁⠋⠋⠙⠃⠐"), xml)
     }
 
     /// A table that writes a rare symbol in eight-dot computer braille stays

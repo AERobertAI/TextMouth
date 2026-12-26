@@ -303,6 +303,17 @@ final class BrailleExportSignsTests: XCTestCase {
         )
     }
 
+    /// el.ctb's prepunc and postpunc signs for a double quote, as in "α". A symbol with
+    /// no letter or punctuation class used to get two closing signs, or the pair reversed.
+    func testGreekQuotesAroundASymbolOpenAndClose() throws {
+        try assertCells(
+            [
+                ("\"+\"", "⠠⠦⠬⠴⠄"), ("\"☐\"!", "⠠⠦⠄⡳⠰⠭⠃⠋⠁⠚⠄⠴⠄⠖"),
+                ("(\" δ \")", "⠶⠠⠦⠀⠙⠀⠴⠄⠶"), ("\"(\" και \"+\"", "⠠⠦⠶⠴⠄⠀⠅⠣⠀⠠⠦⠬⠴⠄"),
+            ], "el.ctb"
+        )
+    }
+
     /// Greek's question mark, semicolon, dash and curled quotation marks as books type them were written as codes: "Τι;" ended
     /// in '\x003b', cell for cell.
     func testGreekMarksAsBooksTypeThem() throws {
@@ -311,6 +322,30 @@ final class BrailleExportSignsTests: XCTestCase {
         )
     }
     #endif
+
+    /// en-gb-g1.utb spells out "com" after a hyphen. With the nonbreaking hyphen
+    /// the reader used to lose all three letters, reading "e − merce" (B316).
+    func testBritishNonbreakingHyphenKeepsComInTheWord() throws {
+        let table = try tableOfThisDevice(british)
+        let words = ["e-commerce", "non-commercial", "self-composed"]
+        let firm = words.map { $0.replacingOccurrences(of: "-", with: "\u{2011}") }
+        let cells = try BrailleTranslator.translate(firm, table: table, direction: .printToBraille, workingIn: work)
+        XCTAssertEqual(cells, try BrailleTranslator.translate(words, table: table, direction: .printToBraille, workingIn: work))
+        XCTAssertEqual(try BrailleTranslator.translate(cells, table: table, direction: .brailleToPrint, workingIn: work), words)
+    }
+
+    /// The capitals of Bashkir's own letters are written as the small ones, as its table writes all others, and Hungarian's "ź" as
+    /// its "ž". With eight dots for them, a book with one of them wasn't exported (B316).
+    func testLettersThatATableHadInEightDots() throws {
+        let bashkir = try tableOfThisDevice("ba.utb"), own = "ӘӨҠҒҪҘҺҮҢ"
+        let cells = try BrailleTranslator.translate(
+            [own, own.lowercased(), "Һәм Өфө", "БАШҠОРТ", "5 Ҡ"], table: bashkir, direction: .printToBraille, workingIn: work
+        )
+        XCTAssertEqual(cells, ["⠜⠣⠩⠻⠌⠬⠧⠽⠹", "⠜⠣⠩⠻⠌⠬⠧⠽⠹", "⠧⠜⠍⠀⠣⠋⠣", "⠃⠁⠱⠩⠕⠗⠞", "⠼⠑⠀⠩"])
+        try assertCells(
+            [("Łódź", "⠇⠪⠙⠣"), ("Łódź–Warszawa", "⠇⠪⠙⠣⠤⠤⠺⠁⠗⠱⠁⠺⠁"), ("\u{2512}\u{2571}", "⠶⠢")], tableOfThisDevice("hu-hu-g2.ctb")
+        )
+    }
 
     /// The other tables with eight dots for a mark in some places, or everywhere: Hungarian's "’" that closes no word, Hebrew's
     /// "[" that opens none, the hyphen at which no line ends, Swedish's "«", and Norwegian's "¹".
@@ -324,17 +359,31 @@ final class BrailleExportSignsTests: XCTestCase {
         try assertCells([("ord¹", "⠕⠗⠙⠨⠼⠁"), ("1¹", "⠼⠁⠨⠁")], tableOfThisDevice("no-no-g1.ctb"))
     }
 
-    /// A character with an eight-dot unknown sign is written as its code. The letters on either side keep
-    /// their table's signs: lou_translate gives Swedish's isolated a and b a ⠒ each, but none in ab or cd.
+    /// Liblouis 3.39 with only the eight-dot undefined rule omitted. The apostrophe around the code is
+    /// dot 3 in lt-6dot.utb and dot 5 in sv-6common.uti. Swedish also signs an isolated a and b, as
+    /// lou_translate does with the unchanged table, but leaves the pairs ab and cd unmarked.
     func testACharacterTheTableDoesNotKnowIsWrittenAsItsCode() throws {
-        let box = "⠄⡳⠭⠃⠋⠁⠚⠄" // '\x2610'
-        for (name, a, b) in [("lt-6dot.utb", "⠁", "⠃"), ("sv-g1.ctb", "⠒⠁", "⠒⠃")] {
+        for (name, quote, a, b) in [("lt-6dot.utb", "⠄", "⠁", "⠃"), ("sv-g1.ctb", "⠐", "⠒⠁", "⠒⠃")] {
+            let box = quote + "⡳⠭⠃⠋⠁⠚" + quote
+            let faces = "\(quote)⡳⠽⠁⠋⠋⠙⠃\(quote)\(quote)⡳⠽⠁⠋⠋⠙⠉\(quote)"
             try assertCells(
-                [
-                    ("a\u{2610}b", a + box + b), ("ab\u{2610}cd", "⠁⠃" + box + "⠉⠙"),
-                    ("\u{1F642}\u{1F643}", "⠄⡳⠽⠁⠋⠋⠙⠃⠄⠄⡳⠽⠁⠋⠋⠙⠉⠄"),
-                ], tableOfThisDevice(name)
+                [("a\u{2610}b", a + box + b), ("ab\u{2610}cd", "⠁⠃" + box + "⠉⠙"), ("\u{1F642}\u{1F643}", faces)],
+                tableOfThisDevice(name)
             )
+        }
+        // lt-6dot.utb explicitly gives the replacement character the very same eight-dot sign.
+        try assertCells([("\u{FFFD}", "⠄⡳⠭⠋⠋⠋⠙⠄")], tableOfThisDevice("lt-6dot.utb"))
+    }
+
+    /// Every other table that includes sv-6common.uti uses its punctuation too. The longest escape
+    /// is liblouis 3.39's '\z0010fffd' with that file's undefined rule omitted.
+    func testSwedishEscapePunctuationInEveryTableThatUsesIt() throws {
+        var tables = ["sv-g0.utb", "sv-g1.ctb", "sv-g2.ctb"]
+        #if os(iOS)
+        tables += ["ovd-6g0.utb", "smi-6g0.utb", "sv-6g0d.utb", "sv-6g0p.utb", "sv-6g1d.ctb", "sv-6g2d.ctb"]
+        #endif
+        for name in tables {
+            try assertCells([("\u{10FFFD}", "⠐⡳⠵⠚⠚⠁⠚⠋⠋⠋⠙⠐")], tableOfThisDevice(name))
         }
     }
 

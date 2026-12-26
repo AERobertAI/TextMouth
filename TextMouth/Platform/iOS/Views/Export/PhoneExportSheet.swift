@@ -700,10 +700,10 @@ private struct PhoneExportQuestionAlert: ViewModifier {
         func body(content: Content) -> some View {
             content.alert(
                 prompt.pending?.title ?? "",
-                isPresented: Binding(
+                isPresented: .droppingRepeats(
                     get: { prompt.pending != nil },
                     set: { if !$0 { prompt.dismiss() } }
-                ).droppingRepeats,
+                ),
                 presenting: prompt.pending
             ) { question in
                 ForEach(question.choices, id: \.self) { choice in

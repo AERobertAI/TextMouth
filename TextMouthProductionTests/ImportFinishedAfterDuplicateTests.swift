@@ -1977,7 +1977,7 @@ final class ImportFinishedAfterDuplicateTests: XCTestCase {
     /// be published. The library hears the first alone.
     func testTheAlertsSecondClosingIsNotPublished() {
         model.presentAlert("The drive is full.")
-        let alert = Binding(get: { self.model.showError }, set: { self.model.showError = $0 }).droppingRepeats
+        let alert = Binding.droppingRepeats(model, \.showError)
         XCTAssertTrue(alert.wrappedValue)
         var changes = 0
         let watch = model.objectWillChange.sink { changes += 1 }

@@ -567,7 +567,7 @@ extension View {
     func rereadConfirmation<Model: BookRereadChoosing>(of model: Model) -> some View {
         alert(
             model.pending.map { model.confirmTitle(for: $0.option) } ?? "",
-            isPresented: Binding(get: { model.pending != nil }, set: { if !$0 { model.cancel() } }).droppingRepeats,
+            isPresented: .droppingRepeats(get: { model.pending != nil }, set: { if !$0 { model.cancel() } }),
             presenting: model.pending
         ) { confirmation in
             Button(TextEncodingWording.confirmButton) {
@@ -585,14 +585,24 @@ extension View {
 // MARK: - An Alert Whose State a Model Publishes
 
 extension Binding where Value == Bool {
-    /// This binding without the writes that change nothing, for an alert
-    /// bound to what a model publishes. As an alert closes, SwiftUI writes
-    /// false once more when it is false already, in the middle of updating the
-    /// views. `@Published` publishes that as well, which SwiftUI forbids there
-    /// ("Publishing changes from within view updates is not allowed, this will
-    /// cause undefined behavior"), and its `didSet` runs again.
-    var droppingRepeats: Binding {
-        Binding(get: { wrappedValue }, set: { if $0 != wrappedValue { wrappedValue = $0 } })
+    /// SwiftUI can write false a second time while updating the views after an alert closes.
+    /// Publishing then triggers a warning and runs the model's dismissal work twice.
+    /// Ask the model in the setter. A binding captured when the alert was up can still
+    /// read true during that update (SheetEscapeTests), and the same model can show another
+    /// question before the next dismissal.
+    @MainActor
+    static func droppingRepeats(
+        get: @escaping @MainActor () -> Bool, set: @escaping @MainActor (Bool) -> Void
+    ) -> Binding {
+        Binding(get: get, set: { value in
+            if get() != value { set(value) }
+        })
+    }
+
+    /// For a published flag, read the same property that a dismissal will write.
+    @MainActor
+    static func droppingRepeats<Model: AnyObject>(_ model: Model, _ flag: ReferenceWritableKeyPath<Model, Bool>) -> Binding {
+        .droppingRepeats(get: { model[keyPath: flag] }, set: { model[keyPath: flag] = $0 })
     }
 }
 

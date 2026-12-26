@@ -67,8 +67,7 @@
 #define MOST_ROOM 64
 
 /* The cells of output room that must be left over for a translation to be
-   believed (see `translate`): more than the 10 cells of the longest escape
-   liblouis writes for a character a table lacks. */
+   believed (see `translate`): more than the 12 cells of liblouis's '\z0010fffd'. */
 #define MIN_SPARE_ROOM 16
 
 /* A braille cell by its dots: the Unicode braille pattern U+2800 plus a bit
@@ -239,8 +238,10 @@ typedef struct {
 	/* Whose rules the table writes print by (`print_rules`), and whether it writes contractions (`writes_contractions`). */
 	int rules;
 	int is_written_contracted;
-	/* The table's sign for every character it doesn't know, when that has eight dots; otherwise 0 (`eight_dot_unknown_sign`). */
+	/* The eight-dot sign for an unknown character, or zero. Only tables with such a sign need the cells
+	   of the ASCII characters in liblouis's escapes (`look_up_unknown_sign`). */
 	widechar unknown_sign;
+	widechar escape_cells[128];
 } table_emphasis;
 
 /* The EBAE signs, as indexes of `table_emphasis.strippable`: italic's word
@@ -449,8 +450,7 @@ free_translation(translation *t) {
  * characters at a room of 64 also reported used=20. So a translation counts
  * only when it succeeded, used all of the input, and left at least
  * MIN_SPARE_ROOM cells of the room unwritten: a cut output ends within one
- * escape of the room's end, and the longest escape liblouis writes for one
- * character is 10 cells, so 16 spare cells prove nothing was cut. Otherwise
+ * escape of the room's end. Even '\z0010fffd' fits in 16 cells. Otherwise
  * the line is translated again with twice the room, from FIRST_ROOM to
  * MOST_ROOM times the input's length; a line that never leaves 16 cells over
  * is a failure (exit status 5). Back-translation is held to the same rule.
@@ -7672,55 +7672,72 @@ check_readable(const char *table, table_emphasis *emphasis) {
 }
 
 /*
- * The one cell that `table` writes for each character it doesn't know, when that has dot 7 or 8, as Swedish's ⣤ and
- * Lithuanian's ⢄ have; otherwise 0: most tables write the character's code, and Danish's and others a question mark.
+ * Look up the table's sign for a character it doesn't know. Only a single cell with dot 7 or 8 needs replacing.
+ * Use the table's own cells for the code, as liblouis does without an `undefined` rule (manual §2.15).
+ * For example, the apostrophe is dot 5 in sv-6common.uti and dot 3 in lt-6dot.utb. Return 0 on failure.
  */
-static widechar
-eight_dot_unknown_sign(const char *table) {
-	/* No character of Unicode, so no table has a rule for it; U+FFFF is liblouis's own end of a segment. */
+static int
+look_up_unknown_sign(const char *table, table_emphasis *emphasis) {
+	/* A noncharacter. U+FFFF, also a noncharacter, is liblouis's own end of a segment. */
 	static const widechar unknown[] = {0xFDD0};
+	static const widechar alphabet[] = {
+		'\'', '\\', 'x', 'y', 'z', '0', '1', '2', '3', '4', '5', '6', '7', '8', '9', 'a', 'b', 'c', 'd', 'e', 'f'
+	};
+	enum { LETTERS = sizeof alphabet / sizeof alphabet[0] };
+	widechar dots[LETTERS];
 	translation t;
-	widechar sign;
 	if (!translate(table, 1, unknown, NULL, 1, 0, &t)) return 0;
-	sign = t.length == 1 && (t.chars[0] & OWN_DOTS) != 0 ? t.chars[0] : 0;
+	if (t.length == 1 && (t.chars[0] & OWN_DOTS)) emphasis->unknown_sign = t.chars[0];
 	free_translation(&t);
-	return sign;
+	if (!emphasis->unknown_sign) return 1;
+	if (!lou_charToDots(table, alphabet, dots, LETTERS, ucBrl)) return 0;
+	for (int i = 0; i < LETTERS; i++) {
+		/* A multi-cell backslash has no display cell. liblouis then uses its own escape backslash. */
+		if (alphabet[i] == '\\' && dots[i] == CELL_BLANK) dots[i] = CELL_ESCAPE;
+		if (dots[i] == CELL_BLANK) return 0;
+		emphasis->escape_cells[alphabet[i]] = dots[i];
+	}
+	return 1;
 }
 
 /*
- * Writes the code of its character for each `sign` in `t` (`eight_dot_unknown_sign`), made from `print`: '\x2610' for "☐",
+ * Writes the code of each unknown character in `t` (`look_up_unknown_sign`), made from `print`: '\x2610' for "☐",
  * '\y1f642' for "🙂", cell for cell as liblouis writes it with a table that has no such sign. No file of TextMouth's holds
- * eight dots, so one emoji failed the export of the whole book. Returns 1, or 0 when memory runs out.
+ * eight dots, so one emoji failed the export of the whole book. Returns 1, or 0 with `t` empty when a position
+ * is invalid or memory runs out.
  */
 static int
-spell_unknown_characters(widechar sign, const widechar *print, translation *t) {
+spell_unknown_characters(const table_emphasis *emphasis, const widechar *print, int count, translation *t) {
 	/* '\z0010fffd', the longest code. */
 	enum { MOST_CELLS = 12 };
-	/* The cells of the digits 0 to 9, by the letters they share them with. */
-	static const char DIGITS[] = "jabcdefghi";
+	widechar sign = emphasis->unknown_sign;
 	int unknown = 0;
 	cell_list out = {0};
-	for (int i = 0; sign != 0 && i < t->length; i++) unknown += t->chars[i] == sign;
-	if (unknown == 0) return 1;
-	out.cells = malloc(((size_t)t->length + (size_t)unknown * MOST_CELLS) * sizeof(widechar));
-	if (out.cells == NULL) return 0;
 	for (int i = 0; i < t->length; i++) {
-		char code[MOST_CELLS];
+		if (t->chars[i] != sign) continue;
+		/* A code must name the character that made the cell. Never guess a missing position. */
+		if (t->input_pos[i] < 0 || t->input_pos[i] >= count) {
+			free_translation(t);
+			return 0;
+		}
+		unknown++;
+	}
+	if (unknown == 0) return 1;
+	/* Each code replaces one cell. Even (MAX_LINE * MOST_ROOM + 64) * MOST_CELLS fits in an int. */
+	if (!begin_mending(&out, (size_t)t->length + (size_t)unknown * (MOST_CELLS - 1), t)) return 0;
+	for (int i = 0; i < t->length; i++) {
+		char code[MOST_CELLS + 1];
 		unsigned character;
 		if (t->chars[i] != sign) {
 			put_cell(&out, t->chars[i]);
 			continue;
 		}
 		character = (unsigned)print[t->input_pos[i]];
-		snprintf(code, sizeof code, character < 0x10000 ? "x%04x" : character < 0x100000 ? "y%05x" : "z%08x", character);
-		put_cell(&out, CELL_3);
-		put_cell(&out, CELL_ESCAPE);
-		for (const char *c = code; *c != '\0'; c++) put_cell(&out, letter_cell(*c >= '0' && *c <= '9' ? DIGITS[*c - '0'] : *c));
-		put_cell(&out, CELL_3);
+		snprintf(code, sizeof code,
+				character < 0x10000 ? "'\\x%04x'" : character < 0x100000 ? "'\\y%05x'" : "'\\z%08x'", character);
+		for (const char *c = code; *c != '\0'; c++) put_cell(&out, emphasis->escape_cells[(unsigned char)*c]);
 	}
-	free(t->chars);
-	t->chars = out.cells;
-	t->length = out.count;
+	end_mending(&out, t);
 	/* The places in the print are those of the cells before. */
 	free(t->input_pos);
 	t->input_pos = NULL;
@@ -7743,7 +7760,6 @@ look_up_emphasis(const char *table, table_emphasis *emphasis) {
 	emphasis->signs_numbers = uses_code(emphasis, CODE_EBAE) && reads_signed_numbers(table);
 	emphasis->rules = print_rules(table, emphasis);
 	emphasis->is_written_contracted = (emphasis->rules == RULES_AMERICAN || emphasis->rules == RULES_BRITISH) && writes_contractions(table);
-	emphasis->unknown_sign = eight_dot_unknown_sign(table);
 }
 
 /*
@@ -7763,9 +7779,42 @@ settle_arabic_marks(const char *table, widechar *print, int count) {
 }
 
 /*
+ * el.ctb gives a straight double quote dots 235678 when neither its prepunc (6-236) nor its
+ * postpunc (356-3) rule fits. Keep every sign the table settled. For the rest, open a quotation
+ * at a word boundary and close an open one, even around a symbol the table doesn't know.
+ * As with mend_ueb_cells, the input positions belong to the original cells only.
+ */
+static int
+mend_greek_quotes(const widechar *print, int count, translation *t) {
+	const widechar undecided = CELL(D2 | D3 | D5 | D6 | D7 | D8);
+	int inside = 0, extra = 0;
+	cell_list out;
+	/* Only an undecided quote needs a second cell. */
+	for (int i = 0; i < t->length; i++) if (t->chars[i] == undecided) extra++;
+	if (extra == 0) return 1;
+	if (!begin_mending(&out, (size_t)t->length + extra, t)) return 0;
+	for (int i = 0; i < t->length; i++) {
+		int at = t->input_pos[i];
+		widechar cell = t->chars[i];
+		if (at >= 0 && at < count && print[at] == '"') {
+			if (cell == CELL_236) inside = 1;
+			else if (cell == CELL_356) inside = 0;
+			else if (cell == undecided) {
+				inside = !inside && at + 1 < count && begins_quotation(print, at);
+				put_cell(&out, inside ? CELL_6 : CELL_356);
+				cell = inside ? CELL_236 : CELL_3;
+			}
+		}
+		put_cell(&out, cell);
+	}
+	end_mending(&out, t);
+	return 1;
+}
+
+/*
  * Translate print to braille, settling punctuation and substitutions before
- * liblouis and mending the cells afterwards, then adding American emphasis,
- * and last the codes of characters the table doesn't know. Keep the caller's
+ * liblouis and mending the cells afterwards, then adding American emphasis.
+ * Other tables may need codes for characters they don't know. Keep the caller's
  * original American print for the read-back check. Return 0 on failure.
  */
 static int
@@ -7809,11 +7858,13 @@ write_braille(const char *table, const table_emphasis *emphasis, widechar *origi
 			starts[i] = -1;
 		}
 	}
-	ok = translate(table, 1, has_stand_ins ? stand_ins : print, typeform, count, 0, result) &&
-			mend(table, emphasis, print, count, result, starts);
+	ok = translate(table, 1, has_stand_ins ? stand_ins : print, typeform, count, 0, result);
+	/* Only the original translation has liblouis's positions. Mending English cells can change their count. */
+	if (ok && emphasis->unknown_sign) ok = spell_unknown_characters(emphasis, print, count, result);
+	else if (ok && strcmp(table_name(table), "el.ctb") == 0) ok = mend_greek_quotes(print, count, result);
+	else if (ok) ok = mend(table, emphasis, print, count, result, starts);
 	if (ok && styles != NULL && !is_styled_quotation(print, styles, count))
 		try_ebae_emphasis(table, emphasis, print, styles, count, starts, result, original, length);
-	if (ok) ok = spell_unknown_characters(emphasis->unknown_sign, print, result);
 done:
 	free(out.print);
 	free(out.typeform);
@@ -7916,6 +7967,9 @@ translate_record(const char *table, int forward, const table_emphasis *emphasis,
  * these rules both write the same.
  */
 static const char *const BRITISH_SHORTFORMS[] = {
+	/* Apply en-gb-g1.utb's "always -com" after the nonbreaking hyphen too. Otherwise en-GB-g2.ctb's
+	   "begword com 36" gives "e‑commerce" two adjacent ⠤ cells and it reads back as "e − merce". */
+	"noback always \\x2011com 36-14-135-134",
 	/* "Lower contractions should not be used at the beginning of a word when unspaced from" a sign of arithmetic (6.5.4),
 	   ⠰ and ⠖, ⠶, ⠦, ⠲, or ⠤ (`british_sign`). */
 	"match \\x2830[\\x2816\\x2836\\x2826\\x2832\\x2824] en - 15-1345",
@@ -8011,9 +8065,7 @@ static const char *const GREEK_MARKS[] = {
 	"noback always } 13456",
 	"noback always \\x00AB 236",
 	"noback always \\x00BB 356",
-	/* The straight quotation mark opens after a blank or an opening bracket, and closes elsewhere. */
-	"match %[^_]|[([{] \" %[a#.$] 6-236",
-	"noback always \" 356-3",
+	/* A straight double quote can have a symbol or a blank on both sides. See mend_greek_quotes. */
 	/* The marks as books have them. The table knows the Greek question mark and semicolon only as U+037E and U+0387, which
 	   Unicode takes for ";" and "·", the dash of dialogue only as "―", and no curled quotation marks. */
 	"noback always ; 26",
@@ -8035,12 +8087,37 @@ static const char *const HUNGARIAN_MARKS[] = {
 	"noback always \\x2018 236",
 	"noback always \\x2019 6-3",
 	"noback always \\x201E 236",
-	/* Between a letter and a dash the table takes a mark's own cell, a bracket's too, whatever the rules above say. */
+	/* The letter of a foreign name, "Łódź", as the table's "ž", the corner of a frame as its other corners, and a frame's
+	   two slanting lines as a character that the table doesn't know. */
+	"noback always \\x017A 126",
+	"noback always \\x2512 2356",
+	"noback always \\x2571 26",
+	"noback always \\x2572 26",
+	/* Between a letter and a dash the table takes a mark's own cell, a bracket's and "ź" too, whatever the rules above say. */
 	"noback pass2 [@23567]@36-36 @236",
 	"noback pass2 [@47]@36-36 @6-3",
 	"noback pass2 [@1268]@36-36 @236",
+	"noback pass2 [@134568]@36-36 @126",
+	"noback pass2 [@18]@36-36 @26",
 	"noback pass2 [@123567]@36-36 @46-2346",
 	"noback pass2 [@234567]@36-36 @46-1356",
+};
+
+/*
+ * The capitals of Bashkir's nine letters that Russian hasn't. The table builds on the Russian one, which writes a capital as
+ * its small letter, but gives these dot 7, so that a book with "Һәм" at the beginning of a sentence couldn't be exported.
+ * Here are the cells of the small letters, with the table's dot 9, which tells them from Latin letters and is in no output.
+ */
+static const char *const BASHKIR_CAPITALS[] = {
+	"noback always \\x04D8 3459",
+	"noback always \\x04E8 1269",
+	"noback always \\x04A0 1469",
+	"noback always \\x0492 124569",
+	"noback always \\x04AA 349",
+	"noback always \\x0498 3469",
+	"noback always \\x04BA 12369",
+	"noback always \\x04AE 134569",
+	"noback always \\x04A2 14569",
 };
 
 /* The hyphen at which no line may end, for the tables that write it with an eight-dot cell: it is a hyphen. */
@@ -8099,6 +8176,7 @@ add_rules(const char *table) {
 			{"hu-hu-g1.ctb", RULES(HUNGARIAN_MARKS)},
 			{"hu-hu-g2.ctb", RULES(HUNGARIAN_MARKS)},
 			{"hu.tbl", RULES(HUNGARIAN_MARKS)},
+			{"ba.utb", RULES(BASHKIR_CAPITALS)},
 			{"ckb.tbl", RULES(FIRM_HYPHEN)},
 			{"en-gb-g1.utb", RULES(FIRM_HYPHEN)},
 			{"en_GB.tbl", RULES(FIRM_HYPHEN)},
@@ -8177,6 +8255,8 @@ tmb_translate_stream(const char *table, tmb_mode mode, FILE *input, FILE *output
 	int status = TMB_EXIT_DONE;
 	if (mode != TMB_MODE_FORWARD && mode != TMB_MODE_BACK && mode != TMB_MODE_BACK_LIBLOUIS) return TMB_EXIT_USAGE;
 	look_up_emphasis(table, &emphasis);
+	/* Only these tables need the fallback. Reading and the English writing passes use no such sign. */
+	if (forward && emphasis.rules == RULES_OTHER && !look_up_unknown_sign(table, &emphasis)) return TMB_EXIT_TRANSLATION;
 	/* With no code known, `read_braille` reads by liblouis alone, and
 	   `back` reports only the readable classes, as before the passes. */
 	for (size_t k = 0; mode == TMB_MODE_BACK_LIBLOUIS && k < EMPHASIS_CLASS_COUNT; k++) emphasis.code[k] = CODE_NONE;
