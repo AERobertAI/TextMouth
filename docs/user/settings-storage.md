@@ -67,7 +67,8 @@ An original takes about as much disk space as its converted file, or twice as mu
 Export offers it as the Original file.
 A feed episode's original is not kept: it can be downloaded again."
 The kept original is in the book's package, in a hidden folder named .convertedOriginals.
-Only a conversion made while the switch is on keeps one, at an import or of [a book already in the library](helper-programs.md#converting-audio-already-in-the-library); turning it on later brings back none.
+An import keeps one only while the switch is on, and turning it on later brings back none.
+[A book already in the library](helper-programs.md#converting-audio-already-in-the-library) also keeps one with the switch off, when part of its sound was lost or its conversion was interrupted.
 Export's Original file offers it, with the hint "The book's file as imported; for an audiobook, its audio files before TextMouth converted them."
 (see [Exporting books](exporting-books.md)). config.json holds the switch as keepsOriginalOfConvertedAudio (see [Editing settings in config.json](config-json.md)).
 On the iPhone, the Storage section of Settings has the same switch and caption, off at first, followed by the row "Space used by originals of converted audio on this iPhone", whose value is their size.
