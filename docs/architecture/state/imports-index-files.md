@@ -16,7 +16,7 @@ A book's index file (FR79, F2) is a file that stands for the book kept unpacked 
   - `importFolder(folder)`: on the Mac, `importFileWithReport(from: folder)`, the path Import Folder… takes, so the folder's checksum is the same and `isFromFolder` keeps the original from being offered for deletion;
   - `refuseWithoutBook`: an `IndexFileWithoutBookError`, worded by `IndexFileWording`, thrown inside an `ImportRun` so the failure names the file;
   - `refuseChooseTheFolder`: on the iPhone, `PhoneImportRefusal.indexFile`, worded by `PhoneImportWording.indexFileRefusal` with the name of the Add to Library choice.
-- On the iPhone, `indexFileAction` returns `refuseChooseTheFolder` for a [BARD package file](imports-braille.md#bard-braille-books) by extension.
+- On the iPhone, `indexFileAction` returns `refuseChooseTheFolder` for a [BARD package file](imports-braille.md#bard-braille-books) by extension, and for a DAISY book's `ncc.html` by name.
   For other candidates it asks `PublicationIndexFile.role(ofFileAt:)`, which reads only the chosen file.
   A DAISY 3 package document and an ordinary web page named `index.html` pass through as files.
 - `FileImportService.supportedTypes` offers, on the Mac only, `com.apple.ibooks.epub` (the type macOS 27.2 gives a folder named `.epub`, measured) and `org.idpf.epub-folder`, so Open Book… can choose one.
