@@ -13,7 +13,7 @@ The kinds are
 - Headings, an audiobook's headings as one file, with a Convert headings to pop-up that chooses CUE sheet (the first choice) or Audacity labels; listed only for a book of more than one heading;
 - Bookmarks, an audiobook's bookmarks as one Audacity label file; listed only for a book with bookmarks;
 - Original file, a text book's own file (an .rtfd, which is a folder, is copied whole, and its size is that of the files inside it) or,
-  - for an audiobook whose import kept the originals of the audio it converted (Keep originals of converted audio, under [Settings](settings-storage.md)), those files as they were before:
+  - for an audiobook whose import kept the originals of the audio it converted (Keep originals of converted audio, in [Settings: the Storage tab](settings-storage.md)), those files as they were before:
     - one file under its own name, or, for a book of tracks, a folder named like "Moby-Dick - Original Files", each original under its path inside the book's folder of tracks;
 - Text as Markdown, the book's text with its headings, lists, and emphasis (the Convert to menu, below, can make it HTML, RTF, a Word document, or braille instead);
 - Text as plain text, each chapter's words under its title, before any substitution rules;

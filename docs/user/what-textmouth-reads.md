@@ -198,7 +198,7 @@ Rich text, Word 97-2003, Word, OpenDocument text, and Word 2003 XML documents fo
 - A file whose content is rich text is read as rich text whatever its name, so a .doc that Word saved with "Save as RTF" is read as rich text.
 - A .doc that is really a web page is read as what it is, by TextMouth's own HTML reader.
 - A .doc that is really Word 2003 XML is read as that, by TextMouth's own Word 2003 XML reader.
-- A file named .rtf or .doc that is none of these is refused (see [Adding books](import-progress-and-errors.md)).
+- A file named .rtf or .doc that is none of these is refused (see [Import progress and errors](import-progress-and-errors.md)).
 
 ## Word 6 and Word 95 documents
 <!-- id: word-6-word-95-documents; keys: .doc, .dot, WinWord 6, compound file, own reader, textutil; src: TextMouth/Parsers/WordDocumentReader.swift, TextMouth/Parsers/WordDocumentStructure.swift, TextMouth/Parsers/CompoundFile.swift, TextMouth/Parsers/WordDocumentLegacyText.swift -->
@@ -248,7 +248,7 @@ Rich text, Word 97-2003, Word, OpenDocument text, and Word 2003 XML documents fo
 ### Word 1 and Word 2 documents
 <!-- id: word-1-word-2-documents; keys: WinWord 1, WinWord 2, refused, not a compound file, unreadable; src: TextMouth/Parsers/WordDocumentReader.swift, TextMouth/Parsers/OwnDocumentReaders.swift -->
 
-- Word 1 and Word 2 documents are not compound files, and are refused at once with the unreadable sentence of a Word document (see [Adding books](import-progress-and-errors.md)).
+- Word 1 and Word 2 documents are not compound files, and are refused at once with the unreadable sentence of a Word document (see [Import progress and errors](import-progress-and-errors.md)).
 
 ### Word 6 and Word 95 file type
 <!-- id: word-6-word-95-file; keys: file type, bytes, not the name, Word 97-2003; src: TextMouth/Parsers/WordDocumentStructure.swift, TextMouth/Parsers/TextutilSourceCheck.swift -->
@@ -259,7 +259,7 @@ Rich text, Word 97-2003, Word, OpenDocument text, and Word 2003 XML documents fo
 <!-- id: documents-that-apple-textutil-tool; keys: textutil, older than Word 6, Word 2, Mac only, iOS refusal; src: TextMouth/Parsers/TextutilDocumentReader.swift, TextMouth/Parsers/TextutilConverter.swift, TextMouth/Parsers/TextutilSourceCheck.swift -->
 
 - On the Mac only, textutil reads a compound-file Word document older than Word 6, which TextMouth's reader does not know the layout of.
-- On iOS such a document is refused, since iOS runs no helper program (see [Adding books](import-progress-and-errors.md)).
+- On iOS such a document is refused, since iOS runs no helper program (see [Import progress and errors](import-progress-and-errors.md)).
 
 ### How textutil is run
 <!-- id: how-textutil-run; keys: separate process, WatchedProcess, timeout, cancel, second run, page breaks; src: TextMouth/Parsers/TextutilConverter.swift, TextMouth/Platform/macOS/Services/WatchedProcess.swift, TextMouth/Parsers/TextutilPageBreaks.swift -->
@@ -268,7 +268,7 @@ Rich text, Word 97-2003, Word, OpenDocument text, and Word 2003 XML documents fo
 - It loads nothing that the document links to and fetches nothing from the network.
 - It converts the document once for each import, and the book's title and author come from that same run.
   A second run reads the page breaks (see [Pages](reads-pages-and-limits.md)).
-- Cancel in the import overlay stops it at once (see [Adding books](import-progress-and-errors.md)).
+- Cancel in the import overlay stops it at once (see [Import progress and errors](import-progress-and-errors.md)).
 - [Helper programs](helper-programs.md#textutil-for-the-oldest-word-documents) gives the limits of time, memory, and processor time at which TextMouth stops it, where it writes, and what stops one that a crash left behind.
 
 ### Headings in a document textutil reads

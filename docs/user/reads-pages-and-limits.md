@@ -8,9 +8,9 @@ The iPhone finds pages and tables, and holds to the limits, as the Mac does, sin
 ## Pages
 <!-- id: pages; keys: Page unit, Go to Page, page labels, re-read, page reader version; src: TextMouth/Parsers/BookPages.swift, TextMouth/Models/PageReaderVersions.swift, TextMouth/Models/ReaderPageWording.swift -->
 
-- Pages, which the Page navigation unit and Go to Page… move by (see [Reader windows](reader-pages.md)), are numbered as each format numbers them.
+- Pages, which the Page navigation unit and Go to Page… move by (see [Pages in a reader](reader-pages.md)), are numbered as each format numbers them.
 - A slide is a page, numbered by its place in the deck with hidden slides counted; a Pages, Numbers, spreadsheet, or CSV book has no pages (see [Slides, sheets, and iWork documents](reads-slides-and-sheets.md)).
-- A book already in your library gains pages when its text is read again (see [Where TextMouth keeps your library](book-packages.md)).
+- A book already in your library gains pages when its text is read again (see [A book's package](book-packages.md)).
 
 ### Pages in EPUB books
 <!-- id: pages-epub-books; keys: page-list, pagebreak, doc-pagebreak, pagenum, aria-label, epub:type; src: TextMouth/Parsers/EPUBParser+Navigation.swift, TextMouth/Parsers/EPUBParser.swift, TextMouth/Parsers/PublicationSemantics.swift -->
@@ -26,7 +26,7 @@ The iPhone finds pages and tables, and holds to the limits, as the Mac does, sin
 <!-- id: pages-html-files-web-archives; keys: pagebreak role, heading page number, page marker; src: TextMouth/Parsers/HTMLToMarkdownConverter.swift, TextMouth/Parsers/MarkdownPageMarker.swift -->
 
 - In HTML files, and in Safari web archives read as HTML files, pages are the page-break marks.
-- In an EPUB and in an HTML book alike, a page break's number inside a heading is left out of the heading's name too (see [Reader windows](reader-pages.md)).
+- In an EPUB and in an HTML book alike, a page break's number inside a heading is left out of the heading's name too (see [Pages in a reader](reader-pages.md)).
 
 ### Pages in PDF files
 <!-- id: pages-pdf-files; keys: PDF page label, PDFPage, blank page, roman page; src: TextMouth/Parsers/PDFTextParser.swift -->

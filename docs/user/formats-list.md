@@ -214,14 +214,14 @@ Details: [Exporting books](exporting-books.md), [braille](exporting-braille.md),
 ## What TextMouth refuses
 <!-- id: formats-list-refusals; keys: unsupported file format, refused, advice, Attach Transcript, protected, 64 MB, empty file; src: TextMouth/Services/FileImportService.swift, TextMouth/Parsers/KFXError.swift, TextMouth/Parsers/MOBIError.swift, TextMouth/Parsers/DocumentByteLimit.swift, TextMouth/Phone/Parsers/PhoneImportRefusal.swift, TextMouth/Phone/PhoneImportRefusal+App.swift -->
 
-Each refusal names the file and says what to do next (see [Adding books](import-progress-and-errors.md) for the sentences).
+Each refusal names the file and says what to do next (see [Import progress and errors](import-progress-and-errors.md) for the sentences).
 
 - Any other file whose extension is none of the above: "Unsupported file format", with the extension.
-- For WordPerfect, Compiled HTML Help, DjVu, XPS, and copy-protected audio, the refusal adds a sentence of advice (see [Adding books](import-progress-and-errors.md)).
+- For WordPerfect, Compiled HTML Help, DjVu, XPS, and copy-protected audio, the refusal adds a sentence of advice (see [Import progress and errors](import-progress-and-errors.md)).
   So does a Pages, Keynote, or Numbers file that cannot be read: an iWork '09 file without a PDF of its pages, a package kept as a folder, or a damaged file.
 - An .xml file that is not a DTBook, Word 2003 XML, PEF, TTML, or SSML file; and a file with no text to read.
 - A Kindle Create package (.kpf), a Kindle book that is copy-protected or has no flowing text, and a KFX part without its book: told apart, each with its own sentence.
 - A Word 1 or Word 2 document, and a password-protected Word 97-2003 or OpenDocument file.
-  A PDF, a Word (.docx) document, or a ZIP-based book with a password is added locked and asks for its password when opened ([Adding books](import-progress-and-errors.md)).
+  A PDF, a Word (.docx) document, or a ZIP-based book with a password is added locked and asks for its password when opened ([Import progress and errors](import-progress-and-errors.md)).
 - A document, web archive, SSML file, DTBook, or Kindle book of more than 64 MB.
 - On the iPhone, a Word document older than Word 6, and audio whose sound only Apple's converter decodes, such as APAC in a CAF file.

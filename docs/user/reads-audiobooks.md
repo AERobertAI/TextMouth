@@ -54,7 +54,7 @@ Not yet checked:
   - Wave64 (.w64).
 - Each file becomes an .m4a file in the book's package, and only that file is played.
 - A file is converted wherever it comes from: a single file, a ZIP, a folder, a playlist, or a feed's episode.
-- The book's package keeps only the converted file, unless Keep originals of converted audio is on in the Storage tab of Settings (see [Settings](settings-storage.md)).
+- The book's package keeps only the converted file, unless Keep originals of converted audio is on in the Storage tab of Settings (see [Settings: the Storage tab](settings-storage.md)).
 
 ### What a file holds decides
 <!-- id: audio-content-decides; keys: sniffing, extension, Ogg named m4a, header length, sample rate, tags; src: TextMouth/Parsers/AudioContentSniffer.swift, TextMouth/Parsers/OggHeaderReader.swift, TextMouth/Parsers/AudioMediaProbe.swift, TextMouth/Parsers/XiphAudio.swift, TextMouth/Parsers/MPEG4SoundTracks.swift, TextMouth/Services/ImportAudioConverter.swift -->
@@ -100,7 +100,7 @@ Not yet checked:
 - Every other converted format is read by Apple's afinfo tool, which says what the file holds, and then converted by afconvert, each run as a separate process that TextMouth watches (see [Helper programs](helper-programs.md)).
 - A file of one of them that claims to last more than a year, or a length that its size cannot hold, is refused as unreadable.
 - A Mac that can't read or convert a format refuses a file of it by name when it is imported, and nothing is added.
-- A file that is valid, but whose samples are 64-bit integers or another form no decoder reads, is refused with that form and what to convert it to, not as damaged (see [Adding books](import-progress-and-errors.md#audio-whose-samples-textmouth-cant-decode)).
+- A file that is valid, but whose samples are 64-bit integers or another form no decoder reads, is refused with that form and what to convert it to, not as damaged (see [Import progress and errors](import-progress-and-errors.md#audio-whose-samples-textmouth-cant-decode)).
 
 ### Converted audio on the iPhone
 <!-- id: converted-audio-on-iphone; keys: iPhone, Ogg, Opus, AC-3, AMR, CAF, Add it on your Mac, same book; src: TextMouth/Services/ImportAudioConverter.swift, TextMouth/Services/FFmpegAudioConverter.swift, TextMouth/Parsers/FFmpegContainer.swift, TextMouth/Parsers/AIFFMarkerReader.swift, TextMouth/Phone/PhoneImportWording.swift -->

@@ -125,7 +125,7 @@ A note that a launch had to leave is settled before that book's next conversion.
 ### Kept Books.json
 <!-- id: kept-books-json; keys: Keep on This Mac, Download Now, cloud, local choice; src: TextMouth/Models/CloudStorageContract.swift, TextMouth/Services/KeptBooks.swift -->
 
-Kept Books.json: the books kept on this Mac (see Keep on This Mac, in [Keeping your library in the cloud](cloud-library.md)), a choice another Mac sharing the library never reads.
+Kept Books.json: the books kept on this Mac (see [Keep on This Mac](cloud-library.md#keep-on-this-mac)), a choice another Mac sharing the library never reads.
 
 ### Keep Reading List Books.json
 <!-- id: keep-reading-list-books-json; keys: Reading List, Keep these books on this Mac, cloud, local choice; src: TextMouth/Models/CloudStorageContract.swift, TextMouth/Services/KeptBooks.swift -->

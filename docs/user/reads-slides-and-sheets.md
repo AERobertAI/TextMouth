@@ -80,4 +80,4 @@ The file's bytes say what it is, never its name: a deck saved under a spreadshee
 - TextMouth refuses a document if it or the archive inside it holds more than 200,000 files.
   Folders do not count.
 - A password-protected document is refused as a protected one.
-- A Pages '09 file is read from the PDF of its pages that it carries; Keynote '09 and Numbers '09 files, a package kept as a folder, and a damaged file are refused with the advice to export from the app (see [Adding books](import-progress-and-errors.md)).
+- A Pages '09 file is read from the PDF of its pages that it carries; Keynote '09 and Numbers '09 files, a package kept as a folder, and a damaged file are refused with the advice to export from the app (see [Import progress and errors](import-progress-and-errors.md)).

@@ -133,12 +133,12 @@ TextMouth stops it:
 - or when it writes more than 10 times its input, 32 times when it writes braille, and 1 MB more.
 
 The Mac itself ends it when it has used more than four times the time allowed in processor time.
-For one of this Mac's tables that has passed its check (see [Settings](settings-braille.md)), the limits on time and on memory are raised to four times the time and twice the memory its check measured, and a limit is never lowered.
-A book the helper stopped fails to import with "TextMouth stopped the braille translation because ...", and an export of braille fails the same way (see [Adding books](import-progress-and-errors.md) and [Exporting books](exporting-books.md)).
+For one of this Mac's tables that has passed its check (see [Settings: the Braille tab](settings-braille.md)), the limits on time and on memory are raised to four times the time and twice the memory its check measured, and a limit is never lowered.
+A book the helper stopped fails to import with "TextMouth stopped the braille translation because ...", and an export of braille fails the same way (see [Import progress and errors](import-progress-and-errors.md) and [Exporting books](exporting-books.md)).
 The debug log records BRAILLE_HELPER_KILLED, with what the helper was doing (back for braille to print, forward for print to braille), the table, and the reason.
 When the helper fails by itself, because it is missing, could not start, ended with an error, or wrote output that does not match its input, the debug log records BRAILLE_HELPER_FAILED, with the same and what happened.
 Neither line holds any text of a book.
-The debug log also records BRAILLE_MAC_TABLE_REFUSED when the check of one of this Mac's tables refuses it, with the table's name, as "mac:" and its file name, and the reason in English (see [Settings](settings-braille.md)).
+The debug log also records BRAILLE_MAC_TABLE_REFUSED when the check of one of this Mac's tables refuses it, with the table's name, as "mac:" and its file name, and the reason in English (see [Settings: the Braille tab](settings-braille.md)).
 A check that could not run is not logged so, and the line holds no text of a book.
 Before the check measures a table again because it seemed too slow, the debug log records BRAILLE_MAC_TABLE_TIMED_AGAIN, with the table's name and how many milliseconds loading it, translating print to braille, and, for a table that reads braille, reading it back took.
 The debug log records BRAILLE_TABLES_UNAVAILABLE when a braille table cannot be unpacked from the app's pack, with the file's name and why, once for each cause, and never a folder or a book's text.
