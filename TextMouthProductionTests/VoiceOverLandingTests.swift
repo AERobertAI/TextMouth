@@ -401,19 +401,20 @@ final class VoiceOverLandingTests: XCTestCase {
 
     /// VoiceOver leaves a plain text only while it can't see it, so the text is hidden before Play is asked for. It comes back half a second after
     /// VoiceOver's landing on Play, or on the controls that the listener goes on to: sooner could break off "Play button". If no landing is told, it
-    /// comes back all the same, a little later (B249).
+    /// comes back all the same, a little later, before the request for Play is given up (B249).
     func testAPlainTextIsHiddenUntilVoiceOverIsOnPlay() {
         for landings in [{ [$0.marked] }, { [$0.another, $0.other] }, { _ in [] }] as [(Place) -> [NSButton]] {
             let place = placeLeftForPlay(), controls = landings(place), what = "Landings on \(controls.map(\.title))"
             defer { place.window.close() }
+            DispatchQueue.main.asyncAfter(deadline: .now() + VoiceOverLanding.longestHiding + 0.1) { self.steps.append("time is up") }
             XCTAssertEqual(steps, ["hidden", "asked"], what)
             controls.forEach(VoiceOverLanding.shared.voiceOverLanded(on:))
             letTheMainQueueRun(for: VoiceOverLanding.keyboardDelay - 0.2)
             XCTAssertFalse(steps.contains("shown"), "The text came back too soon. " + what)
             letTheMainQueueRun(for: 0.4)
             XCTAssertEqual(steps.contains("shown"), !controls.isEmpty, what)
-            letTheMainQueueRun(for: VoiceOverLanding.longestHiding - VoiceOverLanding.keyboardDelay)
-            XCTAssertEqual(steps.filter { $0 != "asked" }, ["hidden", "shown"], what)
+            letTheMainQueueRun(for: VoiceOverLanding.longestHiding)
+            XCTAssertEqual(steps.filter { $0 != "asked" }, ["hidden", "shown", "time is up"], what)
         }
     }
 
