@@ -8322,14 +8322,46 @@ done:
 }
 
 /*
+ * Hungarian Braille Committee, Magyar nagy rövid írás szabálykönyv, "7 szóvégi rövidítés"
+ * (https://liblouis.io/braille-specs/hungarian/): -ban and -ben use b (12), not l (123).
+ * Both tables' hu-hu-g2_exceptions.cti read a final l as "-BAN", even in "hal" (B317).
+ * Only undo that single-cell expansion. A real "-BAN" has several cells, and the table
+ * has already read the l in -bl, -rl and -tl or the word "lesz". Keep each letter's
+ * emphasis. The record needs only the print and emphasis after this last use of positions.
+ */
+static void
+mend_hungarian_endings(const widechar *cells, int n, translation *t) {
+	static const widechar suffix[] = {'-', 'B', 'A', 'N'};
+	int kept = 0;
+	if (t->input_pos == NULL) return;
+	for (int i = 0; i < t->length; i++) {
+		widechar c = t->chars[i];
+		int at = t->input_pos[i];
+		if (t->typeform != NULL) t->typeform[kept] = t->typeform[i];
+		if (c == '-' && at >= 0 && at < n && cells[at] == letter_cell('l') &&
+				has_cells(t->chars, i, t->length, suffix, 4) && t->input_pos[i + 1] == at &&
+				t->input_pos[i + 2] == at && t->input_pos[i + 3] == at) {
+			/* A capital word includes Ő and Ű, the two capitals outside Latin-1. */
+			widechar before = kept > 0 ? t->chars[kept - 1] : 0;
+			c = is_print_capital(before) || before == 0x150 || before == 0x170 ? 'L' : 'l';
+			i += 3;
+		}
+		t->chars[kept] = c;
+		kept++;
+	}
+	t->length = kept;
+}
+
+/*
  * Translates one record, the text `line[0..bytes)` and its codes
  * `codes[0..code_bytes)`, each as `getline` read it, and writes its record
  * to `output`. A text of more than `max_chars` characters (at most MAX_LINE)
  * is invalid input. Returns the exit status.
  */
 static int
-translate_record(const char *table, int forward, const table_emphasis *emphasis, const char *line,
+translate_record(const char *table, tmb_mode mode, const table_emphasis *emphasis, const char *line,
 		size_t bytes, const char *codes, size_t code_bytes, size_t max_chars, FILE *output) {
+	int forward = mode == TMB_MODE_FORWARD;
 	size_t count = 0;
 	widechar *chars;
 	translation out;
@@ -8384,6 +8416,8 @@ translate_record(const char *table, int forward, const table_emphasis *emphasis,
 	}
 	translated = forward ? write_braille(table, emphasis, chars, typeform, (int)count, &out)
 						 : read_braille(table, emphasis, chars, (int)count, &out);
+	if (translated && mode == TMB_MODE_BACK && strcmp(table_name(table), "hu-hu-g2.ctb") == 0)
+		mend_hungarian_endings(chars, (int)count, &out);
 	free(chars);
 	free(typeform);
 	if (!translated) return TMB_EXIT_TRANSLATION;
@@ -8844,7 +8878,7 @@ tmb_translate_stream(const char *table, tmb_mode mode, FILE *input, FILE *output
 			break;
 		}
 		status = translate_record(
-				table, forward, &emphasis, line, (size_t)got, codes, (size_t)code_bytes, max_chars, output);
+				table, mode, &emphasis, line, (size_t)got, codes, (size_t)code_bytes, max_chars, output);
 		/* The caller's cap on the output, checked once each record is written. */
 		if (status == TMB_EXIT_DONE && allowed->max_output_bytes > 0) {
 			off_t written = ftello(output);

@@ -274,6 +274,9 @@ final class BrailleExportSignsTests: XCTestCase {
             "csík", "csúcs", "nincs", "kincs", "kíváncsi", "mondta", "rend", "adhat", "NINCS",
             "csak", "is", "csakis", "csakis.", "(csakis)", "CSAKIS", "csakilyen", "csakígy", "csakúgy",
             "nemcsak", "nemde", "dehogy", "dehogyis", "dehogynem", "csakis a kicsi",
+            // A final l is one cell, a written -BAN several. Keep the real suffixes too.
+            "hal", "száll", "kicsinél", "csinál", "jól jön a hal", "JÓL", "DŐL", "FUTBALL", "KICSINÉL",
+            "lesz", "házban", "házból", "házról", "háztól", "hal-ban", "szó-BAN", "USA-BAN",
         ]
         let cells = try BrailleTranslator.translate(words, table: table, direction: .printToBraille, workingIn: work)
         XCTAssertEqual(cells.first, "⠅⠊⠩⠊")
