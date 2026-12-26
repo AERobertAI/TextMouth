@@ -13,6 +13,8 @@ Usage:
       order as places free up (checking every 60 seconds), and exits 1 if no sender is at work or another refusal comes up.
   python3 -I -B Scripts/agents/mac-list.py status FOLDER
       Says what each Mac does, which parts are done, and what is left, a sentence a line.
+  python3 -I -B Scripts/agents/mac-list.py recording RESULT
+      Gets the Xcode recording for one part and prints its location. RESULT is the folder of its logs, the one with part.json.
 
 LIST.json holds a request with a list, PARTS.json {"list": [...]} with the new parts alone. FOLDER, one for each list, gets the results;
 it must be one that git ignores, such as build/lists/NAME. docs/developer/testing-github-list.md says how to write a list and how to read
@@ -256,7 +258,11 @@ def lines(folder, now=None):
     said += macs
     for name in done:
         said.append(shared_list.result_line(results[name]) + "." if name in results else f"{name}: done, and its results are on their way.")
-        said += [f"The logs of {name}: {place}" for place in sorted(folder.glob(f"run-*/{name}/*")) if name in bad]
+        if name in bad:
+            for place in sorted(folder.glob(f"run-*/{name}/*")):
+                said.append(f"The logs of {name}: {place}")
+                if (place / github_run.RECORDING_FILE).is_file() and not (place / "recording").exists():
+                    said.append("Use mac-list.py recording with this folder to get the Xcode recording.")
     if left:
         said.append(f"Left, the next one first: {', '.join(left)}.")
     # An address is long to listen to, so it comes last.
@@ -268,6 +274,8 @@ def main(argv):
     parser = argparse.ArgumentParser(prog="mac-list.py", description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     commands = parser.add_subparsers(dest="command", required=True)
     sending, adding, asking = (commands.add_parser(name) for name in ("send", "add", "status"))
+    recording = commands.add_parser("recording", description="Get a part's Xcode recording without sending the list again.")
+    recording.add_argument("result", metavar="RESULT", help="the folder with part.json, shown by status for a failed part")
     sending.add_argument("list", metavar="LIST.json")
     adding.add_argument("list", metavar="PARTS.json")
     adding.add_argument("more", nargs="+", metavar="FOLDER")
@@ -285,6 +293,9 @@ def main(argv):
         if not given.wait and len(given.files) > 1:
             adding.error("without --wait, add takes one PARTS.json and FOLDER")
     try:
+        if given.command == "recording":
+            tell(f"Xcode recording in {github_run.recording(given.result)}")
+            return 0
         if given.command == "status":
             print("\n".join(lines(given.folder)))
             return 0

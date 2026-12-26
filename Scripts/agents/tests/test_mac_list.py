@@ -61,6 +61,81 @@ class MacListCase(remote_case.RemoteTestCase):
         return status, out.getvalue()
 
 
+class RecordingTests(MacListCase):
+    """TL104: the optional recording of one result must never start a sender or change its logs."""
+
+    def collect(self):
+        """Collect a failed iPhone part. After the run ends only its folder knows the id of the ZIP."""
+        files = {"part.json": json.dumps({"name": "phone", "verdict": "FAILED"}), "part.log": "log",
+                 "ios-unit-result.xcresult/Info.plist": "unit", "ios-ui-result.xcresult/Data/1": "screen"}
+        self.gh_state({"artifacts": {"7001": {"part-phone.1.1.1.1": files}}})
+        run = self.results / "run-1"
+        run.mkdir(parents=True)
+        folder, = github_run.download_parts(7001, run, {"phone"})
+        self.assertEqual(list(folder.rglob("*.xcresult")), [])
+        return folder
+
+    def test_the_recording_comes_only_on_request_and_a_second_request_uses_it(self):
+        """The stored id works after pending.json has gone, for every bundle, with no duplicate verdict."""
+        folder = self.collect()
+        github_run.write_list(self.results, {"request": {"list": [practice("phone")]}})
+        self.assertIn("mac-list.py recording", self.do("status", self.results)[1])
+        before = len(self.gh_calls())
+        status, said = self.do("recording", folder)
+        target = folder / "recording"
+        self.assertEqual(status, 0, said)
+        self.assertIn(str(target), said)
+        self.assertEqual((target / "ios-unit-result.xcresult" / "Info.plist").read_text(), "unit")
+        self.assertEqual((target / "ios-ui-result.xcresult" / "Data" / "1").read_text(), "screen")
+        self.assertFalse((target / "part.log").exists())
+        self.assertEqual(list(self.results.rglob("part.json")), [folder / "part.json"])
+        self.assertEqual((folder / "part.log").read_text(), "log")
+        calls = self.gh_calls()
+        self.assertGreater(len(calls), before)
+        self.assertTrue(all(call[0] == "api" and call[1].endswith("/1/zip") for call in calls[before:]))
+        self.assertEqual(self.do("recording", folder)[0], 0)
+        self.assertNotIn("mac-list.py recording", self.do("status", self.results)[1])
+        self.assertEqual(self.gh_calls(), calls)
+        self.assertEqual(self.pushed_refs(), {})
+
+    def test_a_file_inside_a_recording_cannot_be_taken_for_another_verdict(self):
+        """The list searches its whole folder for part.json. Reject another one before it could be seen there."""
+        files = {"part.json": '{"name":"phone","verdict":"FAILED"}',
+                 "result.xcresult/part.json": '{"name":"other","verdict":"PASSED"}'}
+        self.gh_state({"artifacts": {"7001": {"part-phone.1.1.1.1": files}}})
+        self.results.mkdir()
+        folder, = github_run.download_parts(7001, self.results, {"phone"})
+        self.assertEqual(self.do("recording", folder)[0], 1)
+        self.assertEqual(list(github_run.shared_list.results(self.results)), ["phone"])
+
+    def test_a_broken_recording_leaves_the_logs_and_no_partial_copy(self):
+        """A clean later attempt succeeds in the same folder."""
+        folder = self.collect()
+        state = json.loads((self.gh.parent / "state.json").read_text())
+        self.gh_state({**state, "break_off": {"part-phone.1.1.1.1": github_run.GH_ATTEMPTS}})
+        status, said = self.do("recording", folder)
+        self.assertEqual(status, 1, said)
+        self.assertIn("connection reset", said)
+        self.assertFalse((folder / "recording").exists())
+        self.assertEqual((folder / "part.log").read_text(), "log")
+        self.assertEqual(self.do("recording", folder)[0], 0)
+
+    def test_old_results_need_no_lookup_and_bad_references_make_no_request(self):
+        """A previous sender brought the whole ZIP. Leave its recording in place."""
+        self.results.mkdir()
+        (self.results / "part.json").write_text('{"name":"phone","verdict":"FAILED"}')
+        self.assertEqual(self.do("recording", self.results)[0], 1)
+        for receipt in ([], {"id": "../other", "size_in_bytes": 1}, {"id": 1, "size_in_bytes": -2}):
+            with self.subTest(receipt=receipt):
+                (self.results / github_run.RECORDING_FILE).write_text(json.dumps(receipt))
+                self.assertEqual(self.do("recording", self.results)[0], 1)
+        (self.results / "result.xcresult").mkdir()
+        status, said = self.do("recording", self.results)
+        self.assertEqual(status, 0, said)
+        self.assertIn(str(self.results), said)
+        self.assertEqual(self.gh_calls(), [])
+
+
 class SendTests(MacListCase):
     """Sending and adding."""
 

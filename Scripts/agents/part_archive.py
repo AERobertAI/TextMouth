@@ -10,6 +10,8 @@ import zipfile
 import zlib
 from pathlib import Path, PurePosixPath
 
+import shared_list
+
 # Enough for a group of small logs in one call, and a bound on the size of any one transfer.
 BLOCK_BYTES = 1024 * 1024
 
@@ -64,15 +66,18 @@ def _members(archive, size, recordings):
         if member.is_dir():
             continue
         path = PurePosixPath(member.filename)
+        bundle = any(piece.lower().endswith(".xcresult") for piece in path.parts)
+        has_recording |= bundle
+        if bundle != recordings:
+            stop = member.header_offset
+            continue
         if (path.is_absolute() or ".." in path.parts or "\\" in member.filename
                 or str(path) != member.orig_filename or not path.name):
             raise ValueError(f"unsafe ZIP path: {member.filename!r}")
-        bundle = any(piece.lower().endswith(".xcresult") for piece in path.parts)
-        has_recording |= bundle
-        if bundle == recordings:
-            wanted.append((member, stop))
-        else:
-            stop = member.header_offset
+        # shared_list.results looks for verdicts at every depth, including in a recording brought later.
+        if path.name.lower() == shared_list.PART_FILE and len(path.parts) != 1:
+            raise ValueError(f"unexpected nested {shared_list.PART_FILE}")
+        wanted.append((member, stop))
     return reversed(wanted), has_recording
 
 

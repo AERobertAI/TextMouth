@@ -862,6 +862,8 @@ def part_range(artifact_id, start, stop, *, retry=True):
 
 def _unpack_part(artifact, folder, *, retry=True, recordings=False):
     """Read the requested half of an artifact by its immutable id, even if another job used the same name."""
+    if not isinstance(artifact, dict):
+        raise RemoteFailure("invalid artifact reference")
     number, size = artifact.get("id"), artifact.get("size_in_bytes")
     if not all(type(value) is int and value > 0 for value in (number, size)):
         raise RemoteFailure("missing or invalid artifact id or size")
@@ -873,7 +875,7 @@ def _part_logs(artifact, part, folder, *, retry):
     """Stage the logs and verify the verdict before the folder can count as a finished part."""
     has_recording = _unpack_part(artifact, folder, retry=retry)
     verdict = folder / shared_list.PART_FILE
-    if not verdict.is_file() or any(path != verdict for path in folder.rglob(shared_list.PART_FILE)):
+    if not verdict.is_file():
         raise ValueError(f"expected one {shared_list.PART_FILE} at the top of the ZIP")
     content = json.loads(verdict.read_text(encoding="utf-8"))
     if not (isinstance(content, dict) and content.get("name") == part and isinstance(content.get("verdict"), str)):
@@ -888,6 +890,30 @@ def _part_logs(artifact, part, folder, *, retry):
         raise ValueError(f"the ZIP contains the sender's own {RECORDING_FILE}")
     if has_recording:
         receipt.write_text(json.dumps({key: artifact[key] for key in ("id", "size_in_bytes")}) + "\n", encoding="utf-8")
+
+
+def recording(folder):
+    """Bring just the .xcresult bundles of one collected part. Return their folder, including for older complete downloads."""
+    folder = Path(folder)
+    if not (folder / shared_list.PART_FILE).is_file():
+        raise RemoteFailure(f"give the result folder that contains {shared_list.PART_FILE}")
+    if any(folder.glob("*.xcresult")):
+        return folder
+    target = folder / "recording"
+    if target.exists():
+        if any(target.rglob("*.xcresult")):
+            return target
+        raise RemoteFailure(f"cannot put the recording in {target} because it is already in use")
+    receipt = folder / RECORDING_FILE
+    if not receipt.is_file():
+        raise RemoteFailure("this result has no recording to download")
+    artifact = json.loads(receipt.read_text(encoding="utf-8"))
+    with tempfile.TemporaryDirectory(dir=folder) as scratch:
+        ready = Path(scratch) / "recording"
+        if not _unpack_part(artifact, ready, recordings=True):
+            raise RemoteFailure("this artifact holds no recording")
+        ready.rename(target)
+    return target
 
 
 def download_parts(run_id, destination, names, on_error=None):
