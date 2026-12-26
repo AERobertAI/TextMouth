@@ -323,20 +323,29 @@ struct PackageFileBeforeInstall {
 
         /// Keep the times from before the read, including the access time.
         static func snapshot(_ bytes: Data, status: stat) -> State {
-            .kept(
-                bytes,
-                stamp: FileStamp(
-                    byteCount: Int64(status.st_size),
-                    modificationTimeNanoseconds: FileStamp.nanoseconds(since1970: status.st_mtimespec)
-                ),
-                times: [status.st_atimespec, status.st_mtimespec]
-            )
+            .kept(bytes, stamp: stamp(of: status), times: [status.st_atimespec, status.st_mtimespec])
         }
     }
 
     /// Where the file is.
     let url: URL
     private let state: State
+
+    /// A stamp from the same examination that established the file's type.
+    private static func stamp(of status: stat) -> FileStamp {
+        FileStamp(
+            byteCount: Int64(status.st_size),
+            modificationTimeNanoseconds: FileStamp.nanoseconds(since1970: status.st_mtimespec)
+        )
+    }
+
+    /// An exchange or rollback acts on the name itself. A link that has
+    /// taken its place can point to identical bytes and still isn't ours.
+    static func regularFileStamp(_ url: URL) -> FileStamp? {
+        var status = stat()
+        guard lstat(url.path, &status) == 0, status.st_mode & S_IFMT == S_IFREG else { return nil }
+        return stamp(of: status)
+    }
 
     /// The file at `url` as it is now: examined first, then read with
     /// dataless files left in the cloud.
@@ -395,31 +404,35 @@ struct PackageFileBeforeInstall {
     ) {
         let replaced = files.filter { $0.file.stillHolds($0.written) }.map(\.file)
         guard replaced.allSatisfy(\.isKept) else { return }
-        for file in replaced {
-            do {
-                try file.restore()
-            } catch {
-                // Named by its domain and code: its own words can name the
-                // package's folder by its absolute path.
-                let failure = error as NSError
-                DiagnosticLog.event(
-                    .storage,
-                    "\(logTag): \(book.title): \(file.url.lastPathComponent) could not be put back "
-                        + "after \(work) failed: error \(failure.code) in \(failure.domain)"
-                )
-            }
+        for file in replaced { file.restoreOrLog(for: book, after: work, logTag: logTag) }
+    }
+
+    /// Report a failed recovery by domain and code. The system's own
+    /// words can name the package's folder by its absolute path.
+    private func restoreOrLog(for book: Book, after work: String, logTag: String) {
+        do {
+            try restore()
+        } catch {
+            let failure = error as NSError
+            DiagnosticLog.event(
+                .storage,
+                "\(logTag): \(book.title): \(url.lastPathComponent) could not be put back "
+                    + "after \(work) failed: error \(failure.code) in \(failure.domain)"
+            )
         }
     }
 
-    /// Undo only the bytes this operation installed (B124). The stamp
-    /// checked by putBack closes the gap while we read and hash the file.
-    /// If someone saved since, keep the earlier version beside their save.
+    /// Undo only the bytes this operation installed (B124). Check the
+    /// regular file on either side of the read. A coarse timestamp can
+    /// survive a rewrite, so compare the actual bytes with the old ones
+    /// too. If someone saved since, keep the earlier version beside it.
     func putBack(overDigest written: String?, of book: Book, logTag: String, hasher: FingerprintHasher = .md5) {
-        let stamp = FileStamp(of: url)
-        let current = try? SavedFile.readWithoutDownloading(url)
+        let stamp = Self.regularFileStamp(url)
+        let current = stamp == nil ? nil : try? SavedFile.readWithoutDownloading(url)
         if let current, hasher.digestOfData(current) == written,
-           let stamp, FileStamp(of: url) == stamp {
-            Self.putBack([(self, stamp)], of: book, after: "the update", logTag: logTag) // l10n: no (debug log)
+           let stamp, Self.regularFileStamp(url) == stamp {
+            if let earlier = keptFile, earlier.stamp == stamp, earlier.bytes == current { return }
+            restoreOrLog(for: book, after: "the update", logTag: logTag) // l10n: no (debug log)
             return
         }
         guard let earlier = keptBytes, earlier != current else { return }
@@ -442,7 +455,7 @@ struct PackageFileBeforeInstall {
     private func stillHolds(_ written: FileStamp?) -> Bool {
         guard let written else { return false }
         if case .kept(_, let stamp, _) = state, stamp == written { return false }
-        return FileStamp(of: url) == written
+        return Self.regularFileStamp(url) == written
     }
 
     /// Whether the file's state before the install is known, so it can be

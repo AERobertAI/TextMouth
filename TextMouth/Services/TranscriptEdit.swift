@@ -328,14 +328,10 @@ extension TranscriptStore {
         swap: (URL, URL) -> Int32? = SavedFile.swapItems
     ) throws -> FileStamp? {
         let url = destination ?? MarkdownCacheService.cacheURL(for: book)
-        /// A stamp follows a symbolic link, but the swap would move the
-        /// link itself. Check both before and after the swap in case an
-        /// editor changed the item while the new bytes were being written.
-        func isRegularFile(_ file: URL) -> Bool {
-            var info = stat()
-            return lstat(file.path, &info) == 0 && info.st_mode & S_IFMT == S_IFREG
-        }
-        guard previous == nil || isRegularFile(url) else { return nil }
+        // The swap would move a link itself. Check before and after the
+        // swap in case an editor changed the item while we wrote.
+        let regularStamp = PackageFileBeforeInstall.regularFileStamp
+        guard previous == nil || regularStamp(url) == previous?.stamp else { return nil }
         // A stop just after the exchange leaves a normal local kept copy,
         // never a loose file that sync might publish as part of the book.
         let name = url.lastPathComponent + TextMouthPaths.keptTextCopyMarker + UUID().uuidString
@@ -345,7 +341,7 @@ extension TranscriptStore {
         defer {
             // A third save or a failed exchange back must not cost either
             // edit. Remove only a known duplicate or our own staged bytes.
-            if !moved, isRegularFile(staged), let bytes = try? SavedFile.readWithoutDownloading(staged),
+            if !moved, regularStamp(staged) != nil, let bytes = try? SavedFile.readWithoutDownloading(staged),
                bytes == marked || bytes == previous?.bytes {
                 try? FileManager.default.removeItem(at: staged)
             } else if !moved {
@@ -357,7 +353,7 @@ extension TranscriptStore {
         // Surface delayed write errors before replacing the editor's only
         // copy. A stop after the swap must leave the whole file on disk.
         try flush(staged)
-        guard let written = FileStamp(of: staged) else { return nil }
+        guard let written = regularStamp(staged) else { return nil }
         guard let previous else {
             // The file was missing at the read. Never replace an edit
             // that arrived while the transcript was being written.
@@ -376,9 +372,9 @@ extension TranscriptStore {
             moved = true
             return written
         }
-        guard FileStamp(of: url) == previous.stamp, swap(staged, url) == nil else { return nil }
-        if !isRegularFile(staged) || (try? SavedFile.readWithoutDownloading(staged)) != previous.bytes {
-            guard FileStamp(of: url) == written, swap(staged, url) == nil else { return written }
+        guard regularStamp(url) == previous.stamp, swap(staged, url) == nil else { return nil }
+        if regularStamp(staged) == nil || (try? SavedFile.readWithoutDownloading(staged)) != previous.bytes {
+            guard regularStamp(url) == written, swap(staged, url) == nil else { return written }
             return nil
         }
         return written

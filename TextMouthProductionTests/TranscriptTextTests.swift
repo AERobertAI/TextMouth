@@ -644,6 +644,45 @@ final class TranscriptTextTests: XCTestCase {
         }
     }
 
+    /// A link to the very same bytes still belongs to the person who
+    /// made the link. Undoing a first install must leave both names.
+    func testAnInstallCannotRollBackThroughALink() throws {
+        let world = try makeIntegrationWorld("Transcript Link On Rollback")
+        let book = try world.makeSilentAudioBook(title: uniqueTitle("Council"), trackDurations: [9, 6])
+        let transcript = try TranscriptFixtures.transcript(of: book, sentences: Self.sentences)
+        let cache = MarkdownCacheService.cacheURL(for: book)
+        let saved = cache.appendingPathExtension("saved")
+        let manager = FileManager.default
+
+        XCTAssertThrowsError(try TranscriptStore.install(transcript, for: book, saveIndex: { _, _ in
+            try manager.moveItem(at: cache, to: saved)
+            try manager.createSymbolicLink(atPath: cache.path, withDestinationPath: saved.lastPathComponent)
+            throw CocoaError(.fileWriteOutOfSpace)
+        })) { XCTAssertEqual(($0 as NSError).code, NSFileWriteOutOfSpaceError) }
+
+        XCTAssertEqual(try manager.destinationOfSymbolicLink(atPath: cache.path), saved.lastPathComponent)
+        XCTAssertEqual(try Data(contentsOf: cache), try Data(contentsOf: saved))
+    }
+
+    /// Conversely, an actual write can leave the same stamp as the file
+    /// it replaced. A failed install still owes the listener the old words.
+    func testRollbackRestoresDifferentWordsEvenIfTheStampDidNotMove() throws {
+        let world = try makeIntegrationWorld("Transcript Coarse File Clock")
+        let (book, _) = try makeEditedTranscribedBook(in: world)
+        let cache = MarkdownCacheService.cacheURL(for: book)
+        let before = PackageFileBeforeInstall(cache)
+        let initial = try XCTUnwrap(before.keptFile)
+        try rewriteKeepingSizeAndDate(cache)
+        let written = try Data(contentsOf: cache)
+        XCTAssertNotEqual(written, initial.bytes)
+        XCTAssertEqual(FileStamp(of: cache), initial.stamp)
+
+        before.putBack(overDigest: FingerprintHasher.md5.digestOfData(written), of: book, logTag: TranscriptStore.logTag)
+
+        XCTAssertEqual(try Data(contentsOf: cache), initial.bytes)
+        XCTAssertEqual(FileStamp(of: cache), initial.stamp)
+    }
+
     // MARK: - Reading the Text as the Book Opens
 
     /// A saved text is read as the book opens, from content.md, without
