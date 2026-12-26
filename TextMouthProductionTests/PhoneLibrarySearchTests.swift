@@ -88,22 +88,29 @@ final class PhoneLibrarySearchTests: XCTestCase {
             showReader: { asked.shownReader += 1 }
         )
         let listed = books
-        let model = PhoneLibrarySearch.makeModel(
-            source: LibrarySearchSource(shownPlace: { nil }, books: { _ in listed }),
-            opener: opener,
-            // The files are the test's own, so they are read plainly, and no
-            // background preparation is there to pause.
-            runner: { query, options, given, limits, isCancelled, report in
-                LibrarySearchEngine.search(
-                    query: query, options: options, in: given, store: store,
-                    fileAccess: MaintenanceFileAccess.live, limits: limits,
-                    isCancelled: isCancelled, report: report
-                )
-            },
-            sweep: LibrarySearchModel.storeSweep(store: store),
-            typingPause: typingPause,
-            announce: { said.words.append($0) }
-        )
+        let source = LibrarySearchSource(shownPlace: { nil }, books: { _ in listed })
+        // The files are the test's own, so they are read plainly, and no
+        // background preparation is there to pause.
+        let runner: LibrarySearchModel.Runner = { query, options, given, limits, isCancelled, report in
+            LibrarySearchEngine.search(
+                query: query, options: options, in: given, store: store,
+                fileAccess: MaintenanceFileAccess.live, limits: limits,
+                isCancelled: isCancelled, report: report
+            )
+        }
+        let sweep = LibrarySearchModel.storeSweep(store: store)
+        let announce: @MainActor (String) -> Void = { said.words.append($0) }
+        let model: LibrarySearchModel
+        if let typingPause {
+            model = PhoneLibrarySearch.makeModel(
+                source: source, opener: opener, runner: runner, sweep: sweep, typingPause: typingPause, announce: announce
+            )
+        } else {
+            // An explicit nil would mask a change to the default argument.
+            model = PhoneLibrarySearch.makeModel(
+                source: source, opener: opener, runner: runner, sweep: sweep, announce: announce
+            )
+        }
         return World(books: listed, model: model, said: said, asked: asked, requests: requests)
     }
 
@@ -221,6 +228,9 @@ final class PhoneLibrarySearchTests: XCTestCase {
     /// third of a second would already have said the count.
     func testNothingIsSaidUntilTypingHasPausedForASecond() async throws {
         let world = try makeWorld(typingPause: nil)
+        // A slow search can hide a shorter pause at the 600 ms check. Check
+        // the model's private interval as well as what the listener hears.
+        XCTAssertEqual(Mirror(reflecting: world.model).descendant("debounceInterval") as? Duration, .seconds(1))
         world.model.query = "ferry"
         try await Task.sleep(for: .milliseconds(600))
 
@@ -299,8 +309,16 @@ final class PhoneLibrarySearchTests: XCTestCase {
         model.screenClosed()
         XCTAssertNil(model.searchTask, "Leaving left the search under way")
         XCTAssertTrue(model.searchWasCutOff)
-        // To the end of its task: a search still alive would have listed and said what it found by then.
-        await waiting.value
+        // Merely clearing the reference and discarding stale results would
+        // hide a search left running. Wait for the cancelled task to return.
+        XCTAssertTrue(waiting.isCancelled, "Leaving did not cancel the pending search")
+        let ended = expectation(description: "The cancelled search ended")
+        ended.assertForOverFulfill = false
+        Task {
+            await waiting.value
+            ended.fulfill()
+        }
+        await fulfillment(of: [ended], timeout: 10)
         XCTAssertEqual(model.groups.count, 0, "A search listed results for a screen that had gone")
         XCTAssertEqual(world.said.words, [], "A search spoke for a screen that had gone")
         XCTAssertEqual(model.query, "ferry", "Leaving lost what was typed")

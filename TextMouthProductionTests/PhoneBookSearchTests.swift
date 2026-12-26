@@ -218,6 +218,9 @@ final class PhoneBookSearchTests: XCTestCase {
     func testNothingIsSaidUntilTypingHasPausedForASecond() async throws {
         var said: [String] = []
         let model = Self.source(chapters: ["The ferry left late."]).makeModel { said.append($0) }
+        // A search delayed by a busy machine could still be waiting after
+        // 600 ms with a shorter default. Check the model's own interval too.
+        XCTAssertEqual(Mirror(reflecting: model).descendant("debounceInterval") as? Duration, .seconds(1))
 
         model.query = "ferry"
         try await Task.sleep(for: .milliseconds(600))
