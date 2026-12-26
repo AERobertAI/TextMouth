@@ -287,7 +287,8 @@ enum PageReaderVersions {
             // print pages, and a line of dots 3-6 in a paginated book can
             // start a page without a number (PG15). American braille's
             // closing italic sign is known before letters, and its
-            // combined bold italic (DR10).
+            // combined bold italic (DR10); and in American and British
+            // braille the hyphen of "-John" isn't "com" (B324).
             // 1.4.0 shipped in 0.6.13, so every braille book is read
             // again once more; one with none of these reads byte for byte
             // as before.

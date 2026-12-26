@@ -1196,18 +1196,14 @@ struct PhoneLibraryView: View {
            }, openSettings: { model.path.append(.settings) }, cancelProgress: cancelProgress, handler: libraryHandler)
     }
 
-    /// Command-Period follows the cards' order, as it does in the Mac's Library. Leave Escape to search and Back.
-    private func cancelProgress() -> Bool {
+    /// Cancel of the card that Command-Period is for now, in the cards' order, as in the Mac's Library, or nil while
+    /// neither shows. Leave Escape to search and Back.
+    private func cancelProgress() -> PhoneShortcuts.Handler? {
         let copier = PhoneImportCopier.shared
-        if copier.isUnderWay {
-            copier.cancelImports()
-            return true
-        }
+        if copier.isUnderWay { return { copier.cancelImports() } }
         let progress = library.oggConversion
-        guard progress.isConverting else { return false }
         // Even if the cancelled book is still clearing up, leave a new Play of it alone.
-        progress.cancelAction(perform: library.cancelConversionUnderWay)()
-        return true
+        return progress.isConverting ? progress.cancelAction(perform: library.cancelConversionUnderWay) : nil
     }
 
     /// Keep both reads inside the closure so launch can lay out the

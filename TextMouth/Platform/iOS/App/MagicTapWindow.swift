@@ -36,15 +36,34 @@ final class MagicTapWindow: UIWindow {
         host?.press(PhoneShortcuts.settings, at: ProcessInfo.processInfo.systemUptime)
     }
 
-    /// Stop, which is Cancel while texts download (FR44), can scroll out of
-    /// the list. Keep its key on the window while Search Library is in front,
-    /// including while the field has the keyboard.
-    /// A sheet over it keeps its own use of Command-Period (FR123).
+    /// Command-Period, which iOS gives the app only as a command, while the
+    /// screen in front does something at it. In Search Library that is Stop,
+    /// which is Cancel while texts download (FR44), also while the field has
+    /// the keyboard. The other screens say what theirs is
+    /// (`PhoneShortcutHost.stopTitle`). The button itself can scroll out of
+    /// its list. A sheet keeps its own use of the key (FR123).
     override var keyCommands: [UIKeyCommand]? {
-        guard let search = frontSearch, search.status.isSearching else { return super.keyCommands }
-        let stop = Self.priorityCommand(PhoneShortcuts.stopProgress, title: search.stopTitle,
-                                        action: #selector(stopLibrarySearch(_:)))
-        return [stop] + (super.keyCommands ?? [])
+        let stop: (title: String, action: Selector)
+        if let search = frontSearch, search.status.isSearching {
+            stop = (search.stopTitle, #selector(stopLibrarySearch(_:)))
+        } else if let title = hostOfStopKey?.stopTitle, !menuInFront {
+            stop = (title, #selector(pressStopKey(_:)))
+        } else {
+            return super.keyCommands
+        }
+        return [Self.priorityCommand(PhoneShortcuts.stopProgress, title: stop.title, action: stop.action)]
+            + (super.keyCommands ?? [])
+    }
+
+    /// The screen in front, while it does something at Command-Period.
+    private var hostOfStopKey: PhoneShortcutHost? {
+        shortcutHosts.allObjects.first { $0.stopTitle != nil }
+    }
+
+    /// The press that iOS kept from the screen, which decides anew what it
+    /// does: UIKit can hold on to the command a moment too long.
+    @objc private func pressStopKey(_ command: UIKeyCommand) {
+        hostOfStopKey?.press(PhoneShortcuts.stopProgress, at: ProcessInfo.processInfo.systemUptime)
     }
 
     /// UIKit can keep a command past the end of a search or the opening

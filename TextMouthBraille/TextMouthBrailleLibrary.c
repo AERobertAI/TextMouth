@@ -2276,6 +2276,23 @@ is_mark_between_words(const widechar *cells, int start, int i, int end) {
 }
 
 /*
+ * Whether ⠤ at `cells[i]` is the hyphen before a name, "-John" ⠤⠠⠚⠕⠓⠝, and not "com", which no capital sign follows but the one
+ * that `repeat_capitals` puts in "BY COMPANY" ⠠⠠⠴⠤⠏⠁⠝⠽, and never after a dash, "NOW---JOHN". The second ⠤ of a dash is none, and
+ * ⠤⠠⠤⠑, "-Come" as TextMouth 0.6.12 wrote it, is read right.
+ */
+static int
+is_hyphen_before_capital(const widechar *cells, int start, int i, int end) {
+	int dash = i;
+	int letter = i + 1;
+	while (dash > start && cells[dash - 1] == CELL_36) dash--;
+	while (letter < end && cells[letter] == CELL_6) letter++;
+	if (letter == i + 1 || letter == end || cells[letter] == CELL_36 || (i - dash) % 2 != 0 || !opens_word(cells, start, i)) return 0;
+	for (int k = start; dash == i && k + 1 < i; k++)
+		if (cells[k] == CELL_6 && cells[k + 1] == CELL_6) return 0;
+	return 1;
+}
+
+/*
  * The mark at `cells[i]`, inside the word `cells[start..end)` of `cells[0..n)`,
  * as a cell of TextMouth's own, where liblouis would read the digit or the
  * letters that the mark's cell also is; 0 for any other cell. `part` holds the
@@ -2295,7 +2312,7 @@ is_mark_between_words(const widechar *cells, int start, int i, int end) {
  *   "H(2)O" (the manual, 14.6 and 17.5a), and beside letters, "word(s)", in
  *   contracted EBAE beside a hyphen and where `is_bracket_among_letters` says
  *   so; but for the one that begins a word.
- * - A hyphen ⠤ that begins a number, "com" before "ble", "-5"; one after a
+ * - A hyphen ⠤ that begins a number, "com" before "ble", "-5", or a name, "-John"; one after a
  *   mark, since "com" only begins a word (7.6), "boys'-man"; and the dollar sign
  *   ⠲ after a number's hyphen or bracket, a 4: "-$5", "fee($5)". After a mark that
  *   has a cell of its own liblouis reads ⠤ right, and a short word before the two as a
@@ -2374,6 +2391,7 @@ mark_inside_word(const widechar *cells, int start, int i, int end, int n, const 
 		int is_read_right = is_after && before != CELL_256 && numbers->number_end < 0;
 		int follows_mark = contracted && is_trailing_mark(before) && !is_read_right &&
 				!opens_word(cells, start, i) && is_before_hyphen(cells, i, end);
+		if (contracted && is_hyphen_before_capital(cells, start, i, end)) return mark | OWN_DOTS;
 		return before != mark && (follows_mark || is_before_stop || ((is_before || is_before_bracket) && !is_after && !letters)) ? mark | OWN_DOTS : 0;
 	}
 	if (mark == CELL_256 && is_before && (before == CELL_36 || (before == CELL_2356 && numbers->bracket == 2)))
@@ -5310,6 +5328,14 @@ read_braille(const char *table, const table_emphasis *emphasis, const widechar *
  * before the hyphen" (Rule II.11), "DO-ing" ⠠⠠⠙⠕⠠⠄⠤, but not where a capital sign
  * follows, "NYU-Albany" ⠠⠠⠝⠽⠥⠤⠠⠁⠇⠃⠁⠝⠽ (the manual, 13.2a).
  *
+ * "Com" (`spell_com`). Its sign ⠤ "must never be used in contact with a hyphen, a
+ * dash, or an apostrophe, even when a composition sign intervenes" (Rule XIII.44).
+ * British braille has the same rule (8.4.20), and there too a capital sign "does not
+ * affect the use of adjacent contractions" (5.2.15): "now—come" ⠝⠪⠤⠤⠉⠕⠍⠑ and
+ * "anti-Communist" ⠁⠝⠞⠊⠤⠠⠉⠕⠍⠍⠥⠝⠊⠌. liblouis's tables know "-com" alone. The
+ * American one makes two cells of three ⠤, so that "now—come" read "now -- every"
+ * (B324), and the British one wrote all three, a longer dash and "every".
+ *
  * The apostrophe ⠄ and the single quotation marks ⠠⠦ and ⠴⠄ (`put_quote`): see
  * `settle_quotes`, which tells them apart in the print. liblouis's British
  * tables write ⠴⠄ for every ’, "'Twas" ⠴⠄⠠⠞⠺⠁⠎, and its American ones ⠄. A number's
@@ -5417,10 +5443,16 @@ is_print_hyphen(widechar c) {
 	return c == '-' || c == 0x2010 || c == 0x2011;
 }
 
+/* Whether `c` is a hyphen or a dash of print. */
+static int
+is_print_dash(widechar c) {
+	return c == '-' || (c >= 0x2010 && c <= 0x2015);
+}
+
 /* Whether `c` parts two words of print: a blank, a hyphen, or a dash. */
 static int
 is_print_gap(widechar c) {
-	return is_print_blank(c) || c == '-' || (c >= 0x2010 && c <= 0x2015);
+	return is_print_blank(c) || is_print_dash(c);
 }
 
 /* Whether `c` is an opening bracket of print, or an opening quotation mark, which a typed one may not be. */
@@ -6933,6 +6965,68 @@ end_mending(const cell_list *out, translation *t) {
 	t->length = out->count;
 }
 
+/* The letters of "com". */
+enum { COM_LETTERS = 3 };
+
+/*
+ * Writes the letters of "com", which print has at `i`, in place of `length` cells of `t` from `k` on. Returns 1, or 0 when
+ * memory runs out, leaving `t` empty.
+ */
+static int
+put_com(int i, int k, int length, translation *t) {
+	int rest = t->length - k - length;
+	size_t room = (size_t)(k + COM_LETTERS + rest);
+	widechar *chars = realloc(t->chars, room * sizeof *chars);
+	int *places = realloc(t->input_pos, room * sizeof *places);
+	if (chars != NULL) t->chars = chars;
+	if (places != NULL) t->input_pos = places;
+	if (chars == NULL || places == NULL) {
+		free_translation(t);
+		return 0;
+	}
+	memmove(chars + k + COM_LETTERS, chars + k + length, (size_t)rest * sizeof *chars);
+	memmove(places + k + COM_LETTERS, places + k + length, (size_t)rest * sizeof *places);
+	for (int n = 0; n < COM_LETTERS; n++) {
+		chars[k + n] = letter_cell("com"[n]);
+		places[k + n] = i + n;
+	}
+	t->length = (int)room;
+	return 1;
+}
+
+/*
+ * Writes each "com" of the print `print[0..count)` in letters in `t` whose sign touches a hyphen, a dash, or an apostrophe, as the
+ * comment above says. Letters that a rule wrote with the mark, "-com", have its place and get their own here, for the passes after
+ * this one: the word would begin after them, its sign of italics too, "the book--.comp>atively" (XIII.44), and `mend_stammers`
+ * would write them again, "c-comcome". Returns 1, or 0 when memory runs out, leaving `t` empty.
+ */
+static int
+spell_com(const widechar *print, int count, translation *t) {
+	const widechar com[COM_LETTERS] = {letter_cell('c'), letter_cell('o'), letter_cell('m')};
+	int k = 0;
+	for (int i = 1; i + COM_LETTERS <= count; i++) {
+		int mark = i - 1;
+		int sign;
+		int ok = 1;
+		if (!is_same_letter(print[i], 'c') || !is_same_letter(print[i + 1], 'o') || !is_same_letter(print[i + 2], 'm')) continue;
+		/* A dash's own blanks have no cell. */
+		while (mark > 0 && is_print_blank(print[mark])) mark--;
+		while (k < t->length && t->input_pos[k] < i) k++;
+		if (k == 0 || t->chars[k - 1] == CELL_BLANK || (print[mark] != '\'' && !is_print_dash(print[mark]))) continue;
+		for (sign = k; sign < t->length && t->chars[sign] == CELL_6; sign++) {}
+		if (sign < t->length && t->chars[sign] == CELL_36 && t->input_pos[sign] < i + COM_LETTERS)
+			ok = put_com(i, sign, 1, t);
+		else if (k >= COM_LETTERS && has_cells(t->chars, k - COM_LETTERS, k, com, COM_LETTERS))
+			ok = put_com(i, k - COM_LETTERS, COM_LETTERS, t);
+		else if (sign == k && t->chars[k - 1] == CELL_36 &&
+				(k == t->length || t->input_pos[k] >= i + COM_LETTERS || t->chars[k] == com[2]))
+			/* The sign is gone, from "mon" of "common" too, whose cells have all the word's place. */
+			ok = put_com(i, k, 0, t);
+		if (!ok) return 0;
+	}
+	return 1;
+}
+
 /*
  * Mends `t`, which liblouis wrote from the print `print[0..count)` with a
  * table of `emphasis->rules`, not RULES_OTHER, as the comment above says. The
@@ -7366,7 +7460,7 @@ mend(const char *table, const table_emphasis *emphasis, const widechar *print, i
 	case RULES_OTHER: return 1;
 	case RULES_UEB: return mend_ueb_cells(print, count, t);
 	default:
-		if (!mend_addresses(emphasis->rules, print, count, t)) return 0;
+		if (!mend_addresses(emphasis->rules, print, count, t) || !spell_com(print, count, t)) return 0;
 		return mend_stammers(table, emphasis->is_written_contracted, print, count, t) && mend_cells(emphasis, print, count, t, starts);
 	}
 }
@@ -7967,9 +8061,6 @@ translate_record(const char *table, int forward, const table_emphasis *emphasis,
  * these rules both write the same.
  */
 static const char *const BRITISH_SHORTFORMS[] = {
-	/* Apply en-gb-g1.utb's "always -com" after the nonbreaking hyphen too. Otherwise en-GB-g2.ctb's
-	   "begword com 36" gives "e‑commerce" two adjacent ⠤ cells and it reads back as "e − merce". */
-	"noback always \\x2011com 36-14-135-134",
 	/* "Lower contractions should not be used at the beginning of a word when unspaced from" a sign of arithmetic (6.5.4),
 	   ⠰ and ⠖, ⠶, ⠦, ⠲, or ⠤ (`british_sign`). */
 	"match \\x2830[\\x2816\\x2836\\x2826\\x2832\\x2824] en - 15-1345",
@@ -8046,6 +8137,19 @@ static const char *const BRITISH_SHORTFORMS[] = {
 static const char *const AMERICAN_WORDS[] = {
 	"match - hafnium - 125-1-124-1345-24-136-134",
 	"match %[^_~]%<* ch %[^_] 14-125",
+};
+
+/*
+ * "Com" in letters after a dash and the nonbreaking hyphen, as in "-com" (`spell_com`), in the English words of Korean braille. Its
+ * tables include the American one, which took "com" away there, and nothing mends what they write. "—" is a Korean sign.
+ */
+static const char *const KOREAN_COM[] = {
+	"noback always \\x2011com 36-14-135-134",
+	"noback always \\x2013com 36-36-14-135-134",
+	"noback always \\s\\x2013\\scom 36-36-14-135-134",
+	"noback always \\s\\x2014\\scom 36-36-14-135-134",
+	"noback always \\s-\\scom 36-36-14-135-134",
+	"noback always \\s--\\scom 36-36-14-135-134",
 };
 
 /* MARK: - Marks without a word */
@@ -8169,6 +8273,8 @@ add_rules(const char *table) {
 #define RULES(list) list, sizeof list / sizeof list[0]
 			{"en_GB.tbl", RULES(BRITISH_SHORTFORMS)},
 			{"en_US.tbl", RULES(AMERICAN_WORDS)},
+			{"ko-g2.ctb", RULES(KOREAN_COM)},
+			{"ko-2006-g2.ctb", RULES(KOREAN_COM)},
 			{"el.ctb", RULES(GREEK_MARKS)},
 			{"he-IL.utb", RULES(HEBREW_MARKS)},
 			{"yi.utb", RULES(HEBREW_MARKS)},

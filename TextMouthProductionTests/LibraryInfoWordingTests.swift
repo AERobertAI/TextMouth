@@ -270,13 +270,17 @@ final class LibraryInfoWordingTests: XCTestCase {
     }
 
     /// Titles and headings can use a different script from the interface. Never add a second stop after a question
-    /// mark, a quoted sentence or a danda, either in Speak Info or in a run of announcements on the phone.
+    /// mark, a quoted sentence or a danda, either in Speak Info or in a run of announcements on the phone. Such a run
+    /// can be joined with another. The iPhone wraps each sentence in invisible direction marks here, the Mac doesn't.
     @MainActor
     func testABooksOwnSentenceMarksSurviveInAnEnglishInterface() {
         let parts = ["متى؟", "「はい。」", "वह लौटा।", "“When?”", "Next"]
         let spoken = "متى؟ 「はい。」 वह लौटा। “When?” Next."
-        XCTAssertEqual(LibraryInfoWording.sentences(parts), spoken)
-        XCTAssertEqual(PhoneAnnouncer.joined(parts), spoken)
+        XCTAssertEqual(InterfaceLanguagePickerWording.withoutIsolates(LibraryInfoWording.sentences(parts)), spoken)
+        let run = PhoneAnnouncer.joined(parts)
+        XCTAssertEqual(run.map(InterfaceLanguagePickerWording.withoutIsolates), spoken)
+        let longer = PhoneAnnouncer.joined([run ?? "", "Last"])
+        XCTAssertEqual(longer.map(InterfaceLanguagePickerWording.withoutIsolates), spoken + " Last.")
         XCTAssertEqual(PhoneReaderWording.audiobookHasNoText(heading: "「はい。」"), "This audiobook has no text. 「はい。」")
     }
 
