@@ -23,6 +23,8 @@ import TextMouthParsers
     var freeForLooks: Int?
     /// What a person does right after the center has looked up a book, while its next step still waits. Runs once.
     var afterLookup: (@MainActor () -> Void)?
+    /// How many earlier lookups to leave alone before that command.
+    var lookupsBeforeAction = 0
     /// What happens on the main thread while the package takes an update's files: a person's command that comes in then.
     /// Called once, right after the sync has asked for the second time whether the book is free, the last thing it does
     /// there before the files move in.
@@ -54,8 +56,13 @@ import TextMouthParsers
         booksAway.append(library.books.filter { StoreFetch.isMissingFiles(syncPackage(of: $0).url) }.count)
     }
 
+    /// Return the row as it was when this lookup began, even when the next command replaces it.
     func bookByID(_ id: UUID) -> Book? {
         let row = library.books.first { $0.id == id }
+        if lookupsBeforeAction > 0 {
+            lookupsBeforeAction -= 1
+            return row
+        }
         let next = afterLookup
         afterLookup = nil
         next?()
@@ -321,10 +328,9 @@ final class SyncChangedContentTests: XCTestCase {
         XCTAssertEqual(text(of: Name.book, in: package), "Newly imported.")
     }
 
-    /// Another file of the same name comes for a book, and TextMouth is stopped before the library is saved, so the row still
-    /// has the old file's checksum at the next launch, and its text is the old one (FU109). The sync tells the row then, once,
-    /// whether the stop came before the library could be written or before anything was noted as taken.
-    func testARowLearnsOfItsNewFileAfterAStopBeforeTheSave() async throws {
+    /// Another file of the same name comes for a book, and TextMouth is stopped before the library is saved.
+    /// Return the iPhone just starting over the last saved row (FU109).
+    private func interruptedUpdate() async throws -> (World, Device, String) {
         let world = try await makeWorld()
         try write("The second edition of the book.", as: Name.book, in: world.macPackage)
         let checksum = try FileImportService.md5Hash(of: world.macPackage.appendingPathComponent(Name.book))
@@ -335,15 +341,47 @@ final class SyncChangedContentTests: XCTestCase {
         await sync(world.phone)
         XCTAssertEqual(text(of: Name.book, in: world.phonePackage), "The second edition of the book.")
 
-        // The iPhone's TextMouth, started again with the library as it was last saved.
-        let phone = try makeDevice(
+        return (world, try restartPhone(of: world, with: saved), checksum)
+    }
+
+    /// Start the iPhone's TextMouth again with the library as it was last saved.
+    private func restartPhone(of world: World, with saved: Library) throws -> Device {
+        try makeDevice(
             "iPhone", in: world.phone.dataDirectory.deletingLastPathComponent(), drive: world.folder.deletingLastPathComponent(),
             preferences: world.phone.preferences, dataDirectory: world.phone.dataDirectory, library: saved
         )
+    }
+
+    /// The row has the old checksum and text. Tell it of its new file once, even after a failed save.
+    func testARowLearnsOfItsNewFileAfterAStopBeforeTheSave() async throws {
+        let (world, phone, checksum) = try await interruptedUpdate()
         await sync(phone)
         XCTAssertEqual(phone.host.updates.map(\.changedContent), [true])
         XCTAssertEqual(phone.host.bookByID(world.bookID)?.md5Hash, checksum)
         XCTAssertEqual(manifests(world).count, 2, "nothing went up for it")
+    }
+
+    /// A replacement made as the old file's checksum is checked must keep its own row (FU109, B227).
+    func testARowReplacedDuringTheChecksumCheckKeepsItsOwnFile() async throws {
+        let (world, phone, _) = try await interruptedUpdate()
+        let id = world.bookID, name = "My replacement.txt"
+        let new = try makeReplacement(of: id, by: name, on: phone)
+        let checksum = try FileImportService.md5Hash(of: new.appendingPathComponent(name))
+        // Leave the lookup before the fetch alone. Replace just after the one before the checksum.
+        phone.host.lookupsBeforeAction = 1
+        phone.host.afterLookup = {
+            do {
+                try self.commitReplacement(of: id, by: name, at: new, on: phone, removingOld: false)
+                phone.host.library.edit(id) { $0.md5Hash = checksum }
+                phone.host.busy = [id]
+            } catch { XCTFail("Could not make the replacement: \(error)") }
+        }
+        defer { phone.host.afterLookup = nil }
+        await sync(phone)
+        XCTAssertNil(phone.host.afterLookup)
+        XCTAssertEqual(phone.host.bookByID(id)?.md5Hash, checksum)
+        XCTAssertEqual(phone.host.bookByID(id)?.bookFileURL, new.appendingPathComponent(name))
+        XCTAssertTrue(phone.host.updates.isEmpty)
     }
 
     /// A new device downloads a book whose text in the sync folder is damaged for good, no device having those bytes any

@@ -1557,9 +1557,11 @@ struct SyncCenterEnvironment {
         var landed = Set<SyncKey>()
         for update in updates {
             // The library is read anew for each book: the fetch before it took time.
-            guard status.isOn, host.maySyncNow else { break }
+            guard self.engine === engine, host.maySyncNow else { break }
             let key = SyncKey.book(update.bookID, .content)
-            guard let book = host.library.libraryBooks.first(where: { $0.id == update.bookID }) else { continue }
+            // Use the library's index. Filtering every book on the main actor for each file can
+            // keep the reader waiting throughout a large batch of updates.
+            guard let book = host.bookByID(update.bookID), !book.isFeedItem else { continue }
             let id = book.id
             // A book this device reloads from the web itself takes no other device's files (FR69): whatever
             // version the store still holds of it is from before it was scheduled.
@@ -1567,7 +1569,7 @@ struct SyncCenterEnvironment {
                 landed.insert(key)
                 continue
             }
-            guard mayReplaceFiles(of: id), !booksUpdating.contains(id) else { continue }
+            guard mayReplaceFiles(of: id, with: engine), !booksUpdating.contains(id) else { continue }
             booksUpdating.insert(id)
             defer { booksUpdating.remove(id) }
             let package = host.syncPackage(of: book)
@@ -1595,15 +1597,20 @@ struct SyncCenterEnvironment {
                             return fits
                         },
                         // Asked again once the files are here: the book may have been opened meanwhile.
-                        mayReplace: { [weak self] in await self?.mayReplaceFiles(of: id) ?? false }
+                        mayReplace: { [weak self] in await self?.mayReplaceFiles(of: id, with: engine) ?? false }
                     )
                 }
                 // Asked once more: Replace Existing can have put another package in its place as the files moved in. The
                 // row must not take a file name from the old one, and the next sync brings this version to the new (B227).
                 // A package that only moved to another folder keeps its name, and is up to date.
-                guard host.bookByID(id)?.tmbDirectoryName == book.tmbDirectoryName else { continue }
-                // TextMouth was stopped after the file came and before the library was saved: the row knows only the old one.
-                if !outcome.changedContent, await Self.isBehind(book, update.content) { outcome.changedContent = true }
+                guard self.engine === engine, let row = host.bookByID(id), row.tmbDirectoryName == book.tmbDirectoryName else { continue }
+                // A stop before the library's save can leave a row behind its file. Checking a large file can
+                // take long enough for a replacement to get this ID. Its checksum must stay its own (FU109).
+                if !outcome.changedContent, row.md5Hash != update.content.md5Hash {
+                    outcome.changedContent = await Self.isBehind(row, update.content)
+                    guard self.engine === engine, let current = host.bookByID(id),
+                          current.bookFileURL == row.bookFileURL, current.md5Hash == row.md5Hash else { continue }
+                }
                 host.syncDidUpdateContent(bookID: book.id, content: update.content, outcome: outcome)
                 await noteTurned([book], with: engine, host: host)
                 landed.insert(key)
@@ -1618,10 +1625,9 @@ struct SyncCenterEnvironment {
         return landed
     }
 
-    /// Whether the file of `book` is the one that `content` tells of, while its row has another file's checksum. The file is
-    /// read only where the two checksums differ. A folder has none of its own, and counts as no such file.
+    /// Whether the file of a row that still has an older checksum is the one that `content` tells of.
+    /// A folder has no checksum of its own, and counts as no such file.
     private nonisolated static func isBehind(_ book: Book, _ content: SyncContent) async -> Bool {
-        guard book.md5Hash != content.md5Hash else { return false }
         let file = book.bookFileURL
         return await OffMainWork.run { (try? FileImportService.md5Hash(of: file)) == content.md5Hash }
     }
@@ -1681,8 +1687,8 @@ struct SyncCenterEnvironment {
     /// copy is neither queued for the backup nor on its way up. Asked before an update's fetch and again before
     /// its files move in, since a person may open the book while they arrive; a book in use keeps its files, as
     /// Replace Existing leaves a book in use alone, until a later sync.
-    private func mayReplaceFiles(of id: UUID) -> Bool {
-        isFree(id) && awaitingUpload[id] == nil && !backupQueued.contains(id)
+    private func mayReplaceFiles(of id: UUID, with engine: SyncEngine) -> Bool {
+        self.engine === engine && isFree(id) && awaitingUpload[id] == nil && !backupQueued.contains(id)
     }
 
     /// Whether sync is on, the library may sync, and the book `id` is not in use (open, edited, exported,
