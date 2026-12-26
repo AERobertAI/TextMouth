@@ -2129,6 +2129,33 @@ final class SyncChangedContentTests: XCTestCase {
         }
     }
 
+    /// The files of the Mac's package are away, and the listener downloads the book that its pointer doesn't name. They come
+    /// by the pointer, and with them the name of the file that opens the other book. The row of the book that was asked for
+    /// keeps the name of its own file: with the other's, it would open that book from then on (B342).
+    func testADownloadLeavesTheRowOfABookThatThePointerDoesNotName() async throws {
+        let name = "retold.txt", own = "The same story, told another way."
+        let world = try await makeWorld()
+        try write(own, as: name, in: world.macPackage)
+        await sync(world.mac)
+        await sync(world.phone)
+        let other = try await addSharingBook(to: world)
+        world.mac.host.library.edit(world.bookID) { $0.filePath = world.macPackage.appendingPathComponent(name).path }
+        for file in [Name.book, name, Name.descriptions] {
+            try FileManager.default.removeItem(at: world.macPackage.appendingPathComponent(file))
+        }
+        await sync(world.mac)
+        XCTAssertTrue(StoreFetch.isMissingFiles(world.macPackage))
+
+        let asked = try XCTUnwrap(world.mac.host.library.books.first { $0.id == world.bookID })
+        try await world.mac.center.fetchBook(world.mac.host.syncPackage(of: asked)) { _ in }
+        XCTAssertFalse(StoreFetch.isMissingFiles(world.macPackage))
+        XCTAssertEqual(text(of: name, in: world.macPackage), own)
+        for (id, file) in [(world.bookID, name), (other, Name.book)] {
+            let row = try XCTUnwrap(world.mac.host.library.books.first { $0.id == id })
+            XCTAssertEqual(row.filePath, world.macPackage.appendingPathComponent(file).path)
+        }
+    }
+
     // MARK: - What the merge lists
 
     /// The winning content of a book this device holds, naming another manifest, is listed as an update
