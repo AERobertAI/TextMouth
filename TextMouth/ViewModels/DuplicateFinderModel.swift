@@ -434,10 +434,13 @@ final class DuplicateFinderModel: ObservableObject {
             let emptied = emptiedGroups(by: bookIDs)
             let syncIsOn = self.syncIsOn()
             let sharing = library.removalSharing(books)
-            let question = DuplicateRemoval.question(for: wording, emptying: emptied, syncIsOn: syncIsOn)
+            let choice = sharing.staying.count == books.count ? RemovalWording(.keepFiles, books: books) : wording
+            let question = DuplicateRemoval.question(
+                for: choice, emptying: emptied, syncIsOn: syncIsOn, shared: !sharing.local.isEmpty
+            )
             pendingRemoval = PendingRemoval(
-                bookIDs: bookIDs, emptied: emptied, wording: wording, syncIsOn: syncIsOn,
-                sharing: sharing, question: library.deletionMessage(question, deleting: books, sharing: sharing)
+                bookIDs: bookIDs, emptied: emptied, wording: choice, syncIsOn: syncIsOn,
+                sharing: sharing, question: library.deletionMessage(question, deleting: books, sharing: sharing, syncIsOn: syncIsOn)
             )
         case .removeNow:
             // No question names the groups left without a book. The list does, and it still shows a copy that a sync took.

@@ -20,9 +20,25 @@ extension LibraryViewModel {
     /// plays and those that are open, which close (`readerCloser`), and the
     /// conversions of the books' audio. A book that stays, as the refusal
     /// then says, stops and closes nothing, so nothing is said of it.
-    func deletionMessage(_ message: String, deleting books: some Collection<Book>, sharing: RemovalSharing? = nil) -> String {
+    func deletionMessage(
+        _ message: String, deleting books: some Collection<Book>, sharing: RemovalSharing? = nil,
+        syncIsOn: Bool = false, folderName: String? = nil
+    ) -> String {
         let terms = sharing ?? removalSharing(books)
-        let message = SentenceWording.joined([message] + books.filter { terms.staying.contains($0.id) }.map { RemovalText.filesStay(title: $0.title) })
+        var effects = [message]
+        for book in books where terms.local.contains(book.id) {
+            if terms.staying.contains(book.id) { effects.append(RemovalText.filesStay(title: book.title)) }
+            if terms.earlier.contains(book.id) { effects.append(RemovalText.losesPlaces(book.title)) }
+            if syncIsOn { effects.append(RemovalText.staysLocal(book.title)) }
+        }
+        // The ordinary sync warning covers the whole selection. With a
+        // shared book present, name exactly what still travels instead.
+        if syncIsOn && !terms.local.isEmpty {
+            var sent = books.filter { !$0.isFeedItem && !terms.local.contains($0.id) }.map { RemovalText.quoted($0.title) }
+            if let folderName { sent.insert(RemovalText.quoted(folderName), at: 0) }
+            if !sent.isEmpty { effects.append(RemovalText.syncRemoves(SentenceWording.commaJoined(sent))) }
+        }
+        let message = SentenceWording.joined(effects)
         let (playing, open, converting) = whatStops(with: books)
         var clauses: [String] = []
         if let playing { clauses.append(RemovalText.playingCloses(title: playing.title)) }

@@ -396,7 +396,8 @@ final class PhoneFolderSheetModel: ObservableObject {
     func deleteQuestion(syncIsOn: Bool) -> String {
         guard let wording = deleteWording, let deletion else { return "" }
         return library.deletionMessage(
-            wording.confirmationMessage(syncIsOn: syncIsOn || deletion.syncIsOn), deleting: deletion.books, sharing: deletion.sharing
+            wording.confirmationMessage(syncIsOn: (syncIsOn || deletion.syncIsOn) && deletion.sharing.local.isEmpty),
+            deleting: deletion.books, sharing: deletion.sharing, syncIsOn: syncIsOn || deletion.syncIsOn, folderName: wording.folderName
         )
     }
 

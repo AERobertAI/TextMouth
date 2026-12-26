@@ -207,13 +207,15 @@ extension SyncCenter {
 struct RemovalSharing: Equatable {
     var local = Set<UUID>()
     var staying = Set<UUID>()
+    /// Owners that leave before the row that moves with the package.
+    var earlier = Set<UUID>()
 
     /// A removal that becomes local or keeps more files is safe. The
     /// opposite could take the only copy here or on another device.
     @MainActor func stillHolds(for books: [Book], in library: LibraryViewModel) -> Bool {
         guard !local.isEmpty else { return true }
         let now = library.removalSharing(books)
-        return local.isSubset(of: now.local) && staying.isSubset(of: now.staying)
+        return local.isSubset(of: now.local) && staying.isSubset(of: now.staying) && now.earlier.isSubset(of: earlier)
     }
 }
 
@@ -224,10 +226,17 @@ extension LibraryViewModel {
         guard !own.isEmpty else { return RemovalSharing() }
         let packages = RemovalPackages(library)
         let going = Set(own.map(\.id))
-        return RemovalSharing(
-            local: Set(own.filter(packages.wasShared).map(\.id)),
-            staying: Set(own.filter { packages.needsFiles(of: $0, excluding: going) }.map(\.id))
-        )
+        var result = RemovalSharing()
+        var seen = Set<String>()
+        for book in own.reversed() where packages.wasShared(book) {
+            result.local.insert(book.id)
+            if packages.needsFiles(of: book, excluding: going) {
+                result.staying.insert(book.id)
+            } else if let key = packages.key(book), !seen.insert(key).inserted {
+                result.earlier.insert(book.id)
+            }
+        }
+        return result
     }
 
     /// Whether the files of every one of `books` stay when they are removed.

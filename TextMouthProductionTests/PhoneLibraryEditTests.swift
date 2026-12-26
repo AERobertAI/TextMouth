@@ -1250,7 +1250,13 @@ extension PhoneLibraryEditTests {
                     + " The files of “Venice by Night” stay, because another book in your library uses them. Its place and bookmarks are deleted."
             )
             let both = PhoneLibraryRemoval(books: [book, other], syncIsOn: false)
-            XCTAssertEqual(PhoneLibraryAlert.selection(both).message(syncIsOn: false, in: host), both.message)
+            let together = PhoneLibraryAlert.selection(both).message(syncIsOn: false, in: host)
+            XCTAssertTrue(together.contains(RemovalText.losesPlaces(book.title)))
+            XCTAssertTrue(together.contains(RecentlyDeletedWording.warning(RecentlyDeletedBooks.retention)))
+            let synced = PhoneLibraryAlert.removal(other).message(syncIsOn: true, in: host)
+            XCTAssertTrue(synced.contains("Only this device removes “Venice by Night”. Sync may bring it back."))
+            XCTAssertFalse(synced.contains("deleted on your other devices"))
+            XCTAssertFalse(synced.contains("Recently Deleted"))
 
             XCTAssertEqual(
                 host.removeBooksAndDeleteReturningOutcome([other], fromSync: fromSync),

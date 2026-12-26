@@ -25,6 +25,24 @@ enum RemovalText {
         InterfaceText.line("removal.filesStay", "The files of “\(title)” stay, because another book in your library uses them. Its place and bookmarks are deleted.")
     }
 
+    /// Only the final owner is recoverable with the package.
+    static func losesPlaces(_ title: String) -> String {
+        // Translators: Several books share one package. This book's row goes before the files move with another book. %@ is its title.
+        InterfaceText.line("removal.losesPlaces", "You cannot recover the reading position or bookmarks of “\(title)”.")
+    }
+
+    /// No removal receipt goes to a Mac that might delete the shared package.
+    static func staysLocal(_ title: String) -> String {
+        // Translators: A book with shared files is removed locally only. %@ is the book's title.
+        InterfaceText.line("removal.staysLocal", "Only this device removes “\(title)”. Sync may bring it back.")
+    }
+
+    /// Identify the items that do go on other devices in a mixed selection.
+    static func syncRemoves(_ items: String) -> String {
+        // Translators: %@ is a list of one or more quoted book or folder names. The other books selected share files and their removal stays local.
+        InterfaceText.line("removal.syncRemoves", "Sync also removes \(items) from your other devices.")
+    }
+
     /// Why the files of a book that was removed were not deleted: they are
     /// another book's too.
     static var filesAreShared: String {
@@ -529,7 +547,7 @@ struct RemovalChoiceWording: Equatable {
             return feedDownloads.confirmationMessage
         }
         guard offersDeletion else {
-            return SentenceWording.joined([keeping.removalSentence] + RemovalWording.syncSentences(syncIsOn: syncIsOn))
+            return keeping.removalSentence
         }
         let plural = deletion.count != 1
         let subject = deletion.subject

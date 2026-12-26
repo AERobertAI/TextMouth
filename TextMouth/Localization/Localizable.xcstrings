@@ -693565,6 +693565,162 @@
         }
       }
     },
+    "removal.losesPlaces" : {
+      "comment" : "Several books share one package. This book's row goes before the files move with another book. %@ is its title.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "لا يمكنك استعادة موضع القراءة أو الإشارات المرجعية لكتاب “%@”."
+          }
+        },
+        "bn" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "“%@”-এর পড়ার অবস্থান বা বুকমার্ক ফেরত পাবেন না।"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Die Leseposition und die Lesezeichen von „%@“ kannst du nicht wiederherstellen."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "You cannot recover the reading position or bookmarks of “%@”."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "No podrás recuperar la posición de lectura ni los marcadores de “%@”."
+          }
+        },
+        "fa" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "نمی‌توانید موقعیت خواندن یا نشانک‌های «%@» را بازیابی کنید."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Vous ne pourrez pas récupérer la position de lecture ni les signets de « %@ »."
+          }
+        },
+        "he" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "לא ניתן לשחזר את מיקום הקריאה או את הסימניות של “%@”."
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "आप “%@” की पढ़ने की स्थिति या बुकमार्क वापस नहीं पा सकेंगे।"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Anda tidak dapat memulihkan posisi baca atau markah “%@”."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Non puoi recuperare la posizione di lettura o i segnalibri di “%@”."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "「%@」の読書位置とブックマークは復元できません。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "“%@”의 읽던 위치와 책갈피는 복구할 수 없습니다."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Je kunt de leespositie en de bladwijzers van “%@” niet herstellen."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Nie można odzyskać pozycji czytania ani zakładek książki „%@”."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Você não poderá recuperar a posição de leitura nem os marcadores de “%@”."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Позицию чтения и закладки книги «%@» восстановить нельзя."
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Du kan inte återställa läspositionen eller bokmärkena i ”%@”."
+          }
+        },
+        "th" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "คุณไม่สามารถกู้คืนตำแหน่งการอ่านหรือที่คั่นหน้าของ “%@” ได้"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "“%@” kitabının okuma konumunu veya yer imlerini geri getiremezsiniz."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Ви не зможете відновити позицію читання чи закладки книги «%@»."
+          }
+        },
+        "ur" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "آپ “%@” میں پڑھنے کی جگہ یا بُک مارکس بحال نہیں کر سکیں گے۔"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Bạn không thể khôi phục vị trí đọc hay dấu trang của “%@”."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "你无法恢复“%@”的阅读位置或书签。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "你無法復原「%@」的閱讀位置或書籤。"
+          }
+        }
+      }
+    },
     "removal.openBooksClose" : {
       "comment" : "Clause of the last sentence of the question before several books are removed: how many of them are open, and close. The sentence may go on after a semicolon. %lld is a count.",
       "extractionState" : "manual",
@@ -696357,6 +696513,318 @@
                 }
               }
             }
+          }
+        }
+      }
+    },
+    "removal.staysLocal" : {
+      "comment" : "A book with shared files is removed locally only. %@ is the book's title.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "تتم إزالة “%@” من هذا الجهاز فقط. قد تعيده المزامنة."
+          }
+        },
+        "bn" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "“%@” শুধু এই ডিভাইস থেকে সরানো হবে। সিঙ্ক করলে বইটি ফিরে আসতে পারে।"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "„%@“ wird nur von diesem Gerät entfernt. Durch die Synchronisierung kann das Buch wieder erscheinen."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Only this device removes “%@”. Sync may bring it back."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "“%@” solo se quita de este dispositivo. Puede volver a aparecer al sincronizar."
+          }
+        },
+        "fa" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "«%@» فقط از این دستگاه حذف می‌شود. ممکن است با همگام‌سازی برگردد."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "« %@ » sera retiré uniquement de cet appareil. Le livre pourra réapparaître lors de la synchronisation."
+          }
+        },
+        "he" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "הספר “%@” יוסר רק מהמכשיר הזה. הסנכרון עשוי להחזיר אותו."
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "“%@” सिर्फ़ इस डिवाइस से हटेगी। सिंक करने पर यह वापस आ सकती है।"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "“%@” hanya dihapus dari perangkat ini. Sinkronisasi dapat mengembalikannya."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "“%@” viene rimosso solo da questo dispositivo. La sincronizzazione potrebbe ripristinarlo."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "「%@」はこのデバイスからのみ取り除かれます。同期すると再び表示されることがあります。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "“%@”은(는) 이 기기에서만 제거됩니다. 동기화하면 다시 나타날 수 있습니다."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "“%@” wordt alleen van dit apparaat verwijderd. Door synchronisatie kan het boek terugkomen."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Książka „%@” zostanie usunięta tylko z tego urządzenia. Po synchronizacji może wrócić."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "“%@” só será removido deste dispositivo. O livro poderá voltar com a sincronização."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Книга «%@» будет удалена только с этого устройства. При синхронизации она может вернуться."
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "”%@” tas bara bort från den här enheten. Boken kan komma tillbaka vid synkronisering."
+          }
+        },
+        "th" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "“%@” จะถูกนำออกจากอุปกรณ์เครื่องนี้เท่านั้น หนังสืออาจกลับมาเมื่อซิงค์"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "“%@” yalnızca bu aygıttan kaldırılır. Eşzamanlama sırasında kitap geri gelebilir."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Книгу «%@» буде вилучено лише з цього пристрою. Після синхронізації вона може повернутися."
+          }
+        },
+        "ur" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "“%@” صرف اس آلے سے ہٹائی جائے گی۔ سنک کرنے پر یہ واپس آ سکتی ہے۔"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "“%@” chỉ bị gỡ khỏi thiết bị này. Sách có thể xuất hiện lại khi đồng bộ."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "“%@”只会从这台设备移除。同步后，这本书可能会重新出现。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "「%@」只會從這部裝置移除。同步後，這本書可能會再次出現。"
+          }
+        }
+      }
+    },
+    "removal.syncRemoves" : {
+      "comment" : "%@ is a list of one or more quoted book or folder names. The other books selected share files and their removal stays local.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "تزيل المزامنة %@ من أجهزتك الأخرى أيضًا."
+          }
+        },
+        "bn" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "সিঙ্ক করলে আপনার অন্য ডিভাইসগুলো থেকেও %@ সরানো হবে।"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Die Synchronisierung entfernt %@ auch von deinen anderen Geräten."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sync also removes %@ from your other devices."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "La sincronización también quita %@ de tus otros dispositivos."
+          }
+        },
+        "fa" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "همگام‌سازی %@ را از دستگاه‌های دیگر شما هم حذف می‌کند."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "La synchronisation retire aussi %@ de vos autres appareils."
+          }
+        },
+        "he" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "הסנכרון מסיר את %@ גם מהמכשירים האחרים שלך."
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "सिंक करने पर आपके दूसरे डिवाइस से भी %@ हटा दिए जाएँगे।"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Sinkronisasi juga menghapus %@ dari perangkat Anda yang lain."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "La sincronizzazione rimuove %@ anche dagli altri tuoi dispositivi."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "同期すると、ほかのデバイスからも%@が取り除かれます。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "동기화하면 다른 기기에서도 %@이(가) 제거됩니다."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Synchronisatie verwijdert %@ ook van je andere apparaten."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Synchronizacja usuwa %@ także z Twoich pozostałych urządzeń."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "A sincronização também remove %@ dos seus outros dispositivos."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Синхронизация также удалит %@ с других ваших устройств."
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Synkroniseringen tar också bort %@ från dina andra enheter."
+          }
+        },
+        "th" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "การซิงค์จะนำ %@ ออกจากอุปกรณ์เครื่องอื่นของคุณด้วย"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Eşzamanlama, %@ öğelerini diğer aygıtlarınızdan da kaldırır."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Синхронізація також вилучає %@ з інших ваших пристроїв."
+          }
+        },
+        "ur" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "سنک کرنے سے آپ کے دوسرے آلات سے بھی %@ ہٹ جائیں گے۔"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Khi đồng bộ, %@ cũng sẽ bị gỡ khỏi các thiết bị khác của bạn."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "同步时也会从你的其他设备移除%@。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "同步時也會從你的其他裝置移除%@。"
           }
         }
       }

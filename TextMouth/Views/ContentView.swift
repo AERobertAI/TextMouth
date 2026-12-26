@@ -275,7 +275,8 @@ struct LibraryWindowView: View {
         } message: {
             if !books.isEmpty {
                 Text(libraryViewModel.deletionMessage(
-                    removalChoice.message(syncIsOn: syncWhenAsked), deleting: books, sharing: sharing
+                    removalChoice.message(syncIsOn: syncWhenAsked && sharing.local.isEmpty), deleting: books,
+                    sharing: sharing, syncIsOn: syncWhenAsked
                 ))
             }
         }

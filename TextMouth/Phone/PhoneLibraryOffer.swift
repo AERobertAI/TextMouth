@@ -312,16 +312,17 @@ enum PhoneLibraryAlert: Equatable {
         switch self {
         case .selection(let request):
             let sharing = request.sharing ?? library.removalSharing(request.books)
-            let message = sharing.staying.count == request.books.count ? request.messageLeavingFiles : request.message
-            return library.deletionMessage(message, deleting: request.books, sharing: sharing)
+            return library.deletionMessage(
+                request.message(sharing: sharing), deleting: request.books, sharing: sharing, syncIsOn: request.syncIsOn
+            )
         case .removal(let book, let captured):
             let sharing = captured ?? library.removalSharing([book])
             let message = book.isFeedItem
                 ? FeedDownloadRemovalWording(.deletePermanently, items: [book]).confirmationMessage
                 : sharing.staying.contains(book.id)
-                ? PhoneLibraryRemoval(books: [book], syncIsOn: syncIsOn).messageLeavingFiles
+                ? PhoneLibraryRemoval(books: [book], syncIsOn: syncIsOn, sharing: sharing).message
                 : PhoneRowWording.removalMessage(syncIsOn: syncIsOn)
-            return library.deletionMessage(message, deleting: [book], sharing: sharing)
+            return library.deletionMessage(message, deleting: [book], sharing: sharing, syncIsOn: syncIsOn)
         case .removeDownloadRefused(let refusal): return refusal.message
         }
     }

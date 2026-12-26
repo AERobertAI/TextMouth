@@ -288,6 +288,20 @@ final class RemovalOutcomeTests: XCTestCase {
         }
     }
 
+    /// The ordinary sync warning would promise to delete every selection
+    /// everywhere. Only the separately packaged book sends a receipt.
+    func testMixedRemovalNamesOnlyTheBookThatSyncDeletes() throws {
+        let owner = try makePackagedBook("Letters")
+        let shared = owner.withID(UUID())
+        let separate = try makePackagedBook("Agenda")
+        let model = LibraryViewModel(initializeServices: false)
+        model.library = Library(books: [owner, shared, separate])
+        let message = model.deletionMessage("Remove?", deleting: [shared, separate], syncIsOn: true)
+        XCTAssertTrue(message.contains("Only this device removes “Letters”. Sync may bring it back."))
+        XCTAssertTrue(message.contains("Sync also removes “Agenda” from your other devices."))
+        XCTAssertFalse(message.contains("what you remove here is also deleted"))
+    }
+
     /// A link can be the package itself, or a folder above it. In either
     /// direction a removal must leave the real directory to the survivor.
     func testRemovingTheRealPackageKeepsItForAnAlias() throws {

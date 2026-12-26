@@ -210,27 +210,29 @@ struct PhoneLibraryRemoval: Equatable {
         ])
     }
 
-    /// What the question says instead of `message` when every book's files
-    /// stay for others that use them: nothing goes to Recently Deleted. That
-    /// they stay, and why, follows (`LibraryViewModel.deletionMessage`).
-    var messageLeavingFiles: String {
-        SentenceWording.joined([
-            RemovalWording(.keepFiles, books: books).removalSentence, PhoneRowWording.removalReach(syncIsOn: syncIsOn),
-        ])
-    }
-
     /// One confirmation covers both groups, each with its own count.
     var title: String { Self.mixedTitle(for: books) ?? question.title }
 
     /// In a mixed selection count the books and downloads separately.
     /// Only the library's own books disappear from other synced libraries.
     var message: String {
-        let own = books.filter { !$0.isFeedItem }
+        message(sharing: sharing ?? RemovalSharing())
+    }
+
+    /// Only books that take a package with them reach Recently Deleted.
+    /// The caller names the other books and explains their local removal.
+    func message(sharing: RemovalSharing) -> String {
+        let own = books.filter { !$0.isFeedItem && !sharing.staying.contains($0.id) && !sharing.earlier.contains($0.id) }
         let downloads = books.filter(\.isFeedItem)
         var parts: [String] = []
         if !own.isEmpty {
             parts.append(RemovalWording(.deletePermanently, books: own).removalSentence)
-            parts.append(PhoneRowWording.removalMessage(syncIsOn: syncIsOn, besideDownloads: !downloads.isEmpty))
+            parts.append(RecentlyDeletedWording.warning(RecentlyDeletedBooks.retention))
+        } else if !sharing.staying.isEmpty {
+            parts.append(RemovalWording(.keepFiles, books: books.filter { !$0.isFeedItem }).removalSentence)
+        }
+        if (!own.isEmpty || !sharing.staying.isEmpty) && (!syncIsOn || sharing.local.isEmpty) {
+            parts.append(PhoneRowWording.removalReach(syncIsOn: syncIsOn, besideDownloads: !downloads.isEmpty))
         }
         if !downloads.isEmpty {
             parts.append(FeedDownloadRemovalWording(.deletePermanently, items: downloads).confirmationMessage)
