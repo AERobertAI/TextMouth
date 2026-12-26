@@ -142,6 +142,7 @@ extension LibraryViewModel {
         let mode: RemovalMode
         let syncIsOn: Bool
         let retention: BookRetention?
+        var sharing = RemovalSharing()
     }
 
     /// The period named by the question on devices with Recently Deleted.
@@ -151,11 +152,12 @@ extension LibraryViewModel {
 
     /// Capture the books and the consequences together before asking.
     func folderDeletion(_ folder: BookFolder) -> FolderDeletion {
-        FolderDeletion(
-            books: library.booksInFolderTree(folder.fullPath),
+        let books = library.booksInFolderTree(folder.fullPath)
+        return FolderDeletion(
+            books: books,
             mode: removalFailureMode,
             syncIsOn: SyncCenter.shared.maySendRemovals(from: self),
-            retention: folderRetention
+            retention: folderRetention, sharing: removalSharing(books)
         )
     }
 
@@ -207,7 +209,7 @@ extension LibraryViewModel {
     /// replacement keeps the ID but brings its own package.
     func checkedFolderDeletion(_ request: FolderDeletion) -> FolderDeletion? {
         guard request.mode == removalFailureMode, request.syncIsOn == SyncCenter.shared.maySendRemovals(from: self),
-              request.retention == folderRetention else {
+              request.retention == folderRetention, request.sharing.stillHolds(for: request.books, in: self) else {
             presentAlert(RemovalText.libraryChanged)
             return nil
         }
@@ -245,6 +247,12 @@ extension LibraryViewModel {
         trashItem: @escaping (URL) throws -> Void = FileImportService.moveToTrash
     ) {
         let path = folder.fullPath
+        // A provisional library may be missing owners of packages in
+        // this folder, even if no rows are visible here yet.
+        guard indexRecovery == nil else {
+            presentAlert(MoveToLibraryError.libraryUnavailable.localizedDescription)
+            return
+        }
         // Validate again at the destructive boundary: legacy/edited indexes
         // can contain names rejected by today's creation UI, and an open
         // confirmation may refer to a folder moved in another window.
@@ -278,13 +286,14 @@ extension LibraryViewModel {
         }
         var pending: [UUID] = []
         var failures: [String] = []
-        let shared = sharedPackages()
+        let shared = RemovalPackages(library)
+        var removed = Set<UUID>()
         for original in booksToRemove {
             if countedIDs?.contains(original.id) == false {
                 failures.append("\(original.title): \(RemovalText.libraryChanged)")
                 continue
             }
-            if let refusal = packageRemovalRefusal(original, shared: shared) {
+            if let refusal = packageRemovalRefusal(original) {
                 failures.append(refusal)
                 continue
             }
@@ -292,10 +301,8 @@ extension LibraryViewModel {
             // Closing the reader can advance the place we are keeping.
             guard let book = bookByID(original.id) else { continue }
             do {
-                try SyncCenter.shared.removing(book.id, from: self) {
-                    try takePackage(book, pending: &pending)
-                }
-                removeDeletedBook(book)
+                _ = try removeWithFiles(book, shared: shared, removed: removed, pending: &pending)
+                removed.insert(book.id)
             } catch {
                 failures.append("\(book.title): \(error.localizedDescription)")
             }
@@ -303,6 +310,9 @@ extension LibraryViewModel {
 
         let folderDiskURL = TextMouthPaths.libraryDir
             .appendingPathComponent(path, isDirectory: true)
+        if failures.isEmpty, shared.containsBook(in: folderDiskURL, remaining: library.books) {
+            failures.append("\(folder.name): \(RemovalText.libraryChanged)")
+        }
         if failures.isEmpty {
             do {
                 // The folder goes as one item unless it holds a kept row's
@@ -322,7 +332,7 @@ extension LibraryViewModel {
                 failures.append("\(folder.name): \(reason)")
             }
         }
-        saveRemoval(pending)
+        saveRemoval(pending, handedOver: !shared.sharedKeys.isEmpty)
         if !failures.isEmpty {
             let wording = FolderRemovalWording(
                 mode: removalFailureMode,

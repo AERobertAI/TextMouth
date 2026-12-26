@@ -185,6 +185,8 @@ struct PhoneLibraryRemoval: Equatable {
     let id = UUID()
     let books: [Book]
     let syncIsOn: Bool
+    /// Which selected books share files when the alert opens.
+    var sharing: RemovalSharing?
 
     /// The shared title and destructive button name downloads when alone.
     var question: RemovalChoiceWording {
@@ -214,12 +216,23 @@ struct PhoneLibraryRemoval: Equatable {
     /// In a mixed selection count the books and downloads separately.
     /// Only the library's own books disappear from other synced libraries.
     var message: String {
-        let own = books.filter { !$0.isFeedItem }
+        message(sharing: sharing ?? RemovalSharing())
+    }
+
+    /// Only books that take a package with them reach Recently Deleted.
+    /// The caller names the other books and explains their local removal.
+    func message(sharing: RemovalSharing) -> String {
+        let own = books.filter { !$0.isFeedItem && !sharing.staying.contains($0.id) && !sharing.earlier.contains($0.id) }
         let downloads = books.filter(\.isFeedItem)
         var parts: [String] = []
         if !own.isEmpty {
             parts.append(RemovalWording(.deletePermanently, books: own).removalSentence)
-            parts.append(PhoneRowWording.removalMessage(syncIsOn: syncIsOn, besideDownloads: !downloads.isEmpty))
+            parts.append(RecentlyDeletedWording.warning(RecentlyDeletedBooks.retention))
+        } else if !sharing.staying.isEmpty {
+            parts.append(RemovalWording(.keepFiles, books: books.filter { !$0.isFeedItem }).removalSentence)
+        }
+        if (!own.isEmpty || !sharing.staying.isEmpty) && (!syncIsOn || sharing.local.isEmpty) {
+            parts.append(PhoneRowWording.removalReach(syncIsOn: syncIsOn, besideDownloads: !downloads.isEmpty))
         }
         if !downloads.isEmpty {
             parts.append(FeedDownloadRemovalWording(.deletePermanently, items: downloads).confirmationMessage)
@@ -296,13 +309,8 @@ extension LibraryViewModel {
 
     /// Recheck every entry point before closing a reader. In particular
     /// a refused export must not stop a book playing behind Settings.
-    /// - Parameter shared: The packages of several books (`sharedPackages()`),
-    ///   which stay on the Mac too, where little else is asked here.
-    func packageRemovalRefusal(_ book: Book, shared: Set<String>) -> String? {
+    func packageRemovalRefusal(_ book: Book) -> String? {
         guard !book.isFeedItem else { return nil }
-        if shared.contains(RecentlyDeleted.Recovery.key(book)) {
-            return "\(book.title): \(RemovalText.filesAreShared)"
-        }
         guard recentlyDeleted != nil else { return workRefusal(of: book) }
         if let reason = workRefusal(of: book, cloud: { BookCloudStates.shared.state(of: $0) }) { return reason }
         if let reason = textEncodingChangeRefusal(of: book) { return reason }
@@ -360,8 +368,8 @@ extension PhoneLibraryRows {
     }
 
     /// Asking again, even about the same books, supersedes the old alert.
-    func removalQuestion(for books: [Book], syncIsOn: Bool) -> PhoneLibraryRemoval {
-        let question = PhoneLibraryRemoval(books: books, syncIsOn: syncIsOn)
+    func removalQuestion(for books: [Book], syncIsOn: Bool, sharing: RemovalSharing? = nil) -> PhoneLibraryRemoval {
+        let question = PhoneLibraryRemoval(books: books, syncIsOn: syncIsOn, sharing: sharing)
         pendingRemovalID = question.id
         return question
     }

@@ -18,9 +18,35 @@ enum RemovalText {
         InterfaceText.line("phoneLibraryEdit.changed", "The library changed. Check your selection and try again.")
     }
 
-    /// Why a book's files were not deleted: they are another book's too.
+    /// What the question before a removal says of the book titled `title`,
+    /// whose files are another book's too: they stay, and what goes.
+    static func filesStay(title: String) -> String {
+        // Translators: Two sentences of the question before books are removed, about one of them: two books in the library are kept in one folder on the disk, so removing this one leaves the files for the other. The place is where the listener stopped reading. %@ is the title of the book that is removed.
+        InterfaceText.line("removal.filesStay", "The reading position and bookmarks of “\(title)” will be deleted. The files will stay because another book in your library uses them.")
+    }
+
+    /// Only the final owner is recoverable with the package.
+    static func losesPlaces(_ title: String) -> String {
+        // Translators: Several books share one package. This book's row goes before the files move with another book. %@ is its title.
+        InterfaceText.line("removal.losesPlaces", "You cannot recover the reading position or bookmarks of “\(title)”.")
+    }
+
+    /// No removal receipt goes to a Mac that might delete the shared package.
+    static func staysLocal(_ title: String) -> String {
+        // Translators: A book with shared files is removed locally only. %@ is the book's title.
+        InterfaceText.line("removal.staysLocal", "Only this device removes “\(title)”. Sync may bring it back.")
+    }
+
+    /// Identify the items that do go on other devices in a mixed selection.
+    static func syncRemoves(_ items: String) -> String {
+        // Translators: %@ is a list of one or more quoted book or folder names. The other books selected share files and their removal stays local.
+        InterfaceText.line("removal.syncRemoves", "Sync also removes \(items) from your other devices.")
+    }
+
+    /// Why the files of a book that was removed were not deleted: they are
+    /// another book's too.
     static var filesAreShared: String {
-        // Translators: Why a book was not deleted, after the book's title and a colon: two books in the library are kept in one folder on the disk, so deleting one would delete the other too.
+        // Translators: Why a removed book's files were not deleted, after the sentence that says that the book was removed: two books in the library are kept in one folder on the disk, so deleting the files of one would delete the other too.
         InterfaceText.line("removal.filesAreShared", "Another book in your library uses the same files, so they were not deleted.")
     }
 
@@ -236,6 +262,13 @@ enum RemovalMode: Equatable, CaseIterable {
         }
     }
 
+    /// The first sentence of the report on books that left the library while
+    /// their files stayed: "Removed “Notes” from the library."
+    static func removedSentence(_ subject: String) -> String {
+        // Translators: Report that books were removed from the library only. %@ is what was removed, such as "“Notes”" or "3 books". A sentence about their files follows.
+        InterfaceText.line("removalMode.completionSentence.keepFiles", "Removed \(subject) from the library.")
+    }
+
     /// The files clause as a sentence of its own: "Their files go to the
     /// Trash, where you can recover them until the Trash is emptied."
     func filesSentence(plural: Bool) -> String {
@@ -248,11 +281,7 @@ enum RemovalMode: Equatable, CaseIterable {
     func completionSentence(_ subject: String, plural: Bool) -> String {
         switch self {
         case .keepFiles:
-            return SentenceWording.joined([
-                // Translators: Report that books were removed from the library only. %@ is what was removed, such as "“Notes”" or "3 books". A sentence about their files follows.
-                InterfaceText.line("removalMode.completionSentence.keepFiles", "Removed \(subject) from the library."),
-                filesSentence(plural: plural),
-            ])
+            return SentenceWording.joined([Self.removedSentence(subject), filesSentence(plural: plural)])
         case .moveToTrash:
             // Translators: Report that books' files were moved to the Trash. %@ is what was moved, such as "“Notes”" or "3 books".
             return InterfaceText.line("removalMode.completionSentence.moveToTrash", "Moved \(subject) to the Trash.")
@@ -416,6 +445,12 @@ struct RemovalWording: Equatable {
     var completionMessage: String {
         mode.completionSentence(subject, plural: isPlural)
     }
+
+    /// The report on books whose files were to go and stayed, since other
+    /// books use them (B322).
+    var completionLeavingFiles: String {
+        SentenceWording.joined([RemovalMode.removedSentence(subject), RemovalText.filesAreShared])
+    }
 }
 
 /// The confirmation that asks how to remove books, as the library shows it
@@ -438,9 +473,16 @@ struct RemovalChoiceWording: Equatable {
     let feedDownloads: FeedDownloadRemovalWording?
     /// Whether any of the books is a feed item.
     private let holdsDownloads: Bool
+    /// Whether the confirmation offers to delete the files: not when all of
+    /// them stay for other books that use them, and only Remove from Library
+    /// Only says what happens.
+    let offersDeletion: Bool
 
-    /// The choice for `books` under the Trash preference.
-    init(books: [Book], movesToTrash: Bool) {
+    /// The choice for `books` under the Trash preference. `filesStay` is
+    /// whether other books use the files of all of them
+    /// (`LibraryViewModel.allFilesStay(removing:)`).
+    init(books: [Book], movesToTrash: Bool, filesStay: Bool = false) {
+        offersDeletion = !filesStay
         holdsDownloads = books.contains(where: \.isFeedItem)
         let mode = RemovalMode.deleting(movesToTrash: movesToTrash)
         deletion = RemovalWording(mode, books: books)
@@ -497,10 +539,15 @@ struct RemovalChoiceWording: Equatable {
     /// the book there, and "its files stay" is true of this Mac alone. For
     /// feed items alone, what Delete Download does and keeps
     /// (`FeedDownloadRemovalWording.confirmationMessage`), which no other
-    /// device hears of.
+    /// device hears of. Without a choice (`offersDeletion`), only that the
+    /// books leave the library; why their files stay follows
+    /// (`LibraryViewModel.deletionMessage(_:deleting:)`).
     func message(syncIsOn: Bool) -> String {
         if let feedDownloads {
             return feedDownloads.confirmationMessage
+        }
+        guard offersDeletion else {
+            return keeping.removalSentence
         }
         let plural = deletion.count != 1
         let subject = deletion.subject

@@ -1,3 +1,4 @@
+import Combine
 import XCTest
 @testable import TextMouth
 @testable import TextMouthParsers
@@ -39,6 +40,37 @@ final class OggBookCommitTests: XCTestCase {
         }
         XCTAssertTrue(reason.contains("could not be read for converting"), "The tracks were not looked at: \(reason)")
         XCTAssertEqual(OggTestFixtures.names(in: folder), Self.trackNames)
+    }
+
+    /// Observe the synchronous events that two open readers receive when
+    /// one track changes its extension. Neither reader should have to close.
+    func testBothReadersLearnTheNewTrackName() throws {
+        let world = try makeIntegrationWorld("Shared track")
+        let (book, folder) = try makeJunkBook(in: world, index: true)
+        let other = book.withID(UUID())
+        world.library.library.books.append(other)
+        let updates = world.library.bookUpdates
+        var received: [UUID: BookManifestEdit] = [:]
+        let subscriptions = [book, other].map { row in
+            updates.watch(row)
+            return updates.events(for: row.id).sink { event in
+                if case let .tracksRearranged(id, edit) = event { received[id] = edit }
+            }
+        }
+        defer {
+            subscriptions.forEach { $0.cancel() }
+            updates.unwatch(book.id)
+            updates.unwatch(other.id)
+        }
+        let conversion = try XCTUnwrap(makeConversions(in: folder).first)
+        let result = try XCTUnwrap(LibraryViewModel.commitTracks([conversion], of: book, folder: folder))
+        world.library.publishConvertedTracks(result.edit)
+
+        for row in [book, other] {
+            let event = try XCTUnwrap(received[row.id])
+            XCTAssertEqual(event.committed.id, row.id)
+            XCTAssertEqual(event.index.chapters.compactMap(\.audioFilePath), ["01.m4a", "02.ogg", "03.ogg"])
+        }
     }
 
     // MARK: - The Commit That Throws

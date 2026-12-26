@@ -615,9 +615,24 @@ extension LibraryViewModel {
         case let .failure(error):
             return .waiting(.failed(Self.loggable(error)))
         }
-        commitManifestEdit(edit)
+        publishConvertedTracks(edit)
         await retireSources(of: named, from: folder, book: book)
         return .converted(tracks: conversions.count)
+    }
+
+    /// The folder's own path did not change, so a row update alone cannot
+    /// tell a second reader the new names. Send the same index before the
+    /// old tracks go, keeping each reader's own title, places and bookmarks.
+    func publishConvertedTracks(_ edit: BookManifestEdit) {
+        commitManifestEdit(edit)
+        // Delivery can synchronously save a reader's place back into the library.
+        let others = rowsSharingContent(of: edit.committed).map { library.books[$0] }
+        for other in others {
+            bookUpdates.tracksRearranged(bookID: other.id, by: BookManifestEdit(
+                committed: other, index: edit.index, pauses: edit.pauses,
+                transcript: edit.transcript, title: nil, author: nil
+            ))
+        }
     }
 
     /// Which of the files `book` had stay in its package once they are
@@ -879,6 +894,7 @@ extension LibraryViewModel {
         }
         library.books[row].filePath = analyzed.named.converted.path
         library.books[row].applyContentAnalysis(analyzed.index, cacheFormatVersion: nil)
+        haveSharingBooksFollow(book, toFile: analyzed.named.converted.path, index: analyzed.index)
         let updated = library.books[row]
         LibraryPersistenceService.saveBookInfo(for: updated, contentIndex: analyzed.index)
         // Both are on the disk before the old file goes: should TextMouth end

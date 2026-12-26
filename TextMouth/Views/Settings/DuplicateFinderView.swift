@@ -228,11 +228,18 @@ enum DuplicateRemoval {
         for wording: RemovalWording,
         emptying emptied: [DuplicateGroup],
         syncIsOn: Bool,
-        isPhone: Bool = ThisDevice.isPhone
+        isPhone: Bool = ThisDevice.isPhone, shared: Bool = false
     ) -> String {
-        let message = isPhone
-            ? phoneWarning(wording, syncIsOn: syncIsOn)
-            : SentenceWording.joined([wording.confirmationMessage] + RemovalWording.syncSentences(syncIsOn: syncIsOn))
+        let message: String
+        if wording.mode == .keepFiles {
+            message = wording.removalSentence
+        } else if isPhone {
+            message = shared && syncIsOn
+                ? SentenceWording.joined([wording.removalSentence, RecentlyDeletedWording.warning(RecentlyDeletedBooks.retention)])
+                : phoneWarning(wording, syncIsOn: syncIsOn)
+        } else {
+            message = SentenceWording.joined([wording.confirmationMessage] + RemovalWording.syncSentences(syncIsOn: syncIsOn && !shared))
+        }
         return ([DuplicateFinderWording.emptiedGroups(emptied)].compactMap { $0 } + [message]).joined(separator: "\n")
     }
 

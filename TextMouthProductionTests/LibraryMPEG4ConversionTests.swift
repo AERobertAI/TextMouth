@@ -343,6 +343,32 @@ final class LibraryMPEG4ConversionTests: OpusConversionTestCase {
         XCTAssertEqual(try StoredBookRecord.read(from: book.tmbDirectory).info.metadata.originalFileName, "Elegy.m4a")
     }
 
+    /// Two books can share one package. The conversion of either gives the
+    /// file a new name and takes the old one away, and the other's row went
+    /// on naming that (B321). Both rows name the new file, in the library
+    /// saved before the old one goes too, and nothing is left to convert.
+    func testBothBooksOfASharedPackageNameTheConvertedFile() async throws {
+        let (world, aac) = try makeWorld("MPEG-4 Shared")
+        let (book, file) = try makeElegy(in: world)
+        var other = book.withID(UUID())
+        other.readingPosition = ReadingPosition(chapterIndex: 0, characterOffset: 3)
+        world.library.library.books.append(other)
+
+        let result = await convert(book, in: world)
+        let saved = LibraryPersistenceService.load().library?.books ?? []
+
+        XCTAssertEqual(result, .converted(tracks: 1))
+        XCTAssertFalse(FileManager.default.fileExists(atPath: file.path))
+        for id in [book.id, other.id] {
+            let row = try XCTUnwrap(saved.first { $0.id == id })
+            XCTAssertEqual(row.bookFileURL.lastPathComponent, "Elegy.m4a")
+            XCTAssertEqual(try Data(contentsOf: row.bookFileURL), aac)
+        }
+        XCTAssertEqual(world.library.bookByID(other.id)?.readingPosition?.characterOffset, 3)
+        let again = await convert(other, in: world)
+        XCTAssertEqual(again, .noOggAudio)
+    }
+
     /// Every converted file is put on the disk before a file it was made from
     /// goes, which may be the only copy: a power loss just after must leave
     /// one of the two. When one can't be put there, as these files that nobody

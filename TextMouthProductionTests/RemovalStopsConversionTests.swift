@@ -126,23 +126,23 @@ final class RemovalStopsConversionTests: OpusConversionTestCase {
         XCTAssertEqual(OggTestFixtures.names(in: staying.tracks), ["01.wav", "02.m4a", "03.m4a", "manifest.json"])
     }
 
-    /// A book that can't be removed, here because another book's row names
-    /// the same package, goes on being converted.
+    /// A book that can't be removed, here because it is being transcribed,
+    /// goes on being converted.
     func testARefusedRemovalLeavesTheConversionAlone() async throws {
         let (world, aac) = try makeWorld("Removal Refused")
         let gate = try holdConversions(in: world)
         let (book, file) = try makeBook("Slipway.m4a", from: aac, in: world)
         try Self.opus.write(to: file)
-        var other = Book(title: "Slipway Again", format: book.format, filePath: book.filePath, md5Hash: "again", folderPath: book.folderPath)
-        other.tmbDirectoryName = book.tmbDirectoryName
-        world.library.library.books.append(other)
         world.library.requestOggConversion(ofBook: book.id)
         await waitUntilConverting(book, in: world)
+        let transcribingBefore = TranscribedBooks.shared.transcribingBookID
+        TranscribedBooks.shared.setTranscribing(book.id)
 
         await remove([book], from: world) { _ in XCTFail("The book went") }
 
+        TranscribedBooks.shared.setTranscribing(transcribingBefore)
         XCTAssertNotNil(world.library.bookByID(book.id))
-        XCTAssertTrue(world.library.errorMessage?.contains(RemovalText.filesAreShared) == true, world.library.errorMessage ?? "no refusal")
+        XCTAssertTrue(world.library.errorMessage?.contains(book.title) == true, world.library.errorMessage ?? "no refusal")
         XCTAssertTrue(world.library.oggConversion.isAskedFor(book.id), "The conversion was stopped for nothing")
         try Data().write(to: gate)
         await waitForConversion(of: book, in: world)

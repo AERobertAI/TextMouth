@@ -918,8 +918,9 @@ struct LibraryView: View {
         } message: {
             if let deletion = folderQuestion.deletion {
                 Text(libraryViewModel.deletionMessage(
-                    deleteEverythingWording.confirmationMessage(syncIsOn: deletion.syncIsOn),
-                    deleting: deletion.books
+                    deleteEverythingWording.confirmationMessage(syncIsOn: deletion.syncIsOn && deletion.sharing.local.isEmpty),
+                    deleting: deletion.books, sharing: deletion.sharing, syncIsOn: deletion.syncIsOn,
+                    folderName: deleteEverythingWording.folderName
                 ))
             }
         }

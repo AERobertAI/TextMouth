@@ -1175,6 +1175,107 @@ extension PhoneLibraryEditTests {
 }
 
 extension PhoneLibraryEditTests {
+    /// A sync can remove the other owner while the single-book alert is
+    /// open. The answer cannot authorize moving the package or syncing it.
+    func testSharedPhoneQuestionRefusesWhenTheOtherBookGoes() throws {
+        let (_, book, folder) = try removalFixture(current: true)
+        let other = book.withID(UUID())
+        let host = PhoneLibraryFixture.model(books: [book, other], folders: [folder])
+        let sharing = host.removalSharing([book])
+        host.library.removeBook(id: other.id)
+        var changed = false
+        host.whenReadyForPhoneRemoval(
+            of: book, sharing: sharing, syncWhenAsked: true, syncIsOn: { true }, changed: { changed = true }
+        ) { XCTFail("Moved the sole copy") }
+        XCTAssertTrue(changed)
+        XCTAssertTrue(FileManager.default.fileExists(atPath: book.filePath))
+    }
+
+    /// Only the last owner can return with the package. A crash just after
+    /// its move must not bring the first two back as rows with no files.
+    func testRemovingThreeOwnersCheckpointsBeforeMovingAndRecoversOne() throws {
+        let (store, last, folder) = try removalFixture(current: true)
+        let first = last.withID(UUID()), second = last.withID(UUID())
+        let host = PhoneLibraryFixture.model(books: [first, second, last], folders: [folder])
+        let bin = RecentlyDeletedBooks()
+        host.recentlyDeleted = bin
+        var checkpoint: Library?
+        bin.saveIndex = { index in
+            guard !index.books.isEmpty else { return false } // Quit before the final save.
+            XCTAssertTrue(FileManager.default.fileExists(atPath: last.filePath))
+            checkpoint = index
+            return true
+        }
+        let outcome = host.removeBooksAndDeleteReturningOutcome([first, second, last])
+        XCTAssertTrue(outcome.succeeded)
+        XCTAssertFalse(try XCTUnwrap(outcome.message).contains(RemovalText.filesAreShared))
+        var restarted = try XCTUnwrap(checkpoint)
+        XCTAssertEqual(restarted.books.map(\.id), [last.id])
+        let finish = try store.reconcile(&restarted)
+        XCTAssertTrue(restarted.books.isEmpty)
+        try finish?()
+        let entry = try XCTUnwrap(store.entries().first)
+        XCTAssertEqual(try store.recover(entry.id, into: &restarted)?.id, last.id)
+        XCTAssertTrue(FileManager.default.fileExists(atPath: last.filePath))
+    }
+
+    /// A full disk leaves the last row together with its file.
+    func testSharedPackageStaysWhenEarlierRemovalsCannotBeSaved() throws {
+        let (store, book, folder) = try removalFixture(current: true)
+        let other = book.withID(UUID())
+        let host = PhoneLibraryFixture.model(books: [book, other], folders: [folder])
+        let bin = RecentlyDeletedBooks()
+        host.recentlyDeleted = bin
+        bin.saveIndex = { _ in false }
+        XCTAssertFalse(host.removeBooksAndDeleteReturningOutcome([other, book]).succeeded)
+        XCTAssertEqual(host.library.books.map(\.id), [book.id])
+        XCTAssertTrue(FileManager.default.fileExists(atPath: book.filePath))
+        XCTAssertTrue(try store.entries().isEmpty)
+    }
+
+    /// Two books can share one package, and the iPhone could delete neither,
+    /// by hand or by sync (B322). The first goes without the files, so not
+    /// to Recently Deleted, and the question says so. The last goes there
+    /// with them.
+    func testOneOfTwoBooksOfAPackageGoesWithoutItsFiles() throws {
+        for fromSync in [false, true] {
+            let (store, book, folder) = try removalFixture(current: true)
+            var other = book.withID(UUID())
+            other.title = "Venice by Night"
+            let host = PhoneLibraryFixture.model(books: [book, other], folders: [folder])
+            host.recentlyDeleted = RecentlyDeletedBooks()
+            XCTAssertEqual(
+                PhoneLibraryAlert.removal(other).message(syncIsOn: false, in: host),
+                "“Venice by Night” will be removed from the library. " + PhoneRowWording.removalReach(syncIsOn: false)
+                    + " The reading position and bookmarks of “Venice by Night” will be deleted."
+                    + " The files will stay because another book in your library uses them."
+            )
+            let both = PhoneLibraryRemoval(books: [book, other], syncIsOn: false)
+            let together = PhoneLibraryAlert.selection(both).message(syncIsOn: false, in: host)
+            XCTAssertTrue(together.contains(RemovalText.losesPlaces(book.title)))
+            XCTAssertTrue(together.contains(RecentlyDeletedWording.warning(RecentlyDeletedBooks.retention)))
+            let synced = PhoneLibraryAlert.removal(other).message(syncIsOn: true, in: host)
+            XCTAssertTrue(synced.contains("Only this device removes “Venice by Night”. Sync may bring it back."))
+            XCTAssertFalse(synced.contains("deleted on your other devices"))
+            XCTAssertFalse(synced.contains("Recently Deleted"))
+
+            XCTAssertEqual(
+                host.removeBooksAndDeleteReturningOutcome([other], fromSync: fromSync),
+                .success("Removed “Venice by Night” from the library. " + RemovalText.filesAreShared)
+            )
+            XCTAssertEqual(host.library.books.map(\.id), [book.id])
+            XCTAssertTrue(FileManager.default.fileExists(atPath: book.filePath))
+            XCTAssertEqual(try BookInfo.load(from: book.tmbDirectory).metadata.bookID, book.id)
+            XCTAssertTrue(try store.entries().isEmpty)
+
+            XCTAssertTrue(host.removeBooksAndDeleteReturningOutcome([book], fromSync: fromSync).succeeded)
+            XCTAssertFalse(FileManager.default.fileExists(atPath: book.filePath))
+            XCTAssertEqual(try store.entries().map { $0.record?.book.id }, [book.id])
+        }
+    }
+}
+
+extension PhoneLibraryEditTests {
     /// Duplicates and single removals use the same last check after
     /// closing a reader. A refusal names the action that can clear it.
     func testRemovalExplainsAnOpenBookAndStorageFailures() throws {
@@ -1284,19 +1385,38 @@ extension PhoneLibraryEditTests {
 }
 
 extension PhoneLibraryEditTests {
-    /// Launch can leave both rows when it cannot separate a legacy package.
-    func testNeitherOwnerCanTakeASharedPackage() throws {
+    /// A second command sees a sole owner in memory. If the first command
+    /// failed to save, a restart would still see two. A receipt for the
+    /// second can settle only its own row.
+    func testDeleteFolderWaitsForTheEarlierOwnersIndexWrite() throws {
         let (store, book, folder) = try removalFixture(current: true)
         var other = PhoneLibraryFixture.book("Another edition", in: folder.name)
         other.tmbDirectoryName = book.tmbDirectoryName
         other.filePath = book.filePath
         let host = PhoneLibraryFixture.model(books: [book, other], folders: [folder])
-        host.recentlyDeleted = RecentlyDeletedBooks()
-        XCTAssertFalse(host.removeBooksAndDeleteReturningOutcome([book]).succeeded)
+        let bin = RecentlyDeletedBooks()
+        host.recentlyDeleted = bin
+        // Both the handover write and the retry in Delete Folder fail.
+        let center = PersistenceFailureCenter.shared
+        defer { center.withdraw(.libraryIndex) }
+        bin.saveIndex = { _ in
+            center.recordFailure(.libraryIndex, path: TextMouthPaths.libraryIndexFile.path, error: CocoaError(.fileWriteOutOfSpace))
+            return false
+        }
+        XCTAssertTrue(host.removeBooksAndDeleteReturningOutcome([book]).succeeded)
+        XCTAssertEqual(host.library.books, [other])
+        XCTAssertTrue(try store.entries().isEmpty)
+        XCTAssertTrue(center.unsavedFailures().contains { $0.key == .libraryIndex })
         host.removeFolderAndEverything(folder)
-        XCTAssertEqual(host.library.books, [book, other])
+        XCTAssertEqual(host.library.books, [other])
         XCTAssertTrue(try store.entries().isEmpty)
         XCTAssertTrue(FileManager.default.fileExists(atPath: book.filePath))
+
+        bin.saveIndex = LibraryPersistenceService.saveAndWait
+        host.removeFolderAndEverything(folder)
+        XCTAssertTrue(host.library.books.isEmpty)
+        XCTAssertEqual(try store.entries().map { $0.record?.book.id }, [other.id])
+        XCTAssertFalse(FileManager.default.fileExists(atPath: book.filePath))
     }
 }
 
