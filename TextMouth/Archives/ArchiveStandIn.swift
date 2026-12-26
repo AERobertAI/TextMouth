@@ -72,10 +72,12 @@ package enum RARWording {
         // Translators: Why a RAR file could not be imported. Its name says that it is a part of the archive %@ (a file's name), but that archive was imported and has all its parts without this file. It follows the sentence "Could not import “Dune.part4.rar”."
         InterfaceText.line("rar.isWhole", "It isn't part of “\(name)”, which is complete without it.")
     }
-    /// A multi-volume RAR archive with a part missing.
+    /// A multi-volume RAR archive whose parts' names don't match their order, as after one was renamed, so that none can be
+    /// named as the missing one (`RARFileVolumes.missingName`). The advice can be followed on a Mac and on an iPhone, which
+    /// sees only the files chosen or sent.
     package static var missingVolume: String {
-        // Translators: Why a RAR archive could not be opened: it comes in several files (parts), and one is missing or the file chosen is not the first. What to do follows.
-        InterfaceText.line("rar.missingVolume", "The RAR archive has several parts. Keep them in one folder and import the first.")
+        // Translators: Why a RAR archive could not be opened: it comes in several files (parts), and what the files hold is not in the order that their names say, as after someone renamed one. What to do follows: the parts must be chosen together.
+        InterfaceText.line("rar.missingVolume", "The RAR archive has several parts, and their names don't match their order. Give the parts their original names, put them all in one folder, then choose them together.")
     }
 }
 

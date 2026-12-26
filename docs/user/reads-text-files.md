@@ -87,6 +87,7 @@ TextMouth reads RAR archives (.rar) and .cbr comics, made by RAR 1.5 to 5.
   On the Mac, choose the first volume alone, or all of them.
   On the iPhone, choose all of them together in Files, or send them from another app: volumes sent one by one come together there.
   When one is missing, TextMouth names it and tells you to put all the parts in one folder and choose them together.
+  When the volumes' names don't match their order, as after one was renamed, it says so, and tells you to give them their original names first.
   The iPhone copies the volumes before it reads them, so it needs free space for twice their size, and says so when there is too little.
 - A file that is named like a volume of an archive but isn't part of it is imported by itself.
   If it can't be, the alert names it and says that the archive is complete without it.

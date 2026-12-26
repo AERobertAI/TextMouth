@@ -647006,157 +647006,157 @@
       }
     },
     "rar.missingVolume" : {
-      "comment" : "Why a RAR archive could not be opened: it comes in several files (parts), and one is missing or the file chosen is not the first. What to do follows.",
+      "comment" : "Why a RAR archive could not be opened: it comes in several files (parts), and what the files hold is not in the order that their names say, as after someone renamed one. What to do follows: the parts must be chosen together.",
       "extractionState" : "manual",
       "localizations" : {
         "ar" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "أرشيف RAR مكوّن من عدة أجزاء. ضعها في مجلد واحد واستورد الجزء الأول."
+            "value" : "أرشيف RAR مكوّن من عدة أجزاء، وأسماؤها لا تطابق ترتيبها. أعد إلى الأجزاء أسماءها الأصلية، وضعها كلها في مجلد واحد، ثم اخترها معًا."
           }
         },
         "bn" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "RAR আর্কাইভটির কয়েকটি অংশ আছে। সেগুলো একটি ফোল্ডারে রেখে প্রথমটি ইমপোর্ট করুন।"
+            "value" : "RAR আর্কাইভটির কয়েকটি অংশ আছে, আর সেগুলোর নাম ক্রমের সঙ্গে মেলে না। অংশগুলোকে মূল নাম দিন, সব একটি ফোল্ডারে রাখুন, তারপর একসঙ্গে বেছে নিন।"
           }
         },
         "de" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Das RAR-Archiv besteht aus mehreren Teilen. Legen Sie sie in einen Ordner und importieren Sie den ersten."
+            "value" : "Das RAR-Archiv besteht aus mehreren Teilen, und ihre Namen passen nicht zu ihrer Reihenfolge. Gib den Teilen ihre ursprünglichen Namen, lege sie alle in einen Ordner und wähle sie dann gemeinsam aus."
           }
         },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "The RAR archive has several parts. Keep them in one folder and import the first."
+            "value" : "The RAR archive has several parts, and their names don't match their order. Give the parts their original names, put them all in one folder, then choose them together."
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "El archivo RAR tiene varias partes. Guárdalas en una misma carpeta e importa la primera."
+            "value" : "El archivo RAR tiene varias partes y sus nombres no coinciden con su orden. Devuelve a las partes sus nombres originales, ponlas todas en una misma carpeta y después selecciónalas juntas."
           }
         },
         "fa" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "آرشیو RAR چند بخش دارد. آن‌ها را در یک پوشه نگه دارید و بخش اول را وارد کنید."
+            "value" : "آرشیو RAR چند بخش دارد و نام‌های آن‌ها با ترتیبشان نمی‌خواند. نام اصلی بخش‌ها را به آن‌ها برگردانید، همه را در یک پوشه بگذارید و سپس آن‌ها را با هم انتخاب کنید."
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "L’archive RAR est en plusieurs parties. Gardez-les dans un même dossier et importez la première."
+            "value" : "L’archive RAR est en plusieurs parties et leurs noms ne correspondent pas à leur ordre. Redonnez aux parties leurs noms d’origine, mettez-les toutes dans un même dossier, puis sélectionnez-les ensemble."
           }
         },
         "he" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "ארכיון ה-RAR מורכב מכמה חלקים. שמרו אותם בתיקייה אחת וייבאו את הראשון."
+            "value" : "ארכיון ה-RAR מורכב מכמה חלקים, והשמות שלהם לא תואמים את הסדר שלהם. החזירו לחלקים את השמות המקוריים, שימו את כולם בתיקייה אחת ובחרו אותם יחד."
           }
         },
         "hi" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "RAR आर्काइव के कई भाग हैं। उन्हें एक फ़ोल्डर में रखें और पहला भाग इंपोर्ट करें।"
+            "value" : "RAR आर्काइव के कई भाग हैं, और उनके नाम उनके क्रम से मेल नहीं खाते। भागों को उनके मूल नाम दें, सभी को एक फ़ोल्डर में रखें, फिर उन्हें एक साथ चुनें।"
           }
         },
         "id" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Arsip RAR ini terdiri dari beberapa bagian. Simpan semuanya dalam satu folder lalu impor bagian pertama."
+            "value" : "Arsip RAR ini terdiri dari beberapa bagian, dan namanya tidak cocok dengan urutannya. Kembalikan nama asli setiap bagian, simpan semuanya dalam satu folder, lalu pilih semuanya sekaligus."
           }
         },
         "it" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "L’archivio RAR è diviso in più parti. Tienile in una sola cartella e importa la prima."
+            "value" : "L’archivio RAR è diviso in più parti e i loro nomi non corrispondono al loro ordine. Ridai alle parti i nomi originali, mettile tutte in una sola cartella, poi selezionale insieme."
           }
         },
         "ja" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "RAR アーカイブは複数の部分に分かれています。すべてを 1 つのフォルダに置き、最初の部分を読み込んでください。"
+            "value" : "RAR アーカイブは複数の部分に分かれていますが、名前が順番と一致していません。各部分を元の名前に戻し、すべてを 1 つのフォルダに置いて、まとめて選択してください。"
           }
         },
         "ko" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "RAR 압축 파일이 여러 부분으로 나뉘어 있습니다. 한 폴더에 모아 두고 첫 번째 부분을 가져오세요."
+            "value" : "RAR 압축 파일이 여러 부분으로 나뉘어 있는데 이름이 순서와 맞지 않습니다. 각 부분의 이름을 원래대로 바꾸고 모두 한 폴더에 넣은 다음 함께 선택하세요."
           }
         },
         "nl" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Het RAR-archief bestaat uit meerdere delen. Bewaar ze in één map en importeer het eerste."
+            "value" : "Het RAR-archief bestaat uit meerdere delen en hun namen kloppen niet met hun volgorde. Geef de delen hun oorspronkelijke naam, zet ze allemaal in één map en kies ze dan samen."
           }
         },
         "pl" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Archiwum RAR składa się z kilku części. Trzymaj je w jednym folderze i zaimportuj pierwszą."
+            "value" : "Archiwum RAR składa się z kilku części, a ich nazwy nie odpowiadają ich kolejności. Przywróć częściom oryginalne nazwy, umieść je wszystkie w jednym folderze, a potem wybierz je razem."
           }
         },
         "pt-BR" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "O arquivo RAR tem várias partes. Mantenha todas em uma pasta e importe a primeira."
+            "value" : "O arquivo RAR tem várias partes, e os nomes delas não correspondem à ordem. Devolva às partes os nomes originais, coloque todas em uma pasta e depois selecione todas juntas."
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Архив RAR состоит из нескольких частей. Держите их в одной папке и импортируйте первую."
+            "value" : "Архив RAR состоит из нескольких частей, и их имена не соответствуют их порядку. Верните частям исходные имена, поместите их все в одну папку, а затем выберите их вместе."
           }
         },
         "sv" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "RAR-arkivet består av flera delar. Lägg dem i samma mapp och importera den första."
+            "value" : "RAR-arkivet består av flera delar och deras namn stämmer inte med deras ordning. Ge delarna deras ursprungliga namn, lägg alla i en mapp och välj dem sedan tillsammans."
           }
         },
         "th" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "ไฟล์เก็บถาวร RAR มีหลายส่วน เก็บทุกส่วนไว้ในโฟลเดอร์เดียวกันแล้วนำเข้าส่วนแรก"
+            "value" : "ไฟล์เก็บถาวร RAR มีหลายส่วน แต่ชื่อของแต่ละส่วนไม่ตรงกับลำดับ ตั้งชื่อเดิมให้ทุกส่วน ใส่ไว้ในโฟลเดอร์เดียวกัน แล้วเลือกทั้งหมดพร้อมกัน"
           }
         },
         "tr" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "RAR arşivi birkaç parçadan oluşuyor. Hepsini tek bir klasörde tutun ve ilkini içe aktarın."
+            "value" : "RAR arşivi birkaç parçadan oluşuyor ve parçaların adları sıralarıyla uyuşmuyor. Parçalara özgün adlarını geri verin, hepsini tek bir klasöre koyun, sonra birlikte seçin."
           }
         },
         "uk" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Архів RAR складається з кількох частин. Тримайте їх в одній папці та імпортуйте першу."
+            "value" : "Архів RAR складається з кількох частин, і їхні назви не відповідають їхньому порядку. Поверніть частинам початкові назви, помістіть їх усі в одну папку, а потім виберіть їх разом."
           }
         },
         "ur" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "RAR آرکائیو کے کئی حصے ہیں۔ انہیں ایک فولڈر میں رکھیں اور پہلا حصہ درآمد کریں۔"
+            "value" : "RAR آرکائیو کے کئی حصے ہیں، اور ان کے نام ان کی ترتیب سے میل نہیں کھاتے۔ حصوں کو ان کے اصل نام دیں، ان سب کو ایک فولڈر میں رکھیں، پھر انہیں ایک ساتھ منتخب کریں۔"
           }
         },
         "vi" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Tệp lưu trữ RAR gồm nhiều phần. Hãy để tất cả trong một thư mục rồi nhập phần đầu tiên."
+            "value" : "Tệp lưu trữ RAR gồm nhiều phần, và tên của chúng không khớp với thứ tự. Hãy đặt lại tên gốc cho các phần, để tất cả trong một thư mục rồi chọn chúng cùng lúc."
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "该 RAR 归档分为多个部分。请将它们放在同一个文件夹中，然后导入第一个部分。"
+            "value" : "该 RAR 归档分为多个部分，但它们的名称与顺序不符。请恢复各部分的原名，将它们全部放在同一个文件夹中，然后一起选择它们。"
           }
         },
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "該 RAR 封存檔分為多個部分。請將它們放在同一個檔案夾中，然後輸入第一個部分。"
+            "value" : "該 RAR 封存檔分為多個部分，但它們的名稱與順序不符。請恢復各部分的原名，將它們全部放在同一個檔案夾中，然後一起選擇它們。"
           }
         }
       }

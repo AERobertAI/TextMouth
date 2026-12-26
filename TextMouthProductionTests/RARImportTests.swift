@@ -102,6 +102,25 @@ final class RARImportTests: XCTestCase {
         XCTAssertTrue(RARWording.missingVolume(named: "x.r00").contains("x.r00"))
     }
 
+    /// Volumes under names that don't match their order: none can be named as the missing one, and the words say why, and
+    /// what helps on a Mac and an iPhone alike.
+    func testRenamedVolumesAreRefusedInWordsThatHelp() throws {
+        for (first, second) in [("multivol.part2.rar", "multivol.part3.rar"), ("multivol.part1.rar", "multivol.part3.rar")] {
+            let folder = try makeSandboxDirectory("RARRenamed")
+            let chosen = folder.appendingPathComponent("Ropework.part1.rar")
+            try FileManager.default.copyItem(at: RARSamples.url(first), to: chosen)
+            try FileManager.default.copyItem(at: RARSamples.url(second), to: folder.appendingPathComponent("Ropework.part2.rar"))
+            XCTAssertThrowsError(try OwnArchives.open(at: chosen), first) {
+                XCTAssertEqual($0 as? RARError, .missingVolume, first)
+                XCTAssertEqual(
+                    $0.localizedDescription,
+                    "The RAR archive has several parts, and their names don't match their order. "
+                        + "Give the parts their original names, put them all in one folder, then choose them together."
+                )
+            }
+        }
+    }
+
     /// A comic in several volumes is refused, each file of it, and never comes in as the part that one file holds: the
     /// import reads each .cbr alone, though the others lie beside it. Its words don't ask for the files the listener has.
     func testAComicInSeveralVolumesIsRefusedAsOne() throws {
@@ -224,7 +243,6 @@ final class RARImportTests: XCTestCase {
         XCTAssertEqual(RARError.wrongPasswordOrDamaged.errorDescription, "Wrong password, or the archive is damaged.")
         XCTAssertEqual(RARError.unsupported(.oldFormat).errorDescription, "The RAR archive is packed in a way TextMouth can't read.")
         XCTAssertEqual(RARError.tooLarge(.member).errorDescription, "The RAR archive is too large for TextMouth to open.")
-        XCTAssertEqual(RARError.missingVolume.errorDescription, "The RAR archive has several parts. Keep them in one folder and import the first.")
     }
 
     // MARK: - Protected Archives
