@@ -201,9 +201,8 @@ The listener sets a timer for their listening, not for one book, so the phone's 
   The Mac waits a quarter second.
   - `BookSearchModel` has a `debounceInterval` parameter for it, `init(corpus:debounceInterval:announce:)`.
     `BookSearchModel.debounceInterval` is the default, 250 milliseconds, so the Mac's one call passes none and behaves as before.
-  - `PhoneBookSearchSource.makeModel(announce:)` passes the phone's second.
-  - `testNothingIsSaidUntilTypingHasPausedForASecond` sets the query, waits 0.6 seconds, and requires that the status is still "Searching…" with nothing said.
-    It would fail at 250 milliseconds.
+  - `PhoneBookSearchSource.makeModel(typingPause:announce:)` takes the phone's second unless a test gives a shorter pause.
+  - `testNothingIsSaidUntilTypingHasPausedForASecond` holds the second itself, and that no result, no count and no other status comes before it has passed.
   - Each completed search says its status once, with low priority (`PhoneAnnouncer`), so typing is never cut off.
     The status line holds the same words for anyone who flicks to it.
 

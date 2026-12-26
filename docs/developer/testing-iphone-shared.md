@@ -95,12 +95,12 @@ The two hosts share the model and import tests.
   - has the typed title, author, and text, and is the same book the Mac's path makes;
   - takes the Mac's names for a blank title and an untouched author; and
   - brings the Mac's duplicate question for text the library holds.
-- `NewFromTextUITests` (`TextMouthiOSUITests`): the sheet's choice and place, the screen's fields in the Mac's order with the audit, and typed text becoming a book in the Library.
+- `NewFromTextUITests` (`TextMouthiOSUITests`): the screen's fields in the Mac's order with the audit, and typed text becoming a book in the Library.
   A swipe down must keep typed text, and Cancel asks before it goes.
 - `TextDraftUITests` covers Continue, Not Now and the offer New from Text makes after it, waiting for index recovery and hearing the question.
 - `ProtectedImportTests` (the Mac's host) covers the order of password questions, and of a Library window's sheets, and `ProtectedImportUITests` covers Import Locked, password masking, wrong answers and VoiceOver staying inside the question.
   It also reaches every control at the largest text with the keyboard up, and hears where VoiceOver lands in a locked book's question and after a refused password.
-- `ScreenOrderUITests`'s audit of the Add to Library sheet accepts the findings the new row and its summary share with the other rows.
+- `ScreenOrderUITests` checks the row's place in the Add to Library sheet, and its audit accepts the findings the row and its summary share with the other rows.
 
 ## Recovery on each test host
 <!-- id: shared-book-recovery-tests; keys: Recently Deleted, Put Back; src: TextMouthProductionTests/PhoneLibraryEditTests.swift, TextMouthProductionTests/PhoneBookTextEditingTests.swift, TextMouthiOSUITests/ProtectedImportUITests.swift, TextMouthiOSUITests/TextDraftUITests.swift -->
