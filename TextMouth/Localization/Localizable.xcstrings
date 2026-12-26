@@ -519680,7 +519680,7 @@
         "ko" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "이 보기가 삭제되었습니다. 이제 %@을(를) 표시합니다."
+            "value" : "이 보기가 삭제되었습니다. 현재 표시된 보기는 ‘%@’입니다."
           }
         },
         "nl" : {
@@ -522296,7 +522296,7 @@
         "ar" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "سيؤدي هذا إلى حذف شروط العرض وترتيب الفرز. تظل كتبه وحلقاته ومقالاته وخلاصاته في المكتبة. إذا كان هذا العرض مفتوحًا، يحل محله عرض آخر."
+            "value" : "سيؤدي هذا إلى حذف شروط العرض وترتيب الفرز. تبقى الكتب والحلقات والمقالات والموجزات التي يسردها في المكتبة. إذا كان هذا العرض مفتوحًا، يحل محله عرض آخر."
           }
         },
         "bn" : {
@@ -522326,7 +522326,7 @@
         "fa" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "شرط‌ها و ترتیب مرتب‌سازی نما حذف می‌شوند. کتاب‌ها، قسمت‌ها، مقاله‌ها و خوراک‌های آن در کتابخانه می‌مانند. اگر این نما باز باشد، نمای دیگری جای آن را می‌گیرد."
+            "value" : "شرط‌ها و ترتیب مرتب‌سازی نما حذف می‌شوند. کتاب‌ها، قسمت‌ها، مقاله‌ها و فیدهای آن در کتابخانه می‌مانند. اگر این نما باز باشد، نمای دیگری جای آن را می‌گیرد."
           }
         },
         "fr" : {
@@ -522338,7 +522338,7 @@
         "he" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "התנאים וסדר המיון של התצוגה יימחקו. הספרים, הפרקים, המאמרים וההזנות שלה יישארו בספרייה. אם התצוגה הזאת פתוחה, תצוגה אחרת תחליף אותה."
+            "value" : "התנאים וסדר המיון של התצוגה יימחקו. הספרים, האפיזודות, הכתבות והערוצים שהיא מציגה יישארו בספרייה. אם התצוגה הזאת פתוחה, תצוגה אחרת תחליף אותה."
           }
         },
         "hi" : {
@@ -522350,7 +522350,7 @@
         "id" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Ketentuan dan urutan tampilan ini akan dihapus. Buku, episode, artikel, dan umpan di dalamnya tetap ada di Pustaka. Jika tampilan ini terbuka, tampilan lain akan menggantikannya."
+            "value" : "Kondisi dan urutan tampilan ini akan dihapus. Buku, episode, artikel, dan feed di dalamnya tetap ada di Pustaka. Jika tampilan ini terbuka, tampilan lain akan menggantikannya."
           }
         },
         "it" : {
@@ -522392,7 +522392,7 @@
         "ru" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Условия и порядок сортировки представления будут удалены. Его книги, эпизоды, статьи и ленты останутся в библиотеке. Если это представление открыто, его сменит другое."
+            "value" : "Условия и порядок сортировки представления будут удалены. Книги, выпуски, статьи и ленты, которые оно показывает, останутся в библиотеке. Если это представление открыто, его сменит другое."
           }
         },
         "sv" : {
@@ -522410,7 +522410,7 @@
         "tr" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Bu işlem görünümün koşullarını ve sıralamasını siler. Kitaplar, bölümler, makaleler ve akışlar Kitaplıkta kalır. Bu görünüm açıksa yerini başka bir görünüm alır."
+            "value" : "Bu işlem görünümün koşullarını ve sıralamasını siler. Listelediği kitaplar, podcast bölümleri, makaleler ve beslemeler kitaplıkta kalır. Bu görünüm açıksa yerini başka bir görünüm alır."
           }
         },
         "uk" : {
@@ -522422,7 +522422,7 @@
         "ur" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "اس سے منظر کی شرائط اور ترتیب حذف ہو جائیں گی۔ اس کی کتابیں، اقساط، مضامین اور فیڈز لائبریری میں رہیں گے۔ اگر یہ منظر کھلا ہے تو اس کی جگہ دوسرا منظر کھل جائے گا۔"
+            "value" : "اس سے منظر کی شرائط اور ترتیب حذف ہو جائیں گی۔ اس کی کتابیں، ایپی سوڈز، مضامین اور فیڈز لائبریری میں رہیں گے۔ اگر یہ منظر کھلا ہے تو اس کی جگہ دوسرا منظر کھل جائے گا۔"
           }
         },
         "vi" : {
@@ -522440,7 +522440,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "這會刪除顯示方式的條件和排序方式。書籍、單集、文章和訂閱來源仍會留在書庫中。如果正在使用此顯示方式，將改用其他顯示方式。"
+            "value" : "這會刪除顯示方式的條件和排序方式。書籍、單集、文章和訂閱源仍會留在書庫中。如果正在使用此顯示方式，將改用其他顯示方式。"
           }
         }
       }
@@ -528368,7 +528368,7 @@
         "ko" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "‘%1$@’을 선택하면 비어 있는 보기까지 제공됩니다. ‘%2$@’을 선택하면 항목이 있을 때만 제공됩니다. ‘%3$@’를 선택하면 목록에서 빠집니다. 현재 보기는 다른 보기를 선택할 때까지 열려 있습니다."
+            "value" : "‘%1$@’ 옵션을 선택하면 항목이 없는 보기도 목록에 표시됩니다. ‘%2$@’ 옵션을 선택하면 항목이 있을 때만 표시됩니다. ‘%3$@’ 옵션을 선택하면 목록에서 숨겨집니다. 현재 보기는 다른 보기를 선택할 때까지 열려 있습니다."
           }
         },
         "nl" : {
