@@ -23,5 +23,8 @@ extension LibrarySearchBook {
         // lookup per audiobook on the main actor. The index later tells
         // TranscriptionPlan when to treat this path as a folder.
         audioURL = book.format.isAudio ? URL(fileURLWithPath: book.filePath, isDirectory: false) : nil
+        // The same, with no file lookup, to say a password is why a book
+        // has no text (FU10).
+        ownFileURL = book.format.isAudio ? nil : URL(fileURLWithPath: book.filePath, isDirectory: false)
     }
 }

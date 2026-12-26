@@ -800,6 +800,9 @@ final class LibrarySearchModel: ObservableObject {
         if tally.booksInCloud > 0 {
             notes.append(LibrarySearchWording.inCloud(tally.booksInCloud))
         }
+        if tally.booksLocked > 0 {
+            notes.append(LibrarySearchWording.locked(tally.booksLocked))
+        }
         if tally.booksUnreadable > 0 {
             notes.append(LibrarySearchWording.unreadable(tally.booksUnreadable))
         }

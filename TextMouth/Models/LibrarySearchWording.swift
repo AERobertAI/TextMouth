@@ -277,6 +277,13 @@ enum LibrarySearchWording {
         InterfaceText.line("librarySearch.inCloud", "\(number: count) books in the cloud weren't searched")
     }
 
+    /// The note added for books that have a password, whose text is never
+    /// kept: "1 book with a password wasn't searched" (FU10).
+    static func locked(_ count: Int) -> String {
+        // Translators: Note on a finished search's status: some books are protected by a password, so there is no text of them to search. %lld is the number of those books. Starts with a number and follows a semicolon.
+        InterfaceText.line("librarySearch.locked", "\(number: count) books with a password weren't searched")
+    }
+
     /// The note added for books whose text could not be read: "1 book
     /// couldn't be read", "2 books couldn't be read".
     static func unreadable(_ count: Int) -> String {
