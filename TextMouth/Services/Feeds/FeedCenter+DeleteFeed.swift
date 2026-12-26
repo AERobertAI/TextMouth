@@ -102,12 +102,18 @@ extension FeedCenter {
     ///   there, and the folder's own sync keys carry the choice, so this
     ///   device's reading, which may lack a book not arrived yet, never
     ///   removes a folder that device kept. The outcome then says `.none`.
+    /// - Parameter stillAgreed: Whether what the listener agreed to still
+    ///   holds, such as where the files go: asked after the wait of step 1,
+    ///   in one step with the files' going. It says itself why not.
     /// - Returns: What deleting did, for the words the listener hears; nil
-    ///   for a missing feed, a deletion under way, or a sync waiting for work on a download.
+    ///   for a missing feed, a deletion under way, a sync waiting for work on
+    ///   a download, or an agreement that no longer holds.
     /// - Throws: `FeedDeleteError`, the feed then staying with what was not
     ///   deleted.
     @discardableResult
-    func deleteFeed(_ feedID: UUID, fromSync: Bool = false) async throws(FeedDeleteError) -> FeedDeleteOutcome? {
+    func deleteFeed(
+        _ feedID: UUID, fromSync: Bool = false, stillAgreed: @MainActor () -> Bool = { true }
+    ) async throws(FeedDeleteError) -> FeedDeleteOutcome? {
         guard store.record(of: feedID) != nil, let library, !downloads.isClosed(feedID) else { return nil }
         guard try mayDelete(feedID, in: library, fromSync: fromSync) else { return nil }
 
@@ -118,7 +124,7 @@ extension FeedCenter {
         await downloads.runBesideImports {}
         // A reader or conversion can start during the wait (B292).
         guard let feed = store.record(of: feedID)?.feed, let library = self.library,
-              try mayDelete(feedID, in: library, fromSync: fromSync) else { return nil }
+              try mayDelete(feedID, in: library, fromSync: fromSync), stillAgreed() else { return nil }
 
         // 2. Its downloads and kept packages, the index written first.
         let root = TextMouthPaths.root
