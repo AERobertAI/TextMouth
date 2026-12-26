@@ -317,7 +317,7 @@ final class BrailleExportWriterTests: XCTestCase {
         let ids = TextExportWriters.all.map(\.id)
         XCTAssertEqual(Array(ids.suffix(2)), ["brf", "pef"], "braille comes last")
         #if os(macOS)
-        XCTAssertEqual(Array(ids.suffix(4)), ["doc", "epub", "brf", "pef"], "Word, then EPUB, then braille")
+        XCTAssertEqual(Array(ids.suffix(4)), ["odt", "epub", "brf", "pef"], "OpenDocument, then EPUB, then braille")
         #else
         // The iPhone has no Word 97-2003 writer (it needs AppKit's .docFormat).
         XCTAssertEqual(Array(ids.suffix(3)), ["epub", "brf", "pef"], "EPUB, then braille")

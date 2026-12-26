@@ -334,7 +334,7 @@ final class BookExportConversionTests: XCTestCase {
 
     /// A real book (the EPUB of `TestData/alice.epub`, whose content.md marks
     /// its chapters), exported off the main thread as the dialog exports it,
-    /// to HTML, RTF, and Word 97-2003: each file reads back, through an XML
+    /// to HTML, RTF, Word, and OpenDocument: each file reads back, through an XML
     /// parser or Apple's own reader, with every word the reader reads, in
     /// order. What a listener gets from an export is proved on a real book,
     /// not only on made-up strings.
@@ -347,7 +347,9 @@ final class BookExportConversionTests: XCTestCase {
         XCTAssertGreaterThan(readerWords.count, 1_000, "the sample is a whole book")
         let offer = BookExportService.offer(for: book)
         let stem = BookExportService.fileNameStem(for: book.title)
-        let writers: [any TextExportWriter] = [HTMLExportWriter(), RTFExportWriter(), WordDocExportWriter()]
+        let writers: [any TextExportWriter] = [
+            HTMLExportWriter(), RTFExportWriter(), WordDocExportWriter(), DOCXExportWriter(), ODTExportWriter(),
+        ]
 
         for writer in writers {
             let conversion = BookExportConversion.text(TextExportWriters.optionsState(for: writer).conversion())
@@ -377,7 +379,7 @@ final class BookExportConversionTests: XCTestCase {
     }
 
     /// The words of the exported `file` as its own kind of reader reads it:
-    /// an XML parser for HTML, and Apple's reader for RTF and Word 97-2003.
+    /// an XML parser for HTML, and Apple's readers for the word processors' formats.
     private static func words(of file: URL, writtenBy writerID: String) throws -> [String] {
         let text: String
         switch writerID {
@@ -387,9 +389,13 @@ final class BookExportConversionTests: XCTestCase {
             parser.delegate = page
             XCTAssertTrue(parser.parse(), "the page is not well-formed: \(String(describing: parser.parserError))")
             text = page.text
-        case "rtf", "doc":
-            let type: NSAttributedString.DocumentType = writerID == "rtf" ? .rtf : .docFormat
-            text = try NSAttributedString(url: file, options: [.documentType: type], documentAttributes: nil).string
+        case "rtf", "doc", "docx", "odt":
+            let types: [String: NSAttributedString.DocumentType] = [
+                "rtf": .rtf, "doc": .docFormat, "docx": .officeOpenXML, "odt": .openDocument,
+            ]
+            text = try NSAttributedString(
+                url: file, options: [.documentType: XCTUnwrap(types[writerID])], documentAttributes: nil
+            ).string
         default:
             XCTFail("no reader for the writer \(writerID)")
             return []

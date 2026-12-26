@@ -474,7 +474,7 @@ final class RTFExportWriterTests: XCTestCase {
         )
         // Tonight's writers come first, in the picker's order; writers added
         // later (braille's) follow them.
-        XCTAssertEqual(Array(TextExportWriters.all.map(\.id).prefix(3)), ["html", "rtf", "doc"])
+        XCTAssertEqual(Array(TextExportWriters.all.map(\.id).prefix(5)), ["html", "rtf", "docx", "doc", "odt"])
         XCTAssertEqual(TextExportWriters.writer(id: "doc")?.name, "Word 97-2003 (.doc)")
     }
 

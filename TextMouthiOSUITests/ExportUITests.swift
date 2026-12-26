@@ -162,7 +162,10 @@ final class ExportUITests: TextMouthUITestCase {
         tap(row, until: app.navigationBars["Convert to"], in: app, what: "the Convert to row")
         XCTAssertTrue(app.buttons["PEF"].appears(within: Self.patience), "No PEF among the choices:\n\(app.debugDescription)")
         let choices = try elementsOfSheet(titled: "Convert to", in: app)
-        assertOrder(["Convert to", "Cancel", "Markdown", "HTML", "RTF", "EPUB", "BRF", "PEF"], in: choices)
+        assertOrder(
+            ["Convert to", "Cancel", "Markdown", "HTML", "RTF", "Word (.docx)", "OpenDocument Text (.odt)", "EPUB", "BRF", "PEF"],
+            in: choices
+        )
         XCTAssertTrue(app.buttons["Markdown"].isSelected, "Markdown, the current choice, is not marked selected")
         // BRF brings the braille rows, in the Mac's order, after the Convert to row.
         app.buttons["BRF"].tap()

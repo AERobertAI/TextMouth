@@ -1,0 +1,196 @@
+import XCTest
+@testable import TextMouthBase
+@testable import TextMouthExport
+@testable import TextMouthParsers
+
+/// The Word (.docx) writer (FMT29): that its file is a valid package, that its headings are real ones at their outline
+/// levels, and that what a listener gets of the book is all there when TextMouth's own reader reads the file back.
+final class DOCXExportWriterTests: XCTestCase {
+    private typealias Support = WordProcessorExportTestSupport
+
+    /// The writer, dating its files with a fixed date.
+    private let writer = DOCXExportWriter(modified: { WordProcessorExportTestSupport.date })
+
+    // MARK: - The Package
+
+    /// The parts are all there, in order, each XML that a parser accepts; each has a content type; and every
+    /// relationship points at a part that is there. Word refuses a file that fails any of these.
+    func testThePackageIsWholeAndEveryPartIsXML() throws {
+        let parts = try Support.parts(of: Support.document(Support.everything), by: writer)
+        XCTAssertEqual(parts.map(\.path), [
+            "[Content_Types].xml", "_rels/.rels", "docProps/core.xml", "word/styles.xml", "word/settings.xml",
+            "word/document.xml", "word/numbering.xml", "word/_rels/document.xml.rels",
+        ])
+        for part in parts {
+            XCTAssertNoThrow(try XMLDocument(xmlString: part.text), part.path)
+        }
+
+        let types = try XMLDocument(xmlString: XCTUnwrap(parts.first).text)
+        let typed = try types.nodes(forXPath: "//*[local-name()='Override']/@PartName").compactMap(\.stringValue)
+        let ownParts = parts.map { "/" + $0.path }.filter { $0.hasPrefix("/word/") && !$0.hasSuffix(".rels") || $0.hasPrefix("/docProps/") }
+        XCTAssertEqual(Set(typed), Set(ownParts))
+
+        for (path, folder) in [("_rels/.rels", ""), ("word/_rels/document.xml.rels", "word/")] {
+            let text = try XCTUnwrap(parts.first { $0.path == path }?.text)
+            let targets = try XMLDocument(xmlString: text).nodes(forXPath: "//*[local-name()='Relationship'][not(@TargetMode)]/@Target")
+            XCTAssertFalse(targets.isEmpty, path)
+            for target in targets.compactMap(\.stringValue) {
+                XCTAssertTrue(parts.contains { $0.path == folder + target }, "\(path) points at \(target)")
+            }
+        }
+    }
+
+    /// The title, the author, and the language are in the document's properties, and the language is the text's as well,
+    /// which a screen reader takes its voice from. A book that names neither author nor language says nothing of them.
+    func testPropertiesHoldTitleAuthorAndLanguage() throws {
+        let full = try Support.document("Text.", title: "Tea & \"Toast\"", author: "O. Brennick", language: "fr-CA")
+        let properties = try Support.part("docProps/core.xml", of: full, by: writer)
+        XCTAssertTrue(properties.contains("<dc:title>Tea &amp; \"Toast\"</dc:title>"), properties)
+        XCTAssertTrue(properties.contains("<dc:creator>O. Brennick</dc:creator>"), properties)
+        XCTAssertTrue(properties.contains("<dc:language>fr-CA</dc:language>"), properties)
+        XCTAssertTrue(properties.contains("<dcterms:modified xsi:type=\"dcterms:W3CDTF\">2026-05-28T20:26:40Z</dcterms:modified>"), properties)
+        XCTAssertTrue(try Support.part("word/styles.xml", of: full, by: writer).contains("<w:lang w:val=\"fr-CA\"/>"))
+
+        let bare = try Support.document("Text.", author: nil, language: nil)
+        let bareProperties = try Support.part("docProps/core.xml", of: bare, by: writer)
+        XCTAssertFalse(bareProperties.contains("dc:creator") || bareProperties.contains("dc:language"), bareProperties)
+        XCTAssertFalse(try Support.part("word/styles.xml", of: bare, by: writer).contains("w:lang"))
+    }
+
+    // MARK: - Headings
+
+    /// Each level's style has the name Word knows its own by and its outline level, which is what a screen reader's
+    /// heading keys and Word's navigation pane go by, and each heading of the text has its level's style.
+    func testHeadingsHaveTheirStylesAndOutlineLevels() throws {
+        let markdown = (1...6).map { String(repeating: "#", count: $0) + " Level \($0)\n\nText \($0)." }.joined(separator: "\n\n")
+        let document = try Support.document(markdown)
+        let styles = try XMLDocument(xmlString: Support.part("word/styles.xml", of: document, by: writer))
+        let text = try XMLDocument(xmlString: Support.part("word/document.xml", of: document, by: writer))
+        for level in 1...6 {
+            let style = "//*[local-name()='style'][@*[local-name()='styleId']='Heading\(level)']"
+            XCTAssertEqual(try styles.nodes(forXPath: style + "/*[local-name()='name']/@*").first?.stringValue, "heading \(level)")
+            XCTAssertEqual(try styles.nodes(forXPath: style + "//*[local-name()='outlineLvl']/@*").first?.stringValue, "\(level - 1)")
+            let headings = try text.nodes(forXPath: "//*[local-name()='p'][*[local-name()='pPr']/*[local-name()='pStyle']/@*='Heading\(level)']")
+            XCTAssertTrue(headings.compactMap(\.stringValue).contains("Level \(level)"), "level \(level)")
+        }
+    }
+
+    // MARK: - Reading It Back
+
+    /// TextMouth's own reader gets the same headings, paragraphs, list items with their numbers, and table rows from the
+    /// file as the book has.
+    func testEverythingReadsBack() throws {
+        let document = try Support.document(Support.everything)
+        XCTAssertEqual(try outlineReadBack(from: document), Support.outline(of: document))
+    }
+
+    /// The styles of words read back too: emphasis, strong words, and a link with its address.
+    func testStylesAndLinksReadBack() throws {
+        let markdown = try readBack(from: Support.document(Support.everything))
+        XCTAssertTrue(markdown.contains("*emphasis*"), markdown)
+        XCTAssertTrue(markdown.contains("**strong words**"), markdown)
+        XCTAssertTrue(markdown.contains("(https://example.com/tides?a=1&b=2)"), markdown)
+    }
+
+    /// Numbers that don't begin at 1, count backwards, or jump are the document's own numbering, begun again where the
+    /// book does, and read back as the numbers they were.
+    func testNumbersOfListsReadBack() throws {
+        for markdown in ["5. Five\n6. Six\n7. Seven", "3. Three\n\n<!-- -->\n\n2. Two\n\n<!-- -->\n\n1. One", "1. One\n2. Two\n\nText.\n\n1. One again"] {
+            let document = try Support.document(markdown)
+            XCTAssertEqual(try outlineReadBack(from: document), Support.outline(of: document), markdown)
+        }
+    }
+
+    // MARK: - Hard Text
+
+    /// A character XML forbids is left out, and what is around it stays; the characters XML reserves are escaped.
+    func testForbiddenCharactersAreLeftOut() throws {
+        let document = ExportDocument(
+            book: ExportBookDetails(title: "T"),
+            blocks: [.paragraph([ExportRun("a\u{01}b\u{FFFF}c < d & \"e\" ]]>")])]
+        )
+        let text = try XMLDocument(xmlString: Support.part("word/document.xml", of: document, by: writer))
+        XCTAssertTrue(try XCTUnwrap(text.rootElement()?.stringValue).contains("abc < d & \"e\" ]]>"))
+    }
+
+    /// Spaces at a run's ends and between two runs are kept, and a line break and a tab are Word's own.
+    func testSpacesLineBreaksAndTabs() throws {
+        let document = ExportDocument(
+            book: ExportBookDetails(title: "T"),
+            blocks: [.paragraph([ExportRun("One "), ExportRun("two", isStrong: true), ExportRun(" three\nfour\tfive")])]
+        )
+        let text = try Support.part("word/document.xml", of: document, by: writer)
+        XCTAssertTrue(text.contains("<w:t xml:space=\"preserve\">One </w:t>"), text)
+        XCTAssertTrue(text.contains("<w:t xml:space=\"preserve\"> three</w:t><w:br/><w:t xml:space=\"preserve\">four</w:t><w:tab/>"), text)
+    }
+
+    /// The paragraphs of a book in a language written from right to left are marked so, and so are its words; a book that
+    /// names no language has each paragraph marked by its own letters.
+    func testRightToLeftText() throws {
+        let hebrew = try Support.part("word/document.xml", of: Support.document("# \u{05E9}\u{05DC}\u{05D5}\u{05DD}\n\n\u{05D9}\u{05D5}\u{05DD}", language: "he"), by: writer)
+        XCTAssertEqual(hebrew.components(separatedBy: "<w:bidi/>").count - 1, 2, "the heading and the paragraph")
+        XCTAssertTrue(hebrew.contains("<w:rtl/>"), hebrew)
+
+        let mixed = try Support.document("English first.\n\n\u{05D9}\u{05D5}\u{05DD} \u{05D8}\u{05D5}\u{05D1}", language: nil)
+        let text = try Support.part("word/document.xml", of: mixed, by: writer)
+        XCTAssertEqual(text.components(separatedBy: "<w:bidi/>").count - 1, 1, text)
+    }
+
+    /// A book with no text, and a chapter with a heading and nothing under it, are documents Word opens: the text holds
+    /// a paragraph.
+    func testEmptyBookAndEmptyChapter() throws {
+        let empty = ExportDocument(book: ExportBookDetails(title: ""), blocks: [])
+        let text = try Support.part("word/document.xml", of: empty, by: writer)
+        XCTAssertTrue(text.contains("<w:p></w:p>"), text)
+
+        let chapters = try Support.document("# One\n\n# Two\n\nText.")
+        XCTAssertEqual(try outlineReadBack(from: chapters), Support.outline(of: chapters))
+    }
+
+    // MARK: - Tables and Links
+
+    /// A table's header row is marked as one, two tables that meet stay apart, a table at the end is followed by the
+    /// paragraph Word asks for, and one with more columns than Word accepts is a paragraph for each row.
+    func testTables() throws {
+        let small = ExportBlock.table(ExportTable(rows: [["A", "B"], ["1"]], hasHeaderRow: true))
+        let two = ExportDocument(book: ExportBookDetails(title: "T"), blocks: [small, small])
+        let text = try Support.part("word/document.xml", of: two, by: writer)
+        XCTAssertEqual(text.components(separatedBy: "<w:tblHeader/>").count - 1, 2)
+        XCTAssertEqual(text.components(separatedBy: "</w:tbl>\n<w:p></w:p>").count - 1, 2, "a paragraph after each table")
+        XCTAssertEqual(text.components(separatedBy: "<w:tc>").count - 1, 8, "a short row has its empty cells")
+
+        let wide = ExportTable(rows: [(1...64).map(String.init)], hasHeaderRow: false)
+        let rows = try Support.part("word/document.xml", of: ExportDocument(book: ExportBookDetails(title: "T"), blocks: [.table(wide)]), by: writer)
+        XCTAssertFalse(rows.contains("<w:tbl>"))
+        XCTAssertTrue(rows.contains(">63</w:t><w:tab/><w:t xml:space=\"preserve\">64</w:t>"), rows)
+    }
+
+    /// Each address is one relationship however often it is linked to, and the words of a link whose address is longer than
+    /// Office's limit for other addresses are plain text.
+    func testLinks() throws {
+        let long = "https://example.com/" + String(repeating: "a", count: 3_000)
+        let document = ExportDocument(book: ExportBookDetails(title: "T"), blocks: [.paragraph([
+            ExportRun("one", link: "https://example.com/a?b=1&c=2"), ExportRun(" and "),
+            ExportRun("two", link: "https://example.com/a?b=1&c=2"), ExportRun(" and "), ExportRun("three", link: long),
+        ])])
+        let text = try Support.part("word/document.xml", of: document, by: writer)
+        XCTAssertEqual(text.components(separatedBy: "<w:hyperlink r:id=\"link1\"").count - 1, 2, text)
+        XCTAssertEqual(text.components(separatedBy: "<w:hyperlink").count - 1, 2, text)
+        XCTAssertTrue(text.contains(">three</w:t>"), text)
+        let relationships = try Support.part("word/_rels/document.xml.rels", of: document, by: writer)
+        XCTAssertEqual(relationships.components(separatedBy: "TargetMode=\"External\"").count - 1, 1)
+        XCTAssertTrue(relationships.contains("Target=\"https://example.com/a?b=1&amp;c=2\""), relationships)
+    }
+
+    // MARK: - Helpers
+
+    /// The Markdown TextMouth's own reader makes of the file written of `document`.
+    private func readBack(from document: ExportDocument) throws -> String {
+        try Support.withFile(of: document, by: writer) { try DOCXParser.extractMarkdown(from: $0) }
+    }
+
+    /// What a listener gets of the file written of `document`.
+    private func outlineReadBack(from document: ExportDocument) throws -> [String] {
+        Support.outline(of: try Support.document(readBack(from: document), title: "").blocks)
+    }
+}

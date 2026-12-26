@@ -198373,6 +198373,162 @@
         }
       }
     },
+    "docxExportWriter.hint" : {
+      "comment" : "The hint of the Convert to picker in the Export dialog while Word (.docx) is chosen. Word and Pages are apps' names.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "مستند Word، مع كل عنوان رئيسي بمستوى مخططه التفصيلي، لـ Word وPages ومعالجات النصوص الأخرى."
+          }
+        },
+        "bn" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "প্রতিটি হেডিং তার আউটলাইন স্তরে রেখে Word নথি, Word, Pages ও অন্যান্য ওয়ার্ড প্রসেসরের জন্য।"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Word-Dokument mit jeder Überschrift auf ihrer Gliederungsebene, für Word, Pages und andere Textverarbeitungen."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Word document, with each heading at its outline level, for Word, Pages, and other word processors."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Documento de Word, con cada encabezado en su nivel de esquema, para Word, Pages y otros procesadores de texto."
+          }
+        },
+        "fa" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "سند Word، با هر سرفصل در سطح طرح کلی‌اش، برای Word، Pages و واژه‌پردازهای دیگر."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Document Word, avec chaque en-tête à son niveau de plan, pour Word, Pages et d’autres traitements de texte."
+          }
+        },
+        "he" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "מסמך Word, עם כל כותרת ברמת המתאר שלה, עבור Word, Pages ומעבדי תמלילים אחרים."
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Word दस्तावेज़, हर हेडिंग अपने आउटलाइन स्तर पर, Word, Pages और दूसरे वर्ड प्रोसेसर के लिए।"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Dokumen Word, dengan setiap tajuk pada tingkat kerangkanya, untuk Word, Pages, dan pengolah kata lain."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Documento Word, con ogni intestazione al suo livello di struttura, per Word, Pages e altri programmi di videoscrittura."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Word ドキュメントに書き出します。各見出しはアウトラインレベルに対応し、Word、Pages、その他のワープロソフトで開けます。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "각 표제가 개요 수준으로 표시되는 Word 문서로, Word, Pages 및 다른 워드 프로세서에서 열 수 있습니다."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Word-document, met elke kop op zijn overzichtsniveau, voor Word, Pages en andere tekstverwerkers."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Dokument Word, z każdym nagłówkiem na jego poziomie konspektu, dla programów Word, Pages i innych edytorów tekstu."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Documento do Word, com cada cabeçalho em seu nível de estrutura de tópicos, para Word, Pages e outros processadores de texto."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Документ Word, где каждый заголовок на своём уровне структуры, для Word, Pages и других текстовых процессоров."
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Word-dokument, med varje rubrik på sin dispositionsnivå, för Word, Pages och andra ordbehandlare."
+          }
+        },
+        "th" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "เอกสาร Word โดยแต่ละหัวข้ออยู่ในระดับโครงร่างของตัวเอง สำหรับ Word, Pages และโปรแกรมประมวลผลคำอื่นๆ"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Her başlığı anahat düzeyinde olan Word belgesi; Word, Pages ve diğer kelime işlemciler için."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Документ Word із заголовками на їхніх рівнях структури, для Word, Pages та інших текстових процесорів."
+          }
+        },
+        "ur" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Word دستاویز، ہر سرخی اپنی آؤٹ لائن سطح پر، Word، Pages اور دیگر ورڈ پروسیسرز کے لیے۔"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Tài liệu Word, với mỗi đề mục ở đúng cấp đề cương, dành cho Word, Pages và các trình soạn thảo văn bản khác."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Word 文稿，每个章节标题按其大纲级别保留，适用于 Word、Pages 文稿和其他文字处理软件。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Word 文件，每個標題依其大綱層級呈現，適用於 Word、Pages 和其他文書處理軟體。"
+          }
+        }
+      }
+    },
     "docxParserError.fileNotFound" : {
       "comment" : "Why a Word document (.docx) could not be imported: there is no file at its path. %@ is the path.",
       "extractionState" : "manual",
@@ -550965,6 +551121,162 @@
           "stringUnit" : {
             "state" : "machine_translated",
             "value" : "僅在此訂閱源的項目結束後接續到另一個項目時可用。"
+          }
+        }
+      }
+    },
+    "odtExportWriter.hint" : {
+      "comment" : "The hint of the Convert to picker in the Export dialog while OpenDocument Text (.odt) is chosen. LibreOffice is an app's name.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "نص OpenDocument، مع كل عنوان رئيسي بمستوى مخططه التفصيلي، لـ LibreOffice ومعالجات النصوص الأخرى."
+          }
+        },
+        "bn" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "প্রতিটি হেডিং তার আউটলাইন স্তরে রেখে OpenDocument টেক্সট, LibreOffice ও অন্যান্য ওয়ার্ড প্রসেসরের জন্য।"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "OpenDocument-Text mit jeder Überschrift auf ihrer Gliederungsebene, für LibreOffice und andere Textverarbeitungen."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "OpenDocument text, with each heading at its outline level, for LibreOffice and other word processors."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Texto OpenDocument, con cada encabezado en su nivel de esquema, para LibreOffice y otros procesadores de texto."
+          }
+        },
+        "fa" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "متن OpenDocument، با هر سرفصل در سطح طرح کلی‌اش، برای LibreOffice و واژه‌پردازهای دیگر."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Texte OpenDocument, avec chaque en-tête à son niveau de plan, pour LibreOffice et d’autres traitements de texte."
+          }
+        },
+        "he" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "טקסט OpenDocument, עם כל כותרת ברמת המתאר שלה, עבור LibreOffice ומעבדי תמלילים אחרים."
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "OpenDocument टेक्स्ट, हर हेडिंग अपने आउटलाइन स्तर पर, LibreOffice और दूसरे वर्ड प्रोसेसर के लिए।"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Teks OpenDocument, dengan setiap tajuk pada tingkat kerangkanya, untuk LibreOffice dan pengolah kata lain."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Testo OpenDocument, con ogni intestazione al suo livello di struttura, per LibreOffice e altri programmi di videoscrittura."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "OpenDocument テキストに書き出します。各見出しはアウトラインレベルに対応し、LibreOffice やその他のワープロソフトで開けます。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "각 표제가 개요 수준으로 표시되는 OpenDocument 텍스트로, LibreOffice 및 다른 워드 프로세서에서 열 수 있습니다."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "OpenDocument-tekst, met elke kop op zijn overzichtsniveau, voor LibreOffice en andere tekstverwerkers."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Tekst OpenDocument, z każdym nagłówkiem na jego poziomie konspektu, dla programu LibreOffice i innych edytorów tekstu."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Texto OpenDocument, com cada cabeçalho em seu nível de estrutura de tópicos, para LibreOffice e outros processadores de texto."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Текст OpenDocument, где каждый заголовок на своём уровне структуры, для LibreOffice и других текстовых процессоров."
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "OpenDocument-text, med varje rubrik på sin dispositionsnivå, för LibreOffice och andra ordbehandlare."
+          }
+        },
+        "th" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "ข้อความ OpenDocument โดยแต่ละหัวข้ออยู่ในระดับโครงร่างของตัวเอง สำหรับ LibreOffice และโปรแกรมประมวลผลคำอื่นๆ"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Her başlığı anahat düzeyinde olan OpenDocument metni; LibreOffice ve diğer kelime işlemciler için."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Текст OpenDocument із заголовками на їхніх рівнях структури, для LibreOffice та інших текстових процесорів."
+          }
+        },
+        "ur" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "OpenDocument متن، ہر سرخی اپنی آؤٹ لائن سطح پر، LibreOffice اور دیگر ورڈ پروسیسرز کے لیے۔"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Văn bản OpenDocument, với mỗi đề mục ở đúng cấp đề cương, dành cho LibreOffice và các trình soạn thảo văn bản khác."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "OpenDocument 文本，每个章节标题按其大纲级别保留，适用于 LibreOffice 和其他文字处理软件。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "OpenDocument 文字，每個標題依其大綱層級呈現，適用於 LibreOffice 和其他文書處理軟體。"
           }
         }
       }

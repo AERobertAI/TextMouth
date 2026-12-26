@@ -116,7 +116,9 @@ enum TextExportWriters {
     static let all: [any TextExportWriter] = [
         HTMLExportWriter(),
         RTFExportWriter(),
+        DOCXExportWriter(),
         WordDocExportWriter(),
+        ODTExportWriter(),
         EPUBExportWriter(),
         BRFExportWriter(),
         PEFExportWriter(),
@@ -126,6 +128,8 @@ enum TextExportWriters {
     static let all: [any TextExportWriter] = [
         HTMLExportWriter(),
         RTFExportWriter(),
+        DOCXExportWriter(),
+        ODTExportWriter(),
         EPUBExportWriter(),
         BRFExportWriter(),
         PEFExportWriter(),
@@ -161,5 +165,7 @@ enum TextExportWriters {
 /// options, so each shows nothing under the picker.
 extension HTMLExportWriter: TextExportWriter {}
 extension RTFExportWriter: TextExportWriter {}
+extension DOCXExportWriter: TextExportWriter {}
+extension ODTExportWriter: TextExportWriter {}
 extension EPUBExportWriter: TextExportWriter {}
 extension MarkdownExportWriter: TextExportWriter {}
