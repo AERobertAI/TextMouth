@@ -79,6 +79,23 @@ extension LibraryViewModel {
 }
 
 extension XCTestCase {
+    /// A library of no books of the test's own, whose alerts show at once.
+    /// When the test ends, the library index is put back as it was, and the
+    /// packages of the books the library holds then are removed.
+    @MainActor
+    func makeLibraryForImports() throws -> LibraryViewModel {
+        let sandbox = try LibraryIndexSandbox.capture()
+        let model = LibraryViewModel(initializeServices: false)
+        model.library = Library()
+        model.listenerPlace = { .library }
+        model.isScreenCovered = { false }
+        addTeardownBlock { @MainActor in
+            sandbox.restore()
+            for book in model.library.books { try? FileManager.default.removeItem(at: book.tmbDirectory) }
+        }
+        return model
+    }
+
     /// Wait for the imports already submitted, including a duplicate or a
     /// refusal that publishes no book. The serial queue finishes each import
     /// before this block runs. One main-queue turn also delivers any error

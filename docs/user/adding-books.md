@@ -119,6 +119,8 @@ Playlists, CUE sheets, and audio that TextMouth converts are in [Adding playlist
 - The folder's tracks, and its manifest, at its top level or inside its one folder, are copied into the book's package, and the folder is left as it was.
 - The book takes the folder's name unless the manifest gives a title.
 - A folder holding no unpacked book and no tracks is refused, and the alert says what it holds.
+- On the iPhone, TextMouth copies the folder first.
+  If a folder inside it can't be opened, nothing is imported, and the alert names that folder.
 - TextMouth tells an unpacked EPUB, Word, PowerPoint, Excel, or OpenDocument folder by the files at its top, never by its name, packs it into the one file it came from in a working folder of its own, and imports that file as it imports any such file, so the book reads as it would from the file.
   - The working copy is removed when the import ends, and the folder is only read.
   - The same folder imported again is found to be a book you already have.

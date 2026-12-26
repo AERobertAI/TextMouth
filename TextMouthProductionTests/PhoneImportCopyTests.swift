@@ -283,6 +283,71 @@ final class PhoneImportCopyTests: XCTestCase {
         XCTAssertTrue(item.needsDownload, "A placeholder is only in the cloud")
     }
 
+    /// Every file of a folder is planned at its own place, in a folder whose path begins with "/private", as the Files
+    /// picker's do: a subfolder's placeholder, which was planned at the folder's top, where the first tracks of two
+    /// discs met; and a link, which was planned where it leads, so that its copy met the file it leads to (FU39).
+    func testAFolderKeepsItsPlaceholdersAndLinksInTheirPlaces() throws {
+        let files = FileManager.default
+        let sandbox = try makeSandboxDirectory("PhoneImportPlanPlaces")
+        let path = try XCTUnwrap(sandbox.resourceValues(forKeys: [.canonicalPathKey]).canonicalPath)
+        let book = URL(fileURLWithPath: path, isDirectory: true).appendingPathComponent("Radio Drama", isDirectory: true)
+        for disc in ["Disc 1", "Disc 2"] {
+            try files.createDirectory(at: book.appendingPathComponent(disc), withIntermediateDirectories: true)
+            try Data().write(to: book.appendingPathComponent("\(disc)/.01.mp3.icloud"))
+        }
+        try Data("theme".utf8).write(to: book.appendingPathComponent("Disc 1/02.mp3"))
+        try Data("bonus".utf8).write(to: sandbox.appendingPathComponent("Bonus.mp3"))
+        try files.createSymbolicLink(atPath: "\(book.path)/Theme.mp3", withDestinationPath: "Disc 1/02.mp3")
+        try files.createSymbolicLink(atPath: "\(book.path)/Disc 2/02.mp3", withDestinationPath: "../../Bonus.mp3")
+
+        let planned = try PhoneImportCopyItem.plan(for: book).files
+
+        XCTAssertEqual(
+            planned.map(\.relativePath),
+            ["Disc 1/01.mp3", "Disc 1/02.mp3", "Disc 2/01.mp3", "Disc 2/02.mp3", "Theme.mp3"]
+        )
+        for file in planned {
+            XCTAssertTrue(file.source.path.hasSuffix("/Radio Drama/\(file.relativePath)"), "Read from \(file.source.path)")
+        }
+    }
+
+    /// A folder that can't be listed now fails the run, which names it: a disc of the book chosen, whose tracks were
+    /// left out without a word, or the book itself, which read as an empty folder (FU39). A hidden one, as a USB
+    /// stick's trash, is no part of a book, but in a TextMouth package it may hold the originals of its tracks.
+    func testAFolderThatCannotBeListedFailsTheRun() throws {
+        let files = FileManager.default
+        let sandbox = try makeSandboxDirectory("PhoneImportUnlisted")
+        /// Takes every permission from the folder at `path` in the sandbox, until the test ends.
+        func lock(_ path: String) throws {
+            let folder = sandbox.appendingPathComponent(path, isDirectory: true).path
+            addTeardownBlock { try? FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: folder) }
+            try files.setAttributes([.posixPermissions: 0], ofItemAtPath: folder)
+        }
+        /// What the run over the item named `name` in the sandbox says of its failure; nil if it didn't fail.
+        func failure(of name: String) -> String? {
+            let run = PhoneImportCopyRun(
+                sources: [sandbox.appendingPathComponent(name, isDirectory: true)],
+                temporaryDirectory: sandbox.appendingPathComponent("tmp", isDirectory: true), availableBytes: { _ in .max })
+            guard case .failed(name, let description) = waitForOutcome(of: run) else { return nil }
+            return description
+        }
+        let originals = "Harbor Radio.tmb/\(ImportAudioConverter.keptOriginalsFolderName)"
+        for folder in ["Radio Drama/Disc 1", "Radio Drama/Disc 2", "Radio Drama/.Trashes/501", originals] {
+            try files.createDirectory(at: sandbox.appendingPathComponent(folder), withIntermediateDirectories: true)
+            try Data("track".utf8).write(to: sandbox.appendingPathComponent("\(folder)/01.mp3"))
+        }
+
+        try lock("Radio Drama/.Trashes/501")
+        let planned = try PhoneImportCopyItem.plan(for: sandbox.appendingPathComponent("Radio Drama", isDirectory: true)).files
+        XCTAssertEqual(planned.map(\.relativePath), ["Disc 1/01.mp3", "Disc 2/01.mp3"])
+
+        for (locked, item) in [("Radio Drama/Disc 2", "Radio Drama"), ("Radio Drama", "Radio Drama"), (originals, "Harbor Radio.tmb")] {
+            try lock(locked)
+            let description = try XCTUnwrap(failure(of: item), "\(locked) was passed over")
+            XCTAssertTrue(description.contains((locked as NSString).lastPathComponent), description)
+        }
+    }
+
     // MARK: - A Run
 
     /// A file and a folder are copied, keeping their names and the folder's
@@ -317,6 +382,28 @@ final class PhoneImportCopyTests: XCTestCase {
         XCTAssertEqual(statuses.compactMap { $0?.name }, ["Dune", "Radio Drama"])
         XCTAssertEqual(statuses.last.flatMap { $0 }, nil, "The card hears the run is over")
         XCTAssertTrue(FileManager.default.fileExists(atPath: file.path), "The original is never touched")
+    }
+
+    /// A folder with a link inside is copied whole: the link stays a link at its own place, which the import then
+    /// treats as it does on the Mac (FU39). The copy of an empty folder ends too, for the import to say what it lacks.
+    func testARunCopiesAFolderWithALinkAndAnEmptyFolder() throws {
+        let files = FileManager.default
+        let sandbox = try makeSandboxDirectory("PhoneImportRunLink")
+        let book = sandbox.appendingPathComponent("Radio Drama", isDirectory: true)
+        let empty = sandbox.appendingPathComponent("Harbor Notes", isDirectory: true)
+        for folder in [book.appendingPathComponent("Disc 1", isDirectory: true), empty] {
+            try files.createDirectory(at: folder, withIntermediateDirectories: true)
+        }
+        try Data("track".utf8).write(to: book.appendingPathComponent("Disc 1/01.mp3"))
+        try files.createSymbolicLink(atPath: "\(book.path)/Theme.mp3", withDestinationPath: "Disc 1/01.mp3")
+
+        let copies = try scratchCopies([book, empty], in: sandbox)
+
+        XCTAssertEqual(copies.map(\.lastPathComponent), ["Radio Drama", "Harbor Notes"])
+        let copy = try XCTUnwrap(copies.first).path
+        XCTAssertEqual(try files.subpathsOfDirectory(atPath: copy).sorted(), ["Disc 1", "Disc 1/01.mp3", "Theme.mp3"])
+        XCTAssertEqual(try files.destinationOfSymbolicLink(atPath: "\(copy)/Theme.mp3"), "Disc 1/01.mp3")
+        XCTAssertEqual(try files.subpathsOfDirectory(atPath: XCTUnwrap(copies.last).path), [])
     }
 
     /// A page file picked as `harbour.APNX` with `Harbour.azw3` is copied beside the book as
@@ -375,6 +462,35 @@ final class PhoneImportCopyTests: XCTestCase {
         let run = PhoneImportCopyRun(sources: [file], temporaryDirectory: temporary, availableBytes: { _ in .max })
 
         XCTAssertEqual(waitForOutcome(of: run, cancellingAtOnce: true), .cancelled)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: PhoneImportCopyPlan.scratchRoot(in: temporary).path))
+    }
+
+    /// Cancelled while its files are still being listed, a run ends at once, and the plan that comes later starts
+    /// nothing: a file provider that never lists a folder can't hold up Cancel Import, or the imports after it (FU39).
+    func testARunCancelledWhileItIsPlannedEndsAtOnce() throws {
+        let sandbox = try makeSandboxDirectory("PhoneImportCancelPlan")
+        let file = sandbox.appendingPathComponent("Dune.epub")
+        try Data("the spice".utf8).write(to: file)
+        let temporary = sandbox.appendingPathComponent("tmp", isDirectory: true)
+        // The free space is asked for on the queue that lists the files, so it holds the plan up as a slow listing does.
+        let listing = DispatchSemaphore(value: 0)
+        var run: PhoneImportCopyRun? = PhoneImportCopyRun(sources: [file], temporaryDirectory: temporary, availableBytes: { _ in
+            // Limited, so that a failed test can't hold the queue for good.
+            _ = listing.wait(timeout: .now() + 30)
+            return .max
+        })
+        weak var planning: PhoneImportCopyRun?
+        planning = run
+        var outcomes: [PhoneImportCopyRun.Outcome] = []
+        run?.start { outcomes.append($0) }
+
+        run?.cancel()
+
+        XCTAssertEqual(outcomes, [.cancelled], "Cancel Import waits for the listing")
+        run = nil
+        listing.signal()
+        XCTAssertTrue(eventually { planning == nil }, "The plan never ended")
+        XCTAssertEqual(outcomes, [.cancelled])
         XCTAssertFalse(FileManager.default.fileExists(atPath: PhoneImportCopyPlan.scratchRoot(in: temporary).path))
     }
 
@@ -791,13 +907,7 @@ extension PhoneImportCopyTests {
     /// Follow a real selection into the library and an Open In request into
     /// the reader recorder. The chapter names must come from the lists.
     func testPickerAndOpenInPublishOnlyTheListedBooksWithTheirChapters() throws {
-        let sandbox = try LibraryIndexSandbox.capture()
-        let model = LibraryViewModel(initializeServices: false)
-        model.library = Library()
-        defer {
-            sandbox.restore()
-            for book in model.library.books { try? FileManager.default.removeItem(at: book.tmbDirectory) }
-        }
+        let model = try makeLibraryForImports()
         let opened = OpenedBooks(recordingFor: model)
         let folder = try makeSandboxDirectory("PhoneListChapters")
         let first = folder.appendingPathComponent("one.wav")
@@ -836,6 +946,39 @@ extension PhoneImportCopyTests {
         let cueBook = try XCTUnwrap(model.library.books.first { $0.id != playlistBook.id })
         XCTAssertEqual(opened.ids, [cueBook.id])
         XCTAssertEqual(try BookContentAnalysisService.load(book: cueBook).content.chapters.map(\.title), ["Question", "Answer"])
+    }
+
+    /// A folder chosen with Import Folder… is imported from its copy alone, so TextMouth's access to the folder may end
+    /// with the copying: an unpacked workbook whose folder is gone by then arrives whole. A folder that holds no book is
+    /// refused by its own name, in the Mac's words (FU39).
+    func testAChosenFolderIsImportedFromItsCopyAlone() throws {
+        let model = try makeLibraryForImports()
+        let sandbox = try makeSandboxDirectory("PhoneChosenFolders")
+        let request = PhoneAddToLibraryRequest(location: LibraryLocation(category: .folders, folderPath: ""))
+        /// Copies a folder of `files` as the picker's choice, removes the folder, and imports the copy.
+        func importFolder(of files: [String: String], named name: String) throws {
+            let folder = try DAISYPackageFixtures.writeFolder(files, named: name, in: sandbox)
+            let copies = try scratchCopies([folder], in: sandbox)
+            try FileManager.default.removeItem(at: folder)
+            PhoneImportCopier.handOver(copies, protected: [], to: .library(request), into: model) {}
+            waitForQueuedImports(in: model)
+        }
+
+        try importFolder(of: excelFolderFiles(), named: "Tide Tables")
+        XCTAssertFalse(model.showError, model.errorMessage ?? "")
+        let book = try XCTUnwrap(model.library.books.first)
+        XCTAssertEqual(book.title, "Tide Tables")
+        XCTAssertEqual(book.format, .spreadsheet)
+        XCTAssertTrue(try openedContent(of: book).allText.contains(PublicationFolderFixtures.workbookSentence))
+
+        try importFolder(of: ["notes.txt": "Nothing to read here."], named: "Harbor Notes")
+        XCTAssertEqual(model.errorTitle, ImportProgressWording.nothingImportedTitle)
+        XCTAssertEqual(
+            model.errorMessage,
+            "Could not import “Harbor Notes”. Checking its format failed: “Harbor Notes” holds no unpacked book "
+                + "and no audio tracks to import as one book. It holds 1 .txt file."
+        )
+        XCTAssertEqual(model.library.books.map(\.id), [book.id])
     }
 }
 #endif
