@@ -145,7 +145,7 @@ When the editor closes, VoiceOver's focus returns to where you opened it: Book A
 - The first time you edit a book's text, and the first time you edit a manifest, the note is the Mac's explanation of what the file holds and what saving does.
 - Save checks the text as the Mac checks a file you save.
   A text it takes closes the editor, and VoiceOver then says what the Mac says: "Text updated", "Manifest updated", or the count of your own lines in use.
-  If you go on typing while TextMouth is still taking a book's text, the editor stays open on the newer text, and the note above it, which VoiceOver says once, is "Some changes are not saved."
+  If you go on typing while TextMouth is still taking the text, the editor stays open on the newer text, and the note above it, which VoiceOver says once, is "Some changes are not saved."
   A text it can't take stays in the editor as you left it: the reason, in the Mac's words, takes the note's place above the text, and VoiceOver says it once.
 - iOS may end TextMouth while it is in the background, so the editor keeps your unsaved changes on the iPhone within about 10 seconds of a change, and as TextMouth goes to the background.
   The next time you open the same text, the editor opens on them, and the note above the text says they were not saved, and, when what is saved has changed since, that Save replaces it.
