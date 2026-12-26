@@ -252,7 +252,15 @@ enum TranscriptTextBuilder {
         in markdown: String, chapters: [Chapter], sentences: [[BookContentSentenceIndex]], audio: BookContentIndex
     ) -> String {
         guard chapters.count == sentences.count, chapters.count == audio.chapters.count else { return markdown }
-        var lines = markdown.components(separatedBy: "\n").compactMap(MarkdownTranscriptTime.contentLine)
+        // A marker can be the only break between paragraphs. Remember
+        // its position before stripping it, even when it shares a line.
+        var lines: [String] = []
+        var markedStarts = Set<Int>()
+        for line in markdown.components(separatedBy: "\n") {
+            let content = MarkdownTranscriptTime.contentLine(line)
+            if content != line { markedStarts.insert(lines.count) }
+            if let content { lines.append(content) }
+        }
         // Keep blank lines exactly as an editor saved them.
         func isBlank(_ line: String) -> Bool { line.utf8.allSatisfy { $0 == 32 || $0 == 9 } }
         let chapterPrefix = "<!-- chapter: "
@@ -269,7 +277,8 @@ enum TranscriptTextBuilder {
                     guard line.hasPrefix("# ") else { return markdown }
                 } else {
                     let first = cursor
-                    while cursor + 1 < lines.count, !isBlank(lines[cursor + 1]), !lines[cursor + 1].hasPrefix(chapterPrefix) {
+                    while cursor + 1 < lines.count, !markedStarts.contains(cursor + 1),
+                          !isBlank(lines[cursor + 1]), !lines[cursor + 1].hasPrefix(chapterPrefix) {
                         cursor += 1
                     }
                     guard isParagraph(lines[first...cursor], reading: words) else { return markdown }

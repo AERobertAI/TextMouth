@@ -77,6 +77,22 @@ final class PhoneExportOfferTests: XCTestCase {
         XCTAssertEqual(MarkdownTranscriptTime.contentLine(joined), " The **pilot** boarded.")
     }
 
+    /// CommonMark lets a comment end the previous paragraph by itself.
+    /// Removing a blank line in the editor must not leave stale export times.
+    func testRefreshKeepsTheParagraphBreakMadeByATimeComment() throws {
+        let source = "<!-- chapter: Hall -->\n# Hall\n\nOne.\n<!-- time: 7ms -->\nTwo."
+        let chapters = ContentMarkdown.parseMultiChapterMarkdown(source, bookTitle: "", bookAuthor: "").chapters
+        let chapter = try XCTUnwrap(chapters.first)
+        XCTAssertEqual(chapter.text, "Hall\n\nOne.\n\nTwo.")
+        let sentences = TranscriptTextBuilder.locate([
+            .init(text: "One.", startMilliseconds: 125, endMilliseconds: 750),
+            .init(text: "Two.", startMilliseconds: 1500, endMilliseconds: 2250),
+        ], in: chapter.text)
+        let audio = BookContentIndex.build(fromChapters: [Chapter(title: "Hall", text: String(repeating: " ", count: 30))], format: .audio)
+        let marked = TranscriptTextBuilder.refreshingTimes(in: source, chapters: chapters, sentences: [sentences], audio: audio)
+        XCTAssertEqual(marked, "<!-- chapter: Hall -->\n# Hall\n\n<!-- time: 125ms -->\nOne.\n<!-- time: 1500ms -->\nTwo.")
+    }
+
     /// The fallback used for deeply nested chapters must also silence a
     /// time moved to the preceding line. An escaped example stays literal.
     func testRawTranscriptHidesTimesAnywhereOnTheLine() {
