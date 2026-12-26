@@ -99,7 +99,9 @@ struct EmailPart {
             let bytes = base64 ? Data(base64Encoded: encoded) : unescape(encoded, marker: 61, word: true)
             if let bytes {
                 if !previous || !gap.allSatisfy(\.isWhitespace) { result += gap }
-                result += text(bytes, charset: source.substring(with: match.range(at: 1)))
+                // RFC 2231 permits a language after the charset, e.g. *ja.
+                let label = source.substring(with: match.range(at: 1))
+                result += text(bytes, charset: String(label.prefix { $0 != "*" }))
             } else {
                 result += gap
                 result += source.substring(with: match.range)
@@ -121,10 +123,23 @@ struct EmailPart {
     /// declaration. Honour multibyte Unicode encodings before that test.
     static func text(_ bytes: Data, charset: String?) -> String {
         let encoding = charset.flatMap { $0.utf8.count <= 100 ? TextFileDecoder.encoding(forLabel: $0) : nil }
-        // ISO-2022-JP is seven-bit and therefore also syntactically UTF-8.
-        if let encoding, TextEncodingCatalog.entry(for: encoding)?.isSevenBit == true,
-           let declared = TextFileDecoder.decodedText(bytes, in: encoding) { return declared }
-        if !bytes.contains(0), let utf8 = String(data: bytes, encoding: .utf8) {
+        // Even non-Latin UTF-16 can look entirely like ASCII, as can
+        // ISO-2022-JP. Trust those explicit declarations before UTF-8.
+        if let encoding {
+            let wide: [String.Encoding] = [.utf16, .utf16BigEndian, .utf16LittleEndian, .utf32, .utf32BigEndian, .utf32LittleEndian]
+            if wide.contains(encoding) || TextEncodingCatalog.entry(for: encoding)?.isSevenBit == true,
+               let declared = TextFileDecoder.decodedText(bytes, in: encoding) {
+                return TextFileDecoder.droppingLeadingByteOrderMarks(declared)
+            }
+        }
+        let hasZero = bytes.contains(0)
+        // Without a usable label the text reader can still recognize a
+        // byte order mark or a pattern of zero bytes.
+        if encoding == nil, hasZero || bytes.first == 0xFF || bytes.first == 0xFE,
+           let decoded = try? TextFileDecoder.decode(bytes, fileName: "", format: .txt) {
+            return decoded.text
+        }
+        if !hasZero, let utf8 = String(data: bytes, encoding: .utf8) {
             return TextFileDecoder.droppingLeadingByteOrderMarks(utf8)
         }
         let text = encoding.flatMap { TextFileDecoder.decodedText(bytes, in: $0) }

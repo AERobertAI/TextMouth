@@ -313,6 +313,15 @@ final class EmailParserTests: XCTestCase {
         XCTAssertEqual(EmailPart.words("=?UTF-8?B?bad?= now"), "=?UTF-8?B?bad?= now")
     }
 
+    /// A UTF-16 Japanese vowel is also a pair of printable ASCII bytes.
+    /// The optional language on an encoded word does not change its charset.
+    func testWideUnicodeMail() throws {
+        let bytes = try XCTUnwrap("あ".data(using: .utf16LittleEndian))
+        XCTAssertEqual(EmailPart.text(bytes, charset: "UTF-16LE"), "あ")
+        XCTAssertEqual(EmailPart.words("=?UTF-16LE*ja?B?\(bytes.base64EncodedString())?="), "あ")
+        XCTAssertEqual(EmailPart.text(Data([0xFF, 0xFE]) + bytes, charset: nil), "あ")
+    }
+
     /// Quoted pairs, extended parameters and a split multibyte filename.
     func testFilenames() {
         let field = EmailPart.Field(#"attachment; filename="two; \"parts\".txt""#)
