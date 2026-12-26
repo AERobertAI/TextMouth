@@ -276,11 +276,11 @@ final class LibraryInfoWordingTests: XCTestCase {
     func testABooksOwnSentenceMarksSurviveInAnEnglishInterface() {
         let parts = ["متى؟", "「はい。」", "वह लौटा।", "“When?”", "Next"]
         let spoken = "متى؟ 「はい。」 वह लौटा। “When?” Next."
-        XCTAssertEqual(InterfaceLanguagePicker.withoutIsolates(LibraryInfoWording.sentences(parts)), spoken)
+        XCTAssertEqual(InterfaceLanguagePickerWording.withoutIsolates(LibraryInfoWording.sentences(parts)), spoken)
         let run = PhoneAnnouncer.joined(parts)
-        XCTAssertEqual(run.map(InterfaceLanguagePicker.withoutIsolates), spoken)
+        XCTAssertEqual(run.map(InterfaceLanguagePickerWording.withoutIsolates), spoken)
         let longer = PhoneAnnouncer.joined([run ?? "", "Last"])
-        XCTAssertEqual(longer.map(InterfaceLanguagePicker.withoutIsolates), spoken + " Last.")
+        XCTAssertEqual(longer.map(InterfaceLanguagePickerWording.withoutIsolates), spoken + " Last.")
         XCTAssertEqual(PhoneReaderWording.audiobookHasNoText(heading: "「はい。」"), "This audiobook has no text. 「はい。」")
     }
 
