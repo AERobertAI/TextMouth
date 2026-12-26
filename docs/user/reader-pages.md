@@ -56,6 +56,7 @@ The field starts at the label of the page being read, empty before the first pag
 Return, or Jump, goes to the start of the page typed and says "Jumped to page 12."; Escape, or Cancel, closes the panel.
 On the page you are on already, Return goes to its first paragraph and says the same.
 If you came from Formatted Text, VoiceOver goes back into it: after a jump to the page's first paragraph, and after Cancel to the paragraph you came from.
+If you came from Plain Text, it goes back to the text, which begins at your place in the book.
 Capitals and spaces around the page don't matter: "XII" is page xii.
 A label that more than one page has, such as "2" on the plates and in the text, goes to the first such page after the page being read, or to the first in the book when none comes after it, and the jump says which of them it reached, counting from the first in book order:
 
