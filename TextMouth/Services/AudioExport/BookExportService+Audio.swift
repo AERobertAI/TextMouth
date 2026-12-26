@@ -8,6 +8,41 @@ import TextMouthParsers
 extension BookExportService {
     // MARK: Planning
 
+    /// The dialog refreshes books just before writing, after waiting for
+    /// removals and checking the selection. Keep a fresh cloud refusal,
+    /// but never accept a different recording or a different set of tracks
+    /// just because the new listing found it. Each file will still be
+    /// checked at its actual read. A moved book might no longer own its
+    /// old path, so leave its audio and accompanying lists alone.
+    static func keepingChosenAudio(
+        in current: [BookExportOffer], from chosen: [BookExportOffer]
+    ) -> (offers: [BookExportOffer], failures: [BookExportFailure]) {
+        guard !chosen.isEmpty else { return (current, []) }
+        let byID = Dictionary(chosen.map { ($0.book.id, $0) }) { first, _ in first }
+        var failures: [BookExportFailure] = []
+        let offers = current.map { fresh in
+            guard let offered = byID[fresh.book.id], let original = offered.item(.audio),
+                  !original.isInCloud, !fresh.isPackageInCloud,
+                  fresh.item(.audio)?.isInCloud != true else { return fresh }
+            /// The list items need the same file paths as the audio.
+            func followsAudio(_ item: BookExportItem) -> Bool {
+                item.kind == .audio || item.kind.writesChapterList
+            }
+            var items = fresh.items.filter { !followsAudio($0) }
+            if offered.book.bookFileURL == fresh.book.bookFileURL {
+                items += offered.items.filter(followsAudio)
+                items.sort { $0.kind.order < $1.kind.order }
+            } else {
+                let error = AudioExportError.changedSource(fresh.book.title)
+                failures.append(BookExportFailure(
+                    name: original.suggestedName, reason: error.localizedDescription, logReason: error.logDescription
+                ))
+            }
+            return BookExportOffer(book: fresh.book, items: items, isPackageInCloud: false)
+        }
+        return (offers, failures)
+    }
+
     /// Plan exactly the tracks the panel offered, in the same order. A
     /// separate conversion reads only that track, so its cloud check need
     /// not examine the entire folder for every file.

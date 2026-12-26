@@ -296,24 +296,89 @@ final class AudiobookAudioExportTests: XCTestCase {
 
     /// A sync can remove the index along with a track. Relisting the
     /// folder would silently join a different set of tracks.
-    func testAJoinedBookCannotLoseATrackWhenItsIndexAlsoGoesAway() throws {
+    func testAJoinedBookCannotLoseATrackWhenItsIndexAlsoGoesAway() async throws {
         let world = try makeIntegrationWorld("Audio Sync")
         let book = try world.makeSilentAudioBook(title: "Port Fees", trackDurations: [1, 1])
-        let offer = BookExportService.offer(for: book)
+        let destination = try makeSandboxDirectory("Audio Sync Result")
+        let model = BookExportModel(books: [book], destination: destination)
+        await model.load()
+        model.setConversionID(AudioExportFormat.flac.choiceID, for: .audio)
+        XCTAssertTrue(model.offersJoiningTracks)
         var record = try BookInfo.load(from: book.tmbDirectory)
         record.contentIndex = nil
         try record.save(to: book.tmbDirectory)
         let folder = book.bookFileURL
         try FileManager.default.moveItem(at: folder.appendingPathComponent("02.wav"), to: folder.appendingPathComponent("03.wav"))
         let before = try contents(of: folder)
-        let destination = try makeSandboxDirectory("Audio Sync Result")
+        let announcements = AnnouncementCapture()
+        defer { announcements.stop() }
 
-        let outcome = BookExportService.export([offer], kinds: [.audio], conversions: conversions(.flac), to: destination)
+        let ended = await model.export()
+        let outcome = try XCTUnwrap(ended)
 
         XCTAssertEqual(outcome.failures.map(\.reason), [AudioExportError.missingTrack("02.wav").localizedDescription])
         XCTAssertTrue(outcome.exported.isEmpty)
         XCTAssertTrue(try names(in: destination).isEmpty)
         XCTAssertEqual(try contents(of: folder), before)
+        let summary = try XCTUnwrap(model.summary)
+        XCTAssertTrue(summary.contains("02.wav"))
+        XCTAssertEqual(announcements.messages, [summary])
+    }
+
+    /// A second look at the library before writing is required, but that
+    /// look must not substitute new sound at an old path. An unrelated
+    /// book in the same selection should still be exported.
+    func testTheDialogsNewListingCannotReplaceTheChosenRecording() async throws {
+        let world = try makeIntegrationWorld("Audio Dialog Changed")
+        let changed = try world.makeSilentAudioFileBook(title: "Port Fees", duration: 1)
+        let unchanged = try world.makeSilentAudioFileBook(title: "Dock Charges", duration: 2)
+        let destination = try makeSandboxDirectory("Audio Dialog Changed Result")
+        let model = BookExportModel(books: [changed, unchanged], destination: destination)
+        await model.load()
+        XCTAssertTrue(model.isChecked(.audio))
+        let source = changed.bookFileURL
+        let other = try Data(contentsOf: unchanged.bookFileURL)
+        let replacement = ToneWriting.wave([.init(seconds: 1, frequency: 550, amplitude: 0.2)], sampleRate: 8_000)
+        try replacement.write(to: source, options: .atomic)
+        let announcements = AnnouncementCapture()
+        defer { announcements.stop() }
+
+        let ended = await model.export()
+        let outcome = try XCTUnwrap(ended)
+
+        XCTAssertEqual(outcome.failures.map(\.reason), [AudioExportError.changedSource(source.lastPathComponent).localizedDescription])
+        XCTAssertEqual(outcome.exported.count, 1)
+        XCTAssertEqual(try Data(contentsOf: XCTUnwrap(outcome.exported.first)), other)
+        XCTAssertEqual(try Data(contentsOf: source), replacement)
+        let summary = try XCTUnwrap(model.summary)
+        XCTAssertTrue(summary.contains(source.lastPathComponent))
+        XCTAssertEqual(announcements.messages, [summary])
+    }
+
+    /// A library move invalidates the old book path even while the original
+    /// files still exist there. A new cloud refusal has priority over the
+    /// earlier list so it can never turn into an attempt to read a file.
+    func testRefreshingAudioHonorsAMoveAndANewCloudRefusal() throws {
+        let world = try makeIntegrationWorld("Audio Moved")
+        let book = try world.makeSilentAudioBook(title: "Port Fees", trackDurations: [1, 1])
+        let chosen = BookExportService.offer(for: book)
+        let destination = try makeSandboxDirectory("Audio Moved Result")
+        var moved = book
+        moved.tmbDirectoryName = "Moved.tmb"
+        XCTAssertNotEqual(moved.bookFileURL, book.bookFileURL)
+        let relocated = BookExportOffer(book: moved, items: [], isPackageInCloud: false)
+        let refused = BookExportService.export(
+            [relocated], kinds: [.audio, .headings], to: destination, audioAsOffered: [chosen]
+        )
+        XCTAssertEqual(refused.failures.map(\.reason), [AudioExportError.changedSource(book.title).localizedDescription])
+        XCTAssertTrue(refused.exported.isEmpty)
+
+        let away = BookExportOffer(book: book, items: [], isPackageInCloud: true)
+        let skipped = BookExportService.export([away], kinds: [.audio], to: destination, audioAsOffered: [chosen])
+        XCTAssertEqual(skipped.booksInCloud.map(\.id), [book.id])
+        XCTAssertTrue(skipped.exported.isEmpty)
+        XCTAssertTrue(skipped.failures.isEmpty)
+        XCTAssertTrue(try names(in: destination).isEmpty)
     }
 
     /// The file changed after the scratch copy finished, before delivery.

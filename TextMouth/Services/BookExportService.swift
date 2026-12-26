@@ -1380,8 +1380,11 @@ enum BookExportService {
     /// and no later file is, and files already written stay. Without it (nil,
     /// where nobody can be asked), such a chapter fails its book's file with
     /// `ExportWalkError.nestedTooDeeply`, and the others export.
+    ///
+    /// `audioAsOffered` is the dialog's earlier listing when Audio was
+    /// checked. Callers exporting directly from one listing need none.
     static func export(
-        _ offers: [BookExportOffer],
+        _ current: [BookExportOffer],
         kinds: Set<BookExportKind>,
         conversions: [BookExportKind: BookExportConversion] = [:],
         to destination: URL,
@@ -1392,10 +1395,13 @@ enum BookExportService {
         speech: SpeechExportContext = .live,
         delivery: BookExportDelivery = .standard,
         memoryGuard: BookExportMemoryGuard? = nil,
-        askAboutDeepChapters: ExportDeepChapterQuestioner.Ask? = nil
+        askAboutDeepChapters: ExportDeepChapterQuestioner.Ask? = nil,
+        audioAsOffered: [BookExportOffer] = []
     ) -> BookExportOutcome {
+        let (offers, moved) = keepingChosenAudio(in: current, from: kinds.contains(.audio) ? audioAsOffered : [])
         let (files, booksInCloud) = plan(offers, kinds: kinds, conversions: conversions, in: destination)
         var outcome = BookExportOutcome(destination: destination, booksInCloud: booksInCloud)
+        outcome.failures += moved
         outcome.failures += captionsWithoutATranscript(offers, kinds: kinds, conversions: conversions)
         outcome.failures += missingTracks(offers, kinds: kinds, conversions: conversions)
         // The format the books' audio is exported in too, which a list of its headings names (FMT30).
