@@ -126,7 +126,7 @@ A file that reaches the iPhone by AirDrop or from another app stays there when i
   Cancel Import leaves recordings, books made with New from Text and their duplicate questions intact, since TextMouth has the only copy.
 - Which is said follows the file's name and its step.
   - Cancel stops, so "Cancelling now..." is said, for a ZIP archive, for audio TextMouth converts, and for a book read page by page.
-    It is said for the formats whose reading checks for it too: rich text, Word (.docx), Word 97-2003, OpenDocument text, Word 2003 XML, braille files and books, DAISY, PowerPoint, Excel, CSV, Pages, Keynote, Numbers, Kindle books, FictionBooks, TTML, and comic and picture books.
+    It is said for the formats whose reading checks for it too: rich text, Word (.docx), Word 97-2003, OpenDocument text, Word 2003 XML, braille files and books, DAISY, PowerPoint, Excel, CSV, Pages, Keynote, Numbers, Kindle books, FictionBooks, saved emails, TTML, and comic and picture books.
   - The others finish first: an EPUB, plain text, Markdown, HTML, a web archive, SSML, a PDF, WebVTT, SubRip, LRC, and an audio file TextMouth plays as it is.
 - Cancel stops unpacking a RAR, 7z or tar archive even when its name ends in .zip.
   It also stops unpacking a ZIP of audio tracks or checking a book added back after Remove from Library Only, preserving its place and bookmarks.

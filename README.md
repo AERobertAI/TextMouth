@@ -28,7 +28,7 @@ ARCHITECTURE.md, in the same folder, is the index of the pages explaining how th
   - [Playlists, CUE sheets, and audio to convert](docs/user/adding-audio.md): headings, and every refusal.
   - [Import progress and errors](docs/user/import-progress-and-errors.md): the import overlay, and every refusal's sentence.
     - [Import errors: braille files](docs/user/import-errors-braille.md): every sentence for a braille file.
-    - [Import errors by format](docs/user/import-errors-formats.md): XML, markup, Kindle, web archives, SSML, and playlists.
+    - [Import errors by format](docs/user/import-errors-formats.md): XML, markup, Kindle, emails, SSML, and playlists.
   - [Duplicate books and Replace Existing](docs/user/duplicate-books.md): the duplicate question, and Replace Existing.
 - [The Library window](docs/user/library-window.md): views, folders, sorting, searching, and commands on books.
   - [The Reading List](docs/user/library-reading-list.md): adding, ordering, importing, and options.

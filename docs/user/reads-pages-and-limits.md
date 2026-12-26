@@ -211,6 +211,7 @@ The iPhone finds pages and tables, and holds to the limits, as the Mac does, sin
   - "OpenDocument Text" for an .odt, .ott, or .fodt.
   - "Word 2003 XML", "Web Archive", and "SSML" for those formats.
   - "FictionBook" for an .fb2.
+  - "Email" for an .eml or .mbox.
   - "Kindle Book (MOBI)" for a .mobi, .prc, .azw, or .azw3.
   - "Kindle Book (KFX)" for a .kfx, .kfx-zip, or .azw8.
   - "Braille" for a BRF, BRL, or PEF.
