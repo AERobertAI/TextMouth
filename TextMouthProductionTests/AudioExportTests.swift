@@ -22,14 +22,14 @@ final class AudioExportTests: XCTestCase {
     /// LAME built in, under its plain name, with no ffmpeg needed; only were
     /// LAME unavailable would MP3 wait for an installed ffmpeg.
     func testMP3IsOfferedThroughTheBuiltInEncoder() {
-        let all: [AudioExportFormat] = [.m4a, .m4b, .appleLossless, .wav, .aiff, .caf, .mp3]
+        let all: [AudioExportFormat] = [.m4a, .m4b, .appleLossless, .flac, .wav, .aiff, .caf, .mp3]
         XCTAssertEqual(AudioExportFormat.available(ffmpeg: nil), all)
         XCTAssertEqual(AudioExportFormat.mp3.title, "MP3")
         XCTAssertFalse(AudioExportFormat.mp3.needsFFmpeg)
         XCTAssertEqual(AudioExportFormat.available(ffmpeg: nil, builtInMP3: false), Array(all.dropLast()))
         let ffmpeg = FFmpeg(executable: URL(fileURLWithPath: "/opt/homebrew/bin/ffmpeg"))
         XCTAssertEqual(AudioExportFormat.available(ffmpeg: ffmpeg, builtInMP3: false), all)
-        XCTAssertEqual(AudioExportFormat.allCases.map(\.fileExtension), ["m4a", "m4b", "m4a", "wav", "aiff", "caf", "mp3"])
+        XCTAssertEqual(AudioExportFormat.allCases.map(\.fileExtension), ["m4a", "m4b", "m4a", "flac", "wav", "aiff", "caf", "mp3"])
     }
 
     /// An MP3 book is saved as MP3, by the LAME built in; only with neither

@@ -26,9 +26,10 @@ enum PhoneExportTaskMirror {
 
     /// How far the whole export has come, from 0 to 1, as the task's bar measures it: `done` of its `total` files written,
     /// and of the file under way, the part its speech has come (`speech`, nil for a file that isn't spoken audio), or
-    /// else the part its text's chapters have (`chapter`, DR23), or of its audio that is converted (`audio`, FMT30). Speaking fills `speakingShare` of a spoken audio file's part and its encoding the
-    /// rest, so the bar moves all through both. Until the first file is written the count is not known (`total` is 0),
-    /// and the file under way stands for the whole.
+    /// else the part its text's chapters have (`chapter`, DR23), or the part of its audio that is converted (`audio`,
+    /// FMT30). Speaking fills `speakingShare` of a spoken audio file's part and its encoding the rest, so the bar moves
+    /// all through both. Until the first file is written the count is not known (`total` is 0), and the file under way
+    /// stands for the whole.
     static func fraction(
         done: Int, total: Int, speech: SpeechExportProgress?, chapter: BookExportChapter? = nil, audio: Double? = nil
     ) -> Double {

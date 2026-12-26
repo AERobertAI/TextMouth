@@ -52465,6 +52465,198 @@
         }
       }
     },
+    "audioExport.chaptersLeftOut.all" : {
+      "comment" : "A sentence of what an export says once it ends: audio files were written, but their chapters could not be. %@ is the files' names as a list, such as \"A.wav, B.wav, C.wav, and 4 more\".",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Couldn't write the chapters of %@."
+          }
+        }
+      }
+    },
+    "audioExport.chaptersLeftOut.some" : {
+      "comment" : "A sentence of what an export says once it ends: an audio format holds only so many chapters. %1$@ is the file's name, %2$@ how many chapters it has, such as 255, and %3$lld how many it was to have.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ has only the first %@ of %lld chapters, the most its format holds."
+          }
+        }
+      }
+    },
+    "audioExport.convertToLabel" : {
+      "comment" : "The name of the picker beside the Audio checkbox in the Export dialog that chooses the format an audiobook's audio is exported in.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Convert audio to"
+          }
+        }
+      }
+    },
+    "audioExport.converting" : {
+      "comment" : "The progress of an export while an audiobook's audio is converted to another format.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Converting the audio…"
+          }
+        }
+      }
+    },
+    "audioExport.hint.aac" : {
+      "comment" : "The hint of the M4A and M4B choices of the Convert audio to picker in the Export dialog.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Small files with chapters."
+          }
+        }
+      }
+    },
+    "audioExport.hint.lossless" : {
+      "comment" : "The hint of the Apple Lossless and FLAC choices of the Convert audio to picker in the Export dialog: the sound loses nothing.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Large files with all of the sound and with chapters."
+          }
+        }
+      }
+    },
+    "audioExport.hint.mp3" : {
+      "comment" : "The hint of the MP3 choice of the Convert audio to picker in the Export dialog. %@ is the most chapters an MP3 file can have, 255.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Small files for any player, with at most %@ chapters each."
+          }
+        }
+      }
+    },
+    "audioExport.hint.pcm" : {
+      "comment" : "The hint of the WAV, AIFF, and CAF choices of the Convert audio to picker in the Export dialog. Markers are places marked in a sound file; TextMouth reads them as chapters.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Very large files. Chapters are written as markers, which most players don't show."
+          }
+        }
+      }
+    },
+    "audioExport.joinHint" : {
+      "comment" : "The hint of the \"Join the tracks into one file\" checkbox in the Export dialog.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The book's headings become the file's chapters. Turn this off to convert each track into a file of its own."
+          }
+        }
+      }
+    },
+    "audioExport.joinLabel" : {
+      "comment" : "A checkbox under the Audio checkbox in the Export dialog, for an audiobook of several audio files (tracks) that is converted to another format.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Join the tracks into one file"
+          }
+        }
+      }
+    },
+    "audioExport.unchangedHint" : {
+      "comment" : "The hint of the Convert audio to picker in the Export dialog while Unchanged is chosen.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Copies the audio files as they are."
+          }
+        }
+      }
+    },
+    "audioExport.unchangedName" : {
+      "comment" : "The first choice of the Convert audio to picker in the Export dialog: the audio files are copied as they are, not converted.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Unchanged"
+          }
+        }
+      }
+    },
+    "audioExportError.missingTrack" : {
+      "comment" : "Why an audiobook's audio could not be converted by an export: a track of the book isn't in its folder. %@ is the track's file name.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The track “%@” is missing from the book."
+          }
+        }
+      }
+    },
+    "audioExportError.notConverted" : {
+      "comment" : "Why an audiobook's audio could not be converted by an export, whatever the technical reason, which goes to the debug log.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The audio couldn't be converted."
+          }
+        }
+      }
+    },
+    "audioExportError.tooLarge" : {
+      "comment" : "Why an audiobook's audio could not be converted by an export: the file would be larger than its format allows. %1$@ is the format, such as WAV, %2$@ the largest size, such as 4 GB, and %3$@ the size needed.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ files hold at most %@, and this one needs about %@. Choose another format."
+          }
+        }
+      }
+    },
+    "audioExportError.unreadableTrack" : {
+      "comment" : "Why an audiobook's audio could not be converted by an export: one of its files can't be read as audio. %@ is the file's name. \"Unchanged\" is the first choice of the Convert audio to picker.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "“%@” can't be converted. Export the audio unchanged instead."
+          }
+        }
+      }
+    },
     "audioExportFormat.title.appleLossless" : {
       "comment" : "Name of an audio file format in the audio editor's Export format list and in messages about a save: M4A files holding Apple Lossless audio. Apple Lossless is Apple's name for the codec.",
       "extractionState" : "manual",

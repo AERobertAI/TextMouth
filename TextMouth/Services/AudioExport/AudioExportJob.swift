@@ -101,9 +101,7 @@ enum AudioExportJob {
         let timeline = timeline(of: source, tracks: tracks, base: base)
         let settings = AudioRenderSettings.make(format.renderFormat, for: base)
         let needed = SpeechExportSpace.bytes(forSeconds: timeline.duration, at: Int64(settings.estimatedBytesPerSecond))
-        if let largest = format.renderFormat.largestFile, needed > largest {
-            throw AudioExportError.tooLarge(format: format, needed: needed)
-        }
+        try checkSize(needed, of: format)
         // The tracks still to come are taken to grow, or shrink, as this one does.
         let growth = Double(needed) / Double(max(1, source.tracks.reduce(0) { $0 + $1.byteCount }))
         let following = Int64(clamping: UInt64((Double(source.bytesToFollow) * growth).rounded()))
@@ -198,6 +196,13 @@ enum AudioExportJob {
     }
 
     // MARK: Checks
+
+    /// Checks that a file of `format` can be about `needed` bytes large.
+    /// - Throws: `AudioExportError.tooLarge`.
+    static func checkSize(_ needed: Int64, of format: AudioExportFormat) throws {
+        guard let largest = format.renderFormat.largestFile, needed > largest else { return }
+        throw AudioExportError.tooLarge(format: format, needed: needed)
+    }
 
     /// Checks that the disks have room for a file of `needed` bytes, made as
     /// `scratch`, with `following` bytes of the same book's files to come.

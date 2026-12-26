@@ -1,0 +1,395 @@
+import AVFoundation
+import XCTest
+@testable import TextMouth
+@testable import TextMouthExport
+@testable import TextMouthParsers
+
+/// An audiobook's audio exported in another format (FMT30): a book of tracks
+/// as one file with its headings as chapters, or as its tracks, each
+/// converted; a file already in the format copied; and what is refused, with
+/// nothing left behind and the book's own files as they were. The Export
+/// dialog's choices are tested here too. Nothing is played.
+@MainActor
+final class AudiobookAudioExportTests: XCTestCase {
+    /// How far a chapter or a length may stand from where it was asked for:
+    /// what the export itself allows (B266).
+    private static let tolerance = AudioExportJob.lengthTolerance
+
+    // MARK: - One File of a Book of Tracks
+
+    /// Every format makes one file of a book of three tracks, named after the
+    /// book, in the folder chosen and with nothing beside it: as long as the
+    /// tracks together, with a chapter for each, read back through TextMouth's
+    /// own parser. The book's own files stay as they were.
+    func testEveryFormatJoinsTheTracksWithAChapterForEach() async throws {
+        let world = try makeIntegrationWorld("Audio Joined")
+        let book = try world.makeSilentAudioBook(title: "Tide Clock Recordings", trackDurations: [1, 2, 1.5])
+        let titles = try XCTUnwrap(BookInfo.load(from: book.tmbDirectory).contentIndex).chapters.map(\.title)
+        let before = try contents(of: book.bookFileURL)
+
+        for format in AudioExportFormat.allCases {
+            let destination = try makeSandboxDirectory("Audio Joined \(format.rawValue)")
+            let outcome = export(book, as: format, to: destination)
+
+            XCTAssertEqual(outcome.failures, [], format.title)
+            XCTAssertEqual(outcome.chapterLosses, [], format.title)
+            let name = "Tide Clock Recordings.\(format.fileExtension)"
+            XCTAssertEqual(try names(in: destination), [name], format.title)
+            let file = destination.appendingPathComponent(name)
+            let read = try await AudioEditBase.load(file, name: name)
+            XCTAssertEqual(Double(read.frames) / read.sampleRate, 4.5, accuracy: Self.tolerance, format.title)
+            XCTAssertEqual(read.chapters.map(\.title), titles, format.title)
+            for (chapter, start) in zip(read.chapters, [0, 1, 3]) {
+                XCTAssertEqual(Double(chapter.frame) / read.sampleRate, start, accuracy: 0.02, "\(format.title): \(chapter.title)")
+            }
+        }
+        XCTAssertEqual(try contents(of: book.bookFileURL), before, "the book's own files changed")
+    }
+
+    /// Tracks of other rates, channels, and encodings join at the richest
+    /// one's, each heard in its own place: a tone in the second of three
+    /// tracks is in the second third of the file, on both channels.
+    func testTracksThatDifferJoinAtTheRichestOnesRate() async throws {
+        let world = try makeIntegrationWorld("Audio Mixed")
+        let book = try world.makeSilentAudioBook(title: "Weir Talks", trackDurations: [1, 1, 1])
+        let tone = AudioTestFixtures.Tone(seconds: 1, frequency: 440, amplitude: 0.3)
+        // The same track names and lengths, so that the record's index still holds.
+        let second = book.bookFileURL.appendingPathComponent("02.wav")
+        try FileManager.default.removeItem(at: second)
+        try AudioTestFixtures.writeTones([tone], to: second, sampleRate: 44_100, channels: 2)
+        let destination = try makeSandboxDirectory("Audio Mixed Folder")
+
+        let outcome = export(book, as: .wav, to: destination)
+
+        XCTAssertEqual(outcome.failures, [])
+        let file = destination.appendingPathComponent("Weir Talks.wav")
+        let read = try await AudioEditBase.load(file, name: "Weir Talks.wav")
+        XCTAssertEqual(read.sampleRate, 44_100)
+        XCTAssertEqual(read.channelCount, 2)
+        let samples = try AudioTestFixtures.floatSamples(of: file)
+        XCTAssertEqual(samples.count, 3 * 44_100)
+        let levels = (0..<3).map { AudioTestFixtures.rms(samples[($0 * 44_100 + 2_000)..<(($0 + 1) * 44_100 - 2_000)]) }
+        XCTAssertLessThan(levels[0], 0.001)
+        XCTAssertEqual(levels[1], 0.3 / Float(2).squareRoot(), accuracy: 0.01)
+        XCTAssertLessThan(levels[2], 0.001)
+    }
+
+    /// A book whose manifest plays sections of its tracks (DR30), as a DAISY
+    /// audiobook is read, joins its tracks whole, with a chapter where each
+    /// section begins: one in the middle of a track, one in the next track.
+    func testABookOfSectionsHasAChapterWhereEachSectionBegins() async throws {
+        let world = try makeIntegrationWorld("Audio Sections")
+        let book = try world.makeSegmentedAudioBook(
+            title: "Harbour Sections",
+            files: ["part1.wav": 4, "part2.wav": 3],
+            sections: [
+                AudioSegment(title: "First", file: "part1.wav", startTime: 0, endTime: 1.5),
+                AudioSegment(title: "Second", file: "part1.wav", startTime: 1.5, endTime: 0),
+                AudioSegment(title: "Third", file: "part2.wav", startTime: 0.5, endTime: 0),
+            ]
+        )
+        let destination = try makeSandboxDirectory("Audio Sections Folder")
+
+        let outcome = export(book, as: .m4b, to: destination)
+
+        XCTAssertEqual(outcome.failures, [])
+        let read = try await AudioEditBase.load(destination.appendingPathComponent("Harbour Sections.m4b"), name: "Harbour Sections.m4b")
+        XCTAssertEqual(Double(read.frames) / read.sampleRate, 7, accuracy: Self.tolerance)
+        XCTAssertEqual(read.chapters.map(\.title), ["First", "Second", "Third"])
+        for (chapter, start) in zip(read.chapters, [0, 1.5, 4.5]) {
+            XCTAssertEqual(Double(chapter.frame) / read.sampleRate, start, accuracy: 0.02, chapter.title)
+        }
+    }
+
+    /// The file is tagged with the book's title and author, and with the
+    /// narrator, series, and number the library knows.
+    func testTheFileIsTaggedWithWhatTheLibraryKnows() async throws {
+        let world = try makeIntegrationWorld("Audio Tags")
+        var book = try world.makeSilentAudioBook(title: "Tide Clock Recordings", trackDurations: [1, 1])
+        book.author = "Ada Okafor"
+        var record = try BookInfo.load(from: book.tmbDirectory)
+        record.metadata.details = BookDetails(NamedDetails(series: "Harbour Notices", number: "2", narrators: ["Bram Oduya"]))
+        try record.save(to: book.tmbDirectory)
+        let destination = try makeSandboxDirectory("Audio Tags Folder")
+
+        for format in [AudioExportFormat.m4b, .mp3, .flac] {
+            XCTAssertEqual(export(book, as: format, to: destination).failures, [], format.title)
+            let file = destination.appendingPathComponent("Tide Clock Recordings.\(format.fileExtension)")
+            let tags = await AudioPlaybackService.extractFullMetadata(from: file)
+            XCTAssertEqual(tags.title, "Tide Clock Recordings", format.title)
+            XCTAssertEqual(tags.artist, "Ada Okafor", format.title)
+            XCTAssertEqual(tags.details, NamedDetails(series: "Harbour Notices", number: "2", narrators: ["Bram Oduya"]), format.title)
+        }
+    }
+
+    // MARK: - Tracks, Each Converted
+
+    /// Without joining, the tracks are converted each on its own, in a folder
+    /// named after the book and under the names a plain export gives them.
+    func testTracksConvertedEachKeepTheirNamesInTheBooksFolder() async throws {
+        let world = try makeIntegrationWorld("Audio Apart")
+        let book = try world.makeSilentAudioBook(title: "Tide Clock Recordings", trackDurations: [1, 2])
+        let plain = try XCTUnwrap(BookExportService.offer(for: book).item(.audio)).files.map(\.path)
+        let destination = try makeSandboxDirectory("Audio Apart Folder")
+
+        let outcome = export(book, as: .m4a, joined: false, to: destination)
+
+        XCTAssertEqual(outcome.failures, [])
+        XCTAssertEqual(try names(in: destination), ["Tide Clock Recordings"])
+        let folder = destination.appendingPathComponent("Tide Clock Recordings")
+        XCTAssertEqual(try names(in: folder), plain.map { ($0 as NSString).deletingPathExtension + ".m4a" })
+        for (name, seconds) in zip(try names(in: folder), [1.0, 2.0]) {
+            let read = try await AudioEditBase.load(folder.appendingPathComponent(name), name: name)
+            XCTAssertEqual(read.format.mFormatID, kAudioFormatMPEG4AAC)
+            XCTAssertEqual(Double(read.frames) / read.sampleRate, seconds, accuracy: Self.tolerance, name)
+        }
+    }
+
+    /// A file already in the format asked for is copied byte for byte: a track
+    /// among those converted each on its own, and the one file of a book.
+    func testAFileAlreadyInTheFormatIsCopiedAsItIs() throws {
+        let world = try makeIntegrationWorld("Audio Same")
+        let tracks = try world.makeSilentAudioBook(title: "Weir Talks", trackDurations: [1, 1])
+        let one = try world.makeOneFileAudioBook(title: "Lock Lore", fileName: "Lock Lore.mp3") { try AudioTestFixtures.writeToneMP3(to: $0) }
+        let destination = try makeSandboxDirectory("Audio Same Folder")
+
+        XCTAssertEqual(export(tracks, as: .wav, joined: false, to: destination).failures, [])
+        XCTAssertEqual(export(one, as: .mp3, to: destination).failures, [])
+
+        let folder = destination.appendingPathComponent("Weir Talks")
+        let written = try names(in: folder).map { try Data(contentsOf: folder.appendingPathComponent($0)) }
+        let kept = try ["01.wav", "02.wav"].map { try Data(contentsOf: tracks.bookFileURL.appendingPathComponent($0)) }
+        XCTAssertEqual(written, kept)
+        XCTAssertEqual(try Data(contentsOf: destination.appendingPathComponent("Lock Lore.mp3")), try Data(contentsOf: one.bookFileURL))
+    }
+
+    // MARK: - What Is Refused
+
+    /// Stop during a conversion leaves nothing in the folder chosen, and is no
+    /// failure.
+    func testStopLeavesNothing() throws {
+        let world = try makeIntegrationWorld("Audio Stopped")
+        let book = try world.makeSilentAudioBook(title: "Tide Clock Recordings", trackDurations: [60, 60])
+        let destination = try makeSandboxDirectory("Audio Stopped Folder")
+        let stop = BookExportCancellation()
+
+        let outcome = BookExportService.export(
+            [BookExportService.offer(for: book)], kinds: [.audio], conversions: conversions(.m4b), to: destination,
+            cancellation: stop, chapters: { if $0.audio != nil { stop.cancel() } }
+        )
+
+        XCTAssertTrue(outcome.wasCancelled)
+        XCTAssertEqual(outcome.failures, [])
+        XCTAssertEqual(outcome.exported, [])
+        XCTAssertEqual(try names(in: destination), [])
+    }
+
+    /// A track that is gone refuses the joined file, which would lack a part
+    /// of the book; converted each on its own, the others are written and the
+    /// end names the one that isn't. The sentence names the track's file.
+    func testAMissingTrackIsNamed() throws {
+        let world = try makeIntegrationWorld("Audio Missing")
+        let book = try world.makeSilentAudioBook(title: "Tide Clock Recordings", trackDurations: [1, 1, 1])
+        try FileManager.default.removeItem(at: book.bookFileURL.appendingPathComponent("02.wav"))
+        let joined = try makeSandboxDirectory("Audio Missing Joined")
+        let apart = try makeSandboxDirectory("Audio Missing Apart")
+        let sentence = "The track “02.wav” is missing from the book."
+
+        let refused = export(book, as: .m4b, to: joined)
+        let partly = export(book, as: .m4b, joined: false, to: apart)
+
+        XCTAssertEqual(refused.failures.map(\.reason), [sentence])
+        XCTAssertEqual(try names(in: joined), [])
+        XCTAssertEqual(partly.failures.map(\.reason), [sentence])
+        XCTAssertEqual(partly.exported.count, 2)
+    }
+
+    /// A track that isn't audio, and an Ogg one, which TextMouth never hands
+    /// to Apple's decoders, are refused by name, with nothing left behind.
+    func testATrackThatCannotBeReadIsNamed() throws {
+        let world = try makeIntegrationWorld("Audio Unreadable")
+        let book = try world.makeSilentAudioBook(title: "Tide Clock Recordings", trackDurations: [1, 1])
+        let track = book.bookFileURL.appendingPathComponent("02.wav")
+        // The start of an Ogg page under a WAVE file's name: the check reads the bytes, not the name.
+        for bytes in [Data("no sound at all".utf8), Data("OggS".utf8) + Data(count: 60)] {
+            try bytes.write(to: track)
+            let destination = try makeSandboxDirectory("Audio Unreadable Folder \(bytes.count)")
+
+            let outcome = export(book, as: .m4b, to: destination)
+
+            XCTAssertEqual(outcome.failures.map(\.reason), ["“02.wav” can't be converted. Export the audio unchanged instead."])
+            XCTAssertEqual(try names(in: destination), [])
+        }
+    }
+
+    /// A disk without room for the file refuses it before anything is written.
+    func testADiskWithoutRoomIsToldOfFirst() throws {
+        let world = try makeIntegrationWorld("Audio No Room")
+        let book = try world.makeSilentAudioBook(title: "Tide Clock Recordings", trackDurations: [1, 1])
+        let destination = try makeSandboxDirectory("Audio No Room Folder")
+        var speech = SpeechExportContext.live
+        speech.environment.freeSpace = { _ in 1_000 }
+
+        let outcome = BookExportService.export(
+            [BookExportService.offer(for: book)], kinds: [.audio], conversions: conversions(.m4b), to: destination, speech: speech
+        )
+
+        XCTAssertEqual(outcome.failures.count, 1)
+        XCTAssertEqual(outcome.exported, [])
+        XCTAssertEqual(try names(in: destination), [])
+    }
+
+    /// A WAVE file holds 4 GB and an AIFF file 2 GB, which a long book passes:
+    /// it is refused before it is begun, with both sizes. The others hold any.
+    func testAFileLargerThanItsFormatHoldsIsRefused() throws {
+        let fiveGigabytes: Int64 = 5_000_000_000
+        for format in AudioExportFormat.allCases {
+            let limit = format.renderFormat.largestFile
+            XCTAssertEqual(limit != nil, [.wav, .aiff].contains(format), format.title)
+            guard limit != nil else {
+                XCTAssertNoThrow(try AudioExportJob.checkSize(fiveGigabytes, of: format))
+                continue
+            }
+            XCTAssertNoThrow(try AudioExportJob.checkSize(1_000_000_000, of: format))
+            XCTAssertThrowsError(try AudioExportJob.checkSize(fiveGigabytes, of: format)) { error in
+                XCTAssertEqual(error as? AudioExportError, .tooLarge(format: format, needed: fiveGigabytes))
+                XCTAssertTrue(error.localizedDescription.contains(format.title))
+            }
+        }
+    }
+
+    /// A book whose track is only in the cloud is named as one in the cloud,
+    /// and nothing is downloaded or written.
+    func testABookInTheCloudIsNamed() throws {
+        let world = try makeIntegrationWorld("Audio Cloud")
+        let book = try world.makeSilentAudioBook(title: "Tide Clock Recordings", trackDurations: [1, 1])
+        let destination = try makeSandboxDirectory("Audio Cloud Folder")
+        let access = MaintenanceFileAccess(isDataless: { $0.lastPathComponent == "02.wav" })
+
+        let outcome = BookExportService.export(
+            [BookExportService.offer(for: book, access: access)], kinds: [.audio], conversions: conversions(.m4b),
+            to: destination, access: access
+        )
+
+        XCTAssertEqual(outcome.booksInCloud.count, 1)
+        XCTAssertEqual(outcome.failures, [])
+        XCTAssertEqual(try names(in: destination), [])
+    }
+
+    /// An MP3 holds 255 chapters: of a book of 300 headings it keeps the first
+    /// 255, and the end says so.
+    func testChaptersPastTheFormatsLimitAreToldOf() async throws {
+        let world = try makeIntegrationWorld("Audio Chapters")
+        let book = try world.makeSegmentedAudioBook(
+            title: "Buoy List",
+            files: ["buoys.wav": 30],
+            sections: (0..<300).map {
+                AudioSegment(title: "Buoy \($0 + 1)", file: "buoys.wav", startTime: Double($0) / 10, endTime: Double($0 + 1) / 10)
+            }
+        )
+        let destination = try makeSandboxDirectory("Audio Chapters Folder")
+
+        let outcome = export(book, as: .mp3, to: destination)
+
+        XCTAssertEqual(outcome.chapterLosses, [BookExportChapterLoss(fileName: "Buoy List.mp3", kept: 255, total: 300)])
+        XCTAssertEqual(
+            BookExportWording.chaptersLeftOut(outcome.chapterLosses),
+            ["Buoy List.mp3 has only the first 255 of 300 chapters, the most its format holds."]
+        )
+        let read = try await AudioEditBase.load(destination.appendingPathComponent("Buoy List.mp3"), name: "Buoy List.mp3")
+        XCTAssertEqual(read.chapters.count, 255)
+    }
+
+    // MARK: - A List Beside It
+
+    /// A CUE sheet exported together with the joined file names that file and
+    /// gives each heading its time there; beside tracks converted each on its
+    /// own, it names them in their new format.
+    func testACUESheetNamesTheConvertedAudio() throws {
+        let world = try makeIntegrationWorld("Audio Sheet")
+        let book = try world.makeSilentAudioBook(title: "Tide Clock Recordings", trackDurations: [1, 2, 1])
+        for joined in [true, false] {
+            let destination = try makeSandboxDirectory("Audio Sheet Folder \(joined)")
+            var chosen = conversions(.m4b, joined: joined)
+            chosen[.headings] = .chapterList(.cueSheet, of: .headings)
+
+            let outcome = BookExportService.export(
+                [BookExportService.offer(for: book)], kinds: [.audio, .headings], conversions: chosen, to: destination
+            )
+
+            XCTAssertEqual(outcome.failures, [])
+            let sheet = try CueSheet.read(at: destination.appendingPathComponent("Tide Clock Recordings.cue"))
+            XCTAssertEqual(sheet.tracks.map(\.startFrame), joined ? [0, 75, 225] : [0, 0, 0])
+            XCTAssertEqual(sheet.files.count, joined ? 1 : 3)
+            for file in sheet.files {
+                XCTAssertTrue(FileManager.default.fileExists(atPath: destination.appendingPathComponent(file).path), file)
+            }
+        }
+    }
+
+    // MARK: - The Dialog
+
+    /// The Audio checkbox's picker offers the audio unchanged, which it starts
+    /// at, then every format, each with what becomes of the chapters; the
+    /// tracks' option shows only once a format is chosen for a book of several
+    /// tracks, and the checkbox then says what it writes.
+    func testTheDialogOffersEveryFormatAndJoining() async throws {
+        let world = try makeIntegrationWorld("Audio Dialog")
+        let book = try world.makeSilentAudioBook(title: "Tide Clock Recordings", trackDurations: [1, 1])
+        let model = BookExportModel(books: [book], destination: try makeSandboxDirectory("Audio Dialog Folder"))
+        await model.load()
+        model.setChecked(true, for: .audio)
+        let audio = try XCTUnwrap(model.choices.first { $0.kind == .audio })
+
+        let choices = model.conversionChoices(for: .audio)
+        XCTAssertEqual(choices.map(\.name), ["Unchanged"] + AudioExportFormat.allCases.map(\.title))
+        XCTAssertEqual(Set(choices.map(\.id)).count, choices.count)
+        XCTAssertTrue(choices.dropFirst().allSatisfy { $0.hint.localizedCaseInsensitiveContains("chapters") }, "\(choices)")
+        XCTAssertEqual(BookExportWording.convertToLabel(for: .audio), "Convert audio to")
+        XCTAssertEqual(model.conversionID(for: .audio), AudioExportFormat.unchangedChoiceID)
+        XCTAssertNil(model.conversions[.audio])
+        XCTAssertFalse(model.offersJoiningTracks)
+
+        model.setConversionID(AudioExportFormat.mp3.choiceID, for: .audio)
+        XCTAssertTrue(model.offersJoiningTracks)
+        XCTAssertEqual(model.conversions[.audio], .audio(AudioExportConversion(format: .mp3, joinsTracks: true)))
+        XCTAssertEqual(model.label(for: audio), "Audio as MP3")
+
+        model.joinsTracks = false
+        XCTAssertEqual(model.conversions[.audio], .audio(AudioExportConversion(format: .mp3, joinsTracks: false)))
+        XCTAssertEqual(model.label(for: audio), "Audio as MP3, 2 files")
+    }
+
+    /// The progress says that the audio is converted, and how far one file is.
+    func testTheProgressFollowsTheFileUnderWay() {
+        XCTAssertEqual(BookExportProgress.part(of: nil, audio: 0.25), 0.25)
+        XCTAssertEqual(BookExportProgress.part(of: nil), 0)
+        XCTAssertEqual(PhoneExportTaskMirror.fraction(done: 1, total: 2, speech: nil, audio: 0.5), 0.75)
+        XCTAssertEqual(AudioExportWording.converting, "Converting the audio…")
+    }
+
+    // MARK: - Helpers
+
+    /// What an export of the audio as `format` is asked for, its tracks joined
+    /// or not.
+    private func conversions(_ format: AudioExportFormat, joined: Bool = true) -> [BookExportKind: BookExportConversion] {
+        [.audio: .audio(AudioExportConversion(format: format, joinsTracks: joined))]
+    }
+
+    /// Exports the audio of `book` as `format` to `destination`.
+    private func export(_ book: Book, as format: AudioExportFormat, joined: Bool = true, to destination: URL) -> BookExportOutcome {
+        BookExportService.export(
+            [BookExportService.offer(for: book)], kinds: [.audio], conversions: conversions(format, joined: joined), to: destination
+        )
+    }
+
+    /// The names of everything in `folder`, hidden files too, in order.
+    private func names(in folder: URL) throws -> [String] {
+        try FileManager.default.contentsOfDirectory(atPath: folder.path).sorted()
+    }
+
+    /// The bytes of every file in `folder`, by name.
+    private func contents(of folder: URL) throws -> [String: Data] {
+        try names(in: folder).reduce(into: [:]) { $0[$1] = try Data(contentsOf: folder.appendingPathComponent($1)) }
+    }
+}

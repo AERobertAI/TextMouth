@@ -540,11 +540,11 @@ final class TranscriptExportTests: XCTestCase {
             model.setConversionID(id, for: .transcript)
         }
         model.setConversionID("transcript-srt", for: .markdown)
-        model.setConversionID("transcript-srt", for: .audio)
+        model.setConversionID("transcript-srt", for: .originalFile)
 
         XCTAssertEqual(model.conversionID(for: .transcript), "transcript-webvtt")
         XCTAssertEqual(model.conversionID(for: .markdown), "markdown")
-        XCTAssertEqual(model.conversionID(for: .audio), "markdown", "a kind without a picker stays as it was")
+        XCTAssertEqual(model.conversionID(for: .originalFile), "markdown", "a kind without a picker stays as it was")
         XCTAssertEqual(model.conversions, [.transcript: .timedText(.webVTT)])
     }
 
