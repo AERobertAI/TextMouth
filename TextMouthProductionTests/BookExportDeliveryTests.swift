@@ -303,11 +303,15 @@ final class BookExportDeliveryTests: XCTestCase {
         let sheet = folder.appendingPathComponent("Minutes.cue")
         let original = folder.appendingPathComponent("Minutes.m4b")
         try Data("older".utf8).write(to: original)
+        // List two real paths so the conversion plans a joined recording.
+        // The listing reads names and sizes only, never the audio itself.
         let tracks = folder.appendingPathComponent("Tracks", isDirectory: true)
+        try FileManager.default.createDirectory(at: tracks, withIntermediateDirectories: false)
+        try Data([1]).write(to: tracks.appendingPathComponent("Vote.wav"))
+        try Data([2]).write(to: tracks.appendingPathComponent("Result.wav"))
         let book = Book(title: "Minutes", format: .audio, filePath: tracks.path, md5Hash: "")
-        let track = BookExportFile(source: .copy(tracks.appendingPathComponent("a.wav")), path: "01 - Vote.wav", byteCount: 1)
-        let item = BookExportItem(kind: .audio, folderName: "Minutes", files: [track], fileInCloud: nil)
-        let offer = BookExportOffer(book: book, items: [item], isPackageInCloud: false)
+        let offer = BookExportService.offer(for: book)
+        XCTAssertEqual(offer.item(.audio)?.files.count, 2)
         let plan = BookExportService.plan(
             [offer], kinds: [.audio, .headings], conversions: [.audio: .audio(AudioExportConversion(format: .m4b))], in: folder
         )
@@ -320,11 +324,20 @@ final class BookExportDeliveryTests: XCTestCase {
         XCTAssertThrowsError(try audio.named(entries, beside: sheet)) { error in
             XCTAssertEqual(error.localizedDescription, BookExportWording.missingCueAudio)
         }
-        audio.files = [try XCTUnwrap(joined.audioReference): joined.target]
+        try Data("saved".utf8).write(to: joined.target, options: .withoutOverwriting)
+        audio.record(try XCTUnwrap(joined.audioReference), at: joined.target)
         XCTAssertEqual(
             try audio.named(entries, beside: sheet),
             [ChapterListEntry(title: "Vote", file: "Minutes 2.m4b", start: 7.5)]
         )
+        // Something else took the same name between delivery and the
+        // sheet, with the same byte count. Neither file belongs to it.
+        try FileManager.default.moveItem(at: joined.target, to: folder.appendingPathComponent("Moved.m4b"))
+        try Data("other".utf8).write(to: joined.target, options: .withoutOverwriting)
+        XCTAssertThrowsError(try audio.named(entries, beside: sheet)) { error in
+            XCTAssertEqual(error.localizedDescription, BookExportWording.missingCueAudio)
+        }
+        XCTAssertEqual(try Data(contentsOf: joined.target), Data("other".utf8))
         XCTAssertEqual(try Data(contentsOf: original), Data("older".utf8))
     }
 

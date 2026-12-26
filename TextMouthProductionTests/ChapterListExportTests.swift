@@ -140,6 +140,28 @@ final class ChapterListExportTests: XCTestCase {
         }
     }
 
+    /// An earlier track can be replaced while the next one is copying.
+    /// The sheet has to fail by name, leaving the other recording alone.
+    func testTheSheetRefusesATrackReplacedAfterDelivery() throws {
+        let world = try makeIntegrationWorld("Replaced Track")
+        let book = try world.makeSilentAudioBook(title: "Minutes", trackDurations: [1, 2])
+        let offer = BookExportService.offer(for: book)
+        let destination = try makeSandboxDirectory("Replaced Track Destination")
+        let kinds: Set<BookExportKind> = [.audio, .headings]
+        let plan = BookExportService.plan([offer], kinds: kinds, in: destination)
+        let first = try XCTUnwrap(plan.files.first?.target)
+        let other = Data("another recording".utf8)
+
+        let outcome = BookExportService.export([offer], kinds: kinds, to: destination, progress: { done, _ in
+            if done == 1 { try? other.write(to: first, options: .atomic) }
+        })
+
+        XCTAssertEqual(try Data(contentsOf: first), other)
+        XCTAssertEqual(outcome.failures.map(\.name), ["Minutes.cue"])
+        XCTAssertEqual(outcome.failures.map(\.reason), [BookExportWording.missingCueAudio])
+        XCTAssertFalse(FileManager.default.fileExists(atPath: destination.appendingPathComponent("Minutes.cue").path))
+    }
+
     /// The sheet cannot quote an embedded double quote, and the import
     /// treats a backslash as a folder separator, even on a Mac.
     func testCUEFilesCanNameAudioWithQuotesAndBackslashes() throws {

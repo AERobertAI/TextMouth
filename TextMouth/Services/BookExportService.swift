@@ -3,6 +3,7 @@ import os
 import TextMouthBase
 import TextMouthExport
 import TextMouthParsers
+import TextMouthSearch
 
 // MARK: - What a Book Can Export (FR05)
 
@@ -1109,12 +1110,13 @@ enum BookExportService {
         var names = UniqueNames(fileExists: fileExists)
         var planned: [PlannedFile] = []
         let foldersPerBook = offers.count > 1
+        let wantsSheet = kinds.contains(.headings)
+            && conversions[.headings] != .chapterList(.audacityLabels, of: .headings)
         for (book, items) in exporting {
             let stem = fileNameStem(for: book.title)
             let pictureSource = BookExportPictureSource(book)
             let bookFolder = foldersPerBook ? names.claim(stem, in: destination) : destination
-            let writesSheet = items.contains { $0.kind == .headings }
-                && conversions[.headings] != .chapterList(.audacityLabels, of: .headings)
+            let writesSheet = wantsSheet && items.contains { $0.kind == .headings }
             for item in items {
                 /// Only audio accompanying a CUE sheet needs a spelling
                 /// the sheet can name. Claim that spelling before numbering
@@ -1135,7 +1137,7 @@ enum BookExportService {
                         ? folder.appendingPathComponent(path)
                         : names.claim(path, in: folder)
                     var plannedFile = PlannedFile(book: BookExportBookName(book), file: file, target: target, pictureSource: pictureSource)
-                    if item.kind == .audio, kinds.contains(.headings) {
+                    if item.kind == .audio, wantsSheet {
                         plannedFile.audioReference = (itemFolder.map { $0 + "/" } ?? "") + file.path
                     }
                     planned.append(plannedFile)
@@ -1338,9 +1340,16 @@ enum BookExportService {
     struct ChapterListAudio {
         /// The format and joining choice, nil for the unchanged audio.
         var conversion: AudioExportConversion?
-        /// Delivered URLs by the list's original names, nil when the
+        /// Delivered recordings by the list's original names, nil when the
         /// listener asked for the list without its audio.
-        var files: [String: URL]?
+        var files: [String: (url: URL, identity: ContentFileIdentity)]?
+
+        /// Remember what landed, without reading the recording. Another
+        /// program can replace it while later tracks are still exporting.
+        mutating func record(_ reference: String, at target: URL) {
+            guard files != nil else { return }
+            files?[reference] = ContentFileIdentity(of: target).map { (target, $0) }
+        }
 
         /// Substitute paths relative to the sheet, keeping the converted
         /// times. A failed delivery must not point a player at a different
@@ -1348,11 +1357,21 @@ enum BookExportService {
         func named(_ entries: [ChapterListEntry], beside sheet: URL) throws -> [ChapterListEntry] {
             guard let files else { return entries }
             let folder = sheet.deletingLastPathComponent().pathComponents
+            // A joined recording can have thousands of headings. Check
+            // its identity and work out its path only once per sheet.
+            var paths: [String: String] = [:]
             return try entries.map { entry in
-                guard let parts = files[entry.file]?.pathComponents, parts.starts(with: folder) else {
-                    throw TextExportError(BookExportWording.missingCueAudio)
+                let path: String
+                if let known = paths[entry.file] {
+                    path = known
+                } else {
+                    guard let file = files[entry.file], file.url.pathComponents.starts(with: folder),
+                          ContentFileIdentity(of: file.url) == file.identity else {
+                        throw TextExportError(BookExportWording.missingCueAudio)
+                    }
+                    path = file.url.pathComponents.dropFirst(folder.count).joined(separator: "/")
+                    paths[entry.file] = path
                 }
-                let path = parts.dropFirst(folder.count).joined(separator: "/")
                 return ChapterListEntry(title: entry.title, file: path, start: entry.start)
             }
         }
@@ -1599,7 +1618,7 @@ enum BookExportService {
                 missingPictures = pictures?.missing
             }
             outcome.exported.append(planned.target)
-            if let reference = planned.audioReference { audio.files?[reference] = planned.target }
+            if let reference = planned.audioReference { audio.record(reference, at: planned.target) }
             if let missingPictures {
                 outcome.pictureLosses.append(
                     BookExportPictureLoss(fileName: planned.target.lastPathComponent, missing: missingPictures)
