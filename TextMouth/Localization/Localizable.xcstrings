@@ -630461,13 +630461,13 @@
               "one" : {
                 "stringUnit" : {
                   "state" : "machine_translated",
-                  "value" : "%lld টি সুরক্ষিত বই আনলক করুন"
+                  "value" : "%lldটি সুরক্ষিত বই আনলক করুন"
                 }
               },
               "other" : {
                 "stringUnit" : {
                   "state" : "machine_translated",
-                  "value" : "%lld টি সুরক্ষিত বই আনলক করুন"
+                  "value" : "%lldটি সুরক্ষিত বই আনলক করুন"
                 }
               }
             }
@@ -631121,13 +631121,13 @@
               "one" : {
                 "stringUnit" : {
                   "state" : "machine_translated",
-                  "value" : "%lld টি বই আনলক করা হয়েছে।"
+                  "value" : "%lldটি বই আনলক করা হয়েছে।"
                 }
               },
               "other" : {
                 "stringUnit" : {
                   "state" : "machine_translated",
-                  "value" : "%lld টি বই আনলক করা হয়েছে।"
+                  "value" : "%lldটি বই আনলক করা হয়েছে।"
                 }
               }
             }
