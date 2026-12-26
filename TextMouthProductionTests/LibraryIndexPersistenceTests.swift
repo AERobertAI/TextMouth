@@ -779,7 +779,8 @@ final class LibraryIndexPersistenceTests: XCTestCase {
     }
 
     /// No read permission on the file still allows a link in its folder.
-    /// The link must outlive the atomic save, preserving the original.
+    /// The link must outlive the atomic save, preserving the original, and
+    /// the next launch must be able to read what was saved (B333).
     @MainActor
     func testUnreadableReplacementSurvivesBesideTheLocalSave() throws {
         try XCTSkipIf(getuid() == 0, "the superuser can read the fixture")
@@ -793,7 +794,7 @@ final class LibraryIndexPersistenceTests: XCTestCase {
         let local = LibraryIndexSandbox.sampleLibrary()
         XCTAssertTrue(LibraryPersistenceService.saveAndWait(local))
         let copies = LibraryIndexQuarantine.existingCopies(of: file, marker: LibraryPersistenceService.changedIndexMarker)
-        for copy in copies + [file] { LibraryIndexSandbox.makeReadable(copy) }
+        for copy in copies { LibraryIndexSandbox.makeReadable(copy) }
         XCTAssertEqual(try changedIndexes(beside: file), [foreign])
         XCTAssertEqual(try Data(contentsOf: file), try LibraryIndexSandbox.encoded(local))
     }
@@ -818,7 +819,6 @@ final class LibraryIndexPersistenceTests: XCTestCase {
             let local = Library(folders: [BookFolder(name: "Readable \(isReadable)")])
             LibraryPersistenceService.save(local)
             LibraryPersistenceService.flushPendingSave()
-            LibraryIndexSandbox.makeReadable(file)
             XCTAssertFalse(center.hasUnsavedChanges)
             XCTAssertEqual(try Data(contentsOf: file), try LibraryIndexSandbox.encoded(local))
             XCTAssertEqual(try Data(contentsOf: copies.first), earlier)

@@ -165,7 +165,7 @@ struct RecentlyDeleted: Sendable {
     /// seam lets tests fail at ENOSPC, without filling a device.
     func put(
         _ book: Book, folderID: UUID?, retention: BookRetention, now: Date = Date(),
-        write: (Data, URL) throws -> Void = { try $0.write(to: $1, options: .atomic) }
+        write: (Data, URL) throws -> Void = SavedFile.write
     ) throws -> UUID {
         try validateFolder(book.folderPath)
         let source = try FileImportService.managedPackageURLForDeletion(book, libraryDirectory: library)

@@ -648,7 +648,7 @@ final class FeedStore: ObservableObject {
             } catch CocoaError.fileWriteFileExists {
                 // Already there.
             }
-            try data.write(to: file, options: .atomic)
+            try SavedFile.write(data, to: file)
             return nil
         } catch {
             DiagnosticLog.event(

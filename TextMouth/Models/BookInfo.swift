@@ -677,7 +677,7 @@ extension BookInfo {
     @discardableResult
     private func writeRecordFile(in tmbDir: URL) throws -> Data {
         let data = try Self.encoder.encode(self)
-        try data.write(to: TextMouthPaths.bookInfoPath(in: tmbDir), options: .atomic)
+        try SavedFile.write(data, to: TextMouthPaths.bookInfoPath(in: tmbDir))
         return data
     }
 
@@ -685,7 +685,7 @@ extension BookInfo {
     /// atomically.
     private static func writeContentIndex(_ index: BookContentIndex, in tmbDir: URL) throws {
         let data = try contentIndexEncoder.encode(index)
-        try data.write(to: TextMouthPaths.contentIndexPath(in: tmbDir), options: .atomic)
+        try SavedFile.write(data, to: TextMouthPaths.contentIndexPath(in: tmbDir))
     }
 
     /// Removes the package's contentIndex.json. A package without one is

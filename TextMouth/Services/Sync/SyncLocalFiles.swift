@@ -119,7 +119,7 @@ struct SyncLocalFiles: Sendable {
         guard !request.held else { return }
         var held = request
         held.held = true
-        try SyncFormats.encode(held).write(to: removals.appendingPathComponent(held.id.uuidString), options: .atomic)
+        try SavedFile.write(SyncFormats.encode(held), to: removals.appendingPathComponent(held.id.uuidString))
     }
 
     /// Only a file this device wrote is retired. A leftover keeps its original
@@ -142,7 +142,7 @@ struct SyncLocalFiles: Sendable {
     /// receipt is then written once the package is gone. A device with no state has recorded nothing to take back.
     /// - Parameter write: writes the receipt; a test gives its own.
     func removing<T>(
-        _ book: UUID, at date: Date, write: (Data, URL) throws -> Void = { try $0.write(to: $1, options: .atomic) },
+        _ book: UUID, at date: Date, write: (Data, URL) throws -> Void = SavedFile.write,
         perform: () throws -> T
     ) throws -> T {
         guard let device = loadDevice() else { return try perform() }
@@ -185,7 +185,7 @@ struct SyncLocalFiles: Sendable {
     /// Writes `value` atomically at `url`, making the folder first.
     func write<T: Encodable>(_ value: T, to url: URL) throws {
         try prepare()
-        try SyncFormats.encode(value).write(to: url, options: .atomic)
+        try SavedFile.write(SyncFormats.encode(value), to: url)
     }
 
     /// The device's state, or nil before it joined.

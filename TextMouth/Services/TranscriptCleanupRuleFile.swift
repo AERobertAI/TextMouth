@@ -167,7 +167,7 @@ enum TranscriptCleanupRuleFile {
             // Written whole beside it first, then moved into place, which
             // fails rather than replace a copy that arrived meanwhile.
             let staged = folder.appendingPathComponent(SaveTemporaryNames.stagedName(for: url.lastPathComponent))
-            try builtInBytes.write(to: staged, options: .atomic)
+            try SavedFile.write(builtInBytes, to: staged)
             defer { try? FileManager.default.removeItem(at: staged) }
             do {
                 try FileManager.default.moveItem(at: staged, to: url)

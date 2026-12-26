@@ -113,8 +113,8 @@ final class PhoneFileEditorDrafts: Sendable {
     private func write(_ text: String, openedDigest: String, for kind: PhoneFileEditorDocument.Kind) {
         do {
             try FileManager.default.createDirectory(at: folder(), withIntermediateDirectories: true)
-            try Data(openedDigest.utf8).write(to: openedDigestURL(for: kind), options: .atomic)
-            try Data(text.utf8).write(to: textURL(for: kind), options: .atomic)
+            try SavedFile.write(Data(openedDigest.utf8), to: openedDigestURL(for: kind))
+            try SavedFile.write(Data(text.utf8), to: textURL(for: kind))
         } catch {
             DiagnosticLog.event(.storage, "EDITOR_DRAFT_NOT_KEPT: \(Self.fileName(for: kind)): \(error.localizedDescription)") // l10n: no (debug log text)
         }

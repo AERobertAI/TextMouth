@@ -484,7 +484,7 @@ enum MarkdownCacheService {
                 movedPlaces = try batch.movePlaces(of: book, from: snapshot, to: next, writing: bytes)
             }
             try batch?.checkForLateSave(of: book)
-            try bytes.write(to: cachePath, options: .atomic)
+            try SavedFile.write(bytes, to: cachePath)
         } catch {
             snapshot?.discard()
             throw error
