@@ -668,6 +668,39 @@ final class BrailleExportSignsTests: XCTestCase {
         XCTAssertEqual(try written(samples.map(\.0), british), samples.map(\.1))
     }
 
+    /// The sign for "com" "must never be used in contact with a hyphen, a dash, or an apostrophe, even when a composition sign
+    /// intervenes" (English Braille American Edition, XIII.44, whose own examples most of these are). After a dash it was a third
+    /// ⠤ in a row, which was taken away: "will—come" came back as "will -- every" (B324).
+    func testAmericanComHasNoSignAfterADash() throws {
+        let examples = [
+            ("I will\u{2014}come what may.", ",I W--COME :AT MAY4"), ("Will \u{2019}e \u{2019}commodate me?", ",W 'E 'COMMODATE ME8"),
+            ("The book\u{2014}comparatively\u{2014}is not good.", ",! BOOK--COMP>ATIVELY--IS N GD4"), ("anti-Communist", "ANTI-,COMMUNI/"),
+            ("commerce", "-M]CE"), ("coming", "-+"), ("Company", ",-PANY"), ("Com\u{2019}ere", ",COM']E"), ("3\u{2014}commas", "#C--COMMAS"),
+            ("\u{201C}Come\u{201D} (coming) [comma]", "8,-E0 7-+7 ,7-MA7'"), ("O\u{2019}Comb", ",O',COMB"),
+            ("e\u{2011}commerce", ";E-COMM]CE"), ("E\u{2011}COMMERCE", ";,,E-COMM]CE"),
+        ]
+        XCTAssertEqual(try written(examples.map(\.0), contracted), examples.map(\.1))
+        // However the dash is typed. It reads back with blanks, as a listener needs it.
+        let dashes = ["\u{2014}", "\u{2013}", " \u{2014} ", " \u{2013} ", " - ", "--"]
+        for (word, braille) in [("come", "COME"), ("Company", ",COMPANY"), ("COMMAS", ",,COMMAS")] {
+            let cells = try written(dashes.map { "telecom\($0)\(word)" }, contracted)
+            XCTAssertEqual(cells, dashes.map { _ in "TELECOM--" + braille })
+            XCTAssertEqual(
+                try BrailleTranslator.translate(cells.map(brailleCells), table: contracted, direction: .brailleToPrint, workingIn: work),
+                dashes.map { _ in "telecom -- " + word }
+            )
+        }
+    }
+
+    /// Korean has American braille's contractions for its English words, and lost "com" too.
+    func testEnglishComAfterADashInKorean() throws {
+        for table in ["ko-g2.ctb", "ko-2006-g2.ctb"] {
+            try assertCells(
+                [("now\u{2013}come", "⠝⠪⠤⠤⠉⠕⠍⠑"), ("now \u{2014} come", "⠝⠪⠤⠤⠉⠕⠍⠑"), ("now - come", "⠝⠪⠤⠤⠉⠕⠍⠑"), ("e\u{2011}commerce", "⠰⠑⠤⠉⠕⠍⠍⠻⠉⠑")], table
+            )
+        }
+    }
+
     /// British braille joins the same words, but leaves "a space ... between such words when one of them is part of a
     /// hyphenated compound word" (8.2.7, whose own examples these are).
     func testBritishWordSignsStandApartFromACompound() throws {

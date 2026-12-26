@@ -6934,6 +6934,23 @@ end_mending(const cell_list *out, translation *t) {
 }
 
 /*
+ * Gives the cells of "com" the places of its own letters where a rule wrote it with the mark before it, "-com": all have the
+ * mark's then, and the word would begin after them, its sign of italics too, "the book--.comp>atively" (XIII.44).
+ */
+static void
+place_com(const widechar *print, int count, translation *t) {
+	const widechar com[] = {letter_cell('c'), letter_cell('o'), letter_cell('m')};
+	enum { LETTERS = sizeof com / sizeof com[0] };
+	for (int k = 0; k + LETTERS <= t->length; k++) {
+		int i = t->input_pos[k];
+		int next = k + LETTERS < t->length ? t->input_pos[k + LETTERS] : count;
+		if (t->input_pos[k + LETTERS - 1] != i || !has_cells(t->chars, k, t->length, com, LETTERS)) continue;
+		while (i + LETTERS <= next && !is_listed(print, i, i + LETTERS, " com ")) i++;
+		for (int n = 0; n < LETTERS && i + LETTERS <= next; n++) t->input_pos[k + n] = i + n;
+	}
+}
+
+/*
  * Mends `t`, which liblouis wrote from the print `print[0..count)` with a
  * table of `emphasis->rules`, not RULES_OTHER, as the comment above says. The
  * places in `t->input_pos` no longer fit then. When requested, record the
@@ -6954,6 +6971,7 @@ mend_cells(const table_emphasis *emphasis, const widechar *print, int count, tra
 	print_piece piece = {0, 0, 0, 0};
 	capital_range capitals = {-1, 0, 0};
 	if (!begin_mending(&out, 2 * (size_t)t->length + 4 * (size_t)count, t)) return 0;
+	place_com(print, count, t);
 	for (; piece.i < count; piece.i = piece.next, piece.start = piece.end) {
 		int is_word = is_print_letter(print[piece.i]);
 		int written = out.count;
@@ -8048,6 +8066,31 @@ static const char *const AMERICAN_WORDS[] = {
 	"match %[^_~]%<* ch %[^_] 14-125",
 };
 
+/*
+ * "Com" after a hyphen or a dash, for the tables with American braille's contractions: ⠤ "must never be used in contact with a
+ * hyphen, a dash, or an apostrophe, even when a composition sign intervenes" (English Braille American Edition, XIII.44).
+ * en-us-g2.ctb spells it out after "-" alone. After a dash it wrote ⠤⠤⠤, took one of the three away, and "now—come" read
+ * "now -- every" (B324). Its own rules leave out the blanks round a dash.
+ */
+static const char *const COM_AFTER_DASH[] = {
+	"noback always \\x2011com 36-14-135-134",
+	"noback always \\x2013com 36-36-14-135-134",
+	"noback always \\s\\x2013\\scom 36-36-14-135-134",
+	"noback always \\s\\x2014\\scom 36-36-14-135-134",
+	"noback always \\s-\\scom 36-36-14-135-134",
+};
+
+/* The same for American braille alone: Korean, which writes English words with that table, has its own "—", and ⠠ in its own
+   letters. The last four are for a capital, "anti-Communist" ⠁⠝⠞⠊⠤⠠⠉⠕⠍⠍⠥⠝⠊⠌. */
+static const char *const AMERICAN_COM[] = {
+	"noback always \\x2014com 36-36-14-135-134",
+	"noback always 'com 3-14-135-134",
+	"noback pass2 @36-6[@36] @14-135-134",
+	"noback pass2 @36-6-6[@36] @14-135-134",
+	"noback pass2 @3-6[@36] @14-135-134",
+	"noback pass2 @3-6-6[@36] @14-135-134",
+};
+
 /* MARK: - Marks without a word */
 
 /*
@@ -8169,6 +8212,12 @@ add_rules(const char *table) {
 #define RULES(list) list, sizeof list / sizeof list[0]
 			{"en_GB.tbl", RULES(BRITISH_SHORTFORMS)},
 			{"en_US.tbl", RULES(AMERICAN_WORDS)},
+			{"en_US.tbl", RULES(AMERICAN_COM)},
+			{"en-us-g2.ctb", RULES(AMERICAN_COM)},
+			{"en_US.tbl", RULES(COM_AFTER_DASH)},
+			{"en-us-g2.ctb", RULES(COM_AFTER_DASH)},
+			{"ko-g2.ctb", RULES(COM_AFTER_DASH)},
+			{"ko-2006-g2.ctb", RULES(COM_AFTER_DASH)},
 			{"el.ctb", RULES(GREEK_MARKS)},
 			{"he-IL.utb", RULES(HEBREW_MARKS)},
 			{"yi.utb", RULES(HEBREW_MARKS)},
