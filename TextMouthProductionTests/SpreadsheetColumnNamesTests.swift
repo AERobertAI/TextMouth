@@ -58,13 +58,14 @@ final class SpreadsheetColumnNamesTests: CloudMaintenanceTestCase {
 
     /// An Excel file of the three sheets, each holding `rows`, in place of
     /// whatever is at `url`.
-    private func writeWorkbook(of rows: [[String]], to url: URL) throws {
+    private func writeWorkbook(of rows: [[String]], to url: URL, withHeader: Bool = false) throws {
         let elements = rows.enumerated().map { index, texts -> String in
             let number = index + 1
             let cells = zip(["A", "B", "C"], texts).filter { !$0.1.isEmpty }.map { xlsxText("\($0.0)\(number)", $0.1) }
             return "<row r=\"\(number)\">\(cells.joined())</row>"
         }
-        let sheets = ["Shed", "Attic", "Loft"].map { XLSXTestSheet(name: $0, rows: elements.joined()) }
+        let printed = withHeader ? "<headerFooter><oddHeader>Storage</oddHeader></headerFooter>" : ""
+        let sheets = ["Shed", "Attic", "Loft"].map { XLSXTestSheet(name: $0, rows: elements.joined(), after: printed) }
         let package = try makeSheetPackage(named: "Goods.xlsx", parts: xlsxParts(sheets: sheets))
         try Data(contentsOf: package).write(to: url)
     }
@@ -171,6 +172,46 @@ final class SpreadsheetColumnNamesTests: CloudMaintenanceTestCase {
     }
 
     // MARK: - Reading a Book Again
+
+    /// The document setting changes only printed margins. With the margin
+    /// present the column switch still carries repeated words by their cells.
+    /// Turning both back restores the original bytes, places and notes.
+    func testPrintedHeadersAndColumnNamesKeepTheirOwnPlaces() async throws {
+        let store = makeSandboxedPreferences("print-columns")
+        let sheet = try makePackagedFile("Goods", format: .spreadsheet, fileExtension: "xlsx") {
+            try writeWorkbook(of: Self.goods, to: $0, withHeader: true)
+        }
+        let places = try spots()
+        let book = try saving(places, in: .commas, wordless: 4, on: commitCache(of: sheet))
+        let model = makeModel(with: [book])
+        let file = MarkdownCacheService.cacheURL(for: book)
+        let original = try Data(contentsOf: file)
+        DocumentPreferences.readsHeadersAndFooters.write(true, to: store)
+        model.followDocumentSwitches(in: store, atLaunch: true)
+        await model.documentSwitchesPass?.value
+
+        let added = "Header: Storage\n\n"
+        for reading in [TableReading.columnNames, .commas] {
+            SpreadsheetPreferences.namesColumns.write(reading == .columnNames, to: store)
+            model.followColumnNamesSwitch(in: store, atLaunch: true)
+            await model.columnNamesPass?.value
+            let row = try XCTUnwrap(model.bookByID(book.id))
+            let text = Self.text(reading).replacingOccurrences(of: "Shed\n\n", with: "Shed\n\n" + added)
+            XCTAssertEqual(try MarkdownCacheService.loadFromCache(for: row).chapters.map(\.text), [text])
+            XCTAssertEqual(row.marginReading, .headersAndFooters)
+            XCTAssertEqual(row.tableReading, reading)
+            let offsets = places.compactMap { $0[reading] }.map { $0 + added.utf16.count }
+            XCTAssertEqual(row.readingPosition?.characterOffset, offsets.first)
+            XCTAssertEqual(row.bookmarks.map(\.characterOffset), Array(offsets.dropFirst()))
+            XCTAssertEqual(row.bookmarks.map(\.label), book.bookmarks.map(\.label))
+        }
+        DocumentPreferences.readsHeadersAndFooters.write(false, to: store)
+        model.followDocumentSwitches(in: store, atLaunch: true)
+        await model.documentSwitchesPass?.value
+        XCTAssertEqual(try Data(contentsOf: file), original)
+        try assertPlaces(of: XCTUnwrap(model.bookByID(book.id)), are: places, in: .commas, "row")
+        try assertPlaces(of: recordedBook(like: book), are: places, in: .commas, "record")
+    }
 
     /// A spreadsheet of the library read again with its column names, and
     /// then without them: the text, the row, and the record say so, and every

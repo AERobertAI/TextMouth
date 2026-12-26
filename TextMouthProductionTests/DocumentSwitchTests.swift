@@ -266,11 +266,13 @@ final class DocumentSwitchTests: CloudMaintenanceTestCase {
             XCTAssertEqual(DocumentPreferences.marginReading(ofNew: format, in: store), .both, format.rawValue)
         }
         XCTAssertEqual(DocumentPreferences.marginReading(ofNew: .slides, in: store), .headersAndFooters)
-        for format in [BookFormat.pdf, .epub, .html, .markdown, .txt, .spreadsheet, .iworkKeynote, .iworkNumbers, .picture, .braille] {
+        XCTAssertEqual(DocumentPreferences.marginReading(ofNew: .spreadsheet, in: store), .headersAndFooters)
+        for format in [BookFormat.pdf, .epub, .html, .markdown, .txt, .csv, .iworkKeynote, .iworkNumbers, .picture, .braille] {
             XCTAssertNil(DocumentPreferences.marginReading(ofNew: format, in: store), format.rawValue)
         }
         turn(store, to: .comments)
         XCTAssertNil(DocumentPreferences.marginReading(ofNew: .slides, in: store))
+        XCTAssertNil(DocumentPreferences.marginReading(ofNew: .spreadsheet, in: store))
         turn(store, to: .bothWithoutNumbers)
         XCTAssertEqual(DocumentPreferences.marginReading(ofNew: .slides, in: store), .headersWithoutNumbers)
         XCTAssertEqual(DocumentPreferences.marginReading(ofNew: .iworkKeynote, in: store), .skipSlideNumbers)

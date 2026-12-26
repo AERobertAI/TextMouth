@@ -411,8 +411,10 @@ package enum BookFormat: String, Codable, CaseIterable {
             return .headersWithoutNumbers
         case .iworkKeynote:
             return .skipSlideNumbers
+        case .spreadsheet:
+            return .headersAndFooters
         case .epub, .txt, .markdown, .html, .webarchive, .ssml, .braille, .daisy, .pdf, .audio, .mobi, .kfx,
-             .picture, .comic, .spreadsheet, .csv, .iworkNumbers, .webVTT, .subRip, .lrc, .ttml,
+             .picture, .comic, .csv, .iworkNumbers, .webVTT, .subRip, .lrc, .ttml,
              .fictionBook, .email:
             return .neither
         }
