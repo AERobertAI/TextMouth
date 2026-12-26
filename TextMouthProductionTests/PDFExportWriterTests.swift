@@ -189,7 +189,7 @@ final class PDFExportWriterTests: XCTestCase {
         XCTAssertEqual(pdf.document.children.map { words($0.text) }, blocks.map { words($0.plainText) })
         let cut = try XCTUnwrap(pdf.document.children.first)
         XCTAssertEqual(cut.children.map(\.role), ["Span", "Link", "Span"])
-        let link = cut.children[1]
+        let link = try XCTUnwrap(cut.children.dropFirst().first)
         XCTAssertGreaterThan(link.pages.count, 1)
         XCTAssertEqual(link.children.map(\.role), Array(repeating: "Span", count: link.pages.count))
         XCTAssertEqual(link.children.map(\.pages), link.pages.sorted().map { [$0] })
