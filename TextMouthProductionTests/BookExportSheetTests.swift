@@ -12,10 +12,8 @@ import XCTest
 /// with one announcement; and the setting that puts an Export button in
 /// the reader's toolbar, mirrored in config.json.
 ///
-/// SwiftUI builds the spoken labels of its own checkboxes and buttons only
-/// for a connected assistive app, so their words are pinned through
-/// `BookExportWording` and `BookExportChoice`, where they come from, and
-/// the checkboxes are found as the AppKit buttons SwiftUI draws for them.
+/// The tests check the words where they are made and use the accessibility
+/// server to read and press the controls that SwiftUI draws itself.
 /// Every export goes to a sandbox folder, never the user's Documents.
 @MainActor
 final class BookExportSheetTests: XCTestCase {
@@ -260,6 +258,46 @@ final class BookExportSheetTests: XCTestCase {
                 "VoiceOver's focus is asked for once, for the first checkbox"
             )
         }
+    }
+
+    /// Choose a format and press the option through the same controls
+    /// VoiceOver finds. The changed file count must reach both the checkbox
+    /// and the export request, and Cancel must leave the folder empty.
+    func testTheAudioMenuAndJoinCheckboxChangeTheExport() throws {
+        try skipUnlessMenusMayOpen()
+        let world = try makeIntegrationWorld("Export audio controls")
+        let book = try world.makeSilentAudioBook(title: "Interviews", trackDurations: [1, 2])
+        let folder = try makeSandboxDirectory("Export audio controls destination")
+        let model = BookExportModel(books: [book], destination: folder)
+        var closed = false
+        let sheet = BookExportSheet(model: model, close: { closed = true })
+        let menu = "Convert audio to"
+        let join = "Join the tracks into one file"
+        try withHostedView(sheet, until: { self.clientPopUps(in: $0).contains { $0.label == menu } }) { view in
+            let picker = try XCTUnwrap(clientPopUps(in: view).first { $0.label == menu })
+            XCTAssertEqual(picker.titleOfSelectedItem, "Unchanged")
+            XCTAssertFalse(checkboxes(in: view).contains { $0.label == join })
+            let choice = try XCTUnwrap(picker.itemTitles.firstIndex(of: "FLAC"))
+            picker.menu?.performActionForItem(at: choice)
+
+            XCTAssertTrue(waitUntil(timeout: 5) {
+                view.layoutSubtreeIfNeeded()
+                return self.checkboxes(in: view).contains { $0.label == join && $0.state == .on }
+            })
+            XCTAssertEqual(clientPopUps(in: view).first { $0.label == menu }?.titleOfSelectedItem, "FLAC")
+            let box = try XCTUnwrap(checkboxes(in: view).first { $0.label == join })
+            box.performClick(nil)
+            XCTAssertTrue(waitUntil(timeout: 5) {
+                view.layoutSubtreeIfNeeded()
+                let boxes = self.checkboxes(in: view)
+                return boxes.contains { $0.label == join && $0.state == .off }
+                    && boxes.contains { $0.label == "Audio as FLAC, 2 files" && $0.state == .on }
+            })
+            XCTAssertEqual(model.conversions[.audio], .audio(AudioExportConversion(format: .flac, joinsTracks: false)))
+            try pressButton(named: "Cancel", in: view)
+            XCTAssertTrue(waitUntil(timeout: 5) { closed })
+        }
+        XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: folder.path), [])
     }
 
     /// Every word the dialog shows and speaks.
