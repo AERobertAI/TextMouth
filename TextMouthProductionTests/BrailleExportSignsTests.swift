@@ -618,6 +618,20 @@ final class BrailleExportSignsTests: XCTestCase {
         try assertWrites(samples, british)
     }
 
+    /// In "Sh-sh!", no stammer before a word, the sign for "sh" "must not be used alone", since it is "shall" (Rule XII.38.d; British
+    /// 8.3.3). Letters that could be a short form keep their letter sign after a stammer, "f-fr" (Rule II.12.a(3); British 8.7.5), but the
+    /// stammered word has none, only its capital sign, "Bl-blood". "Hm" keeps its apostrophe (Rule XVI.47.h). These came back as
+    /// "Shall-sh!", "f-friend", and "H-him"; "Bl-blood" had lost its capital sign, and the British "I-IN-INSIDE" a hyphen (B324).
+    func testHushesAndUnfinishedStammersKeepTheirLetters() throws {
+        let samples = [
+            ("Sh-sh!", ",SH-SH6"), ("“Sh-sh-sh,” he said", "8,SH-SH-SH10 HE SD"), ("Sh-shh!", ",SH-%H6"), ("th-th", "TH-TH"),
+            ("sh-sh-she", "%-%-%E"), ("Wh-why", ",:-:Y"), ("f-fr", "F-;FR"), ("a-ab", "A-;AB"), ("Bl-blood", ",BL-BLOOD"), ("H-hm", ",H-H'M"),
+        ]
+        try assertWrites(samples + [("SH-SH!", ",,SH-SH6"), ("I-IN-INSIDE", ",,I-IN-9SIDE")], contracted)
+        try skipWithoutBritishTables()
+        try assertWrites(samples + [("SH-SH!", ",,SH-,,SH6"), ("I-IN-INSIDE", ",I-,,IN-,,9SIDE")], british)
+    }
+
     /// "Com" after a hyphen in a word in capitals, in one with "'s", and in a stammer. Since no capital sign is repeated after the
     /// hyphen (`testAnAmericanWordInCapitalsHasOneSign`), "THE HOME-COMING" had the hyphen and the sign for "com" side by side, the
     /// cells of a dash, and came back as "THE HOME -- ing"; the others had the letters twice, "new-comcomer's" and "c-comcome" (B324).
