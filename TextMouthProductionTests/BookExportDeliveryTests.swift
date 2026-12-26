@@ -316,6 +316,39 @@ final class BookExportDeliveryTests: XCTestCase {
         XCTAssertEqual(names.claim(original, in: sandbox).lastPathComponent, letters + " 2.txt")
     }
 
+    /// A scratch folder can disappear during a long conversion. A new
+    /// folder of that name belongs to someone else. Neither delivery nor
+    /// cleanup may take anything from it, however the writer finished.
+    func testReplacingTheScratchFolderLeavesTheNewOneAlone() throws {
+        let sandbox = try makeSandboxDirectory("Changed Scratch")
+        let manager = FileManager.default
+        for fails in [true, false] {
+            let name = fails ? "Interrupted" : "Finished"
+            let scratch = sandbox.appendingPathComponent(name, isDirectory: true)
+            let target = sandbox.appendingPathComponent(name + ".txt")
+            let other = scratch.appendingPathComponent(target.lastPathComponent)
+            let delivery = BookExportDelivery(
+                makeScratchFolder: { _ in
+                    try FileManager.default.createDirectory(at: scratch, withIntermediateDirectories: false)
+                    return scratch
+                },
+                deliver: BookExportDelivery.moving.deliver
+            )
+
+            XCTAssertThrowsError(try BookExportService.writeThroughScratchFile(
+                to: target, cancellation: BookExportCancellation(), delivery: delivery
+            ) { file in
+                try Data("new".utf8).write(to: file, options: .withoutOverwriting)
+                try manager.moveItem(at: scratch, to: sandbox.appendingPathComponent(name + " Moved"))
+                try manager.createDirectory(at: scratch, withIntermediateDirectories: false)
+                try Data("Someone else's".utf8).write(to: other, options: .withoutOverwriting)
+                if fails { throw POSIXError(.EIO) }
+            })
+            XCTAssertFalse(manager.fileExists(atPath: target.path))
+            XCTAssertEqual(try Data(contentsOf: other), Data("Someone else's".utf8))
+        }
+    }
+
     /// Whatever way an export ends, no scratch folder is left: after it
     /// delivered a file, after Stop was pressed before the file was put in
     /// place, and after the delivery failed.

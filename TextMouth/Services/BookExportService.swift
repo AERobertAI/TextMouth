@@ -1659,7 +1659,7 @@ enum BookExportService {
             // system makes one there. The file is moved in as the job's last
             // step, so a move that fails, say to a name taken during the hours
             // the book was spoken, leaves every spoken chapter kept.
-            try withScratchFile(for: target, delivery: delivery) { scratch in
+            try withScratchFile(for: target, cancellation: cancellation, delivery: delivery) { scratch, deliver in
                 try SpeechExportJob.run(
                     request,
                     markdown: bytes,
@@ -1667,9 +1667,7 @@ enum BookExportService {
                     to: scratch,
                     context: speech,
                     cancellation: cancellation,
-                    deliver: {
-                        try moveScratchFile(scratch, to: target, cancellation: cancellation, delivery: delivery)
-                    }
+                    deliver: deliver
                 )
             }
         case .timedText(let format):
@@ -1702,37 +1700,30 @@ enum BookExportService {
         delivery: BookExportDelivery,
         write: (_ scratch: URL) throws -> Void
     ) throws {
-        try withScratchFile(for: target, delivery: delivery) { scratch in
+        try withScratchFile(for: target, cancellation: cancellation, delivery: delivery) { scratch, deliver in
             try write(scratch)
-            try moveScratchFile(scratch, to: target, cancellation: cancellation, delivery: delivery)
+            try deliver()
         }
     }
 
-    /// Runs `body` with where to make the file that will become `target`: a
-    /// URL of the same name in a new scratch folder (`delivery` makes it),
-    /// which is removed however `body` ends.
+    /// Gives the writer a new folder for its file and a way to deliver it
+    /// once it is whole. A long job can outlive the folder. If another
+    /// takes its name, neither deliver its contents nor remove it.
     private static func withScratchFile(
         for target: URL,
+        cancellation: BookExportCancellation,
         delivery: BookExportDelivery,
-        _ body: (_ scratch: URL) throws -> Void
+        _ body: (_ scratch: URL, _ deliver: () throws -> Void) throws -> Void
     ) throws {
         let scratchFolder = try delivery.makeScratchFolder(target)
-        defer { try? FileManager.default.removeItem(at: scratchFolder) }
-        try body(scratchFolder.appendingPathComponent(target.lastPathComponent))
-    }
-
-    /// Delivers the whole file `scratch` to `target` the way `delivery` does
-    /// (a move, or a coordinated copy), unless Stop was pressed; the folder of
-    /// `target` is made then too, by the delivery, so that a stopped export
-    /// leaves none.
-    private static func moveScratchFile(
-        _ scratch: URL,
-        to target: URL,
-        cancellation: BookExportCancellation,
-        delivery: BookExportDelivery
-    ) throws {
-        try cancellation.checkCancelled()
-        try delivery.deliver(scratch, target, cancellation)
+        guard let made = ItemIdentity(ofItemAt: scratchFolder) else { throw posixError(errno) }
+        defer { removeItem(at: scratchFolder, ifStill: made) }
+        let scratch = scratchFolder.appendingPathComponent(target.lastPathComponent)
+        try body(scratch) {
+            try cancellation.checkCancelled()
+            try verifyIdentity(at: scratchFolder, made: made)
+            try delivery.deliver(scratch, target, cancellation)
+        }
     }
 
     /// Moves `source` (a file, or a folder such as an RTFD package) to
@@ -1821,7 +1812,7 @@ enum BookExportService {
                 removeItem(at: target, ifStill: made)
                 throw error
             }
-            try verifyCopy(at: target, made: made)
+            try verifyIdentity(at: target, made: made)
             return
         }
         let descriptor = open(target.path, O_RDWR | O_CREAT | O_EXCL | O_CLOEXEC, S_IRUSR | S_IWUSR)
@@ -1843,12 +1834,12 @@ enum BookExportService {
             removeItem(at: target, ifStill: made)
             throw posixError(code)
         }
-        try verifyCopy(at: target, made: made)
+        try verifyIdentity(at: target, made: made)
     }
 
     /// Writing to a descriptor can succeed even after another program moves
     /// the file away or takes its name. The same can happen to a folder.
-    private static func verifyCopy(at target: URL, made: ItemIdentity?) throws {
+    private static func verifyIdentity(at target: URL, made: ItemIdentity?) throws {
         guard let made else { throw POSIXError(.EIO) }
         guard let found = ItemIdentity(ofItemAt: target) else { throw posixError(errno) }
         guard found == made else { throw targetExistsError(target) }
@@ -1980,7 +1971,7 @@ enum BookExportService {
     static func makeTemporaryScratchFolder() throws -> URL {
         let folder = FileManager.default.temporaryDirectory
             .appendingPathComponent("\(BookExportDelivery.scratchFolderPrefix)\(UUID().uuidString)", isDirectory: true)
-        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: false)
         return folder
     }
 
