@@ -21,6 +21,11 @@ import XCTest
 ///   and on one that has spoken already; a stop followed by a second text in the same turn; and a pause sent in
 ///   the turn of the speak. Each prints its timeline to the run's log, every line beginning `SPEECHSTOP`, with
 ///   the thread each callback came on, and asserts nothing about what the synthesizer does, which is Apple's.
+///   What they found is settled (Issues/B53.md) and none can fail, so no suite spends the 48 seconds they take:
+///   they run only on request, as after a new macOS changes how speech stops. The request, sent by hand
+///   (`github_run.run_remotely`), says `"classes": ["SpeechStopSameTurnProbeTests"]` and
+///   `"speech_stop_probes": true`, which `run-on-runner.py` hands to the test host as
+///   `TEXTMOUTH_SPEECH_STOP_PROBES`.
 /// - The regression tests hold the speech service to its contract: whatever it handed the synthesizer before a
 ///   `stop()` is not heard once the main run loop turns, a text started again in the same turn is the one heard,
 ///   and speech paused in the turn it began is not heard until Play. Each prints its timeline too.
@@ -185,7 +190,7 @@ final class SpeechStopSameTurnProbeTests: XCTestCase {
         speech.speak(Self.unrenderedText)
         let restarted = Date()
         speech.speak(Self.secondUnrenderedText)
-        let watched = watch(speech, from: restarted, name: "service-start-again", atLeast: 4)
+        let watched = watch(speech, from: restarted, name: "service-start-again", upTo: 4, starts: 2)
 
         let staleStart = watched.lines.last { Self.isStaleStart($0.message) }
         let accepted = watched.lines.filter { $0.message.hasPrefix("DIRECT_START_ACCEPTED") }
@@ -207,7 +212,7 @@ final class SpeechStopSameTurnProbeTests: XCTestCase {
 
         // The second text started, so a stop now reaches it: speech is quiet at once.
         speech.stop()
-        let stopped = watch(speech, from: Date(), name: "service-start-again-stop", atLeast: 2)
+        let stopped = watch(speech, from: Date(), name: "service-start-again-stop", upTo: 2)
         XCTAssertEqual(
             stopped.speakingSamples.filter { $0 > Self.quietAllowance },
             [],
@@ -236,7 +241,7 @@ final class SpeechStopSameTurnProbeTests: XCTestCase {
         XCTAssertTrue(speech.isPaused, "speech no longer shows itself paused: \(paused.timeline)")
 
         XCTAssertTrue(speech.resume(), "Play did not go on: \(paused.timeline)")
-        let resumed = watch(speech, from: Date(), name: "service-pause-same-turn-play", atLeast: 3)
+        let resumed = watch(speech, from: Date(), name: "service-pause-same-turn-play", upTo: 3)
         XCTAssertFalse(resumed.speakingSamples.isEmpty, "Nothing was spoken after Play: \(resumed.timeline)")
 
         speech.stop()
@@ -287,19 +292,29 @@ final class SpeechStopSameTurnProbeTests: XCTestCase {
         message.hasPrefix("DIRECT_START_ACCEPTED") || isStaleStart(message)
     }
 
-    /// Turn the main run loop for at least `seconds` after `start`, sampling whether `speech`'s synthesizer
-    /// speaks every 50 ms, and for 2 seconds more after any start the service writes, at most 12 seconds in
-    /// all; then print what was watched, each line beginning `SPEECHSTOP`.
+    /// Turn the main run loop from `start` on, sampling whether `speech`'s synthesizer speaks every 50 ms; then
+    /// print what was watched, each line beginning `SPEECHSTOP`.
+    ///
+    /// The synthesizer starts what it was handed once, so once the service has written a start of each utterance
+    /// handed over, nothing is left to come but what those starts do: the watch goes on for 2 seconds after the
+    /// last, longer than `quietAllowance` and than the playback watchdog takes to speak again, whose own start
+    /// would lengthen the watch again. While a start is missing, the watch goes on up to `seconds`.
+    ///
+    /// - Parameters:
+    ///   - seconds: How long to watch for a start that does not come.
+    ///   - starts: How many starts may come, one for each utterance handed over.
     @MainActor
     private func watch(
         _ speech: SpeechService,
         from start: Date,
         name: String,
-        atLeast seconds: TimeInterval = 5
+        upTo seconds: TimeInterval = 5,
+        starts: Int = 1
     ) -> WatchedSpeech {
         var watched = WatchedSpeech(name: name)
         let milliseconds = { (date: Date) in Int((date.timeIntervalSince(start) * 1_000).rounded()) }
-        var deadline = start.addingTimeInterval(seconds)
+        let withoutStarts = start.addingTimeInterval(seconds)
+        var deadline = withoutStarts
         let limit = start.addingTimeInterval(12)
         while Date() < deadline {
             spinMainRunLoop(for: 0.05)
@@ -308,10 +323,11 @@ final class SpeechStopSameTurnProbeTests: XCTestCase {
             if synthesizer.isSpeaking, !synthesizer.isPaused {
                 watched.speakingSamples.append(milliseconds(Date()))
             }
-            // A start late in the watch still gets its 2 seconds to be quieted in.
-            let lines = speech.recentTransitionLines.lines
-            if let started = lines.last(where: { $0.time >= start && Self.saysTheSynthesizerStarted($0.message) }) {
-                deadline = min(limit, max(deadline, started.time.addingTimeInterval(2)))
+            let started = speech.recentTransitionLines.lines
+                .filter { $0.time >= start && Self.saysTheSynthesizerStarted($0.message) }
+            if let last = started.last {
+                let quieted = last.time.addingTimeInterval(2)
+                deadline = min(limit, started.count >= starts ? quieted : max(withoutStarts, quieted))
             }
         }
         watched.milliseconds = milliseconds(Date())
@@ -409,6 +425,9 @@ final class SpeechStopSameTurnProbeTests: XCTestCase {
         thenSpeakAgain: Bool = false
     ) throws {
         try TestMachine.skipUnlessGitHubRunner(Self.speaksWhenItFails)
+        guard ProcessInfo.processInfo.environment["TEXTMOUTH_SPEECH_STOP_PROBES"] != nil else {
+            throw XCTSkip("The probes of the system synthesizer run only on request: its request says speech_stop_probes")
+        }
         let voice = try OfflineRenderProbe.compactVoice()
         let synthesizer = AVSpeechSynthesizer()
         Self.keptForTheProcess.append(synthesizer)

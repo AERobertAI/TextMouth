@@ -220,6 +220,13 @@ class GateRulesTests(RunnerTestCase):
             with self.subTest(request=request):
                 self.assertNotIn(name, runner.runner_environment(request))
 
+    def test_the_speech_stop_probes_run_only_when_the_request_asks_for_them(self):
+        name = "TEST_RUNNER_TEXTMOUTH_SPEECH_STOP_PROBES"
+        self.assertEqual(runner.runner_environment({"speech_stop_probes": True})[name], "1")
+        for request in ({}, {"speech_stop_probes": False}):
+            with self.subTest(request=request):
+                self.assertNotIn(name, runner.runner_environment(request))
+
     def test_the_large_benchmarks_run_only_when_the_request_asks_for_them(self):
         name = "TEST_RUNNER_TEXTMOUTH_LARGE_BENCHMARKS"
         self.assertEqual(runner.runner_environment({"large_benchmarks": True})[name], "1")

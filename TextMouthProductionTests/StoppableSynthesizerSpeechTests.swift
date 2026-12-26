@@ -234,20 +234,32 @@ final class StoppableSynthesizerSpeechTests: XCTestCase {
         }
     }
 
-    /// Turn the main run loop for at least `seconds`, asking `synthesizer`
+    /// Turn the main run loop for up to `seconds`, asking `synthesizer`
     /// every 50 ms whether it speaks, and for 2 seconds more after it is
     /// first found speaking, at most 12 seconds in all; then print what was
     /// watched.
+    ///
+    /// The watch need go on for only 2 seconds once the synthesizer has
+    /// reported the end of all it was handed, which its keeper then forgets
+    /// (and is freed, if it was let go of): nothing is left to start. Should
+    /// a keeper forget what still speaks, those 2 seconds hear it past its
+    /// allowance.
     @MainActor
-    private func watch(_ synthesizer: AVSpeechSynthesizer, name: String, atLeast seconds: TimeInterval = 4) -> Watched {
+    private func watch(_ synthesizer: AVSpeechSynthesizer, name: String, upTo seconds: TimeInterval = 4) -> Watched {
         var watched = Watched(name: name)
         let start = Date()
         let milliseconds = { Int((Date().timeIntervalSince(start) * 1_000).rounded()) }
         var deadline = start.addingTimeInterval(seconds)
         let limit = start.addingTimeInterval(12)
+        var hasEnded = false
         while Date() < deadline {
             spinMainRunLoop(for: 0.05)
             watched.sampleCount += 1
+            let keeper = synthesizer.delegate as? SynthesizerKeeper
+            if !hasEnded, keeper?.holdsAnything(on: synthesizer) != true {
+                hasEnded = true
+                deadline = min(deadline, Date().addingTimeInterval(2))
+            }
             guard synthesizer.isSpeaking, !synthesizer.isPaused else { continue }
             if watched.speakingSamples.isEmpty {
                 // A late start still gets its allowance, and more, in the watch.
