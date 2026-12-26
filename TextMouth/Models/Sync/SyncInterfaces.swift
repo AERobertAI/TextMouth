@@ -32,11 +32,13 @@ struct SyncStamp: Comparable, Hashable, Codable, Sendable {
     /// practice).
     func next(by device: String) -> SyncStamp { later(by: 1, on: device) }
 
-    /// The stamp `steps` after this one, made by `device`.
+    /// The stamp `steps` after this one, made by `device`. Carry the remaining steps into the next millisecond:
+    /// starting again at zero would let a move tie a removal or a rename just across that boundary.
     private func later(by steps: UInt32, on device: String) -> SyncStamp {
-        counter <= UInt32.max - steps
-            ? SyncStamp(wall: wall, counter: counter + steps, device: device)
-            : SyncStamp(wall: wall + 1, counter: 0, device: device)
+        let (next, carry) = counter.addingReportingOverflow(steps)
+        // A damaged entry can already name the greatest millisecond a file can hold.
+        if carry && wall == .max { return SyncStamp(wall: .max, counter: .max, device: device) }
+        return SyncStamp(wall: carry ? wall + 1 : wall, counter: next, device: device)
     }
 
     /// How far after an entry a person's change of it comes, for the moves made meanwhile (`nextChoice(by:)`). No entry
@@ -57,8 +59,7 @@ struct SyncStamp: Comparable, Hashable, Codable, Sendable {
     /// person's own word does bring the book back: a bookmark's new name (`nextChoice(by:)`), or some minutes of listening,
     /// in which each save of the place is one step.
     func nextRemoval(following key: SyncKey, by device: String) -> SyncStamp {
-        let isPlace = if case .book(_, .position) = key { true } else { false }
-        return later(by: isPlace || SyncValueCoding.canMove(key) || key.isReadFromFile ? 4 : 1, on: device)
+        later(by: key.isSavedPlace || key.isReadFromFile ? 4 : 1, on: device)
     }
 }
 
