@@ -1254,6 +1254,14 @@ enum BookExportService {
         into outcome: inout BookExportOutcome
     ) {
         guard !listed.isEmpty else { return }
+        /// One missing item or file, named as the original offer listed it.
+        func unavailable(_ name: String) {
+            outcome.failures.append(BookExportFailure(
+                name: name,
+                reason: BookExportWording.noLongerAvailable,
+                logReason: "the selected item disappeared before export" // l10n: no (debug log, stays English)
+            ))
+        }
         let current = Dictionary(offers.map { ($0.book.id, $0) }) { first, _ in first }
         let refused = Set(outcome.failures.map(\.name))
         for original in listed {
@@ -1266,15 +1274,26 @@ enum BookExportService {
                 && original.item(.audio).map { refused.contains($0.suggestedName) } == true
             for item in original.items where kinds.contains(item.kind) && !item.isInCloud {
                 if movedAudio && (item.kind == .audio || item.kind.writesChapterList) { continue }
-                // A fresh cloud refusal, or a transcript still listed but
-                // missing one source, already has a more specific reason.
-                guard fresh?.item(item.kind) == nil else { continue }
-                let file = files(of: item, for: original.book, conversions: conversions).first
-                outcome.failures.append(BookExportFailure(
-                    name: item.folderName ?? file?.path ?? item.suggestedName,
-                    reason: BookExportWording.noLongerAvailable,
-                    logReason: "the selected item disappeared before export" // l10n: no (debug log, stays English)
-                ))
+                guard let remaining = fresh?.item(item.kind) else {
+                    let file = files(of: item, for: original.book, conversions: conversions).first
+                    unavailable(item.folderName ?? file?.path ?? item.suggestedName)
+                    continue
+                }
+                // A set of originals or a JSON-and-Markdown pair can lose
+                // just one file. Conversions and audio have their own checks
+                // below, and the plan already reports a whole cloud item.
+                guard !remaining.isInCloud,
+                      item.kind == .originalAudio || item.kind == .originalFile || item.kind == .transcript,
+                      conversions[item.kind]?.applies(to: item.kind) != true,
+                      !item.files.elementsEqual(remaining.files, by: { $0.source.url == $1.source.url }) else { continue }
+                let present = Set(remaining.files.map { $0.source.url })
+                for file in item.files where !present.contains(file.source.url) {
+                    if remaining.transcriptInCloud == file.source.url {
+                        outcome.noteInCloud(BookExportBookName(original.book))
+                    } else {
+                        unavailable(file.path)
+                    }
+                }
             }
         }
     }

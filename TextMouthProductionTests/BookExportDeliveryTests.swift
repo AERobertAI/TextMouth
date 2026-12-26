@@ -297,6 +297,72 @@ final class BookExportDeliveryTests: XCTestCase {
         XCTAssertEqual(outcome.booksInCloud, [BookExportBookName(away.book)])
     }
 
+    /// The default transcript choice promises both files when both were
+    /// listed. A refreshed item with one left is only a partial success.
+    /// A conversion that asked for just that file is still a full success.
+    func testRefreshReportsOnlyTheTranscriptFilesThatWereRequestedAndLost() throws {
+        let folder = try makeSandboxDirectory("Partial transcript")
+        let book = Book(title: "Minutes", format: .audio, filePath: folder.path, md5Hash: "")
+        let json = BookExportFile(
+            source: .copy(folder.appendingPathComponent("transcript.json")), path: "Minutes - Transcript.json", byteCount: 2
+        )
+        let markdown = BookExportFile(
+            source: .copy(folder.appendingPathComponent("content.md")), path: "Minutes - Transcript.md", byteCount: 7
+        )
+        try Data("{}".utf8).write(to: json.source.url)
+        try Data("Minutes".utf8).write(to: markdown.source.url)
+        /// The same dialog selection, refreshed from the files now available.
+        func offer(_ files: [BookExportFile], away: URL? = nil) -> BookExportOffer {
+            let item = BookExportItem(kind: .transcript, folderName: nil, files: files, fileInCloud: nil, transcriptInCloud: away)
+            return BookExportOffer(book: book, items: [item], isPackageInCloud: false)
+        }
+        let listed = [offer([json, markdown])]
+        let destination = folder.appendingPathComponent("Result")
+        for (available, lost) in [(json, markdown), (markdown, json)] {
+            let outcome = BookExportService.export([offer([available])], kinds: [.transcript], to: destination, asOffered: listed)
+            XCTAssertEqual(outcome.exported.map(\.lastPathComponent), [available.path])
+            XCTAssertEqual(outcome.failures, [BookExportFailure(name: lost.path, reason: BookExportWording.noLongerAvailable)])
+            XCTAssertTrue(BookExportWording.finished(outcome, folderName: nil).contains(lost.path))
+        }
+        let textOnly = BookExportService.export(
+            [offer([markdown])], kinds: [.transcript], conversions: [.transcript: .markdown],
+            to: folder.appendingPathComponent("Text"), asOffered: listed
+        )
+        XCTAssertEqual(textOnly.exported.count, 1)
+        XCTAssertEqual(textOnly.failures, [])
+        let cloud = BookExportService.export(
+            [offer([markdown], away: json.source.url)], kinds: [.transcript],
+            to: folder.appendingPathComponent("Local"), asOffered: listed
+        )
+        XCTAssertEqual(cloud.exported.count, 1)
+        XCTAssertEqual(cloud.booksInCloud, [BookExportBookName(book)])
+        XCTAssertEqual(cloud.failures, [])
+    }
+
+    /// Original files can share a leaf name. Compare the source paths,
+    /// and name the missing file by its place in the exported folder.
+    func testRefreshNamesAMissingOriginalEvenWithAnotherOfTheSameName() throws {
+        let folder = try makeSandboxDirectory("Missing original")
+        let book = Book(title: "Minutes", format: .audio, filePath: folder.path, md5Hash: "")
+        let kept = BookExportFile(source: .copy(folder.appendingPathComponent("B/1.wav")), path: "B/1.wav", byteCount: 3)
+        let lost = BookExportFile(source: .copy(folder.appendingPathComponent("A/1.wav")), path: "A/1.wav", byteCount: 3)
+        try FileManager.default.createDirectory(at: kept.source.url.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try Data("one".utf8).write(to: kept.source.url)
+        for kind in [BookExportKind.originalAudio, .originalFile] {
+            /// One original remains after the dialog has listed both.
+            func offer(_ files: [BookExportFile]) -> BookExportOffer {
+                let item = BookExportItem(kind: kind, folderName: "Originals", files: files, fileInCloud: nil)
+                return BookExportOffer(book: book, items: [item], isPackageInCloud: false)
+            }
+            let outcome = BookExportService.export(
+                [offer([kept])], kinds: [kind], to: folder.appendingPathComponent("Result"), asOffered: [offer([lost, kept])]
+            )
+            XCTAssertEqual(outcome.exported.count, 1)
+            XCTAssertEqual(try Data(contentsOf: XCTUnwrap(outcome.exported.first)), Data("one".utf8))
+            XCTAssertEqual(outcome.failures, [BookExportFailure(name: lost.path, reason: BookExportWording.noLongerAvailable)])
+        }
+    }
+
     /// An export through the coordinated copy writes the book's file under the
     /// name the plan chose: a name that is taken is followed by a number, and
     /// the file that was there is untouched.
