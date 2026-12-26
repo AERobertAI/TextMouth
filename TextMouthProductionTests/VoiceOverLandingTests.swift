@@ -503,6 +503,33 @@ final class VoiceOverLandingTests: XCTestCase {
         }
     }
 
+    /// VoiceOver missed the keyboard to Play and is asked after all, which hides the text only then, and ends the wait. The text comes back half a
+    /// second after VoiceOver's landing, not half a second after the request, when VoiceOver may still be on its way. Without any landing its own
+    /// time brings it back (B303).
+    func testATextHiddenAtTheSecondRequestWaitsForTheLanding() {
+        for lands in [true, false] {
+            let place = placeLedToPlay(), what = "VoiceOver lands: \(lands)"
+            defer { place.window.close() }
+            var changes: [Bool] = [], requests = 0
+            VoiceOverLanding.mover = { _, _ in requests += 1 }
+            VoiceOverLanding.shared.moveToMarkedElement(in: place.window, leavesText: true) { changes.append($0) }
+            // The keyboard leads, VoiceOver doesn't follow, and the request comes.
+            letTheMainQueueRun(for: VoiceOverLanding.keyboardDelay + VoiceOverArrival.macRetryDelay + 0.1)
+            XCTAssertEqual(requests, 1, what)
+            XCTAssertEqual(changes, [true], what)
+            letTheMainQueueRun(for: VoiceOverLanding.keyboardDelay + 0.1)
+            XCTAssertEqual(changes, [true], "The text came back half a second after the request, with no landing. " + what)
+            if lands {
+                VoiceOverLanding.shared.voiceOverLanded(on: place.marked)
+                // Still before the text's own time, which is 0.15 seconds further on. A slow Mac that passes it can't fail here.
+                letTheMainQueueRun(for: VoiceOverLanding.keyboardDelay + 0.15)
+                XCTAssertEqual(changes, [true, false], "The landing didn't bring the text back")
+            }
+            letTheMainQueueRun(for: VoiceOverLanding.longestHiding)
+            XCTAssertEqual(changes, [true, false], what)
+        }
+    }
+
     /// The plain text is asked for once, and VoiceOver's way to another control ends with it. Nothing is asked for without VoiceOver, or when a
     /// sheet or another window has come in front meanwhile, nor for a text that isn't there (B243).
     func testATextIsAskedForOnceAndOnlyInFront() {
