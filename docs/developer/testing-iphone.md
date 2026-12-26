@@ -87,7 +87,8 @@ Tests that act as a person does find what tests of the parts miss.
 
 - `TextMouthiOSUITests` is an XCUITest bundle that drives the app from outside, in the simulator.
   The tests that play, type, or move the audio editor's cursor need permission to make sound, and some classes have tests that turn VoiceOver on (see [VoiceOver tests on GitHub](testing-voiceover.md)).
-  - Each test launches the app with a library of its own and, usually, a public-domain book sent to it: Alice's Adventures in Wonderland, Project Gutenberg #11, from `TestData/alice.epub` (see PhoneLaunchRequest in [The two apps and the platform folders](../architecture/platforms.md)).
+  - Most tests launch the app with a library of their own and, usually, a public-domain book sent to it: Alice's Adventures in Wonderland, Project Gutenberg #11, from `TestData/alice.epub` (see PhoneLaunchRequest in [The two apps and the platform folders](../architecture/platforms.md)).
+    Some take the app over from the test before, and some run without animations ([launches](#launches-animations-and-waits)).
   - `ReaderUITests`: the reader's order, its first values, Book content as one element and the main area, Show text as's three ways (see [Tests of the formatted Book content](testing-formatted-text.md)), Book Actions' menu, 44-point controls, and its audit.
     A book whose file is gone says so in a line after the last control, and every control stays (FR115).
   - `LibraryUITests` covers order, audits, the card of a book being converted, and recovery from an unreadable index.
@@ -114,6 +115,26 @@ Tests that act as a person does find what tests of the parts miss.
   - No wait lasts longer than 60 seconds.
 - To run them, use the `TextMouthiOS` scheme with [the build rules](building-ios.md#running-under-the-lock-and-no-clean-builds): the iPhone 17 simulator, the one build folder, `Scripts/agents/run_locked.py`, and a new result-bundle name for each pass.
   A test run has the shape `xcodebuild test -project TextMouth.xcodeproj -scheme TextMouthiOS -destination 'platform=iOS Simulator,name=iPhone 17' -derivedDataPath build/DerivedData-ios.noindex`, and `-only-testing:TextMouthiOSTests` or `-only-testing:TextMouthiOSUITests` runs one bundle.
+
+### Launches, animations, and waits
+<!-- id: ios-ui-tests-launches; keys: appToRead, handBack, showsAnimations, withoutAnimations, appears(within:), disappears(within:), TL93, faster tests; src: TextMouthiOSUITests/TextMouthUITestCase.swift, TextMouth/Phone/PhoneLaunchRequest.swift -->
+
+These keep the interface tests short (TL93).
+
+- **One launch for several tests.**
+  A launch takes 11 to 16 seconds on GitHub's simulator, so a test that changes nothing the app keeps may take the app over from the test before it.
+  It begins with `appToRead(on:)`, closes what it opened, and ends with `handBack(_:on:)`.
+  Only a test of the same class that needs the same first screen gets that app.
+  After a test that failed, or one with a launch of its own, the next test launches again.
+- **No animations where a test looks only at settled screens.**
+  Its class overrides `showsAnimations` with false, or the test launches with `environment: Self.withoutAnimations`.
+  In such a class a test that needs them launches with `environment: Self.withAnimations`.
+  XCUITest waits for every animation to end, and in 57% of the launches whose first touch opened Book Actions it waited its whole minute before the next touch.
+  Tests of a change of screens, of Escape and Discard, of the keyboard's focus, of a scroll, and of VoiceOver keep the animations.
+- **Waits that look first.**
+  XCUITest's own waits sleep a second before they look.
+  Where a test touches something next or waits again, it asks with `appears(within:)` and `disappears(within:)`, which look at once.
+  What stood behind a sheet or an alert that is closing may not be back yet, and `disappears(within:)` would take it for gone: there a test uses XCUITest's own wait.
 
 ## Storage and timer controls
 <!-- id: phone-storage-timer-ui; keys: duplicate, presets, restart, focus; src: TextMouthiOSUITests/PhoneLibraryStorageUITests.swift, TextMouthiOSUITests/RestartGestureUITests.swift, TextMouthiOSUITests/FeedInfoUITests.swift -->

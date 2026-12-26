@@ -135,12 +135,14 @@ Recording and editing audio on the iPhone (FR53, see [Recording and the audio ed
 It reads each language change in one accessibility snapshot and checks Arabic direction at Back and Times.
 `scrollToTheRun(from:through:in:)` scrolls a list until the rows from `first` through `last` are on the screen together, so that one snapshot (`elementsInOrder`) holds each row between them.
 A list makes its rows lazily, and one swipe that stops as soon as `first` can be touched can leave the rows under it unmade, since where a swipe's momentum ends moves with anything above that changes height.
-- It swipes up, at most twenty times, until `first` exists and is hittable, then drags a quarter of the screen at a time, at most ten times, from 70% of the height to 45% with a short press before it, so the list isn't flung on, until `last` can be touched too.
-- It waits for the screen to be still (`waitUntilStill`) after each move, and fails with the screen's tree when the run never shows whole, naming the two elements by their queries.
+- It swipes up (`swipeThroughTheList`) until `first` exists and is hittable or the list ends, then drags a quarter of the screen at a time, at most ten times, from 70% of the height to 45% with a short press before it, so the list isn't flung on, until `last` can be touched too.
+- It waits for the screen to be still (`waitUntilStill`) before it goes from swipes to drags, and after each drag, and fails with the screen's tree when the run never shows whole, naming the two elements by their queries.
 - Use it before reading an order across rows in a long list (`BrailleSettingsUITests`, `SyncSettingsUITests`); a bare swipe up there can miss the rows between.
 
-To reach one row, `swipeThroughTheList(of:towardTheEnd:until:)` swipes until its condition holds or a swipe moves nothing (the list's end), at most twenty times, waiting for a still screen after each; it returns the count.
-A swipe moves nothing only when no labeled element's label or frame changed (`waitUntilStill` returns the still screen's), so a list still settling never ends it early.
+To reach one row, `swipeThroughTheList(of:towardTheEnd:until:)` swipes until its condition holds or a swipe moves nothing (the list's end), at most twenty times; it returns the count.
+Both count only once the screen is still (`waitUntilStill`: no labeled element's label or frame changed), so a list still settling never ends it early.
+Between two swipes it looks once, since XCUITest waits for each swipe's momentum to end.
+`scrollThroughTheList(of:)` goes to the list's end so, and back up with a tap on the clock.
 Never swipe a fixed number of times to a row: the rows above it, the text size, and where momentum ends all move it, so the sleep timer switch's row at the largest text (`LargeTextUITests`) takes 10 swipes in some runs and 11 in others.
 
 XCUITest counts a row of `PhoneSliderRow` or `PhoneStepperRow` among the other elements, so ask for `app.otherElements[name]`.

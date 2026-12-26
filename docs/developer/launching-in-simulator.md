@@ -21,6 +21,7 @@ The build is in [Building TextMouthiOS for the simulator](building-ios.md#buildi
     - `TEXTMOUTH_UI_TEXT_DRAFT` supplies nonempty text for a sandbox draft.
     - `TEXTMOUTH_UI_DAMAGED_INDEX=1` gives the sandbox an unreadable index before library startup.
     - In the sandbox, `TEXTMOUTH_UI_KEYBOARD=1` takes a hardware keyboard to be connected, so menus name their keys; any other sandboxed launch has none.
+    - In the sandbox, `TEXTMOUTH_UI_STILL=1` turns UIKit's animations off.
     - In the sandbox, `TEXTMOUTH_UI_HELD_SEARCH=1` lets a library search go on until it is stopped.
     - In the sandbox, `TEXTMOUTH_UI_INBOX` names the folder that stands for the app's Inbox.
     - In the sandbox, `TEXTMOUTH_UI_LARGE_ARCHIVE` gives a file name, and the question about a large archive asks about it, with no archive opened.
