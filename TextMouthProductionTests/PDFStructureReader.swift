@@ -28,11 +28,12 @@ import Foundation
 ///   page follows the structure's tab order [28-004, 28-008, 28-011];
 /// - every font is in the file and its codes map to Unicode [31-009 to 31-027
 ///   in part].
-/// One rule more is not the standard's. Apple's own engine, which Preview and
+/// Two rules more are not the standard's. Apple's own engine, which Preview and
 /// Safari show a PDF with and VoiceOver reads there, passes over words that are
 /// tagged as the standard allows (`Scripts/agents/probes/pdf-tags-probe.m`):
 /// - an element that holds content itself is read on that content's page alone,
-///   so nothing it holds, or an element under it holds, may be on another page.
+///   so nothing it holds, or an element under it holds, may be on another page;
+/// - a table is read on one page alone, so it may not go on over a page's end.
 /// Rules that depend on the book are apart (`headingProblems`, `language`,
 /// `title`, `claimsStandard`), for a test to hold against its book.
 struct PDFStructureReader {
@@ -462,7 +463,9 @@ struct PDFStructureReader {
                 problems.append("a \(element.role) holds content of page \(page) itself and goes on over the page's end")
             }
             switch element.role {
-            case "Table": hold(["TR", "THead", "TBody", "TFoot", "Caption"])
+            case "Table":
+                hold(["TR", "THead", "TBody", "TFoot", "Caption"])
+                if element.pages.count > 1 { problems.append("a table goes on over the end of page \(element.pages.min() ?? 0)") }
             case "THead", "TBody", "TFoot": hold(["TR"])
             case "TR": hold(["TH", "TD"])
             case "TH":

@@ -124,22 +124,56 @@ final class PDFExportWriterTests: XCTestCase {
         XCTAssertEqual(pdf.artifactText, ["1"])
     }
 
-    /// A table without a header row has no header cell, a row with fewer
-    /// cells than the widest is filled up, and a table longer than a page
-    /// goes on over the page's end as one table.
+    /// A table without a header row has no header cell, and a row with fewer
+    /// cells than the widest is filled up. A table longer than a page is a table
+    /// on each of its pages, which begins with the header row, so that a reader
+    /// who comes to it there meets the names of its columns; the rows under it
+    /// are the book's, each once and in order.
     func testATableWithoutAHeaderRowAndOneLongerThanAPage() throws {
         let short = ExportTable(rows: [["a", "b", "c"], ["d"]], hasHeaderRow: false)
-        let long = ExportTable(rows: [["Number", "Square"]] + (1...120).map { ["\($0)", "\($0 * $0)"] }, hasHeaderRow: true)
+        let rows = (1...120).map { ["\($0)", "\($0 * $0)"] }
+        let long = ExportTable(rows: [["Number", "Square"]] + rows, hasHeaderRow: true)
         let pdf = try export(ExportDocument(book: ExportBookDetails(title: "Tables", language: "en"), blocks: [.table(short), .table(long)])).pdf
 
         XCTAssertEqual(pdf.problems, [])
-        let tables = pdf.document.children
-        XCTAssertEqual(tables.map(\.role), ["Table", "Table"])
-        XCTAssertEqual(tables.first?.children.map { $0.children.map(\.role) }, [["TD", "TD", "TD"], ["TD", "TD", "TD"]])
-        XCTAssertEqual(tables.first?.children.map { $0.children.map(\.text) }, [["a", "b", "c"], ["d", "", ""]])
-        XCTAssertEqual(tables.last?.children.count, 121)
-        XCTAssertEqual(tables.last?.children.last?.children.map(\.text), ["120", "14400"])
         XCTAssertGreaterThan(pdf.pageCount, 2)
+        let first = try XCTUnwrap(pdf.document.children.first)
+        XCTAssertEqual(first.children.map { $0.children.map(\.role) }, [["TD", "TD", "TD"], ["TD", "TD", "TD"]])
+        XCTAssertEqual(first.children.map { $0.children.map(\.text) }, [["a", "b", "c"], ["d", "", ""]])
+        let parts = pdf.document.children.dropFirst()
+        XCTAssertEqual(parts.map(\.role), Array(repeating: "Table", count: pdf.pageCount))
+        XCTAssertEqual(parts.map(\.pages), (1...pdf.pageCount).map { [$0] })
+        for part in parts {
+            XCTAssertEqual(part.children.first?.children.map(\.text), ["Number", "Square"])
+            XCTAssertEqual(part.children.map { $0.children.map(\.scope) }, [["Column", "Column"]] + Array(repeating: [nil, nil], count: part.children.count - 1))
+        }
+        XCTAssertEqual(parts.flatMap { $0.children.dropFirst() }.map { $0.children.map(\.text) }, rows)
+    }
+
+    /// A row longer than a page goes on as a row of the next page's table,
+    /// none of its words lost or said twice. A header row so tall that it would
+    /// crowd out the rows is drawn once, and a table of a header row alone is one.
+    func testARowLongerThanAPageAndHeaderRowsOfEveryHeight() throws {
+        let story = counted(900, "story")
+        let table = ExportTable(rows: [["Name", "Story"], ["First", "short"], ["Long", story], ["Last", "end"]], hasHeaderRow: true)
+        let pdf = try export(ExportDocument(book: ExportBookDetails(title: "Rows", language: "en"), blocks: [.table(table)])).pdf
+        XCTAssertEqual(pdf.problems, [])
+        XCTAssertGreaterThan(pdf.pageCount, 1)
+        XCTAssertEqual(pdf.document.children.map(\.pages), (1...pdf.pageCount).map { [$0] })
+        XCTAssertEqual(pdf.document.children.map { $0.children.first?.children.map(\.text) }, Array(repeating: ["Name", "Story"], count: pdf.pageCount))
+        let rows = pdf.document.children.flatMap { $0.children.dropFirst() }.map { $0.children.map(\.text) }
+        XCTAssertEqual(rows.compactMap(\.first).filter { !$0.isEmpty }, ["First", "Long", "Last"])
+        XCTAssertEqual(words(rows.compactMap(\.last).joined(separator: " ")), words("short \(story) end"))
+
+        let alone = ExportTable(rows: [["Only", "Header"]], hasHeaderRow: true)
+        let tall = ExportTable(rows: [[counted(100, "head"), "Use"]] + (1...60).map { ["knot\($0)", "use\($0)"] }, hasHeaderRow: true)
+        let heads = try export(ExportDocument(book: ExportBookDetails(title: "Heads", language: "en"), blocks: [.table(alone), .table(tall)]), named: "Heads").pdf
+        XCTAssertEqual(heads.problems, [])
+        XCTAssertGreaterThan(heads.pageCount, 1)
+        XCTAssertEqual(heads.document.children.first?.children.map { $0.children.map(\.role) }, [["TH", "TH"]])
+        let headerCells = heads.document.children.dropFirst().flatMap(\.all).filter { $0.role == "TH" }
+        XCTAssertEqual(headerCells.map { words($0.text) }, [words(counted(100, "head")), ["Use"]])
+        XCTAssertEqual(heads.document.all.last { $0.role == "TR" }?.children.map(\.text), ["knot60", "use60"])
     }
 
     /// A paragraph that goes on over pages, with a link that does too, is one

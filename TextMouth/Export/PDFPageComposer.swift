@@ -35,6 +35,8 @@ enum PDFPageLook {
     static let cellPadding: CGFloat = 4
     /// The narrowest a table cell's words are set, however many columns.
     static let narrowestCell: CGFloat = 12
+    /// The tallest header row that is drawn again on every page of its table.
+    static let tallestRepeatedHeader = textHeight / 4
     /// The room a thematic break takes.
     static let breakHeight: CGFloat = 12
     /// How far above the page's lower edge its number's baseline is.
@@ -475,100 +477,105 @@ final class PDFPageComposer {
 
     // MARK: Tables
 
-    /// Draws `table` as a kid of `parent`: a grid of columns of one width, a
-    /// row moving to the next page whole when it fits a page, and going on
-    /// over the page's end when it does not. The first row's cells are header
-    /// cells that head their columns when the table has a header row.
+    /// Draws `table` under `parent`: a grid of columns of one width, a row
+    /// moving to the next page whole when it fits a page, and going on over the
+    /// page's end as a row of the next page when it does not.
+    ///
+    /// Each page's part of the table is a table element of its own, which
+    /// begins with the header row, its cells header cells that head their
+    /// columns. Apple's engine reads the rows a table has on another page than
+    /// its first as other rows' cells (`PDFStructure.putCutContentInSpans()`
+    /// says where that was measured), and a reader who comes to the table on a
+    /// later page meets the names of its columns there.
     private func draw(_ table: ExportTable, in parent: Int, left: CGFloat, width: CGFloat) throws {
-        let columnCount = table.rows.map(\.count).max() ?? 0
+        let columnCount = table.columnCount
         guard columnCount > 0 else { return }
         try drawPendingLabel()
-        let tableElement = structure.addElement(.table, in: parent)
         let columnWidth = width / CGFloat(columnCount)
         let padding = PDFPageLook.cellPadding
-        let contentWidth = max(columnWidth - 2 * padding, PDFPageLook.narrowestCell)
         // The cells that hold a picture are given as runs; every other as text.
-        var pictureCells: [Int: [ExportRun]] = [:]
-        for cell in table.pictureCells {
-            pictureCells[cell.row * columnCount + cell.column] = cell.runs.filter { !$0.isPlace }
+        let pictureCells = Dictionary(table.pictureCells.map { ([$0.row, $0.column], $0.runs) }) { first, _ in first }
+
+        /// The cells of the row `row`, each laid out no taller than `tallest`.
+        func cells(ofRow row: Int, tallest: CGFloat) -> [ArraySlice<Item>] {
+            ExportTable.cells(of: table.rows[row], columns: columnCount).enumerated().map { column, text in
+                inlineItems(
+                    of: pictureCells[[row, column]] ?? (text.isEmpty ? [] : [ExportRun(text)]),
+                    style: TextStyle(isStrong: table.hasHeaderRow && row == 0),
+                    width: max(columnWidth - 2 * padding, PDFPageLook.narrowestCell), tallest: tallest
+                )[...]
+            }
         }
-
-        for (rowIndex, row) in table.rows.enumerated() {
-            try cancellation.checkCancelled()
-            try autoreleasepool {
-                let isHeader = table.hasHeaderRow && rowIndex == 0
-                let rowElement = structure.addElement(.row, in: tableElement)
-                // Each cell's element, what it holds, and how much of that is drawn.
-                var cells: [(element: Int, items: [Item], drawn: Int)] = []
-                for column in 0..<columnCount {
-                    let element = structure.addElement(
-                        isHeader ? .headerCell : .dataCell, in: rowElement, attribute: isHeader ? .columnHeader : nil
-                    )
-                    let text = column < row.count ? row[column] : ""
-                    let runs = pictureCells[rowIndex * columnCount + column] ?? (text.isEmpty ? [] : [ExportRun(text)])
-                    let items = inlineItems(
-                        of: runs, style: TextStyle(isStrong: isHeader), width: contentWidth,
-                        tallest: PDFPageLook.textHeight - 2 * padding
-                    )
-                    cells.append((element, items, 0))
-                }
-
-                // A row that fits a page is not cut by a page's end.
-                let rowHeight = (cells.map { $0.items.reduce(0) { $0 + $1.height } }.max() ?? 0) + 2 * padding
-                if rowHeight <= PDFPageLook.textHeight { try ensureRoom(for: rowHeight) }
-                // The row is drawn in slices, one to a page, until every cell is drawn whole.
-                var isDrawn = false
-                while !isDrawn {
-                    let room = y - PDFPageLook.margin - 2 * padding
-                    // How many more of each cell's items fit, and how tall they are.
-                    var counts = [Int](repeating: 0, count: columnCount)
-                    var heights = [CGFloat](repeating: 0, count: columnCount)
-                    for (column, cell) in cells.enumerated() {
-                        for item in cell.items[cell.drawn...] {
-                            guard heights[column] + item.height <= room else { break }
-                            heights[column] += item.height
-                            counts[column] += 1
-                        }
-                    }
-                    let hasMore = cells.contains { $0.drawn < $0.items.count }
-                    if hasMore, counts.allSatisfy({ $0 == 0 }) {
-                        if !pageIsFresh {
-                            try newPage()
-                            continue
-                        }
-                        // Nothing fits even a whole page: one item of each cell is drawn all the same.
-                        for (column, cell) in cells.enumerated() where cell.drawn < cell.items.count {
-                            counts[column] = 1
-                            heights[column] = cell.items[cell.drawn].height
-                        }
-                    }
-                    let tallest = heights.max() ?? 0
-                    let sliceHeight = (tallest > 0 ? tallest : lineHeight(of: font(TextStyle()))) + 2 * padding
-                    if !hasMore { try ensureRoom(for: sliceHeight) }
-                    for column in cells.indices {
-                        var top = y - padding
-                        let cellLeft = left + CGFloat(column) * columnWidth + padding
-                        for item in cells[column].items[cells[column].drawn..<(cells[column].drawn + counts[column])] {
-                            draw(item, owner: cells[column].element, left: cellLeft, top: top)
-                            top -= item.height
-                        }
-                        cells[column].drawn += counts[column]
-                    }
-                    // The rules around the slice's cells are to be seen, not read.
-                    openArtifact()
-                    context.setLineWidth(0.5)
-                    for column in 0..<columnCount {
-                        context.stroke(CGRect(
-                            x: left + CGFloat(column) * columnWidth, y: y - sliceHeight, width: columnWidth, height: sliceHeight
-                        ))
-                    }
-                    closeMark()
-                    y -= sliceHeight
-                    pageIsFresh = false
-                    isDrawn = cells.allSatisfy { $0.drawn == $0.items.count }
-                    if !isDrawn { try newPage() }
+        /// The height of a row of `cells`: its tallest cell's, or a line's when they are all empty.
+        func rowHeight(of cells: [ArraySlice<Item>]) -> CGFloat {
+            let tallest = cells.map { $0.reduce(0) { $0 + $1.height } }.max() ?? 0
+            return (tallest > 0 ? tallest : lineHeight(of: font(TextStyle()))) + 2 * padding
+        }
+        /// Draws `cells` as a row of the table element `part`.
+        func drawRow(_ cells: [ArraySlice<Item>], isHeader: Bool, in part: Int) {
+            let row = structure.addElement(.row, in: part)
+            let height = rowHeight(of: cells)
+            for (column, items) in cells.enumerated() {
+                let cell = structure.addElement(isHeader ? .headerCell : .dataCell, in: row, attribute: isHeader ? .columnHeader : nil)
+                var top = y - padding
+                for item in items {
+                    draw(item, owner: cell, left: left + CGFloat(column) * columnWidth + padding, top: top)
+                    top -= item.height
                 }
             }
+            // The rules around the cells are to be seen, not read.
+            openArtifact()
+            context.setLineWidth(0.5)
+            for column in cells.indices {
+                context.stroke(CGRect(x: left + CGFloat(column) * columnWidth, y: y - height, width: columnWidth, height: height))
+            }
+            closeMark()
+            y -= height
+            pageIsFresh = false
+        }
+
+        // The header row, unless it is so tall that it would crowd out the rows on every page: then it is a row like the others.
+        let tallest = PDFPageLook.textHeight - 2 * padding
+        var header = table.hasHeaderRow ? cells(ofRow: 0, tallest: tallest) : []
+        if !header.isEmpty, rowHeight(of: header) > PDFPageLook.tallestRepeatedHeader { header = [] }
+        let headerHeight = header.isEmpty ? 0 : rowHeight(of: header)
+        // The table element of the page being drawn, and that page.
+        var part: (element: Int, page: Int)?
+        /// The table element of the page being drawn, which begins with the header row.
+        func partOfThisPage() -> Int {
+            if let part, part.page == structure.currentPage { return part.element }
+            let element = structure.addElement(.table, in: parent)
+            part = (element, structure.currentPage)
+            if !header.isEmpty { drawRow(header, isHeader: true, in: element) }
+            return element
+        }
+
+        for row in table.rows.indices.dropFirst(header.isEmpty ? 0 : 1) {
+            try cancellation.checkCancelled()
+            try autoreleasepool {
+                // What of the row is not drawn yet: it is drawn in slices, one to a page, when it does not fit a page.
+                var rest = cells(ofRow: row, tallest: tallest - headerHeight)
+                repeat {
+                    let whole = rowHeight(of: rest)
+                    let least = whole + headerHeight <= PDFPageLook.textHeight ? whole : rowHeight(of: rest.map { $0.prefix(1) })
+                    try ensureRoom(for: least + (part?.page == structure.currentPage ? 0 : headerHeight))
+                    let element = partOfThisPage()
+                    let room = y - PDFPageLook.margin - 2 * padding
+                    var slice = rest.map { items -> ArraySlice<Item> in
+                        var height: CGFloat = 0
+                        return items.prefix { height += $0.height; return height <= room }
+                    }
+                    // What does not fit a whole page is drawn all the same.
+                    if slice.allSatisfy(\.isEmpty) { slice = rest.map { $0.prefix(1) } }
+                    drawRow(slice, isHeader: table.hasHeaderRow && row == 0, in: element)
+                    rest = zip(rest, slice).map { $0.dropFirst($1.count) }
+                } while !rest.allSatisfy(\.isEmpty)
+            }
+        }
+        // A table of a header row alone.
+        if part == nil {
+            try ensureRoom(for: headerHeight)
+            _ = partOfThisPage()
         }
         addSpace(PDFPageLook.paragraphSpace)
     }
@@ -616,7 +623,12 @@ final class PDFPageComposer {
                 let link = piece.links.indices.contains(segment - 1) ? piece.links[segment - 1] : nil
                 var element = owner
                 if link != nil {
-                    element = piece.linkElements[segment] ?? structure.addElement(.link, in: owner)
+                    // A link in a table's header row is drawn again on the next page, as another cell's.
+                    if let made = piece.linkElements[segment], structure.elements[made].parent == owner {
+                        element = made
+                    } else {
+                        element = structure.addElement(.link, in: owner)
+                    }
                     piece.linkElements[segment] = element
                 }
                 openContent(of: element)
