@@ -472,8 +472,8 @@ final class PhoneSentFilesTests: XCTestCase {
             XCTAssertNil(model.errorMessage)
         } else {
             let message = try XCTUnwrap(model.errorMessage)
-            for name in extras + [ZipImportResult.originalKeptSentence] {
-                XCTAssertEqual(message.components(separatedBy: name).count, 2, message)
+            for words in [ArchiveLeftoversWording.notImported(result.failures.map(\.fileName)), ZipImportResult.originalKeptSentence] {
+                XCTAssertEqual(message.components(separatedBy: words).count, 2, message)
             }
             XCTAssertFalse(message.contains("Track.VTT"), message)
         }
@@ -506,9 +506,23 @@ final class PhoneSentFilesTests: XCTestCase {
         XCTAssertTrue(result.keepsOriginal)
         XCTAssertEqual(result.failures.map(\.fileName).sorted(), names.sorted())
         let summary = try XCTUnwrap(result.failureSummary)
-        for name in names + [TranscriptionWording.howToAttach(), ZipImportResult.originalKeptSentence] {
-            XCTAssertEqual(summary.components(separatedBy: name).count, 2, summary)
+        let leftOut = ArchiveLeftoversWording.notImported(result.failures.map(\.fileName))
+        for words in [leftOut, TranscriptionWording.howToAttach(), ZipImportResult.originalKeptSentence] {
+            XCTAssertEqual(summary.components(separatedBy: words).count, 2, summary)
         }
+    }
+
+    /// An archive with a cover in each of a hundred folders says so in one short sentence, and calls none of them failed.
+    func testManyCoversAreToldShortly() throws {
+        let covers = Array(repeating: ZipImportFailure.companion("cover.jpg"), count: 100)
+        let others = (1...6).map { ZipImportFailure.companion("Disc \($0).cue") }
+        let result = ZipImportResult(books: [], failures: covers + others)
+        XCTAssertEqual(result.failedCount, 0)
+        XCTAssertTrue(result.keepsOriginal)
+        let summary = try XCTUnwrap(result.failureSummary)
+        XCTAssertTrue(summary.contains(
+            "“cover.jpg”, “Disc 1.cue”, “Disc 2.cue”, “Disc 3.cue”, “Disc 4.cue”, and 2 more."
+        ), summary)
     }
 
     /// The RAR fixture and the same checks run in both test bundles.

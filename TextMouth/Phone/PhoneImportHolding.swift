@@ -151,7 +151,7 @@ struct PhoneImportRecord: Codable, Equatable {
               let index = record.entries.firstIndex(where: { $0.copyPath == archive.path }) else { return }
         if let result {
             record.entries[index].finished = FinishedArchive(
-                imported: result.books.count, skipped: result.skippedDuplicates, failed: result.failures.count
+                imported: result.books.count, skipped: result.skippedDuplicates, failed: result.failedCount
             )
         } else {
             record.entries.remove(at: index)

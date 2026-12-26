@@ -797,6 +797,10 @@ struct ZipImportResult {
     /// the ZIP is neither deleted nor offered for deletion.
     var tookOnlyPartOfABook = false
 
+    /// How many files failed to import, as the batch's end counts them. A
+    /// cover or a transcript that stayed in the archive didn't fail.
+    var failedCount: Int { failures.lazy.filter { !$0.isCompanion }.count }
+
     /// Whether the batch ran to its end without bringing a book into the
     /// library and without anything in it failing: every book it found was
     /// already in the library, or it found none. `failureSummary` is nil for
@@ -870,9 +874,11 @@ struct ZipImportResult {
         var lines = [SentenceWording.joined(sentences)] + ImportedBookNotice.lines(for: notices)
         // A skipped companion did not fail to read. Say what was left out and
         // how to get it, once for the whole batch, including unmatched captions.
-        let names = failures.filter(\.isCompanion).map(\.fileName)
+        // Each folder can hold a cover of one name, which is said once.
+        var seen: Set<String> = []
+        let names = failures.filter(\.isCompanion).map(\.fileName).filter { seen.insert($0).inserted }
         if !names.isEmpty {
-            lines.append(ArchiveLeftoversWording.notImported(names, namingAll: true))
+            lines.append(ArchiveLeftoversWording.notImported(names))
             if names.contains(where: { TimedTextFormat.cueFileFormat(forExtension: ($0 as NSString).pathExtension) != nil }) {
                 lines.append(TranscriptionWording.howToAttach())
             }

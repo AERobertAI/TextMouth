@@ -708,10 +708,8 @@ enum ArchiveLeftoversWording {
 
     /// What an archive holds beside the one book imported from it and
     /// TextMouth didn't import, by `names`, the first few by name (`CountWording.quotedNames(_:)`).
-    /// A batch accounts for each file individually, even beyond the usual five.
-    static func notImported(_ names: [String], namingAll: Bool = false) -> String {
-        let listed = namingAll ? CountWording.list(names.map { "“\($0)”" }) : CountWording.quotedNames(names)
+    static func notImported(_ names: [String]) -> String {
         // Translators: Two sentences about an archive that holds other files than the DAISY book or audiobook that was imported from it. %@ is one or more names of files or folders in curly quotes, listed as a sentence lists them. After importing one book, they follow the sentence that the original file was kept; in the alert about a ZIP batch, the name of the book's folder or file and a colon come first.
-        return InterfaceText.line("daisyArchive.notImported", "Not imported from the archive: \(listed). To import the rest, unzip the archive.")
+        InterfaceText.line("daisyArchive.notImported", "Not imported from the archive: \(CountWording.quotedNames(names)). To import the rest, unzip the archive.")
     }
 }
