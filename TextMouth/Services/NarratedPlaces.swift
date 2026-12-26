@@ -26,23 +26,21 @@ enum NarratedPlaces {
     /// Why a replacement could not move the old copy's places to the recording: nothing was replaced, and the question
     /// stays.
     struct NotMoved: LocalizedError, Equatable {
-        var errorDescription: String? {
-            // Translators: Error shown when Replace Existing could not find where the new copy, an audiobook, reads the words at the reading position and bookmarks of the library's copy, which is read aloud from text. Nothing was replaced.
-            InterfaceText.line("narratedPlaces.notMoved", "TextMouth couldn't work out where the new copy's recording reads the places saved in your library's copy, so it left both copies as they are.")
-        }
+        /// Leave both copies untouched and say why the move failed.
+        var errorDescription: String? { NarratedPlacesWording.notMoved }
     }
 
     /// The old copy's places as the recording keeps them.
     struct Moved {
         /// The places, each a time.
         var places: PlaceRelocator.Places
-        /// Those whose own words the recording doesn't read.
+        /// Those that couldn't be matched exactly.
         var putNear = PutNear()
     }
 
-    /// The places that went only to the words nearest to theirs, which can be in another chapter, and the skipped headings
-    /// that wait since the recording has none like them (FU111): the listener hears of both once the recording is in the
-    /// library, since nothing there says that a place isn't the one they marked, or that a section may be read again.
+    /// The places at nearby words or at the same fraction of the recording, and the skipped headings that couldn't be
+    /// matched (FU111). The listener hears of both once the recording is in the library, since nothing there says
+    /// that a place isn't the one they marked, or that a section may be read again.
     struct PutNear: Equatable, Sendable {
         /// Whether the reading position is one.
         var hasPosition = false
@@ -53,23 +51,7 @@ enum NarratedPlaces {
 
         /// What the listener hears, or nil when every place is at its own words and every skip has its heading. Bookmarks
         /// are named by their numbers, as a note may be long or empty.
-        var sentence: String? {
-            var sentences: [String] = []
-            if hasPosition {
-                // Translators: Said after Replace Existing put an audiobook in place of a copy read aloud from text, when the audiobook's recording doesn't read the words at the listener's reading position.
-                sentences.append(InterfaceText.line("narratedPlaces.positionPutNear", "Your reading position is at the nearest words the recording reads, because it doesn't read the ones where you were."))
-            }
-            if !bookmarkNumbers.isEmpty {
-                let names = CountWording.firstNames(bookmarkNumbers.map(BookExportWording.untitledBookmark(number:)))
-                // Translators: Said after Replace Existing put an audiobook in place of a copy read aloud from text, when the audiobook's recording doesn't read the words at some of the listener's bookmarks. %1$lld is how many bookmarks; %2$@ lists them by number, such as "Bookmark 2 and Bookmark 5".
-                sentences.append(InterfaceText.line("narratedPlaces.bookmarksPutNear", "\(number: bookmarkNumbers.count) bookmarks are at the nearest words the recording reads, because it doesn't read their own: \(names)."))
-            }
-            if !waitingHeadings.isEmpty {
-                // Translators: Said after Replace Existing put an audiobook in place of a copy read aloud from text, when the listener had TextMouth skip sections of that copy whose headings the audiobook doesn't have. %@ lists those headings in quotation marks, one or more, such as "“Notes” and “Index”".
-                sentences.append(InterfaceText.line("narratedPlaces.cannotBeSkipped", "Can't be skipped in the recording, because it has no such heading: \(CountWording.quotedNames(waitingHeadings))."))
-            }
-            return sentences.isEmpty ? nil : SentenceWording.joined(sentences)
-        }
+        var sentence: String? { NarratedPlacesWording.report(self) }
     }
 
     // MARK: The Recording
@@ -392,4 +374,32 @@ private extension ReadingPosition {
 private extension Bookmark {
     /// The place in the text it was saved in.
     var textPlace: TextPlace { TextPlace(chapter: chapterIndex, offset: characterOffset) }
+}
+
+/// Say only what TextMouth could match. An estimate can be the same fraction of a recording with no transcript.
+private enum NarratedPlacesWording {
+    /// Both copies remain when even an estimate is impossible.
+    static var notMoved: String {
+        // Translators: Error shown when Replace Existing could not find where the new copy, an audiobook, reads the words at the reading position and bookmarks of the library's copy, which is read aloud from text. Nothing was replaced.
+        InterfaceText.line("narratedPlaces.notMoved", "TextMouth couldn't find your saved places in the recording. Both copies are unchanged.")
+    }
+
+    /// Tell the listener which places are approximate and which previously skipped headings need attention.
+    static func report(_ moved: NarratedPlaces.PutNear) -> String? {
+        var sentences: [String] = []
+        if moved.hasPosition {
+            // Translators: After Replace Existing moved the reading position from text to an estimated time in the recording. The words may be missing, or the recording may have no transcript.
+            sentences.append(InterfaceText.line("narratedPlaces.positionPutNear", "Your reading position in the recording is approximate."))
+        }
+        if !moved.bookmarkNumbers.isEmpty {
+            let names = CountWording.firstNames(moved.bookmarkNumbers.map(BookExportWording.untitledBookmark(number:)))
+            // Translators: After Replace Existing moved bookmarks from text to estimated times in the recording. %1$lld is how many bookmarks and %2$@ lists them by number, such as "Bookmark 2 and Bookmark 5".
+            sentences.append(InterfaceText.line("narratedPlaces.bookmarksPutNear", "\(number: moved.bookmarkNumbers.count) bookmarks moved to estimated times in the recording. \(names)."))
+        }
+        if !moved.waitingHeadings.isEmpty {
+            // Translators: TextMouth couldn't match the sections to skip after switching from text to a recording. %@ lists their headings in quotation marks, one or more, such as "“Notes” and “Index”".
+            sentences.append(InterfaceText.line("narratedPlaces.cannotBeSkipped", "TextMouth couldn't find where to skip \(CountWording.quotedNames(moved.waitingHeadings)) in the recording."))
+        }
+        return sentences.isEmpty ? nil : SentenceWording.joined(sentences)
+    }
 }

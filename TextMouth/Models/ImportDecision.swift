@@ -512,11 +512,10 @@ struct ImportDecisionWording: Equatable {
 
     /// What Replace Existing keeps of a copy read from text when the new one
     /// is a recording of its words, as a narrated EPUB is (FU83): its places,
-    /// moved to where they are read (`NarratedPlaces`), but not its voice
-    /// and speed.
+    /// moved to where they are read or to an estimated time (`NarratedPlaces`), but not its voice and speed.
     static var replacingWithNarrationSentence: String {
-        // Translators: Part of the question asked about a duplicate where the library's copy is read aloud from text and the new copy is an audiobook of the same words, recorded by the book's publisher: what Replace Existing keeps of the library's copy. "The existing copy" is the library's copy.
-        InterfaceText.line("importDecision.replacingWithNarrationSentence", "The new copy plays the book's own recording instead of reading it aloud from text. Replacing keeps the existing copy's reading position and bookmarks with their notes, moved to where the recording reads those words or the nearest ones, and its folder and place on the reading list, but not its settings.")
+        // Translators: What Replace Existing keeps when an audiobook replaces its text version. A bookmark or reading position may move to an estimated time if TextMouth can't match the words.
+        InterfaceText.line("importDecision.replacingWithNarrationSentence", "The new copy plays the book's recording. Replacing the text copy moves your reading position and bookmarks to matching words or estimated times. You keep your bookmark notes, folder and place on the reading list. Settings for this book don't carry over.")
     }
 
     /// What Replace Existing keeps of the library's copy, in the format
