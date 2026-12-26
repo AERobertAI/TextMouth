@@ -2065,6 +2065,27 @@ final class StoreUpdateTests: XCTestCase {
         XCTAssertEqual(try world.backup.back(up: world.first, bookID: heir.id).manifest.madeWithout, [heir.version])
     }
 
+    /// Three books use the package. Another device's edition of the first came into it, the first left, and then the second,
+    /// before anything went up as the second's. The second's pointer lists that book's own file, which is the third's too,
+    /// and says that the file here wasn't made from it. So it is no change made here for the third either, and the other
+    /// devices keep the third's own file beside the edition.
+    func testAnEditionHandedOnTwiceIsStillNoChangeMadeHere() async throws {
+        let world = try await makeWorld(), third = try addSharingBook(to: world), second = try addSharingBook(to: world)
+        let named = try XCTUnwrap(StoreFetch.pointer(in: world.first)).manifest
+        let elsewhere = try await download((bookID, named), in: world)
+        let edition = try nextVersion(of: bookID, in: elsewhere, by: world.secondBackup) {
+            try self.write("Another edition of the former book.", as: Name.book, in: $0)
+        }
+        _ = try await world.fetch.update(package: world.first, to: edition.manifestName, takesDerivedText: false)
+
+        try await handOver(to: second, in: world)
+        XCTAssertEqual(StoreFetch.pointer(in: world.first)?.madeWithout, [second.version])
+        try await handOver(to: third, in: world)
+        XCTAssertEqual(StoreFetch.pointer(in: world.first)?.bookID, third.id)
+        XCTAssertEqual(try world.backup.back(up: world.first, bookID: third.id).manifest.madeWithout, [third.version])
+        XCTAssertEqual(try keptFiles(in: world.first), ["The book, as it was first imported."])
+    }
+
     /// Another device gave the former book an edition with a shortened track, which came into the package. The book that stays
     /// has had two versions with the same files of its own, and the edition goes up as its next. Each device that holds one
     /// of the two keeps those files beside the edition, the one that was off since the first version too. So does this one,

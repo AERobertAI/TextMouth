@@ -2060,6 +2060,42 @@ final class SyncChangedContentTests: XCTestCase {
         }
     }
 
+    /// TextMouth was stopped as an edition of the other book came into the package: its text is in place, and its picture
+    /// descriptions were still to come. The listener removes that book before the next sync. The rest of the edition comes
+    /// first. Handed over as it was, the package gave the book that stays the new text with the old descriptions, on every
+    /// device (B328).
+    func testAnEditionCutShortComesWholeBeforeThePackageIsHandedOver() async throws {
+        let world = try await makeWorld(), edition = "Another edition of the other book.", pictures = "{\"pictures\":7}"
+        let other = try await addSharingBook(to: world), phonePackage = try package(of: other, on: world.phone)
+        try write(edition, as: Name.book, in: phonePackage)
+        try write(pictures, as: Name.descriptions, in: phonePackage)
+        await sync(world.phone)
+
+        // As the stop leaves it: the pointer follows the file that came, and says which one was on its way.
+        let coming = try XCTUnwrap(StoreFetch.pointer(in: phonePackage)).files.filter { [Name.book, Name.descriptions].contains($0.path) }
+        var stopped = try XCTUnwrap(StoreFetch.pointer(in: world.macPackage))
+        try write(edition, as: Name.book, in: world.macPackage)
+        stopped.files = try stopped.files.map { file in
+            guard file.path == Name.book else { return file }
+            var landed = try XCTUnwrap(coming.first { $0.path == Name.book })
+            landed.modified = StoreFetch.modified(world.macPackage.appendingPathComponent(Name.book))
+            return landed
+        }
+        stopped.arriving = StorePointer.Arrival(files: coming.filter { $0.path == Name.descriptions })
+        try StoreFetch.write(stopped, in: world.macPackage)
+
+        world.mac.host.library.removeBook(id: other)
+        for _ in 0..<2 {
+            await sync(world.mac)
+            await sync(world.phone)
+        }
+        XCTAssertEqual(StoreFetch.pointer(in: world.macPackage)?.bookID, world.bookID)
+        for package in [world.macPackage, world.phonePackage] {
+            XCTAssertEqual(text(of: Name.book, in: package), edition)
+            XCTAssertEqual(text(of: Name.descriptions, in: package), pictures)
+        }
+    }
+
     /// Another device's version changes the files of the whole package. So it waits while any book of it is in use (B342).
     func testAnUpdateWaitsForEveryBookOfThePackage() async throws {
         let world = try await makeWorld(), edition = "The other book, corrected on the iPhone."
