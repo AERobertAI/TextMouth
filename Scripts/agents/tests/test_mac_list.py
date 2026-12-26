@@ -171,6 +171,31 @@ class OlderSenderTests(MacListCase):
                 self.assertEqual(self.gh_calls(), [])
                 self.assertEqual(self.pushed_refs(), {})
 
+    def test_a_torn_pending_record_cannot_turn_an_incomplete_collection_into_a_pass(self):
+        """An older sender wrote in place. Its last mail update could stop while a failed job's result was still due."""
+        for name in ("a", "b"):
+            passed = self.run / name / f"part-{name}.1.2.1.1"
+            passed.mkdir(parents=True)
+            (passed / "part.json").write_text(json.dumps({"name": name, "verdict": "PASSED"}))
+        pending = self.results / github_run.PENDING_FILE
+        entries = [practice("a"), practice("b")]
+        for broken in ('{"run_id":7', '{"mailed":["b"]}'):
+            pending.write_text(broken)
+            for command, args in (("status", []), ("send", ["--dry-run"]), ("send", [])):
+                with self.subTest(broken=broken, command=command, args=args):
+                    if command == "status":
+                        status, said = self.do(command, self.results)
+                    else:
+                        status, said = self.do(command, self.results, "--resume-at", self.head, *args, entries=entries)
+                    self.assertEqual(status, 1, said)
+                    self.assertIn("pending.json", said)
+                    self.assertEqual(pending.read_text(), broken)
+        self.assertEqual(self.gh_calls(), [])
+        self.assertEqual(self.pushed_refs(), {})
+        # A completed collection explicitly empties the record, which is safe to read.
+        github_run.write_record(pending, None)
+        self.assertEqual(self.do("send", self.results, entries=entries)[0], 0)
+
     def test_logs_fit_the_live_senders_folder_without_touching_its_list_mail_or_lock(self):
         """One specific stuck part, no other download, no mail and no pushes from the helper."""
         records = [self.results / name for name in (github_run.PENDING_FILE, github_run.LIST_FILE)]

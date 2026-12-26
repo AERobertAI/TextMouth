@@ -241,6 +241,9 @@ If two jobs did the same part, it still looks for the other result because a fai
 You can repeat the command after each interruption while GitHub still has the results.
 When every part has a result and the sender cannot verify the pending run, it stops without sending another request.
 
+If an older sender stopped halfway through writing `pending.json`, both commands and `status` report the unreadable file.
+Keep it for recovery because a job's failure may still be waiting on GitHub.
+
 ## Known limits
 <!-- id: shared-list-limits; keys: workaround, sent twice, idle, take back, workflow guard, SSH, tmate, terms; src: Scripts/agents/runner_list.py, Scripts/agents/github_run.py -->
 

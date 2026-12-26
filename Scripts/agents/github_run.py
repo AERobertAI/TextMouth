@@ -1027,13 +1027,22 @@ def request_key(cwd, parent, request):
             "request": {name: value for name, value in request.items() if name not in REQUEST_KEYS_NOT_TESTED}}
 
 
-def read_record(path):
-    """The run recorded in the file `path`, or None when there is none, it cannot be read, or it is not a record."""
+def read_record(path, *, strict=False):
+    """Return the run, or None for a missing or cleared record. A train can ignore a damaged record too.
+    When checking a list, use strict so a write interrupted in an older sender cannot hide an outstanding result."""
     try:
         record = json.loads(Path(path).read_text(encoding="utf-8"))
-    except (OSError, ValueError):
+        if record == {}:
+            return None
+        if not isinstance(record, dict) or not record.get("run_id"):
+            raise ValueError("missing run id")
+        return record
+    except FileNotFoundError:
         return None
-    return record if isinstance(record, dict) and record.get("run_id") else None
+    except (OSError, ValueError, RecursionError) as error:
+        if strict:
+            raise RemoteFailure(f"cannot tell whether all results arrived. Could not read {Path(path).name} ({error})") from error
+        return None
 
 
 def _replace_text(path, text):
@@ -1489,7 +1498,7 @@ def check_list_folder(destination, key=None):
     """Return the list and its checked pending record, allowing for added parts and parts already collected."""
     destination = Path(destination)
     own = read_list(destination)
-    pending = read_record(destination / PENDING_FILE)
+    pending = read_record(destination / PENDING_FILE, strict=True)
     for source, record in ((destination, key), (destination / PENDING_FILE, pending)):
         if record is None:
             continue

@@ -236,7 +236,7 @@ def standing(folder, now=None, with_lost=True):
     Without `with_lost`, GitHub is not asked for failed jobs' annotations, which only the status lines for lost Macs need."""
     folder = Path(folder)
     listed, results = shared_list.parts(github_run.read_list(folder)["request"], most=None), shared_list.results(folder)
-    run = github_run.read_record(folder / github_run.PENDING_FILE)
+    run = github_run.read_record(folder / github_run.PENDING_FILE, strict=True)
     marks, macs, at_work = marks_of([], listed), [], []
     if run:
         jobs, marks = github_run.jobs_of(run["run_id"]), marks_of(github_run.artifacts_of(run["run_id"]), listed)
