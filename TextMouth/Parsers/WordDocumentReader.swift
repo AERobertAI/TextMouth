@@ -340,8 +340,8 @@ package enum WordDocumentReader {
             comments = WordComments.shown(
                 of: stories.comments, references: try? fib.range(of: .commentReferences, in: table),
                 texts: try? fib.range(of: .commentText, in: table), authors: try? fib.range(of: .commentAuthors, in: table),
-                in: table, isNotShown: isNotShown
-            ).map { comment -> Segment in (comment.range, false, MarginWording.comment(by: comment.author)) }
+                in: table, leadForAuthor: MarginWording.comment(by:), isNotShown: isNotShown
+            ).map { comment -> Segment in (comment.range, false, comment.lead) }
         }
         var written = try write(segments, includesPages: includesPages, margins: margins)
         if !written.hasWords, pieces.characterCount > textEnd {

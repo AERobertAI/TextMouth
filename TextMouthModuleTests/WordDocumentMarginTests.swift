@@ -199,6 +199,31 @@ final class WordDocumentMarginTests: XCTestCase {
         XCTAssertEqual(try heard(builder, as: .headersAndFooters), ["Words go on", "A note", "An endnote", "A box"])
     }
 
+    /// A long name stored once must also be formatted just once, however
+    /// often the comments refer to it before the writer limits its output.
+    func testCommentsShareTheIntroductionOfOneAuthor() throws {
+        var builder = WordDocumentBuilder()
+        let name = String(repeating: "Verbruggen ", count: 500)
+        let count = 100
+        addComments((0..<count).map { ($0, 0, [Paragraph("Yes")]) }, by: [name], to: &builder)
+        let references = try XCTUnwrap(builder.extraStructures[.commentReferences])
+        let texts = try XCTUnwrap(builder.extraStructures[.commentText])
+        let authors = try XCTUnwrap(builder.extraStructures[.commentAuthors])
+        let table = OLEBytes(references + texts + authors)
+        let start = references.count + texts.count
+        var introductions = 0
+        let comments = WordComments.shown(
+            of: 0..<(count * 4), references: 0..<references.count, texts: references.count..<start, authors: start..<table.count,
+            in: table, leadForAuthor: { author in
+                introductions += 1
+                return MarginWording.comment(by: author)
+            }, isNotShown: { $0.map { _ in false } }
+        )
+        XCTAssertEqual(comments.count, count)
+        XCTAssertEqual(introductions, 1)
+        XCTAssertEqual(comments.last?.lead, MarginWording.comment(by: name))
+    }
+
     /// Tables of the comments that do not fit read them as one of nobody's:
     /// no words are lost to damage.
     func testDamagedCommentTables() throws {
