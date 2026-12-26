@@ -68,14 +68,20 @@ package enum AudioTrackList {
         /// Require one matching path, falling back to a unique bare name.
         /// Never interpret a URL, an absolute path or a parent step.
         func track(named cell: String) -> String? {
-            let path = cell.replacingOccurrences(of: "\\", with: "/").lowercased()
-            guard !path.hasPrefix("/"), !path.hasSuffix("/"), !path.contains(":") else { return nil }
+            let spelling = cell.lowercased()
+            let path = spelling.replacingOccurrences(of: "\\", with: "/")
+            guard !path.hasPrefix("/"), !path.hasSuffix("/"), !path.hasSuffix("/."), !path.contains(":") else { return nil }
             let parts = path.split(separator: "/").filter { $0 != "." }
             guard !parts.isEmpty, !parts.contains("..") else { return nil }
             let key = parts.joined(separator: "/")
-            let matches = prefixes.compactMap { paths[$0 + key] }
+            var matches = prefixes.compactMap { paths[$0 + key] }
+            // A backslash can be a Windows separator or a literal part of
+            // an archived name. Both spellings must not select recordings.
+            if spelling != path { matches += prefixes.compactMap { paths[$0 + spelling] } }
             guard matches.count <= 1 else { return nil }
-            let candidates = matches.first ?? (parts.count == 1 ? names[key] : nil)
+            // "./01.wav" names a location. Only "01.wav" can stand for
+            // the sole track with that name elsewhere in the archive.
+            let candidates = matches.first ?? (path.contains("/") ? nil : names[key])
             guard let candidates, candidates.count == 1, let path = candidates.first else { return nil }
             return location?.name(ofTrackAt: path) ?? path
         }

@@ -59,6 +59,21 @@ final class AudioTrackListTests: XCTestCase {
         XCTAssertNil(try list("01.wav", tracks: ["01.wav", "CD/01.wav"], named: "CD/Index.csv"))
     }
 
+    /// Only a bare name may stand for a recording in another directory.
+    /// A Windows path can also name a file whose own name has a backslash.
+    func testExplicitTrackPathsCannotPickAnUnrelatedRecording() throws {
+        let tracks = ["CD 2/01.wav"]
+        let index = "CD 1/Index.csv"
+        let first = [AudioManifestEntry.track(AudioManifestTrack(file: "CD 2/01.wav"))]
+        XCTAssertEqual(try list("01.wav", tracks: tracks, named: index)?.tracks, first)
+        XCTAssertNil(try list("./01.wav", tracks: tracks, named: index))
+        XCTAssertNil(try list("a.wav/."))
+        XCTAssertEqual(try list(#"CD 2\01.wav"#, tracks: tracks)?.tracks, first)
+        let literal = try list(#"CD 2\01.wav"#, tracks: [#"CD 2\01.wav"#])
+        XCTAssertEqual(literal?.tracks, [.track(AudioManifestTrack(file: #"CD 2\01.wav"#))])
+        XCTAssertNil(try list(#"CD 2\01.wav"#, tracks: tracks + [#"CD 2\01.wav"#]))
+    }
+
     /// Spaces at the start of a path are legal in an archive. Removing one
     /// can silently give a different recording the title and playing order.
     func testLeadingSpaceInATrackNameSurvivesCSVAndWorkbookReading() throws {
