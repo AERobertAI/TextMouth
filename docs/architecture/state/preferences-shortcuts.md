@@ -136,17 +136,21 @@ A change of either in the store reaches the manager through its PreferenceObserv
   The Bookmarks menu (App/MenuCommands.swift) titles each of its items from its ShortcutAction raw value, so the menu, the Shortcuts tab, and config.json cannot name a command differently.
 
 ## A hardware keyboard on iPhone
-<!-- id: phone-keyboard-routing; keys: Command-Slash, Quick Nav, Space, double press, Escape; src: TextMouth/Platform/iOS/App/TextMouthAppDelegate.swift, TextMouth/Platform/iOS/App/MagicTapWindow.swift, TextMouthiOSUITests/ScreenOpeningUITests.swift, TextMouthiOSTests/PhoneShortcutTests.swift, TextMouth/Platform/iOS/App/PhoneShortcuts.swift, TextMouth/Platform/iOS/Views/Settings/PhoneShortcutSettings.swift, TextMouth/Services/KeyboardShortcutManager.swift, TextMouth/Platform/iOS/App/PhoneShortcutKeys.swift, TextMouthiOSTests/PhoneShortcutKeysTests.swift, TextMouth/Platform/iOS/Views/Import/PhoneAddToLibrarySheet.swift, TextMouth/Platform/iOS/Views/Reader/PhoneBookmarksSheet.swift -->
+<!-- id: phone-keyboard-routing; keys: Command-Slash, Quick Nav, Space, double press, Escape; src: TextMouth/Platform/iOS/App/TextMouthAppDelegate.swift, TextMouth/Platform/iOS/App/MagicTapWindow.swift, TextMouthiOSUITests/ScreenOpeningUITests.swift, TextMouthiOSTests/PhoneShortcutTests.swift, TextMouth/Platform/iOS/App/PhoneShortcuts.swift, TextMouth/Platform/iOS/Views/Settings/PhoneShortcutSettings.swift, TextMouth/Services/KeyboardShortcutManager.swift, TextMouth/Platform/iOS/App/PhoneShortcutKeys.swift, TextMouthiOSTests/PhoneShortcutKeysTests.swift, TextMouth/Platform/iOS/Views/Import/PhoneAddToLibrarySheet.swift, TextMouth/Platform/iOS/Views/Reader/PhoneBookmarksSheet.swift, TextMouth/Platform/iOS/Views/PhoneSheetButton.swift -->
 
 `PhoneShortcuts` filters bindings to the screen's commands and checks availability and target again at dispatch.
 The shared `ShortcutPressDispatcher` handles double presses.
 While a keyboard is connected (`PhoneHardwareKeyboard`), menus, VoiceOver actions, and the hints of buttons name the keys their screen takes (`PhoneShortcuts.namedKeys(of:on:)`).
+A menu shows them as an item's second line (`PhoneMenuItem`), and an action says them after its name.
 The Add to Library sheet takes the Library's keys for its own choices (`PhoneShortcuts.imports`), so that a press does what the row's hint says (B200).
 `PhoneBookmarksSheet` takes Add Bookmark's key the same way while its list is empty.
 The app replaces UIKit's Preferences menu so Command-Comma reaches the Library's `PhoneShortcuts.openSettings` without opening Apple's Settings.
 In Book Information the visible Save button takes Command-Return.
 While only sheets cover the reader or the Library, the front sheet takes the keys a Mac sheet takes (`PhoneShortcuts.inSheet`, FU89), except while a text field has the keyboard; another sheet's key replaces the open sheet unless Book Info or Export is open.
-A menu shows them as an item's second line (`PhoneMenuItem`), and an action says them after its name.
+With VoiceOver, Space in a sheet presses the element VoiceOver is on, as in the Mac's sheets, and does nothing on one that can't be pressed (`MagicTapWindow.pressVoiceOversElement(_:)`).
+For that it needs only a screen in front that `phoneSheetKeys(escape:)` marks, as `phoneSheetEscape(perform:)` does too.
+So Space also works in a sheet over an editor, where the other keys of a Mac sheet don't (`sheetInFront`).
+A key of the screen itself comes first, and in a menu, an alert, or a field being typed in Space stays UIKit's.
 A Shift fallback on a skip asks for the second step.
 The recorder checks the completed binding against the action and scope, including the requirement for Command or Control on destructive actions.
 `PhoneTitleNavigation` caches rows by revision and article setting and leaves idle Space for playback.
