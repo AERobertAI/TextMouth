@@ -30,3 +30,15 @@ Moved from TODO-2026-09-04.md, line 5878 of the version this import read, where 
 ### 2026-12-26, orchestrator, 1 line
 
 Closed as done: merged in 9c006aea8.
+
+### 2026-12-26, orchestrator, at c0ab5aeb9 (main), 9 lines
+
+0.6.14 reads email (.eml and .mbox) on both apps as one book with a heading for each message.
+
+Limits that stay:
+- A single message, and the text of the whole book, may have 64 MB each.
+- Attachments are named and not read, and pictures from the web are never fetched.
+- A mailbox that Mail on a Mac exports is a folder. Import Folder takes it.
+- TextMouth 0.6.13 and older can't read such a book and leaves it out of the library. Its record is kept for the next update.
+
+So far it was tried with made-up messages only.
