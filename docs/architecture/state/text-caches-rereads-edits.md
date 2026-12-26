@@ -58,7 +58,7 @@ Reading a book again in another encoding (encodingchoice): the one-book form of 
      The old content.md goes back since the record still describes it and no later load should take the new reading for text changed by hand.
      Committing the record first would not do, because the record's fingerprint of content.md exists only after the write.
      A put-back that fails logs a line with the tag TEXT_ENCODING_CHANGED.
-  7. The result, a TextEncodingReread (readAgain, with a TextCacheUpdate, the reading for VoiceOver, and the copy kept, or refused, with the sentence), returns to the main actor.
+  7. The result, a TextReread (readAgain, with a TextCacheUpdate, the reading for VoiceOver, and the copy kept, or refused, with the sentence), returns to the main actor.
      LibraryViewModel.applyTextCacheUpdate(_:atOnce: true) gives the row the analysis whether or not a reader has the book open, after flushing the summaries waiting for it (analysisSummaries.flush()) so none lands over it.
      It tells a reader that has the book open through LibraryBookUpdates.textReplaced.
      Which readers have it open is asked at the commit, from the work's thread (audioEditActivity.isOpenInReader, as the batch asks it), so a reader opened during the read is given the new text too.

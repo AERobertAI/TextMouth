@@ -174,9 +174,9 @@ The feed reader's interface in a Library window (FR03).
 
 - How others observe it: FeedWording words every row, sheet, command, and announcement, each label made by a function the hosted tests pin, since SwiftUI builds the spoken labels of its own text and buttons only for a connected assistive app.
   FeedWording.countsPhrase is the one count of a feed's items:
-  - its size first (sizePhrase(listed:total:noun:), the items listed, FeedItemCounts.listed, of FeedItemCounts.total, with the word FeedWording.listedNote: "10 of 381 episodes listed", "10 of more than 2000 episodes listed", or, while every entry is listed or the size is unknown, "12 episodes"),
+  - its size first (sizePhrase(listed:total:noun:), the items listed, FeedItemCounts.listed, of FeedItemCounts.total: "10 of 381 episodes listed", "10 of more than 2000 episodes listed", or, while every entry is listed or the size is unknown, "12 episodes"),
   - then the items downloaded, downloading, and new,
-  - and last those not played (unplayedNote: "unread" for articles),
+  - and last those not played ("5 unplayed", or "5 unread" for articles),
   - each count of 0 left out but the size.
   The Feeds rows, FeedCenter.folderSummary for the summary bar, entering the folder, Feed Info's items line, Speak Info (LibraryInfoWording adds nothing of its own), FolderRow(feedCounts:), and the Folders rotor all say it, and FeedWording.subscribed(title:counts:) says the size alone.
   A feed the listener unsubscribed from says so (FeedItemCounts.isSubscribed):

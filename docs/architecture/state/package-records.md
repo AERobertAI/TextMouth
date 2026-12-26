@@ -119,6 +119,7 @@ Hand edits (FR06): which of a book's metadata fields the user edited by hand.
 
 - Owner: Book.handEdits, a Book.HandEdits (Models/Book.swift, under Hand Edits), on the row and, as BookMetadata.handEdits, in bookInfo.json.
   It holds the Book.MetadataFields edited (title, author, publisher, publicationDate, audioAlbum, audioGenre, and audioYear), kept in MetadataField.allCases order, each once, so a record is always written as the same bytes.
+  An edited series, number, or narrator (`MetadataField.details`) is noted in `Book.details` (`BookDetails`), beside its value.
   It also holds sinceImport, whether the record has been kept since the book's import, so that it names every hand edit.
   A nil record means nothing was recorded: every row saved before the record existed, and every book since that the file import did not make, until an editor's save begins its record.
   library.json decodes it leniently (LenientFields.optionalValue), a record that can't be read counting as none.

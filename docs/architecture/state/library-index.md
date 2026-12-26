@@ -263,7 +263,7 @@ Duplicate books: what Find Duplicate Books, in Storage settings, groups and remo
   The Mac pages the groups, the phone uses one form.
 
   The criteria combine: DuplicateFinderEngine.findDuplicates puts a book in a group only when every checked criterion has a value for it, and books share a group only when every value matches.
-  So the former titleAndAuthor case is gone, and a book without an author is left out while author is checked.
+  A book without an author is left out while author is checked.
   DuplicateGroup.matchDescription names the criteria with ListFormatter, and its matchKey gives the values shared, a title and author matched together as "Title by Author"; the two make one heading.
 - Who may write it: the sheet's checkboxes and its Scan for Duplicates, which runs the engine over the library's own books, never a feed's items (LibraryViewModel.booksForDuplicateScan, FR11).
   The iPhone always asks and uses Recently Deleted.

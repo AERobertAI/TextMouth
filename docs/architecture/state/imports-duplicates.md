@@ -24,7 +24,7 @@ Import questions.
   `cancelImports()` withdraws pending and later questions of the cancelled batch.
   A recording or a book made with New from Text keeps its own request and questions.
   For cancelled requests, `withdraw` discards the new duplicate, keeps the original file and drops any transcription offer.
-  A ZIP archive's books stay where they are and `noteReadingListAdditions` reports any that joined the list.
+  A ZIP archive's books stay where they are, and `tellOfJoiningTheReadingList(_:afterQuestion:)` reports those of them on the reading list.
 - How others observe it: each Library window's ImportDecisionPresenter watches the queue, and exactly one window asks the question at its front (ImportDecisionQueue.askingWindow).
   It is the window its import started in while that is open, or else the first open Library window, the question waiting while none is open.
   That window shows ImportDecisionSheet, whose words, the screen's and VoiceOver's alike, come from ImportDecisionWording, with a title that gives the question's place when there is more than one, as in "Duplicate Book Found, 2 of 5".
@@ -201,7 +201,7 @@ Only then does the library hold the new row, at the old row's place, and these f
 - the transcript is noted (TranscribedBooks); and
 - DUPLICATE_REPLACED is logged.
 
-Then removeReplacedPackage(of:) removes the old package, unless another row names it (`isPackageNamed(like:besides:)`), by DuplicateReplacement.removeReplacedPackage(of:movesToTrash:):
+Then removeReplacedPackage(of:) removes the old package, unless another row names it (`isPackageNamed(like:)`), by DuplicateReplacement.removeReplacedPackage(of:movesToTrash:):
 
 - to the Trash in one move under its own name, or,
 - with the Trash off, renamed first to a staged package's hidden name in its own folder (ImportStaging.freshName()) and deleted with everything in it (ImportStaging.removeStagedPackage(at:), which gives back the write permission a read-only item took away).

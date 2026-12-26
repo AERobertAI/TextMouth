@@ -17,9 +17,9 @@ Page markers in content.md (PG01): `<!-- page: LABEL -->`, an inert HTML comment
   A marker's markdown writes each %, <, >, control, line separator, and paragraph separator as % and two uppercase hexadecimal digits, and the second of two hyphens too, since CommonMark ends or refuses a comment at "--".
   MarkdownPageMarker.decode accepts only that exact form and refuses a comment with a raw <, >, or -- in its label, so a comment the source itself carried stays invisible (research/PAGES-RESEARCH-2026-10-21.md, section 2.2).
   MarkdownPageMarker.isNoMoreThanLabel(_:label:) is the one rule for whether text found where a page begins is no more than that page's label, so that the marker stands in for it (ST02).
-  Text is no more than the label when it is empty, or at most maximumLabelLength Characters and, when there is a label, containing it or contained in it ignoring case.
-  It is also no more than the label when it is only a page number in another numbering (looksLikeAPageNumber: numbers, Roman numeral letters, white space, and punctuation, as "V" under the label "5").
-  Longer or other text is words, never dropped.
+  Text is no more than the label when it is empty, or at most maximumLabelLength Characters with no label to compare it with.
+  With one, it has to be the label itself, setting aside case, spaces, and a last period (`comparisonKey(_:)`), or the same number in the other numbering, as "V" under "5" (`areNumberingTwins(_:_:)`).
+  Any other text is words, never dropped.
   EPUB's page-break elements (HTMLToMarkdownConverter.readsOwnText(ofPageBreak:page:)) and DAISY 2.02's page fragments (DAISY202PageMarker.isNumber(in:)) both ask it, and an element with no aria-label or title is a page by its text only when the text could be a label.
   An aria-label or title that names no page is passed over for the next one (HTMLToMarkdownConverter.attributeLabel).
   An element whose attributes say only "Page" is a page by its text only when the text is a page number (MarkdownPageMarker.isPageNumber: ASCII digits or a canonical Roman numeral).
@@ -76,7 +76,7 @@ Page markers in content.md (PG01): `<!-- page: LABEL -->`, an inert HTML comment
   Page 1 stands at the book's start and the markers are labelled 1, 2, 3 on from it, a block of their own before the block a page begins and, inside a paragraph, at the end of the line before.
   A text whose form feeds begin no page, and a read without pages (includesPages: false; the direct parse reads no pages either), write what cache format 3.0.7 wrote.
   Every extraction takes includesPages: true for every cache the app writes (MarkdownCacheService.writeCache).
-  With includesPages: false it writes what cache format 3.0.7 wrote, which the tests that pin a parser's exact Markdown read with, and which PG09 compares a content.md with to find text changed by hand (MarkdownCacheService.readingTextsWithoutPages).
+  With includesPages: false it writes what cache format 3.0.7 wrote, which the tests that pin a parser's exact Markdown read with, and which PG09 compares a content.md with to find text changed by hand (`MarkdownCacheService.extractedText(for:includesPages:kindleHalf:)`).
   The user's editor may delete, rename, or add one (see [Edited text](text-caches-rereads-edits.md)).
 
 ### How page markers are read
@@ -85,7 +85,7 @@ Page markers in content.md (PG01): `<!-- page: LABEL -->`, an inert HTML comment
 - How others observe it: MarkdownParser turns each marker into a PageBreak in Chapter.pages, at the first whole word it stands before or in (PageBreak.firstWordStart: white space moves it forward to the next word, the middle of a word back to its start).
   DocumentContent gathers the chapters' into BookPages (a book's pages, in [The reader](reader.md)).
   The exports leave markers out (ExportDocumentWalker, which every export writer reads, the Markdown writer included).
-  An HTML block that begins with one or more complete markers of ours and then holds words (CommonMark swallows the rest of such a line, and an Edit Text change can make one) is read as its markers followed by the Markdown of the rest (PlainTextExtractor.visitHTMLBlock, ST05).
+  An HTML block that begins with one or more complete markers of ours and then holds words (CommonMark swallows the rest of such a line, and an Edit Text change can make one) is read as its markers followed by the Markdown of the rest (PlainTextExtractor.readHTMLBlock, ST05).
   The rest's words, emphasis, and offsets are read in place.
   MarkdownParser.isReadingRestOfMarkerLine bounds it to one level, so a second marker-led block inside the rest reads as before.
   MarkdownCacheService.splitChapters does the same for a chapter line with words after it (chapterMarkerFollowedByWords, ST05b): the marker begins its chapter and the words are the chapter's first line.

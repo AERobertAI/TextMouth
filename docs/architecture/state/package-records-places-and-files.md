@@ -245,6 +245,6 @@ A manifest edited outside a session (FR18) is found by comparing it with the boo
 It compares the manifest's AudioTrackPlan (track paths, and the headings' text, level, and chapter), title, author (each left out that is owed), and, for an open reader, pauses.
 Each look begins with settleOwedFields(of:isDataless:), so the manifest holds what it is owed before it is compared.
 A difference goes to the take FR17's check uses (take(_:manifestAt:digest:owed:)), on the same serial queue, as storage work.
-A take reads every track, so look and check both wait while any track is only in the cloud (hasTrackOnlyInCloud(_:in:isDataless:), the tracks listed with downloading off).
+A take reads every track, so look and check both wait while any track is only in the cloud (hasTrackOnlyInCloud(_:of:isDataless:), the tracks listed with downloading off).
 The answer is .inCloud, nothing is taken or downloaded, check keeps its baseline so the next check tries again once the tracks are back, and BookManifestEditor.handle(_:for:) says nothing.
 A book in a session is left to its session.

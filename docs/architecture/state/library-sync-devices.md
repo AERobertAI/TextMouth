@@ -24,7 +24,7 @@ A folder left empty, or with nothing but the book's record and Finder's own hidd
   Between two of these other work gets a turn.
   It looks again first: a book being moved, read again or written waits for the next look, and so do all while an import runs.
   Nothing is replaced but such a folder.
-- The row keeps its place, bookmarks and choices, and forgets what a reading recorded (`neverRead(at:holding:among:)`), so the first reading takes the text edited on any device.
+- The row keeps its place, bookmarks and choices, and forgets what a reading recorded (`neverRead(at:holding:)`), so the first reading takes the text edited on any device.
 - On the Mac such a book gets Remove Download's mark, unless it is kept.
 - A reader that couldn't open the book loads it then (`packagesCameBack`), and an open audiobook downloads as it plays on (`chapterHasFileOnlyInCloud`).
 - A folder can be renamed or moved while a book in it has no package: only the book's row goes along (`LibraryTransitionDiskWork.perform`).

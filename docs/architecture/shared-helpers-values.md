@@ -45,11 +45,11 @@ The transcript cleanup's rules use it, and the audiobook manifest's check reads 
 ProgressObserver (Views/ContentView.swift): a view that observes one progress object alone and draws what its caller makes of it, so the window around it, and the library model, are never redrawn for the progress.
 The text cache's overlay and Storage rows, the import overlay, and the feed downloads section (FeedDownloadProgressObserver) use it.
 
-## FeedDownloadWait.networkWait
+## FeedDownloadWait.reason
 <!-- id: feeddownloadwait-networkwait; keys: cellular, low data mode, constrained network, waiting, download reason; src: TextMouth/Services/Feeds/FeedDownloadManager.swift -->
 
-FeedDownloadWait.networkWait (Services/Feeds/FeedDownloadManager.swift): the one wording of a wait for a network, "downloads once this Mac is on a network without data limits".
-An item's row says it as its reason, and a download refused on a network with data limits says it as its message (FR14, REV13 item 4).
+`FeedDownloadWait.reason` (Services/Feeds/FeedDownloadManager.swift) says on an item's row why its download waits: "it downloads once this Mac is on a network without data limits", or the room it needs.
+A download refused on a network with data limits says the same in its own message (`FeedFetchError`, FR14).
 
 ## Book.hasOwnSettings
 <!-- id: book-hasownsettings; keys: per-book settings, kept package, listener state, overrides; src: TextMouth/Services/Feeds/FeedItemPackage.swift, TextMouth/Views/Feeds/FeedWording.swift, TextMouth/Views/Feeds/FeedCommands.swift, TextMouth/Models/Book+OwnSettings.swift -->
