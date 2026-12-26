@@ -37,7 +37,7 @@ Nothing is created or loaded until the check finds the library: then startLibrar
 - records the library's identity;
 - removes leftover extraction folders and temporary archive ZIPs a quit left behind;
 - loads the library index (loadLibraryIndex);
-- sweeps away the originals of recordings and edited audiobooks whose time is up (sweepAudioOriginalsInBackground);
+- sweeps away the originals of recordings and edited audiobooks whose time is up, and then finishes [saves of edited audio](state/audio-edits.md#the-originals-and-the-original-policy) that were stopped with their audio in place (sweepAudioOriginalsAtLaunch);
 - clears what the audio editor left in this Mac's caches when TextMouth last ended with editors open (removeStaleAudioEditCachesInBackground);
 - starts the background work below;
 - and begins the session lease.
