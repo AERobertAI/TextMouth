@@ -594,24 +594,31 @@ class TextMouthUITestCase: XCTestCase {
         }
     }
 
-    /// Swipes the list on screen toward its end (or its start), waiting for the screen to be still after each swipe, until
-    /// `isDone` says so or a swipe moves nothing, which is the list's end, and at most twenty swipes; returns how many it
-    /// made. A row the list makes lazily waits at a depth that grows with every row above it and with the text size, and
+    /// Swipes the list on screen toward its end (or its start) until `isDone` says so or a swipe moves nothing, which is the
+    /// list's end, and at most twenty swipes; returns how many it made. Either counts only once the screen is still
+    /// (`waitUntilStill`), so the caller finds it at rest. Between two swipes one look is enough, since XCUITest itself waits
+    /// for the momentum to end after each swipe and before the next: of 307 swipes in one run of the suite, 305 left a
+    /// screen that the first look already found still (TL93).
+    ///
+    /// A row the list makes lazily waits at a depth that grows with every row above it and with the text size, and
     /// a swipe's momentum carries the list a little farther or shorter from run to run, so no fixed count of swipes
     /// reaches a row for good: ten stopped one row short of the sleep timer switch at the largest text once the Default
     /// audio speed and pitch rows sat above it (Q62, train 1211-2340), and reached it in the train before.
     @discardableResult
     func swipeThroughTheList(of app: XCUIApplication, towardTheEnd: Bool, until isDone: () -> Bool = { false }) throws -> Int {
-        var still = try frames(of: app)
-        var swipes = 0
-        while swipes < 20, !isDone() {
+        if isDone() { return 0 }
+        let limit = 20
+        var last = try frames(of: app)
+        for swipes in 1...limit {
             if towardTheEnd { app.swipeUp() } else { app.swipeDown() }
-            swipes += 1
-            let moved = try waitUntilStill(app)
-            if moved == still { break }
-            still = moved
+            var now = try frames(of: app)
+            if swipes == limit || now == last || isDone() {
+                now = try waitUntilStill(app)
+                if now == last || isDone() { return swipes }
+            }
+            last = now
         }
-        return swipes
+        return limit
     }
 
     /// Swipes the list on screen to `row`, toward its end or its start, and on until the whole row stands below the screen's bar, for
@@ -649,10 +656,7 @@ class TextMouthUITestCase: XCTestCase {
             guard showing(element) else { return false }
             return element.frame.minY >= top() && element.frame.maxY <= app.windows.firstMatch.frame.maxY
         }
-        try Self.repeatUntil(showing(first), atMost: 20) {
-            app.swipeUp()
-            try waitUntilStill(app)
-        }
+        try swipeThroughTheList(of: app, towardTheEnd: true) { showing(first) }
         // From 70% of the screen's height to 45%, which brings up the rows below; the other way when `last` stands
         // partly above that room, where a swipe's momentum can leave it. The press before the drag keeps it from
         // flinging the list on.
