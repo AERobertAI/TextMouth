@@ -291,6 +291,52 @@ final class WordMLMarginTests: XCTestCase {
 
     // MARK: - Headers and footers
 
+    /// A split instruction, an outer hidden result and an excessive
+    /// nesting of field controls all end at the matching end control.
+    func testTheFieldStackRecoversAfterNestedHiddenAndOverlongInstructions() {
+        var fields = WordMarginFields()
+        fields.begin()
+        fields.addCode("  sty")
+        fields.addCode("leRef " + String(repeating: "unused ", count: 10_000))
+        XCTAssertEqual(fields.show(), "")
+        XCTAssertTrue(fields.leavesWordsOut)
+        XCTAssertEqual(fields.beginSimple(code: "PAGE"), "")
+        XCTAssertEqual(fields.end(), "")
+        XCTAssertTrue(fields.leavesWordsOut)
+        XCTAssertEqual(fields.end(), "")
+        XCTAssertFalse(fields.leavesWordsOut)
+
+        // Sibling controls can open more fields than the XML depth
+        // allows. Skip only the excess, and return to ordinary words.
+        for _ in 0..<500 { _ = fields.beginSimple(code: "DATE") }
+        XCTAssertTrue(fields.leavesWordsOut)
+        for _ in 0..<500 { _ = fields.end() }
+        XCTAssertFalse(fields.leavesWordsOut)
+        fields.begin()
+        fields.addCode(" p")
+        fields.addCode("Age\\* MERGEFORMAT")
+        XCTAssertEqual(fields.show(), MarginText.pageNumberStart)
+        XCTAssertEqual(fields.end(), MarginText.pageNumberEnd)
+    }
+
+    /// A single long XML text event or a stream of paragraphs is bounded
+    /// before splitting into words. Blank paragraphs cost no stored lines.
+    func testOnePrintedMarginCannotStoreTheWholeFile() {
+        var lines = MarginLines()
+        for _ in 0..<100 {
+            lines.beginParagraph()
+            lines.endParagraph()
+        }
+        lines.beginParagraph()
+        lines.addWords(String(repeating: "a", count: 100_000))
+        lines.endParagraph()
+        lines.beginParagraph()
+        lines.addWords("Not in this header")
+        lines.endParagraph()
+        XCTAssertEqual(lines.lines.count, 1)
+        XCTAssertEqual(lines.lines.first?.utf8.count, 65_536)
+    }
+
     /// A header is read where it first applies or changes; a section that has
     /// none of its own has those of the section before.
     func testAHeaderIsReadWhereItFirstAppliesOrChanges() throws {
