@@ -129,7 +129,7 @@ final class ConfigService: ObservableObject {
         /// The calls the app makes.
         static var system: FileOperations {
             FileOperations(
-                write: { data, url in try data.write(to: url, options: .atomic) },
+                write: { data, url in try SavedFile.write(data, to: url) },
                 openForEvents: { path in Darwin.open(path, O_EVTONLY) },
                 close: { descriptor in _ = Darwin.close(descriptor) }
             )

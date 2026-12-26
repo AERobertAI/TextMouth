@@ -369,7 +369,7 @@ struct ConflictCopyMemory: Sendable {
         let keys = known + findings.map(\.key).filter { !known.contains($0) }
         guard let data = try? JSONEncoder().encode(Array(keys.suffix(Self.limit))) else { return }
         try? FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
-        try? data.write(to: file, options: .atomic)
+        try? SavedFile.write(data, to: file)
     }
 }
 

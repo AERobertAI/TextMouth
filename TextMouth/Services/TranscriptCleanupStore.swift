@@ -133,7 +133,7 @@ extension TranscriptStore {
             // fail before it replaces the transcript. One that can't be read
             // now couldn't be put back, so nothing takes its place (B267).
             let earlierCopy = try transcriptBeforeCleanup(at: copyURL)
-            try bytes.write(to: copyURL, options: .atomic)
+            try SavedFile.write(bytes, to: copyURL)
             let installation: TranscriptInstallation
             do {
                 installation = try install(cleaned, for: book, hasher: hasher)
@@ -141,7 +141,7 @@ extension TranscriptStore {
                 // transcript.json unchanged: the copy goes back to what it was.
                 if (try? SavedFile.readWithoutDownloading(transcriptURL)) == bytes {
                     if let earlierCopy {
-                        try? earlierCopy.write(to: copyURL, options: .atomic)
+                        try? SavedFile.write(earlierCopy, to: copyURL)
                     } else {
                         try? FileManager.default.removeItem(at: copyURL)
                         StoreFetch.noteDeleted([copyURL.lastPathComponent], in: book.tmbDirectory)

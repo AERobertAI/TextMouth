@@ -93,7 +93,7 @@ struct RereadJournal: Sendable {
                 text: try text.keepAside(in: journalFolder), index: try index.keepAside(in: journalFolder),
                 batchDigest: batchDigest
             )
-            try JSONEncoder().encode(record).write(to: recordURL(in: journalFolder), options: .atomic)
+            try SavedFile.write(JSONEncoder().encode(record), to: recordURL(in: journalFolder))
             return RereadJournal(folder: journalFolder, record: record)
         } catch {
             try? fileManager.removeItem(at: journalFolder)

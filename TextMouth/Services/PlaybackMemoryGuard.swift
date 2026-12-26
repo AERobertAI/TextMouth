@@ -223,7 +223,7 @@ struct MemoryQuitMarker: Codable, Equatable, Sendable {
         let data = try JSONEncoder().encode(self)
         // The guard can act before anything else needs Application Support.
         try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
-        try data.write(to: url, options: .atomic)
+        try SavedFile.write(data, to: url)
     }
 
     /// The marker at `url`, removed as it is read, so it is told once; nil

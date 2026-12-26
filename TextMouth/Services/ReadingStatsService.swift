@@ -849,7 +849,7 @@ final class ReadingStatsService: ObservableObject {
         do {
             try TextMouthPaths.ensureDirectoryStructure()
             let data = try snapshot.fileData()
-            try data.write(to: url, options: .atomic)
+            try SavedFile.write(data, to: url)
             if !isProvisional {
                 PersistenceFailureCenter.shared.recordSuccess(.statistics)
             }
