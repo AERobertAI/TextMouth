@@ -330,7 +330,82 @@ enum BrailleTranslator {
         direction: Direction,
         workingIn folder: URL
     ) throws -> [EmphasizedText] {
-        try translate(texts, table: table, direction: direction, workingIn: folder, checksMacTable: true)
+        let cells = try translate(texts, table: table, direction: direction, workingIn: folder, checksMacTable: true)
+        guard direction == .printToBraille, texts.contains(where: \.hasEmphasis),
+              BrailleTableCatalog.table(withID: table)?.englishCode == .american else { return cells }
+        return try checkedAmericanParagraphs(texts, cells: cells, table: table, workingIn: folder)
+    }
+
+    /// BANA II §10c repeats the double sign in each paragraph of one
+    /// passage, with a single closing sign only in the final paragraph.
+    /// Markdown has no emphasis spanning blocks. Treat consecutive whole
+    /// paragraphs with the same style and passage signs as one passage.
+    /// Require both signs from the writer, so a fallback, a short phrase
+    /// or a paragraph with different emphasis breaks the sequence.
+    private static func continuedParagraph(_ source: EmphasizedText, cells: String) -> String? {
+        let style = source.firstEmphasis
+        guard !style.isEmpty, source.emphasis.allSatisfy({ $0 == style }) else { return nil }
+        let sign: String
+        switch style {
+        case .italic: sign = "⠨"
+        case .bold: sign = "⠸⠨"
+        case [.italic, .bold]: sign = "⠨⠸⠨"
+        default: return nil
+        }
+        guard cells.hasPrefix(sign + "⠨"),
+              let space = cells.unicodeScalars.lastIndex(of: BrailleCells.blank) else { return nil }
+        let last = cells.unicodeScalars.index(after: space)
+        guard cells[last...].hasPrefix(sign) else { return nil }
+        return String(cells[..<last]) + String(cells[last...].dropFirst(sign.count))
+    }
+
+    /// The helper checks each record. Only here do we have both sides of
+    /// an iPhone batch boundary and all the pieces of a long paragraph.
+    /// Read changed paragraphs together, once. On a mismatch keep the
+    /// original checked paragraph, or retranslate a split one plain.
+    private static func checkedAmericanParagraphs(
+        _ texts: [EmphasizedText], cells: [EmphasizedText], table: String, workingIn folder: URL
+    ) throws -> [EmphasizedText] {
+        guard cells.count == texts.count else { throw Failure.failed }
+        var result = cells
+        var check: [Int] = []
+        var previous: (index: Int, open: String)?
+        for index in texts.indices {
+            let source = texts[index]
+            guard source.hasEmphasis else {
+                previous = nil
+                continue
+            }
+            if source.text.unicodeScalars.count > maximumPieceScalars || cells[index].text.unicodeScalars.count > maximumPieceScalars {
+                previous = nil
+                check.append(index)
+                continue
+            }
+            guard let open = continuedParagraph(source, cells: cells[index].text) else {
+                previous = nil
+                continue
+            }
+            if let previous, texts[previous.index].firstEmphasis == source.firstEmphasis {
+                result[previous.index] = EmphasizedText(previous.open)
+                check.append(previous.index)
+            }
+            previous = (index, open)
+        }
+        guard !check.isEmpty else { return cells }
+        let read = try translate(check.map { result[$0] }, table: table, direction: .brailleToPrint,
+                                 workingIn: folder, checksMacTable: true)
+        guard read.count == check.count else { throw Failure.failed }
+        var plain: [Int] = []
+        for (index, back) in zip(check, read) where !back.text.utf8.elementsEqual(texts[index].text.utf8) {
+            if result[index] == cells[index] { plain.append(index) }
+            else { result[index] = cells[index] }
+        }
+        if !plain.isEmpty {
+            let fallback = try translate(plain.map { texts[$0].text }, table: table, direction: .printToBraille, workingIn: folder)
+            guard fallback.count == plain.count else { throw Failure.failed }
+            for (index, text) in zip(plain, fallback) { result[index] = EmphasizedText(text) }
+        }
+        return result
     }
 
     /// `translate(_:table:direction:workingIn:)` of words alone, checking

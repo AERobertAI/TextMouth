@@ -245,12 +245,32 @@ final class BrailleEmphasisRoundTripTests: XCTestCase {
             ("It was a sad home-coming.", "..,it was a sad .home-coming4", "..,x 0 a sad .home-com+4"),
         ]
         let work = try makeSandboxDirectory("BrailleSigns")
-        let texts = try examples.map { example in
-            try XCTUnwrap(EmphasizedText(example.0, emphasis: Array(repeating: .italic, count: example.0.count)))
+        // A plain paragraph separates independent examples (§10c).
+        let texts = try examples.flatMap { example in
+            [try XCTUnwrap(EmphasizedText(example.0, emphasis: Array(repeating: .italic, count: example.0.count))),
+             EmphasizedText("Next")]
         }
         for table in ["en-us-g1.ctb", "en_US.tbl"] {
             let cells = try BrailleTranslator.translate(texts, table: table, direction: .printToBraille, workingIn: work)
-            XCTAssertEqual(cells.map(\.text), examples.map { brailleCells(table == "en_US.tbl" ? $0.2 : $0.1) }, table)
+            let samples = cells.enumerated().compactMap { $0.offset.isMultiple(of: 2) ? $0.element.text : nil }
+            XCTAssertEqual(samples, examples.map { brailleCells(table == "en_US.tbl" ? $0.2 : $0.1) }, table)
+            let back = try BrailleTranslator.translate(cells, table: table, direction: .brailleToPrint, workingIn: work)
+            XCTAssertEqual(back, texts, table)
+        }
+    }
+
+    /// The double sign repeats at each paragraph, with only one closing
+    /// sign for the whole passage (BANA II §10c). The plain paragraph
+    /// immediately afterwards cannot inherit emphasis.
+    func testAmericanPassageContinuesOverParagraphs() throws {
+        let work = try makeSandboxDirectory("BrailleParagraphs")
+        let paragraphs = ["One two three four", "Five six seven eight", "Nine ten eleven twelve"]
+        let texts = try paragraphs.map { line in
+            try XCTUnwrap(EmphasizedText(line, emphasis: Array(repeating: .italic, count: line.count)))
+        } + [EmphasizedText("Next")]
+        for table in ["en-us-g1.ctb", "en_US.tbl"] {
+            let cells = try BrailleTranslator.translate(texts, table: table, direction: .printToBraille, workingIn: work)
+            XCTAssertEqual(cells.map { $0.text.filter { $0 == "⠨" }.count }, [2, 2, 3, 0], table)
             let back = try BrailleTranslator.translate(cells, table: table, direction: .brailleToPrint, workingIn: work)
             XCTAssertEqual(back, texts, table)
         }

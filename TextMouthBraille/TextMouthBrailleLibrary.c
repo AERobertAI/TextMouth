@@ -1326,7 +1326,8 @@ ebae_signs_at(const table_emphasis *emphasis, const widechar *cells, int i, int 
 		   period before letters. Keep a standalone .cat, =, µ, decimals,
 		   and signs after a hyphen exactly as before. */
 		int closes = sign == EBAE_ITALIC_WORD && (open & italic) && italic_words >= 4 &&
-				next + 1 < end && is_one_of(cells[next], "abcdefghij") && is_letter_cell(cells[next + 1]);
+				next + 1 < end && is_one_of(cells[next], "abcdefghij") &&
+				(emphasis->contracted ? is_upper_sign(cells[next + 1]) : is_letter_cell(cells[next + 1]));
 		/* ⠨⠍ beginning a word of letters is a sign, not liblouis's "µ":
 		   the sign is read, and the safety net reads it left out too
 		   (`strip_ebae_word`, `read_ebae`). */
