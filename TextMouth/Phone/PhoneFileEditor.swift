@@ -174,6 +174,9 @@ final class PhoneFileEditorModel: ObservableObject, Identifiable {
     /// Gives the text view's text now, or nil before the view is made; set
     /// by the screen, and asked whenever a draft is kept.
     var currentText: @MainActor () -> String? = { nil }
+    /// Make the text read-only before the document starts closing. Ending
+    /// a session can take another turn while the screen is still visible.
+    var stopEditing: @MainActor () -> Void = {}
 
     /// What the screen says above the text: the explanation it opened with,
     /// then why the last save was refused. Static text, so VoiceOver and a
@@ -203,7 +206,7 @@ final class PhoneFileEditorModel: ObservableObject, Identifiable {
     private var isDraftWaiting = false
     /// If typing continued during Save, compare against the text just
     /// taken, even when Undo gets all the way back to the opening text.
-    private var savedBookText: String?
+    private var savedText: String?
     /// The first draft computes this. A save that leaves the editor open
     /// gives subsequent drafts a new baseline.
     private lazy var openedDigest = PhoneFileEditorDrafts.digest(of: document.text)
@@ -296,12 +299,12 @@ final class PhoneFileEditorModel: ObservableObject, Identifiable {
     /// a composed letter and a letter plus its accent as interchangeable.
     /// They have different offsets and the listener may have edited just that.
     func hasChanges(in text: String) -> Bool {
-        !text.utf8.elementsEqual((savedBookText ?? document.text).utf8)
+        !text.utf8.elementsEqual((savedText ?? document.text).utf8)
     }
 
     /// Save: hands `text` to the document. A text taken closes the editor
-    /// unless a newer book edit is already on screen;
-    /// one refused leaves it open with the text as it is, shows why above
+    /// unless a newer edit is already on screen. A refusal leaves it
+    /// open with the text as it is, shows why above
     /// the text, and says it once. A text the same as the editor opened
     /// with, before any save, has nothing to save, and closes the editor.
     func save(_ text: String) async {
@@ -326,8 +329,8 @@ final class PhoneFileEditorModel: ObservableObject, Identifiable {
         case .saved(let announcement):
             // A large book takes seconds to check. A later keystroke,
             // paste or Undo belongs to the next save, not to this one.
-            if case .bookText = document.kind, let latest = currentText(), !latest.utf8.elementsEqual(text.utf8) {
-                savedBookText = text
+            if let latest = currentText(), !latest.utf8.elementsEqual(text.utf8) {
+                savedText = text
                 openedDigest = PhoneFileEditorDrafts.digest(of: text)
                 drafts?.keep(latest, openedDigest: openedDigest, for: document.kind)
                 showRefusal(OperationOutcomeWording.unsavedChanges)
@@ -370,6 +373,9 @@ final class PhoneFileEditorModel: ObservableObject, Identifiable {
     private func close(saying announcement: String?) async {
         guard !isClosed else { return }
         isClosed = true
+        // Do this synchronously after checking the last keystroke. A
+        // SwiftUI update can arrive after document.close has suspended.
+        stopEditing()
         drafts?.remove(document.kind)
         await document.close()
         finished(self, announcement)

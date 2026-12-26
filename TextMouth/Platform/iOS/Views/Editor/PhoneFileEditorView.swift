@@ -40,8 +40,7 @@ struct PhoneFileEditorView: View {
                 )
                 .accessibilityIdentifier(PhoneFileEditorView.textIdentifier)
             }
-            // The model asks for the text whenever it keeps the unsaved changes (`PhoneFileEditorDrafts`).
-            .onAppear { model.currentText = { [textBox] in textBox.text } }
+            .onAppear { textBox.connect(to: model) }
             .navigationTitle(model.document.title)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -84,19 +83,20 @@ struct PhoneFileEditorView: View {
         .frame(maxHeight: noticeHeight)
     }
 
-    /// Save: hands the text view's text to the model. Nothing happens
-    /// before the text view exists, when there is no text to save.
+    /// Take the snapshot inside the task so a key delivered before it
+    /// starts is included even when Save would just close the editor.
     private func save() {
-        guard let text = textBox.text else { return }
-        Task { await model.save(text) }
+        Task {
+            guard let text = textBox.view?.text else { return }
+            await model.save(text)
+        }
     }
 
     /// Cancel: the model closes the editor, or asks first when the text
     /// holds changes. With no text view yet, the text is the one the editor
     /// opened on, which holds changes when it is a draft's.
     private func cancel() {
-        let text = textBox.text ?? model.openingText
-        Task { await model.cancel(text: text) }
+        Task { await model.cancel(text: textBox.view?.text ?? model.openingText) }
     }
 }
 
@@ -108,11 +108,13 @@ struct PhoneFileEditorView: View {
 @MainActor
 final class PhoneEditableTextBox {
     /// The text view, once it is made.
-    fileprivate weak var view: UITextView?
+    weak var view: UITextView?
 
-    /// The text view's text now; nil before the view is made.
-    var text: String? {
-        view?.text
+    /// Let the model read the current view even if SwiftUI remakes it.
+    /// Take keys throughout validation and stop only once closing is final.
+    func connect(to model: PhoneFileEditorModel) {
+        model.currentText = { [self] in view?.text }
+        model.stopEditing = { [self] in view?.isEditable = false }
     }
 }
 

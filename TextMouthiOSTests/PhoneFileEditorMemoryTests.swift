@@ -89,6 +89,49 @@ final class PhoneFileEditorMemoryTests: XCTestCase {
     /// The folder of the test host's library the books are imported into.
     private let folderPath = "Phone Editor Memory \(UUID().uuidString.prefix(8))"
 
+    /// The field can still receive input while a save checks the text. It
+    /// must be read-only by the time the document starts to close, before
+    /// the UI goes away. Exercise all clients of the same field.
+    func testEditingEndsOnlyWhenTheDocumentStartsClosing() async throws {
+        try TestMachine.skipUnlessGitHubRunner("UIKit editor input")
+        let kinds: [PhoneFileEditorDocument.Kind] = [.bookText(UUID()), .manifest(UUID()), .interfaceText, .cleanupRules]
+        for kind in kinds {
+            let view = UITextView(usingTextLayoutManager: true)
+            let box = PhoneEditableTextBox()
+            box.view = view
+            let submitted = "At ten."
+            let later = "At ten. Today."
+            view.text = submitted
+            var saves: [String] = []
+            var closed = false
+            var said: [String] = []
+            let document = PhoneFileEditorDocument(
+                kind: kind, title: "Meeting", text: "At nine.",
+                save: { text in
+                    XCTAssertTrue(view.isEditable)
+                    saves.append(text)
+                    if text == submitted { view.text = later }
+                    return .saved(announcement: nil)
+                },
+                close: {
+                    XCTAssertFalse(view.isEditable, "The field still takes keys while closing \(kind)")
+                    closed = true
+                }
+            )
+            let model = PhoneFileEditorModel(document: document, announce: { said.append($0) }, finished: { _, _ in })
+            box.connect(to: model)
+            await model.save(submitted)
+            XCTAssertFalse(closed)
+            XCTAssertTrue(view.isEditable)
+            XCTAssertEqual(said, [OperationOutcomeWording.unsavedChanges])
+            XCTAssertEqual(model.notice, said.first)
+            await model.save(try XCTUnwrap(model.currentText()))
+            XCTAssertTrue(closed)
+            XCTAssertEqual(saves, [submitted, later])
+            XCTAssertEqual(said.count, 1)
+        }
+    }
+
     /// Removes the books the test imported.
     override func tearDown() async throws {
         try? FileManager.default.removeItem(at: TextMouthPaths.libraryDir.appendingPathComponent(folderPath, isDirectory: true))
