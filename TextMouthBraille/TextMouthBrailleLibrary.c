@@ -7917,14 +7917,13 @@ needs_six_dots(const table_emphasis *emphasis, widechar cell) {
 }
 
 /*
- * A Latin letter a table gave eight dots. World Braille Usage, third edition,
- * Hong Kong (p. 52), Iran (p. 71) and Taiwan (p. 137) refer to English (pp. 175-176).
- * Taipei School for the Visually Impaired, 特殊需求領域點字科目教材, pp. 128, 157
- * (https://www.tmsb.tp.edu.tw/uploads/1762758468538G9Al9Xpg.pdf), shows both
- * Taiwan and WHO in six dots. The Rules of Unified English
- * Braille, 2024, §§8.3, 8.4 and 8.6: dot 6 for one capital, twice for a run,
- * and 6-3 to end the run before a small letter. Keep the same alphabet as
- * letter_cell, never assume that removing dots 7 and 8 gives a letter.
+ * Writes the letter `print[at]`, for which a table has eight dots, in six, and returns 1, or 0 when it is no Latin letter.
+ * Hong Kong, Iran and Taiwan have the English alphabet for these (World Braille Usage, third edition, pp. 52, 71 and 137),
+ * with dot 6 before a capital and twice before a word of them: "Taiwan" and "WHO" in the textbook of the Taipei School for
+ * the Visually Impaired (特殊需求領域點字科目教材, p. 129, and p. 158 for files,
+ * https://www.tmsb.tp.edu.tw/uploads/1762758468538G9Al9Xpg.pdf), and Iran's manual, pp. 102-103 (`is_persian_letter`).
+ * Before a small letter 6-3 ends a run of capitals (the Rules of Unified English Braille, 2024, 8.6.3). Taking dots 7 and 8
+ * away doesn't always leave the letter.
  */
 static int
 put_latin_letter(const widechar *print, int at, int count, cell_list *out) {
@@ -8090,10 +8089,8 @@ settle_arabic_marks(const char *table, widechar *print, int count) {
 }
 
 /*
- * Iran's National Organization for Special Education, مجموعه علائم بریل,
- * 1393 (2014), pp. 32-33. Only letters can stand on either side of a
- * half-space in the spellings below. Arabic punctuation and figures cannot.
- * Source record: https://github.com/liblouis/liblouis/issues/2053
+ * The letters of Persian print, by "the manual" of what follows here: Iran's National Organization for Special Education,
+ * مجموعه علائم بریل, 1393 (2014), pp. 32-33 (https://github.com/liblouis/liblouis/issues/2053).
  */
 static int
 is_persian_letter(widechar c) {
@@ -8102,29 +8099,25 @@ is_persian_letter(widechar c) {
 }
 
 /*
- * A Persian zero-width non-joiner between letters. Return 0 to join, a
- * space to separate, or the character itself to keep its code. The manual
- * prescribes spellings, not a general sign for U+200C (B317).
+ * What braille has for the half-space `print[i]` (U+200C) between two pieces of a Persian word, for which there is no sign:
+ * nothing, which is 0, or a blank. `out` ends with the print before it. The manual joins the pieces (میروم, کتابها, آسانتر,
+ * pp. 53-62), but parts them after a silent heh (خانه ها, خنده دار, pp. 58 and 61), before alef, though not before آ
+ * (بی انتها, می افتد, pp. 53 and 60), where equal letters meet in a compound (هم معنی, p. 59), and after a closing quotation
+ * mark (p. 62). A heh after alef is spoken, and so are those of گروه (p. 62) and کوه
+ * (https://sites.la.utexas.edu/persian_online_resources/phonology/silent-letters-silent-and-consonantal/).
  */
 static widechar
-persian_half_space(const widechar *print, int i, int count) {
-	if (i == 0 || i + 1 >= count || !is_persian_letter(print[i - 1]) || !is_persian_letter(print[i + 1])) return print[i];
-	/* p. 60: می and همی can join a verb except before alef (ا or آ, as
-	   in می آید on p. 37). The negative ن joins the prefix. Do not match
-	   the end of a longer word. */
-	if (i >= 2 && print[i - 2] == 0x645 && print[i - 1] == 0x6CC) {
-		int start = i - 2;
-		if (start > 0 && (print[start - 1] == 0x647 || print[start - 1] == 0x646)) start--;
-		if (begins_quotation(print, start)) return (print[i + 1] == 0x627 || print[i + 1] == 0x622) ? ' ' : 0;
-	}
-	/* p. 57: the separate yeh of the ezafe in ه‌ی. */
-	if (print[i - 1] == 0x647 && print[i + 1] == 0x6CC &&
-			(i + 2 == count || !is_persian_letter(print[i + 2]))) return ' ';
-	/* pp. 61-62: join plural ها, except after silent heh. PERSIAN_MARKS
-	   settles the known hehs. Keep the code when the pronunciation is unclear. */
-	if (print[i - 1] != 0x647 && i + 2 < count && print[i + 1] == 0x647 && print[i + 2] == 0x627 &&
-			(i + 3 == count || !is_persian_letter(print[i + 3]))) return 0;
-	return print[i];
+persian_half_space(const settled_print *out, const widechar *print, int i, int count) {
+	enum { ALEF = 0x627, TEH = 0x62A, REH = 0x631, HEH = 0x647, WAW = 0x648, KEHEH = 0x6A9 };
+	widechar after = i + 1 < count ? print[i + 1] : ' ';
+	/* The three characters before it, the nearest first. */
+	widechar before[3];
+	for (int k = 0; k < 3; k++) before[k] = k < out->count ? out->print[out->count - 1 - k] : ' ';
+	if (is_print_gap(before[0]) || is_opening_mark(before[0]) || !is_persian_letter(after)) return 0;
+	if (after == ALEF || !is_persian_letter(before[0])) return ' ';
+	if (before[0] == HEH) return before[1] == ALEF || (before[1] == WAW && (before[2] == REH || before[2] == KEHEH)) ? 0 : ' ';
+	/* The endings تر and ترین are joined to every other letter: درشتتر (p. 54). */
+	return before[0] == after && !(after == TEH && i + 2 < count && print[i + 2] == REH) ? ' ' : 0;
 }
 
 /* Marks which may enclose a Latin passage in Persian print. */
@@ -8134,10 +8127,9 @@ ends_latin_passage(widechar c) {
 }
 
 /*
- * مجموعه علائم بریل, p. 46: dots 25 at both ends of an uncontracted
- * Latin word or sentence, outside its parentheses or quotation marks.
- * Keep spaces and punctuation between Latin words inside one pair. Use
- * the table's guillemets (p. 35, 236 and 356) for straight double quotes.
+ * Settles Persian print into `out`. Dots 25 stand at both ends of a Latin word or sentence, which is written without
+ * contractions, outside its parentheses or quotation marks (the manual, p. 46): spaces and punctuation between Latin words
+ * stay inside one pair. Straight double quotes get the table's guillemets (236 and 356, p. 35).
  */
 static void
 settle_persian(widechar *print, int count, settled_print *out) {
@@ -8163,7 +8155,7 @@ settle_persian(widechar *print, int count, settled_print *out) {
 			while (end < count && (ends_latin_passage(print[end]) || is_print_digit(print[end]))) end++;
 		}
 		while (i < first) {
-			widechar c = print[i] == 0x200C ? persian_half_space(print, i, count) : print[i];
+			widechar c = print[i] == 0x200C ? persian_half_space(out, print, i, count) : print[i];
 			if (c != 0) put_print(out, c, i);
 			i++;
 		}
@@ -8201,7 +8193,7 @@ has_zhuyin(const widechar *print, int count) {
 /*
  * Both Taiwan tables distinguish a printed phonetic letter from a character
  * with dots 7 and 8. Use the six-dot alphabet of the Taipei School's
- * 特殊需求領域點字科目教材, appendix 5, pp. 83-84 (URL at put_latin_letter).
+ * 特殊需求領域點字科目教材, appendix 5, pp. 84-85 (URL at put_latin_letter).
  * National Taiwan Library, 國語點字自學手冊, 使用規則 1-3: combined finals,
  * empty final, and the tone after each syllable.
  * https://wwwacc.ntl.edu.tw/fp.asp?ctNode=759&fpage=cp&mp=10&xItem=1871
@@ -8700,8 +8692,8 @@ static const char *const CANTONESE_SPACING[] = {
  * National Taiwan Library, 國語點字自學手冊, 四, nos. 9 and 17 (dash and
  * square brackets, with a blank after a closing bracket before more text).
  * https://wwwacc.ntl.edu.tw/fp.asp?ctNode=759&fpage=cp&mp=10&xItem=1884
- * The range dash is 36-36 (點字應用在注音輸入法之字型軟體系統建立設計與創作運用,
- * table 2-19, 連接號, 甲式), also the English dash in the Taipei text, p. 131.
+ * The en dash, which print has in ranges, is the English dash 36-36 of the
+ * Taipei text, p. 132 (put_latin_letter).
  */
 static const char *const TAIWAN_MARKS[] = {
 	/* Both tables try 6,800 Chinese spelling corrections at each Latin letter,
@@ -8725,7 +8717,7 @@ static const char *const TAIWAN_MARKS[] = {
 	"noback always \\xFE48 13456",
 	"noback correct [\"\\xFE48\"]$ld \"\\xFE48\\s\"",
 	/* The pronouns 你 妳 and 他 她 牠 祂. The Ministry of Education's 重編國語辭典修訂本
-	   gives ㄋㄧˇ and ㄊㄚ. The Taipei text, pp. 62 and 77, prints the two syllables.
+	   gives ㄋㄧˇ and ㄊㄚ. The Taipei text, pp. 63 and 78, prints the two syllables.
 	   Only the computer table distinguishes the homophones with dots 7 and 8. */
 	"noback always \\x4F60 1345-16-4",
 	"noback always \\x59B3 1345-16-4",
@@ -8736,12 +8728,11 @@ static const char *const TAIWAN_MARKS[] = {
 };
 
 /*
- * مجموعه علائم بریل (1393), p. 35, quotation marks, p. 40, fraction bar
- * between figures, and pp. 182 and 203, degree sign. The apostrophe between
- * letters already has dot 3. Only the table's opening and closing quotes
- * need these two replacements. For the em dash see World Braille Usage, p. 72.
- * The manual gives & and ^ different signs under American and British
- * computer braille (pp. 210 and 214). Keep their codes in Persian prose.
+ * Persian's, by the manual (`is_persian_letter`): quotation marks (p. 35), the line of a fraction (p. 40), where a simple
+ * one has its lower number lowered instead, and the degree sign (pp. 182 and 203). For the dash see World Braille Usage, p. 72.
+ * After a silent heh the hamza of the ezafe is a yeh of its own, خانه ی (p. 57). The apostrophe between letters already has
+ * dot 3. The manual gives & and ^ one sign in American computer braille and another in British (pp. 210 and 214), so in
+ * prose they stay codes.
  */
 static const char *const PERSIAN_MARKS[] = {
 	"noback pass2 @2367 @236",
@@ -8749,20 +8740,8 @@ static const char *const PERSIAN_MARKS[] = {
 	"noback midnum / 34",
 	"noback always \\x00B0 356",
 	"noback always \\x2014 36-36",
-	/* The plural in the same manual, pp. 61-62. Leave a blank after silent
-	   heh, including in compounds such as کتابخانه (p. 41). A final ه after
-	   long ā is pronounced, as in راه and ماه. The و of گروه and کوه is a
-	   long vowel too, but و can also be a consonant. For بچه and کوه see
-	   https://sites.la.utexas.edu/persian_online_resources/phonology/silent-letters-silent-and-consonantal/
-	   The brackets change the half-space alone. */
-	"noback correct _4\"جامه\"[\"\\x200C\"]\"ها\" \"\\s\"",
-	"noback correct _4\"خانه\"[\"\\x200C\"]\"ها\" \"\\s\"",
-	"noback correct _4\"نامه\"[\"\\x200C\"]\"ها\" \"\\s\"",
-	"noback correct _5\"مساله\"[\"\\x200C\"]\"ها\" \"\\s\"",
-	"noback correct _3\"بچه\"[\"\\x200C\"]\"ها\" \"\\s\"",
-	"noback correct _2\"اه\"[\"\\x200C\"]\"ها\" ?",
-	"noback correct _4\"گروه\"[\"\\x200C\"]\"ها\" ?",
-	"noback correct _3\"کوه\"[\"\\x200C\"]\"ها\" ?",
+	"noback correct \"\\x0647\\x0654\" \"\\x0647\\s\\x06CC\"",
+	"noback correct \"\\x06C0\" \"\\x0647\\s\\x06CC\"",
 };
 
 /* Hungarian's: "’" that closes no word is its apostrophe, which the table writes as "'". */

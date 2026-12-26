@@ -453,22 +453,28 @@ final class BrailleExportSignsTests: XCTestCase {
         )
     }
 
-    /// The manual gives spellings for the verb prefix, plural and ezafe
-    /// (pp. 57, 60-62). Other half-spaces retain their character code.
-    func testPersianHalfSpacesKeepBothSidesOfTheWord() throws {
+    /// The pieces of a Persian word are joined, and a blank parts them after a silent heh, before alef, between two equal letters,
+    /// and after a closing quotation mark: most are the manual's own words, pp. 53-62. The half-space itself has no sign.
+    func testPersianHalfSpacesFollowTheManual() throws {
         try assertCells(
             [
-                ("می\u{200C}روم", "⠍⠊⠗⠺⠍"), ("نمی\u{200C}روم", "⠝⠍⠊⠗⠺⠍"),
-                ("می\u{200C}افتد", "⠍⠊⠀⠁⠋⠞⠙"), ("کتاب\u{200C}ها", "⠅⠞⠁⠃⠓⠁"),
-                ("همی\u{200C}روم", "⠓⠍⠊⠗⠺⠍"), ("می\u{200C}آید", "⠍⠊⠀⠜⠊⠙"),
-                ("خانه\u{200C}ی", "⠭⠁⠝⠓⠀⠊"), ("ب\u{200C}ت", "⠃⠄⡳⠭⠆⠴⠴⠉⠄⠞"),
-                // A silent heh parts the plural from the noun. A pronounced one joins them.
-                ("خانه\u{200C}ها", "⠭⠁⠝⠓⠀⠓⠁"), ("کتابخانه\u{200C}ها", "⠅⠞⠁⠃⠭⠁⠝⠓⠀⠓⠁"),
-                ("جامه\u{200C}ها", "⠚⠁⠍⠓⠀⠓⠁"), ("نامه\u{200C}ها", "⠝⠁⠍⠓⠀⠓⠁"),
-                ("مساله\u{200C}ها", "⠍⠎⠁⠇⠓⠀⠓⠁"), ("بچه\u{200C}ها", "⠃⠉⠓⠀⠓⠁"),
-                ("راه\u{200C}ها", "⠗⠁⠓⠓⠁"), ("ماه\u{200C}ها", "⠍⠁⠓⠓⠁"),
+                ("می\u{200C}روم", "⠍⠊⠗⠺⠍"), ("نمی\u{200C}روم", "⠝⠍⠊⠗⠺⠍"), ("کتاب\u{200C}ها", "⠅⠞⠁⠃⠓⠁"), ("درشت\u{200C}تر", "⠙⠗⠩⠞⠞⠗"),
+                ("می\u{200C}افتد", "⠍⠊⠀⠁⠋⠞⠙"), ("می\u{200C}آید", "⠍⠊⠜⠊⠙"), ("هم\u{200C}معنی", "⠓⠍⠀⠍⠷⠝⠊"),
+                ("«ایرانی»\u{200C}ها", "⠦⠁⠊⠗⠁⠝⠊⠴⠀⠓⠁"), ("CD\u{200C}ها", "⠒⠠⠠⠉⠙⠒⠀⠓⠁"),
+                // The heh of خانه is silent, and those of راه, کوه and گروه are spoken.
+                ("خانه\u{200C}ها", "⠭⠁⠝⠓⠀⠓⠁"), ("مساله\u{200C}ها", "⠍⠎⠁⠇⠓⠀⠓⠁"), ("راه\u{200C}ها", "⠗⠁⠓⠓⠁"),
                 ("کوه\u{200C}ها", "⠅⠺⠓⠓⠁"), ("گروه\u{200C}ها", "⠛⠗⠺⠓⠓⠁"),
+                // One beside a blank or at an end parts nothing.
+                ("\u{200C}می\u{200C}شود. \u{200C}", "⠍⠊⠩⠺⠙⠲⠀"),
             ], tableOfThisDevice("fa-ir-g1.utb")
+        )
+    }
+
+    /// The ezafe after a silent heh is a yeh of its own (the manual, p. 57), whichever way the print has it.
+    func testPersianEzafeAfterASilentHeh() throws {
+        let braille = "⠭⠁⠝⠓⠀⠊⠀⠍⠁"
+        try assertCells(
+            [("خانه\u{200C}ی ما", braille), ("خانه\u{654} ما", braille), ("خان\u{6C0} ما", braille)], tableOfThisDevice("fa-ir-g1.utb")
         )
     }
 
