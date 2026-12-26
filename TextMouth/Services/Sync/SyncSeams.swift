@@ -241,6 +241,9 @@ enum SyncActivity {
     /// Called after a book this device holds was brought to another device's version (B37), with the
     /// content that won and what the update did, for the host to set what the row says of the file.
     func syncDidUpdateContent(bookID: UUID, content: SyncContent, outcome: StoreUpdateOutcome)
+    /// Writes the library to the disk now, before the sync notes that its rows hold what another device wrote.
+    /// - Returns: Whether the rows are on the disk.
+    func syncSaveRows() async -> Bool
     /// Finds `places` in the recording that the book `id` is here (B250). A listener saved them in the book's text, before
     /// that file came, and they are a reading position, bookmarks, and skipped headings, as the sync has them.
     /// - Returns: Those it found, as places in the recording; none while the recording's own files are away.
@@ -293,6 +296,9 @@ extension SyncLibraryHost {
 
     /// A host that keeps nothing of a book's file in its rows has nothing to do.
     func syncDidUpdateContent(bookID: UUID, content: SyncContent, outcome: StoreUpdateOutcome) {}
+
+    /// A host that keeps its rows in memory has nothing to write.
+    func syncSaveRows() async -> Bool { true }
 
     /// A host that reads no recording finds no place in one.
     func syncPlacesInRecording(_ places: [SyncKey: JSONValue], of id: UUID) async -> [SyncKey: JSONValue] { [:] }

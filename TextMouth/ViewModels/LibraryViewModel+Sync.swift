@@ -461,12 +461,7 @@ extension LibraryViewModel: SyncLibraryHost {
         // an older list would remove the book just added elsewhere.
         // Drain the queues off the main actor before acknowledging keys.
         if library != start || PersistenceFailureCenter.shared.hasUnsavedChanges {
-            let saved = await OffMainWork.run {
-                LibraryPersistenceService.flushPendingSave()
-                return !LibraryPersistenceService.areIndexWritesSuspended
-                    && !PersistenceFailureCenter.shared.unsavedFailures().contains { $0.subsystem == .libraryIndex }
-            }
-            guard saved, mayGoOn() else { return [] }
+            guard await syncSaveRows(), mayGoOn() else { return [] }
         }
 
         // 6. The feeds (FR56), once the folders they list in are in place. A
@@ -692,6 +687,15 @@ extension LibraryViewModel: SyncLibraryHost {
         }
         // The other device may have taken the book's password off (FU09): its row stops saying "Locked".
         if outcome.changedContent, let updated = bookByID(bookID) { lookForProtectedBooks(among: [updated]) }
+    }
+
+    /// Drains the queue of the library's saves, off the main thread. False while the library can't be written.
+    func syncSaveRows() async -> Bool {
+        await OffMainWork.run {
+            LibraryPersistenceService.flushPendingSave()
+            return !LibraryPersistenceService.areIndexWritesSuspended
+                && !PersistenceFailureCenter.shared.unsavedFailures().contains { $0.subsystem == .libraryIndex }
+        }
     }
 
     /// Finds `places`, which another device saved in the text that the book `id` was before its recording came, in that

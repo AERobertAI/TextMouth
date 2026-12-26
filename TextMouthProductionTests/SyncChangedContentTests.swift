@@ -30,6 +30,8 @@ import TextMouthParsers
     private var looks = 0
     /// Each update the sync reported, in order.
     var updates: [StoreUpdateOutcome] = []
+    /// Whether the library can be written to the disk.
+    var savesRows = true
     /// How many books had files away each time the sync had the library look, in order.
     var booksAway: [Int] = []
 
@@ -92,6 +94,8 @@ import TextMouthParsers
         library.edit(bookID) { $0.takeFiles(of: content) }
         nameFile(of: bookID, outcome.contentPath)
     }
+
+    func syncSaveRows() async -> Bool { savesRows }
 
     /// Finds each place as a recording that takes ten tenths of a second for a letter would have it.
     func syncPlacesInRecording(_ places: [SyncKey: JSONValue], of id: UUID) async -> [SyncKey: JSONValue] {
@@ -298,6 +302,31 @@ final class SyncChangedContentTests: XCTestCase {
         XCTAssertEqual(manifests(world).count, 1, "one version so far")
         XCTAssertTrue(phone.host.updates.isEmpty)
         return world
+    }
+
+    /// Another file of the same name comes for a book, and TextMouth is stopped before the library is saved, so the row still
+    /// has the old file's checksum at the next launch, and its text is the old one (FU109). The sync tells the row then, once,
+    /// whether the stop came before the library could be written or before anything was noted as taken.
+    func testARowLearnsOfItsNewFileAfterAStopBeforeTheSave() async throws {
+        let world = try await makeWorld()
+        try write("The second edition of the book.", as: Name.book, in: world.macPackage)
+        let checksum = try FileImportService.md5Hash(of: world.macPackage.appendingPathComponent(Name.book))
+        world.mac.host.library.edit(world.bookID) { $0.md5Hash = checksum }
+        await sync(world.mac)
+        let saved = world.phone.host.library
+        world.phone.host.savesRows = false
+        await sync(world.phone)
+        XCTAssertEqual(text(of: Name.book, in: world.phonePackage), "The second edition of the book.")
+
+        // The iPhone's TextMouth, started again with the library as it was last saved.
+        let phone = try makeDevice(
+            "iPhone", in: world.phone.dataDirectory.deletingLastPathComponent(), drive: world.folder.deletingLastPathComponent(),
+            preferences: world.phone.preferences, dataDirectory: world.phone.dataDirectory, library: saved
+        )
+        await sync(phone)
+        XCTAssertEqual(phone.host.updates.map(\.changedContent), [true])
+        XCTAssertEqual(phone.host.bookByID(world.bookID)?.md5Hash, checksum)
+        XCTAssertEqual(manifests(world).count, 2, "nothing went up for it")
     }
 
     /// A new device downloads a book whose text in the sync folder is damaged for good, no device having those bytes any
