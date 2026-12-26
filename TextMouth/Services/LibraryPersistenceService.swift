@@ -515,7 +515,6 @@ enum LibraryPersistenceService {
     /// remembered, since the file's state is then unknown, so the retry, and
     /// any later save whatever it holds, writes again. Must run on saveQueue.
     private static func writeLibraryFileIfChanged(_ library: Library) throws {
-        try TextMouthPaths.ensureDirectoryStructure()
         let data = try encodedIndex(library)
         let file = libraryFileURL
         libraryIndexOnDisk.startOver(unlessIn: TextMouthPaths.root)
@@ -528,7 +527,8 @@ enum LibraryPersistenceService {
             // upload. Check the bytes only when metadata changed.
             if let current = ContentFileIdentity(of: file) {
                 if current == previous.identity { return }
-                if (try? SavedFile.readWithoutDownloading(file)) == data, ContentFileIdentity(of: file) == current {
+                if current.byteCount == data.count, (try? SavedFile.readWithoutDownloading(file)) == data,
+                   ContentFileIdentity(of: file) == current {
                     libraryIndexOnDisk.identity = current
                     return
                 }
@@ -589,6 +589,11 @@ enum LibraryPersistenceService {
         return written
     }
 
+    /// A damaged replacement may be arbitrarily large. Never allocate
+    /// its claimed size on save or in the launch report. An index the
+    /// app already has in memory can still be compared at its own size.
+    static let indexInspectionLimit = 64 * 1024 * 1024
+
     /// A recovery copy of another writer's index, distinct from an index
     /// preserved by Rebuild Library Index because it could not be read.
     static let changedIndexMarker = ".changed-" // l10n: no (file name)
@@ -633,6 +638,9 @@ enum LibraryPersistenceService {
            try FileManager.default.attributesOfItem(atPath: latest.path)[.type] as? FileAttributeType == .typeRegular {
             return current
         }
+        guard try FileManager.default.attributesOfItem(atPath: file.path)[.type] as? FileAttributeType == .typeRegular else {
+            throw CocoaError(.fileReadUnknown)
+        }
         let link = file.deletingLastPathComponent().appendingPathComponent(UUID().uuidString)
         try FileManager.default.linkItem(at: file, to: link)
         defer { try? FileManager.default.removeItem(at: link) }
@@ -653,7 +661,8 @@ enum LibraryPersistenceService {
         }
         guard current != previous.identity else { return }
         var expected = current
-        if let incoming = try? Data(contentsOf: file) {
+        let comparable = current.byteCount == data.count || current.byteCount == previous.identity?.byteCount
+        if comparable || current.byteCount <= indexInspectionLimit, let incoming = try? Data(contentsOf: file) {
             if incoming != data, !previous.bytes.holds(incoming, for: libraryIndexMemoryKey, at: file) {
                 let copy = try keepReplacement(incoming, of: file)
                 try SavedFile.flushToDisk(copy)

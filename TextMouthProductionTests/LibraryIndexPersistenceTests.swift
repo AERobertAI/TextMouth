@@ -715,6 +715,27 @@ final class LibraryIndexPersistenceTests: XCTestCase {
         XCTAssertEqual(try changedIndexes(beside: file), [try XCTUnwrap(replacements.first), try XCTUnwrap(replacements.last)])
     }
 
+    /// A replacement too large to inspect could be a damaged file.
+    /// Keeping a link must not duplicate it or displace the first copy.
+    @MainActor
+    func testOversizedReplacementIsKeptWithoutReadingItAll() throws {
+        _ = try makeCurrentDataDirectory("Oversized Index")
+        let file = TextMouthPaths.libraryIndexFile
+        let local = LibraryIndexSandbox.sampleLibrary()
+        XCTAssertTrue(LibraryPersistenceService.saveAndWait(local))
+        let oversized = UInt64(LibraryPersistenceService.indexInspectionLimit) + 1
+        let handle = try FileHandle(forWritingTo: file)
+        try handle.truncate(atOffset: oversized)
+        try handle.close()
+        let inode = try LibraryIndexSandbox.inode(of: file)
+
+        XCTAssertTrue(LibraryPersistenceService.saveAndWait(local))
+        let copies = LibraryPersistenceService.changedIndexCopies(of: file)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: copies.first.path))
+        XCTAssertEqual(try LibraryIndexSandbox.inode(of: copies.latest), inode)
+        XCTAssertEqual(try Data(contentsOf: file), try LibraryIndexSandbox.encoded(local))
+    }
+
     /// A partial replacement can stay partial forever. Keep it exactly
     /// as found and finish the save, even when the listener quits.
     @MainActor
@@ -829,6 +850,13 @@ final class LibraryIndexPersistenceTests: XCTestCase {
         XCTAssertTrue(LibraryPersistenceService.saveAndWait(local))
         XCTAssertEqual(try Data(contentsOf: file), try LibraryIndexSandbox.encoded(local))
         XCTAssertTrue(try changedIndexes(beside: file).isEmpty)
+
+        // Unlike those identical bytes, an earlier index now restored
+        // from backup must be kept on the very next save.
+        let restored = try LibraryIndexSandbox.encoded(Library())
+        try restored.write(to: file, options: .atomic)
+        XCTAssertTrue(LibraryPersistenceService.saveAndWait(local))
+        XCTAssertEqual(try changedIndexes(beside: file), [restored])
     }
 
     // MARK: - Helpers

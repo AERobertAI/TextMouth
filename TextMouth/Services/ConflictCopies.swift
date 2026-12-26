@@ -267,6 +267,11 @@ struct ConflictCopyFinder: Sendable {
     /// are read only when they are on this Mac already, since this runs at
     /// launch and downloads nothing.
     private func describe(copy: URL, original: URL, subject: ConflictCopyFinding.Subject) -> String {
+        // Report the name without loading an unexpectedly large index.
+        if subject == .libraryIndex, let stamp = FileStamp(of: copy),
+           stamp.byteCount > LibraryPersistenceService.indexInspectionLimit {
+            return ConflictCopyWording.libraryHolds(copy: nil, original: nil)
+        }
         guard let copyBytes = bytesOnThisMac(copy) else {
             return ConflictCopyWording.notOnThisMac
         }
