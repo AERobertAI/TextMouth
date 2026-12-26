@@ -288,8 +288,8 @@ extension LibraryViewModel: FeedLibraryHost {
 
     /// How the book `bookID` is in use now, the first that holds of open in
     /// a reader, being transcribed, and being exported, or nil when none
-    /// does. Only automatic removals wait for Edit Text and conversions
-    /// (`feedBooksInUse`).
+    /// does. Only automatic removals wait for Edit Text, conversions and
+    /// commands on a transcript (`feedBooksInUse`).
     func feedBookUse(of bookID: UUID) -> FeedBookUse? {
         feedBookUses.first { $0.bookIDs.contains(bookID) }?.use
     }

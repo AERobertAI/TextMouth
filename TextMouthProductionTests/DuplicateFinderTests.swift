@@ -755,7 +755,7 @@ private final class DuplicateSelectionBox: ObservableObject {
 /// The Duplicate Finder's results list over `groups`, its checks kept in
 /// `box`, as the sheet keeps them in its state.
 private struct DuplicateSelectionHost: View {
-    /// A library of no books, which the rows take the scan's own.
+    /// A library of no books, so the rows show each copy as the scan found it.
     var library = LibraryViewModel(initializeServices: false)
     @ObservedObject var box: DuplicateSelectionBox
     let groups: [DuplicateGroup]

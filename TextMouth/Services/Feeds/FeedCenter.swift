@@ -145,9 +145,10 @@ protocol FeedLibraryHost: AnyObject {
     /// each for the rule's next pass (REV11 F1): those open in readers,
     /// which covers one playing; the book being transcribed, whose
     /// transcript is saved into its package only once its audio has been
-    /// heard; those an export reads or a conversion holds; and those being
-    /// edited with Edit Text, whose edit would otherwise be left behind by
-    /// the download going (the listener's own deletions do not wait for
+    /// heard; those an export reads or a conversion holds; those whose
+    /// transcript a command rewrites, attaches or deletes (B293); and those
+    /// being edited with Edit Text, whose edit would otherwise be left behind
+    /// by the download going (the listener's own deletions do not wait for
     /// these, since an editing session ends only when TextMouth quits).
     var feedBooksInUse: Set<UUID> { get }
     /// Readies the downloads `books` for a deletion. One being transcribed
