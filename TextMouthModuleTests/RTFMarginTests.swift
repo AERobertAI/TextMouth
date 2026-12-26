@@ -159,16 +159,22 @@ final class RTFMarginTests: XCTestCase {
 
     // MARK: - The samples
 
-    /// The samples read as they always did unless something is asked for, and
-    /// then lose nothing. (One has the headers of all its pages, empty; the
-    /// others have none.)
+    /// A real document whose first, right, and left pages each have a header
+    /// and a footer of their own has all six read where it begins, and its
+    /// text as it always was. A sample that has none reads as it did.
     func testTheSamplesKeepTheirText() throws {
+        let margins = [
+            "rtf/libreoffice-tdf108055.rtf": [
+                "Header: First Page Header", "Header: Header uneven", "Header: Header even",
+                "Footer: First Page Footer", "Footer: Footer uneven", "Footer: Footer even"
+            ]
+        ]
         for path in ["rtf/word-styles.rtf", "rtf/page-breaks.rtf", "rtf/libreoffice-tdf108055.rtf", "rtf/libreoffice-tdf108123.rtf"] {
             let bytes = try Data(contentsOf: try copyOfFormatSample(path))
             let read = { reading in
-                try MarginReading.$current.withValue(reading) { try RTFDocumentReader.html(from: bytes, includesPages: true) }
+                try officeHeard(try MarginReading.$current.withValue(reading) { try RTFDocumentReader.html(from: bytes, includesPages: true) })
             }
-            XCTAssertEqual(try read(.both), try read(.neither), path)
+            XCTAssertEqual(try read(.both), (margins[path] ?? []) + (try read(.neither)), path)
         }
     }
 }

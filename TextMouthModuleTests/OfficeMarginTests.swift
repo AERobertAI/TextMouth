@@ -152,7 +152,8 @@ final class OpenDocumentMarginTests: XCTestCase {
         let body = paragraph("One") + paragraph("Two", style: "P2") + table
         let lines = try odfBodyLines(html(body, masters: masters, styles: styles, as: .headersAndFooters, includesPages: true))
         let page = { (number: Int) in "<span role=\"doc-pagebreak\" aria-label=\"\(number)\"></span>" }
-        XCTAssertEqual(Array(lines.prefix(4)), ["<p>\(page(1))Header: Tides</p>", "<p>One</p>", "<p>\(page(2))Header: Moorings</p>", "<p>Two</p>"])
+        // (The first page's marker stands before every paragraph.)
+        XCTAssertEqual(Array(lines.prefix(4)), ["\(page(1))<p>Header: Tides</p>", "<p>One</p>", "<p>\(page(2))Header: Moorings</p>", "<p>Two</p>"])
         XCTAssertEqual(lines.dropFirst(4).first, "<p>\(page(3))Header: Tides</p>")
         let plain = try odfBodyLines(html(body, masters: masters, styles: styles, as: .neither, includesPages: true))
         XCTAssertEqual(lines.joined().components(separatedBy: "doc-pagebreak").count, plain.joined().components(separatedBy: "doc-pagebreak").count)
