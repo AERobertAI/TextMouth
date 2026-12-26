@@ -46,6 +46,25 @@ final class FileDigestTests: XCTestCase {
         }
     }
 
+    /// `lowercaseHex` matches the old `String(format:)` output to the letter
+    /// for SHA-256, MD5, prefixes, empty input, and every byte `0x00...0xFF`.
+    func testLowercaseHexMatchesStringFormat() {
+        let abc = Data("abc".utf8)
+        let sha256 = SHA256.hash(data: abc)
+        XCTAssertEqual(sha256.lowercaseHex, "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad")
+        XCTAssertEqual(sha256.prefix(16).lowercaseHex, "ba7816bf8f01cfea414140de5dae2223")
+
+        let md5 = Insecure.MD5.hash(data: abc)
+        XCTAssertEqual(md5.lowercaseHex, "900150983cd24fb0d6963f7d28e17f72")
+        XCTAssertEqual([UInt8]().lowercaseHex, "")
+
+        let allBytes = Array(UInt8.min...UInt8.max)
+        let formatted = allBytes.map { String(format: "%02x", $0) }.joined()
+        let formattedShort = allBytes.map { String(format: "%02hhx", $0) }.joined()
+        XCTAssertEqual(allBytes.lowercaseHex, formatted)
+        XCTAssertEqual(allBytes.lowercaseHex, formattedShort)
+    }
+
     /// A file that is not there throws, and a failing read reaches the caller as an error.
     func testMissingFileAndFailingReadThrow() throws {
         let folder = try makeFolder()
