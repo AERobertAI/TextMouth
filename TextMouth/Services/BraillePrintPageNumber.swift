@@ -33,7 +33,7 @@ struct BraillePrintPageNumber: Equatable, Sendable {
     }
 
     /// The most cells a number may take. A line has 18 cells or more, so
-    /// there is always room for a number, a continuation letter, and the
+    /// there is always room for a number, two continuation letters, and the
     /// three blank cells before them.
     private static let maximumCells = 12
 

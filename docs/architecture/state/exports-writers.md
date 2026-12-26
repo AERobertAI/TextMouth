@@ -173,7 +173,7 @@ A walk with `keepsPictures` gives each picture that its `ExportPictureFinder` ha
     - a thematic break is nothing.
   - Pages (PG15): each block has the labels of the pages that begin before its text (BraillePrintBlock.pagesBefore).
     A page that begins between two words of a block cuts it in two, the second marked isContinuation; one inside a word begins after it, but for Chinese and kana, which have no spaces.
-    The blocks have none when BrailleExportOptions.showsPrintPages is off, or when the book came from a braille file (ExportBookDetails.isMadeFromBraille), whose pages are mostly braille pages.
+    The blocks have none when BrailleExportOptions.showsPrintPages is off, when the book has one page alone (BrailleExportBlocks.printBlocks), or when it came from a braille file (ExportBookDetails.isMadeFromBraille), whose pages are mostly braille pages.
   - Writing: BrailleExportWriting.write checks the cancellation.
     It binds BookExportCancellation.childProcesses, the ImportCancellation that Stop sets with the export's own flag, as ImportCancellation.current around the translation.
     So Stop kills the braille helper at once instead of waiting for a translation that can run for up to a minute on a long book (TODO 3985).
@@ -227,7 +227,7 @@ UEB's have cures of their own for "ing" and the closing single quotation mark (`
 
 - Layout: BrailleLayout is pure Swift over translated cells: BANA's margins, each list set apart by blank lines (setListsApart), pagination (Paginator), and the cuts of a word too long for a line (cutLength(of:room:)).
 - Print pages (PG15): BrailleLayoutBlock carries the pages that begin with a block, and Paginator shows them by Braille Formats 2016, §1.11, whose sections the code cites.
-  The number ends line 1, which LineFiller fills that much shorter; a page that begins further down has a line of dots 3-6; and a page that goes on has a letter before its number.
+  The number ends line 1, which LineFiller fills that much shorter; a page that begins further down has a line of dots 3-6; and a page that goes on has a letter before its number, up to "zz", the last the rule names.
   BraillePrintPageNumber turns a label into cells, all labels of a book at once, since "6-12" beside "6-11" is page 12 of chapter 6 and "44-45" beside "46" is two pages.
   A label it doesn't know has no number, and its page the line of dots 3-6 alone.
 - Options: BrailleExportOptions (a BraillePageFormat with the cells per line, 18 to 80, the lines per page, 4 to 50, and whether pages are numbered; whether print pages are shown; the table; the BRF's BrailleLineEnd, and the BRF's fileCode, a BrailleFileCode) is the two writers' Options.

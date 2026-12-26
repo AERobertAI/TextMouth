@@ -119,12 +119,14 @@ When "Print page numbers" is checked and the book has page numbers, the braille 
 - A printed page that begins further down has a line of dots 3-6 across the braille page, which ends in its number.
   That line is never the last text on a braille page.
 - A printed page that goes on to more braille pages has a letter before its number there: "a" on the first, "b" on the second.
+  After "z" come "aa" to "zz", and the braille pages after those show no number.
 - Printed pages with no text, such as a picture's, are told with the next that has some, as in "4-5".
 - A page whose name is no number, such as "Cover", has the line of dots 3-6 alone.
 - Roman numerals, a chapter's number before the page's as in "6-12", and a letter after the number are written by the same rules.
 - A page that begins in the middle of a word begins after that word.
 
 A book you imported from a braille file has no print page numbers in its export, since the pages TextMouth knows of it are mostly braille pages.
+Nor has a book in which TextMouth knows of one page only, such as a Word document that holds no page breaks.
 
 ## Quotes, code, tables, and links in braille
 <!-- id: export-braille-blocks; keys: quote, code block, table rows, thematic break, link text; src: TextMouth/Services/Export/BrailleExportWriters.swift -->

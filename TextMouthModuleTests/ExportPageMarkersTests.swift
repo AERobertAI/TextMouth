@@ -110,20 +110,27 @@ final class ExportPageMarkersTests: XCTestCase {
     /// spaces between them, parts it where it stands.
     func testPagesInATableAndInChineseText() throws {
         XCTAssertEqual(
-            lines(try document("| A | B |\n| --- | --- |\n| one | two <!-- page: 7 -->three |\n| four | five |", title: "")),
-            ["P A; B", "P one; two", "[7] +P three", "P four; five"]
+            lines(try document("<!-- page: 6 -->\n\n| A | B |\n| --- | --- |\n| one | two <!-- page: 7 -->three |\n| four | five |", title: "")),
+            ["[6] P A; B", "P one; two", "[7] +P three", "P four; five"]
         )
         XCTAssertEqual(
-            lines(try document("\u{6F6E}\u{6C50}<!-- page: 7 -->\u{8868}\u{683C}", title: "")),
-            ["P \u{6F6E}\u{6C50}", "[7] +P \u{8868}\u{683C}"]
+            lines(try document("<!-- page: 6 -->\n\n\u{6F6E}\u{6C50}<!-- page: 7 -->\u{8868}\u{683C}", title: "")),
+            ["[6] P \u{6F6E}\u{6C50}", "[7] +P \u{8868}\u{683C}"]
         )
     }
 
     /// An item that begins with a heading has its number on a line alone, and the page before the item stands before that.
     func testAPageBeforeAnItemWhoseNumberStandsAlone() throws {
         XCTAssertEqual(
-            lines(try document("Text.\n\n<!-- page: 9 -->\n\n1. # Inside\n\n   After", title: "")),
-            ["P Text.", "[9] L1 1.", "H1 Inside", "L1 After"]
+            lines(try document("<!-- page: 8 -->\n\nText.\n\n<!-- page: 9 -->\n\n1. # Inside\n\n   After", title: "")),
+            ["[8] P Text.", "[9] L1 1.", "H1 Inside", "L1 After"]
         )
+    }
+
+    /// The only page start of a book, which a Word document without page breaks begins with, is no page number to show, and
+    /// parts no paragraph.
+    func testABookWithOnePageHasNoPagesInBraille() throws {
+        XCTAssertEqual(lines(try document("<!-- page: 1 -->\n\nText.\n\nMore.", title: "Tide Tables")), ["H1 Tide Tables", "P Text.", "P More."])
+        XCTAssertEqual(lines(try document("One <!-- page: 2 -->two.", title: "")), ["P One two."])
     }
 }

@@ -35,10 +35,20 @@ package enum BrailleExportBlocks {
 
     /// The blocks of `document` in reading order, each with the emphasis of
     /// its print: its title heading first, when it has one, then each block
-    /// of `document.blocks`. The page the book begins with begins with the
-    /// title, which stands on it.
+    /// of `document.blocks`.
     /// - Parameter includesPages: Whether the pages the document has are kept.
+    ///   The one page of a book that has no other is not: a Word document
+    ///   that no program has parted into pages says only that it begins with
+    ///   page 1, and its number would stand on every braille page.
     package static func printBlocks(of document: ExportDocument, includesPages: Bool = true) -> [BraillePrintBlock] {
+        let blocks = everyBlock(of: document, includesPages: includesPages)
+        let hasOnePage = blocks.reduce(0) { $0 + $1.pagesBefore.count } == 1
+        return hasOnePage ? everyBlock(of: document, includesPages: false) : blocks
+    }
+
+    /// The blocks of `document`, with its pages when it `includesPages`. The
+    /// page the book begins with begins with the title, which stands on it.
+    private static func everyBlock(of document: ExportDocument, includesPages: Bool) -> [BraillePrintBlock] {
         var maker = PrintBlockMaker(includesPages: includesPages)
         let openingPages = document.blocks.prefix { block in
             if case .pageBreak = block { return true }

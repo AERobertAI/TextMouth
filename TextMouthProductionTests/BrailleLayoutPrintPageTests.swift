@@ -72,7 +72,7 @@ final class BrailleLayoutPrintPageTests: XCTestCase {
     }
 
     /// Each braille page a print page goes on to has its number after a letter, "a" for the first (§1.11.7), and twice the
-    /// letter past "z".
+    /// letter past "z". Past "zz" the rule names no letters, and the page has no number.
     func testContinuedPagesHaveLetters() {
         let blocks = (1...29).map { _ in paragraph("ABC") }
         let made = pages([paragraph("ABC", pages: ["7"])] + blocks, lines: 4)
@@ -80,10 +80,11 @@ final class BrailleLayoutPrintPageTests: XCTestCase {
             "  ABC             #G", "  ABC            A#G", "  ABC            B#G", "  ABC            C#G",
             "  ABC            D#G", "  ABC            E#G", "  ABC            F#G", "  ABC            G#G",
         ])
-        let long = pages([paragraph("ABC", pages: ["7"])] + Array(repeating: paragraph("ABC"), count: 4 * 28), lines: 4)
+        let long = pages([paragraph("ABC", pages: ["7"])] + Array(repeating: paragraph("ABC"), count: 4 * 55), lines: 4)
         XCTAssertEqual(long.dropFirst(26).prefix(3).compactMap(\.first), [
             "  ABC            Z#G", "  ABC           AA#G", "  ABC           BB#G",
         ])
+        XCTAssertEqual(long.dropFirst(52).prefix(3).compactMap(\.first), ["  ABC           ZZ#G", "  ABC", "  ABC"])
     }
 
     // MARK: - Pages Without a Number or Text
