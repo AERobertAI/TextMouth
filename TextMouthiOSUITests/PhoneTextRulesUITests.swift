@@ -62,7 +62,7 @@ final class PhoneTextRulesUITests: TextMouthUITestCase {
     /// are and how many are on as its value. One test, so the screen is
     /// launched once for all three.
     func testTheTextScreenPassesTheAuditAndHasTheMacsOrder() throws {
-        let app = try launch(sendingTheBook: false)
+        let app = try appToRead(on: .emptyLibrary)
         try openTheTextScreen(in: app)
         try audit(app, screen: "Text", informing: .dynamicType, accepting: [.navigationTitle("Text")])
 
@@ -116,6 +116,13 @@ final class PhoneTextRulesUITests: TextMouthUITestCase {
         let row = app.buttons["Text"]
         XCTAssertTrue(row.waitForExistence(timeout: Self.patience), "No Text row after leaving the screen:\n\(app.debugDescription)")
         XCTAssertEqual(row.value as? String, Self.standardRuleCount)
+        leaveSettings(in: app)
+    }
+
+    /// Goes back from the Text screen through Settings to the Library, and leaves the app there for the next test.
+    private func leaveTheTextScreen(in app: XCUIApplication) {
+        tap(app.navigationBars["Text"].buttons.element(boundBy: 0), until: app.navigationBars["Settings"], in: app, what: "Back")
+        leaveSettings(in: app)
     }
 
     // MARK: - The Editor
@@ -125,7 +132,7 @@ final class PhoneTextRulesUITests: TextMouthUITestCase {
     /// fields, the switches, and the Test group in order; Cancel closes it
     /// with the rule as it was.
     func testARuleOpensItsEditorAndCancelLeavesItAsItWas() throws {
-        let app = try launch(sendingTheBook: false)
+        let app = try appToRead(on: .emptyLibrary)
         try openTheTextScreen(in: app)
         let rule = app.buttons[Self.firstStandardRule]
         XCTAssertTrue(rule.waitForExistence(timeout: Self.patience), "No row for the first standard rule:\n\(app.debugDescription)")
@@ -148,6 +155,7 @@ final class PhoneTextRulesUITests: TextMouthUITestCase {
         app.buttons["Cancel"].tap()
         XCTAssertTrue(app.navigationBars[Editor.title].disappears(within: Self.patience), "Cancel left the editor open")
         XCTAssertTrue(app.buttons[Self.firstStandardRule].appears(within: Self.patience), "The rule changed though the editor was cancelled")
+        leaveTheTextScreen(in: app)
     }
 
     // MARK: - Reset to Defaults
@@ -155,7 +163,7 @@ final class PhoneTextRulesUITests: TextMouthUITestCase {
     /// Reset to Defaults asks first, with the Mac's title and its sentence
     /// naming how many rules it replaces; Cancel changes nothing.
     func testResetAsksFirstAndCancelChangesNothing() throws {
-        let app = try launch(sendingTheBook: false)
+        let app = try appToRead(on: .emptyLibrary)
         try openTheTextScreen(in: app)
         let reset = app.buttons[Self.resetTextRules]
         XCTAssertTrue(reset.appears(within: Self.patience), "No Reset to Defaults:\n\(app.debugDescription)")
@@ -172,6 +180,7 @@ final class PhoneTextRulesUITests: TextMouthUITestCase {
             app.buttons[Self.firstStandardRule].appears(within: Self.patience),
             "The rules changed though the question was cancelled"
         )
+        leaveTheTextScreen(in: app)
     }
 
     // MARK: - A Rule's Menu

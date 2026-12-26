@@ -39,6 +39,13 @@ extension TextMouthUITestCase {
         tap(app.buttons["Settings"], until: app.navigationBars["Settings"], in: app, what: "Settings")
     }
 
+    /// Goes back from Settings to the Library, and leaves the app there for the next test that only reads (`handBack(_:on:)`).
+    /// Settings opens at its top each time.
+    func leaveSettings(in app: XCUIApplication) {
+        app.navigationBars["Settings"].buttons.element(boundBy: 0).tap()
+        handBack(app, on: .emptyLibrary)
+    }
+
     /// Swipes Settings, which is showing, until `isDone`: toward the list's
     /// end, and then back toward its start, since the list can stand past
     /// what is looked for. Apple's audit of a sheet tries every text size,

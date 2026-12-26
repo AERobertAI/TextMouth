@@ -156,12 +156,6 @@ final class ScreenOrderUITests: TextMouthUITestCase {
 
     // MARK: - Settings
 
-    /// Goes back from Settings to the Library and leaves the app there for the next test. Settings opens at its top each time.
-    private func leaveSettings(in app: XCUIApplication) {
-        app.navigationBars["Settings"].buttons.element(boundBy: 0).tap()
-        handBack(app, on: .emptyLibrary)
-    }
-
     /// Settings, pushed from the Library, reads its rows in the spec's order
     /// (under "Settings", "VoiceOver's order"). The list is longer than the
     /// screen, so the screen is read, scrolled a page, and read again until

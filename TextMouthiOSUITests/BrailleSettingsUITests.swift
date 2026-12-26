@@ -17,8 +17,9 @@ final class BrailleSettingsUITests: TextMouthUITestCase {
     private static let guess = "Guess the braille code of new books"
 
     /// Opens Settings from the library and scrolls to the Braille code row, which waits among the later sections.
-    private func openSettingsAtTheBrailleRow() throws -> XCUIApplication {
-        let app = try launch(sendingTheBook: false)
+    /// A test that `onlyReads` may take the app from the test before it.
+    private func openSettingsAtTheBrailleRow(onlyReads: Bool) throws -> XCUIApplication {
+        let app = try onlyReads ? appToRead(on: .emptyLibrary) : launch(sendingTheBook: false)
         try scrollToTheBrailleRow(afterOpeningSettingsIn: app)
         return app
     }
@@ -33,7 +34,7 @@ final class BrailleSettingsUITests: TextMouthUITestCase {
     /// The section reads in order: its heading, the Braille code row with the table in use as its value, the caption, the braille
     /// file characters row with its value, and the guess switch.
     func testTheBrailleSectionReadsRight() throws {
-        let app = try openSettingsAtTheBrailleRow()
+        let app = try openSettingsAtTheBrailleRow(onlyReads: true)
         let elements = try elementsInOrder(of: app)
         assertOrder(["Braille", Self.row, "TextMouth reads braille files you add from now on…", "Braille file characters", Self.guess], in: elements)
         let row = try XCTUnwrap(elements.first { $0.label == Self.row && $0.type == .button }, Self.describe(elements))
@@ -42,12 +43,13 @@ final class BrailleSettingsUITests: TextMouthUITestCase {
         XCTAssertFalse((characters.value ?? "").isEmpty, "The braille file characters row has no value")
         XCTAssertTrue(elements.contains { $0.label == Self.guess }, Self.describe(elements))
         keepScreenshot(of: app, named: "Settings, Braille")
+        leaveSettings(in: app)
     }
 
     /// The row opens a list under its title, headed by languages; the table in use is its row, selected, with a label that says
     /// its code, grade, and language; Cancel closes it with the setting as it was.
     func testTheListIsGroupedByLanguageAndMarksTheTableInUse() throws {
-        let app = try openSettingsAtTheBrailleRow()
+        let app = try openSettingsAtTheBrailleRow(onlyReads: true)
         app.buttons[Self.row].tap()
         XCTAssertTrue(app.navigationBars[Self.row].appears(within: Self.patience), "The list never opened:\n\(app.debugDescription)")
         let current = app.buttons[Self.defaultTable]
@@ -62,6 +64,7 @@ final class BrailleSettingsUITests: TextMouthUITestCase {
         app.buttons["Cancel"].tap()
         XCTAssertTrue(app.navigationBars[Self.row].waitForNonExistence(timeout: Self.patience), "Cancel left the list open")
         XCTAssertEqual(app.buttons[Self.row].value as? String, Self.defaultTable)
+        leaveSettings(in: app)
     }
 
     /// A choice sticks: a French table chosen from the list is the row's value, is marked selected the next time the list opens,
@@ -70,7 +73,7 @@ final class BrailleSettingsUITests: TextMouthUITestCase {
     /// second launch would show the default; that the setting is kept across launches is the store's, and the unit tests'
     /// (`PhoneBrailleSettingsTests.testAChoiceIsTheSettingAndSticks`).
     func testAChoiceSticks() throws {
-        let app = try openSettingsAtTheBrailleRow()
+        let app = try openSettingsAtTheBrailleRow(onlyReads: false)
         app.buttons[Self.row].tap()
         XCTAssertTrue(app.navigationBars[Self.row].waitForExistence(timeout: Self.patience))
         let french = app.buttons.matching(NSPredicate(format: "label ENDSWITH %@", ", in French")).firstMatch
