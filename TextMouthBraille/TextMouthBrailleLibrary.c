@@ -3506,6 +3506,9 @@ touches_computer_braille(const widechar *cells, int start, int end, int *in_comp
 	return touched;
 }
 
+/* How many parts of a word a stammer goes on for at most, "s-s-s-super". Each part of a line of them looks that far ahead. */
+enum { MOST_STAMMERS = 8 };
+
 /*
  * A part of a word between hyphens, `cells[at..end)`: its first cell after its signs ⠰ and
  * ⠠, `first`, and whether it is one letter, or "ch", "sh", "st", "th", or "wh", in one cell,
@@ -3539,11 +3542,10 @@ part_at(const widechar *cells, int at, int stop) {
 static int
 is_stammer_part(const widechar *cells, int start, spoken_part part, int stop) {
 	static const char *const compounds[] = {"gett", "pl1s]", "pl1s+", "p]son", "p[]", "his-"};
-	enum { MOST_PARTS = 8 };
 	int is_first = part.at == start;
 	/* Before it is its like alone. */
 	if (!is_first && !(cells[part.at - 2] == cells[part.first] && (part.at - 2 == start || is_one_of(cells[part.at - 3], "-,;")))) return 0;
-	for (int parts = 0; parts < MOST_PARTS && part.end + 1 < stop; parts++) {
+	for (int parts = 0; parts < MOST_STAMMERS && part.end + 1 < stop; parts++) {
 		spoken_part next = part_at(cells, part.end + 1, stop);
 		if (next.first == next.end || cells[next.first] != cells[part.first]) return 0;
 		if (next.end > next.first + 1) {
@@ -3565,12 +3567,11 @@ is_stammer_part(const widechar *cells, int start, spoken_part part, int stop) {
  */
 static int
 is_stammered_shortform(const widechar *cells, spoken_part part, int stop) {
-	enum { MOST_PARTS = 8 };
 	int length = part.end - part.first;
 	spoken_part next = part;
 	for (int k = part.first; k < part.end; k++)
 		if (!is_letter_cell(cells[k])) return 0;
-	for (int parts = 0; parts < MOST_PARTS && length > 1 && next.end < stop; parts++) {
+	for (int parts = 0; parts < MOST_STAMMERS && length > 1 && next.end < stop; parts++) {
 		next = part_at(cells, next.end + 1, stop);
 		if (!has_cells(cells, next.first, next.end, cells + part.first, length)) return 0;
 		if (next.end == next.first + length) continue;
@@ -7419,7 +7420,7 @@ has_same_letters(const widechar *print, int i, int j, int length, int count) {
  */
 static int
 stammered_letters(const widechar *print, int i, int count) {
-	enum { MOST_LETTERS = 3, MOST_PARTS = 8 };
+	enum { MOST_LETTERS = 3 };
 	int start = i - 1;
 	int end = i;
 	int length;
@@ -7437,7 +7438,7 @@ stammered_letters(const widechar *print, int i, int count) {
 	}
 	if (length > 1) {
 		/* On to the last part, "sh-sh-she", but not over a line of them, which would take long for each. */
-		for (int parts = 0; parts < MOST_PARTS && is_compound_hyphen(print, i + length, count) &&
+		for (int parts = 0; parts < MOST_STAMMERS && is_compound_hyphen(print, i + length, count) &&
 				has_same_letters(print, start, i + length + 1, length, count); parts++) i += length + 1;
 		if (has_vowel(print, start, start + length, "aeiou") || !has_vowel(print, i, word_end(print, i, count), "aeiouy")) return 0;
 	}
