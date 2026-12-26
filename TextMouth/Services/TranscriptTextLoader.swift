@@ -92,10 +92,7 @@ enum TranscriptTextLoader {
         }
 
         var rebuildReason = "the book's index holds no transcript text"  // l10n: no (a reason for the debug log and inside a translated sentence, English by question 3)
-        let secondLook = TranscriptAudioSecondLook(
-            transcriptWritten: FileStamp(of: transcriptURL)?.modificationTimeNanoseconds,
-            memory: audioChecks.appendingPathComponent("\(book.id.uuidString).json", isDirectory: false)
-        )
+        let secondLook = TranscriptAudioSecondLook(for: book, audioChecks: audioChecks)
         if let layer = audioIndex.transcript {
             if let failure = layer.validationFailure(against: audioIndex) {
                 rebuildReason = "its index was set aside: \(failure)"  // l10n: no (a reason for the debug log and inside a translated sentence, English by question 3)
@@ -667,6 +664,14 @@ struct TranscriptAudioSecondLook {
     let transcriptWritten: Int64?
     /// Where this device keeps what it found of the book's files.
     let memory: URL
+
+    /// Book Information and the reader must agree about a replacement
+    /// track even when a restore kept the old file's size and date.
+    init(for book: Book, audioChecks: URL = MachineLocalPaths.transcriptAudioChecks) {
+        let url = TextMouthPaths.transcriptPath(in: book.tmbDirectory)
+        transcriptWritten = FileStamp(of: url)?.modificationTimeNanoseconds
+        memory = audioChecks.appendingPathComponent("\(book.id.uuidString).json", isDirectory: false)
+    }
 
     /// Whether the file at `url` is still `file`'s audio.
     func confirms(_ file: TranscriptAudioFile, at url: URL, hasher: FingerprintHasher) -> Bool {

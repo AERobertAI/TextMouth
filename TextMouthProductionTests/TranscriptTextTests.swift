@@ -1090,6 +1090,12 @@ final class TranscriptTextTests: XCTestCase {
         XCTAssertFalse(NarrationChoice.prefersText(for: book.id))
         _ = transcript.files.popLast()
         XCTAssertFalse(TranscriptBookInfoModel.offersNarration(for: book, lookup: .found(transcript)))
+
+        // The saved transcript still names both files. A replacement
+        // with the old stamp would fool a size and date check alone.
+        try rewriteKeepingSizeAndDate(book.bookFileURL.appendingPathComponent("02.wav"))
+        await reopened.load(for: book)
+        XCTAssertFalse(reopened.offersNarration)
     }
 
     /// A downloaded chapter may be waiting for Where Am I. Switching

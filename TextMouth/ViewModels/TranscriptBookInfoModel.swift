@@ -79,7 +79,8 @@ final class TranscriptBookInfoModel: ObservableObject {
                   !DatalessFiles.isDataless(TextMouthPaths.contentMarkdownPath(in: book.tmbDirectory)),
                   case .current = TranscriptTextLoader.audioCheck(
                       of: transcript.audioFiles, for: book, audioIndex: index,
-                      isDataless: DatalessFiles.isDataless, hasher: .md5
+                      isDataless: DatalessFiles.isDataless, hasher: .md5,
+                      secondLook: TranscriptAudioSecondLook(for: book)
                   ) else { return false }
             let chapters = TranscriptTextBuilder.chapters(
                 of: transcript, over: index, bookFileName: book.bookFileURL.lastPathComponent
