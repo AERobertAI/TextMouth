@@ -747,22 +747,20 @@ extension PhoneLibraryEditTests {
         XCTAssertEqual(try Data(contentsOf: copy.bookFileURL), Data("Edited text".utf8))
     }
 
-    /// A directory with the marker's name is not a marker. A failed
-    /// Recover must leave its contents and the receipt intact.
+    /// A directory with the marker's name belongs to the book. Recover
+    /// must put the book and its contents back before the deadline.
     func testRecoverNeverErasesADirectoryNamedLikeTheQuestionMarker() throws {
         let (store, copy, folder) = try removalFixture()
         let marker = DuplicateQuestionMarker.url(in: copy.packageDirectory(inDataDirectory: store.root))
         try FileManager.default.createDirectory(at: marker, withIntermediateDirectories: false)
         let note = Data("Keep".utf8)
         try note.write(to: marker.appendingPathComponent("note"))
-        let id = try store.put(copy, folderID: folder.id, retention: .indefinitely)
+        let id = try store.put(copy, folderID: folder.id, retention: .week)
         try store.commit(id)
         var library = Library(books: [], folders: [folder])
-        XCTAssertThrowsError(try store.recover(id, into: &library))
-        XCTAssertTrue(library.books.isEmpty)
-        let package = store.folder(id).appendingPathComponent(copy.tmbDirectoryName)
-        XCTAssertEqual(try Data(contentsOf: DuplicateQuestionMarker.url(in: package).appendingPathComponent("note")), note)
-        XCTAssertEqual(try store.entries().first?.record?.book.id, copy.id)
+        XCTAssertEqual(try store.recover(id, into: &library), copy)
+        XCTAssertEqual(library.books, [copy])
+        XCTAssertEqual(try Data(contentsOf: marker.appendingPathComponent("note")), note)
     }
 
     /// A nonempty file with the marker's name belongs to the package.
