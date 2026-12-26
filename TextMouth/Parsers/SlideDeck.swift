@@ -35,9 +35,35 @@ package struct Slide: Equatable {
     package var notes: [SlideBlock] = []
     /// Its header, and its footer: the date and the words that stand at the
     /// bottom of the slide (DR16). A reader fills it only when headers and
-    /// footers are read (`MarginReading`). The slide's number is no part of
-    /// it: the slide's heading says it.
+    /// footers are read (`MarginReading`). A number by itself belongs to
+    /// the slide's heading when numbers are on.
     var margins: [MarginText] = []
+}
+
+/// Both XML formats can put a date box after the footer in the file.
+/// Keep each part apart until the slide ends, then read the date first.
+struct SlideMargins {
+    /// The three frame classes of an OpenDocument slide.
+    enum Part: String, CaseIterable, Sendable {
+        case header
+        case date = "date-time"
+        case footer
+    }
+
+    /// The lines of each part in their order on the slide.
+    private var lines: [Part: [String]] = [:]
+
+    /// Keep one paragraph of a frame or the text of a declaration.
+    mutating func add(_ line: String, to part: Part) {
+        if !line.isEmpty { lines[part, default: []].append(line) }
+    }
+
+    /// The two margins, omitting empty boxes and numbers on their own.
+    var texts: [MarginText] {
+        guard !lines.isEmpty else { return [] }
+        let footer = (lines[.date] ?? []) + (lines[.footer] ?? [])
+        return [MarginText(.header, lines: lines[.header] ?? []), MarginText(.footer, lines: footer)].filter(\.hasWords)
+    }
 }
 
 /// One thing a slide holds.

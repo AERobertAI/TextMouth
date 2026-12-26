@@ -71,11 +71,11 @@ final class SlideFooterTests: XCTestCase {
         }
     }
 
-    /// A date, a footer, and a number placeholder, as PowerPoint puts them on
-    /// a slide.
+    /// The footer precedes the date in the file. The date comes first
+    /// when read, whichever order PowerPoint saved the boxes in.
     private func pptxFooter(date: String, _ footer: String) -> String {
-        pptxShape("<a:p><a:fld id=\"{1}\" type=\"datetime1\"><a:t>\(date)</a:t></a:fld></a:p>", placeholder: "type=\"dt\" idx=\"10\"")
-            + pptxShape("<a:p><a:r><a:t>\(footer)</a:t></a:r></a:p>", placeholder: "type=\"ftr\" idx=\"11\"")
+        pptxShape("<a:p><a:r><a:t>\(footer)</a:t></a:r></a:p>", placeholder: "type=\"ftr\" idx=\"11\"")
+            + pptxShape("<a:p><a:fld id=\"{1}\" type=\"datetime1\"><a:t>\(date)</a:t></a:fld></a:p>", placeholder: "type=\"dt\" idx=\"10\"")
             + pptxShape("<a:p><a:fld id=\"{2}\" type=\"slidenum\"><a:t>7</a:t></a:fld></a:p>", placeholder: "type=\"sldNum\" idx=\"12\"")
     }
 
@@ -116,12 +116,26 @@ final class SlideFooterTests: XCTestCase {
         ])
     }
 
+    /// A slide number in a header uses the slide's number in the show.
+    /// A number field in ordinary text still contributes no placeholder.
+    func testNumberInAPowerPointHeader() throws {
+        let field = "<a:fld id=\"{3}\" type=\"slidenum\"><a:t>8</a:t></a:fld>"
+        let header = pptxShape("<a:p><a:r><a:t>Port </a:t></a:r>" + field + "</a:p>", placeholder: "type=\"hdr\"")
+        let body = pptxShape("<a:p><a:r><a:t>Depths</a:t></a:r>" + field + "</a:p>")
+        let url = try makePPTXPackage(slides: [pptxSlideXML(header + body)])
+        try assertReads(url, ["<h1>Slide 1</h1>", "<p>Depths</p>", "<p>Header: Port 1</p>"])
+        XCTAssertEqual(try lines(of: url, as: .headersWithoutNumbers), [
+            "<h1>Untitled slide</h1>", "<p>Depths</p>", "<p>Header: Port</p>"
+        ])
+    }
+
     // MARK: - OpenDocument
 
     /// The frames of a footer, a date, and a header on the slide itself.
     func testTheFramesOfAnOpenDocumentSlide() throws {
-        let frames = odpFrame("<text:p>Port</text:p>", class: "header") + odpFrame("<text:p>3 May 2026</text:p>", class: "date-time")
+        let frames = odpFrame("<text:p>Port</text:p>", class: "header")
             + odpFrame("<text:p>Report, slide <text:page-number>&lt;number&gt;</text:page-number></text:p>", class: "footer")
+            + odpFrame("<text:p>3 May 2026</text:p>", class: "date-time")
             + odpFrame("<text:p>7</text:p>", class: "page-number")
         let pages = odpPage(odpFrame("<text:p>Tides</text:p>", class: "title") + frames) + odpPage(odpFrame("<text:p>Depths</text:p>") + frames)
         let url = try makeODPPackage(content: odpContentXML(pages))
@@ -154,6 +168,41 @@ final class SlideFooterTests: XCTestCase {
             "<h1>Slide 1</h1>", "<p>One</p>", "<h1>Slide 2</h1>", "<p>Two</p>", "<p>Footer: 3 May 2026, Harbour Report</p>",
             "<h1>Slide 3</h1>", "<p>Three</p>", "<p>Footer: Harbour Report</p>", "<h1>Slide 4</h1>", "<p>Four</p>",
         ])
+    }
+
+    /// A page may name a header while hiding it. The first slide that
+    /// actually shows it reads it, and the next does not repeat it.
+    func testADeclaredOpenDocumentHeader() throws {
+        let declaration = "<presentation:header-decl presentation:name=\"h\">Harbour</presentation:header-decl>"
+        let styles = ["false", "true"].map { shown in
+            "<style:style style:name=\"s\(shown)\" style:family=\"drawing-page\">"
+                + "<style:drawing-page-properties presentation:display-header=\"\(shown)\"/></style:style>"
+        }.joined()
+        let pages = ["false", "true", "true"].map { shown in
+            "<draw:page draw:style-name=\"s\(shown)\" presentation:use-header-name=\"h\"/>"
+        }.joined()
+        let url = try makeODPPackage(content: odpContentXML(declaration + pages, styles: styles))
+        try assertReads(url, [
+            "<h1>Slide 1</h1>", "<h1>Slide 2</h1>", "<p>Header: Harbour</p>", "<h1>Slide 3</h1>"
+        ])
+    }
+
+    /// The XML holds one short declaration. Keeping a copy in the model
+    /// for each of fifty slides takes far more than the same allowance.
+    func testRepeatedDeclarationsCountTowardTheDeckLimit() throws {
+        let words = String(repeating: "Report ", count: 500)
+        let declaration = "<presentation:footer-decl presentation:name=\"a\">\(words)</presentation:footer-decl>"
+        let styles = "<style:style style:name=\"s\" style:family=\"drawing-page\">"
+            + "<style:drawing-page-properties presentation:display-footer=\"true\"/></style:style>"
+        let page = "<draw:page draw:style-name=\"s\" presentation:use-footer-name=\"a\"/>"
+        let url = try makeODPPackage(content: odpContentXML(declaration + String(repeating: page, count: 50), styles: styles))
+        try DocumentByteLimit.$current.withValue(30_000) {
+            let normal = try lines(of: url, as: .neither)
+            XCTAssertEqual(normal.count, 50)
+            XCTAssertThrowsError(try lines(of: url, as: .headersAndFooters)) { error in
+                XCTAssertEqual(error as? DocumentTooLargeError, DocumentTooLargeError(limit: 30_000))
+            }
+        }
     }
 
     // MARK: - PowerPoint 97-2003
