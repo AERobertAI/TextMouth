@@ -135,6 +135,16 @@ extension LibraryViewModel {
         return shared
     }
 
+    /// Whether a row of the library, or one this TextMouth can't read, names
+    /// the package `former` had: a row that has since been given another
+    /// package, so that every row still naming the old one is another
+    /// book's (`removeReplacedPackage(of:)`).
+    func isPackageNamed(like former: Book) -> Bool {
+        let key = RecentlyDeleted.Recovery.key(former)
+        return library.keptRowPackages.owns(folderPath: former.folderPath, tmbDirectoryName: former.tmbDirectoryName)
+            || library.books.contains { !$0.isFeedItem && RecentlyDeleted.Recovery.key($0) == key }
+    }
+
     /// Both the folder loop and all single and multiple removals use this
     /// boundary. The phone keeps packages, including cloud placeholders.
     /// - Parameter delete: Deletes the Mac's package; a test gives its own.
