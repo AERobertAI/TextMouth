@@ -32,7 +32,7 @@ final class NarrationTranscriptTests: XCTestCase {
     /// Without a saved transcript the archive alone holds the DAISY text.
     func testDAISYNoticeNamesOtherBooksWithOrWithoutTimedWords() {
         var archive = ArchiveLeftovers(archiveName: "Talks.zip", holdsText: true, otherBooks: ["Notes.pdf"])
-        let other = " Not imported from the archive: “Notes.pdf”. To import the rest, unzip the archive."
+        let other = " Not imported from the archive: “Notes.pdf”. To import the rest, unpack the archive."
         XCTAssertEqual(
             ArchiveLeftoversWording.originalKept(bookTitle: "Talks", leftovers: archive),
             "The original file was kept: TextMouth imported the audio of “Talks” from the archive “Talks.zip”, "
