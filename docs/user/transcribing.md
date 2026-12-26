@@ -327,7 +327,8 @@ An audiobook can take one from a WebVTT (.vtt), SubRip (.srt), TTML (.ttml, .dfx
 - Found at import: "Attached from “lecture.vtt” at import, on DATE."
 - Found at import in files of more than one format, such as 01.vtt beside the first track and 02.srt beside the second: "Attached from WebVTT and SubRip files at import, on DATE."
 - A podcast's own: "The podcast's own transcript, downloaded with the episode on DATE."
-- The text of an EPUB [imported as its narration](what-textmouth-reads.md#epub-books-with-a-recorded-narration): "The book's own text, imported with its narration on DATE."
+- The text of an EPUB [imported as its narration](what-textmouth-reads.md#epub-books-with-a-recorded-narration), or of a DAISY audio book: "The book's own text, imported with its narration on DATE."
+  Such a book can also be [read by your own voice](reads-transcripts-and-feeds.md#narrator-or-text).
 - If you edited it or cleaned it up, the line goes on with "You edited it on …" and "You cleaned it up on …".
 - A transcript only in the cloud: "The transcript is only in the cloud.
   Its details appear once the book is downloaded."

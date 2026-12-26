@@ -19,6 +19,22 @@ The iPhone transcribes too (see [On the iPhone](transcribing.md#on-the-iphone)).
 
 - To read a caption file on its own, see [Caption files as books](reads-text-files.md#caption-files-as-books).
 
+### Narrator or Text
+<!-- id: narrator-or-text; keys: Reading pop-up, narrated EPUB, DAISY audio, own voice, timed words, narration, FR113; status: incomplete; issues: FR113; src: TextMouth/ViewModels/TranscriptBookInfoModel.swift, TextMouth/ViewModels/ReaderViewModel+Transcript.swift, TextMouth/Platform/iOS/Views/Library/PhoneBookInfoSheet.swift, TextMouth/Views/Reader/MetadataEditorView.swift -->
+
+Since 0.6.14, on the Mac and the iPhone:
+- Book Information has a Reading pop-up for a narrated EPUB, and for a DAISY audio book from a ZIP, whose publisher timed the words to the recording.
+  Narrator plays the recording, as before; Text reads the same words with your own voice.
+- The choice counts once you press Save.
+  A book that is playing goes on at the current sentence, from its beginning; a paused one does so at the next Play.
+- Your place, bookmarks, skipped headings, chapter pauses, and sleep timer stay as they are, since the book goes on counting the recording's time.
+- Text is spoken at your words per minute and pitch, times the audiobook's speed and pitch.
+- A chapter with no timed words plays its recording.
+- Text reads only what the narrator reads: a passage that wasn't recorded is not read yet (FR113).
+- The choice is kept for each book on each device, and doesn't sync.
+- The pop-up is missing when the book has no timed words, when its audio changed since, and while its files are only in the cloud.
+- A DAISY book imported before 0.6.14 has no timed words; import it again to have them.
+
 ### The language of a transcript
 <!-- id: language-transcript; keys: transcriptionLocale, locale, speech model, download, en-GB; src: TextMouth/Models/TranscriptionLanguage.swift, TextMouth/Services/TranscriptionModelInstaller.swift -->
 

@@ -15,6 +15,7 @@ Every format TextMouth reads, with how well each is tested, is in [the list of f
 
 - An EPUB with its publisher's recorded narration (Media Overlays, as in a read-along book) imports as an audiobook, on the Mac and the iPhone.
   It has the book's own headings, and the book's text follows the recording as a transcript does, without speech recognition.
+- Book Information can have your own voice read it instead of the narrator (see [Narrator or Text](reads-transcripts-and-feeds.md#narrator-or-text)).
 - A pause of up to 5 seconds between two phrases is heard, and a longer one is skipped, since it may be a part of the recording that the book leaves out on purpose.
 - A narration that plays its recording out of order is played in the book's order.
 - A recording that reads less than half of the book, and leaves out more than 5,000 letters, isn't used, and the book imports as text.

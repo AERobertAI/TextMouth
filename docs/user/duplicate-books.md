@@ -34,9 +34,9 @@ How books are added is in [Adding books](adding-books.md).
     - Replaced: "Replacing keeps the existing copy's reading position, bookmarks, settings, folder, and place on the reading list.
       The transcript file found beside the new copy's audio replaces the existing copy's transcript.
       Edits of its audio or of its manifest are not kept."
-  - For a book read aloud from text whose new copy is an EPUB [imported as its narration](what-textmouth-reads.md#epub-books-with-a-recorded-narration): "The new copy plays the book's own recording instead of reading it aloud from text."
+  - For a book read aloud from text whose new copy is an EPUB [imported as its narration](what-textmouth-reads.md#epub-books-with-a-recorded-narration), or a DAISY audio book with timed words: "The new copy plays the book's own recording instead of reading it aloud from text."
     Replacing keeps the reading position and the bookmarks with their notes, moved to where the recording reads those words or the nearest ones, and the folder and place on the reading list, but not the settings.
-  - When otherwise one copy is played from a recording and the other is read aloud from its text, as a DAISY book is.
+  - When otherwise one copy is played from a recording and the other is read aloud from its text, as a DAISY book without timed words is.
     "One copy is played from a recording and the other is read aloud from text, so replacing keeps only the existing copy's folder and place on the reading list, not its reading position, bookmarks and their notes, or settings."
   - Look for replaced edits in [Kept Copies](kept-copies.md).
   - One more sentence follows, by Move to Trash instead of deleting, under Removal Behavior in the Storage tab of the Mac's Settings.
@@ -56,7 +56,7 @@ Which transcript an audiobook keeps (0.4.2), when both copies have one and the n
 - The existing copy's transcript stays when recognition made it, when you edited it or cleaned it up, or when this TextMouth can't tell, as for one made by a later version or one only in the cloud.
   It stays only when the audio is the same, as below.
 - The existing copy's transcript gives way to the file when it came from outside, from an attached file or a podcast, and you never edited or cleaned it up.
-- The transcript of an [EPUB imported as its narration](what-textmouth-reads.md#epub-books-with-a-recorded-narration) is the book's own text, not a file.
+- The transcript of an [EPUB imported as its narration](what-textmouth-reads.md#epub-books-with-a-recorded-narration), or of a DAISY audio book, is the book's own text, not a file.
   A corrected edition brings its new words, unless you edited or cleaned up the existing copy's transcript, or made it by recognition.
   Such a transcript stays when the audio is the same, and the question doesn't tell you which will happen.
 - For a file, the question tells you which of the two will happen before you answer.
@@ -97,7 +97,7 @@ Replace Existing makes the new copy the same book as the existing one, under the
 ### Places moved from a text into its recording
 <!-- id: replace-keeps-places-narration; keys: narrated EPUB, nearest words, bookmarks near, position near; src: TextMouth/Services/NarratedPlaces.swift, TextMouth/Services/DuplicateReplacement.swift -->
 
-- When a narrated EPUB replaces the same book read from its text, each place goes to the start of the sentence that reads its words, and one whose words the recording leaves out goes to the nearest words it reads.
+- When a narrated EPUB, or a DAISY audio book with timed words, replaces the same book read from its text, each place goes to the start of the sentence that reads its words, and one whose words the recording leaves out goes to the nearest words it reads.
   A skipped heading stays skipped where the recording has a heading of the same words.
 - VoiceOver names the places that could only be put near, as in "2 bookmarks are at the nearest words the recording reads, because it doesn't read their own: Bookmark 2 and Bookmark 5."
   For your place it says "Your reading position is at the nearest words the recording reads, because it doesn't read the ones where you were."

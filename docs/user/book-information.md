@@ -94,7 +94,7 @@ The metadata refresh after an update never replaces a field edited by hand (see 
 
 Book Information for an audiobook reads the tags of its audio file when it opens.
 If that read has not finished after 30 seconds, as with a file that hangs the system's audio reader, the sheet stops waiting and shows the details TextMouth keeps for the book, and does not read that file's tags again until TextMouth is closed and opened again, or the file changes.
-It says nothing about a download then, since the file is on this Mac; the message about a book that is only in the cloud is for a book that is.
+It says nothing about a download then, since the file is on this Mac.
 
 ## Text Encoding
 <!-- id: text-encoding; keys: character set, charset, garbled text, mojibake, Read Again; src: TextMouth/Models/LibraryInfoWording.swift, TextMouth/Models/TextEncodingChoice.swift, TextMouth/ViewModels/TextEncodingChoiceModel.swift, TextMouth/ViewModels/LibraryViewModel+TextEncoding.swift -->
@@ -244,6 +244,7 @@ The sheet shows why below the form, which VoiceOver reads as "Error: " and the s
   A page added from the web starts on Article only, and begins "From" and the site's name.
   A page in which no article is found is read whole, and the pop-up says "No article was found in this page, so the whole page is read."
   Books of your own HTML files start on Whole page.
+- An audiobook with timed words has a Reading pop-up of its own: [Narrator or Text](reads-transcripts-and-feeds.md#narrator-or-text).
 - Remove from Library Only keeps the web address and the Reading choice, so a book added back can still be reloaded.
 
 ## Braille Code
@@ -257,7 +258,7 @@ On the iPhone it is a row that opens a list of the tables TextMouth carries (see
 ### Which books have a Braille Code pop-up
 <!-- id: which-books-have-braille-code; keys: braille book, PEF, feed item; src: TextMouth/ViewModels/BrailleCodeChoiceModel.swift -->
 
-Which books have it: any braille book, whatever its file (BRF, BRL, PEF, or eBraille), except a feed's item, whose sheet keeps the plain Braille Code row.
+Any braille book (BRF, BRL, PEF, or eBraille) has it, except a feed's item, whose sheet keeps the plain Braille Code row.
 
 ### The Braille Code items
 <!-- id: braille-code-items; keys: braille tables, VoiceOver tables, macOS update, Grade 1, Grade 2; src: TextMouth/Parsers/BrailleTableCatalog.swift, TextMouth/ViewModels/BrailleCodeChoiceModel.swift, TextMouth/Models/LibraryInfoWording.swift, TextMouthProductionTests/BrailleTablePrintOnlyTests.swift -->

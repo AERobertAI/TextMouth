@@ -114,6 +114,18 @@ While sync is on, so does a chapter of a book that became a placeholder while it
 The service reports the end of each play once, and the reader moves on from the chapter that played, as it does for speech.
 A file that cannot be played stops playback where it was, and the reader shows an alert with Retry.
 
+### Timed words in place of the recording
+<!-- id: timed-words-in-place-of-recording; keys: FR113, NarrationChoice, usesAudioPlayer, transcriptPlay, narrationSpeech, playbackBackendPaused; src: TextMouth/ViewModels/ReaderViewModel+Transcript.swift, TextMouth/ViewModels/ReaderViewModel+Playback.swift, TextMouth/ViewModels/TranscriptBookInfoModel.swift, TextMouthProductionTests/TranscriptTextTests.swift -->
+
+A book set to [Text](../user/reads-transcripts-and-feeds.md#narrator-or-text) speaks a chapter's timed words with SpeechService (`narrationSpeech`), and plays the recording of a chapter that has none.
+So an audiobook may be playing from either service:
+- Ask `usesAudioPlayer`, not `isAudioBook`, which service plays, fades, or pauses, and `playbackBackendPaused` whether that one is paused.
+  `isAudioBook` still says what the cursor counts, which is always the recording's time.
+- `followNarrationWord(at:)` moves the cursor to the time of the sentence spoken, rounded up into it, so the next Play finds the same words.
+- `stopTranscriptPlay()` ends the play before the voice, so a late end can't turn a page, and `releaseNarrationVoice()` gives the voice back its own speed and pitch.
+- `NarrationChoice` keeps the choice in this device's preferences, by the book's ID, and tells open readers.
+  A change while Where Am I? speaks, or in a chapter pause, waits for its end.
+
 ## Pausing and closing the reader
 <!-- id: pausing-closing-reader; keys: close window, teardown, cleanup, save position, release resources, Pause button; src: TextMouth/ViewModels/ReaderViewModel+Playback.swift, TextMouth/ViewModels/ReaderViewModel.swift, TextMouth/Services/LibraryPersistenceService.swift, TextMouth/Services/LibraryWindowRouter.swift, TextMouth/Services/NowPlayingService.swift, TextMouth/Services/ReaderWorkingCopy.swift -->
 

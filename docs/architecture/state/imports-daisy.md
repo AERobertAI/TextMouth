@@ -102,6 +102,18 @@ A talking book's placeholder chapter names are named from its audio on the Mac (
 - `DuplicateReplacement.transcriptOutcome` calls the narration's transcript no file (`.asBefore`), and an untouched transcript from outside gives way to it.
 - The copy names tracks apart that differ only in capitals (`uniqueAudioFileName`), as a DAISY book's copy does, since most disks take such names for one.
 
+## A DAISY audio book's timed words
+<!-- id: daisy-audio-timed-words; keys: FR113, DAISYAudioConversion.phrases, daisyNarration, memberPath, NCC, SMIL text; status: incomplete; issues: FR113; src: TextMouth/Parsers/DAISYParser+Audio.swift, TextMouth/Parsers/DAISYParser.swift, TextMouth/Services/NarrationTranscript.swift, TextMouth/Services/FileImportService.swift, TextMouthProductionTests/DAISYPackageImportTests.swift -->
+
+- `DAISYAudioConverter` also returns `phrases`, a clip and the words of the element it reads, from each text document the played SMIL files name.
+  They keep the SMIL's own times where the player joins clips.
+- An NCC is navigation and never a transcript, and an element read by several clips gives its words once, at the first.
+- References are looked up as the audio's are (`ArchiveFileProvider.memberPath(for:)`), so each document is parsed once, whatever its case.
+- `NarrationTranscript.attach` writes them as it does an EPUB's, with `TranscriptSource.daisyNarration`.
+  A text that can't be read costs only the transcript: the audiobook still imports.
+- Its origin is `narration`, so what asks for that origin treats the book as a narrated EPUB: Replace Existing moves a text copy's places into it (`NarratedPlaces.canFollow(from:to:)`).
+- Passages without a clip are not kept, which the rest of FR113 needs.
+
 ## The rules of a placeholder chapter name
 <!-- id: chapter-name-rules; keys: ChapterNameRules, generic name, Roman numeral, label word, Section 3, window, heardName, ChapterNameRulesTests; src: TextMouth/Parsers/ChapterNameRules.swift, TextMouthProductionTests/ChapterNameRulesTests.swift -->
 

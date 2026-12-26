@@ -319,7 +319,8 @@ Playlists, CUE sheets, and audio that TextMouth converts are in [Adding playlist
 ## A ZIP holding a DAISY book with audio
 <!-- id: zip-holding-daisy-book-audio; keys: DAISY ZIP, talking book, SMIL, archive kept, audio only; src: TextMouth/Services/FileImportService.swift, TextMouth/Models/ImportDecision.swift -->
 
-- A ZIP holding a DAISY book with audio imports the book's audio alone, and the archive keeps its text and images, so the archive is kept whatever After Importing a Book says.
+- A ZIP holding a DAISY book with audio imports the book's audio, and the words timed to it.
+  The rest of its text and its images stay in the archive, so the archive is kept whatever After Importing a Book says.
   Where that setting would have deleted it or asked, an alert titled "Book Imported" says why, as in "The original file was kept: TextMouth imported the audio of “Harbour Pilots” from the archive “pilots.zip”, and the archive is the only copy of its text."
 - The archive is kept even when a SMIL file in it is one TextMouth will not parse, such as one with a tag of more than 1,024 attributes (see [XML parts TextMouth can't safely read](import-errors-formats.md#xml-parts-textmouth-cant-safely-read)).
   TextMouth still finds the text files that SMIL file names, by reading it as plain text, so it does not take the archive for one with no text and offer it for deletion.
