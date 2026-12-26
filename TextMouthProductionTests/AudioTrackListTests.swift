@@ -130,4 +130,116 @@ final class AudioTrackListTests: XCTestCase {
             XCTAssertTrue(error is ImportCancelled)
         }
     }
+
+    // MARK: - Importing the archive
+
+    /// Add two silent recordings to the files in a Finder-style wrapper,
+    /// then import the ZIP into a library folder of this test's own.
+    private func importTracks(beside files: [String: Data]) throws -> (book: ImportedBook, archive: URL) {
+        let silence = ToneWriting.wave([.silence(1)], sampleRate: 8_000)
+        var entries = files
+        entries["Sessions/01.wav"] = silence
+        entries["Sessions/02.wav"] = silence
+        let archive = try makeSheetPackage(named: "Recordings.zip", bytes: entries)
+        XCTAssertTrue(LibraryViewModel.isAudioZip(url: archive))
+        let path = "Track list \(UUID().uuidString)"
+        let folder = TextMouthPaths.libraryDir.appendingPathComponent(path, isDirectory: true)
+        addTeardownBlock { try? FileManager.default.removeItem(at: folder) }
+        return (try FileImportService.importAudioZipWithReport(from: archive, toFolder: path), archive)
+    }
+
+    /// The recorded book opens in list order with its own heading levels.
+    /// Name the list once as used, the other book once as left behind.
+    func testCSVArrangesTheSavedBookAndAccountsForTheOtherFiles() throws {
+        let list = """
+            File,Order,Title,Chapter,Book,Author
+            01.wav,2,Questions,Friday,At the till,Jo Patel
+            02.wav,1,Demonstration,Friday,,
+            """
+        let (imported, archive) = try importTracks(beside: [
+            "Sessions/Tracks.csv": Data(list.utf8), "Sessions/Extras.cbz": Data("another book".utf8),
+            "__MACOSX/Sessions/._Tracks.csv": Data(), "Sessions/cover.jpg": Data()
+        ])
+        let book = imported.book
+        XCTAssertEqual(book.title, "At the till")
+        XCTAssertEqual(book.author, "Jo Patel")
+        XCTAssertEqual(book.md5Hash, try FileImportService.md5Hash(of: archive))
+        XCTAssertEqual(headingLines(of: try openedContent(of: book)), ["1: Friday", "2: Demonstration", "2: Questions"])
+        let saved = try XCTUnwrap(BookInfo.load(from: book.tmbDirectory).contentIndex)
+        XCTAssertEqual(saved.chapters.compactMap(\.audioFilePath).map { ($0 as NSString).lastPathComponent }, ["02.wav", "01.wav"])
+        let found = try XCTUnwrap(AudioManifest.read(inAudioFolder: book.bookFileURL))
+        XCTAssertEqual(found.location.prefix, "Sessions/")
+        XCTAssertEqual(imported.archiveLeftovers?.otherBooks, ["Extras.cbz"])
+        XCTAssertEqual(
+            imported.originalKeptNotice,
+            "TextMouth used “Sessions/Tracks.csv” as the track list for “At the till” and kept the archive “Recordings.zip” "
+                + "so you can read the whole spreadsheet. Not imported from the archive: “Extras.cbz”. To import the rest, unzip the archive."
+        )
+    }
+
+    /// The list alone protects the original under Delete After Import and
+    /// the copy sent to an iPhone. Its notes still need the whole workbook.
+    @MainActor
+    func testAUsedWorkbookAloneKeepsTheOriginalArchive() throws {
+        let index = try LibraryIndexSandbox.capture()
+        defer { index.restore() }
+        keepDeletionsOutOfTheTrash()
+        useAfterImportingBehavior(.deleteAfterImport)
+        let rows = odsRow(odsCell("File") + odsCell("Title") + odsCell("Notes"))
+            + odsRow(odsCell("02.wav") + odsCell("Welcome") + odsCell("Read before listening"))
+        let sheet = try makeODSPackage(content: odsContentXML(odsTable("Index", rows)))
+        let (imported, archive) = try importTracks(beside: ["Sessions/Index.ods": try Data(contentsOf: sheet)])
+        let original = try Data(contentsOf: archive)
+        XCTAssertEqual(headingLines(of: try openedContent(of: imported.book)), ["1: Welcome", "1: 01"])
+        XCTAssertFalse(imported.mayDeleteOriginal)
+        XCTAssertFalse(imported.holdsAllOfOriginal)
+        XCTAssertEqual(imported.archiveLeftovers?.otherBooks, [])
+        let model = LibraryViewModel(initializeServices: false)
+        model.library = Library()
+        model.offersTranscription = { _ in false }
+        model.completeSingleImportedBook(imported, originalURL: archive)
+        XCTAssertEqual(try Data(contentsOf: archive), original)
+        XCTAssertEqual(model.library.books.map(\.id), [imported.book.id])
+        XCTAssertEqual(
+            model.errorMessage,
+            "TextMouth used “Sessions/Index.ods” as the track list for “Recordings” and kept the archive “Recordings.zip” "
+                + "so you can read the whole spreadsheet."
+        )
+    }
+
+    /// An unknown file or competing lists leave all the recordings in
+    /// Finder order. Every sheet is still reported and protected.
+    func testUncertainListsLeaveAnOrdinaryAudiobook() throws {
+        for files in [
+            ["Sessions/Index.csv": Data("File,Title\n02.wav,Welcome\n03.wav,Missing".utf8)],
+            ["Sessions/Index.csv": Data("02.wav\n01.wav".utf8), "Sessions/Order.tsv": Data("01.wav\n02.wav".utf8)]
+        ] {
+            let (imported, _) = try importTracks(beside: files)
+            XCTAssertEqual(headingLines(of: try openedContent(of: imported.book)), ["1: 01", "1: 02"])
+            XCTAssertNil(AudioManifest.read(inAudioFolder: imported.book.bookFileURL))
+            XCTAssertNil(imported.archiveLeftovers?.trackList)
+            XCTAssertEqual(imported.archiveLeftovers?.otherBooks, files.keys.map { ($0 as NSString).lastPathComponent }.sorted())
+            XCTAssertFalse(imported.mayDeleteOriginal)
+            XCTAssertFalse(imported.holdsAllOfOriginal)
+        }
+    }
+
+    /// A manifest or cue sheet already says how to play these recordings.
+    /// The competing CSV remains a named, unused spreadsheet in either case.
+    func testManifestAndCueSheetTakePrecedence() throws {
+        let csv = Data("File,Title\n02.wav,From CSV".utf8)
+        let manifest = Data(#"{"tracks":[{"file":"01.wav","title":"From manifest"}]}"#.utf8)
+        let cue = Data("""
+            FILE "01.wav" WAVE
+              TRACK 01 AUDIO
+                TITLE "From cue"
+                INDEX 01 00:00:00
+            """.utf8)
+        for (name, bytes, title) in [("manifest.json", manifest, "From manifest"), ("Album.cue", cue, "From cue")] {
+            let (imported, _) = try importTracks(beside: ["Sessions/Index.csv": csv, "Sessions/\(name)": bytes])
+            XCTAssertEqual(headingLines(of: try openedContent(of: imported.book)), ["1: \(title)", "1: 02"])
+            XCTAssertEqual(imported.archiveLeftovers?.otherBooks, ["Index.csv"])
+            XCTAssertNil(imported.archiveLeftovers?.trackList)
+        }
+    }
 }

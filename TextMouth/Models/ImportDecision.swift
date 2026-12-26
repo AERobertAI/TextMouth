@@ -721,6 +721,9 @@ enum ArchiveLeftoversWording {
         } else if leftovers.holdsText {
             // Translators: Notice after the audio of a DAISY book was imported from an archive that keeps its text, so the original file was kept. %1$@ is the book's title and %2$@ the archive's file name.
             InterfaceText.line("daisyArchive.originalKept.audio", "The original file was kept: TextMouth imported the audio of “\(bookTitle)” from the archive “\(name)”, and the archive is the only copy of its text.")
+        } else if let list = leftovers.trackList {
+            // Translators: A spreadsheet supplied the audiobook's track list. The original archive was kept so the listener can still read the entire spreadsheet. %1$@ is the spreadsheet file, %2$@ the book title and %3$@ the archive file.
+            InterfaceText.line("audioArchive.originalKept.trackList", "TextMouth used “\(list)” as the track list for “\(bookTitle)” and kept the archive “\(name)” so you can read the whole spreadsheet.")
         } else if leftovers.isOfDAISYBook {
             // Translators: Notice after one DAISY book was imported from an archive of other books, so the original file was kept. %1$@ is the book's title and %2$@ the archive's file name. A sentence about the other books follows.
             InterfaceText.line("daisyArchive.originalKept.book", "The original file was kept: TextMouth imported only the DAISY book “\(bookTitle)” from the archive “\(name)”.")
