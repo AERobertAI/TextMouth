@@ -45,12 +45,14 @@ A 20-bit Apple Lossless file is no longer played as it is: playsAsIs(formatID:fi
 Arguments from afconvertArguments(from:to:info:target:) never pass -c, since afconvert refuses it for AAC above stereo.
 
 ## Which files Apple's frameworks may open
-<!-- id: apple-frameworks-guard; keys: isNeverDecodedInApp, mustBeConverted, XiphAudio, MPEG4SoundTracks, MPEG4Boxes, Opus, Vorbis, reference movie; src: TextMouth/Parsers/AudioFormatExtensions+Sniffing.swift, TextMouth/Parsers/XiphAudio.swift, TextMouth/Parsers/MPEG4SoundTracks.swift, TextMouth/Parsers/MPEG4Boxes.swift, TextMouth/Services/ImportAudioConverter.swift, TextMouth/Parsers/AudioMediaProbe.swift, TextMouth/Services/AudioPlaybackService.swift, TextMouth/Services/AudioEditing/AudioEditComposition.swift, TextMouth/Services/TranscriptionEngine.swift, TextMouth/Services/TranscriptionService.swift -->
+<!-- id: apple-frameworks-guard; keys: isNeverDecodedInApp, mustBeConverted, XiphAudio, MPEG4SoundTracks, MPEG4Boxes, Opus, Vorbis, reference movie; src: TextMouth/Parsers/AudioFormatExtensions+Sniffing.swift, TextMouth/Parsers/XiphAudio.swift, TextMouth/Parsers/MPEG4SoundTracks.swift, TextMouth/Parsers/MPEG4Boxes.swift, TextMouth/Services/ImportAudioConverter.swift, TextMouth/Parsers/AudioMediaProbe.swift, TextMouth/Services/AudioPlaybackService.swift, TextMouth/Services/AudioEditing/AudioEditComposition.swift, TextMouth/Services/TranscriptionEngine.swift, TextMouth/Services/TranscriptionService.swift, TextMouth/Services/ObjCException.swift -->
 
 No file that holds Ogg, Opus, or Vorbis reaches an Apple framework inside the app, whatever its name, on either app (B06, B88).
 
 - **`isNeverDecodedInApp(_:)`** is what every reader asks right before AVFoundation or AVAudioFile opens a file: the player, AudioMediaProbe, the tag and chapter readers, the audio editor, and the transcriber.
   It is true for a converted extension but TextMouth's own CAF, for a file that holds such sound, and for one whose bytes can't be read now.
+- **`ObjCException.openAudioFile(forReading:)`** opens a listener's own file as an AVAudioFile: it asks `isNeverDecodedInApp` first, and then for `framePosition` once inside `catching(_:)`.
+  A FLAC whose header names a block of 1 to 16 samples opens, and raises an Objective-C exception at that first question, which ended the app (B331).
 - **`mustBeConverted(_:)`**, which a conversion goes by, is false for that last kind, since nothing could convert the file either.
 - **`XiphAudio.isIn(_:)`** looks into the file, and answers nil when it can't: the file is only in the cloud, can't be opened, or a read fails.
   Any other answer is kept until the file changes.
