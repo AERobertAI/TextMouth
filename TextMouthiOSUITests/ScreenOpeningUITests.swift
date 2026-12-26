@@ -520,7 +520,11 @@ final class ScreenOpeningUITests: TextMouthUITestCase {
                     met += try newNotes(in: notes, since: &read)
                     if met.isEmpty { RunLoop.current.run(until: Date().addingTimeInterval(0.1)) }
                 } while met.isEmpty && Date() < deadline
-                if !met.contains(where: { $0.hasPrefix("\(chord):") }) { unheard.append("\(chord), noted: \(met)") }
+                if met.contains(where: { $0.hasPrefix("\(chord):") }) { continue }
+                let isInFront = app.state == .runningForeground
+                unheard.append("\(chord), noted: \(met)\(isInFront ? "" : ", and it left the app")")
+                // Left in the background, the app would hear of none of the keys after it.
+                if !isInFront { app.activate() }
             }
         }
         XCTAssertEqual(unheard, [], "The app never heard of these keys")
