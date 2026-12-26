@@ -198,12 +198,12 @@ final class ZipDecryptorTests: XCTestCase {
             }
         }
         refused((0..<10_001).map { record("f\($0).txt", offset: UInt64($0) * 100) }, .unsupported, "too many entries")
-        refused([record("big.txt", uncompressed: 65_000_000)], .unsupported, "an entry over the document limit")
+        refused([record("big.txt", uncompressed: 65_000_000)], .tooLarge, "an entry over the document limit")
         refused([record("a.txt", uncompressed: 60_000_000), record("b.txt", offset: 100, uncompressed: 60_000_000),
                  record("c.txt", offset: 200, uncompressed: 60_000_000), record("d.txt", offset: 300, uncompressed: 60_000_000),
                  record("e.txt", offset: 400, uncompressed: 60_000_000), record("f.txt", offset: 500, uncompressed: 60_000_000),
                  record("g.txt", offset: 600, uncompressed: 60_000_000), record("h.txt", offset: 700, uncompressed: 60_000_000),
-                 record("i.txt", offset: 800, uncompressed: 60_000_000)], .unsupported, "a total over the budget")
+                 record("i.txt", offset: 800, uncompressed: 60_000_000)], .tooLarge, "a total over the budget")
         refused([record(String(repeating: "n", count: 65_536))], .unsupported, "a name past 65,535 bytes")
         refused([record("a.txt", offset: 0, compressed: 1_000), record("b.txt", offset: 500)], .damaged, "overlapping entries")
         refused([record("a.txt", offset: 0), record("b.txt", offset: 0)], .damaged, "two entries at one place")
