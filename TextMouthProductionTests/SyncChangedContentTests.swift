@@ -1923,26 +1923,37 @@ final class SyncChangedContentTests: XCTestCase {
         for device in [world.mac, world.phone] { XCTAssertEqual(device.host.library.books.map(\.id), [world.bookID]) }
     }
 
-    /// A shared package often has the name of the book that was removed. When the sync brings that one back, its placeholder
-    /// would have the same name, and take the place of the other book's record and pointer. It gets a package beside it.
+    /// A shared package often has the name of the book that was removed. That book comes back with the next merge: once
+    /// another device has something new, such as a place read to in it, or as TextMouth is launched again. Its placeholder
+    /// would have the same name, and take the record and the pointer from the book that stays. It gets a package beside it.
     func testARemovedBookComesBackBesideThePackageNamedAfterIt() async throws {
-        let world = try await makeWorld()
-        let other = try await addSharingBook(to: world), row = try XCTUnwrap(world.mac.host.bookByID(other))
-        let name = TextMouthPaths.tmbName(title: row.title, author: row.author, dateAdded: row.dateAdded, bookID: other)
-        let shared = world.macPackage.deletingLastPathComponent().appendingPathComponent(name, isDirectory: true)
-        try FileManager.default.moveItem(at: world.macPackage, to: shared)
-        for id in [world.bookID, other] { try put(id, into: shared, in: world) }
-        // As the removal leaves it: the record is the other book's.
-        try XCTUnwrap(world.mac.host.bookByID(world.bookID)).saveBookInfoThrowing(inPackageAt: shared)
-        world.mac.host.library.removeBook(id: other)
-        await sync(world.mac)
+        for isLaunchedAgain in [false, true] {
+            let world = try await makeWorld()
+            let other = try await addSharingBook(to: world), row = try XCTUnwrap(world.mac.host.bookByID(other))
+            let name = TextMouthPaths.tmbName(title: row.title, author: row.author, dateAdded: row.dateAdded, bookID: other)
+            let shared = world.macPackage.deletingLastPathComponent().appendingPathComponent(name, isDirectory: true)
+            try FileManager.default.moveItem(at: world.macPackage, to: shared)
+            for id in [world.bookID, other] { try put(id, into: shared, in: world) }
+            // As the removal leaves it: the record names the book that stays.
+            try XCTUnwrap(world.mac.host.bookByID(world.bookID)).saveBookInfoThrowing(inPackageAt: shared)
+            world.mac.host.library.removeBook(id: other)
 
-        let back = try package(of: other, on: world.mac)
-        XCTAssertNotEqual(back.lastPathComponent, name)
-        XCTAssertTrue(StoreFetch.isMissingFiles(back))
-        XCTAssertEqual(StoreFetch.pointer(in: shared)?.bookID, world.bookID)
-        XCTAssertFalse(StoreFetch.isMissingFiles(shared))
-        XCTAssertEqual(try BookInfo.load(from: shared).metadata.bookID, world.bookID)
+            let mac = try isLaunchedAgain ? restartMac(of: world).mac : world.mac
+            if !isLaunchedAgain {
+                // Here the pointer names that book, too, before the merge. A launch merges first.
+                await sync(mac)
+                world.phone.host.library.edit(other) { $0.readingPosition = position(at: 10, minute: 1) }
+                await sync(world.phone)
+            }
+            await sync(mac)
+
+            let back = try package(of: other, on: mac)
+            XCTAssertNotEqual(back.lastPathComponent, name)
+            XCTAssertTrue(StoreFetch.isMissingFiles(back))
+            XCTAssertEqual(StoreFetch.pointer(in: shared)?.bookID, world.bookID)
+            XCTAssertFalse(StoreFetch.isMissingFiles(shared))
+            XCTAssertEqual(try BookInfo.load(from: shared).metadata.bookID, world.bookID)
+        }
     }
 
     /// The launch separates two books that share a package by copying it with its pointer, which names one of them. The
