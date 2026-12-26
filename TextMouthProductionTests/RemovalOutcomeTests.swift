@@ -127,6 +127,36 @@ final class RemovalOutcomeTests: XCTestCase {
 
     // MARK: - Remove & Delete
 
+    /// Move to Library keeps the ID. An earlier offer to delete a download cannot authorize removing
+    /// the library book, even if the confirmation was still open in another window.
+    func testRemovingADownloadCannotRemoveTheBookItBecame() {
+        let book = unpackagedBook("Dispatch")
+        var download = book
+        download.feedLink = FeedBookLink(feedID: UUID(), itemID: "dispatch")
+        let model = LibraryViewModel(initializeServices: false)
+        model.library = Library(books: [book])
+        let outcome = model.removeBooksAndDeleteReturningOutcome([download]) { _ in XCTFail("Deleted the library book") }
+        XCTAssertTrue(outcome.failureMessage?.contains(RemovalText.libraryChanged) == true)
+        XCTAssertEqual(model.library.books, [book])
+    }
+
+    /// A move while Remove waits changes the package to check as well as the package to delete.
+    func testRemovalChecksOwnershipOfThePackageAtItsCurrentPath() {
+        var owner = unpackagedBook("Atlas")
+        owner.tmbDirectoryName = "Atlas.tmb"
+        var sharing = unpackagedBook("Second entry")
+        sharing.filePath = owner.filePath
+        sharing.tmbDirectoryName = owner.tmbDirectoryName
+        var earlier = sharing
+        earlier.folderPath = "Before"
+        let model = LibraryViewModel(initializeServices: false)
+        model.library = Library(books: [owner, sharing])
+        model.readerCloser = { _ in XCTFail("Closed a reader for a book that must stay") }
+        let outcome = model.removeBooksAndDeleteReturningOutcome([earlier]) { _ in XCTFail("Deleted the shared package") }
+        XCTAssertTrue(outcome.failureMessage?.contains(RemovalText.filesAreShared) == true)
+        XCTAssertEqual(model.library.books, [owner, sharing])
+    }
+
     /// Remove & Delete reports what it did in the words of the mode in
     /// force, and raises no alert of its own.
     func testRemoveAndDeleteReportsTheModesCompletion() {

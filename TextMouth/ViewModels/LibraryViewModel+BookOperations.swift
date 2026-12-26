@@ -188,12 +188,19 @@ extension LibraryViewModel {
         // Leave a refused book open. Close the others before reading
         // their rows, since a reader saves its place as it closes.
         let shared = deletingPackages ? sharedPackages() : []
-        let allowed = books.filter { book in
+        // A conversion or an editor's question can keep Remove waiting. Check the very package
+        // about to go, and never turn Delete Download into Remove Book after Move to Library.
+        let allowed = books.compactMap { requested -> Book? in
+            guard let book = bookByID(requested.id) else { return nil }
+            guard book.feedLink == requested.feedLink else {
+                failures.append("\(requested.title): \(RemovalText.libraryChanged)")
+                return nil
+            }
             if let refusal = removalRefusalWhileMoving(book) ?? (deletingPackages ? packageRemovalRefusal(book, shared: shared) : nil) {
                 failures.append(refusal)
-                return false
+                return nil
             }
-            return true
+            return book
         }
         // The feeds' own deletion, below, closes an episode's, once it has
         // found it neither being transcribed nor exported (B184).
