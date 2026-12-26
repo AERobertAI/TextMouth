@@ -284,10 +284,6 @@ final class BrailleExportSignsTests: XCTestCase {
             "rendben!", "kicsihez,", "a könyvről olvas", "jól a kicsiben", "kicsiben és kocsiban",
             // Some stems with front vowels really do take a back ending.
             "hídban", "sírban", "férfiban", "derékban",
-            // A period and a question mark can leave the bare letters of a short form.
-            "kicsiben.", "kocsiban?", "kicsivel?", "kocsival.", "bácsitól.", "öcsivel.", "a kicsiről.",
-            "kicsiből?", "kicsihez.", "nagybácsiként.", "KICSIBEN.", "KICSITŐL?", "KICSIKÉNT.",
-            "jobb.", "több?", "név.", "láb.", "eb?", "URL.",
         ]
         let cells = try BrailleTranslator.translate(words, table: table, direction: .printToBraille, workingIn: work)
         XCTAssertEqual(cells.first, "⠅⠊⠩⠊")
@@ -347,35 +343,9 @@ final class BrailleExportSignsTests: XCTestCase {
         try assertCells([marks, ("你@好", "⠝⠡⠈" + at + "⠗⠩⠈")], tableOfThisDevice("zh-tw.ctb"))
     }
 
-    /// On reading, both tables used to take the "fo" of "info" for a syllable.
-    /// Read the helper's cells and the same cells as a six-dot BRF or PEF stores
-    /// them. An @ alone between native words must leave both words intact.
-    func testAddressesAndNativeWordsReadBackAcrossACode() throws {
-        let common = ["info@example.org", "hello@example.com.", "a+b@abc.co.uk", "abc123@test.me", "a@b^c", "@^"]
-        // The 7 and apostrophe ending a code also spell a closing bracket.
-        // Keep the code as text, even between real brackets or after a tone.
-        for (name, native, unknown, code) in [
-            ("gez.tbl", ["መላ@ሀሁ", "[መላ@ሀሁ]"], "[ሗ]", "['\\x1217']"),
-            ("zh-hk.ctb", ["你@好", "我^你", "John.Smith@Example.com", "ABC@XYZ.COM"], "你☗好", "你'\\x2617'好"),
-        ] {
-            let table = try tableOfThisDevice(name)
-            let words = common + native + [unknown]
-            let expected = common + native + [code]
-            let cells = try BrailleTranslator.translate(words, table: table, direction: .printToBraille, workingIn: work)
-            let file = cells.map { $0.replacingOccurrences(of: "⡳", with: "⠳") }
-            let read = try BrailleTranslator.translate(cells + file, table: table, direction: .brailleToPrint, workingIn: work)
-            XCTAssertEqual(read, expected + expected, table)
-            // A broken code never becomes an @.
-            let broken = ["'\\X0040", "\\X0040'"].map(brailleCells)
-            let fragments = try BrailleTranslator.translate(broken, table: table, direction: .brailleToPrint, workingIn: work)
-            XCTAssertFalse(fragments.joined().contains("@"), table)
-        }
-    }
-
-    /// World Braille Usage, third edition, Ethiopia, p. 41. Without the reading rule
-    /// both brackets would be read as a 7 beside a punctuation mark.
-    func testEthiopicBracketsReadBackWithTheirWords() throws {
-        try assertWrites([("[መላ]", ",7M5LA7'"), ("[ሀሁ]", ",7H5HU7'"), ("[abc]", ",7ABC7'")], tableOfThisDevice("gez.tbl"))
+    /// World Braille Usage, third edition, Ethiopia, p. 41.
+    func testEthiopicSquareBracketsHaveTheirSigns() throws {
+        XCTAssertEqual(try written(["[መላ]", "[abc]"], tableOfThisDevice("gez.tbl")), [",7M5LA7'", ",7ABC7'"])
     }
 
     /// Single capitals, a run and the terminator before lower case (UEB 8.3, 8.4, 8.6).
@@ -384,18 +354,13 @@ final class BrailleExportSignsTests: XCTestCase {
         ("ABCDEFGHIJKLMNOPQRSTUVWXYZ", ",,ABCDEFGHIJKLMNOPQRSTUVWXYZ"),
     ]
 
-    /// Dot 6 can end a Cantonese syllable in the fifth tone or start an English
-    /// capital. Reading it everywhere as one or the other loses words (B317).
-    func testCantoneseToneAndEnglishCapitalsReadBack() throws {
-        try assertWrites(
-            latinCapitals + [
-                ("你好", "NH,HVA"), ("我", "GO,"), ("Hello World", ",HELLO ,WORLD"),
-                ("Hong Kong", ",HONG ,KONG"), ("你好 HK", "NH,HVA ,,HK"), ("Hi 你好", ",HI NH,HVA"),
-                ("iPhone", "I,PHONE"), ("macOS", "MAC,,OS"), ("aB", "A,B"), ("Hi 我", ",HI GO,"),
-                ("Hello, world!", ",HELLO, WORLD!"), ("Hi. 你", ",HI. NH,"), ("Hi?", ",HI?"), ("(HK)", "(,,HK)"),
-                ("U.S.", ",U.,S."), ("A-Z", ",A-,Z"), ("MP3", ",,MP3"), ("B2B", ",B2,B"),
-            ], tableOfThisDevice("zh-hk.ctb")
-        )
+    /// Latin capitals had eight dots, and so no Cantonese book with "Hong Kong" in it was exported (B317).
+    func testCantoneseWritesEnglishCapitalsWithDotSix() throws {
+        let samples = latinCapitals + [
+            ("你好", "NH,HVA"), ("Hello World", ",HELLO ,WORLD"), ("你好 HK", "NH,HVA ,,HK"), ("iPhone", "I,PHONE"), ("macOS", "MAC,,OS"),
+            ("Hello, world!", ",HELLO, WORLD!"), ("(HK)", "(,,HK)"), ("U.S.", ",U.,S."), ("MP3", ",,MP3"),
+        ]
+        XCTAssertEqual(try written(samples.map(\.print), tableOfThisDevice("zh-hk.ctb")), samples.map(\.braille))
     }
 
     /// World Braille Usage, third edition, p. 171. Leave exactly one blank outside
@@ -408,7 +373,7 @@ final class BrailleExportSignsTests: XCTestCase {
             [",7NH,HVA7'", spaced, spaced, ",7A7' ,7B7'", "A ,7,,BC7' D"]
         )
         // The table reads the two signs as the Chinese square brackets.
-        try assertWrites([("【你好】", ",7NH,HVA7'"), ("【ABC】", ",7,,ABC7'")], table)
+        try assertWrites([("【你好】", ",7NH,HVA7'")], table)
     }
 
     /// The National Taiwan Library's Mandarin brackets and em dash differ

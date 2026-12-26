@@ -170,8 +170,9 @@ enum { CODE_NONE = 0, CODE_EBAE, CODE_UEB };
    English UEB, or any other's, which stays as liblouis writes it. */
 enum { RULES_OTHER = 0, RULES_AMERICAN, RULES_BRITISH, RULES_UEB };
 
-/* Tables which mix computer signs into literary braille (`computer_signs`). */
-enum { SIGNS_NONE = 0, SIGNS_MAINLAND, SIGNS_ETHIOPIC, SIGNS_CANTONESE, SIGNS_TAIWAN, SIGNS_PERSIAN };
+/* Tables which mix computer signs into literary braille (`computer_signs`). The print of Taiwan's and Iran's is settled
+   too before it is written. */
+enum { SIGNS_NONE = 0, SIGNS_ONLY, SIGNS_TAIWAN, SIGNS_PERSIAN };
 
 /*
  * The emphasis classes the protocol carries, by the names liblouis's tables
@@ -4072,9 +4073,8 @@ sign_ellipsis(const widechar *cells, int start, int end, int n, int flag, cell_l
 	}
 }
 
-/* What `rewrite_words` writes a word with: `sign_dotted_letters`, `sign_ellipsis` and `repeat_capitals`, which have
-   no use for its `flag`; `mark_latin_word`, whose flag gives the table's computer signs;
-   `sign_numbers`, whose `flag` says whether the table is contracted; or
+/* What `rewrite_words` writes a word with: `sign_dotted_letters`, `sign_ellipsis`, and `repeat_capitals`, which have
+   no use for its `flag`; `sign_numbers`, whose `flag` says whether the table is contracted; or
    `fix_ebae_word`, whose says whether it reads ⠰ (`has_letter_sign`). */
 typedef void (*word_writer)(const widechar *cells, int start, int end, int n, int flag, cell_list *out);
 
@@ -5260,194 +5260,21 @@ read_ueb(const char *table, const table_emphasis *emphasis, const widechar *cell
 	return ok;
 }
 
-/* The end of a complete character code (spell_unknown_characters) at i,
-   or i if none. A file has ⠳ where the helper had ⡳. */
-static int
-end_of_character_code(const widechar *cells, int i, int n) {
-	int end;
-	if (i + 8 > n || cells[i] != CELL_3 || (cells[i + 1] != CELL_ESCAPE && cells[i + 1] != letter_cell('\\'))) return i;
-	if (cells[i + 2] == letter_cell('x')) end = i + 8;
-	else if (cells[i + 2] == letter_cell('y')) end = i + 9;
-	else if (cells[i + 2] == letter_cell('z')) end = i + 12;
-	else return i;
-	if (end > n || cells[end - 1] != CELL_3) return i;
-	for (int k = i + 3; k < end - 1; k++)
-		if (!is_one_of(cells[k], "0123456789abcdef")) return i;
-	return end;
-}
-
-/*
- * Undo only @ and ^ in the two tables which read these books back (B317).
- * en-us-comp8.ctb and en-chardefs.cti give them 47 and 457. Keep the other
- * codes as text (dot 8, add_reading_rules), or the leading apostrophe can
- * become a tone and the end of '\x1217' a closing bracket. Shorten the
- * record in place, returning the number of remaining cells.
- */
-static int
-read_coded_marks(widechar *cells, int n) {
-	int kept = 0;
-	for (int i = 0; i < n;) {
-		int end = end_of_character_code(cells, i, n);
-		if (end == i) {
-			cells[kept++] = cells[i++];
-			continue;
-		}
-		if (spells(cells, i + 2, end, "x0040'")) cells[kept++] = CELL_4 | D7;
-		else if (spells(cells, i + 2, end, "x005e'")) cells[kept++] = CELL_45 | D7;
-		else {
-			for (int k = i; k < end; k++) cells[kept++] = (cells[k] & (widechar)~D7) | D8;
-		}
-		i = end;
-	}
-	return kept;
-}
-
-/* An at sign between words alone, as in 你@好, doesn't identify a Latin
-   address. Require a dot inside the domain as well. */
-static int
-has_mail_domain(const widechar *cells, int start, int end) {
-	int at = -1;
-	for (int i = start + 1; i + 1 < end; i++) {
-		if (cells[i] == (CELL_4 | D7)) at = i;
-		if (at >= 0 && i > at + 1 && cells[i] == CELL_46 && (is_letter_cell(cells[i + 1]) || cells[i + 1] == CELL_6)) return 1;
-	}
-	return 0;
-}
-
-/*
- * Dot 6 ends a Cantonese syllable in the fifth tone, so it can start an
- * English word unambiguously. Inside a word prefer a possible Cantonese
- * reading. World Braille Usage, 3rd ed., pp. 169-170: of the letter cells,
- * the two sets below can be initials and finals. Only dot 1 and dot 6 can
- * be tones among letters and capital signs. With no initial the first tone
- * needs a blank. Keep all three possibilities at each cell, since the same
- * cell can end one syllable or start the next.
- */
-static int
-can_read_as_english(const widechar *cells, int first, int stop, int follows_english) {
-	int boundary = 1, after_initial = 0, after_final = 0, capital = 0;
-	if (first >= stop) return 0;
-	if (cells[first] == CELL_6) return 1;
-	for (int i = first; i < stop; i++) {
-		widechar c = cells[i];
-		int initial = boundary && is_one_of(c, "cfghjklmnpqrstwx");
-		int final = is_one_of(c, "bcefghijkmnopqrstuvwxyz");
-		int complete = (after_initial && final) || (after_final && (c == CELL_A || c == CELL_6));
-		/* Leave an adjoining Cantonese word before the first capital intact. */
-		if (!capital && c == CELL_6) {
-			if (boundary) return 0;
-			capital = 1;
-		}
-		after_final = (boundary || after_initial) && final;
-		after_initial = initial;
-		boundary = complete;
-	}
-	return !boundary && !after_final && (capital || follows_english);
-}
-
-/*
- * Read a whole English word, including "iPhone" and the second word in
- * "Hello, world!" which otherwise reads as "倭rld". In an address, both
- * Cantonese and Ethiopic read "fo" in "info" as a syllable. For this call
- * to liblouis only, use its computer capitals and tag the other English
- * cells with dot 8 (`add_reading_rules`). Neither tag is ever written to a file.
- */
-static void
-mark_latin_word(const widechar *cells, int start, int end, int n, int signs, cell_list *out) {
-	int first = start, stop = end, saved = out->count, capitals = 0;
-	int address = has_mail_domain(cells, start, end);
-	widechar before = saved >= 2 ? out->cells[saved - 2] : 0;
-	int follows_english = (before & OWN_DOTS) && before != (CELL_4 | D7) &&
-			before != (CELL_45 | D7) && before != (CELL_3 | D8);
-	int parentheses = end - start >= 3 && cells[start] == letter_cell('(') &&
-			cells[start + 1] == CELL_6 && cells[end - 1] == letter_cell(')');
-	int punctuation;
-	(void)n;
-	if (signs == SIGNS_ETHIOPIC && !address) goto unchanged;
-	/* A pair of square brackets surrounds a word without blanks inside. */
-	if (parentheses) {
-		first++;
-		stop--;
-	} else if (end - start >= 4 && cells[start] == CELL_6 && cells[start + 1] == CELL_2356 &&
-			cells[end - 2] == CELL_2356 && cells[end - 1] == CELL_3) {
-		first += 2;
-		stop -= 2;
-	}
-	/* A final comma must still be considered as a possible tone. */
-	punctuation = stop > first && is_one_of(cells[stop - 1], ".,!?:;");
-	if (punctuation) stop--;
-	if (first >= stop || (!address && !can_read_as_english(cells, first,
-			stop + (punctuation && cells[stop] == CELL_6), follows_english))) goto unchanged;
-	if (parentheses) put_cell(out, cells[start] | D8);
-	else put_cells(out, cells, start, first);
-	for (int i = first; i < stop; i++) {
-		int capital = capitals;
-		/* Ethiopic numbers have a number sign and raised digits. Keep them together. */
-		if (address && signs == SIGNS_ETHIOPIC && cells[i] == CELL_3456) {
-			put_cell(out, cells[i]);
-			while (i + 1 < stop && is_digit_cell(cells[i + 1])) put_cell(out, cells[++i]);
-			continue;
-		}
-		if (address && cells[i] == (CELL_4 | D7)) {
-			put_cell(out, cells[i]);
-			capitals = 0;
-			continue;
-		}
-		/* The punctuation in U.S. and A-Z, and the digits in MP3 and B2B. */
-		if ((address && is_one_of(cells[i], ".-+_0123456789")) ||
-				(i > first && is_one_of(cells[i], ".-") && i + 1 < stop && cells[i + 1] == CELL_6) ||
-				(i > first && cells[first] == CELL_6 && is_one_of(cells[i], "0123456789"))) {
-			put_cell(out, cells[i] | D8);
-			capitals = 0;
-			continue;
-		}
-		if (cells[i] == CELL_6) {
-			if (++i == stop) goto unchanged;
-			if (capitals && cells[i] == CELL_3) {
-				capitals = capital = 0;
-				i++;
-			} else {
-				capital = 1;
-				capitals = cells[i] == CELL_6;
-				if (capitals) i++;
-			}
-		}
-		if (i == stop || !is_letter_cell(cells[i])) goto unchanged;
-		put_cell(out, cells[i] | (capital ? D7 : D8));
-	}
-	if (punctuation) put_cell(out, cells[stop++] | D8);
-	if (parentheses) put_cell(out, cells[stop] | D8);
-	else put_cells(out, cells, stop, end);
-	return;
-unchanged:
-	/* A tone or the start of punctuation among the letters can belong to a Chinese word. */
-	out->count = saved;
-	put_cells(out, cells, start, end);
-}
-
 /*
  * Translates the braille `cells[0..n)` back to print into `*result`, as
  * `back` reads each record, reading its emphasis: through the pass of the
  * code the table writes its emphasis in (`read_ebae`, `read_ueb`), or
- * through liblouis alone, first reading marks in place and marking Latin
- * words in Cantonese and Ethiopic or marking the initials in American and
- * British braille. `result->typeform` holds the table's bits of
+ * through liblouis alone, American and British braille with its initials in
+ * capitals rewritten first (`sign_dotted_letters`). `result->typeform` holds the table's bits of
  * every class; the caller keeps those of the readable ones. Returns 1, or
  * 0 when a translation fails.
  */
 static int
-read_braille(const char *table, const table_emphasis *emphasis, widechar *cells, int n,
+read_braille(const char *table, const table_emphasis *emphasis, const widechar *cells, int n,
 		translation *result) {
 	int has_initials = emphasis->rules == RULES_AMERICAN || emphasis->rules == RULES_BRITISH;
-	widechar *signed_cells = NULL;
+	widechar *signed_cells = has_initials ? rewrite_words(cells, n, 0, sign_dotted_letters, &n) : NULL;
 	int ok;
-	if (has_initials) signed_cells = rewrite_words(cells, n, 0, sign_dotted_letters, &n);
-	else if (emphasis->computer_signs == SIGNS_CANTONESE || emphasis->computer_signs == SIGNS_ETHIOPIC) {
-		int original = n;
-		n = read_coded_marks(cells, n);
-		if (n != original || emphasis->computer_signs == SIGNS_CANTONESE)
-			signed_cells = rewrite_words(cells, n, emphasis->computer_signs, mark_latin_word, &n);
-	}
 	if (signed_cells != NULL) cells = signed_cells;
 	if (uses_code(emphasis, CODE_EBAE)) {
 		/* What liblouis misreads is rewritten in the cells first. A record
@@ -7741,9 +7568,8 @@ table_name(const char *table) {
 static int
 computer_signs(const char *table) {
 	const char *name = table_name(table);
-	if (strcmp(name, "zh_CHN.tbl") == 0) return SIGNS_MAINLAND;
-	if (strcmp(name, "gez.tbl") == 0) return SIGNS_ETHIOPIC;
-	if (strcmp(name, "zh-hk.ctb") == 0 || strcmp(name, "zh_HK.tbl") == 0) return SIGNS_CANTONESE;
+	if (strcmp(name, "zh_CHN.tbl") == 0 || strcmp(name, "gez.tbl") == 0 || strcmp(name, "zh-hk.ctb") == 0 ||
+			strcmp(name, "zh_HK.tbl") == 0) return SIGNS_ONLY;
 	if (strcmp(name, "zh-tw.ctb") == 0 || strcmp(name, "zh_TW.tbl") == 0) return SIGNS_TAIWAN;
 	if (strcmp(name, "fa-ir-g1.utb") == 0) return SIGNS_PERSIAN;
 	return SIGNS_NONE;
@@ -8993,6 +8819,27 @@ static const char *const NORWEGIAN_RAISED_ONE[] = {
 	"noback pass2 @1-27 @46-1",
 };
 
+/*
+ * What contracted Hungarian is given for reading, where a rule with "nofor" acts. The table's list of exceptions has words
+ * made of two one-cell words, such as "csakis" of cs (csak) and i (is), and reads the two cells so inside "kicsi", "csiga"
+ * and "kacsint" too. There each goes back to its letters, after the table has read its longer forms ("csakilyen") and parted
+ * the article from its word. In "dehogyis" and "dehogynem" the first two cells do mean "dehogy" (B317). The words are of
+ * "16 egyjegyű rövidítés" in the Hungarian Braille Committee's Magyar nagy rövid írás szabálykönyv
+ * (https://liblouis.io/braille-specs/hungarian/). `_$l` looks back one letter, and `$l` after the brackets ahead one.
+ */
+#define AFTER_LETTER(word, letters) "nofor correct _$l[\"" word "\"] \"" letters "\""
+#define WITHIN_WORD(word, letters) AFTER_LETTER(word, letters), "nofor correct [\"" word "\"]$l \"" letters "\""
+static const char *const HUNGARIAN_WORDS_READ[] = {
+	WITHIN_WORD("csakis", "csi"), WITHIN_WORD("CSAKIS", "CSI"),
+	WITHIN_WORD("csak\\x00EDgy", "cs\\x00ED"), WITHIN_WORD("CSAK\\x00CDGY", "CS\\x00CD"),
+	WITHIN_WORD("csak\\x00FAgy", "cs\\x00FA"), WITHIN_WORD("CSAK\\x00DAGY", "CS\\x00DA"),
+	AFTER_LETTER("nemcsak", "ncs"), AFTER_LETTER("NEMCSAK", "NCS"),
+	AFTER_LETTER("nemde", "nd"), AFTER_LETTER("NEMDE", "ND"),
+	AFTER_LETTER("dehogy", "dh"), AFTER_LETTER("DEHOGY", "DH"),
+};
+#undef WITHIN_WORD
+#undef AFTER_LETTER
+
 /* The dots of `cell`, one of the 64 of six dots, as a rule of liblouis's names them, "1234", or "0" for none, in `names`. */
 static void
 name_dots(widechar cell, char names[7]) {
@@ -9004,19 +8851,21 @@ name_dots(widechar cell, char names[7]) {
 }
 
 /*
- * Gives `table` our own rules for writing, before its first use, after which liblouis takes none. Returns 1, or 0 when it
- * can't be loaded or doesn't take one. A table that is read has none of them: "noback" keeps a rule itself from the reading,
- * but liblouis still notes each cell as a sign, and then read Welsh ⠇⠄, "l'", as "£'".
+ * Gives `table` our own rules for writing, or for reading (`is_read`), before its first use, after which liblouis takes none.
+ * Returns 1, or 0 when it can't be loaded or doesn't take one. A table that is read has none of those for writing: "noback"
+ * keeps a rule itself from the reading, but liblouis still notes each cell as a sign, and then read Welsh ⠇⠄, "l'", as "£'".
  * - Every table writes a braille cell in the print as itself, as most do by liblouis's braille-patterns.cti, whose rules
  *   these are. Some sixty, Akkadian's among them, have none, and wrote the code of a character they lack (B283).
  * - Contracted British and American braille have rules of their own, above, and so have the marks of some tables.
+ * - Contracted Hungarian alone has rules for reading.
  */
 static int
-add_rules(const char *table) {
+add_rules(const char *table, int is_read) {
 	static const struct {
 		const char *table;
 		const char *const *rules;
 		size_t count;
+		int is_read;
 	} added[] = {
 #define RULES(list) list, sizeof list / sizeof list[0]
 			{"en_GB.tbl", RULES(BRITISH_SHORTFORMS)},
@@ -9038,6 +8887,7 @@ add_rules(const char *table) {
 			{"hu-hu-g1.ctb", RULES(HUNGARIAN_MARKS)},
 			{"hu-hu-g2.ctb", RULES(HUNGARIAN_MARKS)},
 			{"hu.tbl", RULES(HUNGARIAN_MARKS)},
+			{"hu-hu-g2.ctb", RULES(HUNGARIAN_WORDS_READ), 1},
 			{"ba.utb", RULES(BASHKIR_CAPITALS)},
 			{"sv-g0.utb", RULES(SWEDISH_MARKS)},
 			{"sv-g1.ctb", RULES(SWEDISH_MARKS)},
@@ -9053,7 +8903,7 @@ add_rules(const char *table) {
 			{"no.tbl", RULES(NORWEGIAN_RAISED_ONE)},
 #undef RULES
 	};
-	for (widechar cell = 0x2800; cell < 0x2840; cell++) {
+	for (widechar cell = 0x2800; cell < 0x2840 && !is_read; cell++) {
 		char dots[7];
 		char rule[32];
 		name_dots(cell, dots);
@@ -9061,69 +8911,10 @@ add_rules(const char *table) {
 		if (!lou_compileString(table, rule)) return 0;
 	}
 	for (size_t k = 0; k < sizeof added / sizeof added[0]; k++) {
-		if (strcmp(table_name(table), added[k].table) != 0) continue;
+		if (added[k].is_read != is_read || strcmp(table_name(table), added[k].table) != 0) continue;
 		for (size_t i = 0; i < added[k].count; i++)
 			if (!lou_compileString(table, added[k].rules[i])) return 0;
 	}
-	return 1;
-}
-
-/* Rules specific to reading a book, kept out of both writing and the comparison with liblouis. */
-static int
-add_reading_rules(const char *table) {
-	/*
-	 * Hungarian Braille Committee, Magyar nagy rövid írás szabálykönyv, "16 egyjegyű rövidítés"
-	 * (https://liblouis.io/braille-specs/hungarian/). The list of exceptions combines two
-	 * one-cell words, e.g. cs (csak) and i (is) for csakis. The table reads those two cells as
-	 * the whole word even inside "kicsi", "csiga" and "kacsint". Correct only such expansions,
-	 * after the table has read its longer forms (e.g. csakilyen) and separated the article.
-	 * In "dehogyis" and "dehogynem" the first two cells really do mean "dehogy" (B317).
-	 */
-	static const char *const hungarian[] = {
-		/* In a correct rule _$l looks back one letter, $l after the brackets looks ahead one. */
-#define AFTER_LETTER(word, letters) "nofor correct _$l[\"" word "\"] \"" letters "\""
-#define WITHIN_WORD(word, letters) AFTER_LETTER(word, letters), "nofor correct [\"" word "\"]$l \"" letters "\""
-		WITHIN_WORD("csakis", "csi"), WITHIN_WORD("CSAKIS", "CSI"),
-		WITHIN_WORD("csak\\x00EDgy", "cs\\x00ED"), WITHIN_WORD("CSAK\\x00CDGY", "CS\\x00CD"),
-		WITHIN_WORD("csak\\x00FAgy", "cs\\x00FA"), WITHIN_WORD("CSAK\\x00DAGY", "CS\\x00DA"),
-		AFTER_LETTER("nemcsak", "ncs"), AFTER_LETTER("NEMCSAK", "NCS"),
-		AFTER_LETTER("nemde", "nd"), AFTER_LETTER("NEMDE", "ND"),
-		AFTER_LETTER("dehogy", "dh"), AFTER_LETTER("DEHOGY", "DH"),
-#undef WITHIN_WORD
-#undef AFTER_LETTER
-		/* Before a period or question mark the table can leave a suffix as bare
-		   letters, e.g. "kicsakisb." for "kicsiben.". Look behind for the six
-		   letters of the original expansion: correct reads its input, not what
-		   the preceding rule just wrote. Keep all seven endings of "7 szóvégi
-		   rövidítés" here only. Elsewhere "jobb." and "URL." really end in b
-		   and rl. choose_hungarian_ending settles the suffix vowel as usual. */
-#define AFTER_CSI(sign, word, capital_sign, capital_word) \
-		"nofor correct _6\"csakis\"[\"" sign "\"]$p \"" word "\"", \
-		"nofor correct _6\"CSAKIS\"[\"" capital_sign "\"]$p \"" capital_word "\""
-		AFTER_CSI("b", "ban", "B", "BAN"), AFTER_CSI("v", "val", "V", "VAL"),
-		AFTER_CSI("bl", "ból", "BL", "BÓL"), AFTER_CSI("rl", "ról", "RL", "RÓL"),
-		AFTER_CSI("tl", "tól", "TL", "TÓL"), AFTER_CSI("hz", "hoz", "HZ", "HOZ"),
-		AFTER_CSI("kt", "ként", "KT", "KÉNT"),
-#undef AFTER_CSI
-	};
-	const char *name = table_name(table);
-	int signs = computer_signs(table);
-	if (signs == SIGNS_CANTONESE || signs == SIGNS_ETHIOPIC) {
-		/* A letter or punctuation tagged by mark_latin_word cannot join the
-		   next cell as part of a Cantonese syllable, even the period and blank in "Hi. 你". */
-		for (const char *c = "abcdefghijklmnopqrstuvwxyz.,!?:;()-0123456789+_'\\"; *c; c++) {
-			char dots[7], rule[32];
-			name_dots(letter_cell(*c), dots);
-			snprintf(rule, sizeof rule, "nofor always \\x%04X %s8", (unsigned)*c, dots);
-			if (!lou_compileString(table, rule)) return 0;
-		}
-		/* Without the pair in SQUARE_BRACKETS, each bracket reads as a 7 and a punctuation mark. */
-		return signs != SIGNS_ETHIOPIC ||
-				(lou_compileString(table, "nofor always [ 6-2356") && lou_compileString(table, "nofor always ] 2356-3"));
-	}
-	if (strcmp(name, "hu-hu-g2.ctb") != 0) return 1;
-	for (size_t i = 0; i < sizeof hungarian / sizeof hungarian[0]; i++)
-		if (!lou_compileString(table, hungarian[i])) return 0;
 	return 1;
 }
 
@@ -9136,11 +8927,8 @@ int
 tmb_load_table(const char *table, tmb_mode mode) {
 	/* liblouis's warnings would only slow a long book down; errors stay. */
 	lou_setLogLevel(LOU_LOG_ERROR);
-	/* The comparison mode reads with liblouis's own table, without either set of changes. */
-	if (mode == TMB_MODE_BACK) {
-		if (!add_reading_rules(table)) return 0;
-	} else if (mode != TMB_MODE_BACK_LIBLOUIS && !add_rules(table)) return 0;
-	return lou_checkTable(table) != 0;
+	/* The comparison mode reads with liblouis's own table, without any rule of ours. */
+	return (mode == TMB_MODE_BACK_LIBLOUIS || add_rules(table, mode == TMB_MODE_BACK)) && lou_checkTable(table) != 0;
 }
 
 /* Frees every table liblouis loaded, as the header says. */
@@ -9175,7 +8963,7 @@ tmb_translate_stream(const char *table, tmb_mode mode, FILE *input, FILE *output
 	int status = TMB_EXIT_DONE;
 	if (mode != TMB_MODE_FORWARD && mode != TMB_MODE_BACK && mode != TMB_MODE_BACK_LIBLOUIS) return TMB_EXIT_USAGE;
 	look_up_emphasis(table, &emphasis);
-	if (mode != TMB_MODE_BACK_LIBLOUIS) emphasis.computer_signs = computer_signs(table);
+	if (forward) emphasis.computer_signs = computer_signs(table);
 	/* Only these tables need the fallback. Reading and the English writing passes use no such sign. */
 	if (forward && emphasis.rules == RULES_OTHER && !look_up_unknown_sign(table, &emphasis)) return TMB_EXIT_TRANSLATION;
 	if (forward) look_up_typeset_marks(table, &emphasis);
