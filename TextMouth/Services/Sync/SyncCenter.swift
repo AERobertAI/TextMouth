@@ -1856,6 +1856,9 @@ struct SyncCenterEnvironment {
 
     /// Fetches `package`'s missing files, telling `progress` after each. Changes made to its text by hand come with it, also
     /// those that an older TextMouth sent in the text alone, and the listener hears of ones that couldn't be brought (B275).
+    ///
+    /// The files come by the package's pointer. Where that names another book, which shares the package, the name that
+    /// opens that one is no name for this book's row, which keeps its own (B342).
     func fetchBook(_ package: BookPackage, progress: @escaping @Sendable (BookDownloadProgress) -> Void) async throws {
         // A book to be fetched from its web address is the library's to fetch (FR69): the store holds no copy.
         if SyncPlaceholder.awaitsWebLoad(package.url) {
@@ -1872,7 +1875,8 @@ struct SyncCenterEnvironment {
             }
             // The book is here, whatever these looks come to.
             if isNeverRead { try? await fetch.bringEditInTextAlone(in: package.url) }
-            return (contentPath, (try? await fetch.missesEditedText(in: package.url)) ?? false)
+            let named = StoreFetch.storedPointer(in: package.url)?.bookID ?? package.bookID
+            return (named == package.bookID ? contentPath : nil, (try? await fetch.missesEditedText(in: package.url)) ?? false)
         }
         host?.syncDidFetch(bookID: package.bookID, contentPath: fetched.contentPath)
         if fetched.missesEdit, let book = host?.bookByID(package.bookID) {
