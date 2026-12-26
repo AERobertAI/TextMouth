@@ -11,6 +11,12 @@ import TextMouthParsers
 /// translators. A transcript file's own text is the listener's content and is
 /// never translated; only what TextMouth says about it is.
 enum TranscriptionWording {
+    /// The text of a narrated book, as the text editor names it.
+    static var narrationText: String {
+        // Translators: The Text choice for reading the book's words with the listener's voice.
+        InterfaceText.line("phoneFileEditor.textLabel", "Text")
+    }
+
     // MARK: Commands
 
     /// The command that opens the Transcribe Audio sheet for an audiobook,

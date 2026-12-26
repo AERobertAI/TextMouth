@@ -271,6 +271,8 @@ private struct PhoneAudioBookInfo: View {
     @ObservedObject var reread: BookInfoRereadModel
     /// The metadata as edited.
     @State private var edited: AudioMetadata
+    /// The same timed-text choice as the Mac's Book Information sheet.
+    @StateObject private var transcript = TranscriptBookInfoModel()
     /// The metadata the sheet opened with, which Save compares with.
     @State private var opened: AudioMetadata
 
@@ -300,18 +302,22 @@ private struct PhoneAudioBookInfo: View {
             PhoneBookInfoFacts(book: book, library: library, reread: reread)
             Section {
                 PhoneBookInfoRow(PhoneLibraryVocabulary.durationRow, value: edited.duration)
+                NarrationPicker(model: transcript)
             }
         }
+        .task(id: book.id) { await transcript.load(for: book) }
     }
 
     /// Closes the sheet, then saves what was changed, as the Mac's editor
     /// does for audio, which writes no file.
     private func save(_ close: @escaping @MainActor () -> Void) {
         let edit = Book.MetadataEdit(opened: opened, saved: edited)
+        let choice = transcript
         let library = library
         let bookID = book.id
         close()
         DispatchQueue.main.async {
+            choice.saveNarration()
             if library.updateBookMetadata(edit, of: bookID) != nil {
                 PhoneBookInfoSave.say(PhoneLibraryVocabulary.metadataUpdated)
             }

@@ -209,6 +209,12 @@ package class ArchiveFileProvider: DAISYFileProvider {
     /// Count the entries in hand, including folders and links.
     package var inspection: ArchiveInspection { ArchiveInspection(entries: index.entries) }
 
+    /// The spelling used in the ZIP for the member a reference reads.
+    /// Group aliases before parsing so each document is opened once.
+    func memberPath(for reference: String) -> String? {
+        index.file(at: reference)?.path
+    }
+
     /// A provider of the files of `archive`, which an import takes for the
     /// whole book, held to the archive's sizes as `init(archive:)` says.
     /// - Parameter byFormerPaths: Whether each file goes by the name

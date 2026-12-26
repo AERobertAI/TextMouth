@@ -19,6 +19,24 @@ enum NarrationTranscript {
     ///   `OutsideTranscript.transcript`, or the write throws.
     static func attach(_ narration: EPUBNarration, to staged: Book, index: BookContentIndex) throws {
         let phrases = phrases(of: narration, inFilesOf: index.restoredAudioSegments() ?? [])
+        try attach(phrases, source: .narration, to: staged, index: index)
+    }
+
+    /// Match the names before audio conversion to those after it, just as
+    /// for a narrated EPUB. No text or no timing leaves an ordinary audiobook.
+    static func attach(_ conversion: DAISYAudioConversion, to staged: Book, index: BookContentIndex) throws {
+        guard !conversion.phrases.isEmpty else { return }
+        let phrases = phrases(
+            conversion.phrases, from: conversion.manifest.segments ?? [], inFilesOf: index.restoredAudioSegments() ?? []
+        )
+        try attach(phrases, source: .daisyNarration, to: staged, index: index)
+    }
+
+    /// Build the same timed transcript from either kind of SMIL narration.
+    private static func attach(
+        _ phrases: [String?: [EPUBNarration.Phrase]], source: TranscriptSource,
+        to staged: Book, index: BookContentIndex
+    ) throws {
         let plan = try TranscriptionPlan.make(
             for: staged,
             index: index,
@@ -33,7 +51,7 @@ enum NarrationTranscript {
             )
         }
         guard sentencesByFile.values.contains(where: { !$0.isEmpty }) else { return }
-        let transcript = try OutsideTranscript.transcript(sentencesByFile: sentencesByFile, plan: plan, source: .narration)
+        let transcript = try OutsideTranscript.transcript(sentencesByFile: sentencesByFile, plan: plan, source: source)
         try TranscriptStore.write(transcript, into: staged.tmbDirectory)
     }
 
@@ -44,11 +62,18 @@ enum NarrationTranscript {
     static func phrases(
         of narration: EPUBNarration, inFilesOf sections: [AudioSegment]
     ) -> [String?: [EPUBNarration.Phrase]] {
+        phrases(narration.phrases, from: narration.sections, inFilesOf: sections)
+    }
+
+    /// Group the original phrases under the names of the tracks that play them.
+    private static func phrases(
+        _ phrases: [EPUBNarration.Phrase], from original: [AudioSegment], inFilesOf sections: [AudioSegment]
+    ) -> [String?: [EPUBNarration.Phrase]] {
         let names = Dictionary(
-            zip(narration.sections.flatMap(\.clips), sections.flatMap(\.clips)).map { ($0.file, $1.file) },
+            zip(original.flatMap(\.clips), sections.flatMap(\.clips)).map { ($0.file, $1.file) },
             uniquingKeysWith: { first, _ in first }
         )
-        return Dictionary(grouping: narration.phrases) { names[$0.clip.audioPath] }
+        return Dictionary(grouping: phrases) { names[$0.clip.audioPath] }
     }
 
     /// One paragraph's words, in the order an audio file reads them.
