@@ -94,6 +94,15 @@ final class IWorkMarginTests: XCTestCase {
         XCTAssertEqual(try lines(objects, as: .neither), ["P: Words."])
     }
 
+    /// The two characters that mark a page's number in a header are taken out
+    /// of a header that holds them itself, and out of nothing else: the text
+    /// keeps every character it had.
+    func testTheMarksOfAPageNumberInAFile() throws {
+        let objects = body("One\u{FDD2} two\u{FDD3}.", [17: [(0, 100)]]) + section(100, ["odd header": "Har\u{FDD2}bour\u{FDD3}"])
+        XCTAssertEqual(try lines(objects, as: .neither), ["P: One\u{FDD2} two\u{FDD3}."])
+        XCTAssertEqual(try lines(objects, as: .headersAndFooters), ["P: Header: Harbour", "P: One\u{FDD2} two\u{FDD3}."])
+    }
+
     // MARK: - Comments
 
     /// A comment `identifier` that says `text`, by the author of that object,

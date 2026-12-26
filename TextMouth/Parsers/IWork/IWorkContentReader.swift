@@ -136,8 +136,9 @@ package struct IWorkTexts {
                 if let object = attachments[index] {
                     if let words { current += (words(object) ?? "").utf16 } else { currentAttachments.append(object) }
                 }
-            case 0xFDD2, 0xFDD3 where words != nil:
-                // The marks a header's page number stands between (`MarginText`)
+            case 0xFDD2 where words != nil, 0xFDD3 where words != nil:
+                // The marks a header's page number stands between
+                // (`MarginText`); anywhere else they stay as they are.
                 break
             case 0x09:
                 current.append(unit)
