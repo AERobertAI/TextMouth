@@ -306,7 +306,7 @@ struct PhoneSettingsAdjustment: Sendable {
             label: Words.defaultPitch.title,
             hint: Words.defaultPitchCaption.title,
             range: SettingsPolicy.pitchMultiplier.range,
-            step: 0.1,
+            step: SettingsPolicy.pitchStep,
             words: { SpeechService.pitchLabel($0) }
         )
     }
