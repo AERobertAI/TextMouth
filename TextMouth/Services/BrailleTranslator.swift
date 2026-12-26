@@ -293,11 +293,10 @@ enum BrailleTranslator {
     /// keeping the emphasis of the first reading; EBAE's signs, which
     /// liblouis misreads, the helper reads itself where it can tell them
     /// from print, keeping the words liblouis reads (October 24, 2026).
-    /// Forward carries only the classes liblouis reads back exactly with
-    /// this table (`check_readable` in `TextMouthBraille/TextMouthBrailleLibrary.c`): UEB's,
-    /// not EBAE's italic and bold, nor most of this Mac's tables', so with
-    /// them an export is plain and read back keeps its words (review E2,
-    /// October 21, 2026).
+    /// American braille adds whole-word and passage signs after translating
+    /// plain print and reads the result before keeping the signs (DR11).
+    /// Other tables carry the classes liblouis reads back exactly with
+    /// that table (`check_readable`), including UEB's italic and bold.
     ///
     /// Line breaks inside a text become one space (print) or blank cell
     /// (braille), and NUL characters are removed, with their emphasis. A
