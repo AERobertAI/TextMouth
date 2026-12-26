@@ -77,7 +77,7 @@ Page markers in content.md (PG01): `<!-- page: LABEL -->`, an inert HTML comment
   A text whose form feeds begin no page, and a read without pages (includesPages: false; the direct parse reads no pages either), write what cache format 3.0.7 wrote.
   Every extraction takes includesPages: true for every cache the app writes (MarkdownCacheService.writeCache).
   With includesPages: false it writes what cache format 3.0.7 wrote, which the tests that pin a parser's exact Markdown read with, and which PG09 compares a content.md with to find text changed by hand (`MarkdownCacheService.extractedText(for:includesPages:kindleHalf:)`).
-  The user's editor may delete, rename, or add one (see [Edited text](text-caches-rereads-edits.md)).
+  The user's editor may delete, rename, or add one (see [Edited text](edited-text.md)).
 
 ### How page markers are read
 <!-- id: page-markers-observed; keys: PageBreak, BookPages, exports, HTML block, splitChapters; src: TextMouth/Parsers/MarkdownParser.swift, TextMouth/Parsers/MarkdownStructure.swift, TextMouth/Parsers/DocumentContent.swift, TextMouth/Export/ExportDocumentWalker.swift, TextMouth/Services/MarkdownCacheService.swift -->

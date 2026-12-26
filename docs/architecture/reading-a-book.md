@@ -26,7 +26,7 @@ In a cloud location it reads the book's cloud state too, and a book with files o
 So does a synced book whose files are only in the sync folder.
 A text book whose download fails is read from its saved text instead (see [Reading the saved text without the book's file](state/reader.md#reading-the-saved-text-without-the-books-file)).
 The book is then read with dataless files left in the cloud, an audiobook after it is cloned into its working copy (see [Getting a book from the cloud](state/reader.md)).
-A book being edited in the user's own editor, a text book or a transcribed audiobook, first has any edit saved there checked (settlePendingEdit(of:); see [Edited text](state/text-caches-rereads-edits.md)).
+A book being edited in the user's own editor, a text book or a transcribed audiobook, first has any edit saved there checked (settlePendingEdit(of:); see [Edited text](state/edited-text.md)).
 One taken is read as the book's text, and one that can't be taken stops a text book's load, which says why, and leaves out an audiobook's transcript text.
 Reading calls BookContentAnalysisService.load, asking for a fresh text cache when the book records an older cache format than MarkdownCacheService.currentCacheVersion, and passes this Mac's ReadingTextCache.
 A large book whose kept text matches is read from it instead of content.md, and a parsed one is kept in the background.
