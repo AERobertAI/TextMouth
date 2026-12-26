@@ -67,8 +67,7 @@
 #define MOST_ROOM 64
 
 /* The cells of output room that must be left over for a translation to be
-   believed (see `translate`): more than the 10 cells of the longest escape
-   liblouis writes for a character a table lacks. */
+   believed (see `translate`): more than the 12 cells of liblouis's '\z0010fffd'. */
 #define MIN_SPARE_ROOM 16
 
 /* A braille cell by its dots: the Unicode braille pattern U+2800 plus a bit
@@ -239,8 +238,10 @@ typedef struct {
 	/* Whose rules the table writes print by (`print_rules`), and whether it writes contractions (`writes_contractions`). */
 	int rules;
 	int is_written_contracted;
-	/* The table's sign for every character it doesn't know, when that has eight dots; otherwise 0 (`eight_dot_unknown_sign`). */
+	/* The eight-dot sign for an unknown character, or zero. Only tables with such a sign need the cells
+	   of the ASCII characters in liblouis's escapes (`look_up_unknown_sign`). */
 	widechar unknown_sign;
+	widechar escape_cells[128];
 } table_emphasis;
 
 /* The EBAE signs, as indexes of `table_emphasis.strippable`: italic's word
@@ -449,8 +450,7 @@ free_translation(translation *t) {
  * characters at a room of 64 also reported used=20. So a translation counts
  * only when it succeeded, used all of the input, and left at least
  * MIN_SPARE_ROOM cells of the room unwritten: a cut output ends within one
- * escape of the room's end, and the longest escape liblouis writes for one
- * character is 10 cells, so 16 spare cells prove nothing was cut. Otherwise
+ * escape of the room's end. Even '\z0010fffd' fits in 16 cells. Otherwise
  * the line is translated again with twice the room, from FIRST_ROOM to
  * MOST_ROOM times the input's length; a line that never leaves 16 cells over
  * is a failure (exit status 5). Back-translation is held to the same rule.
@@ -7672,33 +7672,45 @@ check_readable(const char *table, table_emphasis *emphasis) {
 }
 
 /*
- * The one cell that `table` writes for each character it doesn't know, when that has dot 7 or 8, as Swedish's ⣤ and
- * Lithuanian's ⢄ have; otherwise 0: most tables write the character's code, and Danish's and others a question mark.
+ * Look up the table's sign for a character it doesn't know. Only a single cell with dot 7 or 8 needs replacing.
+ * Use the table's own cells for the code, as liblouis does without an `undefined` rule (manual §2.15).
+ * For example, the apostrophe is dot 5 in sv-6common.uti and dot 3 in lt-6dot.utb. Return 0 on failure.
  */
-static widechar
-eight_dot_unknown_sign(const char *table) {
-	/* No character of Unicode, so no table has a rule for it; U+FFFF is liblouis's own end of a segment. */
+static int
+look_up_unknown_sign(const char *table, table_emphasis *emphasis) {
+	/* A noncharacter. U+FFFF, also a noncharacter, is liblouis's own end of a segment. */
 	static const widechar unknown[] = {0xFDD0};
+	static const widechar alphabet[] = {
+		'\'', '\\', 'x', 'y', 'z', '0', '1', '2', '3', '4', '5', '6', '7', '8', '9', 'a', 'b', 'c', 'd', 'e', 'f'
+	};
+	enum { LETTERS = sizeof alphabet / sizeof alphabet[0] };
+	widechar dots[LETTERS];
 	translation t;
-	widechar sign;
 	if (!translate(table, 1, unknown, NULL, 1, 0, &t)) return 0;
-	sign = t.length == 1 && (t.chars[0] & OWN_DOTS) != 0 ? t.chars[0] : 0;
+	if (t.length == 1 && (t.chars[0] & OWN_DOTS)) emphasis->unknown_sign = t.chars[0];
 	free_translation(&t);
-	return sign;
+	if (!emphasis->unknown_sign) return 1;
+	if (!lou_charToDots(table, alphabet, dots, LETTERS, ucBrl)) return 0;
+	for (int i = 0; i < LETTERS; i++) {
+		/* A multi-cell backslash has no display cell. liblouis then uses its own escape backslash. */
+		if (alphabet[i] == '\\' && dots[i] == CELL_BLANK) dots[i] = CELL_ESCAPE;
+		if (dots[i] == CELL_BLANK) return 0;
+		emphasis->escape_cells[alphabet[i]] = dots[i];
+	}
+	return 1;
 }
 
 /*
- * Writes the code of its character for each `sign` in `t` (`eight_dot_unknown_sign`), made from `print`: '\x2610' for "☐",
+ * Writes the code of each unknown character in `t` (`look_up_unknown_sign`), made from `print`: '\x2610' for "☐",
  * '\y1f642' for "🙂", cell for cell as liblouis writes it with a table that has no such sign. No file of TextMouth's holds
  * eight dots, so one emoji failed the export of the whole book. Returns 1, or 0 with `t` empty when a position
  * is invalid or memory runs out.
  */
 static int
-spell_unknown_characters(widechar sign, const widechar *print, int count, translation *t) {
+spell_unknown_characters(const table_emphasis *emphasis, const widechar *print, int count, translation *t) {
 	/* '\z0010fffd', the longest code. */
 	enum { MOST_CELLS = 12 };
-	/* The cells of the digits 0 to 9, by the letters they share them with. */
-	static const char DIGITS[] = "jabcdefghi";
+	widechar sign = emphasis->unknown_sign;
 	int unknown = 0;
 	cell_list out = {0};
 	for (int i = 0; i < t->length; i++) {
@@ -7714,18 +7726,16 @@ spell_unknown_characters(widechar sign, const widechar *print, int count, transl
 	/* Each code replaces one cell. Even (MAX_LINE * MOST_ROOM + 64) * MOST_CELLS fits in an int. */
 	if (!begin_mending(&out, (size_t)t->length + (size_t)unknown * (MOST_CELLS - 1), t)) return 0;
 	for (int i = 0; i < t->length; i++) {
-		char code[MOST_CELLS];
+		char code[MOST_CELLS + 1];
 		unsigned character;
 		if (t->chars[i] != sign) {
 			put_cell(&out, t->chars[i]);
 			continue;
 		}
 		character = (unsigned)print[t->input_pos[i]];
-		snprintf(code, sizeof code, character < 0x10000 ? "x%04x" : character < 0x100000 ? "y%05x" : "z%08x", character);
-		put_cell(&out, CELL_3);
-		put_cell(&out, CELL_ESCAPE);
-		for (const char *c = code; *c != '\0'; c++) put_cell(&out, letter_cell(*c >= '0' && *c <= '9' ? DIGITS[*c - '0'] : *c));
-		put_cell(&out, CELL_3);
+		snprintf(code, sizeof code,
+				character < 0x10000 ? "'\\x%04x'" : character < 0x100000 ? "'\\y%05x'" : "'\\z%08x'", character);
+		for (const char *c = code; *c != '\0'; c++) put_cell(&out, emphasis->escape_cells[(unsigned char)*c]);
 	}
 	end_mending(&out, t);
 	/* The places in the print are those of the cells before. */
@@ -7817,7 +7827,7 @@ write_braille(const char *table, const table_emphasis *emphasis, widechar *origi
 	}
 	ok = translate(table, 1, has_stand_ins ? stand_ins : print, typeform, count, 0, result);
 	/* Only the original translation has liblouis's positions. Mending English cells can change their count. */
-	if (ok && emphasis->unknown_sign) ok = spell_unknown_characters(emphasis->unknown_sign, print, count, result);
+	if (ok && emphasis->unknown_sign) ok = spell_unknown_characters(emphasis, print, count, result);
 	else if (ok) ok = mend(table, emphasis, print, count, result, starts);
 	if (ok && styles != NULL && !is_styled_quotation(print, styles, count))
 		try_ebae_emphasis(table, emphasis, print, styles, count, starts, result, original, length);
@@ -8185,7 +8195,7 @@ tmb_translate_stream(const char *table, tmb_mode mode, FILE *input, FILE *output
 	if (mode != TMB_MODE_FORWARD && mode != TMB_MODE_BACK && mode != TMB_MODE_BACK_LIBLOUIS) return TMB_EXIT_USAGE;
 	look_up_emphasis(table, &emphasis);
 	/* Only these tables need the fallback. Reading and the English writing passes use no such sign. */
-	if (forward && emphasis.rules == RULES_OTHER) emphasis.unknown_sign = eight_dot_unknown_sign(table);
+	if (forward && emphasis.rules == RULES_OTHER && !look_up_unknown_sign(table, &emphasis)) return TMB_EXIT_TRANSLATION;
 	/* With no code known, `read_braille` reads by liblouis alone, and
 	   `back` reports only the readable classes, as before the passes. */
 	for (size_t k = 0; mode == TMB_MODE_BACK_LIBLOUIS && k < EMPHASIS_CLASS_COUNT; k++) emphasis.code[k] = CODE_NONE;

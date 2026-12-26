@@ -324,13 +324,31 @@ final class BrailleExportSignsTests: XCTestCase {
         try assertCells([("ord¹", "⠕⠗⠙⠨⠼⠁"), ("1¹", "⠼⠁⠨⠁")], tableOfThisDevice("no-no-g1.ctb"))
     }
 
-    /// A character that the table doesn't know is written as its code, '\x2610' cell for cell, with these tables too, whose own
-    /// sign for it has eight dots.
+    /// Liblouis 3.39 with only the eight-dot undefined rule omitted. The apostrophe around the code is
+    /// dot 3 in lt-6dot.utb and dot 5 in sv-6common.uti. Swedish also signs an isolated a and b, as
+    /// lou_translate does with the unchanged table, but leaves the pairs ab and cd unmarked.
     func testACharacterTheTableDoesNotKnowIsWrittenAsItsCode() throws {
-        for name in ["lt-6dot.utb", "sv-g1.ctb"] {
+        for (name, quote, a, b) in [("lt-6dot.utb", "⠄", "⠁", "⠃"), ("sv-g1.ctb", "⠐", "⠒⠁", "⠒⠃")] {
+            let box = quote + "⡳⠭⠃⠋⠁⠚" + quote
+            let faces = "\(quote)⡳⠽⠁⠋⠋⠙⠃\(quote)\(quote)⡳⠽⠁⠋⠋⠙⠉\(quote)"
             try assertCells(
-                [("a\u{2610}b", "⠁⠄⡳⠭⠃⠋⠁⠚⠄⠃"), ("\u{1F642}\u{1F643}", "⠄⡳⠽⠁⠋⠋⠙⠃⠄⠄⡳⠽⠁⠋⠋⠙⠉⠄")], tableOfThisDevice(name)
+                [("a\u{2610}b", a + box + b), ("ab\u{2610}cd", "⠁⠃" + box + "⠉⠙"), ("\u{1F642}\u{1F643}", faces)],
+                tableOfThisDevice(name)
             )
+        }
+        // lt-6dot.utb explicitly gives the replacement character the very same eight-dot sign.
+        try assertCells([("\u{FFFD}", "⠄⡳⠭⠋⠋⠋⠙⠄")], tableOfThisDevice("lt-6dot.utb"))
+    }
+
+    /// Every other table that includes sv-6common.uti uses its punctuation too. The longest escape
+    /// is liblouis 3.39's '\z0010fffd' with that file's undefined rule omitted.
+    func testSwedishEscapePunctuationInEveryTableThatUsesIt() throws {
+        var tables = ["sv-g0.utb", "sv-g1.ctb", "sv-g2.ctb"]
+        #if os(iOS)
+        tables += ["ovd-6g0.utb", "smi-6g0.utb", "sv-6g0d.utb", "sv-6g0p.utb", "sv-6g1d.ctb", "sv-6g2d.ctb"]
+        #endif
+        for name in tables {
+            try assertCells([("\u{10FFFD}", "⠐⡳⠵⠚⠚⠁⠚⠋⠋⠋⠙⠐")], tableOfThisDevice(name))
         }
     }
 
