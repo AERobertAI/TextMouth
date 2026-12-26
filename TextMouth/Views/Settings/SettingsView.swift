@@ -674,6 +674,8 @@ struct PlaybackSettingsView: View {
             // after an import.
             TranscriptionSettingsSection()
 
+            documentsSection
+
             // Spreadsheets (FR58): whether each cell is read after its
             // column's name. An explicit binding, so the model's setter
             // writes the preference the library follows.
@@ -737,6 +739,32 @@ struct PlaybackSettingsView: View {
 }
 
 extension PlaybackSettingsView {
+    /// Documents: whether their headers and footers (DR16) and the comments
+    /// on them (DR15) are read. Explicit bindings, so the model's setters
+    /// write the preferences the library follows.
+    private var documentsSection: some View {
+        Section {
+            hintedToggle(
+                DocumentWording.readsHeadersAndFooters,
+                hint: DocumentWording.readsHeadersAndFootersHint,
+                isOn: Binding(
+                    get: { settingsViewModel.readsHeadersAndFooters },
+                    set: { settingsViewModel.readsHeadersAndFooters = $0 }
+                )
+            )
+            hintedToggle(
+                DocumentWording.readsComments,
+                hint: DocumentWording.readsCommentsHint,
+                isOn: Binding(
+                    get: { settingsViewModel.readsDocumentComments },
+                    set: { settingsViewModel.readsDocumentComments = $0 }
+                )
+            )
+        } header: {
+            Text(DocumentWording.settingsTitle)
+        }
+    }
+
     /// A checkbox titled `title` with `hint` as its VoiceOver hint, and the
     /// hint again under it for the eye, hidden from VoiceOver, which hears
     /// it once, as the checkbox's hint.
