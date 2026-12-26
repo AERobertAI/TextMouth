@@ -11,7 +11,7 @@ What this page says of the text, of saving, and of a save TextMouth can't take h
 - Save in the editor is the save: TextMouth takes it at once, and the editor closes when the text is taken.
 - The explanation the Mac gives in an alert stands above the text, the first time.
 - A save that can't be taken leaves its reason above the text and the text in the editor, to mend and save again.
-  Closing the editor then puts content.md back to the text TextMouth last took, so the book opens as it did; the copy kept beside content.md stays.
+  content.md goes back at once to the text TextMouth last took, so the book opens as it did; the copy kept beside content.md stays.
 - When the book is replaced by a new copy or removed while the editor is open, Save says what the Mac says as Edit Text stops, and takes nothing; the text stays in the editor, to copy.
 - Changes you have not saved are kept on the iPhone, so iOS ending TextMouth in the background loses none of them; the editor opens on them the next time.
 - A text larger than the editor takes is not opened.
@@ -20,7 +20,7 @@ What this page says of the text, of saving, and of a save TextMouth can't take h
 ## Opening a book's text in your editor
 <!-- id: book-text-opening-editor; keys: Edit Text in Default Editor, Edit Text With…, TextEdit, Continue and Cancel, context menu; src: TextMouth/Platform/macOS/Services/BookTextEditor.swift, TextMouth/Platform/macOS/Services/PackageFileEditing.swift, TextMouth/Models/BookTextEditWording.swift, TextMouth/ViewModels/LibraryViewModel+TextEdits.swift -->
 
-Edit Text in Default Editor, in a reader's Book menu or the context menu of a text book or a transcribed audiobook, a feed's episode included but not a feed's article, opens the book's text in the app this Mac opens Markdown files with, or in TextEdit when there is none.
+Edit Text in Default Editor, in a reader's Book menu or the context menu of a text book or a transcribed audiobook, a feed's episode included but not a feed's article or a book with a password, opens the book's text in the app this Mac opens Markdown files with, or in TextEdit when there is none.
 Edit Text With… asks which app.
 The first time, TextMouth explains what happens, with Continue and Cancel; it explains once on each Mac.
 
@@ -119,12 +119,12 @@ Otherwise it is kept as a copy, in Book Information under [Kept Copies](kept-cop
 Whatever else reads a book's text from its own file again, such as opening the book before TextMouth has found the edit, or Redo Text Extraction, first keeps text in content.md that TextMouth didn't write or take the same way, and leaves the book as it is when no copy can be kept.
 When a transcript edit fails, or a synced edit is refused, TextMouth restores the earlier text only if nothing else has saved the book since: a later save stays, and the earlier text is kept beside it as a copy, with VoiceOver saying where.
 An edit TextMouth took stays the book's text after it quits, and TextMouth's automatic reads of the book's file again, such as one after a new version of TextMouth reads the book's format better, leave it as it is, logging TEXT_EDIT_KEPT in the debug log.
-Only Redo Text Extraction and a choice in a book's Text Encoding pop-up read the text from the book's own file again over such an edit.
+Only Redo Text Extraction, Replace Existing, a reload from the web, and a choice in Book Information of how the book is read, such as its text encoding, read the text from a file again over such an edit.
 Redo Text Extraction's question says in how many books it would.
 It leaves out a book of which any file, the edited text or another, is only in the cloud, and doesn't count it.
 Put Back… is in Book Information under [Kept Copies](kept-copies.md), on the Mac and the iPhone.
 Each first keeps a copy of the text it replaces, which TextMouth leaves for you to delete.
-Bookmarks keep their chapter and position, so an edit earlier in a chapter can shift the words they point at.
+Your place, bookmarks, and skipped sections [follow their words](reader-book-end.md#places-follow-their-words) into the edited text.
 
 ## Editing a transcribed audiobook's text
 <!-- id: book-text-transcript; keys: transcript.json, sentence timing, chapter heading from audio, Retranscribe Audio…, edited transcript; src: TextMouth/Services/TranscriptEdit.swift, TextMouth/Services/TranscriptEditAlignment.swift, TextMouth/Services/TranscriptTextLoader.swift, TextMouth/Models/BookTextEditWording.swift -->
