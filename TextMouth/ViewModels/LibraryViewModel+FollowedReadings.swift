@@ -44,24 +44,29 @@ extension LibraryViewModel {
         access: MaintenanceFileAccess = .live
     ) {
         guard columnNamesPass == nil else { return }
+        // A workbook can follow both switches. Wait for the pass that
+        // already exists, never one started later that may wait for us.
+        let earlier = documentSwitchesPass
         columnNamesPass = Task {
             defer { columnNamesPass = nil }
+            await earlier?.value
             await follow(TableReading.self, in: preferences, atLaunch: atLaunch, access: access)
         }
     }
 
     /// Has every document of the library read as the switches in
-    /// `preferences` now say, the same way, once the spreadsheets are done,
-    /// so a launch with both to follow reads one book at a time.
+    /// `preferences` now say, the same way. Take the two passes in the
+    /// order the listener asked for them, one book at a time.
     func followDocumentSwitches(
         in preferences: UserDefaults = TextMouthRuntime.current.preferences,
         atLaunch: Bool = false,
         access: MaintenanceFileAccess = .live
     ) {
         guard documentSwitchesPass == nil else { return }
+        let earlier = columnNamesPass
         documentSwitchesPass = Task {
             defer { documentSwitchesPass = nil }
-            await columnNamesPass?.value
+            await earlier?.value
             await follow(MarginReading.self, in: preferences, atLaunch: atLaunch, access: access)
         }
     }
