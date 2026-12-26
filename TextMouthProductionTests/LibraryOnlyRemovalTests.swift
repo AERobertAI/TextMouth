@@ -403,7 +403,11 @@ final class LibraryOnlyRemovalTests: XCTestCase {
                 XCTAssertEqual(book?.id, stays.id, place, line: line)
                 XCTAssertEqual(book?.readingPosition?.characterOffset, offset, place, line: line)
                 XCTAssertEqual(book?.bookmarks.map(\.label), ["Stop \(offset)"], place, line: line)
-                XCTAssertEqual(book?.filePath, stays.filePath, place, line: line)
+                // A walk of the folder may spell the way to it differently.
+                XCTAssertEqual(
+                    book.map { URL(fileURLWithPath: $0.filePath).resolvingSymlinksInPath().path },
+                    URL(fileURLWithPath: stays.filePath).resolvingSymlinksInPath().path, place, line: line
+                )
             }
 
             model.removeBooksFromLibraryOnly([gone])
