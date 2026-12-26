@@ -706,9 +706,8 @@ extension LibraryWindowView {
     }
 
     /// The overlay a Library window shows while a book's audio is converted:
-    /// how much of it is done, and Cancel, which Escape presses too and which
-    /// leaves the book as it was (FR118). Made here for the tests, as the
-    /// import's is.
+    /// how much of it is done, and Cancel, which Escape presses too (FR118).
+    /// Made here for the tests, as the import's is.
     static func conversionProgressOverlay(
         for conversion: OggConversionProgress,
         in libraryViewModel: LibraryViewModel
@@ -720,7 +719,7 @@ extension LibraryWindowView {
             message: conversion.message,
             count: { percent, _ in OggConversionProgress.percentConverted(percent) },
             onCancel: libraryViewModel.cancelConversionUnderWay,
-            cancelLabel: LibraryWindowWording.cancel,
+            cancelLabel: OggConversionWording.cancelButtonLabel,
             cancelHint: OggConversionWording.cancelHint
         )
     }

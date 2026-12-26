@@ -438,8 +438,9 @@ final class ReaderConversionWaitTests: OpusConversionTestCase {
 
         XCTAssertEqual(overlay.title, "Converting Audio")
         XCTAssertEqual(overlay.shownCount, "42 percent converted")
-        XCTAssertEqual(overlay.cancelLabel, "Cancel")
-        XCTAssertEqual(overlay.cancelHint, "Stops converting this book's audio and leaves the book as it was.")
+        // The Library can also be importing or downloading. And a converted track may already be in use (FU107).
+        XCTAssertEqual(overlay.cancelLabel, "Cancel Audio Conversion")
+        XCTAssertEqual(overlay.cancelHint, "Stops converting this book's audio.")
         try XCTUnwrap(overlay.onCancel)()
         XCTAssertFalse(scene.conversion.isAskedFor(scene.book.id))
         await waitForConversion(of: scene.book, in: scene.world)
@@ -463,7 +464,7 @@ final class ReaderConversionWaitTests: OpusConversionTestCase {
             XCTAssertEqual(found.map(\.label), ["Cancel"])
             XCTAssertEqual(found.first?.hint, OggConversionWording.cancelHint)
 
-            XCTAssertTrue(found[0].element.accessibilityPerformPress())
+            XCTAssertEqual(found.first?.element.accessibilityPerformPress(), true)
 
             XCTAssertTrue(waitUntil { self.buttons(in: hostingView).isEmpty }, "The strip stayed after Cancel")
         }

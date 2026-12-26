@@ -560005,6 +560005,162 @@
         }
       }
     },
+    "oggConversion.cancelButtonLabel" : {
+      "comment" : "VoiceOver name of Cancel on the Library's audio conversion progress, beside other Cancel buttons.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "إلغاء تحويل الصوت"
+          }
+        },
+        "bn" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "অডিও রূপান্তর বাতিল করুন"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Audioumwandlung abbrechen"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cancel Audio Conversion"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Cancelar conversión de audio"
+          }
+        },
+        "fa" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "لغو تبدیل صدا"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Annuler la conversion audio"
+          }
+        },
+        "he" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "בטל המרת שמע"
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "ऑडियो रूपांतरण रद्द करें"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Batalkan Konversi Audio"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Annulla conversione audio"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "オーディオの変換をキャンセル"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "오디오 변환 취소"
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Annuleer audioconversie"
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Anuluj konwersję dźwięku"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Cancelar conversão de áudio"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Отменить преобразование звука"
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Avbryt ljudkonvertering"
+          }
+        },
+        "th" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "ยกเลิกการแปลงเสียง"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Ses Dönüştürmeyi İptal Et"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Скасувати перетворення аудіо"
+          }
+        },
+        "ur" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "آڈیو کی تبدیلی منسوخ کریں"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Hủy chuyển đổi âm thanh"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "取消音频转换"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "取消音訊轉換"
+          }
+        }
+      }
+    },
     "oggConversion.cancelHint" : {
       "comment" : "VoiceOver hint of the Cancel button shown while a book's audio is converted to a format TextMouth plays.",
       "extractionState" : "manual",
@@ -560012,151 +560168,151 @@
         "ar" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "يوقف تحويل صوت هذا الكتاب ويترك الكتاب كما كان."
+            "value" : "يوقف تحويل صوت هذا الكتاب."
           }
         },
         "bn" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "এই বইয়ের অডিও রূপান্তর থামায় এবং বইটি যেমন ছিল তেমনই রাখে।"
+            "value" : "এই বইয়ের অডিও রূপান্তর থামায়।"
           }
         },
         "de" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Beendet die Umwandlung des Audios dieses Buchs und lässt das Buch, wie es war."
+            "value" : "Stoppt die Umwandlung des Audios dieses Buchs."
           }
         },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Stops converting this book's audio and leaves the book as it was."
+            "value" : "Stops converting this book's audio."
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Deja de convertir el audio de este libro y deja el libro como estaba."
+            "value" : "Detiene la conversión del audio de este libro."
           }
         },
         "fa" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "تبدیل صدای این کتاب را متوقف می‌کند و کتاب را همان‌طور که بود باقی می‌گذارد."
+            "value" : "تبدیل صدای این کتاب را متوقف می‌کند."
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Arrête la conversion de l’audio de ce livre et laisse le livre tel qu’il était."
+            "value" : "Arrête la conversion de l’audio de ce livre."
           }
         },
         "he" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "עוצר את המרת השמע של הספר הזה ומשאיר את הספר כפי שהיה."
+            "value" : "עוצר את המרת השמע של הספר הזה."
           }
         },
         "hi" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "इस पुस्तक का ऑडियो बदलना रोक देता है और पुस्तक को पहले जैसा छोड़ देता है।"
+            "value" : "इस पुस्तक का ऑडियो बदलना रोक देता है।"
           }
         },
         "id" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Menghentikan konversi audio buku ini dan membiarkan buku seperti semula."
+            "value" : "Menghentikan konversi audio buku ini."
           }
         },
         "it" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Interrompe la conversione dell’audio di questo libro e lascia il libro com’era."
+            "value" : "Interrompe la conversione dell’audio di questo libro."
           }
         },
         "ja" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "このブックのオーディオの変換を停止し、ブックを元のまま残します。"
+            "value" : "このブックのオーディオの変換を停止します。"
           }
         },
         "ko" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "이 책의 오디오 변환을 중지하고 책을 그대로 둡니다."
+            "value" : "이 책의 오디오 변환을 중지합니다."
           }
         },
         "nl" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Stopt het converteren van de audio van dit boek en laat het boek zoals het was."
+            "value" : "Stopt het converteren van de audio van dit boek."
           }
         },
         "pl" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Zatrzymuje konwersję dźwięku tej książki i pozostawia książkę bez zmian."
+            "value" : "Zatrzymuje konwersję dźwięku tej książki."
           }
         },
         "pt-BR" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Interrompe a conversão do áudio deste livro e deixa o livro como estava."
+            "value" : "Interrompe a conversão do áudio deste livro."
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Останавливает преобразование звука этой книги и оставляет книгу прежней."
+            "value" : "Останавливает преобразование звука этой книги."
           }
         },
         "sv" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Slutar konvertera bokens ljud och lämnar boken som den var."
+            "value" : "Slutar konvertera bokens ljud."
           }
         },
         "th" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "หยุดแปลงเสียงของหนังสือนี้และปล่อยหนังสือไว้ตามเดิม"
+            "value" : "หยุดแปลงเสียงของหนังสือนี้"
           }
         },
         "tr" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Bu kitabın sesini dönüştürmeyi durdurur ve kitabı olduğu gibi bırakır."
+            "value" : "Bu kitabın sesini dönüştürmeyi durdurur."
           }
         },
         "uk" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Зупиняє перетворення аудіо цієї книги й залишає книгу такою, як була."
+            "value" : "Зупиняє перетворення аудіо цієї книги."
           }
         },
         "ur" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "اس کتاب کے آڈیو کی تبدیلی روک دیتا ہے اور کتاب کو ویسا ہی چھوڑ دیتا ہے جیسی وہ تھی۔"
+            "value" : "اس کتاب کے آڈیو کی تبدیلی روک دیتا ہے۔"
           }
         },
         "vi" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Dừng chuyển đổi âm thanh của sách này và giữ sách như cũ."
+            "value" : "Dừng chuyển đổi âm thanh của sách này."
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "停止转换此图书的音频，图书保持原样。"
+            "value" : "停止转换此图书的音频。"
           }
         },
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "停止轉換此書的音訊，書籍保持原樣。"
+            "value" : "停止轉換此書的音訊。"
           }
         }
       }
