@@ -242,6 +242,11 @@ final class PhoneSentFilesTests: XCTestCase {
         XCTAssertEqual(model.errorFiles, [])
     }
 
+    /// The same words with the specified end time in milliseconds.
+    private func caption(endingAt end: String = "800") -> Data {
+        Data("WEBVTT\n\n00:00.000 --> 00:00.\(end)\nPlatform two.\n".utf8)
+    }
+
     /// A recording without a transcript and the mixed ZIP in which it
     /// appears again. The text book lets Delete After Import act (B284).
     private func mixedArchive(withTranscript: Bool) throws -> (archive: URL, track: URL) {
@@ -249,7 +254,7 @@ final class PhoneSentFilesTests: XCTestCase {
         try ToneWriting.writeWAVE([.silence(1)], to: track, sampleRate: 8_000)
         var entries = ["Audio/Talk.wav": try Data(contentsOf: track), "Index.txt": Data("Platform numbers.".utf8)]
         if withTranscript {
-            entries["Audio/Talk.VTT"] = Data("WEBVTT\n\n00:00.000 --> 00:00.800\nPlatform two.\n".utf8)
+            entries["Audio/Talk.VTT"] = caption()
         }
         let archive = try makeTemporaryZip(prefix: "Timetable", entries: entries)
         return (archive, track)
@@ -264,17 +269,16 @@ final class PhoneSentFilesTests: XCTestCase {
         defer { try? FileManager.default.removeItem(at: archive) }
         // Same recording and words. Even a one millisecond change matters.
         if let existingEnd {
-            let caption = "WEBVTT\n\n00:00.000 --> 00:00.\(existingEnd)\nPlatform two.\n"
-            try Data(caption.utf8).write(to: track.deletingPathExtension().appendingPathExtension("vtt"))
+            try caption(endingAt: existingEnd).write(to: track.deletingPathExtension().appendingPathExtension("vtt"))
         }
         let existing = try FileImportService.importFile(from: track)
         model.library = Library(books: [existing])
         let original = try Data(contentsOf: archive)
 
         // The same completion tells the iPhone whether a sent archive can go.
-        var whole: Bool?
+        var wholeIn: [UUID]?
         model.importEnded = { _, books in
-            whole = books != nil
+            wholeIn = books
             return []
         }
         var report: ZipImportResult?
@@ -287,7 +291,8 @@ final class PhoneSentFilesTests: XCTestCase {
         XCTAssertEqual(result.books.map(\.format), [.txt])
         XCTAssertEqual(TranscriptStore.hasTranscript(of: existing), existingEnd != nil)
         let leftOut = withTranscript && existingEnd != "800"
-        XCTAssertEqual(whole, !leftOut)
+        // After a restart the Inbox must wait for both books, even the skipped one.
+        XCTAssertEqual(wholeIn.map { Set($0) }, leftOut ? nil : Set(model.library.books.map(\.id)))
         XCTAssertTrue(model.importDecisions.isEmpty)
         if leftOut {
             XCTAssertEqual(try Data(contentsOf: archive), original)
@@ -320,6 +325,74 @@ final class PhoneSentFilesTests: XCTestCase {
     /// A corrected cue is new even when the words did not change.
     func testRetimedTranscriptKeepsTheZIP() throws {
         try importDuplicateTrack(withTranscript: true, existingEnd: "799")
+    }
+
+    /// The listener removes a verified book after the batch skips it. A new
+    /// book beside it would normally trigger automatic deletion of the ZIP.
+    func testRemovingASkippedBookKeepsTheZIP() throws {
+        keepDeletionsOutOfTheTrash()
+        useAfterImportingBehavior(.deleteAfterImport)
+        let model = try makeLibrary()
+        let source = try makeSandboxDirectory("Shelf").appendingPathComponent("Guide.txt")
+        let text = Data("Where to change trains.".utf8)
+        try text.write(to: source)
+        let existing = try FileImportService.importFile(from: source)
+        defer { try? FileManager.default.removeItem(at: existing.tmbDirectory) }
+        model.library = Library(books: [existing])
+        let archive = try makeTemporaryZip(prefix: "Routes", entries: [
+            "Guide.txt": text, "Index.txt": Data("Platform numbers.".utf8)
+        ])
+        defer { try? FileManager.default.removeItem(at: archive) }
+        let request = ImportRequest().importing(archive)
+        let result = try FileImportService.importZip(from: archive, existingHashes: [existing.md5Hash])
+        XCTAssertEqual(result.skippedDuplicates, 1)
+        XCTAssertFalse(result.keepsOriginal)
+        model.library.removeBook(id: existing.id)
+        model.completeZIPImport(result, originalURL: archive, folderPath: "", request: request)
+        XCTAssertEqual(result.books.count, 1)
+        XCTAssertEqual(model.library.books.map(\.id), result.books.map(\.id))
+        XCTAssertTrue(FileManager.default.fileExists(atPath: archive.path))
+        XCTAssertTrue(eventually { model.showError })
+        let message = try XCTUnwrap(model.errorMessage)
+        XCTAssertTrue(message.contains("The original file was kept, because"), message)
+    }
+
+    /// Even an identical transcript can be lost with its recording between
+    /// verification and insertion. The sent ZIP must stay in the Inbox.
+    func testRemovingASkippedRecordingKeepsItsTranscriptInTheSentZIP() throws {
+        let model = try makeLibrary()
+        let (archive, track) = try mixedArchive(withTranscript: true)
+        defer { try? FileManager.default.removeItem(at: archive) }
+        try caption().write(to: track.deletingPathExtension().appendingPathExtension("vtt"))
+        let existing = try FileImportService.importFile(from: track)
+        defer { try? FileManager.default.removeItem(at: existing.tmbDirectory) }
+        model.library = Library(books: [existing])
+        let result = try FileImportService.importZip(
+            from: archive, existingHashes: [existing.md5Hash], match: { _ in .heldAudio(existing) }
+        )
+        XCTAssertEqual(result.skippedDuplicates, 1)
+        XCTAssertFalse(result.keepsOriginal)
+        model.library.removeBook(id: existing.id)
+        try verifyArchiveStays(archive, after: result, in: model)
+        let message = try XCTUnwrap(model.errorMessage)
+        XCTAssertTrue(message.contains("The original file was kept, because"), message)
+    }
+
+    /// A sent archive can go even when nothing was added. If the sole
+    /// match disappeared, the alert must explain why the file stayed.
+    func testMissingOnlyBookKeepsTheSentZIP() throws {
+        let model = try makeLibrary()
+        let source = try makeSandboxDirectory("Only").appendingPathComponent("Guide.txt")
+        let text = Data("Change here.".utf8)
+        try text.write(to: source)
+        let archive = try makeTemporaryZip(prefix: "Only", entries: ["Guide.txt": text])
+        defer { try? FileManager.default.removeItem(at: archive) }
+        let hash = try FileImportService.md5Hash(of: source)
+        let result = try FileImportService.importZip(from: archive, existingHashes: [hash])
+        XCTAssertEqual(result.skippedDuplicates, 1)
+        try verifyArchiveStays(archive, after: result, in: model)
+        let message = try XCTUnwrap(model.errorMessage)
+        XCTAssertTrue(message.contains("The original file was kept, because"), message)
     }
 
     /// A later failure or cancellation cannot swallow the earlier skipped
