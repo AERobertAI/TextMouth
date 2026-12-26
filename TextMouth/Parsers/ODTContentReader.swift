@@ -254,6 +254,7 @@ package final class ODTContentReader: ODTXMLReader {
             if let last = writer.flow.lists.indices.last {
                 writer.flow.lists[last].awaitsFirstParagraph = true
                 writer.flow.lists[last].itemStart = ListLevelFormat.number(attributes["text:start-value"])
+                writer.flow.lists[last].itemStyle = attributes["text:style-override"]
             }
         case "text:list-header":
             if let last = writer.flow.lists.indices.last { writer.flow.lists[last].awaitsFirstParagraph = false }
@@ -286,8 +287,7 @@ package final class ODTContentReader: ODTXMLReader {
         switch name {
         case "text:p", "text:h": try writer.endParagraph()
         case "text:span", "text:a": writer.endSpan()
-        case "text:list", "text:ordered-list", "text:unordered-list":
-            if ignoredLists > 0 { ignoredLists -= 1 } else { _ = writer.flow.lists.popLast() }
+        case "text:list", "text:ordered-list", "text:unordered-list": endList()
         case "text:list-item": consumeFirstParagraphOfListItem()
         case "svg:title", "svg:desc":
             // The description belongs to the shape that holds it.
@@ -436,10 +436,30 @@ package final class ODTContentReader: ODTXMLReader {
             ignoredLists += 1
             return
         }
+        // A named continuation takes precedence even when the id is
+        // missing from the document. Do not pick up an unrelated count.
+        let reference = attributes["text:continue-list"]
+        let continued = attributes["text:continue-numbering"]
         writer.flow.lists.append(OfficeOpenList(
             styleName: attributes["text:style-name"] ?? writer.flow.lists.last?.styleName,
-            isNumbered: name == "text:ordered-list" ? true : (name == "text:unordered-list" ? false : nil)
+            isNumbered: name == "text:ordered-list" ? true : (name == "text:unordered-list" ? false : nil),
+            lastNumber: reference.flatMap { writer.flow.listCounts.named[$0] },
+            id: attributes["xml:id"],
+            continuesPrevious: reference == nil && (continued == "true" || continued == "1")
         ))
+    }
+
+    /// Remember only the count a later list can ask for. Bound the named
+    /// counts as we bound named styles, even for lists with empty items.
+    private func endList() {
+        if ignoredLists > 0 { ignoredLists -= 1; return }
+        let flow = writer.flow
+        guard let list = flow.lists.popLast() else { return }
+        flow.listCounts.previous[flow.lists.count] = (list.styleName, list.lastNumber)
+        if let id = list.id, !id.isEmpty, let number = list.lastNumber {
+            flow.listCounts.named[id] = number
+            if flow.listCounts.named.count > ODTStyleSheet.maximumStyles { fail(unreadable) }
+        }
     }
 
     /// Takes the mark of a list item's first paragraph.
@@ -452,10 +472,20 @@ package final class ODTContentReader: ODTXMLReader {
     /// Nil when it is not, or when the level shows no mark.
     private func itemKind(_ style: ODTStyleProperties) -> RTFBlockBuilder.Kind? {
         guard let last = writer.flow.lists.indices.last, writer.flow.lists[last].awaitsFirstParagraph else { return nil }
-        consumeFirstParagraphOfListItem()
-        let list = writer.flow.lists[last]
+        var list = writer.flow.lists[last]
+        list.awaitsFirstParagraph = false
+        defer { writer.flow.lists[last] = list }
         let level = last
-        let styled = sheet.marker(ofList: list.styleName ?? style.listStyleName, level: level + 1)
+        // The first paragraph can supply a style missing from the list.
+        // Resolve continuation here, after that style is known, once only.
+        if list.styleName == nil { list.styleName = style.listStyleName }
+        if list.continuesPrevious {
+            list.continuesPrevious = false
+            if let previous = writer.flow.listCounts.previous[level], previous.style == list.styleName {
+                list.lastNumber = previous.number
+            }
+        }
+        let styled = sheet.marker(ofList: list.itemStyle ?? list.styleName, level: level + 1)
         // An old ordered or unordered list names its kind directly. A
         // missing style usually means a bullet. A restart on an otherwise
         // unstyled list supplies the missing evidence of a number.
@@ -470,7 +500,7 @@ package final class ODTContentReader: ODTXMLReader {
         switch marker {
         case .number(let start):
             let number = list.itemStart ?? ListLevelFormat.number(after: list.lastNumber, start: start)
-            writer.flow.lists[last].lastNumber = number
+            list.lastNumber = number
             return .listItem(level: level, numbered: true, number: number)
         case .bullet: return .listItem(level: level, numbered: false)
         case .none: return nil

@@ -282,6 +282,19 @@ package struct OfficeOpenList {
     /// this list. Other paragraphs and nested lists use neither up.
     var itemStart: Int?
     var lastNumber: Int?
+    /// An item may choose a different list style for its own mark.
+    var itemStyle: String?
+    /// A later list can continue this one by name. A continuation without
+    /// a name needs the style of the preceding list at the same depth.
+    var id: String?
+    var continuesPrevious = false
+
+    /// Counts left by finished lists in one text flow. A note or a text
+    /// box neither continues the outer list nor changes its counts.
+    struct Counts {
+        var named: [String: Int] = [:]
+        var previous: [Int: (style: String?, number: Int?)] = [:]
+    }
 }
 
 /// Where paragraphs are being collected: the main text, or the notes that
@@ -310,7 +323,8 @@ package final class OfficeFlow {
     /// The lists open, outermost first, and the lists open outside each
     /// text box that is open (a text box starts lists of its own).
     package var lists: [OfficeOpenList] = []
-    package var listsOutsideTextBoxes: [[OfficeOpenList]] = []
+    var listCounts = OfficeOpenList.Counts()
+    var listsOutsideTextBoxes: [(open: [OfficeOpenList], counts: OfficeOpenList.Counts)] = []
     /// The paragraphs open, outermost first: a text box in a paragraph
     /// holds paragraphs of its own.
     package var paragraphs: [OfficeOpenParagraph] = []

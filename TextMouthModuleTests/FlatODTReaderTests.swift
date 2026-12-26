@@ -179,6 +179,49 @@ final class FlatODTReaderTests: XCTestCase {
         }
     }
 
+    /// LibreOffice can resume a list by its XML id, or continue the
+    /// preceding one by style. An explicit reference takes precedence.
+    func testWriterContinuesTheListItNames() throws {
+        let styles = """
+            <text:list-style style:name="N"><text:list-level-style-number text:level="1" style:num-format="1"/></text:list-style>\
+            <text:list-style style:name="B"><text:list-level-style-bullet text:level="1" text:bullet-char="•"/></text:list-style>
+            """
+        let words = """
+            <text:list text:style-name="N" xml:id="a"><text:list-item text:start-value="8"><text:p>Eight</text:p></text:list-item></text:list>\
+            <text:p>Between</text:p>\
+            <text:list text:style-name="N" text:continue-numbering="true"><text:list-item><text:p>Nine</text:p></text:list-item></text:list>\
+            <text:p>Again</text:p>\
+            <text:list text:style-name="N" text:continue-numbering="1" text:continue-list="a">\
+            <text:list-item><text:p>From eight</text:p></text:list-item>\
+            <text:list-item text:style-override="B"><text:p>Bullet</text:p></text:list-item></text:list>\
+            <text:p>Separate</text:p>\
+            <text:list text:style-name="N" text:continue-list="missing" text:continue-numbering="true">\
+            <text:list-item><text:p>One</text:p></text:list-item></text:list>
+            """
+        let url = try makeODT(body: words, automaticStyles: styles)
+        let markdown = try TextutilDocumentReader.extractMarkdown(from: url, bookFormat: .odt)
+        for item in ["8. Eight", "9. Nine", "9. From eight", "- Bullet", "1. One"] {
+            XCTAssertTrue(markdown.contains(item), markdown)
+        }
+    }
+
+    /// The list in a text box and the one in a note both start at one.
+    /// Neither changes the list the main text continues by style.
+    func testAnIndependentListCannotTakeOverTheMainCount() throws {
+        let list = """
+            <text:ordered-list text:continue-numbering="true"><text:list-item><text:p>Inside</text:p></text:list-item></text:ordered-list>
+            """
+        let words = """
+            <text:ordered-list><text:list-item text:start-value="6"><text:p>Before</text:p></text:list-item></text:ordered-list>\
+            <text:p>Middle<draw:frame><draw:text-box>\(list)</draw:text-box></draw:frame>\
+            <text:note><text:note-body>\(list)</text:note-body></text:note></text:p><text:p>Outside</text:p>\
+            <text:ordered-list text:continue-numbering="1"><text:list-item><text:p>After</text:p></text:list-item></text:ordered-list>
+            """
+        let lines = odfBodyLines(try html(flat(body(words))))
+        XCTAssertEqual(lines.filter { $0 == "<ol>" }.count, 2, "\(lines)")
+        XCTAssertTrue(lines.contains(#"<ol start="7">"#), "\(lines)")
+    }
+
     /// Even a damaged list cannot put ten digits into a Markdown marker
     /// and have them read as the first word. A bullet ignores a start.
     func testListNumbersFitMarkdownAndLeaveBulletsAlone() throws {

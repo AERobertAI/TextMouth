@@ -482,12 +482,16 @@ package final class OfficeBlockWriter {
 
     /// A text box begins: it starts lists of its own.
     package func beginTextBox() {
-        flow.listsOutsideTextBoxes.append(flow.lists)
+        flow.listsOutsideTextBoxes.append((flow.lists, flow.listCounts))
         flow.lists = []
+        flow.listCounts = OfficeOpenList.Counts()
     }
 
     /// A text box ends.
     package func endTextBox() {
-        if let outside = flow.listsOutsideTextBoxes.popLast() { flow.lists = outside }
+        if let outside = flow.listsOutsideTextBoxes.popLast() {
+            flow.lists = outside.open
+            flow.listCounts = outside.counts
+        }
     }
 }
