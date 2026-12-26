@@ -64,6 +64,18 @@ A hosted view's own work while a test waits.
   A hand-off through DispatchQueue.main.async in an asynchronous test never ran, so the menu sat open until its 5-second closer and the read came back empty.
   A read that gets no menu logs a CLIENT_MENU_UNREAD line with the pop-up's state and place.
 
+## Waits that end in time
+<!-- id: hosted-test-waits; keys: MainLoopTicks, letTheMainQueueRun, waitForMainQueueTurn, waitPastLibrarySaveDebounce, slow tests, TL93; src: TextMouthProductionTests/HostedTestObservers.swift, TextMouthProductionTests/RunLoopWaiting.swift, TextMouthProductionTests/LibraryIndexTestSupport.swift -->
+
+- XCTest waits in slices that sleep until the run loop has something to do, for at most 0.1 seconds, though what the test waits for may have come just before.
+  So `MainLoopTicks`, which the test bundle's principal class registers, turns the main run loop every 5 milliseconds while the hosted tests run.
+- `letTheMainQueueRun(for:)` waits out a delay of the app's in the main queue's own order: a block that the app asked for earlier, with the same delay or a shorter one, has run by then.
+  So a test adds no time to spare, not even for a busy Mac.
+  A delay that begins only as another ends needs a wait of its own after the first.
+- What another queue or thread does keeps no order with the main queue, so there a test needs time to spare.
+  `waitPastLibrarySaveDebounce()` waits 0.8 seconds for the library's saves, which come due after 0.5 on the writers' queues, and then for a write under way.
+  The write of a reading checkpoint, due within five minutes, stays pending.
+
 ## Redraw counts
 <!-- id: redraw-counts; keys: view redraw, render count, SwiftUI performance, unnecessary redraw, lazy list; src: TextMouth/Views/Reader/BookSearchView.swift, TextMouth/Views/ViewBodyCounter.swift -->
 
@@ -71,3 +83,5 @@ Redraw counts.
 
 - Owner: ViewBodyCounter, which each view the hosted tests measure calls on the first line of its body, SearchResultRow among them, so a test tells that the search list draws every row.
   Debug builds, which the tests run, count each view's body evaluations by name; Release builds compile the calls to nothing.
+- SwiftUI learns how to compare a view's type from the first comparison in the process, and until then draws every child of a parent that draws again.
+  So a test publishes, uncounted, until three publishes in a row draw what they should (`publishUntilSteady`, `publishUntilNoneDraws`), and counts after that.
