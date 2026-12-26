@@ -324,7 +324,8 @@ Playlists, CUE sheets, and audio that TextMouth converts are in [Adding playlist
 
 - A ZIP holding a DAISY book with audio imports the book's audio, and the words timed to it.
   The rest of its text and its images stay in the archive, so the archive is kept whatever After Importing a Book says.
-  Where that setting would have deleted it or asked, an alert titled "Book Imported" says why, as in "The original file was kept: TextMouth imported the audio of “Harbour Pilots” from the archive “pilots.zip”, and the archive is the only copy of its text."
+  Where that setting would have deleted it or asked, an alert titled "Book Imported" says why: "TextMouth imported the audio of “Harbour Pilots” with its timed text and kept the archive “pilots.zip” in case it holds more text."
+  When no timed words could be saved, it says that the archive is the only copy of the book's text.
 - The archive is kept even when a SMIL file in it is one TextMouth will not parse, such as one with a tag of more than 1,024 attributes (see [XML parts TextMouth can't safely read](import-errors-formats.md#xml-parts-textmouth-cant-safely-read)).
   TextMouth still finds the text files that SMIL file names, by reading it as plain text, so it does not take the archive for one with no text and offer it for deletion.
 - For a talking book that has no text, in an archive of other books, it says "The original file was kept: TextMouth imported only the DAISY book “Harbour Pilots” from the archive “pilots.zip”."
