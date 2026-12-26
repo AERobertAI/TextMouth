@@ -926,12 +926,19 @@ package enum EPUBParser {
     /// apart (`XMLDocument.takeApart()`), so `body` finishes all its work with the
     /// document, a write of it back into the book included, and returns
     /// none of its nodes.
+    ///
+    /// A file nested more than `PortableXMLDocument.maximumDepth` deep is
+    /// refused on both apps (B300). Foundation builds its tree, but gives an
+    /// element's text (`stringValue`) and writes a tree (`xmlString`, for
+    /// Edit Metadata) by one call inside another for each level, of 48 and
+    /// 144 bytes in macOS 27.2: a title that holds 11,000 elements, one in
+    /// another, takes more than a worker thread's stack.
     /// - Parameters:
     ///   - xml: The file's text.
     ///   - file: The file's path inside the book, which a refusal names.
     /// - Throws: `EPUBParserError.damagedFile` for a tag with more attributes
     ///   than `XMLInputGuard` allows, XMLDocument's error when `xml` is not
-    ///   well-formed, or what `body` throws.
+    ///   well-formed, `PortableXMLError.tooDeep`, or what `body` throws.
     package static func readingXML<Result>(
         _ xml: String, file: String, _ body: (XMLDocument) throws -> Result
     ) throws -> Result {
@@ -948,6 +955,10 @@ package enum EPUBParser {
         }
         let document = try XMLDocument(xmlString: withoutDeclaredEncoding(xml), options: [.nodeLoadExternalEntitiesNever])
         defer { document.takeApart() }
+#if os(macOS)
+        // The iPhone's tree refuses it while it is built.
+        guard !document.nestsDeeper(than: PortableXMLDocument.maximumDepth) else { throw PortableXMLError.tooDeep }
+#endif
         return try body(document)
     }
 
@@ -1137,9 +1148,22 @@ package enum EPUBParser {
     }
 }
 
-// MARK: - Releasing an XML Tree
+// MARK: - Measuring and Releasing an XML Tree
 
 extension XMLDocument {
+#if os(macOS)
+    /// Whether elements nest more than `limit` deep, the root being the
+    /// first level. It goes down level by level, without recursion.
+    fileprivate func nestsDeeper(than limit: Int) -> Bool {
+        var level = rootElement().map { [$0] } ?? []
+        for _ in 0..<limit {
+            level = level.flatMap { ($0.children ?? []).compactMap { $0 as? XMLElement } }
+            if level.isEmpty { return false }
+        }
+        return true
+    }
+#endif
+
     /// Take the tree apart, deepest nodes first, so that releasing it never
     /// recurses; call it when the document is done with, as every reader of
     /// an `XMLDocument` does. Foundation releases a tree one nested call per
