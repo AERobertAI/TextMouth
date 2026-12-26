@@ -248,7 +248,8 @@ Leave the field, with Tab, to use those keys as shortcuts.
   - Command-Period presses Stop while Search Library searches, and Cancel while the Library imports books or converts audio, or a reader downloads or converts its book;
   - Return presses Download or Try Again in a reader that says why its book isn't ready.
 
-  Save and Stop work while you type in a field, and Command-Slash lists them in the Library.
+  Save and Stop work while you type in a field.
+  Command-Slash in the Library lists all of these but the reader's own.
 - A key for a row of the Library, such as Command-Delete, acts on the row VoiceOver is on, and on none while VoiceOver is on Back, the title, or a heading.
 - Command-Slash opens a list of the shortcuts the screen has.
   Holding Command alone does not open TextMouth's list.

@@ -101,7 +101,7 @@ A file that reaches the iPhone by AirDrop or from another app stays there when i
   Try Again imports the file again, Remove deletes it from the iPhone, and Keep leaves it for later.
 - To find a file you kept, open Settings and go to Files Not Imported under [Storage](settings-storage.md).
   Each file is listed with its size.
-  Double tap one for the same three buttons.
+  Double tap one for the question "Files Not Imported", which has the same three buttons.
   The heading is there only while there are such files.
 - A ZIP archive stays too when a book in it failed or it held no book, and any file whose book came in without its sound, its transcript, or its Kindle page numbers.
 - Of a [RAR archive in several volumes](reads-text-files.md#rar-archives), all volumes stay when the import fails.
