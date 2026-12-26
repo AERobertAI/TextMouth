@@ -841,6 +841,7 @@ final class PhoneLibraryRows: ObservableObject {
             detail: [book.author, book.rowNarrator(shown: contents.showsNarrator).map(BookDetailsWording.narratedBy), progress,
                      cloudState?.visibleNote, lockedNote, transcriptionNote?.text, WebSourceWording.rowNote(for: book)]
                 .compactMap { $0 }.joined(separator: ", "),
+            formatSymbol: macRow.formatSymbol,
             commands: PhoneLibraryOffer.bookCommands(
                 for: book,
                 isInReadingList: inReadingList,

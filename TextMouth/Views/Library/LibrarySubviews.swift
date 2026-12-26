@@ -603,6 +603,8 @@ struct FolderRow: View {
 
 struct BookRow: View {
     let book: Book
+    /// Both apps speak the format in the row's label. Its icon is decorative.
+    var formatSymbol: String? { book.format == .email ? "envelope" : nil }
     /// The title the row shows and speaks in place of the book's own, as
     /// the Leading articles setting has the Library show titles while
     /// sorting passes over articles ("Hobbit, The"); nil, the default,
@@ -783,6 +785,10 @@ struct BookRow: View {
                             .foregroundColor(.secondary)
                     }
 
+                    if let formatSymbol {
+                        Image(systemName: formatSymbol)
+                            .accessibilityHidden(true)
+                    }
                     Text(book.format.displayName)
                         .font(.caption)
                         .padding(.horizontal, 6)

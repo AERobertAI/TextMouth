@@ -1138,6 +1138,8 @@ enum MarkdownCacheService {
                 url: url, includesPages: includesPages, hybrid: kindleHalf ?? MOBIBook.hybridChoice))
         case .kfx:
             return extractFromKindle(try KFXParser.prepareBook(url: url, includesPages: includesPages))
+        case .email:
+            markdown = try EmailParser.markdown(url: url)
         case .fictionBook:
             // A FictionBook's chapters are kept as a Kindle book's are (FMT26).
             return extractFromKindle(try FictionBookParser.prepareBook(url: url, notesPictures: includesPages))

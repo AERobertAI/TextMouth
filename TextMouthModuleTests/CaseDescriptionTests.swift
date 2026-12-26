@@ -24,6 +24,11 @@ import enum SwiftSoup.ExceptionType
 
 /// The text of each library case that is printed, by `print`, by `String(reflecting:)`, and in an array.
 final class CaseDescriptionTests: XCTestCase {
+    /// A refusal never includes a private message or a memory address.
+    func testEmailDamage() {
+        assertText(EmailDamage.malformed, "malformed", "TextMouthParsers.EmailDamage")
+    }
+
     /// The libraries have no reflection metadata, which this suite tests with: a struct of a library shows
     /// `Mirror` no fields. If this fails, a library has its metadata again and the descriptions below are no
     /// longer what the shipped app prints.

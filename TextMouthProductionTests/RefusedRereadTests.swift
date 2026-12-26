@@ -253,7 +253,7 @@ final class RefusedRereadTests: XCTestCase {
         }
         let strict: Set<BookFormat> = [
             .epub, .docx, .odt, .wordml, .webarchive, .ssml, .braille, .daisy, .pdf, .mobi, .kfx, .picture, .comic, .slides,
-            .spreadsheet, .iworkPages, .iworkKeynote, .iworkNumbers, .webVTT, .subRip, .lrc, .ttml, .fictionBook,
+            .spreadsheet, .iworkPages, .iworkKeynote, .iworkNumbers, .webVTT, .subRip, .lrc, .ttml, .fictionBook, .email,
         ]
         XCTAssertEqual(strict.subtracting(refused), [], "these read garbage as a book, so their refusal was not judged")
         #if os(iOS)

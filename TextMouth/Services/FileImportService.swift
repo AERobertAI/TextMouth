@@ -332,7 +332,7 @@ struct ImportedFileMetadata {
         switch format {
         case .epub, .docx, .rtf, .rtfd, .doc, .odt, .wordml, .braille, .pdf, .daisy, .audio, .mobi, .kfx, .comic,
              .spreadsheet: return true
-        case .slides, .webVTT, .subRip, .lrc, .ttml, .fictionBook: return true
+        case .slides, .webVTT, .subRip, .lrc, .ttml, .fictionBook, .email: return true
         case .txt, .markdown, .html, .webarchive, .ssml, .picture, .csv: return false
         // A Pages, Keynote, or Numbers document names no title or author
         // that this reader reads.
@@ -483,6 +483,11 @@ struct ImportedFileMetadata {
             // import's own reading of the text fails with its sentence.
             if let named = try ImportCancellation.attempt({ try KFXParser.readMetadata(url: url) }) {
                 adopt(title: named.title, author: named.author)
+            }
+        case .email:
+            // A single message names its book. A mailbox keeps its filename.
+            if let names = try ImportCancellation.attempt({ try EmailParser.metadata(url: url) }) {
+                adopt(title: names.title, author: names.author)
             }
         case .fictionBook:
             // Title, author, series, language, publisher, year, and ISBN
@@ -4149,6 +4154,10 @@ enum FileImportService {
         types.append(UTType(importedAs: "com.textmouth.apnx", conformingTo: .data))
         // Kindle KFX books (FMT52): .kfx, .kfx-zip, .azw8, and .kpf, the same.
         types.append(UTType(importedAs: "com.textmouth.kfx", conformingTo: .data))
+        // Include the system's preferred types beside our declarations.
+        types += [UTType.emailMessage, UTType(importedAs: "com.textmouth.eml", conformingTo: .emailMessage),
+                  UTType(importedAs: "com.textmouth.mbox", conformingTo: .data)]
+        types += BookFormat.email.fileExtensions.compactMap { UTType(filenameExtension: $0) }
         // FictionBooks (FMT26): .fb2, an XML file for which macOS declares no
         // type; the app imports one in Info.plist.
         types += importedXMLTypes("com.textmouth.fb2", for: "fb2")
