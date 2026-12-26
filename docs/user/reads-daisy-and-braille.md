@@ -5,9 +5,11 @@ Part of [TextMouth's documentation](../../README.md).
 Every format TextMouth reads, with how well each is tested, is in [the list of formats](formats-list.md).
 
 ## DAISY books
-<!-- id: daisy-books; keys: DAISY 2.02, DAISY 3, ncc.html, OPF, SMIL, clock value, reading order; src: TextMouth/Parsers/DAISYParser.swift, TextMouth/Parsers/DAISYParser+SMILParser.swift, TextMouth/Parsers/DAISYParser+OPFParser.swift, TextMouth/Parsers/DAISYParser+TextExtraction.swift, TextMouth/Parsers/DAISYParser+Audio.swift, TextMouth/Parsers/AudioBookParser.swift -->
+<!-- id: daisy-books; keys: DAISY 2.02, DAISY 3, ncc.html, OPF, SMIL, clock value, reading order; src: TextMouth/Parsers/DAISYParser.swift, TextMouth/Parsers/DAISYParser+SMILParser.swift, TextMouth/Parsers/DAISYParser+OPFParser.swift, TextMouth/Parsers/DAISYParser+TextExtraction.swift, TextMouth/Parsers/DAISYParser+Audio.swift, TextMouth/Parsers/AudioBookParser.swift, TextMouth/Services/FileImportService+IndexFiles.swift -->
 
-- TextMouth reads DAISY books, versions 2.02 and 3: a book's folder, its navigation or package file (ncc.html or a .opf file), or a ZIP holding the book.
+- TextMouth reads DAISY books, versions 2.02 and 3, from the book's folder or a ZIP holding the book.
+  On the Mac you can also open the navigation file (ncc.html or ncc.htm) or the package file (.opf) in the book's folder.
+  On the iPhone, opening just the navigation file asks you to choose the folder with Import Folder… instead.
 - If TextMouth can't unpack a text, SMIL or audio file of the book, or an audio file doesn't match the ZIP's checksum, it refuses the book.
   It names the file, as in "The file “text.html” in this book is damaged or incomplete: its compressed data could not be decoded.
   Get a fresh copy of the book, then import it again."

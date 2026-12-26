@@ -42,9 +42,12 @@ extension FileImportService {
     /// What to do with the file chosen at `url`; `onPhone` says the file is
     /// the only one of its book the app can read.
     static func indexFileAction(for url: URL, onPhone: Bool) -> IndexFileAction {
-        // A BARD index chosen by itself cannot bring its BRF volumes.
-        // Folder imports and package files found inside them stay on their usual route.
-        if onPhone, BardBraillePackage.isPackageName(url.lastPathComponent), !FolderContents.isFolder(url) {
+        // A picked file brings neither a BARD index's volumes nor a
+        // DAISY navigation file's SMIL, text or audio. Without its SMIL
+        // the DAISY reader would accept the headings as the book (B310).
+        let name = url.lastPathComponent
+        if onPhone, BardBraillePackage.isPackageName(name) || DAISYParser.isNCCFileName(name),
+           !FolderContents.isFolder(url) {
             return .refuseChooseTheFolder
         }
         // The name alone turns away almost every file, without opening it.

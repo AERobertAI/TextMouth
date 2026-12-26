@@ -723,8 +723,11 @@ extension PhoneImportCopyTests {
     /// Open In. Keep a standalone web page readable even when named index.
     func testLonePackageIndexesExplainImportFolderButOrdinaryHTMLStillOpens() throws {
         let sandbox = try makeSandboxDirectory("PhoneIndexes")
+        let navigation = try XCTUnwrap(DAISYPackageFixtures.navigationBook["ncc.html"])
         let files = [
             ("Book.bopf", "<package/>"),
+            ("ncc.html", navigation),
+            ("NCC.HTM", navigation),
             ("package.opf", "<package xmlns=\"http://www.idpf.org/2007/opf\"><manifest/></package>"),
             ("index.html", "<html><head><link rel=publication href=package.opf></head></html>")
         ]
@@ -746,6 +749,23 @@ extension PhoneImportCopyTests {
         let index = try XCTUnwrap(copies.last)
         try Data("<html><body>Reading hours</body></html>".utf8).write(to: index)
         XCTAssertEqual(FileImportService.indexFileAction(for: index, onPhone: true), .importAsFile)
+    }
+
+    /// A whole DAISY book, even in a folder with an index-like name,
+    /// still brings its chapters. Only a lone phone selection is refused.
+    func testDAISYNavigationFileKeepsTheFolderAndMacRoutes() throws {
+        let sandbox = try makeSandboxDirectory("PhoneDAISY")
+        let folder = try DAISYPackageFixtures.writeFolder(
+            DAISYPackageFixtures.navigationBook, named: "NCC.HTM", in: sandbox
+        )
+        let navigation = folder.appendingPathComponent("ncc.html")
+        XCTAssertEqual(FileImportService.indexFileAction(for: navigation, onPhone: false), .importAsFile)
+        XCTAssertEqual(FileImportService.indexFileAction(for: navigation, onPhone: true), .refuseChooseTheFolder)
+        let copy = try XCTUnwrap(scratchCopies([folder], in: sandbox).first)
+        XCTAssertEqual(FileImportService.indexFileAction(for: copy, onPhone: true), .importAsFile)
+        let book = try DAISYPackageInventory.make(for: copy)
+        XCTAssertEqual(book.paths, DAISYPackageFixtures.navigationBookFiles)
+        XCTAssertTrue(book.missingPaths.isEmpty)
     }
 
     #if os(iOS)

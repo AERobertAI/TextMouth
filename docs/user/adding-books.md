@@ -168,7 +168,8 @@ Playlists, CUE sheets, and audio that TextMouth converts are in [Adding playlist
 - The iPhone is given only the file you choose, so it refuses an index file, told by what it holds.
   It says "“content” stands for a book kept unpacked in its folder, and TextMouth on iPhone can read only the file you choose."
   It ends "To add the book, choose its folder with Import Folder… instead."
-  A DAISY 3 book's files are not refused there.
+  A DAISY 2.02 book's ncc.html or ncc.htm chosen alone gets the same advice.
+  For either version of DAISY, choose the whole folder or add the book's ZIP.
 - Only a file you choose by itself is asked whether it is an index file.
   A package file found inside a folder you chose with Import Folder… is imported as the file it is, so nobody is told to use Import Folder… after using it.
 - Known wrong (FU48): Import Folder… on a folder of loose package files, where it is not one book, imports nothing: each .opf file is tried as a DAISY book and refused, one failure per file.
