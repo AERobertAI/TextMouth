@@ -5,6 +5,17 @@ import XCTest
 
 /// All messages are written here. No mail account or external file is used.
 final class EmailParserTests: XCTestCase {
+    /// The localized labels leave names and dates from the file untouched.
+    func testSpanishMail() {
+        InterfaceLanguage.withScope(language: "es", region: "ES") {
+            XCTAssertEqual(EmailWording.format, "Correo electrónico")
+            XCTAssertEqual(EmailWording.noSubject, "Sin asunto")
+            XCTAssertEqual(EmailWording.from("A"), "De A")
+            XCTAssertEqual(EmailWording.date("12 Jul"), "Fecha 12 Jul")
+            XCTAssertEqual(EmailWording.attachment("x.txt"), "Archivo adjunto x.txt")
+        }
+    }
+
     /// A folded header can change encoding and charset between words.
     func testEncodedWordsAndFoldedFields() throws {
         let header = "sUbJeCt: =?ISO-8859-1?Q?Caf=E9_?=\r\n\t=?UTF-8?B?4piV?=\r\nFrom: Desk\r\n <desk@example.org>\r\n\r\n"
