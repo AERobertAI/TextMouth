@@ -585,7 +585,7 @@ final class PhoneSentFilesTests: XCTestCase {
         let (archive, track) = try mixedArchive(withTranscript: true)
         defer { try? FileManager.default.removeItem(at: archive) }
         let result = try FileImportService.importZip(from: archive)
-        // A rejected package never enters the library that makeLibrary cleans up.
+        // A rejected package never enters the library that makeLibraryForImports cleans up.
         defer {
             for book in result.books { try? FileManager.default.removeItem(at: book.tmbDirectory) }
         }
@@ -605,7 +605,7 @@ final class PhoneSentFilesTests: XCTestCase {
     /// Even when the import preference does not apply, the sent archive
     /// must stay in the Inbox and the alert must say which sheet was used.
     func testASentArchiveStaysWhenItsOnlyOtherFileIsTheTrackList() throws {
-        let model = try makeLibrary()
+        let model = try makeLibraryForImports()
         model.offersTranscription = { _ in false }
         let archive = try makeSheetPackage(named: "Recording.zip", bytes: [
             "01.wav": ToneWriting.wave([.silence(1)], sampleRate: 8_000),
