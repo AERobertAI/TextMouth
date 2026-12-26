@@ -231,13 +231,6 @@ package final class SheetBookWriter {
         try write(Array(texts.prefix(limits.columnsPerRow)))
     }
 
-    /// Apply the same whitespace rule to each paragraph of a workbook
-    /// cell as to the whole cell. A spoken line can fold adjacent spaces,
-    /// but a track list can distinguish "Tape  1.wav" from "Tape 1.wav".
-    func cellText(_ text: String) -> String {
-        receiveRow == nil ? Self.singleLine(text) : text.trimmingCharacters(in: .whitespacesAndNewlines)
-    }
-
     /// Write one paragraph or pass on the separate cells. Skip empty rows
     /// in either case, counting only the rows that actually reached the reader.
     private func write(_ texts: [String]) throws {
@@ -251,14 +244,16 @@ package final class SheetBookWriter {
         }
         var cells = try texts.map { text in
             guard requiresCompleteRows else {
-                return cellText(String(text.prefix(limits.charactersPerCell)))
+                return Self.singleLine(String(text.prefix(limits.charactersPerCell)))
             }
             // Charge repeated cells before making any copies, even those
             // that contain only spaces. Decline a clipped file name or title.
             bytesSent += Int64(text.utf8.count) + 1
             guard bytesSent <= byteLimit else { throw DocumentTooLargeError(limit: byteLimit) }
             guard text.prefix(limits.charactersPerCell).endIndex == text.endIndex else { throw SheetReadError() }
-            return cellText(text)
+            // The list knows which column holds a path. Even its leading
+            // spaces may be part of the name of a different recording.
+            return text.nonBlank ?? ""
         }
         while cells.last?.isEmpty == true { cells.removeLast() }
         guard !cells.isEmpty else { return }

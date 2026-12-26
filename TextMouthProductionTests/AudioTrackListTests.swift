@@ -59,6 +59,29 @@ final class AudioTrackListTests: XCTestCase {
         XCTAssertNil(try list("01.wav", tracks: ["01.wav", "CD/01.wav"], named: "CD/Index.csv"))
     }
 
+    /// Spaces at the start of a path are legal in an archive. Removing one
+    /// can silently give a different recording the title and playing order.
+    func testLeadingSpaceInATrackNameSurvivesCSVAndWorkbookReading() throws {
+        let tracks = ["a.wav", " a.wav"]
+        let expected = [AudioManifestEntry.track(AudioManifestTrack(file: " a.wav", title: "First"))]
+        let csv = "File,Title\n\" a.wav\",\"  First  \""
+        XCTAssertEqual(try list(csv, tracks: tracks)?.tracks, expected)
+        let rows = odsRow(odsCell("File") + odsCell("Title"))
+            + odsRow(odsCell("<text:s/>a.wav") + odsCell("First"))
+        let workbook = try makeODSPackage(content: odsContentXML(odsTable("Index", rows)))
+        XCTAssertEqual(try list(in: workbook, tracks: tracks)?.tracks, expected)
+        XCTAssertEqual(try sheetLines(of: workbook), ["# Index", "File, Title", "a.wav, First"])
+    }
+
+    /// An empty paragraph inside a cell is a second line break in a path.
+    /// Discarding it would pick a different file.
+    func testOpenDocumentDoesNotDropBlankLinesInsideATrackName() throws {
+        let rows = odsRow(odsCell("File")) + odsRow(odsCell("Tape</text:p><text:p/><text:p>1.wav"))
+        let workbook = try makeODSPackage(content: odsContentXML(odsTable("Index", rows)))
+        XCTAssertNil(try list(in: workbook, tracks: ["Tape\n1.wav"]))
+        XCTAssertEqual(try sheetLines(of: workbook), ["# Index", "File", "Tape 1.wav"])
+    }
+
     /// Without numbering the sheet's row order stands. Conflicting book
     /// details leave only those fields to the archive's normal defaults.
     func testRowOrderAndNoGuessAboutTheAuthor() throws {
