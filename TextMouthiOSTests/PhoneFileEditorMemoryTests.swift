@@ -63,7 +63,7 @@ import XCTest
 @MainActor
 final class PhoneFileEditorMemoryTests: XCTestCase {
     /// UIKit destinations, measured separately on fresh views. Command-Down
-    /// and VoiceOver themselves run in PhoneEditorEndUITests. The editor
+    /// and VoiceOver themselves run in FileEditorUITests. The editor
     /// currently restores only text and gets no position from the reader,
     /// so the two opening positions exercise prospective handoffs.
     private enum Jump: String, CaseIterable {

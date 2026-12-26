@@ -3,8 +3,7 @@ import XCTest
 /// B75. Check the actual system commands in a focused editor. The in-process
 /// memory tests can set the same ranges but cannot send hardware keys or
 /// operate VoiceOver. Avoid logging the text view's multi-megabyte value.
-@MainActor
-final class PhoneEditorEndUITests: TextMouthUITestCase {
+extension FileEditorUITests {
     /// Open just under the editor's 8 MiB limit. Start with the insertion
     /// point in the first line, with the onscreen keyboard already up.
     private func openLargeText() throws -> (XCUIApplication, XCUIElement) {
@@ -44,7 +43,9 @@ final class PhoneEditorEndUITests: TextMouthUITestCase {
         let original = try XCTUnwrap(field.value as? String)
         XCTAssertGreaterThan(original.utf8.count, 7 << 20)
         XCTAssertTrue(original.trimmingCharacters(in: .whitespacesAndNewlines).hasSuffix("End of log."))
-        field.typeText("zqxj")
+        // Never let the typing helper have to tap the field to refocus it.
+        guard app.keyboards.firstMatch.exists else { return XCTFail("Lost the editor keyboard") }
+        try type("zqxj", into: field, named: "editor's text view", in: app)
         XCTAssertTrue((field.value as? String) == original + "zqxj", "Typing missed the end")
         app.typeKey("z", modifierFlags: .command)
         XCTAssertTrue((field.value as? String) == original, "Undo changed the book")
