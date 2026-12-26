@@ -1247,7 +1247,8 @@ extension PhoneLibraryEditTests {
             XCTAssertEqual(
                 PhoneLibraryAlert.removal(other).message(syncIsOn: false, in: host),
                 "“Venice by Night” will be removed from the library. " + PhoneRowWording.removalReach(syncIsOn: false)
-                    + " The files of “Venice by Night” stay, because another book in your library uses them. Its place and bookmarks are deleted."
+                    + " The reading position and bookmarks of “Venice by Night” will be deleted."
+                    + " The files will stay because another book in your library uses them."
             )
             let both = PhoneLibraryRemoval(books: [book, other], syncIsOn: false)
             let together = PhoneLibraryAlert.selection(both).message(syncIsOn: false, in: host)

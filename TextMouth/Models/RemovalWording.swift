@@ -22,7 +22,7 @@ enum RemovalText {
     /// whose files are another book's too: they stay, and what goes.
     static func filesStay(title: String) -> String {
         // Translators: Two sentences of the question before books are removed, about one of them: two books in the library are kept in one folder on the disk, so removing this one leaves the files for the other. The place is where the listener stopped reading. %@ is the title of the book that is removed.
-        InterfaceText.line("removal.filesStay", "The files of “\(title)” stay, because another book in your library uses them. Its place and bookmarks are deleted.")
+        InterfaceText.line("removal.filesStay", "The reading position and bookmarks of “\(title)” will be deleted. The files will stay because another book in your library uses them.")
     }
 
     /// Only the final owner is recoverable with the package.

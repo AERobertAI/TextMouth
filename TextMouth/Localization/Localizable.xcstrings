@@ -693416,151 +693416,151 @@
         "ar" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "تبقى ملفات “%@” لأن كتابًا آخر في مكتبتك يستخدمها. أما موضعه وإشاراته المرجعية فتُحذف."
+            "value" : "سيُحذف موضع القراءة والإشارات المرجعية لكتاب “%@”. ستبقى الملفات لأن كتابًا آخر في مكتبتك يستخدمها."
           }
         },
         "bn" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "“%@”-এর ফাইলগুলো থেকে যায়, কারণ আপনার লাইব্রেরির আরেকটি বই সেগুলো ব্যবহার করে। এর অবস্থান ও বুকমার্ক মুছে ফেলা হয়।"
+            "value" : "“%@”-এর পড়ার অবস্থান ও বুকমার্ক মুছে ফেলা হবে। আপনার লাইব্রেরির আরেকটি বই ফাইলগুলো ব্যবহার করে বলে সেগুলো থেকে যাবে।"
           }
         },
         "de" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Die Dateien von „%@“ bleiben erhalten, weil ein anderes Buch in deiner Bibliothek sie verwendet. Position und Lesezeichen des entfernten Buchs werden gelöscht."
+            "value" : "Die Leseposition und die Lesezeichen von „%@“ werden gelöscht. Die Dateien bleiben erhalten, weil ein anderes Buch in deiner Bibliothek sie verwendet."
           }
         },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "The files of “%@” stay, because another book in your library uses them. Its place and bookmarks are deleted."
+            "value" : "The reading position and bookmarks of “%@” will be deleted. The files will stay because another book in your library uses them."
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Los archivos de “%@” se conservan, porque otro libro de tu biblioteca los usa. Su lugar y sus marcadores se eliminan."
+            "value" : "Se eliminarán la posición de lectura y los marcadores de “%@”. Los archivos se conservarán porque otro libro de tu biblioteca los usa."
           }
         },
         "fa" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "فایل‌های «%@» می‌مانند، چون کتاب دیگری در کتابخانه شما از آن‌ها استفاده می‌کند. مکان و نشانک‌های آن حذف می‌شوند."
+            "value" : "موقعیت خواندن و نشانک‌های «%@» حذف خواهند شد. فایل‌ها باقی می‌مانند چون کتاب دیگری در کتابخانه شما از آن‌ها استفاده می‌کند."
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Les fichiers de « %@ » restent, car un autre livre de votre bibliothèque les utilise. Sa position et ses signets sont supprimés."
+            "value" : "La position de lecture et les signets de « %@ » seront supprimés. Les fichiers seront conservés, car un autre livre de votre bibliothèque les utilise."
           }
         },
         "he" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "הקבצים של “%@” נשארים, כי ספר אחר בספרייה שלך משתמש בהם. המקום והסימניות שלו נמחקים."
+            "value" : "מיקום הקריאה והסימניות של “%@” יימחקו. הקבצים יישארו כי ספר אחר בספרייה שלך משתמש בהם."
           }
         },
         "hi" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "“%@” की फ़ाइलें बनी रहती हैं, क्योंकि आपकी लाइब्रेरी की एक और पुस्तक उनका उपयोग करती है। इसका स्थान और बुकमार्क डिलीट हो जाते हैं।"
+            "value" : "“%@” की पढ़ने की स्थिति और बुकमार्क डिलीट हो जाएँगे। फ़ाइलें बनी रहेंगी क्योंकि आपकी लाइब्रेरी की एक और पुस्तक उनका उपयोग करती है।"
           }
         },
         "id" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "File “%@” tetap ada, karena buku lain di pustaka Anda menggunakannya. Posisi dan markahnya dihapus."
+            "value" : "Posisi baca dan markah “%@” akan dihapus. File akan tetap ada karena digunakan oleh buku lain di pustaka Anda."
           }
         },
         "it" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "I file di “%@” restano, perché un altro libro nella tua libreria li usa. La sua posizione e i suoi segnalibri vengono eliminati."
+            "value" : "La posizione di lettura e i segnalibri di “%@” verranno eliminati. I file verranno conservati perché un altro libro nella tua libreria li usa."
           }
         },
         "ja" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "「%@」のファイルは、ライブラリ内の別のブックが使っているため残ります。このブックの場所とブックマークは削除されます。"
+            "value" : "「%@」の読書位置とブックマークは削除されます。ファイルはライブラリ内の別のブックが使っているため残ります。"
           }
         },
         "ko" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "보관함의 다른 책이 사용하므로 “%@”의 파일은 그대로 남습니다. 이 책의 위치와 북마크는 삭제됩니다."
+            "value" : "“%@”의 읽던 위치와 책갈피가 삭제됩니다. 보관함의 다른 책이 사용하는 파일은 그대로 남습니다."
           }
         },
         "nl" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "De bestanden van “%@” blijven staan, omdat een ander boek in je bibliotheek ze gebruikt. De leespositie en bladwijzers ervan worden verwijderd."
+            "value" : "De leespositie en bladwijzers van “%@” worden verwijderd. De bestanden blijven staan omdat een ander boek in je bibliotheek ze gebruikt."
           }
         },
         "pl" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Pliki książki „%@” pozostają, ponieważ używa ich inna książka w Twojej bibliotece. Jej pozycja czytania i zakładki zostaną usunięte."
+            "value" : "Pozycja czytania i zakładki książki „%@” zostaną usunięte. Pliki pozostaną, ponieważ korzysta z nich inna książka w Twojej bibliotece."
           }
         },
         "pt-BR" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Os arquivos de “%@” permanecem, porque outro livro da sua biblioteca os usa. A posição e os marcadores dele são apagados."
+            "value" : "A posição de leitura e os marcadores de “%@” serão apagados. Os arquivos serão mantidos porque outro livro da sua biblioteca os usa."
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Файлы книги «%@» остаются, потому что их использует другая книга в вашей библиотеке. Позиция чтения и закладки удаляемой книги удаляются."
+            "value" : "Позиция чтения и закладки книги «%@» будут удалены. Файлы останутся, поскольку их использует другая книга в вашей библиотеке."
           }
         },
         "sv" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Filerna för ”%@” blir kvar, eftersom en annan bok i ditt bibliotek använder dem. Bokens plats och bokmärken raderas."
+            "value" : "Läspositionen och bokmärkena i ”%@” raderas. Filerna blir kvar eftersom en annan bok i ditt bibliotek använder dem."
           }
         },
         "th" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "ไฟล์ของ “%@” จะยังอยู่ เพราะหนังสืออีกเล่มในไลบรารีของคุณใช้ไฟล์เหล่านั้น ตำแหน่งและที่คั่นหน้าของหนังสือเล่มนี้จะถูกลบ"
+            "value" : "ตำแหน่งการอ่านและที่คั่นหน้าของ “%@” จะถูกลบ ไฟล์จะยังอยู่เพราะหนังสืออีกเล่มในคลังของคุณใช้ไฟล์เหล่านี้"
           }
         },
         "tr" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "“%@” kitabının dosyaları kalır, çünkü kitaplığınızdaki başka bir kitap onları kullanıyor. Bu kitabın yeri ve yer imleri silinir."
+            "value" : "“%@” kitabının okuma konumu ve yer imleri silinecek. Kitaplığınızdaki başka bir kitap kullandığı için dosyalar kalacak."
           }
         },
         "uk" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Файли книги «%@» залишаються, бо їх використовує інша книга у вашій бібліотеці. Позиція та закладки вилученої книги видаляються."
+            "value" : "Позицію читання й закладки книги «%@» буде видалено. Файли залишаться, бо їх використовує інша книга у вашій бібліотеці."
           }
         },
         "ur" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "“%@” کی فائلیں باقی رہتی ہیں، کیونکہ آپ کی لائبریری کی ایک اور کتاب انہیں استعمال کرتی ہے۔ اس کا مقام اور بک مارکس حذف ہو جاتے ہیں۔"
+            "value" : "“%@” میں پڑھنے کا مقام اور بک مارکس حذف ہو جائیں گے۔ فائلیں برقرار رہیں گی کیونکہ آپ کی لائبریری کی ایک اور کتاب انہیں استعمال کرتی ہے۔"
           }
         },
         "vi" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Các tệp của “%@” vẫn được giữ lại, vì một cuốn sách khác trong thư viện của bạn dùng chúng. Vị trí và dấu trang của cuốn này bị xóa."
+            "value" : "Vị trí đọc và dấu trang của “%@” sẽ bị xóa. Các tệp sẽ được giữ lại vì một cuốn sách khác trong thư viện của bạn đang dùng chúng."
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "“%@”的文件会保留，因为你资料库中的另一本图书正在使用它们。这本图书的位置和书签会被删除。"
+            "value" : "将删除“%@”的阅读位置和书签。文件会保留，因为你资料库中的另一本图书正在使用它们。"
           }
         },
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "「%@」的檔案會保留，因為你書庫中的另一本書籍正在使用它們。這本書籍的位置和書籤會被刪除。"
+            "value" : "將刪除「%@」的閱讀位置和書籤。檔案會保留，因為你書庫中的另一本書籍正在使用它們。"
           }
         }
       }

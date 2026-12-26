@@ -355,7 +355,11 @@ final class LibraryOnlyRemovalTests: XCTestCase {
         var closed: [UUID] = []
         model.readerCloser = { closed.append($0) }
         model.playingBookID = { other.id }
-        XCTAssertTrue(model.deletionMessage("Remove?", deleting: [other]).contains("stops playing and closes"))
+        XCTAssertEqual(
+            model.deletionMessage("Remove?", deleting: [other]),
+            "Remove? The reading position and bookmarks of “Earlier listing” will be deleted. "
+                + "The files will stay because another book in your library uses them. “Earlier listing” stops playing and closes."
+        )
 
         var reports: [String] = []
         model.confirmRemoval(of: [other], mode: .keepFiles, syncWhenAsked: false, syncIsOn: { false }) { reports.append($0) }

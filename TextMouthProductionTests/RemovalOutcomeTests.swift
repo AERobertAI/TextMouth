@@ -221,8 +221,8 @@ final class RemovalOutcomeTests: XCTestCase {
         model.playingBookID = { sharing.id }
         XCTAssertEqual(
             model.deletionMessage("Remove?", deleting: [earlier]),
-            "Remove? The files of “Second entry” stay, because another book in your library uses them. "
-                + "Its place and bookmarks are deleted. “Second entry” stops playing and closes."
+            "Remove? The reading position and bookmarks of “Second entry” will be deleted. "
+                + "The files will stay because another book in your library uses them. “Second entry” stops playing and closes."
         )
         let outcome = model.removeBooksAndDeleteReturningOutcome([earlier]) { _ in XCTFail("Deleted the shared package") }
         XCTAssertTrue(outcome.succeeded, outcome.message ?? "")
