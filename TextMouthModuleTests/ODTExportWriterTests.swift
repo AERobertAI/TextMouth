@@ -197,6 +197,19 @@ final class ODTExportWriterTests: XCTestCase {
         XCTAssertTrue(text.contains("><text:s/>two</text:span><text:line-break/>four<text:tab/>five</text:p>"), text)
     }
 
+    /// Every indentation, tab and line break survives a long block of
+    /// code. Count the lines in the output without timing the test host.
+    func testWhitespaceInALongCodeBlock() throws {
+        let lines = 4_096
+        let document = ExportDocument(
+            book: ExportBookDetails(title: "Code"),
+            blocks: [.codeBlock(String(repeating: "  a\tb\n", count: lines))]
+        )
+        let text = try Support.part("content.xml", of: document, by: writer)
+        let line = "<text:s text:c=\"2\"/>a<text:tab/>b<text:line-break/>"
+        XCTAssertEqual(text.components(separatedBy: line).count - 1, lines)
+    }
+
     /// The text of a book in a language written from right to left runs so; a book that names no language has a paragraph
     /// of such letters marked by itself.
     func testRightToLeftText() throws {

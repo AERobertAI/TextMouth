@@ -155,10 +155,16 @@ package struct ODTBody: IteratorProtocol {
     private static func content(of text: String, isAfterSpace: inout Bool) -> String {
         var result = String.UnicodeScalarView()
         var spaces = 0
+        /// Appending a collection to a scalar view can copy its entire
+        /// prefix for each tab or line break. As in XMLEscaping, append
+        /// individual scalars so a long code block takes linear time.
+        func writeElement(_ markup: String) {
+            for scalar in markup.unicodeScalars { result.append(scalar) }
+        }
         /// Writes the spaces counted.
         func writeSpaces() {
             guard spaces > 0 else { return }
-            result.append(contentsOf: (spaces == 1 ? "<text:s/>" : "<text:s text:c=\"\(spaces)\"/>").unicodeScalars)
+            writeElement(spaces == 1 ? "<text:s/>" : "<text:s text:c=\"\(spaces)\"/>")
             spaces = 0
         }
         for scalar in XMLEscaping.text(text).unicodeScalars {
@@ -168,7 +174,7 @@ package struct ODTBody: IteratorProtocol {
                 isAfterSpace = true
             case "\n", "\t":
                 writeSpaces()
-                result.append(contentsOf: (scalar == "\n" ? "<text:line-break/>" : "<text:tab/>").unicodeScalars)
+                writeElement(scalar == "\n" ? "<text:line-break/>" : "<text:tab/>")
                 isAfterSpace = true
             default:
                 writeSpaces()
