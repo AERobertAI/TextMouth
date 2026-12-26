@@ -2,11 +2,11 @@
 """mac-list.py: has a list of test parts done on GitHub's Macs, adds parts to it while it runs, and says how it stands (TL95).
 
 Usage:
-  python3 -I -B Scripts/agents/mac-list.py send LIST.json FOLDER [--message TEXT] [--dry-run]
+  python3 -I -B Scripts/agents/mac-list.py send LIST.json FOLDER [--message TEXT] [--dry-run] [--resume-at COMMIT]
       Has the list done by this checkout's last commit, and asks again until every part is done. That takes hours, so run it in the
       background. The same command goes on where it stopped, if it was cut off or parts were added after its end. --dry-run checks all
       that can be checked here, and sends nothing. TEXT is the pushed commit's message, which is public. Exit status: 0 if every
-      part passed, 1 if not.
+      part passed, 1 if not. With newer tools, use --resume-at with the original commit to continue an existing list.
   python3 -I -B Scripts/agents/mac-list.py add [--wait] PARTS.json... FOLDER [--before NAME] [--version COMMIT]
       Adds parts to the list of FOLDER, in front of the part NAME or at the end, done with COMMIT or else the list's own. Without
       --wait it takes one file and exits 3 if nobody is at work to send them. With --wait it takes one or more files, adds them in
@@ -77,13 +77,21 @@ def send(given):
     request = read_request(given.list)
     if github_run.git(ROOT, "status", "--porcelain"):
         raise github_run.RemoteFailure("this checkout has changes that aren't committed, and the Macs would work without them")
-    head, listed = github_run.git(ROOT, "rev-parse", "HEAD"), shared_list.parts(request)
+    folder = Path(given.folder).resolve()
+    if given.resume_at is not None and not (folder / github_run.LIST_FILE).is_file():
+        raise github_run.RemoteFailure("--resume-at needs an existing list folder")
+    version = "HEAD" if given.resume_at is None else given.resume_at
+    head = github_run.git(ROOT, "rev-parse", "--verify", "--end-of-options", f"{version}^{{commit}}")
     if given.dry_run:
         github_run.check_list(ROOT, head, request)
+        # A plain dry run checks a proposed request without depending on the contents of a scratch folder.
+        if given.resume_at is not None:
+            github_run.check_list_folder(folder, github_run.request_key(ROOT, head, request))
         github_run.check_push(ROOT, github_run.commit_with_request(ROOT, head, request, given.message))
+        listed = shared_list.parts(request)
         print(f"It could be sent. Nothing was. {shared_list.sentence(listed, shared_list.job_count(request, listed))}")
         return 0
-    outcome = github_run.run_list(ROOT, head, request, Path(given.folder).resolve(), given.message, progress=tell)
+    outcome = github_run.run_list(ROOT, head, request, folder, given.message, progress=tell)
     print("\n".join(lines(given.folder)))
     return 0 if not outcome["missing"] and all(each["verdict"] == "PASSED" for each in outcome["done"].values()) else 1
 
@@ -288,6 +296,7 @@ def main(argv):
         command.add_argument("folder", metavar="FOLDER")
     sending.add_argument("--message", default="Test build: a list of parts (scratch, never merged)")
     sending.add_argument("--dry-run", action="store_true")
+    sending.add_argument("--resume-at", metavar="COMMIT", help="continue an existing list with its original commit")
     adding.add_argument("--before", metavar="NAME")
     adding.add_argument("--version", metavar="COMMIT")
     adding.add_argument("--wait", action="store_true")

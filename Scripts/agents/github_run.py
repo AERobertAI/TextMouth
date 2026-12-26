@@ -1427,15 +1427,19 @@ def run_list(cwd, parent, request, destination, message, progress=print):
         return _send_until_done(cwd, parent, request, destination, message, progress)
 
 
+def check_list_folder(destination, key):
+    """An existing folder must belong to the same tree and request, apart from any parts added since the first send."""
+    own = read_list(destination)
+    entries = [entry for entry in own["request"][shared_list.LIST_KEY] if entry in key["request"][shared_list.LIST_KEY]]
+    if {**own, "request": {**own["request"], shared_list.LIST_KEY: entries}} != key:
+        raise RemoteFailure(f"{destination} belongs to another list or version")
+
+
 def _send_until_done(cwd, parent, request, destination, message, progress):
     """What run_list does once its request is known to be sound and the folder is its own."""
     key = request_key(cwd, parent, request)
     if (destination / LIST_FILE).exists():
-        # The same list, but for the parts that were added to it since.
-        own = read_list(destination)
-        entries = [entry for entry in own["request"][shared_list.LIST_KEY] if entry in request[shared_list.LIST_KEY]]
-        if {**own, "request": {**own["request"], shared_list.LIST_KEY: entries}} != key:
-            raise RemoteFailure(f"{destination} belongs to another list or version")
+        check_list_folder(destination, key)
     else:
         write_list(destination, key)
     runs, fruitless, stopped, mails = [], 0, False, True

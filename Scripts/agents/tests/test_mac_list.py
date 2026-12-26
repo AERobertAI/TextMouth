@@ -78,6 +78,52 @@ class OlderSenderTests(MacListCase):
                                                              "part.log": "complete", "result.xcresult/Data/1": "screen"},
                                               "part-b.1.1.1.2": {"part.json": '{"name":"b","verdict":"PASSED"}'}}}})
 
+    def test_the_new_sender_resumes_the_original_tree_with_its_old_logs_and_mailed_parts(self):
+        """A new tool checkout necessarily has a different tree. Require the old version and prove no fresh send is needed."""
+        original = [practice("a")]
+        key = github_run.request_key(self.repo, self.head, {"list": original})
+        commit = github_run.commit_with_request(self.repo, self.head, key["request"], "previous send")
+        github_run.record_run(self.results / github_run.PENDING_FILE, key, remote_case.STARTED, commit)
+        earlier = self.run / "a" / self.artifact
+        earlier.mkdir(parents=True)
+        (earlier / "part.json").write_text('{"name":"a","verdict":"PASSED"}')
+        (earlier / "part.log").write_text("earlier log")
+        # The longer list includes b from an earlier letter. The pending run has just ended.
+        state = json.loads((self.gh.parent / "state.json").read_text())
+        ended = {"headSha": commit, "status": "completed", "conclusion": "success", "url": RUN["url"]}
+        self.gh_state({**state, "view": [ended]})
+        other = self.commit("Scripts/new-tool.py")
+        for args in ([], ["--resume-at", other], ["--resume-at", other, "--dry-run"]):
+            with self.subTest(args=args):
+                status, said = self.do("send", self.results, *args, entries=original)
+                self.assertEqual(status, 1, said)
+                self.assertIn("another list or version", said)
+        args = ["--resume-at", self.head]
+        self.assertEqual(self.do("send", self.results, *args, "--dry-run", entries=original)[0], 0)
+        self.assertEqual(self.gh_calls(), [])
+        status, said = self.do("send", self.results, *args, entries=original)
+        self.assertEqual(status, 0, said)
+        self.assertIn("collecting run", said)
+        self.assertIn("2 of 2 parts are done", said)
+        self.assertEqual((earlier / "part.log").read_text(), "earlier log")
+        self.assertFalse(any("/artifacts/1/zip" in call[1] for call in self.gh_calls()))
+        self.assertIsNone(github_run.read_record(self.results / github_run.PENDING_FILE))
+        self.assertEqual(self.pushed_refs(), {})
+
+    def test_resume_cannot_start_a_new_list_or_take_a_live_senders_lock(self):
+        """The original sender's protections still apply."""
+        args = ["--resume-at", self.head]
+        entries = [practice("a")]
+        status, said = self.do("send", self.folder / "new", *args, entries=entries)
+        self.assertEqual(status, 1, said)
+        self.assertIn("existing list", said)
+        with github_run.sender_at_work(self.results):
+            status, said = self.do("send", self.results, *args, entries=entries)
+        self.assertEqual(status, 1, said)
+        self.assertIn("another sender", said)
+        self.assertEqual(self.gh_calls(), [])
+        self.assertEqual(self.pushed_refs(), {})
+
     def test_logs_fit_the_live_senders_folder_without_touching_its_list_mail_or_lock(self):
         """One specific stuck part, no other download, no mail and no pushes from the helper."""
         records = [self.results / name for name in (github_run.PENDING_FILE, github_run.LIST_FILE)]
