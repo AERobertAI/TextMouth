@@ -154,13 +154,17 @@ final class PhoneBookSearchTests: XCTestCase {
 
     // MARK: - The Model
 
+    /// The pause in typing that the tests of what a search finds give their
+    /// models, in place of the phone's second.
+    private static let shortPause: Duration = .milliseconds(10)
+
     /// The model searches the book's chapters in reading order, lists what it
     /// found with the Mac's counts, and says the status once, when the search
     /// has run: after the typing pause, not at each letter.
     func testTheModelSearchesTheBookAndSaysTheCountOnce() async throws {
         var said: [String] = []
         let model = Self.source(chapters: ["The ferry left late.", "Nobody minded the ferry."])
-            .makeModel { said.append($0) }
+            .makeModel(typingPause: Self.shortPause) { said.append($0) }
 
         // Typed a letter at a time, faster than the pause.
         for typed in ["f", "fe", "fer", "ferry"] {
@@ -197,7 +201,7 @@ final class PhoneBookSearchTests: XCTestCase {
     /// pattern that isn't a regular expression says why, with none.
     func testTheModelSaysNoMatchesAndInvalidPatterns() async throws {
         var said: [String] = []
-        let model = Self.source(chapters: ["The ferry left late."]).makeModel { said.append($0) }
+        let model = Self.source(chapters: ["The ferry left late."]).makeModel(typingPause: Self.shortPause) { said.append($0) }
 
         model.query = "harbor"
         await model.searchTask?.value
@@ -219,7 +223,7 @@ final class PhoneBookSearchTests: XCTestCase {
     func testMatchCaseSearchesAgainForTheTextsOwnLetters() async throws {
         var said: [String] = []
         let model = Self.source(chapters: ["Ferry lights. The ferry left late.", "FERRY, said the sign."])
-            .makeModel { said.append($0) }
+            .makeModel(typingPause: Self.shortPause) { said.append($0) }
         XCTAssertFalse(model.matchCase, "Match Case is on before anyone turned it on")
 
         model.query = "ferry"
