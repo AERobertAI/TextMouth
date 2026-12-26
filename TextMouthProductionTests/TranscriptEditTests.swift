@@ -237,7 +237,7 @@ final class TranscriptEditTests: XCTestCase {
         try edit.write(to: target)
         try FileManager.default.createSymbolicLink(at: cache, withDestinationURL: target)
         let stamp = try XCTUnwrap(FileStamp(of: cache))
-        XCTAssertNil(try TranscriptStore.installTimeLines(Data("Marked".utf8), over: edit, stamped: stamp, for: book))
+        XCTAssertNil(try TranscriptStore.installText(Data("Marked".utf8), replacing: (edit, stamp), for: book))
         let later = Data("Next save".utf8)
         try later.write(to: target, options: .atomic)
         XCTAssertEqual(try Data(contentsOf: cache), later)
@@ -253,14 +253,58 @@ final class TranscriptEditTests: XCTestCase {
         let marked = Data("Marked".utf8)
         try edit.write(to: cache)
         let stamp = try XCTUnwrap(FileStamp(of: cache))
-        XCTAssertThrowsError(try TranscriptStore.installTimeLines(marked, over: edit, stamped: stamp, for: book, flush: { staged in
+        XCTAssertThrowsError(try TranscriptStore.installText(marked, replacing: (edit, stamp), for: book, flush: { staged in
             XCTAssertEqual(try Data(contentsOf: staged), marked)
             throw POSIXError(.ENOSPC)
         })) { error in
-            XCTAssertEqual((error as? POSIXError)?.code, .ENOSPC)
+            XCTAssertExportFileError(error, POSIXError(.ENOSPC))
         }
         XCTAssertEqual(try Data(contentsOf: cache), edit)
         XCTAssertTrue(LibraryIndexQuarantine.existingCopies(of: cache, marker: TextMouthPaths.keptTextCopyMarker).isEmpty)
+    }
+
+    /// The final exchange can fail after a successful flush. Report the
+    /// disk error, and let only a vanished name count as a competing save.
+    func testTranscriptExchangeReportsTheDiskError() throws {
+        let world = try makeIntegrationWorld("Transcript Exchange Error")
+        let book = try world.makeSilentAudioBook(title: "Tickets", trackDurations: [3, 2])
+        let cache = MarkdownCacheService.cacheURL(for: book)
+        let edit = Data("Edited words".utf8)
+        let marked = Data("With times".utf8)
+        try edit.write(to: cache)
+        let stamp = try XCTUnwrap(FileStamp(of: cache))
+
+        for code in [POSIXErrorCode.ENOSPC, .EPERM, .ENOTSUP] {
+            XCTAssertThrowsError(try TranscriptStore.installText(
+                marked, replacing: (edit, stamp), for: book, swap: { _, _ in code.rawValue }
+            )) { error in
+                XCTAssertExportFileError(error, POSIXError(code))
+            }
+        }
+        XCTAssertNil(try TranscriptStore.installText(marked, replacing: (edit, stamp), for: book, swap: { _, _ in ENOENT }))
+        XCTAssertEqual(try Data(contentsOf: cache), edit)
+        XCTAssertTrue(LibraryIndexQuarantine.existingCopies(of: cache, marker: TextMouthPaths.keptTextCopyMarker).isEmpty)
+    }
+
+    /// If an editor filled an empty spot while TextMouth was preparing
+    /// the first transcript, the new file is the editor's to keep.
+    func testFirstTranscriptWriteRefusesAFileThatAppearsDuringTheFlush() throws {
+        let world = try makeIntegrationWorld("First Transcript Write")
+        let book = try world.makeSilentAudioBook(title: "Tickets", trackDurations: [3, 2])
+        let cache = MarkdownCacheService.cacheURL(for: book)
+        let transcript = TextMouthPaths.transcriptPath(in: book.tmbDirectory)
+        let later = Data("Editor's save".utf8)
+        // The JSON and Markdown callers both distinguish a collision (nil)
+        // from other errors writing or flushing the file.
+        for target in [cache, transcript] {
+            let installed = try TranscriptStore.installText(
+                Data("Transcript".utf8), replacing: nil, for: book, at: target,
+                flush: { _ in try later.write(to: target, options: .withoutOverwriting) }
+            )
+            XCTAssertNil(installed)
+            XCTAssertEqual(try Data(contentsOf: target), later)
+            XCTAssertTrue(LibraryIndexQuarantine.existingCopies(of: target, marker: TextMouthPaths.keptTextCopyMarker).isEmpty)
+        }
     }
 
     /// Even a save racing the rename itself wins. No temporary copy
@@ -274,7 +318,7 @@ final class TranscriptEditTests: XCTestCase {
         try first.write(to: cache)
         let stamp = try XCTUnwrap(FileStamp(of: cache))
         var swaps = 0
-        let installed = try TranscriptStore.installTimeLines(Data("Marked".utf8), over: first, stamped: stamp, for: book, swap: { staged, url in
+        let installed = try TranscriptStore.installText(Data("Marked".utf8), replacing: (first, stamp), for: book, swap: { staged, url in
             if swaps == 0 {
                 do { try later.write(to: url, options: .atomic) } catch { XCTFail(error.localizedDescription) }
             }
@@ -285,6 +329,105 @@ final class TranscriptEditTests: XCTestCase {
         XCTAssertNil(installed)
         XCTAssertEqual(try Data(contentsOf: cache), later)
         XCTAssertTrue(LibraryIndexQuarantine.existingCopies(of: cache, marker: TextMouthPaths.keptTextCopyMarker).isEmpty)
+    }
+
+    /// An editor can save once just before the exchange and again while
+    /// TextMouth checks the displaced file. Even a return to the starting
+    /// words is a new save. Keep both versions and report the conflict.
+    func testUndoingATranscriptExchangeKeepsBothLaterSaves() throws {
+        let initial = Data("open".utf8)
+        let marked = Data("ours".utf8)
+        let intervening = Data("First change".utf8)
+        // The second save may even land inside the exchange back, after
+        // the last check. It then has to survive as the kept copy.
+        enum Arrival: CaseIterable { case newSize, sameStamp, duringUndo }
+        for arrival in Arrival.allCases {
+            let folder = try makeSandboxDirectory("Transcript exchange \(arrival)")
+            let book = Book(title: "Tickets", format: .audio, filePath: folder.path, md5Hash: "")
+            let cache = folder.appendingPathComponent("content.md")
+            try initial.write(to: cache)
+            let stamp = try XCTUnwrap(FileStamp(of: cache))
+            let last = arrival == .newSize ? Data("Second change".utf8) : initial
+            var swaps = 0
+            let installed = try TranscriptStore.installText(marked, replacing: (initial, stamp), for: book, at: cache, swap: { staged, url in
+                swaps += 1
+                do {
+                    if swaps == 1 {
+                        try intervening.write(to: url, options: .atomic)
+                    } else if arrival == .duringUndo {
+                        try last.write(to: url, options: .atomic)
+                    }
+                    if let error = SavedFile.swapItems(staged, url) { return error }
+                    if swaps == 1, arrival != .duringUndo {
+                        let written = try XCTUnwrap(FileStamp(of: url))
+                        var before = stat()
+                        guard stat(url.path, &before) == 0 else { return errno }
+                        try last.write(to: url, options: .atomic)
+                        if arrival == .sameStamp {
+                            var times = [before.st_atimespec, before.st_mtimespec]
+                            XCTAssertEqual(utimensat(AT_FDCWD, url.path, &times, 0), 0)
+                            XCTAssertEqual(FileStamp(of: url), written)
+                        }
+                    }
+                    return nil
+                } catch {
+                    XCTFail(error.localizedDescription)
+                    return EIO
+                }
+            })
+            XCTAssertNil(installed)
+            XCTAssertEqual(swaps, arrival == .duringUndo ? 2 : 1)
+            XCTAssertEqual(try Data(contentsOf: cache), arrival == .duringUndo ? intervening : last)
+            let copies = LibraryIndexQuarantine.existingCopies(of: cache, marker: TextMouthPaths.keptTextCopyMarker)
+            XCTAssertEqual(copies.count, 1)
+            XCTAssertEqual(try Data(contentsOf: XCTUnwrap(copies.first)), arrival == .duringUndo ? last : intervening)
+        }
+    }
+
+    /// Parsing the Markdown and checking the audio both take time. A
+    /// transcript arriving in either gap must survive, and the listener
+    /// must get the usual refusal and a copy of their own edit.
+    func testAChangedTranscriptWinsWhileTakingAnEdit() throws {
+        let world = try makeIntegrationWorld("Transcript changed during edit")
+        let texts = ReadingTextCache(folder: try makeSandboxDirectory("Transcript edit cache"))
+        for duringAudioCheck in [false, true] {
+            let book = try world.makeSilentAudioBook(title: duringAudioCheck ? "Vote" : "Attendance", trackDurations: [3, 2])
+            var transcript = try TranscriptFixtures.transcript(of: book, sentences: TranscriptionUIScripts.twoTracks)
+            transcript.editedAt = TranscriptFixtures.date
+            try TranscriptStore.install(transcript, for: book)
+            let url = TextMouthPaths.transcriptPath(in: book.tmbDirectory)
+            let cache = MarkdownCacheService.cacheURL(for: book)
+            let date = [FileAttributeKey.modificationDate: TranscriptFixtures.date]
+            try FileManager.default.setAttributes(date, ofItemAtPath: url.path)
+            let baseline = try BookTextEditSessions.baseline(of: book, access: .live).get()
+            let original = try String(contentsOf: cache, encoding: .utf8)
+            let edited = Data(replacing("The ferry bell", with: "The small brass bell", in: original).utf8)
+            try edited.write(to: cache, options: .atomic)
+            transcript.editedAt = TranscriptFixtures.date.addingTimeInterval(86_400)
+            let later = try TranscriptStore.encoded(transcript)
+            if !duringAudioCheck {
+                // The first stamp check can still report unchanged when
+                // a sync service preserves the size and date of a save.
+                try later.write(to: url, options: .atomic)
+                try FileManager.default.setAttributes(date, ofItemAtPath: url.path)
+                XCTAssertEqual(FileStamp(of: url), try XCTUnwrap(baseline.source).stamp)
+            }
+            let access = MaintenanceFileAccess(isDataless: { file in
+                if duringAudioCheck, file.lastPathComponent == "01.wav" {
+                    do { try later.write(to: url, options: .atomic) } catch { XCTFail(error.localizedDescription) }
+                }
+                return false
+            })
+
+            let checked = BookTextEditSessions.check(book, against: baseline, access: access, readingTexts: texts)
+
+            XCTAssertEqual(try Data(contentsOf: url), later)
+            XCTAssertEqual(try Data(contentsOf: cache), edited)
+            guard case .refused(.transcriptChanged, _, let copy) = checked.found else {
+                return XCTFail("A competing save must be reported as a changed transcript")
+            }
+            XCTAssertEqual(try Data(contentsOf: XCTUnwrap(copy)), edited)
+        }
     }
 
     /// The record goes away after transcript.json was written. A save from

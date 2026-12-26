@@ -179,13 +179,16 @@ struct BookExportDelivery: Sendable {
         olderThan age: TimeInterval = 24 * 60 * 60,
         now: Date = Date()
     ) {
-        let keys: [URLResourceKey] = [.contentModificationDateKey, .isDirectoryKey]
+        let keys: [URLResourceKey] = [.contentModificationDateKey, .isDirectoryKey, .isSymbolicLinkKey]
         guard let names = try? FileManager.default.contentsOfDirectory(
             at: directory, includingPropertiesForKeys: keys
         ) else { return }
         for folder in names where folder.lastPathComponent.hasPrefix(scratchFolderPrefix) {
-            guard let values = try? folder.resourceValues(forKeys: Set(keys)),
-                  values.isDirectory == true,
+            // A similar name alone is no reason to remove another folder.
+            let suffix = folder.lastPathComponent.dropFirst(scratchFolderPrefix.count)
+            guard UUID(uuidString: String(suffix)) != nil,
+                  let values = try? folder.resourceValues(forKeys: Set(keys)),
+                  values.isDirectory == true, values.isSymbolicLink == false,
                   let changed = values.contentModificationDate,
                   now.timeIntervalSince(changed) > age else { continue }
             try? FileManager.default.removeItem(at: folder)
