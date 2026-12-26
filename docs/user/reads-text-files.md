@@ -177,23 +177,18 @@ TextMouth reads tar archives (.tar), tar archives compressed with gzip (.tar.gz,
 ### UTF-16 and UTF-32 without a mark
 <!-- id: utf-16-utf-32-without; keys: UTF-16LE, UTF-16BE, NUL bytes, no BOM, CJK, Devanagari; src: TextMouth/Parsers/UnmarkedUnicode.swift, TextMouth/Parsers/TextFileDecoder.swift, TextMouth/Parsers/TextEncodingByteGrammar.swift, TextMouth/Parsers/TextPlausibility.swift -->
 
-- Since 0.4.3 TextMouth finds these by the pattern of their bytes:
-  - UTF-16 in Latin letters, which shows in its zero bytes, as before;
-  - UTF-32, in either byte order;
-  - UTF-16 in Greek, Cyrillic, Armenian, Hebrew, or Arabic, from 16 bytes up;
-  - UTF-16 in other scripts, such as Chinese, Japanese, or Korean, when the text also holds at least 8 ordinary characters (spaces, digits, or line ends);
-  - UTF-16 in the scripts of India, and in Sinhala, Thai, Lao, Tibetan, Burmese, and Khmer, from 8 characters of the script up, in most texts (since 0.6.14);
-  - short Chinese, Japanese, or Korean UTF-16, from 4 characters up, when it holds punctuation such as “。”, or at least 2 spaces, digits, or line ends, in most texts (since 0.6.14).
-- A reading counts only if the result is plain text.
-  A few stray zero bytes in a UTF-8 or 8-bit file do not make it UTF-16.
-- What it does not find:
-  - A text of 3 characters or fewer.
-  - Chinese, Japanese, or Korean UTF-16 with no space, digit, or line end at all, whose bytes can look the same as Shift JIS, GBK, or EUC text.
-  - Some texts in a script of India, or of its neighbors above, with no space, as a few words of Bengali, Gujarati, Kannada, or Sinhala.
-  - A file that is not found is read as one of the other encodings, with the wrong letters, or as Windows-1252.
-- For a file that is not found, choose "UTF-16 (little-endian)" or "UTF-16 (big-endian)" in the Text Encoding pop-up (see [The Library window](book-information.md)), since 0.6.14.
-  UTF-32 has no item there: save such a file as UTF-8 and add it again.
-  A book added before 0.6.14 with the wrong letters keeps them until you choose.
+- TextMouth recognizes UTF-32 in either byte order and UTF-16 in Latin letters by the pattern of zero bytes.
+  In Greek, Cyrillic, Armenian, Hebrew, and Arabic it looks for a repeated byte from 16 bytes up.
+  In other scripts it can often tell the order from 8 or more spaces, digits, or line ends among the letters.
+- Since 0.6.14 TextMouth also looks for UTF-16 in the scripts of India and in Sinhala, Thai, Lao, Tibetan, Burmese, and Khmer.
+  It looks for at least 8 letters or signs, mostly in one script.
+  A few words without spaces, especially in Bengali, Gujarati, Kannada, or Sinhala, may still be missed.
+- Since 0.6.14 it can recognize Chinese, Japanese, or Korean UTF-16 from 4 characters up, even without spaces.
+  Punctuation such as “。” can help, as can spaces, digits, and line ends.
+  Some short files still look like Shift JIS, GBK, or EUC text.
+- If you hear the wrong letters, choose "UTF-16 (little-endian)" or "UTF-16 (big-endian)" under [Text Encoding in Book Information](book-information.md#the-text-encoding-items).
+  These choices also work for books you added before 0.6.14.
+  For UTF-32, save the file as UTF-8 and add it again.
 - A book that recorded its encoding when you added it is read again in that encoding, and only UTF-16 in Latin letters can overrule it.
   A web archive's page that names no encoding is read as it was before.
   Your own choice in Text Encoding overrules all of this.
