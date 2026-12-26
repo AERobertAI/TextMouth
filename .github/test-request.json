@@ -1,0 +1,216 @@
+{
+  "list_jobs": 5,
+  "list": [
+    {
+      "name": "stop-key-cured",
+      "kind": "iphone-tests",
+      "minutes": 25,
+      "version": "164c06be1b6a907987d2fec2460f2df0910ed39a",
+      "request": {
+        "ios_ui_classes": [
+          "PlaybackUITests/testCommandPeriodCancelsConversionOnlyInTheUncoveredReader",
+          "PhoneShortcutKeysTests"
+        ],
+        "test_iterations": 10
+      }
+    },
+    {
+      "name": "final-iphone-1",
+      "kind": "iphone-tests",
+      "minutes": 65,
+      "version": "164c06be1b6a907987d2fec2460f2df0910ed39a",
+      "request": {
+        "ios_ui": true
+      },
+      "slice": [
+        1,
+        4
+      ]
+    },
+    {
+      "name": "final-mac-2",
+      "kind": "mac-tests",
+      "minutes": 55,
+      "version": "164c06be1b6a907987d2fec2460f2df0910ed39a",
+      "request": {
+        "areas": [
+          "all"
+        ],
+        "no_warnings": true
+      },
+      "slice": [
+        2,
+        2
+      ]
+    },
+    {
+      "name": "final-iphone-2",
+      "kind": "iphone-tests",
+      "minutes": 65,
+      "version": "164c06be1b6a907987d2fec2460f2df0910ed39a",
+      "request": {
+        "ios_ui": true
+      },
+      "slice": [
+        2,
+        4
+      ]
+    },
+    {
+      "name": "final-mac-1",
+      "kind": "mac-tests",
+      "minutes": 55,
+      "version": "164c06be1b6a907987d2fec2460f2df0910ed39a",
+      "request": {
+        "areas": [
+          "all"
+        ],
+        "no_warnings": true
+      },
+      "slice": [
+        1,
+        2
+      ]
+    },
+    {
+      "name": "final-iphone-3",
+      "kind": "iphone-tests",
+      "minutes": 65,
+      "version": "164c06be1b6a907987d2fec2460f2df0910ed39a",
+      "request": {
+        "ios_ui": true
+      },
+      "slice": [
+        3,
+        4
+      ]
+    },
+    {
+      "name": "final-iphone-4",
+      "kind": "iphone-tests",
+      "minutes": 65,
+      "version": "164c06be1b6a907987d2fec2460f2df0910ed39a",
+      "request": {
+        "ios_ui": true
+      },
+      "slice": [
+        4,
+        4
+      ]
+    },
+    {
+      "name": "shared-pointer-mac",
+      "kind": "mac-tests",
+      "minutes": 60,
+      "version": "6e31929f93586e364a903840cf424346830c15cc",
+      "request": {
+        "areas": [
+          "sync"
+        ],
+        "classes": [
+          "AudioEditSaveTests",
+          "BookRecordFailureReportingTests",
+          "CloudMaintenanceRepairTests",
+          "ContentIndexFileTests",
+          "DuplicateFinderTests",
+          "DuplicateReplacementTests",
+          "FolderSafetyTests",
+          "ImportDecisionFlowTests",
+          "ImportFinishedAfterDuplicateTests",
+          "KindlePageFileTests",
+          "LibraryMPEG4ConversionTests",
+          "LibraryOnlyRemovalTests",
+          "LostWebBookTests",
+          "OggBookCommitTests",
+          "PhoneBookManifestEditingTests",
+          "PhoneFolderSheetModelTests",
+          "PhoneLibraryEditTests",
+          "PhoneSettingsDefaultsTests",
+          "RemovalOutcomeTests",
+          "RemovalStopsConversionTests",
+          "SharedPackageMigrationTests",
+          "StaleRowGuardTests",
+          "WebReloadScheduleTests",
+          "WebReloadTests",
+          "WebSourceSyncTests"
+        ]
+      }
+    },
+    {
+      "name": "shared-pointer-red-must-fail",
+      "kind": "mac-tests",
+      "minutes": 60,
+      "version": "ffb7b0fc6661e3ffdcac3ef326e45798961c3c1c",
+      "request": {
+        "classes": [
+          "RemovalOutcomeTests",
+          "SyncChangedContentTests",
+          "SyncPlaceholderTests"
+        ]
+      }
+    },
+    {
+      "name": "shared-pointer-iphone",
+      "kind": "iphone-tests",
+      "minutes": 60,
+      "version": "6e31929f93586e364a903840cf424346830c15cc",
+      "request": {
+        "ios_ui_classes": [
+          "FolderSafetyTests",
+          "ImportFinishedAfterDuplicateTests",
+          "KindlePageFileTests",
+          "LostPackageTests",
+          "LostWebBookTests",
+          "PhoneLibraryEditTests",
+          "PhoneSettingsDefaultsTests",
+          "PhoneSyncLifeCycleTests",
+          "PhoneSyncSettingsTests",
+          "SharedPackageMigrationTests",
+          "StoreBackupTests",
+          "StoreFetchTests",
+          "SyncApplyTests",
+          "SyncBothFilesKeptTests",
+          "SyncCenterTests",
+          "SyncConnectionTests",
+          "SyncEngineTests",
+          "SyncTwoDeviceTests"
+        ]
+      }
+    },
+    {
+      "name": "pdf-check-mac",
+      "kind": "mac-tests",
+      "minutes": 60,
+      "version": "9e3d86d6ce758b3b29e0dcf6a6478b494c9d27dc",
+      "request": {
+        "classes": [
+          "PDFExportWriterTests",
+          "BookExportNestingTests",
+          "ExportDeepChapterExportTests",
+          "ExportDocumentWalkerNestingTests",
+          "BookExportConvertToTests",
+          "TranscriptExportTests",
+          "BookExportServiceTests",
+          "PhoneExportMemoryCheckTests",
+          "InterfaceTextTests",
+          "InterfaceTextShippedPackTests",
+          "LogContentPolicyTests",
+          "UncheckedConcurrencyPolicyTests"
+        ]
+      }
+    },
+    {
+      "name": "pdf-check-iphone",
+      "kind": "iphone-tests",
+      "minutes": 70,
+      "version": "9e3d86d6ce758b3b29e0dcf6a6478b494c9d27dc",
+      "request": {
+        "ios_ui_classes": [
+          "ExportUITests",
+          "PDFExportWriterTests",
+          "PhoneExportPeakMemoryTests"
+        ]
+      }
+    }
+  ]
+}
