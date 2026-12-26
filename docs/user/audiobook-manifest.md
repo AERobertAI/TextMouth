@@ -115,7 +115,8 @@ The silence between one track's end and the next track's start, in milliseconds,
   A jump made during a pause plays the place you chose once the pause is over.
 - While a pause passes, the book is still playing: Pause pauses it at the start of the next track.
   A pause that ends while Where Am I? is speaking waits for the announcement to end.
-- The gap you hear is the pause plus about a quarter of a second while the next track starts.
+- With a pause, the gap you hear is that pause plus about a quarter of a second while the next track starts.
+  With 0, the next track usually starts without a gap.
 
 ### The older keys
 <!-- id: manifest-older-keys; keys: order, chapters, segments, DAISY audio, level, nameClip, headingsBefore, bookTitle; src: TextMouth/Parsers/AudioManifest.swift, TextMouth/Parsers/AudioSegment.swift -->
