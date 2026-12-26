@@ -123,6 +123,7 @@ final class ProgressOverlayTests: XCTestCase {
             let found = buttons(in: hostingView)
             XCTAssertEqual(found.map(\.label), [ProgressOverlay.cancelButtonLabel])
             XCTAssertEqual(found.first?.hint, ProgressOverlay.cancelButtonHint)
+            XCTAssertEqual(progressNames(in: hostingView), [overlay.title], "The spinner has no name")
 
             let containers = accessibilityElements(labelled: overlay.spokenStatus, in: hostingView)
             XCTAssertEqual(containers.count, 1, "One element carries the status")
@@ -145,7 +146,21 @@ final class ProgressOverlayTests: XCTestCase {
         withHostedView(overlay, until: { !self.accessibilityElements(labelled: overlay.spokenStatus, in: $0).isEmpty }) { hostingView in
             XCTAssertFalse(accessibilityElements(labelled: overlay.spokenStatus, in: hostingView).isEmpty, "the overlay was not drawn")
             XCTAssertEqual(buttons(in: hostingView).map(\.label), [])
+            XCTAssertEqual(progressNames(in: hostingView), [overlay.title])
         }
+    }
+
+    /// The phone draws its own import card, which a Mac host cannot show.
+    /// The same name must cover the spinning and the measured indicator.
+    func testThePhoneNamesBothKindsOfImportProgress() throws {
+        let file = AppSourceFile.folder.appendingPathComponent("Platform/iOS/Views/Import/PhoneImportProgressCard.swift")
+        let source = try String(contentsOf: file, encoding: .utf8)
+        let group = try XCTUnwrap(source.range(of: "Group {"))
+        let name = try XCTUnwrap(source.range(of: ".accessibilityLabel(ImportProgressWording.title)"))
+        guard group.upperBound < name.lowerBound else { return XCTFail("The label must follow the progress group") }
+        let bar = group.upperBound..<name.lowerBound
+        XCTAssertNotNil(source.range(of: "ProgressView(value:", range: bar))
+        XCTAssertNotNil(source.range(of: "ProgressView()", range: bar))
     }
 
     /// Escape presses the Cancel button, as the cancel key does in any Mac
@@ -182,6 +197,7 @@ final class ProgressOverlayTests: XCTestCase {
         try withHostedView(stack, size: size, until: { self.buttons(in: $0).count >= 2 }) { host in
             let found = buttons(in: host)
             XCTAssertEqual(found.map(\.label), ["Cancel Import", "Cancel Audio Conversion"])
+            XCTAssertEqual(progressNames(in: host), ["Importing Books", "Converting Audio"])
             let first = try XCTUnwrap(found.first?.element.frame)
             let second = try XCTUnwrap(found.last?.element.frame)
             XCTAssertFalse(first.isEmpty || second.isEmpty)
@@ -251,6 +267,11 @@ final class ProgressOverlayTests: XCTestCase {
     /// The buttons VoiceOver can land on in the window that holds `root`.
     private func buttons(in root: NSView) -> [AccessibleControl] {
         accessibleControls(in: root).filter { $0.role == .button }
+    }
+
+    /// Each bar names its operation, even when the Library shows several together.
+    private func progressNames(in root: NSView) -> [String] {
+        accessibleControls(in: root).filter { $0.role == .progressIndicator }.map(\.label)
     }
 }
 

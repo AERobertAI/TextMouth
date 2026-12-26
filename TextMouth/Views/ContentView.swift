@@ -592,16 +592,23 @@ struct ProgressOverlay: View {
                 .font(.headline)
                 .accessibilityAddTraits(.isHeader)
 
-            if total > 0 {
-                ProgressView(value: Double(current), total: Double(total))
-                    .progressViewStyle(.linear)
-                    .frame(width: 300)
+            // VoiceOver can reach a bar directly, without reading the
+            // heading or the status of the group it belongs to.
+            Group {
+                if total > 0 {
+                    ProgressView(value: Double(current), total: Double(total))
+                        .progressViewStyle(.linear)
+                        .frame(width: 300)
+                } else {
+                    ProgressView()
+                        .progressViewStyle(.circular)
+                }
+            }
+            .accessibilityLabel(title)
 
+            if total > 0 {
                 Text(shownCount)
                     .font(.body)
-            } else {
-                ProgressView()
-                    .progressViewStyle(.circular)
             }
 
             if !message.isEmpty {
