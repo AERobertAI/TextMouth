@@ -42,6 +42,9 @@ enum StoreBackupLook: Equatable, Sendable {
     /// as an older TextMouth leaves it, or its row doesn't name what opens it (`StorePointer.nameMissed`): it takes
     /// the recorded version (`StoreFetch.update`), and uploads nothing.
     case holdsAnotherVersion
+    /// The package's pointer names this book of the same store: the two share the package, or that one has left it, and
+    /// then the pointer is this book's to have (`StoreFetch.handOver`, B328).
+    case namesAnotherBook(UUID)
 }
 
 /// How much the backup may hold copied but not yet evicted, so a first
@@ -613,8 +616,8 @@ struct StoreBackup: Sendable {
     ///
     /// - While `held` is not `recorded`, another device's version waits for the apply to take it
     ///   (`SyncApplication.contentUpdates`), so nothing is uploaded over it.
-    /// - A book with no pointer, or a pointer of another store or another book, is left alone: what is here is
-    ///   not a copy this store tracks.
+    /// - A book with no pointer, or a pointer of another store, is left alone: what is here is not a copy this
+    ///   store tracks. One whose pointer names another book is only told of (B328).
     /// - An older TextMouth could leave the package on another version or take the manifest's name
     ///   without the source it mistook for derived text. Check that version before uploading either.
     /// - A placeholder, or a book with a file away, is not whole here, and has nothing to upload.
@@ -627,8 +630,8 @@ struct StoreBackup: Sendable {
     static func look(
         at package: URL, bookID: UUID, storeID: UUID, recorded: String, held: String?, source: String? = nil, rowIsAudio: Bool? = nil
     ) -> StoreBackupLook {
-        guard held == recorded, let pointer = StoreFetch.pointer(in: package),
-              pointer.storeID == storeID, pointer.bookID == bookID else { return .unchanged }
+        guard held == recorded, let pointer = StoreFetch.pointer(in: package), pointer.storeID == storeID else { return .unchanged }
+        guard pointer.bookID == bookID else { return .namesAnotherBook(pointer.bookID) }
         guard pointer.manifest == recorded, !pointer.needsSourceCheck(in: package, source: source) else { return .holdsAnotherVersion }
         guard !pointer.files.isEmpty, pointer.files.allSatisfy(\.onThisDevice) else { return .unchanged }
         guard pointer.nameMissed(by: source, in: package) == nil else { return .holdsAnotherVersion }

@@ -184,7 +184,10 @@ final class StoreUpdateTests: XCTestCase {
             "a device that knows no content of the book"
         )
         XCTAssertEqual(StoreBackup.look(at: world.second, bookID: bookID, storeID: UUID(), recorded: world.manifest, held: world.manifest), .unchanged, "another store's pointer")
-        XCTAssertEqual(StoreBackup.look(at: world.second, bookID: UUID(), storeID: world.storeID, recorded: world.manifest, held: world.manifest), .unchanged, "another book's pointer")
+        XCTAssertEqual(
+            StoreBackup.look(at: world.second, bookID: UUID(), storeID: world.storeID, recorded: world.manifest, held: world.manifest),
+            .namesAnotherBook(bookID), "another book's pointer"
+        )
         var pointer = try XCTUnwrap(StoreFetch.pointer(in: world.second))
         pointer.files = pointer.files.map { entry in
             var entry = entry

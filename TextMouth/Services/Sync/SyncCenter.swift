@@ -1212,14 +1212,16 @@ struct SyncCenterEnvironment {
         // before the books are looked at (FU26): what the reconciling writes is this run's to upload.
         if let host { await host.syncReconcileEditedTexts() }
         let scannedAt = await engine.beginBackup()
-        let scan = await scanBooksForBackup(engine: engine)
+        var scan = await scanBooksForBackup(engine: engine)
         let mayDownload = mayDownload(asked: false)
         // A package holding another version than the one recorded (an older TextMouth merged a record without its
         // files) takes the recorded version first, and nothing of it is uploaded (B37).
         guard self.engine === engine else { return }
         if let host {
             // An empty scan clears the last repair count without clearing the merge's count.
-            _ = await updateContents(scan.otherVersions, host: host, mayDownload: mayDownload, repairing: true)
+            let landed = await updateContents(scan.otherVersions, host: host, mayDownload: mayDownload, repairing: true)
+            // What was changed in a package before its book took it over goes up in this run (B328).
+            if scan.takesPackageOver, !landed.isEmpty { scan = await scanBooksForBackup(engine: engine) }
             guard self.engine === engine else { return }
         }
         let scanned = scan.candidates
@@ -1400,11 +1402,13 @@ struct SyncCenterEnvironment {
     }
 
     /// What the backup's scan found: the books to back up, the books whose package holds another version
-    /// than the one recorded, which take that version (`StoreBackupLook.holdsAnotherVersion`), and the books
-    /// never copied whose files hold nothing (`StoreBackup.isEmptiedBook`), which stay off the backup (B174).
+    /// than the one recorded, which take that version (`StoreBackupLook.holdsAnotherVersion`), whether any of
+    /// those is to take its package over first (`mayTakeOver`), and the books never copied whose files hold
+    /// nothing (`StoreBackup.isEmptiedBook`), which stay off the backup (B174).
     private struct BackupScan {
         var candidates: [BackupCandidate] = []
         var otherVersions: [SyncContentUpdate] = []
+        var takesPackageOver = false
         var emptied: Set<UUID> = []
     }
 
@@ -1412,9 +1416,9 @@ struct SyncCenterEnvironment {
     /// - those whose content isn't in the registers and that are whole here (a first copy);
     /// - those backed up before whose own files changed on this device since (B37,
     ///   `StoreBackup.look(at:)`), unless the book is in use now.
-    /// And the books whose package holds another version than the one recorded and held, each with the content
-    /// it is to take. The rows are read on the main actor; each package's pointer, existence, files' sizes and
-    /// times, and size are looked at once, off it, and no file of an unchanged book is read.
+    /// And the books whose package holds another version than the one recorded and held, or is theirs to take over
+    /// (B328), each with the content it is to take. The rows are read on the main actor; each package's pointer,
+    /// existence, files' sizes and times, and size are looked at once, off it, and no file of an unchanged book is read.
     private func scanBooksForBackup(engine: SyncEngine) async -> BackupScan {
         guard let host, let storeID else { return BackupScan() }
         let contents = await engine.contents()
@@ -1434,7 +1438,7 @@ struct SyncCenterEnvironment {
                 changesKind: contents[book.id].map { $0.format.isAudio != book.format.isAudio } ?? false
             )
         }
-        let looked = await Task.detached { () -> (found: [(BackupRow, Int64, Bool)], rest: BackupScan) in
+        let looked = await Task.detached { () async -> (found: [(BackupRow, Int64, Bool)], rest: BackupScan) in
             var found: [(BackupRow, Int64, Bool)] = []
             var rest = BackupScan()
             for row in rows {
@@ -1448,6 +1452,10 @@ struct SyncCenterEnvironment {
                     ) {
                     case .unchanged:
                         continue
+                    case .namesAnotherBook(let former):
+                        guard await self.mayTakeOver(row.bookID, from: former) else { continue }
+                        rest.takesPackageOver = true
+                        fallthrough
                     case .holdsAnotherVersion:
                         if let content = contents[row.bookID] {
                             rest.otherVersions.append(SyncContentUpdate(bookID: row.bookID, content: content))
@@ -1643,22 +1651,33 @@ struct SyncCenterEnvironment {
             // its own old text, so every saved place moves by the words around it.
             let takesDerivedText = update.content.format.isAudio
             let lacksRoom = OSAllocatedUnfairLock(initialState: false)
+            // Read for each book: the ones before it may have filled the disk (FU21).
+            let mayFetch: @Sendable (Int64) -> Bool = { bytes in
+                guard mayDownload else { return false }
+                let fits = bytes <= freeSpace(dataDirectory) - StoreBackupBudget.reserve
+                lacksRoom.withLock { $0 = !fits }
+                return fits
+            }
+            // Asked again once the files are here: the book may have been opened meanwhile.
+            let mayReplace: @Sendable () async -> Bool = { [weak self] in
+                await self?.mayReplaceFiles(of: id, with: engine) ?? false
+            }
             do {
                 var outcome = try await access.withFolder { root -> StoreUpdateOutcome in
                     let fetch = StoreFetch(folder: SyncFolder(root: root, access: access), storeID: storeID, staging: staging)
+                    // Two books can share a package, whose pointer names one of them. Once that one has left it, the
+                    // other takes it over. Until then it waits, since the files are of the one that is named (B328).
+                    if let pointer = StoreFetch.storedPointer(in: package.url), pointer.storeID == storeID, pointer.bookID != id {
+                        guard await self.mayTakeOver(id, from: pointer.bookID) else { throw StoreFetch.UpdateDeferred() }
+                        try await fetch.handOver(
+                            package.url, to: id, holding: engine.heldContents()[id]?.manifest, newest: update.content.manifest,
+                            mayFetch: mayFetch, mayReplace: mayReplace
+                        )
+                    }
                     return try await fetch.update(
                         package: package.url, to: update.content.manifest, takesDerivedText: takesDerivedText,
                         changesKind: takesDerivedText != book.format.isAudio,
-                        source: book.bookFileURL.lastPathComponent,
-                        // Read for each book: the ones before it may have filled the disk (FU21).
-                        mayFetch: { bytes in
-                            guard mayDownload else { return false }
-                            let fits = bytes <= freeSpace(dataDirectory) - StoreBackupBudget.reserve
-                            lacksRoom.withLock { $0 = !fits }
-                            return fits
-                        },
-                        // Asked again once the files are here: the book may have been opened meanwhile.
-                        mayReplace: { [weak self] in await self?.mayReplaceFiles(of: id, with: engine) ?? false }
+                        source: book.bookFileURL.lastPathComponent, mayFetch: mayFetch, mayReplace: mayReplace
                     )
                 }
                 // Asked once more: Replace Existing can have put another package in its place as the files moved in. The
@@ -1693,6 +1712,19 @@ struct SyncCenterEnvironment {
             }
         }
         return landed
+    }
+
+    /// Whether the package of the book `id`, whose pointer names `former`, is that book's to take over (B328): `former`
+    /// uses it no longer, and of the books that do and that sync, `id` is the `heir`. A former book in a row that can't be
+    /// read may use it still.
+    private func mayTakeOver(_ id: UUID, from former: UUID) -> Bool {
+        guard let host, let book = host.bookByID(id), !host.library.unreadableBookIDs.contains(former) else { return false }
+        // While two books share a package, every sync asks. Then no other row is looked at.
+        if let former = host.bookByID(former), host.syncPackage(of: former).url == host.syncPackage(of: book).url { return false }
+        let packages = RemovalPackages(host.library)
+        guard let key = packages.key(book) else { return false }
+        let owners = host.library.books.filter { packages.key($0) == key }
+        return !owners.contains { $0.id == former } && owners.filter { !$0.staysOffSyncBackup }.heir?.id == id
     }
 
     /// Whether the file of a row that still has an older checksum is the one that `content` tells of.
