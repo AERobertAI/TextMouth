@@ -34,7 +34,7 @@ An export (FR05): what the Export dialog offers, what is checked, where it goes,
   When the file is whole and Stop has not been pressed, moveExclusively moves it to its target, and the target's folder is made only then.
   The move is an exclusive rename (renamex_np with RENAME_EXCL, which the file system makes atomic).
   FileManager.moveItem is not used, since it checks and then renames, so a file made between the two would be replaced.
-  Where the volume cannot do that (EXDEV, ENOTSUP, or EINVAL), the move is an exclusive copy (copyfile with COPYFILE_EXCL) and then the removal of the source.
+  Where the volume cannot do that (EXDEV, ENOTSUP, or EINVAL), the move is an exclusive copy, which makes the target itself with O_EXCL or mkdir before it fills it (`copyExclusively`), and then the removal of the source.
   A target that exists, even one made an instant ago, fails that file with fileWriteFileExists and is left as it was; the scratch folder is removed in every case, and one that took its name meanwhile is neither delivered from nor removed.
   So an export never replaces a file in the chosen folder, removes none that was there before it began, and leaves no half-written file after a Stop or a failure.
   All it removes in the folder is what a failed `copyExclusively` created there itself: its partial file, or a package's files and empty folders while they are still as it made them (`ItemIdentity`).

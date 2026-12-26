@@ -208,7 +208,7 @@ The listener sets a timer for their listening, not for one book, so the phone's 
     The status line holds the same words for anyone who flicks to it.
 
 ### Going to a result, and the phone's words
-<!-- id: going-result-phone-words; keys: transcript jump, Return place, farewell, noTextToSearch, offersTranscription, isTranscribable; src: TextMouth/Services/VoiceOverAnnouncer.swift, TextMouth/Platform/iOS/Views/Reader/PhoneReaderSheetContent.swift, TextMouthiOSTests/PhoneSheetFarewellTests.swift, TextMouth/ViewModels/ReaderViewModel+Bookmarks.swift, TextMouth/Phone/PhoneReaderModel.swift, TextMouth/Views/Reader/BookSearchView.swift, TextMouth/Search/BookSearchWording.swift, TextMouth/Platform/iOS/Views/Reader/PhoneSearchSheet.swift, TextMouthProductionTests/PhoneReaderModelTests.swift -->
+<!-- id: going-result-phone-words; keys: transcript jump, Return place, farewell, noTextToSearch, announceNoTextToSearch, isTranscribable; src: TextMouth/Services/VoiceOverAnnouncer.swift, TextMouth/Platform/iOS/Views/Reader/PhoneReaderSheetContent.swift, TextMouthiOSTests/PhoneSheetFarewellTests.swift, TextMouth/ViewModels/ReaderViewModel+Bookmarks.swift, TextMouth/Phone/PhoneReaderModel.swift, TextMouth/Views/Reader/BookSearchView.swift, TextMouth/Search/BookSearchWording.swift, TextMouth/Platform/iOS/Views/Reader/PhoneSearchSheet.swift, TextMouthProductionTests/PhoneReaderModelTests.swift -->
 
 - A result goes to its place with `ReaderViewModel.goToSearchResult(chapterIndex:characterOffset:inTranscript:)`, which the Mac's sheet now calls too, so one place decides the move.
   A transcript's result moves the audio to the start of the sentence holding the match, and any other book's moves the place to the match.
@@ -222,13 +222,12 @@ The listener sets a timer for their listening, not for one book, so the phone's 
   When playback is waiting, `PhoneAnnouncementWait` watches for VoiceOver to finish those exact words.
   The book it is asked to start, after the Sleep Timer or a Magic Tap, starts at that finish or at an interruption, or after `PhoneSleepTimerModel.longestWaitBeforePlaying` (four seconds), whichever comes first.
   Without VoiceOver, or with nothing to say, it starts at once.
-- `offersTranscription` is a parameter of `BookSearchWording.noTextToSearch` and `ReaderViewModel.announceNoTextToSearch`, true by default.
-  The Mac's words name its Book menu, which the phone has not (its Transcribe Audio… is in Book Actions), so `openSearch()` passes false.
-  - An audiobook with no transcript hears "TITLE has no transcript to search." and not the Mac's "Transcribe it first, with Transcribe Audio."
-  - A stale transcript hears its reason without "Transcribe it again, then search the new transcript."
-  - Two tests in `PhoneReaderModelTests` pin it: a packaged audiobook that `isTranscribable` must not mention "ranscribe" on the phone, and the Mac's words must still name the command.
-  - The phone's words for a held edit still mention "your editor" and "content.md".
-    The phone cannot hold an edit, so this is a follow-up only.
+- For an audiobook with no transcript text to search, `openSearch()` keeps the sheet closed and says why through `ReaderViewModel.announceNoTextToSearch(hasTranscript:isPhone:)`, with `isPhone` true.
+  - One with no transcript hears "TITLE has no transcript to search.", and then "Transcribe it first, with Transcribe Audio in Book Actions."
+    The Mac's words name Transcribe Audio alone, and on both apps a book outside a package of its own (`LibraryAudioCommand.isTranscribable`) is told of no command.
+  - A stale transcript hears its reason and "Transcribe it again, then search the new transcript." on both apps.
+  - An edited transcript whose text is held back hears the edit's reason and what was kept of it (`TranscriptTextWithheld.editHeld`).
+  - Two tests in `PhoneReaderModelTests` pin the words of both apps.
 
 ### Closing one reader, and where tests are
 <!-- id: closing-one-reader-where-tests; keys: closeBook, Remove from Library, Now Playing, leaveReader, testing; src: TextMouth/Phone/PhoneSession.swift, TextMouth/Platform/iOS/Views/Library/PhoneLibraryView.swift, TextMouthProductionTests/PhoneSessionTests.swift, TextMouth/Phone/PhoneAppModel.swift, TextMouth/ViewModels/LibraryViewModel+Feeds.swift -->
