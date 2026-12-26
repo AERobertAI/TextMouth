@@ -348,12 +348,12 @@ extension EPUBExportWriterTests {
     func testAChangedByteInAnEntryIsNotAnExport() throws {
         let url = try export("# One\n\nWords of the book, long enough to compress with a little care.")
         let all = try paths(of: url)
-        XCTAssertNoThrow(try EPUBExportWriter.verify(url, holds: all))
+        XCTAssertNoThrow(try ExportZIPFile.verify(url, holds: all))
 
         let stored = try dataOf("mimetype", in: url)
         XCTAssertEqual(stored.length, 20)
         for offset in stored.start..<(stored.start + stored.length) {
-            XCTAssertThrowsError(try EPUBExportWriter.verify(damaged(url, at: offset), holds: all), "stored byte \(offset)")
+            XCTAssertThrowsError(try ExportZIPFile.verify(damaged(url, at: offset), holds: all), "stored byte \(offset)")
         }
         let compressed = try dataOf("OEBPS/chapter-1.xhtml", in: url)
         XCTAssertGreaterThan(compressed.length, 40)
@@ -361,7 +361,7 @@ extension EPUBExportWriterTests {
         var tried = 0
         for offset in stride(from: compressed.start + 2, to: compressed.start + compressed.length - 2, by: 3) {
             tried += 1
-            if (try? EPUBExportWriter.verify(damaged(url, at: offset), holds: all)) == nil { caught += 1 }
+            if (try? ExportZIPFile.verify(damaged(url, at: offset), holds: all)) == nil { caught += 1 }
         }
         XCTAssertGreaterThan(tried, 10)
         XCTAssertGreaterThanOrEqual(caught * 10, tried * 9, "a changed byte of compressed data is caught: \(caught) of \(tried)")
@@ -375,12 +375,12 @@ extension EPUBExportWriterTests {
     func testTheSentenceForAFailedWrite() {
         for code in [ENOSPC, EDQUOT, EFBIG, 0, ENOENT] {
             XCTAssertEqual(
-                EPUBExportWriter.writeFailureSentence(errno: code),
+                EPUBExportWriter.failureWording.sentence(errno: code),
                 "The EPUB file could not be written, because the disk may be full.", "errno \(code)"
             )
         }
-        XCTAssertEqual(EPUBExportWriter.writeFailureSentence(errno: EROFS), "The EPUB file could not be written: Read-only file system.")
-        XCTAssertEqual(EPUBExportWriter.writeFailureSentence(errno: EIO), "The EPUB file could not be written: Input/output error.")
+        XCTAssertEqual(EPUBExportWriter.failureWording.sentence(errno: EROFS), "The EPUB file could not be written: Read-only file system.")
+        XCTAssertEqual(EPUBExportWriter.failureWording.sentence(errno: EIO), "The EPUB file could not be written: Input/output error.")
     }
 
     /// The ZIP library's own failure to write is a plain sentence, not its
@@ -411,14 +411,14 @@ extension EPUBExportWriterTests {
     func testAFileCutShortOrWithOtherEntriesIsNotAnExport() throws {
         let url = try export("# One\n\nWords.")
         let all = try paths(of: url)
-        XCTAssertNoThrow(try EPUBExportWriter.verify(url, holds: all))
-        XCTAssertThrowsError(try EPUBExportWriter.verify(url, holds: Array(all.dropLast())))
-        XCTAssertThrowsError(try EPUBExportWriter.verify(url, holds: all + ["OEBPS/extra.xhtml"]))
+        XCTAssertNoThrow(try ExportZIPFile.verify(url, holds: all))
+        XCTAssertThrowsError(try ExportZIPFile.verify(url, holds: Array(all.dropLast())))
+        XCTAssertThrowsError(try ExportZIPFile.verify(url, holds: all + ["OEBPS/extra.xhtml"]))
 
         let size = try Data(contentsOf: url).count
         let handle = try FileHandle(forUpdating: url)
         try handle.truncate(atOffset: UInt64(size - 10))
         try handle.close()
-        XCTAssertThrowsError(try EPUBExportWriter.verify(url, holds: all))
+        XCTAssertThrowsError(try ExportZIPFile.verify(url, holds: all))
     }
 }
