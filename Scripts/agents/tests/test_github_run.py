@@ -465,9 +465,12 @@ class PartDownloadTests(RemoteTestCase):
 
         self.patch_github(call=broken)
         with self.assertRaisesRegex(github_run.RemoteFailure, "bytes"):
-            github_run.part_range(11, 7, 10, retry=False)
+            github_run.part_range(11, 7, 10, retry_progress=None)
         self.assertEqual((len(attempts), self.pauses), (1, []))
-        self.assertEqual(github_run.part_range(11, 7, 10), b"xyz")
+        said = []
+        self.assertEqual(github_run.part_range(11, 7, 10, retry_progress=said.append), b"xyz")
+        self.assertEqual(said, [f"artifact 11, bytes 7 to 9, attempt 1 of {github_run.GH_ATTEMPTS} failed: "
+                                "asked for 3 bytes, received 1"])
         self.assertEqual((len(attempts), self.pauses), (3, [github_run.GH_RETRY_SECONDS]))
 
     def test_a_timeout_names_the_limit_that_the_process_got(self):

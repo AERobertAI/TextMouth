@@ -201,6 +201,7 @@ At the end it collects once more and keeps `pending.json` for [another send](#co
 Each part's ZIP holds the verdict, logs and any Xcode recordings (`.xcresult` bundles).
 The sender reads the index and the ranges it needs for the logs and verdict, leaving the recordings on GitHub.
 Each request gets 20 seconds to connect plus time for its bytes at 50 kB a second.
+After the run, or when you ask for a recording, the sender tries a missing range up to four times and prints the time and reason for each failure.
 When all the logs have arrived, the result folder appears and the part frees its place on the list.
 
 For a failed part, `status` prints the path of that folder and says when a recording is available.

@@ -56,11 +56,6 @@ def seconds_of(stamp):
     return datetime.datetime.fromisoformat(stamp.replace("Z", "+00:00")).timestamp()
 
 
-def tell(text):
-    """Prints a line with the time, at once, since a send's output is read while it goes on."""
-    print(clock(time.time()), text, flush=True)
-
-
 def read_request(path):
     """The request with a list in the file `path`. A ValueError says what is wrong with it."""
     try:
@@ -91,7 +86,7 @@ def send(given):
         listed = shared_list.parts(request)
         print(f"It could be sent. Nothing was. {shared_list.sentence(listed, shared_list.job_count(request, listed))}")
         return 0
-    outcome = github_run.run_list(ROOT, head, request, folder, given.message, progress=tell)
+    outcome = github_run.run_list(ROOT, head, request, folder, given.message)
     print("\n".join(lines(given.folder)))
     return 0 if not outcome["missing"] and all(each["verdict"] == "PASSED" for each in outcome["done"].values()) else 1
 
@@ -145,7 +140,7 @@ def add_waiting(files, folder, version=None, before=None, sleep=None):
                 mailed = github_run.add_parts(ROOT, folder, entries, version, target)
             except github_run.ListFull:
                 if not waited:
-                    tell(f"Waiting for a free place for {', '.join(names)}.")
+                    github_run.list_progress(f"Waiting for a free place for {', '.join(names)}.")
                     waited = True
                 pause(WAIT_POLL_SECONDS)
                 continue
@@ -154,7 +149,7 @@ def add_waiting(files, folder, version=None, before=None, sleep=None):
                 return 1
             own_added.update(names)
             where = f" ({note})" if note else (f" before {target}" if target else "")
-            tell(f"Added: {', '.join(names)}{where}.")
+            github_run.list_progress(f"Added: {', '.join(names)}{where}.")
             if not mailed and not github_run.has_sender(folder):
                 left_files = files[index + 1:]
                 tail = f"; not added: {', '.join(left_files)}" if left_files else ""
@@ -308,10 +303,10 @@ def main(argv):
             adding.error("without --wait, add takes one PARTS.json and FOLDER")
     try:
         if given.command == "logs":
-            github_run.collect_logs(given.folder, given.part, progress=tell)
+            github_run.collect_logs(given.folder, given.part)
             return 0
         if given.command == "recording":
-            tell(f"Xcode recording in {github_run.recording(given.result)}")
+            github_run.list_progress(f"Xcode recording in {github_run.recording(given.result)}")
             return 0
         if given.command == "status":
             print("\n".join(lines(given.folder)))

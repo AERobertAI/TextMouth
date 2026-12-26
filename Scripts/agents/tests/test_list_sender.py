@@ -129,7 +129,7 @@ class ListSenderTests(remote_case.RemoteTestCase):
         archive = (self.gh.parent / "1.zip").read_bytes()
         log = archive.index(b"run.log")
 
-        def lose_log(number, start, stop, *, retry):
+        def lose_log(number, start, stop, *, retry_progress):
             """The index and part.json come through, then the log's range fails."""
             if start <= log < stop:
                 self.assertEqual(github_run.shared_list.results(folder), {})
@@ -197,7 +197,7 @@ class ListSenderTests(remote_case.RemoteTestCase):
         index += [{"name": f"part-{name}.1.1.1.1", "id": number, "size_in_bytes": len(archives[number])}
                   for number, name in ((2, "b"), (3, "c"))]
         self.patch_github(artifacts_of=lambda run: index,
-                          part_range=lambda number, start, stop, retry: archives[number][start:stop])
+                          part_range=lambda number, start, stop, retry_progress: archives[number][start:stop])
         errors = []
         folders = list(github_run.download_parts(7001, self.folder, {"a", "b", "c"}, errors.append))
         self.assertEqual([folder.name for folder in folders], ["part-c.1.1.1.1"])

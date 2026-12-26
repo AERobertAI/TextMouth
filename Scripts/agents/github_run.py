@@ -562,22 +562,29 @@ def _binary_call(command, byte_count):
         return result
 
 
-def gh_call(args, final=lambda result: False, *, retry=True, byte_count=None):
+def gh_call(args, final=lambda result: False, *, retry=True, byte_count=None, on_failure=None):
     """Runs `gh` with `args`; returns the finished process of the first call that succeeded or that `final` says no retry
     will change. A call that fails is tried again up to GH_ATTEMPTS times in all, GH_RETRY_SECONDS apart, since a
     connection to api.github.com drops now and then (it ended a wait for a pushed run on November 10, 2026, which was
     going well), and so does one that hangs or cannot start (call() raises RemoteFailure for it): only the last failure
     counts, as the last process, or as the RemoteFailure raised when the last call itself failed.
-    With `byte_count` expect that many binary bytes. Without `retry` the next poll takes the place of another try."""
+    With `byte_count` expect that many binary bytes. Without `retry` the next poll takes the place of another try.
+    A caller that needs to show the wait can take each failed attempt's number and reason in `on_failure`."""
     attempts = GH_ATTEMPTS if retry else 1
     for attempt in range(1, attempts + 1):
         try:
             result = call([GH, *args]) if byte_count is None else _binary_call([GH, *args], byte_count)
-        except RemoteFailure:
+        except RemoteFailure as error:
+            if on_failure:
+                on_failure(attempt, str(error))
             if attempt == attempts:
                 raise
         else:
-            if result.returncode == 0 or final(result) or attempt == attempts:
+            if result.returncode == 0 or final(result):
+                return result
+            if on_failure:
+                on_failure(attempt, result.stderr.strip()[:300])
+            if attempt == attempts:
                 return result
         SLEEP(GH_RETRY_SECONDS)
 
@@ -851,29 +858,40 @@ def artifacts_of(run_id):
         page += 1
 
 
-def part_range(artifact_id, start, stop, *, retry=True):
-    """The bytes [start, stop) of one part's ZIP. GitHub wants the last byte included in the range."""
+def list_progress(text):
+    """Print a shared list's progress with the time, at once, since the sender's log is read as it goes."""
+    print(time.strftime("%H:%M"), text, flush=True)
+
+
+def part_range(artifact_id, start, stop, *, retry_progress=list_progress):
+    """The bytes [start, stop) of one part's ZIP. GitHub wants the last byte included in the range.
+    With no retry reporter, try only once and let the collector report the failure at this poll."""
+    def report(attempt, reason):
+        """Show each failed try during the final collection and downloads on request."""
+        retry_progress(f"artifact {artifact_id}, bytes {start} to {stop - 1}, attempt {attempt} of {GH_ATTEMPTS} failed: {reason}")
+
+    retry = retry_progress is not None
     result = gh_call(["api", f"repos/{REPO}/actions/artifacts/{artifact_id}/zip", "-H", f"Range: bytes={start}-{stop - 1}"],
-                     retry=retry, byte_count=stop - start)
+                     retry=retry, byte_count=stop - start, on_failure=report if retry else None)
     if result.returncode:
         raise RemoteFailure(f"could not read bytes {start} to {stop - 1}: {result.stderr.strip()[:300]}")
     return result.stdout
 
 
-def _unpack_part(artifact, folder, *, retry=True, recordings=False):
+def _unpack_part(artifact, folder, *, retry_progress=list_progress, recordings=False):
     """Read the requested half of an artifact by its immutable id, even if another job used the same name."""
     if not isinstance(artifact, dict):
         raise RemoteFailure("invalid artifact reference")
     number, size = artifact.get("id"), artifact.get("size_in_bytes")
     if not all(type(value) is int and value > 0 for value in (number, size)):
         raise RemoteFailure("missing or invalid artifact id or size")
-    fetch = functools.partial(part_range, number, retry=retry)
+    fetch = functools.partial(part_range, number, retry_progress=retry_progress)
     return part_archive.unpack(folder, size, fetch, recordings=recordings)
 
 
-def _part_logs(artifact, part, folder, *, retry):
+def _part_logs(artifact, part, folder, *, retry_progress):
     """Stage the logs and verify the verdict before the folder can count as a finished part."""
-    has_recording = _unpack_part(artifact, folder, retry=retry)
+    has_recording = _unpack_part(artifact, folder, retry_progress=retry_progress)
     verdict = folder / shared_list.PART_FILE
     if not verdict.is_file():
         raise ValueError(f"expected one {shared_list.PART_FILE} at the top of the ZIP")
@@ -917,7 +935,7 @@ def recording(folder):
     return target
 
 
-def download_parts(run_id, destination, names, on_error=None, *, before_publish=None):
+def download_parts(run_id, destination, names, on_error=None, *, before_publish=None, progress=list_progress):
     """Yields each new result folder as soon as it is whole. One failed download must not hold back the others (TL104).
     During a run, tell `on_error` at once and let the next poll try again. At the end raise after the other downloads, so the
     record of this run stays for the next send. A helper working beside an older sender can check that it is still safe to
@@ -940,7 +958,7 @@ def download_parts(run_id, destination, names, on_error=None, *, before_publish=
             folder.parent.mkdir(parents=True, exist_ok=True)
             with tempfile.TemporaryDirectory(dir=staging) as scratch:
                 ready = Path(scratch) / artifact
-                _part_logs(each, part, ready, retry=on_error is None)
+                _part_logs(each, part, ready, retry_progress=progress if on_error is None else None)
                 if before_publish:
                     before_publish(folder)
                 if folder.exists():
@@ -965,7 +983,7 @@ def latest_run(folder):
     return max(runs, key=lambda path: int(path.name[4:]), default=None)
 
 
-def collect_logs(destination, name, progress=print):
+def collect_logs(destination, name, progress=list_progress):
     """Help a sender started before TL104 get past a large download. Never mail, send or write its pending record."""
     destination = Path(destination)
     if name not in {part.name for part in shared_list.parts(read_list(destination)["request"], most=None)}:
@@ -992,7 +1010,7 @@ def collect_logs(destination, name, progress=print):
             if not current or current["run_id"] != pending["run_id"] or latest_run(destination) != run:
                 raise RemoteFailure("the sender has moved on to another run")
 
-    for folder in download_parts(pending["run_id"], run, {name}, before_publish=between_downloads):
+    for folder in download_parts(pending["run_id"], run, {name}, before_publish=between_downloads, progress=progress):
         progress(f"The logs of {name}: {folder}")
     content = shared_list.results(run / name).get(name)
     if not content:
@@ -1381,7 +1399,7 @@ class Collector:
             if going and self.mails and listed != self.seen:
                 self._mail(run_id, commit, listed)
             wanted = {entry["name"] for entry in listed} - self.here
-            for folder in download_parts(run_id, self.folder, wanted, self._trouble if going else None):
+            for folder in download_parts(run_id, self.folder, wanted, self._trouble if going else None, progress=self.progress):
                 for content in shared_list.results(folder).values():
                     self.progress(shared_list.result_line(content))
                     collected.append(content)
@@ -1408,7 +1426,7 @@ def check_list(cwd, parent, request):
     check_dealt(cwd, parent, listed)
 
 
-def run_list(cwd, parent, request, destination, message, progress=print):
+def run_list(cwd, parent, request, destination, message, progress=list_progress):
     """Has the parts of the request's list done by `parent`'s version on GitHub, and again those that are missing, until each has its
     results in `destination`, one folder for each run. Returns {"done": {part's name: its PART_FILE's content}, "missing": [names],
     "runs": [their urls]}. A part is done once it ran to its end, whatever its verdict: one that failed is not repeated, since a pass

@@ -335,6 +335,11 @@ class SendTests(MacListCase):
         self.assertEqual(len(tries), 2, said)
         for line in tries:
             self.assertRegex(line, r"^\d\d:\d\d ")
+        # On the final pass there is no next poll, so the sender retries the missing range itself.
+        final = [line for line in said.splitlines() if "artifact 1, bytes" in line and "connection reset" in line]
+        self.assertEqual(len(final), github_run.GH_ATTEMPTS, said)
+        for attempt, line in enumerate(final, 1):
+            self.assertRegex(line, rf"^\d\d:\d\d .*attempt {attempt} of {github_run.GH_ATTEMPTS}")
         self.assertIn("b: PASSED in 2 minutes", said)
 
     def test_a_dry_run_sends_nothing_and_refuses_what_a_send_would(self):

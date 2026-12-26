@@ -259,7 +259,7 @@ class GitHub:
             self.index[key] = {"name": name, "id": number, "size_in_bytes": len(self.archives[number])}
         return self.index[key]
 
-    def part_range(self, number, start, stop, *, retry):
+    def part_range(self, number, start, stop, *, retry_progress):
         """Serve one byte range without touching GitHub."""
         return self.archives[number][start:stop]
 
@@ -332,11 +332,11 @@ class RehearsalTests(remote_case.RemoteTestCase):
         folder = self.folder / "results"
         self.events = [(5 * MINUTE, lambda: self.assertTrue(self.add(practice("new", 1))))]
 
-        def answer(number, start, stop, *, retry):
+        def answer(number, start, stop, *, retry_progress):
             """Lose the connection to just the first artifact, even after the job ends."""
             if number == 1:
                 raise github_run.RemoteFailure("download timed out")
-            return self.hub.part_range(number, start, stop, retry=retry)
+            return self.hub.part_range(number, start, stop, retry_progress=retry_progress)
 
         self.patch_github(part_range=answer)
         with self.assertRaisesRegex(github_run.RemoteFailure, "download timed out"):
