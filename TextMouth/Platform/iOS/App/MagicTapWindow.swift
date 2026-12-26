@@ -56,8 +56,8 @@ final class MagicTapWindow: UIWindow {
     /// without changing the path, and a book pushed over it changes the path.
     private var frontSearch: LibrarySearchModel? {
         guard session != nil, isKeyWindow, windowScene?.activationState == .foregroundActive,
-              let root = rootViewController, root === frontController, !menuInFront,
-              TextMouthAppDelegate.model.path.last == .librarySearch else { return nil }
+              TextMouthAppDelegate.model.path.last == .librarySearch,
+              let root = rootViewController, root === frontController, !menuInFront else { return nil }
         return TextMouthAppDelegate.model.librarySearch
     }
 
