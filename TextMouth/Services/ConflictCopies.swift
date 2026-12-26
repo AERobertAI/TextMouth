@@ -101,6 +101,9 @@ struct ConflictCopyFinder: Sendable {
     /// keeps them apart from the file (iCloud Drive's).
     var versions: @Sendable (URL) -> [ConflictVersion] = { ConflictCopyFinder.systemVersions(of: $0) }
 
+    /// Bound both sides of an index comparison. A test can use two small indexes.
+    var indexInspectionLimit = Int64(LibraryPersistenceService.indexInspectionLimit)
+
     /// How deep a folder of the library may be searched for packages.
     private static let deepestFolder = 8
 
@@ -267,15 +270,18 @@ struct ConflictCopyFinder: Sendable {
     /// are read only when they are on this Mac already, since this runs at
     /// launch and downloads nothing.
     private func describe(copy: URL, original: URL, subject: ConflictCopyFinding.Subject) -> String {
-        // Report the name without loading an unexpectedly large index.
-        if subject == .libraryIndex, let stamp = FileStamp(of: copy),
-           stamp.byteCount > LibraryPersistenceService.indexInspectionLimit {
+        /// The current library can be much larger than the copy. Avoid decoding it again for every conflict.
+        func oversizedIndex(_ url: URL) -> Bool {
+            guard subject == .libraryIndex, let stamp = FileStamp(of: url) else { return false }
+            return stamp.byteCount > indexInspectionLimit
+        }
+        if oversizedIndex(copy) {
             return ConflictCopyWording.libraryHolds(copy: nil, original: nil)
         }
         guard let copyBytes = bytesOnThisMac(copy) else {
             return ConflictCopyWording.notOnThisMac
         }
-        let originalBytes = bytesOnThisMac(original)
+        let originalBytes = oversizedIndex(original) ? nil : bytesOnThisMac(original)
         switch subject {
         case .libraryIndex:
             return ConflictCopyWording.libraryHolds(
