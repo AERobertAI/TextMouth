@@ -332,6 +332,7 @@ final class DAISYPackageImportTests: XCTestCase {
 
     /// A DAISY 2.02 navigation heading also has a timed text target, but
     /// only a target in the book's actual text belongs in the transcript.
+    /// Its filename can differ in case from the archive's spelling.
     func testNavigationLabelsDoNotBecomeTheTalkingBooksText() throws {
         let wave = try XCTUnwrap(Self.talkingBookEntries()["content/timetables.wav"])
         let navigation = """
@@ -343,7 +344,7 @@ final class DAISYPackageImportTests: XCTestCase {
         <smil><body><seq>
         <par id="start"><text src="ncc.html#label"/>
         <audio src="part.wav" clip-begin="npt=0s" clip-end="npt=1s"/></par>
-        <par id="reading"><text src="chapter.html#times"/>
+        <par id="reading"><text src="CHAPTER.HTML#times"/>
         <audio src="part.wav" clip-begin="npt=1s" clip-end="npt=2s"/></par>
         </seq></body></smil>
         """

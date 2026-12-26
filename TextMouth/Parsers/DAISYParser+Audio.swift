@@ -697,9 +697,12 @@ package enum DAISYAudioConverter {
             for clip in files[path]?.audioClips ?? [] {
                 guard !clip.hasNoLength, !clip.textSource.isEmpty,
                       let track = tracks[resolvedAudioPath(for: clip, smilPath: path)],
-                      let document = try? ParserUtilities.packagePath(of: clip.textSource, in: path, outside: { _, _ in
+                      let reference = try? ParserUtilities.packagePath(of: clip.textSource, in: path, outside: { _, _ in
                           DAISYParserError.missingContent("Invalid text reference") // l10n: no (discarded)
-                      }), members.contains(document),
+                      }) else { continue }
+                // Use the same case and legacy-name lookup as the audio.
+                let document = (provider as? ArchiveFileProvider)?.memberPath(for: reference) ?? reference
+                guard members.contains(document),
                       ["xml", "html", "htm", "xhtml"].contains((document as NSString).pathExtension.lowercased()),
                       !DAISYParser.isNCCFileName((document as NSString).lastPathComponent) else { continue }
                 let id = ParserUtilities.splitFragment(clip.textSource).fragment
