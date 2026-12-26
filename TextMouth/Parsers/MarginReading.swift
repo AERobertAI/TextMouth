@@ -73,13 +73,22 @@ package struct MarginText: Equatable, Sendable {
     /// the page's number ("- 3 -") is left out: the book says its pages itself.
     private let parts: [String]
 
+    /// The most kept of one, in bytes. A real one is a line or two; a file
+    /// made to change a long one with every section could take hours.
+    private static let limit = 10_000
+
     /// The header or footer that holds `lines`, each a paragraph or a cell.
     package init(_ kind: Kind, lines: [String]) {
         self.kind = kind
-        parts = lines
+        var bytesLeft = Self.limit
+        parts = Array(lines
             .flatMap { $0.split(whereSeparator: { $0 == "\t" || $0.isNewline }) }
             .map { $0.split(whereSeparator: \.isWhitespace).joined(separator: " ") }
             .filter { Self.words(of: $0, pageNumber: "").unicodeScalars.contains(where: TextutilPageBreaks.isCounted) }
+            .prefix(while: { part in
+                bytesLeft -= part.utf8.count
+                return bytesLeft >= 0
+            }))
     }
 
     /// The number of the page, standing in a line where the file last showed
@@ -215,7 +224,7 @@ package struct MarginTracker {
 package enum MarginWording {
     /// A header, where it first applies.
     static func header(_ words: String) -> String {
-        // Translators: A line read aloud in a document's book: the header printed at the top of the document's pages, read once where it begins. %@ is the header's own words.
+        // Translators: A line read aloud in a document's or a presentation's book: the header printed at the top of the document's pages, read once where it begins. %@ is the header's own words.
         InterfaceText.line("marginWording.header", "Header: \(words)")
     }
 

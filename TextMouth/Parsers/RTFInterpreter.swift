@@ -137,37 +137,57 @@ package struct RTFInterpreter {
     /// The longest property value kept: a description is a sentence or two.
     private static let longestDescription = 16_384
 
+    // MARK: Headers, footers, and comments
+
+    /// Whether they are read (DR15, DR16), as the caller asked.
+    private let reading = MarginReading.current
+    /// The headers and footers, where they are read.
+    private var margins = RTFMargins()
+    /// Who wrote the comment to come, and what the first words of the comment
+    /// being read follow, until they come.
+    private var commentAuthor = ""
+    private var commentLead: String?
+
     // MARK: Notes
 
-    /// What was in hand when a footnote, an endnote, or a shape's text box
-    /// began, to take up again when it ends. Such text is built by a builder
-    /// of its own, so its paragraphs, tables, and page breaks never touch
-    /// the body's.
+    /// Text that is read apart from the body.
+    private enum SideText { case note, box, comment }
+
+    /// What was in hand when a footnote, an endnote, a comment, or a shape's
+    /// text box began, to take up again when it ends. Such text is built by a
+    /// builder of its own, so its paragraphs, tables, and page breaks never
+    /// touch the body's.
     private struct BodyInHand {
         var builder: RTFBlockBuilder
         var listMarker: String?
         var lastParagraphProperties: RTFParagraphProperties
-        /// Whether it is a text box, not a note.
-        var isBox: Bool
+        /// What is read while it waits.
+        var sideText: SideText
+        /// What may be the custom mark of a note the text stands in.
+        var holdsNoteMark: Bool
+        var heldNoteMark: [HeldText]
         /// The drawing around it, which a picture inside must not replace.
         var shapes: [ShapeDescription]
         var shapeBoxIndex: Int
     }
-    /// What was set aside while a note or a text box is read, the innermost
-    /// last; empty when neither is. A text box holds at most one note (the
-    /// note of a reference in the box), and a note holds nothing of its own,
-    /// so the depth is two at most and a hostile file cannot nest builders.
+    /// What was set aside while a note, a comment, or a text box is read, the
+    /// innermost last; empty when none is. A text box holds at most one note
+    /// (the note of a reference in the box), a note at most one comment, and a
+    /// comment nothing of its own, so the depth is three at most and a hostile
+    /// file cannot nest builders.
     private var bodiesInHand: [BodyInHand] = []
-    /// The blocks of the notes finished so far, in the file's order.
+    /// The blocks of the notes, and of the comments, finished so far, in the
+    /// file's order.
     private var noteBlocks: [RTFBlock] = []
+    private var commentBlocks: [RTFBlock] = []
     /// The blocks of the text boxes finished since the paragraph that holds
     /// their anchor began: they are written right after it (`writeBoxes`).
     private var pendingBoxBlocks: [RTFBlock] = []
-    /// Whether a note or a text box is being read (a text box inside either is
-    /// read in place).
+    /// Whether a note, a comment, or a text box is being read (a text box
+    /// inside any is read in place).
     private var isReadingSideText: Bool { !bodiesInHand.isEmpty }
-    /// Whether a note is being read (a note inside one is skipped).
-    private var isReadingNote: Bool { bodiesInHand.last.map { !$0.isBox } ?? false }
+    /// Whether a note or a comment is being read (a note inside one is skipped).
+    private var isReadingNote: Bool { bodiesInHand.last.map { $0.sideText != .box } ?? false }
 
     // MARK: Entry point
 
@@ -214,7 +234,7 @@ package struct RTFInterpreter {
         document.blocks = try builder.finish(lastParagraph: kind, inTable: lastParagraphProperties.inTable)
         // Text boxes anchored in the paragraph the document ended in
         document.blocks.append(contentsOf: pendingBoxBlocks)
-        document.notes = noteBlocks
+        document.notes = noteBlocks + commentBlocks
         document.title = title
         document.author = author
         document.pageBreaks = builder.pageBreaks
@@ -343,12 +363,14 @@ package struct RTFInterpreter {
     /// when the word is not a destination there. After `\*`, a word that is
     /// not known starts a skipped destination.
     private mutating func destination(named name: String, starred: Bool) -> RTFDestination? {
+        if state.destination.isMargin { return marginDestination(named: name, starred: starred) }
         // The words in a shape's text box (`\shptxt`, and `\dptxbxtext` of an
         // old drawing object) are text of the document, set in a frame: they
         // are read, right after the paragraph that holds the shape's anchor (in
         // place when the shape is in a note or another box). A shape in a
-        // header or a footer is skipped with its text box.
+        // header or a footer is skipped, or read, with its text box.
         if state.destination == .shape, name == "shptxt" || name == "dptxbxtext" {
+            if margins.isReading { return .margin }
             if !shapes.isEmpty { shapes[shapes.count - 1].holdsWords = true }
             return isReadingSideText ? .body : .box
         }
@@ -373,6 +395,12 @@ package struct RTFInterpreter {
             let inReadText = state.destination == .body || state.destination == .box
             return inReadText && !isReadingNote && !state.isUnreadRun ? .note : .skipped
         }
+        if reading.readsComments, let comment = commentDestination(named: name) { return comment }
+        if reading.readsHeadersAndFooters, state.destination == .body, !isReadingSideText,
+           let place = RTFMargins.Place(destination: name) {
+            margins.begin(at: place)
+            return .margin
+        }
         if state.destination == .info {
             // Only the title and the author are read of the info group.
             switch name {
@@ -389,6 +417,45 @@ package struct RTFInterpreter {
         if name == "fldrslt" { state.isInFieldResult = true }
         if let known = RTFDestination.named(name) { return known }
         return starred ? .skipped : nil
+    }
+
+    /// The destination `name` starts in a header or footer that is read: a
+    /// field, its code, or what it shows, or a drawing, for its text box.
+    /// Nothing else there is read but its own words.
+    private mutating func marginDestination(named name: String, starred: Bool) -> RTFDestination? {
+        switch name {
+        case "field" where state.destination != .marginField:
+            margins.beginField()
+            return .marginField
+        case "fldinst" where state.destination == .marginField:
+            return .marginFieldCode
+        case "fldrslt" where state.destination == .marginField:
+            margins.showField()
+            return .margin
+        default:
+            guard let known = RTFDestination.named(name) else { return starred || name == "footnote" ? .skipped : nil }
+            return known == .shape && state.destination == .margin ? .shape : .skipped
+        }
+    }
+
+    /// The destination `name` starts when comments are read and it is one, or
+    /// the name of its author; nil otherwise. One whose reference is not read
+    /// is not read either, as a note is not. The reference itself is hidden,
+    /// as Word 6 and 95 wrote every one, so whether a reader sees it is asked
+    /// of the group around its own.
+    private mutating func commentDestination(named name: String) -> RTFDestination? {
+        guard state.destination.isBody, bodiesInHand.last?.sideText != .comment else { return nil }
+        switch name {
+        case "atnauthor":
+            return .commentAuthor
+        case "annotation":
+            let isSeen = !state.isDeleted && stack.dropLast().last?.isHidden != true
+            commentLead = isSeen ? MarginWording.comment(by: commentAuthor) : nil
+            commentAuthor = ""
+            return isSeen ? .comment : .skipped
+        default:
+            return nil
+        }
     }
 
     /// The drawing or picture that began inside `parent` ends: what its
@@ -417,6 +484,7 @@ package struct RTFInterpreter {
                   words.contains(where: { last == Self.floatingBlock($0) || (PictureMarkdown.isUnsaid($0) && Self.isUnsaid(last)) }) {
                 pendingBoxBlocks.removeLast()
             }
+            try beginWords()
             for words in words { try builder.appendPicture(words) }
         }
     }
@@ -451,27 +519,34 @@ package struct RTFInterpreter {
             propertyValue = ""
         case .listText:
             markerText = ""
+        case .commentAuthor:
+            commentAuthor = ""
         case .note:
-            beginSideText(isBox: false)
+            begin(.note)
         case .box:
-            beginSideText(isBox: true)
+            begin(.box)
+        case .comment:
+            begin(.comment)
+        case .margin where stack.last?.destination == .shape:
+            margins.beginPart()
         default:
             break
         }
     }
 
-    /// A footnote, an endnote, or a shape's text box begins: the body is set
+    /// A footnote, an endnote, a comment, or a shape's text box begins: the body is set
     /// aside, and the text is built apart, with no page breaks and all of what is left of the text
     /// budget. The note is its own context: it begins with no paragraph
     /// properties of the paragraph around its reference mark (no table, no
     /// list), and with that run's emphasis undone. (Its reference is read, or
-    /// the note would not have begun, so the text of the note is read.) Text
+    /// the note would not have begun, so the text of the note is read, though
+    /// a comment's reference may be hidden.) Text
     /// before the note's first `\pard` may be the note's own custom mark, so it
     /// is held until that is known (`holdsNoteMark`).
-    private mutating func beginSideText(isBox: Bool) {
+    private mutating func begin(_ sideText: SideText) {
         bodiesInHand.append(BodyInHand(
-            builder: builder, listMarker: listMarker, lastParagraphProperties: lastParagraphProperties, isBox: isBox,
-            shapes: shapes, shapeBoxIndex: shapeBoxIndex
+            builder: builder, listMarker: listMarker, lastParagraphProperties: lastParagraphProperties, sideText: sideText,
+            holdsNoteMark: holdsNoteMark, heldNoteMark: heldNoteMark, shapes: shapes, shapeBoxIndex: shapeBoxIndex
         ))
         builder = RTFBlockBuilder(includesPages: false, limit: builder.limit, budget: builder.remainingBudget)
         listMarker = nil
@@ -479,8 +554,9 @@ package struct RTFInterpreter {
         state.paragraph = RTFParagraphProperties()
         state.isBold = false
         state.isItalic = false
-        // (A text box has no mark.)
-        holdsNoteMark = !isBox
+        if sideText == .comment { state.isHidden = false }
+        // (A text box has no mark, nor a comment one of its own.)
+        holdsNoteMark = sideText == .note
         heldNoteMark = []
     }
 
@@ -496,7 +572,8 @@ package struct RTFInterpreter {
     private var holdsNoteMark = false
 
     /// The text held while `holdsNoteMark`, in the emphasis it was set in.
-    private var heldNoteMark: [(text: String, bold: Bool, italic: Bool, size: Int)] = []
+    private typealias HeldText = (text: String, bold: Bool, italic: Bool, size: Int)
+    private var heldNoteMark: [HeldText] = []
 
     /// Ends the wait for a custom mark. Text held before a `\pard` that is no
     /// longer than a mark is the mark, and is not read; any other text is
@@ -515,27 +592,40 @@ package struct RTFInterpreter {
         }
     }
 
-    /// The note or text box being read ends (or the document does): its blocks
-    /// join the notes, or wait for the end of the paragraph that holds the box's
+    /// Called before words of the document are written: a section's first
+    /// words follow its headers and footers, and a comment's who wrote it.
+    private mutating func beginWords() throws {
+        if reading.readsHeadersAndFooters, !isReadingSideText, let texts = margins.changed() { builder.beginSection(margins: texts) }
+        if let lead = commentLead {
+            commentLead = nil
+            try builder.appendText(lead + " ", bold: false, italic: false, size: state.fontSize)
+        }
+    }
+
+    /// The note, comment, or text box being read ends (or the document does): its
+    /// blocks join the notes or the comments, or wait for the end of the paragraph that holds the box's
     /// anchor; what it spent is charged to the body's budget, and the body is
     /// taken up again. Does nothing when none is being read.
     /// - Throws: `DocumentTooLargeError`.
     private mutating func finishNote() throws {
         guard let saved = bodiesInHand.popLast() else { return }
         try endNoteMarkWait(isParagraphStart: false)
+        commentLead = nil
         // Whatever the note leaves open is closed as paragraphs of body text.
         let blocks = try builder.finish(lastParagraph: .body, inTable: false)
         let spent = builder.spentBytes
         builder = saved.builder
         listMarker = saved.listMarker
         lastParagraphProperties = saved.lastParagraphProperties
+        holdsNoteMark = saved.holdsNoteMark
+        heldNoteMark = saved.heldNoteMark
         shapes = saved.shapes
         shapeBoxIndex = saved.shapeBoxIndex
         try builder.spend(spent)
-        if saved.isBox {
-            pendingBoxBlocks.append(contentsOf: blocks)
-        } else {
-            noteBlocks.append(contentsOf: blocks)
+        switch saved.sideText {
+        case .box: pendingBoxBlocks.append(contentsOf: blocks)
+        case .note: noteBlocks.append(contentsOf: blocks)
+        case .comment: commentBlocks.append(contentsOf: blocks)
         }
     }
 
@@ -558,8 +648,13 @@ package struct RTFInterpreter {
             author = infoText.trimmingCharacters(in: .whitespacesAndNewlines)
         case .listText:
             listMarker = markerText
-        case .note, .box:
+        case .note, .box, .comment:
             try finishNote()
+        case .margin:
+            // Its text box, what a field in it shows, or the whole of it.
+            if parent == .shape { margins.endPart() } else if parent == .body { margins.end() }
+        case .marginField:
+            margins.endField()
         case .listTable:
             listTable.finish()
         case .styleEntry:
@@ -670,7 +765,7 @@ package struct RTFInterpreter {
     /// Whether the text of this group is read by nothing.
     private var isIgnoringText: Bool {
         switch state.destination {
-        case .skipped, .attachment, .shape, .picture, .fontTable, .styleSheet, .listTable, .info: return true
+        case .skipped, .attachment, .shape, .picture, .fontTable, .styleSheet, .listTable, .info, .marginField: return true
         default: return false
         }
     }
@@ -696,7 +791,7 @@ package struct RTFInterpreter {
     private mutating func emit(_ text: String) throws {
         guard !text.isEmpty else { return }
         switch state.destination {
-        case .body, .note, .box:
+        case .body, .note, .box, .comment:
             guard !state.isUnreadRun else {
                 // The words are not read, and a page that a `\pagebb` of their
                 // paragraph began is not begun if they were all it held
@@ -709,7 +804,14 @@ package struct RTFInterpreter {
                 return
             }
             lastParagraphProperties = state.paragraph
+            if words.contains(where: { !$0.isWhitespace }) { try beginWords() }
             try builder.appendText(words, bold: state.isBold, italic: state.isItalic, size: state.fontSize)
+        case .margin:
+            if !state.isUnreadRun { margins.add(RTFInterpreter.readable(text)) }
+        case .marginFieldCode:
+            margins.addFieldCode(text)
+        case .commentAuthor:
+            if commentAuthor.count < Self.longestName { commentAuthor += text }
         case .listText:
             if markerText.count < Self.longestName { markerText += text }
         case .title, .author:
@@ -828,7 +930,12 @@ package struct RTFInterpreter {
             readStyleWord(name, parameter)
         case .listTable:
             readListWord(name, parameter)
-        case .body, .note, .box, .listText, .title, .author, .propertyName, .propertyValue:
+        case .margin where Self.isMarginBreak(name):
+            margins.addBreak()
+        case .margin where name == "chpgn":
+            if !state.isUnreadRun { margins.addPageNumber() }
+        case .body, .note, .box, .comment, .commentAuthor, .listText, .title, .author, .propertyName, .propertyValue,
+             .margin, .marginField, .marginFieldCode:
             if name == "tab", state.destination.isBody, !state.isUnreadRun,
                let bullet = builder.takeBulletMark(from: TextutilHTMLStructure.bulletCharacters) {
                 // A bullet and a tab begin a list item, as writers without
@@ -844,7 +951,20 @@ package struct RTFInterpreter {
                 state.unicodeSkip = max(parameter ?? 1, 0)
             } else if state.destination.isBody {
                 try readBodyWord(name, parameter)
+            } else if state.destination.isMargin, let word = BodyWord.byName[name] {
+                formatCharacters(word, parameter)
             }
+        }
+    }
+
+    /// Whether the word `name` parts what stands before it in a header or
+    /// footer from what follows: the end of a line or a cell, or a tab, which
+    /// sets words in the middle or at the right of the line.
+    private static func isMarginBreak(_ name: String) -> Bool {
+        switch name {
+        case "par", "line", "lbr", "cell", "nestcell", "tab": return true
+        // The tabs of Word 2007, set by the margin or the indent
+        default: return name.hasPrefix("pmartab") || name.hasPrefix("pindtab")
         }
     }
 
@@ -909,9 +1029,27 @@ package struct RTFInterpreter {
         case line, lbr, par, pard, s, outlinelevel, ls, ilvl, intbl, itap
         case cell, row, nestcell
         case page, pagebb, sect, sectd, sbkpage, sbkeven, sbkodd, sbknone, sbkcol
+        case facingp, titlepg
 
         /// Every body word, by its name.
         static let byName: [String: BodyWord] = Dictionary(uniqueKeysWithValues: allCases.map { ($0.rawValue, $0) })
+    }
+
+    /// The formatting of characters: whatever else `word` is, it changes none.
+    private mutating func formatCharacters(_ word: BodyWord, _ parameter: Int?) {
+        switch word {
+        case .plain: state.resetCharacterFormatting()
+        case .b: state.isBold = parameter != 0
+        case .i: state.isItalic = parameter != 0
+        case .v: state.isHidden = parameter != 0
+        // Deleted text, and text moved away (`\mvf`: it is read where it was
+        // moved to)
+        case .deleted, .mvf: state.isDeleted = parameter != 0
+        case .f: state.font = parameter
+        case .fs: state.fontSize = max(parameter ?? RTFGroupState.defaultFontSize, 1)
+        case .uc: state.unicodeSkip = max(parameter ?? 1, 0)
+        default: break
+        }
     }
 
     /// Words of the body: formatting, paragraphs, tables, and pages.
@@ -931,17 +1069,7 @@ package struct RTFInterpreter {
         case .deff:
             defaultFont = parameter ?? 0
 
-        // Character formatting
-        case .plain: state.resetCharacterFormatting()
-        case .b: state.isBold = parameter != 0
-        case .i: state.isItalic = parameter != 0
-        case .v: state.isHidden = parameter != 0
-        // Deleted text, and text moved away (`\mvf`: it is read where it was
-        // moved to)
-        case .deleted, .mvf: state.isDeleted = parameter != 0
-        case .f: state.font = parameter
-        case .fs: state.fontSize = max(parameter ?? RTFGroupState.defaultFontSize, 1)
-        case .uc: state.unicodeSkip = max(parameter ?? 1, 0)
+        case .plain, .b, .i, .v, .deleted, .mvf, .f, .fs, .uc: formatCharacters(word, parameter)
 
         // Line and paragraph structure
         case .line, .lbr:
@@ -985,8 +1113,13 @@ package struct RTFInterpreter {
             try endParagraph()
             // A section break in text nobody reads begins no page
             if !state.isUnreadRun { builder.beginSectionBreak() }
-        case .sectd, .sbkpage, .sbkeven, .sbkodd: builder.setSectionStartsPage(true)
+        case .sectd:
+            builder.setSectionStartsPage(true)
+            margins.hasTitlePage = false
+        case .sbkpage, .sbkeven, .sbkodd: builder.setSectionStartsPage(true)
         case .sbknone, .sbkcol: builder.setSectionStartsPage(false)
+        case .facingp: margins.hasLeftPages = true
+        case .titlepg: margins.hasTitlePage = true
         }
     }
 
