@@ -214,6 +214,20 @@ extension Sequence where Element == Book {
     }
 }
 
+extension Library {
+    /// The book `id`, and after it any other whose row names the same package, as an older import or a duplicate could
+    /// leave them: what changes its files changes theirs (B342). It goes by the rows alone, like the launch that separates
+    /// such books, and looks at no file. Empty where the library has no such book.
+    func booksInPackage(of id: UUID) -> [Book] {
+        guard let book = books.first(where: { $0.id == id }) else { return [] }
+        guard !book.isFeedItem, !book.tmbDirectoryName.isEmpty else { return [book] }
+        return [book] + books.filter { other in
+            other.tmbDirectoryName == book.tmbDirectoryName && other.folderPath == book.folderPath
+                && other.id != id && !other.isFeedItem
+        }
+    }
+}
+
 extension SyncCenter {
     /// A Mac on 0.6.12 deletes the whole package for a synced removal.
     /// Withhold the receipt for every owner in the original batch, even the
