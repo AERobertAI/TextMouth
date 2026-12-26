@@ -39,7 +39,8 @@ The iPhone finds pages and tables, and holds to the limits, as the Mac does, sin
 
 - In Word documents, templates, and macro documents, pages are the page breaks the author wrote, paragraphs set to start a page, sections that start a page, and the page breaks Word recorded when it last laid the document out.
 - Pages are numbered from 1.
-- A page that holds only a picture counts when the picture has a description, which is read there (from version 0.6.13); so a cover with a description is page 1, as in Word.
+- A page that holds only a picture counts (from version 0.6.13), unless the picture is marked as decoration; so a cover is page 1, as in Word.
+  The picture's description is read there, or [the note that it has none](describing-pictures.md#where-a-description-shows).
   In a book already in your library, each page after such a cover then has a number one higher than before.
   The pages of a later section that states its own first number keep their numbers.
 - A section can restart the number and set its format (decimal, lower or upper case roman numerals, or lower or upper case letters; any other format counts as decimal).
@@ -179,7 +180,7 @@ The iPhone finds pages and tables, and holds to the limits, as the Mac does, sin
 - In books you add from 0.6.9 on and new feed articles, a comma and a space separate the cells.
   A row with Name and Date reads "Name, Date".
   An empty cell, or one holding only a no-break space, adds nothing.
-  A picture alone in a cell is a paragraph of its own after its row, silent until it has a [description](describing-pictures.md).
+  A picture alone in a cell is a paragraph of its own after its row, read as [any picture is](describing-pictures.md#where-a-description-shows).
   A heading, list, quotation, code block or table in a cell stands apart, except in a heading's label.
 - Books already in the library read their tables as before: cells one space apart, or, in rich text, OpenDocument, Word 97-2003 and web archive books, each cell on its own line.
   To change them, choose [Redo Text Extraction…](settings-storage.md#redo-text-extraction) under Library Maintenance in Storage settings, on the Mac or the iPhone.
@@ -192,11 +193,12 @@ The iPhone finds pages and tables, and holds to the limits, as the Mac does, sin
 
 - A presentation, workbook, or iWork document is held to the same text limit, and a PowerPoint 97-2003 file may be up to 256 MB, since its pictures are read with it.
 - A rich text, Word 97-2003, OpenDocument, or Word 2003 XML document, a web archive, an SSML file, a DTBook on its own, a FictionBook, or a Kindle book that holds more than 64 MB is refused, since that is the most TextMouth reads from one document.
-- For a Kindle book the limit is on its text.
+- For a Kindle book in the MOBI or KF8 format the limit is on its text.
   A hybrid file that holds its pictures twice can be larger than 64 MB, and is read, up to 512 MB in all.
+  A KFX book's pictures count toward the 64 MB; the parts in a .kfx-zip may hold 64 MB each, and 256 MB in all.
 - Each text file of a DAISY book, in a ZIP or in a folder, may hold up to 64 MB.
   An audio file may be of any size: a folder has no limit, and a ZIP that holds audio may unpack to 8 GB in all.
-  In a ZIP that a password protects, each file may hold up to 256 MB.
+  In a ZIP that a password protects, an audio file may hold up to 256 MB, and the whole DAISY book 512 MB.
 - For an .rtfd the limit is on its text file, TXT.rtf, alone: the attachments are not read, and do not count toward it.
 
 ## How the Library window names a format
