@@ -162,12 +162,15 @@ enum AudioExportJob {
 
     /// `source`'s tracks as the renderer takes them: one file as it is, or all
     /// of them played whole one after another at `base`'s rate, with the
-    /// headings where they begin. A file with one heading or none keeps the
-    /// chapters it has itself.
+    /// headings where they begin. A file with no heading after its start
+    /// keeps the chapters it has itself. Even one later section needs a
+    /// marker when its track is converted on its own (DR30).
     private static func timeline(of source: AudioExportSource, tracks: [AudioEditBase], base: AudioEditBase) -> AudioEditTimeline {
         let lengths = tracks.map { Int64((Double($0.frames) / $0.sampleRate * base.sampleRate).rounded()) }
         let starts = lengths.reduce(into: [Int64(0)]) { $0.append($0[$0.count - 1] + $1) }
-        if tracks.count == 1, source.headings.count < 2 { return base.timeline }
+        if tracks.count == 1, source.headings.count < 2, (source.headings.first?.start ?? 0) == 0 {
+            return base.timeline
+        }
         let chapters = source.headings.map { heading in
             // A heading past its track's end, of a track cut since, stays in it.
             let place = Int64((max(0, heading.start) * base.sampleRate).rounded())

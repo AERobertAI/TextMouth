@@ -117,6 +117,33 @@ final class AudiobookAudioExportTests: XCTestCase {
         }
     }
 
+    /// A section starts partway into one track and continues into another.
+    /// Both files need a way in when joined. The one section's own start
+    /// must also survive a conversion of its track alone.
+    func testASectionAcrossTwoTracksMarksBothInTheJoinedBookAndKeepsItsOffsetApart() async throws {
+        let world = try makeIntegrationWorld("Audio Crossing")
+        let section = try XCTUnwrap(AudioSegment(title: "Tickets", clips: [
+            AudioClip(file: "part1.wav", startTime: 0.25, endTime: 2),
+            AudioClip(file: "part2.wav", startTime: 0, endTime: 1),
+        ]))
+        let book = try world.makeSegmentedAudioBook(
+            title: "Fare Tables", files: ["part1.wav": 2, "part2.wav": 1], sections: [section]
+        )
+        let folder = try makeSandboxDirectory("Audio Crossing Files")
+        XCTAssertEqual(export(book, as: .flac, to: folder).failures, [])
+        let joined = try await AudioEditBase.load(folder.appendingPathComponent("Fare Tables.flac"), name: "Fare Tables.flac")
+        XCTAssertEqual(joined.chapters.map(\.title), ["Fare Tables", "Tickets", "part2"])
+        XCTAssertEqual(joined.chapters.map { Double($0.frame) / joined.sampleRate }, [0, 0.25, 2])
+        XCTAssertEqual(Double(joined.frames) / joined.sampleRate, 3, accuracy: Self.tolerance)
+
+        XCTAssertEqual(export(book, as: .flac, joined: false, to: folder).failures, [])
+        let tracks = folder.appendingPathComponent("Fare Tables")
+        let first = try XCTUnwrap(try names(in: tracks).first)
+        let apart = try await AudioEditBase.load(tracks.appendingPathComponent(first), name: first)
+        XCTAssertEqual(apart.chapters.last?.title, "Tickets")
+        XCTAssertEqual(apart.chapters.map { Double($0.frame) / apart.sampleRate }, [0, 0.25])
+    }
+
     /// The file is tagged with the book's title and author, and with the
     /// narrator, series, and number the library knows.
     func testTheFileIsTaggedWithWhatTheLibraryKnows() async throws {

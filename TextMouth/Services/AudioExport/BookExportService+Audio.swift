@@ -142,7 +142,7 @@ extension BookExportService {
         } ?? 0
         let tracks = conversion.track == nil ? all : [all[first]]
 
-        /// The heading a track has that no heading names: its file's name.
+        /// The heading a track has when no section starts in it.
         func fileName(_ path: String) -> String { ((path as NSString).lastPathComponent as NSString).deletingPathExtension }
         let places = Dictionary(tracks.enumerated().map { ($1.path, $0) }) { place, _ in place }
         let starts = try index.map { try headingStarts(of: $0, audio: audio, access: access) } ?? []
@@ -151,7 +151,10 @@ extension BookExportService {
             return AudioExportSource.Heading(title: chapter.title, track: place, start: start)
         }
         if conversion.track == nil {
-            headings += ordered.enumerated().filter { $1.title == nil }.map {
+            // A section can continue into a second file without starting
+            // there. That file has a title for naming it, but no marker yet.
+            let marked = Set(headings.map(\.track))
+            headings += ordered.enumerated().filter { !marked.contains($0.offset) }.map {
                 AudioExportSource.Heading(title: fileName($1.path), track: $0, start: 0)
             }
         }
