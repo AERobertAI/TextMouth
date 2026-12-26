@@ -4,8 +4,9 @@
 Part of [TextMouth's documentation](../../README.md).
 What else Export writes, and where, is in [Exporting books](exporting-books.md).
 
-On the Mac and iPhone, you can copy the original recordings, join them into one file with chapters, or convert each track separately.
+On the Mac and iPhone, you can copy the audio your book plays, join the tracks into one file with chapters, or convert each track separately.
 Export leaves the book in your library unchanged.
+If TextMouth kept an earlier version, choose "Original file" for the files it converted on import or "Original audio (before edits)" for the audio before your first edit.
 
 ## The format
 <!-- id: export-audio-format; keys: Unchanged, M4A, M4B, Apple Lossless, WAV, AIFF, CAF, format choices; src: TextMouth/Models/AudioExportWording.swift, TextMouth/ViewModels/BookExportModel.swift, TextMouth/Services/AudioEditing/AudioExportFormat.swift -->
@@ -16,6 +17,7 @@ VoiceOver reads the selected format as the value and describes it in the hint.
 
 - Unchanged copies the audio files as they are.
   Each time you open Export, this is the first choice.
+  If your book links to a single recording, you get a copy of the recording itself.
 - M4A (AAC) and M4B Audiobook (AAC) make small files with chapters.
 - Apple Lossless (M4A) makes larger files with chapters.
 - FLAC makes larger files with up to 999 chapters.
@@ -51,6 +53,7 @@ Audacity labels, which mark one audio file, can be written beside a joined book 
   TextMouth writes FLAC at up to 24 bits per sample.
 - When writing M4A, M4B, Apple Lossless, MP3, or FLAC, TextMouth includes the title, author, narrator, series, and series number it knows.
   A separate track gets its own title.
+  A newly encoded MP3 or FLAC file has no cover picture.
 - If a new file has too many chapters, TextMouth writes the first ones and tells you how many it kept.
 
 ## What can go wrong

@@ -105,6 +105,7 @@ Headings and bookmarks as chapter lists (FMT24, FMT06).
   `BookExportModel.notice` names missing tracks before the export, even when none remain (B301).
 - `keepingChosenAudio` preserves the selected tracks through the final library check, subject to a new cloud refusal.
   `AudioExportSource.Track` checks identity, size and timestamps before and after reading.
+  For a one-file book kept as a symbolic link, `Track.copy` follows the link so the export contains its own recording.
   Missing tracks prevent joining and count as failures alongside a plain or separate export.
 - `AudioExportJob.run` checks the estimated size against `largestFile` and `SpeechExportSpace.check`.
   It copies a single file already in the format byte for byte.
