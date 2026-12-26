@@ -121,6 +121,7 @@ enum TextExportWriters {
         WordDocExportWriter(),
         ODTExportWriter(),
         EPUBExportWriter(),
+        PDFExportWriter(),
         BRFExportWriter(),
         PEFExportWriter(),
     ]
@@ -132,6 +133,7 @@ enum TextExportWriters {
         DOCXExportWriter(),
         ODTExportWriter(),
         EPUBExportWriter(),
+        PDFExportWriter(),
         BRFExportWriter(),
         PEFExportWriter(),
     ]
@@ -169,6 +171,7 @@ extension RTFExportWriter: TextExportWriter {}
 extension DOCXExportWriter: TextExportWriter {}
 extension ODTExportWriter: TextExportWriter {}
 extension EPUBExportWriter: TextExportWriter {}
+extension PDFExportWriter: TextExportWriter {}
 extension MarkdownExportWriter: TextExportWriter {}
 
 /// Choices specific to a transcript. Markdown without times remains part

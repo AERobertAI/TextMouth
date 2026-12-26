@@ -1,0 +1,824 @@
+import CoreGraphics
+import CoreText
+import Foundation
+import ImageIO
+import TextMouthBase
+import TextMouthParsers
+
+// MARK: - The Look of an Exported PDF (FMT49)
+
+/// The page and the sizes of an exported PDF, in points: the word processors'
+/// look (`WordProcessorLook`), so a book printed from its PDF looks as it does
+/// printed from its Word document.
+enum PDFPageLook {
+    /// The page: Letter, as the Word and OpenDocument exports'.
+    static let pageSize = CGSize(width: 612, height: 792)
+    /// The margin on every side: an inch.
+    static let margin: CGFloat = 72
+    /// The width of the text between the margins.
+    static let textWidth = CGFloat(WordProcessorLook.textWidth) / 20
+    /// The height of the text between the margins.
+    static let textHeight = pageSize.height - 2 * margin
+    /// The size of the body's type.
+    static let bodySize = CGFloat(WordProcessorLook.bodySize) / 2
+    /// The size of code's type.
+    static let codeSize: CGFloat = 10
+    /// The space after a paragraph.
+    static let paragraphSpace = CGFloat(WordProcessorLook.paragraphSpace) / 20
+    /// The space before a heading.
+    static let headingSpace = CGFloat(WordProcessorLook.headingSpace) / 20
+    /// The space a list adds for each level, and the room of an item's mark.
+    static let listStep = CGFloat(WordProcessorLook.listStep) / 20
+    /// The space a block quote adds.
+    static let quoteStep = CGFloat(WordProcessorLook.quoteStep) / 20
+    /// The space between a table cell's edge and its words.
+    static let cellPadding: CGFloat = 4
+    /// The narrowest a table cell's words are set, however many columns.
+    static let narrowestCell: CGFloat = 12
+    /// The room a thematic break takes.
+    static let breakHeight: CGFloat = 12
+    /// How far above the page's lower edge its number's baseline is.
+    static let pageNumberBaseline: CGFloat = 36
+    /// A picture's size in points for each of its pixels: 96 pixels an inch.
+    static let pointsPerPixel: CGFloat = 0.75
+    /// The most pixels along a picture's longer side: a larger picture is
+    /// scaled down as it is read, so that one picture never takes more than
+    /// some megabytes of memory.
+    static let mostPicturePixels = 1600
+
+    /// The size of a heading of `level`.
+    static func headingSize(level: Int) -> CGFloat {
+        CGFloat(WordProcessorLook.headingSizes[WordProcessorLook.headingLevel(level) - 1]) / 2
+    }
+}
+
+// MARK: - What the Composer Hands Back
+
+/// One entry of the outline a PDF opens with: a heading, and where it stands.
+struct PDFOutlineEntry: Equatable {
+    /// The heading's level, 1 to 6.
+    var level: Int
+    /// The heading's words.
+    var title: String
+    /// The page it is on, counted from 1.
+    var page: Int
+    /// Where on the page its first line is.
+    var box: CGRect
+}
+
+/// What drawing a document left besides the file: its structure, and its headings.
+struct PDFDrawing {
+    /// The structure recorded while the pages were drawn.
+    var structure: PDFStructure
+    /// The headings, in reading order.
+    var outline: [PDFOutlineEntry]
+}
+
+// MARK: - The Composer
+
+/// Draws an `ExportDocument` as the pages of a PDF with Core Text, and records
+/// the structure of what it draws (`PDFStructure`).
+///
+/// The text is laid out a block at a time and drawn at once, a page ending
+/// when the next line does not fit: nothing of a page is kept after it is
+/// drawn, so a book of thousands of pages holds only its structure. Stop is
+/// checked before every block, every row of a table, and every page.
+///
+/// Every piece of content is drawn inside one marked-content sequence
+/// (`CGPDFContextBeginTag`), never one inside another, and every sequence is
+/// closed before its page ends: that is all of Core Graphics' tagging that
+/// the finished file keeps (`PDFFileRewriter`). What is to be seen and not
+/// read (a table's rules, a thematic break, the page's number, a picture
+/// without a description) is drawn in a sequence recorded as an artifact.
+final class PDFPageComposer {
+    // MARK: What It Draws With
+
+    /// The PDF being drawn.
+    private let context: CGContext
+    /// Checked between blocks, rows, and pages.
+    private let cancellation: BookExportCancellation
+    /// The structure of what has been drawn.
+    private var structure = PDFStructure()
+    /// The headings drawn so far.
+    private var outline: [PDFOutlineEntry] = []
+    /// The fonts made so far, by what they are.
+    private var fonts: [FontKey: CTFont] = [:]
+
+    // MARK: Where It Is
+
+    /// Whether a page is open.
+    private var pageIsOpen = false
+    /// The top of the next thing drawn, in the page's coordinates, which
+    /// count upward from the lower edge.
+    private var y: CGFloat = 0
+    /// Whether nothing has been drawn on the page yet: space before a block
+    /// is left out there, and a thing too tall for a page is drawn all the same.
+    private var pageIsFresh = true
+    /// The marked-content sequence that is open, if any.
+    private var openMark: OpenMark?
+    /// The mark of a list's item that waits to be drawn beside the item's first line.
+    private var pendingLabel: PendingLabel?
+
+    /// A marked-content sequence that is open.
+    private struct OpenMark {
+        /// The element whose content it is; nil for an artifact.
+        var owner: Int?
+        /// Where the owner holds it (`PDFStructure.addContent(to:)`).
+        var place = 0
+        /// The words drawn in it so far, in reading order.
+        var text = ""
+    }
+
+    /// A list item's mark, not yet drawn.
+    private struct PendingLabel {
+        /// The mark: "3." or a bullet.
+        var text: String
+        /// The label's element.
+        var element: Int
+        /// Where its left edge is.
+        var x: CGFloat
+    }
+
+    /// What tells one font from another.
+    private struct FontKey: Hashable {
+        var size: CGFloat
+        var isStrong: Bool
+        var isEmphasis: Bool
+        var isCode: Bool
+    }
+
+    /// How a block's text is set.
+    private struct TextStyle {
+        /// The size of its type.
+        var size = PDFPageLook.bodySize
+        /// Whether all of it is bold: a heading, and a table's header cell.
+        var isStrong = false
+        /// Whether all of it is code.
+        var isCode = false
+    }
+
+    // MARK: What a Block Is Laid Out As
+
+    /// A link inside a piece of text.
+    private struct LinkSegment {
+        /// Where it leads.
+        var url: URL
+        /// Its words, which describe its annotation.
+        var words: String
+    }
+
+    /// A stretch of a block's text that is laid out together: the text
+    /// between two pictures, or one line of code.
+    private final class TextPiece {
+        /// The text.
+        let string: NSString
+        /// Its links: the segment attribute's value n names `links[n - 1]`.
+        let links: [LinkSegment]
+        /// The element made for each link drawn so far, by its segment, so
+        /// that a link over two lines or two pages is one element.
+        var linkElements: [Int: Int] = [:]
+
+        /// A piece of `string` with `links`.
+        init(string: NSString, links: [LinkSegment]) {
+            self.string = string
+            self.links = links
+        }
+    }
+
+    /// One thing set under another in a block: a line of text, a picture, or
+    /// an empty line of code.
+    private struct Item {
+        /// What it is.
+        enum Content {
+            /// A line of `piece`, set `offset` points in from the left for
+            /// text written from the right, its baseline `ascent` below its top.
+            case line(CTLine, piece: TextPiece, ascent: CGFloat, descent: CGFloat, offset: CGFloat)
+            /// A picture of `size`, described by `alternativeText`, which is
+            /// empty for one that says nothing.
+            case picture(CGImage, size: CGSize, alternativeText: String)
+            /// Nothing but its height.
+            case space
+        }
+
+        var content: Content
+        /// The room it takes, top to bottom.
+        var height: CGFloat
+    }
+
+    /// The name of the attribute that says which segment of its piece a
+    /// stretch of text is: 0 for plain text, n for the piece's nth link.
+    private static let segmentAttribute = NSAttributedString.Key("TextMouthPDFSegment") // l10n: no (an attribute's name)
+
+    // MARK: Drawing a Document
+
+    /// Draws `document` as a new PDF file at `url`, and answers its structure
+    /// and its headings.
+    /// - Throws: `PDFExportError` when Core Graphics makes no file there, and
+    ///   `CancellationError` when stopped: a file half drawn is then left for
+    ///   the caller to remove.
+    static func draw(_ document: ExportDocument, to url: URL, cancellation: BookExportCancellation) throws -> PDFDrawing {
+        var box = CGRect(origin: .zero, size: PDFPageLook.pageSize)
+        var information: [CFString: Any] = [kCGPDFContextCreator: "TextMouth"] // l10n: no (the app's name)
+        if XMLEscaping.hasVisibleText(document.book.title) { information[kCGPDFContextTitle] = document.book.title }
+        if let author = document.book.author, XMLEscaping.hasVisibleText(author) { information[kCGPDFContextAuthor] = author }
+        guard let context = CGContext(url as CFURL, mediaBox: &box, information as CFDictionary) else {
+            throw PDFExportError(detail: "Core Graphics made no PDF context") // l10n: no (log text)
+        }
+        let composer = PDFPageComposer(context: context, cancellation: cancellation)
+        // The file is ended however the drawing ends, so nothing is left open.
+        defer {
+            composer.endPage()
+            context.closePDF()
+        }
+        try composer.compose(document)
+        composer.endPage()
+        composer.addOutline()
+        context.addDocumentMetadata(PDFDocumentMetadata.packet(for: document.book, outline: composer.outline) as CFData)
+        return PDFDrawing(structure: composer.structure, outline: composer.outline)
+    }
+
+    /// A composer that draws into `context`.
+    private init(context: CGContext, cancellation: BookExportCancellation) {
+        self.context = context
+        self.cancellation = cancellation
+    }
+
+    /// Draws the title heading and every block of `document`. A document
+    /// with nothing to draw is one empty page, since a PDF has at least one.
+    private func compose(_ document: ExportDocument) throws {
+        try cancellation.checkCancelled()
+        beginPage()
+        if let title = document.titleHeading {
+            try draw(.heading(title), in: PDFStructure.document, indent: 0)
+        }
+        try draw(document.blocks, in: PDFStructure.document, indent: 0)
+    }
+
+    // MARK: Pages
+
+    /// Opens the next page.
+    private func beginPage() {
+        context.beginPDFPage(nil)
+        context.textMatrix = .identity
+        structure.beginPage()
+        pageIsOpen = true
+        pageIsFresh = true
+        y = PDFPageLook.pageSize.height - PDFPageLook.margin
+    }
+
+    /// Ends the page that is open, if one is: closes the sequence that is
+    /// open, and draws the page's number, an artifact, under the text.
+    private func endPage() {
+        guard pageIsOpen else { return }
+        closeMark()
+        openArtifact()
+        let number = CTLineCreateWithAttributedString(NSAttributedString(
+            string: String(structure.pages.count), attributes: attributes(font: font(TextStyle(size: PDFPageLook.codeSize)), segment: 0)
+        ))
+        let width = CTLineGetTypographicBounds(number, nil, nil, nil)
+        context.textPosition = CGPoint(x: (PDFPageLook.pageSize.width - CGFloat(width)) / 2, y: PDFPageLook.pageNumberBaseline)
+        CTLineDraw(number, context)
+        closeMark()
+        context.endPDFPage()
+        pageIsOpen = false
+    }
+
+    /// Ends the page and opens the next, unless the export is to stop.
+    private func newPage() throws {
+        endPage()
+        try cancellation.checkCancelled()
+        beginPage()
+    }
+
+    /// Goes to a new page when `height` does not fit under what is drawn on
+    /// this one. On a page with nothing on it yet, it stays: what does not
+    /// fit a whole page is drawn all the same.
+    private func ensureRoom(for height: CGFloat) throws {
+        if y - height < PDFPageLook.margin, !pageIsFresh {
+            try newPage()
+        }
+    }
+
+    /// Leaves `space` before the next thing, but not at the top of a page.
+    private func addSpace(_ space: CGFloat) {
+        if !pageIsFresh { y -= space }
+    }
+
+    // MARK: Marked Content
+
+    /// Makes the open sequence real content of `element`, closing another
+    /// that is open.
+    private func openContent(of element: Int) {
+        if let openMark, openMark.owner == element { return }
+        closeMark()
+        CGPDFContextBeginTag(context, .paragraph, [:] as CFDictionary)
+        openMark = OpenMark(owner: element, place: structure.addContent(to: element))
+    }
+
+    /// Opens a sequence that is an artifact, closing another that is open.
+    private func openArtifact() {
+        closeMark()
+        CGPDFContextBeginTag(context, .paragraph, [:] as CFDictionary)
+        structure.addArtifact()
+        openMark = OpenMark(owner: nil)
+    }
+
+    /// Closes the sequence that is open, if one is. Content that holds text
+    /// written from right to left says its exact words, since its glyphs are
+    /// drawn in the order they are seen, not the order they are read.
+    private func closeMark() {
+        guard let mark = openMark else { return }
+        CGPDFContextEndTag(context)
+        openMark = nil
+        if let owner = mark.owner, mark.text.unicodeScalars.contains(where: \.isWrittenFromTheRight) {
+            structure.wrapContent(at: mark.place, of: owner, inSpanSaying: mark.text)
+        }
+    }
+
+    // MARK: Blocks
+
+    /// Draws `blocks`, one under another, as kids of `parent`, set `indent`
+    /// points in from the left margin.
+    private func draw(_ blocks: [ExportBlock], in parent: Int, indent: CGFloat) throws {
+        for block in blocks {
+            try cancellation.checkCancelled()
+            // Core Text's lines are freed block by block, not at the book's end.
+            try autoreleasepool {
+                try draw(block, in: parent, indent: indent)
+            }
+        }
+    }
+
+    /// Draws one block as a kid of `parent`.
+    private func draw(_ block: ExportBlock, in parent: Int, indent: CGFloat) throws {
+        let width = PDFPageLook.textWidth - indent
+        let left = PDFPageLook.margin + indent
+        switch block {
+        case .heading(let heading):
+            let level = WordProcessorLook.headingLevel(heading.level)
+            let style = TextStyle(size: PDFPageLook.headingSize(level: level), isStrong: true)
+            let items = inlineItems(of: heading.runs, style: style, width: width, tallest: PDFPageLook.textHeight)
+            guard let first = items.first else { return }
+            addSpace(PDFPageLook.headingSpace)
+            // A heading is kept on the page of the text it heads: it moves
+            // on when two lines of text would not fit under it.
+            let withText = items.reduce(0) { $0 + $1.height } + 2 * lineHeight(of: font(TextStyle()))
+            try ensureRoom(for: withText <= PDFPageLook.textHeight ? withText : first.height)
+            let element = structure.addElement(.heading(level: level), in: parent)
+            outline.append(PDFOutlineEntry(
+                level: level, title: Self.oneLine(heading.plainText), page: structure.pages.count,
+                box: CGRect(x: left, y: y - first.height, width: width, height: first.height)
+            ))
+            try place(items, owner: element, left: left)
+            addSpace(PDFPageLook.paragraphSpace)
+
+        case .paragraph(let runs):
+            let items = inlineItems(of: runs, style: TextStyle(), width: width, tallest: PDFPageLook.textHeight)
+            guard !items.isEmpty else { return }
+            try place(items, owner: structure.addElement(.paragraph, in: parent), left: left)
+            addSpace(PDFPageLook.paragraphSpace)
+
+        case .list(let list):
+            let listElement = structure.addElement(.list, in: parent, attribute: .list(isOrdered: list.isOrdered))
+            for (item, number) in zip(list.items, list.numbers) {
+                try cancellation.checkCancelled()
+                // A mark still waiting is the mark of an item that begins with this list.
+                try drawPendingLabel()
+                let itemElement = structure.addElement(.listItem, in: listElement)
+                let label = structure.addElement(.label, in: itemElement)
+                let body = structure.addElement(.listBody, in: itemElement)
+                pendingLabel = PendingLabel(text: WordProcessorLook.mark(of: number, in: list), element: label, x: left)
+                try draw(item.blocks, in: body, indent: indent + PDFPageLook.listStep)
+                // An item with nothing to read still shows its mark.
+                try drawPendingLabel()
+            }
+
+        case .blockQuote(let quoted):
+            let quote = structure.addElement(.blockQuote, in: parent)
+            try draw(quoted, in: quote, indent: indent + PDFPageLook.quoteStep)
+
+        case .codeBlock(let code):
+            // Code is a paragraph that holds a code element, since PDF's code
+            // is a part of a line (ISO 32000-1, 14.8.4.4).
+            let paragraph = structure.addElement(.paragraph, in: parent)
+            let element = structure.addElement(.code, in: paragraph)
+            let style = TextStyle(size: PDFPageLook.codeSize, isCode: true)
+            for line in code.split(separator: "\n", omittingEmptySubsequences: false) {
+                var items = inlineItems(of: [ExportRun(String(line))], style: style, width: width, tallest: PDFPageLook.textHeight)
+                if items.isEmpty { items = [Item(content: .space, height: lineHeight(of: font(style)))] }
+                try place(items, owner: element, left: left)
+                // The lines of code are apart in the words the content says, too.
+                openMark?.text += "\n"
+            }
+            closeMark()
+            addSpace(PDFPageLook.paragraphSpace)
+
+        case .thematicBreak:
+            try drawPendingLabel()
+            try ensureRoom(for: PDFPageLook.breakHeight)
+            openArtifact()
+            let middle = y - PDFPageLook.breakHeight / 2
+            context.setLineWidth(0.5)
+            context.move(to: CGPoint(x: left + width / 3, y: middle))
+            context.addLine(to: CGPoint(x: left + 2 * width / 3, y: middle))
+            context.strokePath()
+            closeMark()
+            y -= PDFPageLook.breakHeight
+            pageIsFresh = false
+            addSpace(PDFPageLook.paragraphSpace)
+
+        case .table(let table):
+            try draw(table, in: parent, left: left, width: width)
+
+        case .pageBreak, .navigationTarget:
+            // The walk for a PDF keeps neither (`PDFExportWriter.walkOptions`).
+            break
+        }
+    }
+
+    /// Draws `items` one under another from the left edge `left`, as content
+    /// of `owner`, each on the next page when it does not fit this one.
+    private func place(_ items: [Item], owner: Int, left: CGFloat) throws {
+        for item in items {
+            // A mark beside which no line can stand gets a line of its own first.
+            if case .picture = item.content { try drawPendingLabel() }
+            try ensureRoom(for: item.height)
+            draw(item, owner: owner, left: left, top: y)
+            y -= item.height
+            pageIsFresh = false
+        }
+    }
+
+    // MARK: Tables
+
+    /// Draws `table` as a kid of `parent`: a grid of columns of one width, a
+    /// row moving to the next page whole when it fits a page, and going on
+    /// over the page's end when it does not. The first row's cells are header
+    /// cells that head their columns when the table has a header row.
+    private func draw(_ table: ExportTable, in parent: Int, left: CGFloat, width: CGFloat) throws {
+        let columnCount = table.rows.map(\.count).max() ?? 0
+        guard columnCount > 0 else { return }
+        try drawPendingLabel()
+        let tableElement = structure.addElement(.table, in: parent)
+        let columnWidth = width / CGFloat(columnCount)
+        let padding = PDFPageLook.cellPadding
+        let contentWidth = max(columnWidth - 2 * padding, PDFPageLook.narrowestCell)
+        // The cells that hold a picture are given as runs; every other as text.
+        var pictureCells: [Int: [ExportRun]] = [:]
+        for cell in table.pictureCells {
+            pictureCells[cell.row * columnCount + cell.column] = cell.runs.filter { !$0.isPlace }
+        }
+
+        for (rowIndex, row) in table.rows.enumerated() {
+            try cancellation.checkCancelled()
+            try autoreleasepool {
+                let isHeader = table.hasHeaderRow && rowIndex == 0
+                let rowElement = structure.addElement(.row, in: tableElement)
+                // Each cell's element, what it holds, and how much of that is drawn.
+                var cells: [(element: Int, items: [Item], drawn: Int)] = []
+                for column in 0..<columnCount {
+                    let element = structure.addElement(
+                        isHeader ? .headerCell : .dataCell, in: rowElement, attribute: isHeader ? .columnHeader : nil
+                    )
+                    let text = column < row.count ? row[column] : ""
+                    let runs = pictureCells[rowIndex * columnCount + column] ?? (text.isEmpty ? [] : [ExportRun(text)])
+                    let items = inlineItems(
+                        of: runs, style: TextStyle(isStrong: isHeader), width: contentWidth,
+                        tallest: PDFPageLook.textHeight - 2 * padding
+                    )
+                    cells.append((element, items, 0))
+                }
+
+                // A row that fits a page is not cut by a page's end.
+                let rowHeight = (cells.map { $0.items.reduce(0) { $0 + $1.height } }.max() ?? 0) + 2 * padding
+                if rowHeight <= PDFPageLook.textHeight { try ensureRoom(for: rowHeight) }
+                // The row is drawn in slices, one to a page, until every cell is drawn whole.
+                var isDrawn = false
+                while !isDrawn {
+                    let room = y - PDFPageLook.margin - 2 * padding
+                    // How many more of each cell's items fit, and how tall they are.
+                    var counts = [Int](repeating: 0, count: columnCount)
+                    var heights = [CGFloat](repeating: 0, count: columnCount)
+                    for (column, cell) in cells.enumerated() {
+                        for item in cell.items[cell.drawn...] {
+                            guard heights[column] + item.height <= room else { break }
+                            heights[column] += item.height
+                            counts[column] += 1
+                        }
+                    }
+                    let hasMore = cells.contains { $0.drawn < $0.items.count }
+                    if hasMore, counts.allSatisfy({ $0 == 0 }) {
+                        if !pageIsFresh {
+                            try newPage()
+                            continue
+                        }
+                        // Nothing fits even a whole page: one item of each cell is drawn all the same.
+                        for (column, cell) in cells.enumerated() where cell.drawn < cell.items.count {
+                            counts[column] = 1
+                            heights[column] = cell.items[cell.drawn].height
+                        }
+                    }
+                    let tallest = heights.max() ?? 0
+                    let sliceHeight = (tallest > 0 ? tallest : lineHeight(of: font(TextStyle()))) + 2 * padding
+                    if !hasMore { try ensureRoom(for: sliceHeight) }
+                    for column in cells.indices {
+                        var top = y - padding
+                        let cellLeft = left + CGFloat(column) * columnWidth + padding
+                        for item in cells[column].items[cells[column].drawn..<(cells[column].drawn + counts[column])] {
+                            draw(item, owner: cells[column].element, left: cellLeft, top: top)
+                            top -= item.height
+                        }
+                        cells[column].drawn += counts[column]
+                    }
+                    // The rules around the slice's cells are to be seen, not read.
+                    openArtifact()
+                    context.setLineWidth(0.5)
+                    for column in 0..<columnCount {
+                        context.stroke(CGRect(
+                            x: left + CGFloat(column) * columnWidth, y: y - sliceHeight, width: columnWidth, height: sliceHeight
+                        ))
+                    }
+                    closeMark()
+                    y -= sliceHeight
+                    pageIsFresh = false
+                    isDrawn = cells.allSatisfy { $0.drawn == $0.items.count }
+                    if !isDrawn { try newPage() }
+                }
+            }
+        }
+        addSpace(PDFPageLook.paragraphSpace)
+    }
+
+    // MARK: Drawing an Item
+
+    /// Draws `item` with its top at `top` and its left edge at `left`, as
+    /// content of `owner`: a line's plain words as the owner's own content,
+    /// each of its links as a link element of the owner, and a picture as a
+    /// figure element of the owner, or as an artifact when it says nothing.
+    private func draw(_ item: Item, owner: Int, left: CGFloat, top: CGFloat) {
+        switch item.content {
+        case .space:
+            break
+
+        case let .picture(image, size, alternativeText):
+            let box = CGRect(x: left, y: top - size.height, width: size.width, height: size.height)
+            if XMLEscaping.hasVisibleText(alternativeText) {
+                let figure = structure.addElement(
+                    .figure, in: owner, alternativeText: alternativeText, attribute: .figure(box: box)
+                )
+                closeMark()
+                openContent(of: figure)
+            } else {
+                openArtifact()
+            }
+            context.draw(image, in: box)
+            closeMark()
+
+        case let .line(line, piece, ascent, descent, offset):
+            let baseline = top - (item.height - ascent - descent) / 2 - ascent
+            if let label = pendingLabel {
+                pendingLabel = nil
+                draw(label, baseline: baseline)
+            }
+            let origin = CGPoint(x: left + offset, y: baseline)
+            // The runs are drawn in the order they are read, which for text
+            // written from the right is not the order they are seen.
+            let runs = ((CTLineGetGlyphRuns(line) as NSArray) as? [CTRun] ?? [])
+                .sorted { CTRunGetStringRange($0).location < CTRunGetStringRange($1).location }
+            for run in runs {
+                let range = CTRunGetStringRange(run)
+                let attributes = CTRunGetAttributes(run) as NSDictionary
+                let segment = (attributes[Self.segmentAttribute.rawValue] as? Int) ?? 0
+                let link = piece.links.indices.contains(segment - 1) ? piece.links[segment - 1] : nil
+                var element = owner
+                if link != nil {
+                    element = piece.linkElements[segment] ?? structure.addElement(.link, in: owner)
+                    piece.linkElements[segment] = element
+                }
+                openContent(of: element)
+                // The run's own stretch of the text, held within the text whatever Core Text says.
+                let stretch = NSIntersectionRange(
+                    NSRange(location: range.location, length: range.length), NSRange(location: 0, length: piece.string.length)
+                )
+                openMark?.text += piece.string.substring(with: stretch)
+                context.setFillColor(link == nil ? Self.textColor : Self.linkColor)
+                context.textPosition = origin
+                CTRunDraw(run, context, CFRange(location: 0, length: 0))
+                if let link {
+                    annotate(run, of: link, element: element, origin: origin, ascent: ascent, descent: descent)
+                }
+            }
+        }
+    }
+
+    /// Makes the place where `run`, a part of `link`, was drawn a link to its
+    /// address, underlines it, and records the annotation as the link
+    /// element's. Each call makes one annotation, so that the rewriter finds
+    /// the page's annotations in the order recorded.
+    private func annotate(
+        _ run: CTRun, of link: LinkSegment, element: Int, origin: CGPoint, ascent: CGFloat, descent: CGFloat
+    ) {
+        var first = CGPoint.zero
+        CTRunGetPositions(run, CFRange(location: 0, length: 1), &first)
+        let width = CGFloat(CTRunGetTypographicBounds(run, CFRange(location: 0, length: 0), nil, nil, nil))
+        let box = CGRect(x: origin.x + first.x, y: origin.y - descent, width: width, height: ascent + descent)
+        guard width > 0 else { return }
+        context.setStrokeColor(Self.linkColor)
+        context.setLineWidth(0.5)
+        context.move(to: CGPoint(x: box.minX, y: origin.y - 1.5))
+        context.addLine(to: CGPoint(x: box.maxX, y: origin.y - 1.5))
+        context.strokePath()
+        context.setStrokeColor(Self.textColor)
+        context.setURL(link.url as CFURL, for: box)
+        structure.addAnnotation(to: element, contents: link.words)
+    }
+
+    /// Draws a list item's mark with its baseline at `baseline`, as the
+    /// content of its label element.
+    private func draw(_ label: PendingLabel, baseline: CGFloat) {
+        let line = CTLineCreateWithAttributedString(NSAttributedString(
+            string: label.text, attributes: attributes(font: font(TextStyle()), segment: 0)
+        ))
+        openContent(of: label.element)
+        openMark?.text += label.text
+        context.setFillColor(Self.textColor)
+        context.textPosition = CGPoint(x: label.x, y: baseline)
+        CTLineDraw(line, context)
+        closeMark()
+    }
+
+    /// Draws the mark that waits, if one does, on a line of its own: the mark
+    /// of an item that begins with something other than a line of text.
+    private func drawPendingLabel() throws {
+        guard let label = pendingLabel else { return }
+        pendingLabel = nil
+        let body = font(TextStyle())
+        let height = lineHeight(of: body)
+        try ensureRoom(for: height)
+        draw(label, baseline: y - (height - CTFontGetAscent(body) - CTFontGetDescent(body)) / 2 - CTFontGetAscent(body))
+        y -= height
+        pageIsFresh = false
+    }
+
+    // MARK: Laying Out
+
+    /// The colour of text, and of links.
+    private static let textColor = CGColor(gray: 0, alpha: 1)
+    private static let linkColor = CGColor(srgbRed: 0.02, green: 0.39, blue: 0.76, alpha: 1)
+
+    /// The items `runs` are laid out as in `width`: the lines of each stretch
+    /// of text, and each picture, no taller than `tallest`, between them. A
+    /// picture whose file cannot be read any more is its words.
+    private func inlineItems(of runs: [ExportRun], style: TextStyle, width: CGFloat, tallest: CGFloat) -> [Item] {
+        var items: [Item] = []
+        let text = NSMutableAttributedString()
+        var links: [LinkSegment] = []
+        /// Lays out the text gathered so far, and begins anew.
+        func flushText() {
+            // A copy: the lines keep their text after the gathering begins anew.
+            items += lines(of: NSAttributedString(attributedString: text), links: links, width: width)
+            text.setAttributedString(NSAttributedString())
+            links = []
+        }
+        for group in runs.linkGroups {
+            // An address that is no URL leaves its words without the link.
+            let url = group.link.flatMap(EPUBLinkAddress.url(from:)).flatMap(URL.init(string:))
+            var segment = 0
+            if let url {
+                links.append(LinkSegment(url: url, words: Self.oneLine(group.runs.filter { $0.picture == nil }.plainText)))
+                segment = links.count
+            }
+            for run in group.runs where !run.isPlace {
+                if let picture = run.picture, let (image, size) = image(of: picture, widest: width, tallest: tallest) {
+                    flushText()
+                    items.append(Item(content: .picture(image, size: size, alternativeText: run.text), height: size.height))
+                    continue
+                }
+                var runStyle = style
+                runStyle.isCode = style.isCode || run.isCode
+                let key = FontKey(
+                    size: runStyle.size, isStrong: style.isStrong || run.isStrong, isEmphasis: run.isEmphasis, isCode: runStyle.isCode
+                )
+                // A hard break is a line separator, which ends a line and no paragraph.
+                text.append(NSAttributedString(
+                    string: run.text.replacingOccurrences(of: "\n", with: "\u{2028}"),
+                    attributes: attributes(font: font(key), segment: segment)
+                ))
+            }
+        }
+        flushText()
+        return items
+    }
+
+    /// The lines `text` breaks into in `width`. Text that opens with a letter
+    /// written from the right is set against the right edge.
+    private func lines(of text: NSAttributedString, links: [LinkSegment], width: CGFloat) -> [Item] {
+        guard text.length > 0 else { return [] }
+        let piece = TextPiece(string: NSString(string: text.string), links: links)
+        let isFromTheRight = ExportTextDirection.opensFromTheRight(text.string)
+        let typesetter = CTTypesetterCreateWithAttributedString(text)
+        var items: [Item] = []
+        var start = 0
+        while start < text.length {
+            let count = max(CTTypesetterSuggestLineBreak(typesetter, start, Double(width)), 1)
+            let line = CTTypesetterCreateLine(typesetter, CFRange(location: start, length: count))
+            var (ascent, descent, leading): (CGFloat, CGFloat, CGFloat) = (0, 0, 0)
+            _ = CTLineGetTypographicBounds(line, &ascent, &descent, &leading)
+            let offset = isFromTheRight ? CGFloat(CTLineGetPenOffsetForFlush(line, 1, Double(width))) : 0
+            items.append(Item(
+                content: .line(line, piece: piece, ascent: ascent, descent: descent, offset: offset),
+                height: ((ascent + descent + leading) * 1.2).rounded(.up)
+            ))
+            start += count
+        }
+        return items
+    }
+
+    /// The attributes of text in `font` that is the segment `segment` of its
+    /// piece. Its colour is the context's, which the drawing sets.
+    private func attributes(font: CTFont, segment: Int) -> [NSAttributedString.Key: Any] {
+        [
+            NSAttributedString.Key(kCTFontAttributeName as String): font,
+            NSAttributedString.Key(kCTForegroundColorFromContextAttributeName as String): true,
+            Self.segmentAttribute: segment,
+        ]
+    }
+
+    /// The room a line of `font` takes.
+    private func lineHeight(of font: CTFont) -> CGFloat {
+        ((CTFontGetAscent(font) + CTFontGetDescent(font) + CTFontGetLeading(font)) * 1.2).rounded(.up)
+    }
+
+    /// The font of text set as `style`.
+    private func font(_ style: TextStyle) -> CTFont {
+        font(FontKey(size: style.size, isStrong: style.isStrong, isEmphasis: false, isCode: style.isCode))
+    }
+
+    /// The font `key` names, made once: the text's or the code's typeface,
+    /// bold and italic where asked and where the typeface has them.
+    private func font(_ key: FontKey) -> CTFont {
+        if let made = fonts[key] { return made }
+        let name = key.isCode ? WordProcessorLook.codeFont : WordProcessorLook.textFont
+        var made = CTFontCreateWithName(name as CFString, key.size, nil)
+        var traits: CTFontSymbolicTraits = []
+        if key.isStrong { traits.insert(.traitBold) }
+        if key.isEmphasis { traits.insert(.traitItalic) }
+        if !traits.isEmpty, let styled = CTFontCreateCopyWithSymbolicTraits(made, key.size, nil, traits, traits) {
+            made = styled
+        }
+        fonts[key] = made
+        return made
+    }
+
+    /// The picture `picture` holds, read now and scaled down as it is read
+    /// when it is very large, with the size it is drawn at: its own, a pixel
+    /// three quarters of a point, made smaller to fit `widest` and `tallest`.
+    /// Nil when the picture's file can no longer be read as a picture.
+    private func image(of picture: ExportPicture, widest: CGFloat, tallest: CGFloat) -> (CGImage, CGSize)? {
+        guard let bytes = picture.bytes(),
+              let source = CGImageSourceCreateWithData(bytes as CFData, nil) else { return nil }
+        let options: [CFString: Any] = [
+            kCGImageSourceCreateThumbnailFromImageAlways: true,
+            kCGImageSourceCreateThumbnailWithTransform: true,
+            kCGImageSourceThumbnailMaxPixelSize: PDFPageLook.mostPicturePixels,
+        ]
+        guard let image = CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary),
+              image.width > 0, image.height > 0 else { return nil }
+        var size = CGSize(
+            width: CGFloat(image.width) * PDFPageLook.pointsPerPixel, height: CGFloat(image.height) * PDFPageLook.pointsPerPixel
+        )
+        let scale = min(1, widest / size.width, tallest / size.height)
+        size = CGSize(width: size.width * scale, height: size.height * scale)
+        return (image, size)
+    }
+
+    /// `text` on one line: every run of white space, line ends included, one space.
+    private static func oneLine(_ text: String) -> String {
+        text.split(whereSeparator: \.isWhitespace).joined(separator: " ")
+    }
+
+    // MARK: The Outline
+
+    /// Gives the PDF its outline: the headings drawn, each under the heading
+    /// before it of a lower level, each leading to its place on its page. A
+    /// book without a heading gets none.
+    private func addOutline() {
+        guard !outline.isEmpty else { return }
+        let root = NSMutableDictionary()
+        // The entries that may hold the next, the innermost last.
+        var open: [(level: Int, entry: NSMutableDictionary)] = [(0, root)]
+        for heading in outline {
+            while let last = open.last, last.level >= heading.level, open.count > 1 { open.removeLast() }
+            let entry = NSMutableDictionary()
+            entry[kCGPDFOutlineTitle] = heading.title
+            entry[kCGPDFOutlineDestination] = heading.page
+            entry[kCGPDFOutlineDestinationRect] = heading.box.dictionaryRepresentation
+            let parent = open[open.count - 1].entry
+            let children = parent[kCGPDFOutlineChildren] as? NSMutableArray ?? NSMutableArray()
+            children.add(entry)
+            parent[kCGPDFOutlineChildren] = children
+            open.append((heading.level, entry))
+        }
+        CGPDFContextSetOutline(context, root as CFDictionary)
+    }
+}
