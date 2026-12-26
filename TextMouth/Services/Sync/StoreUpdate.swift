@@ -606,6 +606,81 @@ extension StoreFetch {
         return Self.pointer(in: package) ?? pointer
     }
 
+    /// Makes the package at `package` the book `bookID`'s, which uses it too, where its pointer names a book that has left it
+    /// (B328). The sync goes by the pointer, so it passed by the book that stayed. The pointer then names the version of
+    /// `bookID` that this device holds, `held`, or `newest` where that isn't known, as after Stop Syncing.
+    ///
+    /// Nothing changes but the pointer, which is written last. After a stop it still names the former book, and the next
+    /// sync begins again.
+    ///
+    /// The package can hold more than that version: what was done in it since went up as the former book's, if at all.
+    /// - A file with other bytes counts as changed here. It gets no time, so the next backup reads it and sends it.
+    /// - A file that is gone counts as away, and a download brings it back. Another device's version of the former book can
+    ///   have taken it, while this book has it there still. But an audio edit or a conversion is for every book of the
+    ///   package, and gives the new file the old one's name with another extension: the old one was replaced.
+    /// - Throws: `UpdateDeferred` while a file is away that only the former book's folder has. A download brings it by the
+    ///   pointer as it is.
+    func handOver(
+        _ package: URL, to bookID: UUID, holding held: String?, newest: String,
+        mayFetch: @Sendable (_ bytes: Int64) -> Bool = { _ in true }, mayReplace: @Sendable () async -> Bool = { true }
+    ) async throws {
+        // Only the former book's copy can tell what a power cut left of a file from a change (B174).
+        try await restoreRemnants(in: package, mayFetch: mayFetch, mayReplace: mayReplace)
+        guard let former = Self.pointer(in: package) else { throw PackageGone() }
+        let version = held ?? newest
+        let (manifest, unheld) = try await storedManifest(named: version, of: bookID).split(forVolumeOf: package, holding: former)
+        let known = Dictionary(former.files.map { ($0.path, $0) }, uniquingKeysWith: { first, _ in first })
+        let digests = Dictionary(manifest.files.map { ($0.path, $0.sha256) }, uniquingKeysWith: { first, _ in first })
+        guard former.files.allSatisfy({ $0.onThisDevice || !$0.travels || $0.sha256 == digests[$0.path] }) else { throw UpdateDeferred() }
+
+        /// What an edited or converted track keeps of its path; nil for a file that is no audio.
+        func track(_ path: String) -> String? {
+            let path = path as NSString
+            return BookFormat.audio.fileExtensions.contains(path.pathExtension.lowercased()) ? path.deletingPathExtension : nil
+        }
+        let newTracks = Dictionary(
+            former.files.filter { digests[$0.path] == nil }.compactMap { file in track(file.path).map { ($0, file.path) } },
+            uniquingKeysWith: min
+        )
+        var deleted = former.deleted ?? [:]
+        for file in manifest.files where known[file.path] == nil && Self.isGone(file.path, in: package) {
+            deleted[file.path] = track(file.path).flatMap { newTracks[$0] }
+        }
+        let files = manifest.files.map { file in
+            if let known = known[file.path], known.sha256 == file.sha256 {
+                return file.pointerEntry(here: known.onThisDevice, modified: known.modified)
+            }
+            return file.pointerEntry(here: !file.travels || deleted[file.path] != nil || !Self.isGone(file.path, in: package))
+        }
+        var pointer = StorePointer(
+            formatVersion: SyncFormats.currentVersion, storeID: storeID, bookID: bookID, manifest: version, uploaded: version,
+            files: files, deleted: deleted, madeFrom: manifest.madeFrom, madeWithout: manifest.madeWithout,
+            // Who made that version isn't known here, and a kept copy too many is better than one too few (B161).
+            madeHere: true, unheld: unheld.isEmpty ? nil : unheld
+        )
+        if held == nil {
+            // A file here can then be of an older version. It isn't to go out over the newest, so it counts as away, and a
+            // download keeps it beside that one.
+            let bookFolder = folder.bookFolder(bookID)
+            for (index, file) in files.enumerated() where file.onThisDevice && file.travels && file.modified == 0 {
+                guard case .holding(let digest) = try Self.localFile(at: file.path, in: package), digest != file.sha256 else { continue }
+                let url = package.appendingPathComponent(file.path)
+                pointer.files[index].onThisDevice = try !mayBeOlderDownload(url, digest: digest, in: bookFolder)
+            }
+        }
+        // The book's file here can be one that another device gave the former book, or that was changed beside another
+        // device's change. So the others keep theirs, and say so (FU104).
+        if held == nil || former.madeHere != true, try Self.holdsOwnBookFile(pointer, in: package) {
+            pointer.madeWithout = [version] + (manifest.madeWithout ?? [])
+        }
+
+        // A download begun while the version was read goes by the pointer as it is.
+        guard await mayReplace() else { throw UpdateDeferred() }
+        try Self.requirePackage(package, holding: former)
+        try Self.write(pointer, in: package)
+        DiagnosticLog.event(.storage, "SYNC_RUN: a package whose pointer named a book that has left it is the other book's now") // l10n: no (debug log text)
+    }
+
     /// The paths of the book's own files in the package at `package`, whether or not a pointer lists them. None for a
     /// package that holds a link: none of it is ever sent, so nothing in it stands against another device's file.
     private static func contentPaths(of package: URL, source: String?) throws -> [String] {
