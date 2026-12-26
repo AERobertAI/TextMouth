@@ -26,11 +26,26 @@ struct CollectionImportObservers {
 
 extension FileImportService {
 
+    /// Compare exactly what attaching the caption would store, including word timings.
+    /// A missing, damaged, truncated or stale transcript cannot prove a match.
+    private static func holdsCaption(
+        _ caption: TranscriptPairing.FoundFile, in verified: (package: URL, hash: String)?
+    ) -> Bool {
+        guard let verified, case .found(let transcript) = TranscriptStore.read(from: verified.package),
+              transcript.files.count == 1, let track = transcript.files.first,
+              track.fingerprint.digest == verified.hash,
+              let document = try? TimedTextReader.read(fileAt: caption.url, as: caption.format),
+              document.skippedCueCount == 0, document.cutCueCount == 0 else { return false }
+        return track.sentences == document.sentences
+    }
+
     /// A duplicate's checksum covers its own file alone. Its import would
     /// have taken these other files with it, so skipping it can leave the
     /// archive as their only copy (B284). Use the same lookups as staging
     /// and transcript pairing, before the extraction directory goes away.
-    static func companionsLeftOut(beside skipped: [URL], takenBy imported: [URL]) -> [ZipImportFailure] {
+    static func companionsLeftOut(
+        beside skipped: [URL], takenBy imported: [URL], verified: [URL: (package: URL, hash: String)] = [:]
+    ) -> [ZipImportFailure] {
         guard !skipped.isEmpty else { return [] }
 
         /// The companions of one file, spelled as they are on disk.
@@ -39,7 +54,8 @@ extension FileImportService {
             guard format == .audio || format == .mobi else { return [] }
             var files: [URL] = []
             if format == .audio,
-               let transcript = TranscriptPairing.besideFile(file).foundFile(forTrack: file.lastPathComponent) {
+               let transcript = TranscriptPairing.besideFile(file).foundFile(forTrack: file.lastPathComponent),
+               !holdsCaption(transcript, in: verified[file]) {
                 files.append(file.deletingLastPathComponent().appendingPathComponent(transcript.name))
             }
             let other = format == .audio ? OwnAudioConverter.companion(of: file) : KindlePageFile.companion(of: file)

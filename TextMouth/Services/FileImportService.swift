@@ -3120,6 +3120,9 @@ enum FileImportService {
         // A book's checksum covers none of the files beside it. Only a
         // successful import can account for a shared companion (B284).
         var skippedFiles: [URL] = []
+        // Keep the proof with the hash for later copies of this recording.
+        var verifiedAudio: [String: URL] = [:]
+        var skippedAudio: [URL: (package: URL, hash: String)] = [:]
         var importedFiles: [URL] = []
         // Whether one of them may not be in the library after all (B254).
         var skippedUnproven = false
@@ -3138,7 +3141,7 @@ enum FileImportService {
         func result(cancellation: ZipImportCancellation? = nil) -> ZipImportResult {
             ZipImportResult(
                 books: books,
-                failures: failures + companionsLeftOut(beside: skippedFiles, takenBy: importedFiles),
+                failures: failures + companionsLeftOut(beside: skippedFiles, takenBy: importedFiles, verified: skippedAudio),
                 notices: notices,
                 lacksSound: lacksSound,
                 incompleteBooks: incompleteBooks,
@@ -3193,6 +3196,7 @@ enum FileImportService {
             if let hash, unprovenHashes.remove(hash) != nil {
                 switch match(hash) {
                 case .held: break
+                case .heldAudio(let package): verifiedAudio[hash] = package
                 case .unproven: skippedUnproven = true
                 case .none:
                     seenHashes.remove(hash)
@@ -3201,6 +3205,9 @@ enum FileImportService {
             }
             if isKnownChecksum || isListedBook {
                 skippedFiles.append(fileURL)
+                if let hash, let directory = verifiedAudio[hash] {
+                    skippedAudio[fileURL] = (directory, hash)
+                }
                 // A package can hold another file of the listed book, and
                 // places, notes and an edited text of its own.
                 if package != nil { skippedUnproven = true }

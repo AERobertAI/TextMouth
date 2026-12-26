@@ -552,6 +552,8 @@ struct BookFileReading: Equatable, Sendable {
 enum LibraryChecksumMatch: Equatable, Sendable {
     /// A book holds that very file.
     case held
+    /// A verified recording. Its package can also prove that a caption is already present (B284).
+    case heldAudio(package: URL)
     /// A book's row has the checksum, and its files can't show whether they are that file's: they are in the cloud, can't
     /// be read, or were made from it.
     case unproven

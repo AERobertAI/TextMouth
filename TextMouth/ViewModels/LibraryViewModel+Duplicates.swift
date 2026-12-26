@@ -102,7 +102,10 @@ extension LibraryViewModel {
         var match = LibraryChecksumMatch.none
         for book in books {
             switch checkChecksum(of: book) {
-            case .isTheFiles: match = .held
+            case .isTheFiles:
+                // Prefer a recording if another format happens to have the same bytes.
+                if case .heldAudio = match { break }
+                match = book.format.isAudio ? .heldAudio(package: book.tmbDirectory) : .held
             case .isUnproven, nil: if match == .none { match = .unproven }
             case .isAnothers: break
             }

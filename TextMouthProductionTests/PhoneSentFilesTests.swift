@@ -256,12 +256,17 @@ final class PhoneSentFilesTests: XCTestCase {
     }
 
     /// Import the ZIP when the library already has its recording.
-    private func importDuplicateTrack(withTranscript: Bool) throws {
+    private func importDuplicateTrack(withTranscript: Bool, existingEnd: String? = nil) throws {
         keepDeletionsOutOfTheTrash()
         useAfterImportingBehavior(.deleteAfterImport)
         let model = try makeLibrary()
         let (archive, track) = try mixedArchive(withTranscript: withTranscript)
         defer { try? FileManager.default.removeItem(at: archive) }
+        // Same recording and words. Even a one millisecond change matters.
+        if let existingEnd {
+            let caption = "WEBVTT\n\n00:00.000 --> 00:00.\(existingEnd)\nPlatform two.\n"
+            try Data(caption.utf8).write(to: track.deletingPathExtension().appendingPathExtension("vtt"))
+        }
         let existing = try FileImportService.importFile(from: track)
         model.library = Library(books: [existing])
         let original = try Data(contentsOf: archive)
@@ -280,10 +285,11 @@ final class PhoneSentFilesTests: XCTestCase {
         let result = try XCTUnwrap(report)
         XCTAssertEqual(result.skippedDuplicates, 1)
         XCTAssertEqual(result.books.map(\.format), [.txt])
-        XCTAssertFalse(TranscriptStore.hasTranscript(of: existing))
-        XCTAssertEqual(whole, !withTranscript)
+        XCTAssertEqual(TranscriptStore.hasTranscript(of: existing), existingEnd != nil)
+        let leftOut = withTranscript && existingEnd != "800"
+        XCTAssertEqual(whole, !leftOut)
         XCTAssertTrue(model.importDecisions.isEmpty)
-        if withTranscript {
+        if leftOut {
             XCTAssertEqual(try Data(contentsOf: archive), original)
             XCTAssertEqual(result.failures.map(\.fileName), ["Talk.VTT"])
             let message = try XCTUnwrap(model.errorMessage)
@@ -304,6 +310,16 @@ final class PhoneSentFilesTests: XCTestCase {
     /// A verified duplicate alone leaves nothing out of the library.
     func testDuplicateTrackLetsTheCompleteZIPGo() throws {
         try importDuplicateTrack(withTranscript: false)
+    }
+
+    /// A full copy of the same transcript in the verified book lets the archive go.
+    func testIdenticalTimedTranscriptLetsTheCompleteZIPGo() throws {
+        try importDuplicateTrack(withTranscript: true, existingEnd: "800")
+    }
+
+    /// A corrected cue is new even when the words did not change.
+    func testRetimedTranscriptKeepsTheZIP() throws {
+        try importDuplicateTrack(withTranscript: true, existingEnd: "799")
     }
 
     /// Another copy joins after extraction, before the new books are listed.
