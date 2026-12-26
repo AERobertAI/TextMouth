@@ -301,6 +301,28 @@ final class FeedParserTests: XCTestCase {
         XCTAssertTrue(control.items[safe: 0]?.summary?.text.hasPrefix("bad") ?? false)
     }
 
+    /// A long description with many inline tags closes exactly once.
+    /// The item after it keeps its own plain words in either reading.
+    func testALongDescriptionEndsBeforeTheNextItem() throws {
+        let entry = #"<p>Keep <em lang="en">both</em> keys.</p>"#
+        let note = String(repeating: entry, count: 1_000)
+        for (title, damaged) in [("Keys and locks", false), ("Keys & locks", true)] {
+            let rss = """
+            <rss version="2.0"><channel><title>\(title)</title>
+            <item><title>One</title><description>\(note)</description></item>
+            <item><title>Two</title><description>Later.</description></item>
+            </channel></rss>
+            """
+            let feed = try FeedParser.parse(Data(rss.utf8), baseURL: nil)
+            XCTAssertEqual(feed.repair != nil, damaged)
+            XCTAssertEqual(feed.items.map(\.title), ["One", "Two"])
+            let first = try XCTUnwrap(feed.items.first?.summary)
+            XCTAssertEqual(first.kind, .html)
+            XCTAssertTrue(first.text.utf8.elementsEqual(note.utf8), "The inline markup changed in \(title)")
+            XCTAssertEqual(feed.items.last?.summary, FeedTextSource(text: "Later.", kind: .unknown))
+        }
+    }
+
     /// A feed cut short keeps the items it holds whole, and the repair says
     /// how many the strict reading had read before the fault.
     func testATruncatedFeedKeepsItsCompleteItems() throws {
