@@ -355,7 +355,7 @@ final class PlaybackUITests: TextMouthUITestCase {
         // The reader can already be in the tree behind the sheet. Judge
         // its timer only after the sheet has actually closed.
         closeSheet(titled: "Sleep Timer", with: "Close", in: app)
-        XCTAssertTrue(app.buttons["Book Actions"].waitForExistence(timeout: Self.patience), "No Book Actions back on the reader")
+        XCTAssertTrue(app.buttons["Book Actions"].becomesHittable(within: Self.patience), "No Book Actions back on the reader")
         XCTAssertTrue(
             app.buttons["Sleep Timer"].waitForNonExistence(timeout: Self.patience),
             "The Sleep Timer stayed on the reader after Cancel Timer, reading \"\(value(of: app.buttons["Sleep Timer"]))\""

@@ -247,12 +247,17 @@ class TextMouthUITestCase: XCTestCase {
 
     /// Close both the question and the editor. The text can disappear
     /// behind the alert and return as it closes if Discard does nothing.
+    /// Require an accessible control on the screen underneath before judging absence.
     func discardChanges(
-        answering question: XCUIElement, closing editor: XCUIElement, in app: XCUIApplication,
+        answering question: XCUIElement, closing editor: XCUIElement, returningTo control: XCUIElement, in app: XCUIApplication,
         file: StaticString = #filePath, line: UInt = #line
     ) {
         question.buttons["Discard"].tap()
         XCTAssertTrue(question.disappears(within: Self.patience), "Discard left the question open", file: file, line: line)
+        XCTAssertTrue(
+            control.becomesHittable(within: Self.patience),
+            "Discard did not return to the screen underneath:\n\(app.debugDescription)", file: file, line: line
+        )
         XCTAssertTrue(
             editor.waitForNonExistence(timeout: Self.patience),
             "Discard left the editor open:\n\(app.debugDescription)", file: file, line: line

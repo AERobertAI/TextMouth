@@ -126,8 +126,7 @@ final class FileEditorUITests: TextMouthUITestCase {
 
         app.buttons["Cancel"].tap()
         XCTAssertTrue(question.appears(within: Self.patience), "Cancel did not ask again")
-        discardChanges(answering: question, closing: area, in: app)
-        XCTAssertTrue(app.buttons["Play"].appears(within: Self.patience), "The reader is not under the editor")
+        discardChanges(answering: question, closing: area, returningTo: app.buttons["Play"], in: app)
     }
 
     /// Save takes a change typed into a book's text: the editor closes back
@@ -178,7 +177,10 @@ final class FileEditorUITests: TextMouthUITestCase {
         app.buttons["Cancel"].tap()
         let question = app.alerts["Discard your changes?"]
         XCTAssertTrue(question.appears(within: Self.patience), "Cancel asked nothing after a refused save:\n\(app.debugDescription)")
-        discardChanges(answering: question, closing: app.navigationBars["Interface Text"], in: app)
+        discardChanges(
+            answering: question, closing: app.navigationBars["Interface Text"],
+            returningTo: app.navigationBars["Settings"].buttons.firstMatch, in: app
+        )
     }
 
     /// Settings has Edit Interface Text… above Export Interface Text…; it
