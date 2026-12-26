@@ -13,6 +13,7 @@ final class UnmarkedUnicodeTests: XCTestCase {
     func testShortEastAsianAndIndicTextIsRecognized() throws {
         let samples = [
             "他说：“好。”", "中文测试。第二句。", "ブック、オーディオ。", "你好，世界！\n", "그는 “네.”라고 했다.",
+            "中文测试。", "日本語です。",
             "अधिकारकेअंतर्गत", "กรุงเทพมหานคร", "வணக்கம்உலகம்", "தமிழ்மொழி",
             "ਇਹ ਪੰਜਾਬੀ ਦੀ ਇੱਕ ਕਿਤਾਬ ਹੈ।", "આ એક નાનું ગુજરાતી પુસ્તક છે.", "ଏହା ଏକ ଓଡ଼ିଆ ପୁସ୍ତକ।",
             "ఇది ఒక తెలుగు పుస్తకం.", "ഇത് ഒരു മലയാളം പുസ്തകമാണ്.", "ນີ້ແມ່ນປຶ້ມພາສາລາວ.",
@@ -24,6 +25,15 @@ final class UnmarkedUnicodeTests: XCTestCase {
                 XCTAssertEqual(read, DecodedText(text: text, encoding: encoding, basis: .unmarkedUnicode))
             }
         }
+    }
+
+    /// Four pairs of ASCII letters could all be Han. A framing byte alone
+    /// after the printed zero must not turn them into a sentence.
+    func testAnASCIIRecordEndingInSTXStaysASCII() throws {
+        let record = "NOTEBOOK0\u{02}"
+        let read = try TextFileDecoder.decode(Data(record.utf8), fileName: "Record.txt", format: .txt)
+        XCTAssertEqual(read.text, record)
+        XCTAssertEqual(read.encoding, .utf8)
     }
 
     /// The bytes a column of single characters makes are those of a script of

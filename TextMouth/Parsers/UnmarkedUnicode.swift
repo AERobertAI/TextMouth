@@ -202,6 +202,9 @@ extension TextFileDecoder {
             /// how many are Han or kana (`eastAsianKind(of:)`).
             var hangulUnits = 0
             var hanOrKanaUnits = 0
+            /// U+3002 supplies both a control byte and a familiar ending
+            /// for a short Chinese or Japanese sentence.
+            var endsInIdeographicFullStop = false
             /// How many of the units with a nonzero high byte are no East Asian
             /// character or punctuation.
             var otherUnits = 0
@@ -219,6 +222,7 @@ extension TextFileDecoder {
                     markedTamilConsonants += 1
                 }
                 followsTamilConsonant = high == 0x0B && (0x95...0xB9).contains(low)
+                endsInIdeographicFullStop = high == 0x30 && low == 0x02
                 if high != 0 {
                     nonZeroHighBytes += 1
                     if low >= 0x80 { nonZeroHighBytesWithHighBitLow += 1 }
@@ -346,6 +350,11 @@ extension TextFileDecoder {
                   order.hangulUnits == 0 || order.hanOrKanaUnits == 0,
                   order.asciiTextUnits == order.highByteCounts[0] else { return false }
             if order.unitsWithControlBytes >= minimumProof { return true }
+            // A single U+3002 can be the only control byte, as in 日本語です。
+            // Require four letters and at least one non-ASCII byte as well,
+            // so an ASCII record ending in a zero digit and STX cannot win.
+            if order.endsInIdeographicFullStop, order.hanOrKanaUnits >= minimumShortEastAsianUnits,
+               order.nonZeroHighBytesWithHighBitLow > 0 { return true }
             // The bound on zero low bytes of rule 4, and twice its share of low
             // bytes above ASCII, since so little text proves little: half of
             // East Asian characters have one, and Latin text with stray NULs
