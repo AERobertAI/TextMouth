@@ -948,14 +948,17 @@ final class LibrarySearchModel: ObservableObject {
                 let item = cloudOffer.items[index]
                 switch arrival {
                 case .success(let checked):
-                    if checking {
+                    if checking, currentBook(for: item.book, quietly: true) != item.book {
+                        completedCloudBooks.insert(item.book.id)
+                        cloudOffer.failures.insert(.changed)
+                    } else if checking {
                         cloudOffer.items[index] = checked
                     } else {
                         await searchArrival(checked, generation: generation)
                     }
                 case .failure(let reason):
                     cloudOffer.failures.insert(reason)
-                    if reason == .offline || reason == .full || reason == .stalled {
+                    if reason.stopsBatch {
                         group.cancelAll()
                         return
                     }

@@ -64,13 +64,15 @@ enum LibrarySearchWording {
         case .tooLarge: return tooLarge
         case .changed: return bookChanged
         case .offline: return BookCloudError.offline.explanation(in: nil)
-        case .stalled: return SyncWording.fetchStalled
+        case .stalled: return StoreBookStorage.stalledSentence(onCostlyPath: SyncActivity.pathIsCostly)
+        case .busy: return SyncWording.folderBusy
+        case .missingFolder: return SyncWording.statusFolderMissing(device: SyncWording.thisDevice(isPhone: ThisDevice.isPhone))
+        case .laterVersion: return SyncWording.statusLaterVersion
         case .full: return WebSourceWording.noRoom(bytes: nil)
         case .damaged: return SyncWording.fetchDamaged
         case .unavailable: return SyncWording.fetchIncomplete
         }
     }
-
 
     // MARK: - The Window
 

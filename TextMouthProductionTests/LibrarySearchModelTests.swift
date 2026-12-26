@@ -254,7 +254,7 @@ final class LibrarySearchModelTests: XCTestCase {
     /// The bytes that would be expensive or private never have to exist.
     /// Only the manifest and the text blob can satisfy a read in this drive.
     private func cloudFixture(
-        space: LibrarySearchTextSpace = .init(), withText: Bool = true
+        space: LibrarySearchTextSpace = .init(), withText: Bool = true, textExtension: String = "md"
     ) throws -> (LibrarySearchCloud, LibrarySearchCloud.Item, SyncTestDrive, String) {
         let root = try makeSandboxDirectory("CloudSearch")
         let package = root.appendingPathComponent("Example.tmb", isDirectory: true)
@@ -267,7 +267,7 @@ final class LibrarySearchModelTests: XCTestCase {
         let sample = root.appendingPathComponent("sample")
         try bytes.write(to: sample)
         let digest = try FileDigest.sha256(of: sample)
-        let blob = digest + ".md"
+        let blob = SyncNames.blobName(sha256: digest, pathExtension: textExtension)
         let text = StoreManifest.File(path: "content.md", sha256: digest, blob: blob, role: "other", size: Int64(bytes.count))
         let audio = StoreManifest.File(path: "example.m4b", sha256: digest, blob: digest + ".m4b", role: "content", size: 500_000_000)
         let data = try SyncFormats.encode(StoreManifest(formatVersion: 1, bookID: book.id, files: withText ? [text, audio] : [audio]))
@@ -303,13 +303,41 @@ final class LibrarySearchModelTests: XCTestCase {
         XCTAssertEqual(item.book.searchPointer()?.version, item.version)
     }
 
+    /// A manifest can't substitute the original audio for a text. A
+    /// real content.md that arrives after a check wins without a fetch.
+    func testCloudSearchRejectsAudioAndDefersToANewLocalText() async throws {
+        let (bad, audio, refused, _) = try cloudFixture(textExtension: "m4b")
+        do {
+            _ = try await bad.process(audio, checking: true)
+            XCTFail("An audio blob can't be a search text")
+        } catch {
+            XCTAssertEqual(LibrarySearchCloud.Failure.reason(error), .damaged)
+        }
+        XCTAssertEqual(refused.readNames.count, 1)
+        let (cloud, item, drive, _) = try cloudFixture()
+        let checked = try await cloud.process(item, checking: true)
+        let local = Data("A local revision".utf8)
+        try local.write(to: item.book.contentURL)
+        do {
+            _ = try await cloud.process(checked, checking: false)
+            XCTFail("Local text is already present")
+        } catch {
+            XCTAssertEqual(LibrarySearchCloud.Failure.reason(error), .changed)
+        }
+        XCTAssertEqual(drive.readNames.count, 1)
+        XCTAssertEqual(try Data(contentsOf: item.book.contentURL), local)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: cloud.store.url(for: item.book.id).path))
+    }
+
     /// A refused transfer or a book without separate text must leave
     /// neither a partial file nor a downloaded book.
     func testCloudTextRefusalsKeepThePackageAndCacheUntouched() async throws {
-        let reasons: [LibrarySearchCloud.Failure] = [.full, .offline, .stalled, .noText, .damaged]
+        let reasons: [LibrarySearchCloud.Failure] = [.full, .offline, .stalled, .noText, .damaged, .busy, .missingFolder]
         for reason in reasons {
             let space = LibrarySearchTextSpace(freeSpace: { _ in reason == .full ? 0 : 4_000_000_000 })
             let (cloud, item, drive, blob) = try cloudFixture(space: space, withText: reason != .noText)
+            drive.setFolderLost(reason == .missingFolder)
+            drive.setBusy(blob, reason == .busy)
             if reason == .offline || reason == .stalled {
                 drive.setNotDownloaded(blob)
                 drive.setOffline(reason == .offline)

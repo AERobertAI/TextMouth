@@ -98,6 +98,15 @@ struct LibrarySearchCloud: Sendable {
     /// ends the batch too, so the next book doesn't meet the same problem.
     enum Failure: Error, Hashable {
         case noText, changed, offline, stalled, full, damaged, unavailable, tooLarge
+        case busy, missingFolder, laterVersion
+
+        /// Don't keep trying the same unavailable folder for every book.
+        var stopsBatch: Bool {
+            switch self {
+            case .offline, .stalled, .full, .busy, .missingFolder, .laterVersion: true
+            case .noText, .changed, .damaged, .unavailable, .tooLarge: false
+            }
+        }
 
         /// Don't pass a provider's file names, or a device ID, to speech.
         static func reason(_ error: Error) -> Self {
@@ -107,7 +116,10 @@ struct LibrarySearchCloud: Sendable {
             case SyncProblem.offline: return .offline
             case let url as URLError where url.code == .notConnectedToInternet: return .offline
             case SyncProblem.outOfSpace: return .full
-            case SyncProblem.notDownloaded, SyncProblem.folderBusy: return .stalled
+            case SyncProblem.notDownloaded: return .stalled
+            case SyncProblem.folderBusy: return .busy
+            case SyncProblem.folderMissing: return .missingFolder
+            case SyncProblem.laterVersion: return .laterVersion
             case SyncProblem.damaged: return .damaged
             default: return .unavailable
             }
@@ -149,7 +161,10 @@ struct LibrarySearchCloud: Sendable {
         for order in skipped where books.indices.contains(order) {
             if stopped() { break }
             let book = books[order]
-            guard let package = book.packageURL else { continue }
+            guard let package = book.packageURL else {
+                offer.failures.insert(.noText)
+                continue
+            }
             if files.isInCloud(package) {
                 offer.failures.insert(.noText)
             } else if files.isInCloud(book.contentURL) {
@@ -192,13 +207,15 @@ struct LibrarySearchCloud: Sendable {
             if !checking { try await bringDatalessFile(item) }
             return item
         }
-        guard let access, let storeID else { throw Failure.unavailable }
+        guard let access, let storeID else { throw Failure.missingFolder }
         let book = item.book
-        guard let current = book.searchPointer(), current.version == version else { throw Failure.changed }
+        guard let current = book.searchPointer(), current.version == version,
+              current.pointer.storeID == storeID, ContentFileIdentity(of: book.contentURL) == nil else {
+            throw Failure.changed
+        }
         let name = current.pointer.manifest
         let digest = String(name.prefix(64))
-        guard current.pointer.storeID == storeID, SyncNames.isDigest(digest),
-              SyncNames.manifestName(sha256: digest) == name else { throw Failure.unavailable }
+        guard SyncNames.isDigest(digest), SyncNames.manifestName(sha256: digest) == name else { throw Failure.damaged }
         return try await access.withFolder { root in
             let folder = SyncFolder(root: root, access: access)
             let temporary = store.folder.appendingPathComponent(UUID().uuidString, isDirectory: true)
@@ -207,10 +224,18 @@ struct LibrarySearchCloud: Sendable {
             if result.file == nil {
                 let manifest = try await fetch.storedManifest(named: name, of: book.id)
                 let texts = manifest.files.filter { $0.path == PackageFileNames.contentMarkdownFileName }
-                guard let file = texts.first, texts.count == 1, file.role != "content",
+                guard let file = texts.first, texts.count == 1, file.role == "other",
                       file.size > 0 else { throw Failure.noText }
+                // The general manifest check permits any safe extension.
+                // A text-only request must never ask for an audio blob.
+                guard file.blob == SyncNames.blobName(sha256: file.sha256, pathExtension: "md") else {
+                    throw Failure.damaged
+                }
                 guard file.size <= Self.maximumBytes else { throw Failure.tooLarge }
                 guard checking || item.bytes == file.size else { throw Failure.changed }
+                guard book.searchPointer()?.version == version, ContentFileIdentity(of: book.contentURL) == nil else {
+                    throw Failure.changed
+                }
                 result.bytes = file.size
                 result.file = file
             }
