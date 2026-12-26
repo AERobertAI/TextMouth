@@ -143,7 +143,13 @@ enum PageReaderVersions {
             // and a table style's symbol font is read as its signs (DR20), so
             // every .docx book is read again once more.
             return "1.5.0"
-        case .rtf, .rtfd:
+        case .rtfd:
+            // A rich text package is read as rich text is (below), and from
+            // "1.4.0" its attachments too: a picture as a picture, and any
+            // other file named at its place (DR17). Only these books are read
+            // again for it.
+            return "1.4.0"
+        case .rtf:
             // TextMouth's own reader reads rich text (FMT47) instead of
             // textutil: headings from the style sheet, bold and italic, and
             // pages at every \page, \pagebb, and page-starting \sect, so the

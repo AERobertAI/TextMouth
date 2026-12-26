@@ -1828,6 +1828,7 @@ targets:
       - TextMouthProductionTests/PhoneFeedInfoWordingTests.swift
       - TextMouthProductionTests/PhoneFeedRefreshTests.swift
       - TextMouthProductionTests/PhoneFeedSettingsTests.swift
+      - TextMouthProductionTests/RTFDAttachmentTests.swift
       - TextMouthProductionTests/SeededGenerator.swift
       - TextMouthProductionTests/PatienceDiffTests.swift
       - TextMouthProductionTests/PhoneAudioErrorCodeTests.swift
@@ -1984,6 +1985,7 @@ targets:
       - TextMouthProductionTests/TranscriptTestSupport.swift
       - TextMouthModuleTests/UndescribedPictureTests.swift
       - TextMouthProductionTests/UnicodeCoordinateTests.swift
+      - TextMouthProductionTests/UnmarkedUnicodeTests.swift
       - TextMouthProductionTests/ViewsAndWindowsCloudStatesTests.swift
       - TextMouthProductionTests/VoiceOverArrivalTests.swift
       - TextMouthProductionTests/WebAdmissionTests.swift

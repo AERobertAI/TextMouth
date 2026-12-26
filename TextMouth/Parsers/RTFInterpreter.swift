@@ -137,6 +137,19 @@ package struct RTFInterpreter {
     /// The longest property value kept: a description is a sentence or two.
     private static let longestDescription = 16_384
 
+    // MARK: Attachments
+
+    /// Whether the document is the TXT.rtf of an .rtfd package, whose
+    /// attachments are read at their places (DR17).
+    private let readsAttachments: Bool
+    /// The bytes of the name of the attachment being read, and whether a
+    /// control word has ended it.
+    private var attachmentName: [UInt8] = []
+    private var attachmentNameEnded = false
+    /// The longest name kept: a file's name is at most 255 bytes, and Cocoa
+    /// puts a prefix before the name of a second file alike.
+    private static let longestAttachmentName = 1_024
+
     // MARK: Notes
 
     /// What was in hand when a footnote, an endnote, or a shape's text box
@@ -175,6 +188,8 @@ package struct RTFInterpreter {
     /// - Parameters:
     ///   - includesPages: whether page breaks are placed.
     ///   - limit: the most text the document may make.
+    ///   - readsAttachments: whether the document is the text of an .rtfd
+    ///     package, whose attachments are read.
     ///   - checkCancellation: asked now and then while reading, and throws
     ///     to stop; by default it throws `ImportCancelled` when the import
     ///     running on this thread was cancelled (`ImportCancellation`).
@@ -182,8 +197,10 @@ package struct RTFInterpreter {
         bytes: [UInt8],
         includesPages: Bool,
         limit: Int64,
+        readsAttachments: Bool = false,
         checkCancellation: @escaping () throws -> Void = { try ImportCancellation.throwIfCancelled() }
     ) {
+        self.readsAttachments = readsAttachments
         self.checkCancellation = checkCancellation
         tokenizer = RTFTokenizer(bytes: bytes)
         builder = RTFBlockBuilder(includesPages: includesPages, limit: limit)
@@ -451,6 +468,9 @@ package struct RTFInterpreter {
             propertyValue = ""
         case .listText:
             markerText = ""
+        case .attachment:
+            attachmentName = []
+            attachmentNameEnded = false
         case .note:
             beginSideText(isBox: false)
         case .box:
@@ -571,9 +591,47 @@ package struct RTFInterpreter {
         case .attachment:
             // The one character after an attachment stands for it.
             pendingSkip = 1
+            if readsAttachments, parent.isBody { try writeAttachment() }
         default:
             break
         }
+    }
+
+    /// The attachment just named is read where it stands (DR17): a picture as
+    /// a picture without a description, which is all Cocoa's writer keeps of
+    /// one, and any other file as a line that names it. Nothing of the
+    /// package is opened, so a name can lead nowhere. Hidden and deleted text
+    /// holds no attachment.
+    private mutating func writeAttachment() throws {
+        let bytes = attachmentName
+        attachmentName = []
+        guard !state.isUnreadRun else { return }
+        // Cocoa writes a name as UTF-8 whatever the document's code page.
+        let written = String(bytes: bytes, encoding: .utf8) ?? RTFEncodings.decode(bytes, codePage: documentCodePage)
+        // Its last part alone, so that nothing read can name a file outside the package.
+        let file = Self.readable(written.split(separator: "/").last.map(String.init) ?? "")
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+        let name = Self.shownName(ofAttachment: file)
+        guard !name.isEmpty else { return }
+        lastParagraphProperties = state.paragraph
+        if PictureMarkdown.isPictureFileExtension((name as NSString).pathExtension) {
+            // The picture is known by the file's whole name, which tells it
+            // from another of the same shown name, so that three of those are
+            // not taken for one ornament shown three times.
+            try builder.appendPicture(PictureMarkdown.words(description: nil, picture: file))
+        } else {
+            // Spaces keep the line apart from the words around it.
+            try builder.appendText(
+                " " + RTFAttachmentWording.named(name) + " ", bold: false, italic: false, size: state.fontSize
+            )
+        }
+    }
+
+    /// The name a listener hears for the attached file `file`: without the
+    /// prefix Cocoa writes before the name of a second file alike
+    /// ("1__#$!@%!#__Pasted Graphic.png").
+    private static func shownName(ofAttachment file: String) -> String {
+        file.replacingOccurrences(of: #"^\d*__#\$!@%!#__"#, with: "", options: .regularExpression)
     }
 
     /// The property just read, of the latest shape: its description, or that
@@ -610,6 +668,10 @@ package struct RTFInterpreter {
     /// A run of text bytes. ASCII goes straight to the output; other bytes
     /// wait to be decoded together in the code page that applies.
     private mutating func handleText(_ range: Range<Int>) throws {
+        if state.destination == .attachment {
+            addToAttachmentName(tokenizer.bytes[range])
+            return
+        }
         guard !isIgnoringText else {
             flushBytes()
             return
@@ -658,13 +720,25 @@ package struct RTFInterpreter {
 
     /// `\'hh`: a byte that waits for the bytes around it.
     private mutating func handleHexByte(_ byte: UInt8?) {
-        guard let byte, !isIgnoringText else { return }
+        guard let byte else { return }
+        if state.destination == .attachment {
+            addToAttachmentName(CollectionOfOne(byte))
+            return
+        }
+        guard !isIgnoringText else { return }
         if pendingSkip > 0 {
             pendingSkip -= 1
             return
         }
         flushLoneSurrogate()
         byteRun.append(byte)
+    }
+
+    /// Adds `bytes` to the name of the attachment being read, unless a
+    /// control word has ended it.
+    private mutating func addToAttachmentName(_ bytes: some Collection<UInt8>) {
+        guard !attachmentNameEnded, attachmentName.count < Self.longestAttachmentName else { return }
+        attachmentName.append(contentsOf: bytes.prefix(Self.longestAttachmentName - attachmentName.count))
     }
 
     /// Whether the text of this group is read by nothing.
@@ -712,6 +786,9 @@ package struct RTFInterpreter {
             try builder.appendText(words, bold: state.isBold, italic: state.isItalic, size: state.fontSize)
         case .listText:
             if markerText.count < Self.longestName { markerText += text }
+        case .attachment:
+            // The braces and backslashes of a name, written as symbols.
+            addToAttachmentName(text.utf8)
         case .title, .author:
             if infoText.count < Self.longestName { infoText += text }
         case .styleEntry:
@@ -820,7 +897,10 @@ package struct RTFInterpreter {
         case .picture:
             // The number by which the picture's file is known: the same for each picture of it.
             if name == "bliptag", let parameter, !shapes.isEmpty { shapes[shapes.count - 1].file = String(parameter) }
-        case .skipped, .attachment, .shape, .styleSheet, .info:
+        case .attachment:
+            // The first control word after the name ends it.
+            attachmentNameEnded = true
+        case .skipped, .shape, .styleSheet, .info:
             return
         case .fontTable:
             readFontWord(name, parameter)

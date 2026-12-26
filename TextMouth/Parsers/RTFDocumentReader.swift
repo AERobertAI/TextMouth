@@ -22,9 +22,10 @@ import TextMouthBase
 ///   file keeps them, with no heading of their own and no page of their own;
 /// - a picture or shape is read as its description (`wzDescription`), one
 ///   in the line where it stands and a floating one after its paragraph;
-/// - headers, footers, hidden text, text a tracked change deleted, pictures
-///   with no description, and objects are not read, and a field is read for
-///   its result alone.
+/// - headers, footers, hidden text, text a tracked change deleted, and objects
+///   are not read, and a field is read for its result alone;
+/// - in an .rtfd package, an attached picture is read as a picture (DR17),
+///   and any other attached file is named at its place and not read.
 ///
 /// The specification is Microsoft's Rich Text Format 1.9.1 (2008), free to
 /// implement under the Open Specification Promise. The reader is written
@@ -43,7 +44,7 @@ package enum RTFDocumentReader {
 
     /// The HTML document of the rich text at `url`: the file itself, or, for
     /// an `.rtfd` package (`format` is `.rtfd` and `url` is a folder), the
-    /// `TXT.rtf` inside it, whose attachments are left alone.
+    /// `TXT.rtf` inside it, with its attachments read at their places.
     /// - Parameters:
     ///   - format: the format the file's bytes showed (`.rtf` or `.rtfd`).
     ///   - includesPages: whether page-break elements are written.
@@ -61,19 +62,22 @@ package enum RTFDocumentReader {
         guard TextutilSourceCheck.beginsAsRTF(file) else {
             throw TextutilConverter.Failure.unreadable(format)
         }
-        return try html(from: bytes, includesPages: includesPages)
+        // The text of a package is not the file asked for.
+        return try html(from: bytes, includesPages: includesPages, readsAttachments: file != url)
     }
 
     /// The HTML document of the rich text in `data`, which the caller has
-    /// held to the byte limit.
+    /// held to the byte limit; with `readsAttachments`, the text of an .rtfd
+    /// package, whose attachments are read.
     /// - Throws: `TextutilConverter.Failure.unreadable` for groups nested
     ///   too deeply, `DocumentTooLargeError` for text past the limit, and
     ///   `ImportCancelled` when the import running the read was cancelled.
-    package static func html(from data: Data, includesPages: Bool) throws -> String {
+    package static func html(from data: Data, includesPages: Bool, readsAttachments: Bool = false) throws -> String {
         var interpreter = RTFInterpreter(
             bytes: Array(data),
             includesPages: includesPages,
-            limit: DocumentByteLimit.current
+            limit: DocumentByteLimit.current,
+            readsAttachments: readsAttachments
         )
         let document = try interpreter.read()
         // Cancel is heard between the steps as well as inside the parse

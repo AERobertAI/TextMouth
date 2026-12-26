@@ -1,0 +1,74 @@
+import XCTest
+@testable import TextMouth
+@testable import TextMouthParsers
+
+/// The newer rules for UTF-16 without a byte-order mark: the scripts of India
+/// and near them (DR18), and short Chinese, Japanese, and Korean text (DR19).
+/// Nothing here needs more than Foundation, so the iPhone runs these too.
+final class UnmarkedUnicodeTests: XCTestCase {
+
+    /// `text` written without a mark in the byte order of `encoding`.
+    private func unmarkedBytes(of text: String, in encoding: String.Encoding) throws -> Data {
+        try XCTUnwrap(text.data(using: encoding))
+    }
+
+    /// Short Chinese, Japanese, and Korean UTF-16, with too few spaces for the
+    /// rule of anchors (DR19), and short Indic text with no space, are read by
+    /// their control bytes, or by a line end or two among East Asian text.
+    func testShortEastAsianAndIndicTextIsRecognized() throws {
+        let samples = [
+            "他说：“好。”", "中文测试。第二句。", "ブック、オーディオ。", "你好，世界！\n", "그는 “네.”라고 했다.",
+            "अधिकारकेअंतर्गत", "กรุงเทพมหานคร", "வணக்கம்உலகம்",
+        ]
+        var failures: [String] = []
+        for text in samples {
+            for encoding in [String.Encoding.utf16LittleEndian, .utf16BigEndian] {
+                let decoded = try TextFileDecoder.decode(
+                    try unmarkedBytes(of: text, in: encoding), fileName: "Short.txt", format: .txt
+                )
+                if decoded != DecodedText(text: text, encoding: encoding, basis: .unmarkedUnicode) {
+                    failures.append("\(text) as \(TextFileDecoder.name(of: encoding)): read as \(TextFileDecoder.name(of: decoded.encoding)) \(decoded.text.prefix(16).debugDescription)")
+                }
+            }
+        }
+        XCTAssertEqual(failures, [], "short text that was not recognized")
+    }
+
+    /// The bytes a column of single characters makes are those of a script of
+    /// India, its separator the high byte: a few NULs in it, which give the
+    /// anchors of the other rules, still leave it as it was.
+    func testAColumnOfSingleCharactersWithStrayNULsIsNotTakenForIndicText() {
+        var numbers = SeededGenerator(state: 18)
+        var failures: [String] = []
+        let separators = ["\n", "\r\n", "\t", "\u{0C}"]
+        let alphabets = ["abcdefghij", "0123456789", "абвгдежзик"]
+        for separator in separators {
+            for alphabet in alphabets {
+                for count in [8, 16, 40] {
+                    let letters = Array(alphabet)
+                    let text = (0..<count).map { _ in String(letters[Int.random(in: 0..<letters.count, using: &numbers)]) + separator }.joined()
+                    for encoding in [String.Encoding.utf8, .windowsCP1251] {
+                        guard let data = text.data(using: encoding) else { continue }
+                        for nulCount in [0, 1, 2, 4] {
+                            var damaged = data
+                            for _ in 0..<nulCount {
+                                damaged.insert(0, at: Int.random(in: 0...damaged.count, using: &numbers))
+                            }
+                            if let read = TextFileDecoder.unmarkedUnicode(in: damaged) {
+                                failures.append("\(separator.debugDescription) \(alphabet) × \(count), \(nulCount) NULs: \(TextFileDecoder.name(of: read.encoding))")
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        XCTAssertEqual(failures, [], "a column of single characters taken for unmarked Unicode")
+    }
+
+    /// Book Information's Text Encoding pop-up, which both apps show, offers
+    /// both orders of UTF-16, so a missed guess can be put right.
+    func testBothOrdersOfUTF16AreOffered() {
+        XCTAssertTrue(TextEncodingChoices.options.contains(.encoding("utf-16le")))
+        XCTAssertTrue(TextEncodingChoices.options.contains(.encoding("utf-16be")))
+    }
+}
