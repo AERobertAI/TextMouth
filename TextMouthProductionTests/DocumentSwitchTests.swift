@@ -1,3 +1,4 @@
+import SwiftUI
 import XCTest
 @testable import TextMouth
 @testable import TextMouthBase
@@ -148,6 +149,41 @@ final class DocumentSwitchTests: CloudMaintenanceTestCase {
         settings.applyConfigChanges(edit)
         XCTAssertFalse(settings.readsHeadersAndFooters)
         XCTAssertTrue(settings.readsDocumentComments)
+    }
+
+    /// The Playback settings hold a checkbox for each switch, unchecked at
+    /// first, with what it does as its hint, headers before comments, and a
+    /// press turns on that switch alone. Hosted in a frame of its own fixed
+    /// size, tall enough for every section.
+    func testThePlaybackSettingsHaveACheckboxForEachSwitch() throws {
+        let store = makeSandboxedPreferences("document-checkboxes")
+        let settings = SettingsViewModel(
+            notificationCenter: NotificationCenter(), initializeServices: false, userDefaults: store
+        )
+        let size = NSSize(width: 600, height: 2600)
+        let labels = [DocumentWording.readsHeadersAndFooters, DocumentWording.readsComments]
+        func checkboxes(in view: NSView) -> [AccessibleControl] {
+            accessibleControls(in: view).filter { $0.role == .checkBox && labels.contains($0.label) }
+        }
+        func areOn(in view: NSView) -> [Bool?] {
+            checkboxes(in: view).map { ($0.element.accessibilityValue() as? NSNumber)?.boolValue }
+        }
+        try withHostedView(
+            PlaybackSettingsView().environmentObject(settings)
+                .environmentObject(SoundEffectService(preferences: makeSandboxedPreferences("document-tab-sounds"), player: SilentSoundEffectPlayer()))
+                .frame(width: size.width, height: size.height),
+            size: size,
+            until: { checkboxes(in: $0).count == 2 }
+        ) { hostingView in
+            let found = checkboxes(in: hostingView)
+            XCTAssertEqual(found.map(\.label), ["Read headers and footers", "Read comments"])
+            XCTAssertEqual(found.map(\.hint), [DocumentWording.readsHeadersAndFootersHint, DocumentWording.readsCommentsHint])
+            XCTAssertEqual(areOn(in: hostingView), [false, false])
+
+            XCTAssertTrue(try XCTUnwrap(found.last).element.accessibilityPerformPress())
+            XCTAssertTrue(waitUntil { MarginReading.chosen(in: store) == .comments }, "the press turned on \(MarginReading.chosen(in: store))")
+            XCTAssertTrue(waitUntil { areOn(in: hostingView) == [false, true] }, "the checkboxes read \(areOn(in: hostingView))")
+        }
     }
 
     /// How far the library has followed the switches is kept, read back, and
