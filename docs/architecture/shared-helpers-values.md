@@ -170,7 +170,7 @@ TextEncodingChoiceTests pins the words.
 
 - DuplicateReplacement.holdsUnwrittenText(_:of:hasher:) (Services/DuplicateReplacement.swift): the rule for text TextMouth did not write, which is kept beside the text that replaces it (by Replace Existing and by a re-read in another encoding);
 - `KeptCopyWording.kept` and `KeptCopyWording.keeps` (Phone/PhoneKeptCopy.swift): the sentences that say where a replaced or refused text was saved, and beforehand that edited text will be saved under Kept Copies;
-- and PackageFileBeforeInstall (Services/TranscriptInstallation.swift): the helper that puts back a file a failed step replaced, its bytes and its dates (a transcript's install and a re-read).
+- and PackageFileBeforeInstall (Services/TranscriptInstallation.swift): the helper that puts back a file a failed step replaced, its bytes and its dates, while the file still holds what that step wrote (a transcript's install or edit, a re-read, and Replace Existing).
 
 ## Cloud, recording, editor, and settings wording
 <!-- id: cloud-recording-editor-settings-wording; keys: iCloud message, download wording, recording sheet, audio editor strings, book settings strings; src: TextMouth/Models/LibraryCloudWording.swift, TextMouth/Views/Library/DataDirectoryUnavailableView.swift, TextMouth/Views/Recording/RecordingWording.swift, TextMouth/Views/AudioEditor/AudioEditorWording.swift, TextMouth/Views/Reader/ReaderView.swift, TextMouth/ViewModels/ReaderViewModel+CloudDownload.swift -->

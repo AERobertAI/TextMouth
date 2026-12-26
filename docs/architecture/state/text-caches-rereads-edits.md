@@ -171,8 +171,8 @@ The user edits it in an editor of their own (Edit Text in Default Editor and Edi
   A check takes an edit when content.md changed and the source did not: it parses it, saves the new index with new fingerprints at the current cache format (LibraryPersistenceService.saveContentAnalysis), and drops the book's kept reading text.
   A transcribed audiobook's edit is taken into its transcript instead (TranscriptStore.takeEdit): TranscriptEditing.apply lays the parsed chapters over the transcript's sentences (TranscriptEditAlignment).
   Each sentence takes the words that stand for it and keeps its time, a changed one drops its words' timings (TranscriptSentence.rewrite(as:)), and one whose every word went is removed.
-  The file transcript.json is written with editedAt, and the audio index's layer is saved with that transcript.json as its source and the user's content.md, unchanged, as its cache, so no load writes the text again over the edit.
-  A layer the index or the record refuses puts transcript.json back as it was.
+  The file transcript.json is written with editedAt, and the audio index's layer is saved with that transcript.json as its source and the user's content.md, with only its time lines refreshed, as its cache, so no load writes the text again over the edit.
+  A transcript.json that changed meanwhile refuses the edit (`.transcriptChanged`), a save that lands during the exchange is kept (`installText`), and a layer the index or the record refuses undoes only the edit's own writes.
   Before any sentence is aligned, TranscriptEditing.checkOutsideSentences refuses what the transcript has nowhere to keep.
   That is a chapter heading that is not the one the text builder writes from the audio's chapter title (TranscriptTextBuilder.headingTitle(of:number:)), renamed, removed, or added (TranscriptEditError.headingChanged).
   It is also words besides the heading in a chapter without sentences (wordsWithoutSentences).

@@ -248,7 +248,7 @@ A request for several books gets the sheet that says transcription works on one 
 <!-- id: installing-replacing-transcript; keys: Replace Existing, duplicate, provenance, untouched, import question; src: TextMouth/Services/TranscriptInstallation.swift, TextMouth/Services/DuplicateReplacement.swift, TextMouth/Models/ImportDecision.swift -->
 
 Installing: TranscriptInstallation takes the transcript into the book's storage work.
-Its parameter givingWayToAnUntouchedPodcastTranscript is judged inside that work, by holdsUntouchedPodcastTranscript(in:), so an edit made between the check and the install is kept.
+Its parameter givingWayToAnUntouchedPodcastTranscript is judged inside that work, by holdsUntouchedPodcastTranscript(in:), and once more on the very bytes about to be replaced, so an edit made between the check and the install is kept.
 
 Replace Existing: DuplicateReplacement.transcriptOutcome(replacing:with:) returns asBefore, keepsExisting, or broughtReplacesExisting.
 It reads the old transcript's provenance without its sentences (TranscriptStore.provenance), downloading nothing.

@@ -18,7 +18,7 @@ The one thing that differs between the apps is how a scratch folder is made and 
   A rename out of the app's container into a file provider's folder isn't relied on, and a provider's folder is where Apple says to coordinate every access.
 - Stop calls the coordinator's `cancel()` through the export's `BookExportCancellation`, so a coordination blocked on a provider ends as `CancellationError`, which `coordinateWriting` tells from a failure.
 - The export removes its own scratch folder afterwards, as on the Mac.
-  `removeStaleScratchFolders` removes the scratch folders a launch ended mid-file left, those a day older than now, as an export starts and off the main thread; it touches nothing else in the temporary folder.
+  As an export starts, off the main thread, `removeStaleScratchFolders` removes the scratch folders a launch ended mid-file left: real folders, no links, named with the prefix and a UUID, and last changed more than a day ago.
 - Both ways are tested on the Mac's host: `BookExportDeliveryTests` runs the iPhone's copy too, and is shared with the iPhone's unit bundle.
 
 ## The kept folder
