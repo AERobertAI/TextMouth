@@ -3117,9 +3117,10 @@ enum FileImportService {
         var incompleteBooks: [ZipImportFailure] = []
         var notices: [ImportedBookNotice] = []
         var lacksSound = false
-        // The books skipped as duplicates, which the batch's end says when
-        // it brings no new book (FR10).
-        var skippedDuplicates = 0
+        // A book's checksum covers none of the files beside it. Only a
+        // successful import can account for a shared companion (B284).
+        var skippedFiles: [URL] = []
+        var importedFiles: [URL] = []
         // Whether one of them may not be in the library after all (B254).
         var skippedUnproven = false
         var tookOnlyPartOfABook = false
@@ -3132,6 +3133,22 @@ enum FileImportService {
         // naming one of them never becomes a second row of it.
         var seenBookIDs = existingBookIDs
 
+        /// Report every skipped companion before the extraction is removed,
+        /// even when cancellation stopped the batch at a later book.
+        func result(cancellation: ZipImportCancellation? = nil) -> ZipImportResult {
+            ZipImportResult(
+                books: books,
+                failures: failures + companionsLeftOut(beside: skippedFiles, takenBy: importedFiles),
+                notices: notices,
+                lacksSound: lacksSound,
+                incompleteBooks: incompleteBooks,
+                cancellation: cancellation,
+                skippedDuplicates: skippedFiles.count,
+                skippedUnproven: skippedUnproven,
+                tookOnlyPartOfABook: tookOnlyPartOfABook
+            )
+        }
+
         // The size each book is timed by, which the estimate of the time
         // left weighs it by, read once for those who listen (FR10).
         if let progress {
@@ -3143,16 +3160,7 @@ enum FileImportService {
             // A cancelled batch stops before its next book. Each book is
             // published or discarded by its own import, so nothing is staged.
             if isCancelled() {
-                return ZipImportResult(
-                    books: books,
-                    failures: failures,
-                    notices: notices,
-                    lacksSound: lacksSound,
-                    incompleteBooks: incompleteBooks,
-                    cancellation: .afterBooks(completed: index, total: total),
-                    skippedDuplicates: skippedDuplicates,
-                    skippedUnproven: skippedUnproven
-                )
+                return result(cancellation: .afterBooks(completed: index, total: total))
             }
 
             // Tells the overlay that this book, numbered from 1, began
@@ -3192,7 +3200,7 @@ enum FileImportService {
                 }
             }
             if isKnownChecksum || isListedBook {
-                skippedDuplicates += 1
+                skippedFiles.append(fileURL)
                 // A package can hold another file of the listed book, and
                 // places, notes and an edited text of its own.
                 if package != nil { skippedUnproven = true }
@@ -3215,6 +3223,7 @@ enum FileImportService {
                 seenHashes.insert(imported.book.md5Hash)
                 seenBookIDs.insert(imported.book.id)
                 books.append(imported.book)
+                importedFiles.append(fileURL)
                 if imported.tookOnlyPartOfOriginal { tookOnlyPartOfABook = true }
                 if let left = imported.archiveLeftovers, !left.otherBooks.isEmpty {
                     failures.append(ZipImportFailure(
@@ -3242,16 +3251,7 @@ enum FileImportService {
                 // The reader cancelled while this book converted (a textutil
                 // child was killed): the batch stops here as it does between
                 // books, and this book, staged and removed, is no failure.
-                return ZipImportResult(
-                    books: books,
-                    failures: failures,
-                    notices: notices,
-                    lacksSound: lacksSound,
-                    incompleteBooks: incompleteBooks,
-                    cancellation: .afterBooks(completed: index, total: total),
-                    skippedDuplicates: skippedDuplicates,
-                    skippedUnproven: skippedUnproven
-                )
+                return result(cancellation: .afterBooks(completed: index, total: total))
             } catch {
                 // The summary names the file, so the message is the reason
                 // alone: the step that failed and why.
@@ -3265,16 +3265,7 @@ enum FileImportService {
             progress?(.importing(done: number, total: total))
         }
 
-        return ZipImportResult(
-            books: books,
-            failures: failures,
-            notices: notices,
-            lacksSound: lacksSound,
-            incompleteBooks: incompleteBooks,
-            skippedDuplicates: skippedDuplicates,
-            skippedUnproven: skippedUnproven,
-            tookOnlyPartOfABook: tookOnlyPartOfABook
-        )
+        return result()
     }
 
     /// Delete a book's entire .tmb package.

@@ -30,7 +30,7 @@ extension FileImportService {
     /// have taken these other files with it, so skipping it can leave the
     /// archive as their only copy (B284). Use the same lookups as staging
     /// and transcript pairing, before the extraction directory goes away.
-    static func companionsLeftOut(in files: [URL], skipping skipped: Set<URL>) -> [ZipImportFailure] {
+    static func companionsLeftOut(beside skipped: [URL], takenBy imported: [URL]) -> [ZipImportFailure] {
         guard !skipped.isEmpty else { return [] }
 
         /// The companions of one file, spelled as they are on disk.
@@ -52,12 +52,13 @@ extension FileImportService {
 
         // Talk.wav and Talk.mp3 in the same folder can share Talk.vtt.
         // The track that came in already attached it or reported why it couldn't.
-        let candidates = files.filter(skipped.contains).flatMap { book in
+        let candidates = skipped.flatMap { book in
             companions(of: book).map { (book: book, file: $0) }
         }
         guard !candidates.isEmpty else { return [] }
         var left = Set(candidates.map(\.file))
-        for book in files where !skipped.contains(book) && !left.isEmpty {
+        for book in imported {
+            if left.isEmpty { break }
             left.subtract(companions(of: book))
         }
         // Name each file once, in the order of its book in the batch.

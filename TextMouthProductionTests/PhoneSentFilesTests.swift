@@ -309,10 +309,10 @@ final class PhoneSentFilesTests: XCTestCase {
         let mp3 = folder.appendingPathComponent("Talk.mp3")
         let tracks = [wave, mp3]
         try Data().write(to: folder.appendingPathComponent("Talk.vtt"))
-        for track in tracks {
-            XCTAssertEqual(FileImportService.companionsLeftOut(in: tracks, skipping: [track]), [])
+        for (skipped, taken) in [(wave, mp3), (mp3, wave)] {
+            XCTAssertEqual(FileImportService.companionsLeftOut(beside: [skipped], takenBy: [taken]), [])
         }
-        let left = FileImportService.companionsLeftOut(in: tracks, skipping: Set(tracks))
+        let left = FileImportService.companionsLeftOut(beside: tracks, takenBy: [])
         XCTAssertEqual(left.map(\.fileName), ["Talk.vtt"])
     }
 
