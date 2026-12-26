@@ -423,6 +423,8 @@ final class BrailleEbaeFixesTests: BrailleReadingTestCase {
             (",S-,T-,O-,P", "S-T-O-P"), ("C-H-E-E-S-E", "c-h-e-e-s-e"), ("A-B-C", "a-b-c"), ("0A-B-C", "by a-b-c"),
             // Without a vowel too: "T-H-G" is Rule II.13.b's own.
             (",T-,H-,G", "T-H-G"), (",N-,B-,C NEWS", "N-B-C news"), (",H-M-M1", "H-m-m,"), ("R-S-V-P", "r-s-v-p"), ("/-/ILL", "st-still"),
+            // The letters of a short form, which a word with a vowel goes on with: liblouis read "blind-blood" and "friend-from" (B338).
+            ("BL-BLOOD", "bl-blood"), ("8,BL-BL-BLUE1", "\"Bl-bl-blue,"), ("FR-FROM", "fr-from"), (",8FR-FROM0'", "'fr-from'"), (",,BL-,,BLOOD", "BL-BLOOD"),
         ])
         // Compounds of words, and letters with their letter signs.
         try assertUnchanged([
@@ -430,7 +432,22 @@ final class BrailleEbaeFixesTests: BrailleReadingTestCase {
             ("_W-WIDE WEB", "world-wide web"), ("_M-M9D$ M5", "many-minded men"), ("H-HIS-C>CASE", "have-his-carcase"),
             ("J-L-T", "just-like-that"), (",W-,I-D", "Will-I-do"),
             ("/-/&+", "still-standing"), ("TAKEN-F-FILES", "taken-from-files"), (";X-RAY", "x-ray"), ("N-?ELESS", "not-theless"),
+            // Short forms beside each other, and inside a compound.
+            ("FR-FRLY", "friend-friendly"), ("HM-HMF", "him-himself"), ("FR-F-HELL", "friend-from-hell"),
         ])
+    }
+
+    /// A stammer in italics is italic, also at the beginning of a quotation. The cells of its letters are TextMouth's own, and the
+    /// sign for italics before them was read as none (B338).
+    func testAnItalicStammerIsItalic() throws {
+        let samples: [(braille: String, print: String, italic: String)] = [
+            (".W-WILL Y", "w-will you", "w-will"), (".BL-BLOOD &", "bl-blood and", "bl-blood"), (",8.C-CD Y0'", "'c-could you'", "c-could"),
+        ]
+        for (sample, reading) in zip(samples, try readings(samples.map(\.braille), contracted)) {
+            XCTAssertEqual(reading.text, sample.print, sample.braille)
+            let italic = zip(reading.text.unicodeScalars, reading.emphasis).filter { $0.1 == .italic }.map(\.0)
+            XCTAssertEqual(String(String.UnicodeScalarView(italic)), sample.italic, sample.braille)
+        }
     }
 
     // MARK: - Ellipses

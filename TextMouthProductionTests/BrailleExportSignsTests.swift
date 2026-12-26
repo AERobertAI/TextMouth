@@ -1239,17 +1239,16 @@ final class BrailleExportSignsTests: XCTestCase {
     /// 8.3.3). Letters that could be a short form keep their letter sign after a stammer, "f-fr" (Rule II.12.a(3); British 8.7.5), but the
     /// stammered word has none, only its capital sign, "Bl-blood". "Hm" keeps its apostrophe (Rule XVI.47.h). These came back as
     /// "Shall-sh!", "f-friend", and "H-him"; "Bl-blood" had lost its capital sign, and the British "I-IN-INSIDE" a hyphen (B324).
+    /// "Bl-blood" and "fr-from" then came back as "Blind-blood" and "friend-from" (B338).
     func testHushesAndUnfinishedStammersKeepTheirLetters() throws {
         let samples = [
             ("Sh-sh!", ",SH-SH6"), ("“Sh-sh-sh,” he said", "8,SH-SH-SH10 HE SD"), ("Sh-shh!", ",SH-%H6"), ("th-th", "TH-TH"),
             ("sh-sh-she", "%-%-%E"), ("Wh-why", ",:-:Y"), ("f-fr", "F-;FR"), ("a-ab", "A-;AB"), ("H-hm", ",H-H'M"),
+            ("Bl-blood", ",BL-BLOOD"), ("bl-bl-blue", "BL-BL-BLUE"), ("“Fr-from”", "8,FR-FROM0"),
         ]
         try assertWrites(samples + [("SH-SH!", ",,SH-SH6"), ("I-IN-INSIDE", ",,I-IN-9SIDE")], contracted)
-        // These cells are right by both rules, but TextMouth reads "Blind-blood": "bl" is the short form of "blind".
-        XCTAssertEqual(try written(["Bl-blood"], contracted), [",BL-BLOOD"])
         try skipWithoutBritishTables()
         try assertWrites(samples + [("SH-SH!", ",,SH-,,SH6"), ("I-IN-INSIDE", ",I-,,IN-,,9SIDE")], british)
-        XCTAssertEqual(try written(["Bl-blood"], british), [",BL-BLOOD"])
     }
 
     /// A word drawn out at its end, "so-o-o", has no whole-word sign, as a stammered one has none (Rule II.13.a; British 8.13.3): its

@@ -1135,9 +1135,10 @@ put_letters(cell_list *out, const char *letters) {
 /*
  * The length of the opening punctuation at `cells[i..end)` that may stand
  * before an EBAE sign, with more of its word after it: an opening
- * parenthesis ⠶ or bracket ⠠⠶, an opening quotation mark ⠦ or ⠠⠦, or a
- * dash ⠤⠤, which come before the sign in that order (EBAE 15.1a(2), 15.7:
- * ⠦⠨⠠⠓⠑⠇⠏⠖⠴ for "Help!" emphasized in quotation marks); 0 for none.
+ * parenthesis ⠶ or bracket ⠠⠶, an opening quotation mark ⠦ or ⠠⠦ (or its own
+ * cell, `put_own_letters`), or a dash ⠤⠤, which come before the sign in that
+ * order (EBAE 15.1a(2), 15.7: ⠦⠨⠠⠓⠑⠇⠏⠖⠴ for "Help!" emphasized in quotation
+ * marks); 0 for none.
  */
 static int
 opening_punctuation(const widechar *cells, int i, int end) {
@@ -1149,6 +1150,7 @@ opening_punctuation(const widechar *cells, int i, int end) {
 			{{CELL_6, CELL_2356}, 2},
 			{{CELL_236}, 1},
 			{{CELL_6, CELL_236}, 2},
+			{{CELL_6 | OWN_DOTS}, 1},
 			{{CELL_36, CELL_36}, 2},
 	};
 	for (size_t k = 0; k < sizeof marks / sizeof marks[0]; k++)
@@ -1306,10 +1308,13 @@ is_sign_before_m_word(const widechar *cells, int sign, int next, int end) {
  * EBAE_BOLD_PASSAGE) as a sign before the cell `next`: liblouis, reading as
  * `back` read before the pass, writes nothing for it there
  * (`find_strippable_signs`), so leaving it out keeps the words liblouis
- * reads, and only the emphasis is added.
+ * reads, and only the emphasis is added. So it does before a letter of
+ * TextMouth's own (`put_own_letters`), the first of "w-will".
  */
 static int
 may_strip(const table_emphasis *emphasis, int sign, widechar next) {
+	unsigned own = next & OWN_DOTS;
+	if ((own == D7 || own == D8) && is_letter_cell(next & (widechar)~OWN_DOTS)) return 1;
 	return next >= BRAILLE_FIRST && next - BRAILLE_FIRST < 64 &&
 			emphasis->strippable[sign][next - BRAILLE_FIRST];
 }
@@ -3554,6 +3559,29 @@ is_stammer_part(const widechar *cells, int start, spoken_part part, int stop) {
 }
 
 /*
+ * Whether `part`, two letters or more, is a stammer before the last part of its word, which begins with the same letters and
+ * has a vowel among them or right after them (Rule II.13.a; British 8.13): liblouis read the letters as their shortform,
+ * "Bl-blood" ⠠⠃⠇⠤⠃⠇⠕⠕⠙ as "Blind-blood" (B338). "Him-himself" and "friend-friendly" are words twice (Rule XVI.47.f).
+ */
+static int
+is_stammered_shortform(const widechar *cells, spoken_part part, int stop) {
+	enum { MOST_PARTS = 8 };
+	int length = part.end - part.first;
+	spoken_part next = part;
+	for (int k = part.first; k < part.end; k++)
+		if (!is_letter_cell(cells[k])) return 0;
+	for (int parts = 0; parts < MOST_PARTS && length > 1 && next.end < stop; parts++) {
+		next = part_at(cells, next.end + 1, stop);
+		if (!has_cells(cells, next.first, next.end, cells + part.first, length)) return 0;
+		if (next.end == next.first + length) continue;
+		for (int k = next.first; k <= next.first + length; k++)
+			if (is_one_of(cells[k], "aeiou$5]9\\[>1.")) return next.end == stop;
+		return 0;
+	}
+	return 0;
+}
+
+/*
  * Whether the word `cells[start..stop)` is spelled, "s-t-o-p" ⠎⠤⠞⠤⠕⠤⠏ or "N-B-C": three
  * parts or more, a letter each, and not all the same. "As-you-like-it" ⠵⠤⠽⠤⠇⠤⠭ is none,
  * nor the few other phrases that have a sign alone for each word.
@@ -3585,13 +3613,33 @@ last_letter(widechar cell) {
 }
 
 /*
- * Writes the word `cells[start..stop)`, which has no dash or slash, for `spell_stammers`: the parts
- * that are letters in letters, "th" for ⠹. A letter becomes a cell of TextMouth's own, as in
- * computer braille, for ⠰ would reach over the hyphen, "c-could" as "c-cd"; but after a
- * single quotation mark, `is_quoted`, liblouis reads ⠦ and such a cell as "his".
+ * Writes the letters of `part` up to `cells[stop]` as cells of TextMouth's own, which are letters wherever they stand, in place of
+ * its signs: a capital after one capital sign, and all capitals after two. A single quotation mark before them, and before a sign
+ * for italics, becomes such a cell too, for liblouis reads its ⠦ and a letter of this kind as "his".
  */
 static void
-spell_parts(const widechar *cells, int start, int stop, int is_quoted, cell_list *out) {
+put_own_letters(const widechar *cells, spoken_part part, int stop, cell_list *out) {
+	static const widechar single_quote[] = {CELL_6, CELL_236};
+	int capitals = 0;
+	/* Where the quotation mark would end. */
+	int at = out->count;
+	while (at > 2 && (out->cells[at - 1] == CELL_46 || out->cells[at - 1] == ITALIC_BEGINS)) at--;
+	if (at > 1 && has_cells(out->cells, at - 2, at, single_quote, 2)) {
+		out->cells[at - 2] = CELL_6 | OWN_DOTS;
+		memmove(out->cells + at - 1, out->cells + at, (size_t)(out->count - at) * sizeof(widechar));
+		out->count--;
+	}
+	for (int k = part.at; k < part.first; k++) capitals += cells[k] == CELL_6;
+	for (int k = part.first; k < stop; k++) put_cell(out, cells[k] | (capitals > (k > part.first) ? D7 : D8));
+}
+
+/*
+ * Writes the word `cells[start..stop)`, which has no dash or slash, for `spell_stammers`: the parts
+ * that are letters in letters, "th" for ⠹. A letter becomes a cell of TextMouth's own, as in
+ * computer braille, for ⠰ would reach over the hyphen, "c-could" as "c-cd".
+ */
+static void
+spell_parts(const widechar *cells, int start, int stop, cell_list *out) {
 	int is_spelled = is_spelled_word(cells, start, stop);
 	/* The letter that the part before ends with, blank after a word sign; whether that part was a letter; and whether
 	   it was drawn out, "we-e-ek", as all single letters after it are then, "hel-l-l-p". */
@@ -3604,6 +3652,8 @@ spell_parts(const widechar *cells, int start, int stop, int is_quoted, cell_list
 		widechar cell = part.first < part.end ? cells[part.first] : CELL_BLANK;
 		const char *digraph = part.is_one ? digraph_letters(cell) : NULL;
 		int is_letters;
+		/* Where the cells begin that stay. */
+		int rest = part.at;
 		is_drawn_out = part.is_one && (is_drawn_out || (last == cell && (was_letters || (next.first < next.end && cells[next.first] == cell))));
 		is_letters = part.is_one && cells[part.at] != CELL_56 && (is_spelled || is_drawn_out || is_stammer_part(cells, start, part, stop) ||
 				/* "Sh-h-h" */
@@ -3611,16 +3661,15 @@ spell_parts(const widechar *cells, int start, int stop, int is_quoted, cell_list
 		if (digraph != NULL && is_letters) {
 			put_cells(out, cells, part.at, part.first);
 			put_letters(out, digraph);
-		} else if (is_letters && is_quoted && at == start) {
-			put_cell(out, CELL_56);
-			put_cells(out, cells, part.at, part.first + 1);
-		} else if (is_letters) {
-			put_cell(out, cell | (part.first > part.at ? D7 : D8));
+			rest = part.first + 1;
+		} else if (is_letters || is_stammered_shortform(cells, part, stop)) {
+			rest = is_letters ? part.first + 1 : part.end;
+			put_own_letters(cells, part, rest, out);
 		}
 		last = part.first == part.end || (part.is_one && !is_letters) ? CELL_BLANK : last_letter(cells[part.end - 1]);
 		was_letters = is_letters;
 		at = part.end < stop ? part.end + 1 : stop;
-		put_cells(out, cells, is_letters ? part.first + 1 : part.at, at);
+		put_cells(out, cells, rest, at);
 	}
 }
 
@@ -3632,25 +3681,22 @@ spell_parts(const widechar *cells, int start, int stop, int is_quoted, cell_list
  */
 static void
 spell_stammers(const widechar *cells, int start, int end, int n, int has_letter_sign, cell_list *out) {
-	static const widechar single_quote[] = {CELL_6, CELL_236};
 	static const widechar square_bracket[] = {CELL_6, CELL_2356};
 	static const widechar dash[] = {CELL_36, CELL_36};
 	static const widechar slash[] = {CELL_456, CELL_34};
 	(void)n;
 	for (int at = start; has_letter_sign && at < end; start = at) {
-		int is_quoted;
 		int stop;
 		int next;
 		at = skip_opening_marks(cells, at, end);
 		/* ⠸ before a letter is a part of its word, "world-wide" ⠸⠺⠤⠺⠊⠙⠑, "many-minded", and "had-his". */
 		if (at > start && cells[at - 1] == CELL_456) at--;
-		is_quoted = at > start + 1 && has_cells(cells, at - 2, at, single_quote, 2);
 		if (has_cells(cells, at, end, square_bracket, 2)) at += 2;
 		at += joined_word(cells, at, end);
 		for (next = at; next < end && !has_cells(cells, next, end, dash, 2) && !has_cells(cells, next, end, slash, 2); next++) {}
 		for (stop = next; stop > at && is_closing_mark(cells[stop - 1]); stop--) {}
 		put_cells(out, cells, start, at);
-		spell_parts(cells, at, stop, is_quoted, out);
+		spell_parts(cells, at, stop, out);
 		at = next < end ? next + 2 : end;
 		while (at < end && cells[at] == CELL_36) at++;
 		put_cells(out, cells, stop, at);
