@@ -659,6 +659,21 @@ final class HostedTestIsolationTests: XCTestCase {
         return window
     }
 
+    // MARK: - Waits (TL93)
+
+    /// A wait ends with what it waits for, not a tenth of a second later: a
+    /// turn of the main queue took 102 ms to wait for before `MainLoopTicks`,
+    /// and takes about 5 with it. The median of 21 turns, so that a moment in
+    /// which the Mac does something else can't fail this.
+    func testAWaitForTheMainQueueEndsWithItsTurn() {
+        let seconds = (1...21).map { _ in
+            let began = ProcessInfo.processInfo.systemUptime
+            waitForMainQueueTurn()
+            return ProcessInfo.processInfo.systemUptime - began
+        }
+        XCTAssertLessThan(seconds.sorted()[10], 0.05, "waits sleep on: does the test bundle register MainLoopTicks?")
+    }
+
     // MARK: - The Shared Library (B85)
 
     /// A book a test leaves in the library all tests share is gone once that
