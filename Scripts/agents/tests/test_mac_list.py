@@ -887,5 +887,143 @@ class AddWaitTests(MacListCase):
         self.assertEqual(caught.exception.code, 2)
 
 
+class MailOrKeepTests(MacListCase):
+    """TL108: keeping added parts for the next run when most Macs have ended, and mailing them with --now or when faster."""
+
+    REAL_ADDED = [25, 30, 35, 40, 45, 50, 55, 60, 30, 40, 50, 60]
+
+    def part(self, name, minutes):
+        """A practice part whose `minutes` limit is `minutes`."""
+        return {"name": name, "kind": "practice", "minutes": minutes, "request": {"seconds": 1}}
+
+    def five_jobs(self, *, active_count=1, now_minute=130):
+        """Five list jobs as GitHub returns them: `active_count` in progress (started at minute 0), one never came
+        when `active_count < 5`, and the rest completed."""
+        jobs = []
+        for number in range(1, 6):
+            if number <= active_count:
+                jobs.append({"name": f"tests / work through the list (job {number} of 5)", "id": number,
+                             "status": "in_progress", "conclusion": None, "started_at": stamp(0), "steps": [{}]})
+            elif number == 5:
+                jobs.append({"name": f"tests / work through the list (job {number} of 5)", "id": number,
+                             "status": "completed", "conclusion": "cancelled", "completed_at": stamp(18), "steps": []})
+            else:
+                jobs.append({"name": f"tests / work through the list (job {number} of 5)", "id": number,
+                             "status": "completed", "conclusion": "success", "completed_at": stamp(now_minute - 10), "steps": [{}]})
+        return jobs
+
+    def seed_running(self, initial, jobs, artifacts, *, now_minute=130, list_jobs=5):
+        """Sets up a running list folder with `initial` parts, `jobs`, `artifacts`, and clock at `now_minute`."""
+        self.results.mkdir(exist_ok=True)
+        request = {"list_jobs": list_jobs, "list": initial}
+        key = github_run.request_key(self.repo, self.head, request)
+        github_run.write_list(self.results, key)
+        github_run.write_record(self.results / github_run.PENDING_FILE, {**RUN, "request": request})
+        self.now = mac_list.seconds_of(stamp(now_minute))
+        self.patch_github(jobs_of=lambda run: jobs, artifacts_of=lambda run: artifacts)
+
+    def test_pure_decision_covers_real_case_ordinary_urgent_and_before_short_part(self):
+        sl = github_run.shared_list
+        # Real case (Dec 26): 5 Macs asked for, 1 at work with 40m to go and 200m left of 330, 12 parts of 25..60m added -> kept.
+        real = sl.mail_or_keep([sl.ActiveMac(40, 200)], [], self.REAL_ADDED, 5)
+        self.assertEqual((real.mail, real.kept_minutes, real.mailed_minutes), (False, 185, 315))
+
+        # Ordinary case: all 5 Macs at work -> mailed (avoids waiting for all 5 to end plus 10m rebuild).
+        all_five = [sl.ActiveMac(20 + 5 * i, 290) for i in range(5)]
+        ordinary = sl.mail_or_keep(all_five, [], self.REAL_ADDED, 5)
+        self.assertTrue(ordinary.mail)
+        self.assertLess(ordinary.mailed_minutes, ordinary.kept_minutes)
+
+        # One short urgent part with 1 Mac at work -> mailed (55m vs 65m).
+        urgent = sl.mail_or_keep([sl.ActiveMac(40, 200)], [], [15], 5)
+        self.assertEqual((urgent.mail, urgent.mailed_minutes, urgent.kept_minutes), (True, 55, 65))
+
+        # Short part placed --before a long waiting list -> mailed (55m vs 185m), whereas at the end -> kept (230m vs 245m).
+        long_wait = [60] * 6
+        ahead = sl.mail_or_keep([sl.ActiveMac(40, 200)], long_wait, [15], 5, before=0)
+        self.assertEqual((ahead.mail, ahead.mailed_minutes, ahead.kept_minutes), (True, 55, 185))
+        at_end = sl.mail_or_keep([sl.ActiveMac(40, 200)], long_wait, [15], 5)
+        self.assertEqual((at_end.mail, at_end.kept_minutes, at_end.mailed_minutes), (False, 230, 245))
+
+        # A long batch placed --before a waiting part is still kept when a new run finishes it sooner.
+        long_ahead = sl.mail_or_keep([sl.ActiveMac(40, 200)], [30], [40] * 12, 5, before=0)
+        self.assertEqual((long_ahead.mail, long_ahead.kept_minutes, long_ahead.mailed_minutes), (False, 200, 290))
+
+    def test_real_case_keeps_twelve_parts_and_subsequent_short_part_still_mails_alone(self):
+        # Job 1 started at 0, claimed 60m part `busy` at 110; at minute 130 it has 40m to go and 200m left of 330.
+        jobs = self.five_jobs(active_count=1, now_minute=130)
+        artifacts = [{"name": "mark-claim-busy.1.1.1.1", "created_at": stamp(110)}]
+        self.seed_running([self.part("busy", 60)], jobs, artifacts, now_minute=130)
+        twelve = [self.part(f"s{i:02}", m) for i, m in enumerate(self.REAL_ADDED, 1)]
+
+        with github_run.sender_at_work(self.results):
+            status, said = self.do("add", self.results, entries=twelve)
+        self.assertEqual(status, 0, said)
+        self.assertIn("Kept for the next run (1 of 5 Macs at work: about 185 minutes in a new run vs 315 if mailed).", said)
+
+        # Collector logs the kept parts once and sends no letter.
+        sent, logged = [], []
+        self.patch_github(mail=lambda cwd, run_id, commit, listed, done, msg: (sent.append([e["name"] for e in listed]), [])[1])
+        collector = github_run.Collector(self.repo, self.results, self.results / "run-1", "letter", True, logged.append)
+        collector(remote_case.STARTED, self.head, True)
+        self.assertEqual(sent, [["busy"]], "kept parts are omitted from what mail() sees")
+        self.assertTrue(any("kept for the next run:" in line and "185 minutes in a new run vs 315 if mailed" in line for line in logged), logged)
+
+        # A short urgent part added next is judged without the 12 already-kept parts, so it is mailed alone.
+        with github_run.sender_at_work(self.results):
+            status, said = self.do("add", self.results, entries=[self.part("urgent", 15)])
+        self.assertEqual(status, 0, said)
+        self.assertIn("The sender mails them to its run (1 of 5 Macs at work: about 55 minutes if mailed vs 65 in a new run).", said)
+
+        self.patch_github(mail=lambda cwd, run_id, commit, listed, done, msg: (sent.append([e["name"] for e in listed]), ["urgent"])[1])
+        collector(remote_case.STARTED, self.head, True)
+        self.assertEqual(sent[-1], ["busy", "urgent"], "only the urgent part is mailed; the 12 kept parts stay for run 2")
+        self.assertTrue(any("mailed to the run: urgent (1 of 5 Macs at work: about 55 minutes if mailed vs 65 in a new run)" in line
+                            for line in logged), logged)
+
+    def test_ordinary_all_five_macs_at_work_mails_with_both_times(self):
+        jobs = self.five_jobs(active_count=5, now_minute=40)
+        initial = [self.part(f"p{i}", 60) for i in range(1, 6)]
+        artifacts = [{"name": f"mark-claim-p{i}.1.{i}.1.1", "created_at": stamp(5 * i)} for i in range(1, 6)]
+        self.seed_running(initial, jobs, artifacts, now_minute=40)
+        twelve = [self.part(f"s{i:02}", m) for i, m in enumerate(self.REAL_ADDED, 1)]
+
+        with github_run.sender_at_work(self.results):
+            status, said = self.do("add", self.results, entries=twelve)
+        self.assertEqual(status, 0, said)
+        self.assertIn("The sender mails them to its run (5 of 5 Macs at work: about ", said)
+        self.assertIn("minutes if mailed vs ", said)
+
+    def test_before_short_part_is_mailed_ahead_of_long_waiting_list(self):
+        jobs = self.five_jobs(active_count=1, now_minute=130)
+        initial = [self.part("busy", 60), *(self.part(f"w{i}", 60) for i in range(1, 7))]
+        artifacts = [{"name": "mark-claim-busy.1.1.1.1", "created_at": stamp(110)}]
+        self.seed_running(initial, jobs, artifacts, now_minute=130)
+
+        with github_run.sender_at_work(self.results):
+            status, said = self.do("add", self.results, "--before", "w1", entries=[self.part("urgent", 15)])
+        self.assertEqual(status, 0, said)
+        self.assertIn("The sender mails them to its run (1 of 5 Macs at work: about 55 minutes if mailed vs 185 in a new run).", said)
+
+    def test_now_mails_even_when_a_new_run_would_finish_sooner(self):
+        jobs = self.five_jobs(active_count=1, now_minute=130)
+        artifacts = [{"name": "mark-claim-busy.1.1.1.1", "created_at": stamp(110)}]
+        self.seed_running([self.part("busy", 60)], jobs, artifacts, now_minute=130)
+        twelve = [self.part(f"s{i:02}", m) for i, m in enumerate(self.REAL_ADDED, 1)]
+
+        with github_run.sender_at_work(self.results):
+            status, said = self.do("add", "--now", self.results, entries=twelve)
+        self.assertEqual(status, 0, said)
+        self.assertIn("The sender mails them to its run now (--now).", said)
+
+        sent, logged = [], []
+        self.patch_github(mail=lambda cwd, run_id, commit, listed, done, msg: (
+            sent.append([e["name"] for e in listed]), [e["name"] for e in twelve])[1])
+        collector = github_run.Collector(self.repo, self.results, self.results / "run-1", "letter", True, logged.append)
+        collector(remote_case.STARTED, self.head, True)
+        self.assertEqual(sent, [["busy", *(e["name"] for e in twelve)]])
+        self.assertTrue(any("mailed to the run:" in line and "(--now)" in line for line in logged), logged)
+
+
 if __name__ == "__main__":
     unittest.main()

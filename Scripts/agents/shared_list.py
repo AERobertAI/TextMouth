@@ -40,6 +40,7 @@ The same module serves all three sides: the plan (plan_shards.py), the job (runn
 Python 3 standard library only, and importing it leaves no __pycache__ folder.
 """
 import contextlib
+import datetime
 import json
 import os
 import re
@@ -97,6 +98,27 @@ PART_FILE = "part.json"
 NO_SIMULATOR = "NO SIMULATOR"
 # The runners a list's jobs ask for.
 MAC_RUNNER, PRACTICE_RUNNER = "xcode-27", "ubuntu-24.04"
+# The names of a list's jobs on GitHub (tests.yml), each of which is a Mac of its own.
+JOB_NAME = re.compile(r"work through the list \(job (\d+) of \d+\)$")
+# How many minutes each Mac of a new run needs for its first build before its first part's tests run (TL108).
+FIRST_BUILD_MINUTES = 10
+
+
+class ActiveMac(NamedTuple):
+    """One Mac still alive in a running list: minutes left on its current part (0 if idle/queued), and minutes left of
+    LIST_MINUTES from now."""
+
+    busy: float
+    left: float
+
+
+class MailDecision(NamedTuple):
+    """Whether added parts finish sooner if mailed to the running jobs or kept for the next run (TL108), with both
+    estimated finish times in minutes from now."""
+
+    mail: bool
+    mailed_minutes: float
+    kept_minutes: float
 
 
 class Part(NamedTuple):
@@ -323,6 +345,146 @@ def choose(listed, marks, now, minutes_left, job, attempt):
         if turn is not None:
             return part, turn
     return None
+
+
+# ---------------------------------------------------------------------------
+# Deciding whether to mail added parts or keep them for the next run (TL108).
+# ---------------------------------------------------------------------------
+
+def seconds_of(stamp):
+    """The seconds since 1970 of an ISO-8601 timestamp as GitHub writes it."""
+    return datetime.datetime.fromisoformat(stamp.replace("Z", "+00:00")).timestamp()
+
+
+def marks_of(artifacts, listed):
+    """What the names of a run's `artifacts` say of the parts `listed`, as Marks. A claim counts from its upload time here."""
+    minutes = {part.name: part.minutes + MARGIN_MINUTES for part in listed}
+    claims, done = set(), set()
+    for artifact in artifacts:
+        found = MARK_FILE.fullmatch(artifact.get("name", "") + ".json")
+        if found and found["says"] == "done":
+            done.add(found["part"])
+        elif found and found["part"] in minutes and artifact.get("created_at"):
+            at = seconds_of(artifact["created_at"])
+            numbers = (int(found[number]) for number in ("turn", "job", "attempt"))
+            claims.add(Claim(found["part"], *numbers, at, at + 60 * minutes[found["part"]]))
+    return Marks(frozenset(claims), frozenset(done))
+
+
+def active_macs(jobs, marks, listed, now):
+    """The Macs still alive in a run whose GitHub `jobs` and `marks` describe `listed` at `now` (seconds since 1970):
+    ([ActiveMac], at_work part names, total_jobs). Returns None when `jobs` lists no list job yet."""
+    list_jobs = [(int(found[1]), job) for job in jobs if (found := JOB_NAME.search(job.get("name", "")))]
+    if not list_jobs:
+        return None
+    minutes_by_name = {part.name: part.minutes for part in listed}
+    macs, at_work = [], []
+    for number, job in sorted(list_jobs):
+        if job.get("status") == "completed":
+            continue
+        if job.get("status") != "in_progress":
+            macs.append(ActiveMac(0.0, float(LIST_MINUTES)))
+            continue
+        job_claims = [claim for claim in marks.claims if claim.job == number]
+        active = [claim for claim in job_claims if claim.part not in marks.done
+                  and holder(claim.part, claim.turn, marks) == claim]
+        started = seconds_of(job["started_at"]) if job.get("started_at") else min((claim.at for claim in job_claims), default=now)
+        left = max(0.0, LIST_MINUTES - max(0.0, (now - started) / 60.0))
+        if active:
+            claim = max(active, key=lambda item: item.at)
+            busy = max(0.0, minutes_by_name.get(claim.part, 0) - max(0.0, (now - claim.at) / 60.0))
+            at_work.append(claim.part)
+        else:
+            busy = 0.0
+        macs.append(ActiveMac(busy, left))
+    return macs, at_work, len(list_jobs)
+
+
+def _simulate_run(workers, queue, *, first_build=0.0, start=0.0):
+    """Simulates one run of `workers` (ActiveMacs) over `queue`, a list of (minutes, tag) pairs, choosing the first part
+    that fits each worker's remaining budget as `choose` does. Returns (run_end, all_done, tag_done, leftovers), where
+    `tag_done` maps each tag that ran to its latest finish time."""
+    remaining = list(queue)
+    pool = [[max(start, worker.busy), max(start, worker.left), first_build == 0.0] for worker in workers]
+    ended = start
+    tag_done = {}
+    while pool:
+        index = min(range(len(pool)), key=lambda i: pool[i][0])
+        at, limit, built = pool[index]
+        ended = max(ended, at)
+        if not remaining:
+            pool.pop(index)
+            continue
+        extra = 0.0 if built else first_build
+        chosen = next((i for i, (minutes, _) in enumerate(remaining) if at + extra + minutes <= limit), None)
+        # On a fresh run, guarantee forward progress even if a part's minutes plus build slightly exceed LIST_MINUTES.
+        if chosen is None and not built and at == start:
+            chosen = 0
+        if chosen is None:
+            pool.pop(index)
+            continue
+        minutes, tag = remaining.pop(chosen)
+        done_at = at + extra + minutes
+        pool[index] = [done_at, limit, True]
+        ended = max(ended, done_at)
+        tag_done[tag] = max(tag_done.get(tag, 0.0), done_at)
+    return ended, tag_done, remaining
+
+
+def _simulate_followups(start, queue, new_jobs, build_minutes):
+    """Simulates one or more fresh runs of `new_jobs` Macs starting at `start`, each needing `build_minutes` for its
+    first build, until `queue` is empty. Returns (all_done, tag_done)."""
+    now, remaining, tag_done = start, list(queue), {}
+    jobs = max(1, int(new_jobs))
+    while remaining:
+        fresh = [ActiveMac(now, now + LIST_MINUTES) for _ in range(min(jobs, len(remaining)))]
+        now, run_tags, remaining = _simulate_run(fresh, remaining, first_build=build_minutes, start=now)
+        for tag, finished in run_tags.items():
+            tag_done[tag] = max(tag_done.get(tag, 0.0), finished)
+    return now, tag_done
+
+
+def mail_or_keep(macs, waiting, added, new_jobs, *, before=None, build_minutes=FIRST_BUILD_MINUTES):
+    """Decides whether `added` (part durations in minutes) finish sooner if mailed to `macs` (ActiveMacs of the present
+    run, which already has `waiting` part durations queued) or kept for a next run of `new_jobs` Macs (each needing
+    `build_minutes` for its first build).
+
+    When `before` places `added` ahead of waiting parts (`before < len(waiting)`), compares when the added parts
+    themselves finish so a short urgent part is not held back behind a long waiting queue. Otherwise compares when all
+    parts finish. Returns MailDecision(mail, mailed_minutes, kept_minutes)."""
+    if not added:
+        return MailDecision(False, 0.0, 0.0)
+    workers = [mac if isinstance(mac, ActiveMac) else ActiveMac(*mac) for mac in macs]
+    place = len(waiting) if before is None else max(0, min(before, len(waiting)))
+    ahead, behind = waiting[:place], waiting[place:]
+
+    # Option 1: mail `added` into the present run at `place`.
+    mailed_queue = [(m, "wait") for m in ahead] + [(m, "add") for m in added] + [(m, "wait") for m in behind]
+    run_end, tags_now, leftovers = _simulate_run(workers, mailed_queue) if workers else (0.0, {}, mailed_queue)
+    mailed_all, tags_later = _simulate_followups(run_end, leftovers, new_jobs, build_minutes)
+    mailed_added = max(tags_now.get("add", 0.0), tags_later.get("add", 0.0))
+
+    # Option 2: keep `added` for the next run, which begins once the present run finishes `waiting`.
+    kept_now_queue = [(m, "before") for m in ahead] + [(m, "after") for m in behind]
+    kept_end, _, kept_left = _simulate_run(workers, kept_now_queue) if workers else (0.0, {}, kept_now_queue)
+    next_queue = ([(m, "wait") for m, tag in kept_left if tag == "before"]
+                  + [(m, "add") for m in added]
+                  + [(m, "wait") for m, tag in kept_left if tag == "after"])
+    kept_all, kept_tags = _simulate_followups(kept_end, next_queue, new_jobs, build_minutes)
+    kept_added = kept_tags.get("add", kept_end)
+
+    if place < len(waiting):
+        return MailDecision(mailed_added < kept_added, mailed_added, kept_added)
+    return MailDecision(mailed_all < kept_all, mailed_all, kept_all)
+
+
+def mail_reason(decision, active, wanted):
+    """One plain phrase giving the Mac counts and both estimated finish times for `decision`."""
+    macs = "Mac" if wanted == 1 else "Macs"
+    mailed, kept = round(decision.mailed_minutes), round(decision.kept_minutes)
+    if decision.mail:
+        return f"{active} of {wanted} {macs} at work: about {mailed} minutes if mailed vs {kept} in a new run"
+    return f"{active} of {wanted} {macs} at work: about {kept} minutes in a new run vs {mailed} if mailed"
 
 
 # ---------------------------------------------------------------------------

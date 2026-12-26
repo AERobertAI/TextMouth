@@ -45,6 +45,7 @@ import sys
 import tempfile
 import time
 from pathlib import Path
+from typing import NamedTuple
 
 # Importing this module must leave no __pycache__ folder in the repository.
 sys.dont_write_bytecode = True
@@ -109,6 +110,8 @@ MOST_FRUITLESS = 2
 # What a list's folder says about the list it belongs to, with the parts added since, and the file that keeps its run until the
 # results are in hand. The third is locked as long as a sender is at work on the list.
 LIST_FILE, PENDING_FILE, SENDER_FILE = "list.json", "pending.json", "sender.lock"
+# Optional per-run mail decisions recorded beside `request` in LIST_FILE (TL108).
+KEEP_NEXT_KEY, MAIL_NOW_KEY, MAIL_NOTES_KEY = "keep_next", "mail_now", "mail_notes"
 # Only a result that left a recording on GitHub needs the ZIP's id and length beside its logs.
 RECORDING_FILE = ".recording.json"
 # What the message of a push's last commit must hold for GitHub to start no run for it (its page "Skip workflow runs"). GitHub's
@@ -1285,12 +1288,76 @@ def held_parts(destination, listed):
     return [entry["name"] for entry in listed if entry["name"] not in done]
 
 
-def add_parts(cwd, destination, entries, version=None, before=None):
-    """Adds the parts `entries` to the list that the folder `destination` belongs to: in front of the part named `before`, or at the end.
-    With `version`, a commit, they are done with that one, and without it with the list's own. Refuses, by a RemoteFailure or a ValueError,
-    what couldn't run, and by ListFull (a ValueError) when the list only lacks free places right now. Returns whether a sender is at work
-    that will mail them to its run. False says that there is no run yet, or no sender any more: then it must be started again (run_list),
-    and refuses if there was one after all."""
+class AddOutcome(NamedTuple):
+    """What adding parts to a list decided (TL108): whether the sender mails them to its current run, whether they are
+    kept for the next run instead, the MailDecision (when evaluated), and one plain sentence explaining why."""
+
+    mailed: bool
+    kept: bool
+    decision: object
+    reason: str
+
+
+def _run_scoped(content, key, run_id, empty):
+    """The per-run entry for `run_id` under `key` in `list.json`'s `content`, or a fresh copy of `empty`."""
+    record = content.get(key)
+    if isinstance(record, dict) and record.get("run_id") == run_id and isinstance(record.get("parts"), type(empty)):
+        return record["parts"].copy()
+    return empty.copy()
+
+
+def _with_run_scoped(content, key, run_id, parts):
+    """Returns `content` with `key` set for `run_id` when `parts` is non-empty, or removed when empty."""
+    updated = {k: v for k, v in content.items() if k != key}
+    if parts:
+        updated[key] = {"run_id": run_id, "parts": parts}
+    return updated
+
+
+def _mail_log_tail(new, forced, notes):
+    """The parenthetical reason appended to a `mailed to the run:` log line, or '' when none applies."""
+    if new and all(name in forced for name in new):
+        return " (--now)"
+    reasons = list(dict.fromkeys(notes[name] for name in new if name in notes))
+    if reasons:
+        return f" ({'; '.join(reasons)})"
+    return ""
+
+
+def evaluate_mail(destination, run_id, request, added_names, *, already_kept=(), now=None):
+    """Decides whether `added_names` (already inserted into `request`) should be mailed to `run_id` or kept for the next
+    run (TL108). Returns (MailDecision, active_macs, wanted_macs, reason_phrase), or None when GitHub shows no list jobs
+    for `run_id` yet."""
+    jobs = jobs_of(run_id)
+    if not any(shared_list.JOB_NAME.search(job.get("name", "")) for job in jobs):
+        return None
+    listed = shared_list.parts(request, most=None)
+    marks = shared_list.marks_of(artifacts_of(run_id), listed)
+    state = shared_list.active_macs(jobs, marks, listed, WALL_TIME() if now is None else now)
+    if state is None:
+        return None
+    macs, at_work, total_jobs = state
+    done = set(shared_list.results(destination)) | set(marks.done)
+    added_set, kept_set = set(added_names), set(already_kept)
+    waiting, added, before = [], [], None
+    for part in listed:
+        if part.name in added_set:
+            if before is None:
+                before = len(waiting)
+            added.append(part.minutes)
+        elif part.name not in done and part.name not in at_work and part.name not in kept_set:
+            waiting.append(part.minutes)
+    if not added:
+        return None
+    unfinished = [part for part in listed if part.name not in done]
+    new_jobs = shared_list.job_count(request, unfinished)
+    decision = shared_list.mail_or_keep(macs, waiting, added, new_jobs, before=before)
+    return decision, len(macs), total_jobs, shared_list.mail_reason(decision, len(macs), total_jobs)
+
+
+def add_parts_outcome(cwd, destination, entries, version=None, before=None, *, mail_now=False):
+    """Adds `entries` to the list of `destination` and returns an AddOutcome saying whether the sender mails them to its
+    current run or keeps them for the next run (TL108). Refuses invalid parts as `add_parts` does."""
     destination = Path(destination)
     if version:
         version = git(cwd, "rev-parse", "--verify", f"{version}^{{commit}}")
@@ -1325,9 +1392,55 @@ def add_parts(cwd, destination, entries, version=None, before=None):
         if unknown:
             raise RemoteFailure(f"no such test class: {', '.join(unknown)}")
         check_dealt(cwd, content["tree"], added)
-        write_list(destination, {**content, "request": request})
+
+        updated = {**content, "request": request}
+        pending = read_record(destination / PENDING_FILE)
+        outcome = AddOutcome(False, False, None, "")
+        if has_sender(destination) and pending is not None and "run_id" in pending:
+            run_id = pending["run_id"]
+            added_names = [entry["name"] for entry in entries]
+            kept_map = _run_scoped(content, KEEP_NEXT_KEY, run_id, {})
+            forced = _run_scoped(content, MAIL_NOW_KEY, run_id, [])
+            notes = _run_scoped(content, MAIL_NOTES_KEY, run_id, {})
+            if mail_now:
+                forced = list(dict.fromkeys([*forced, *added_names]))
+                for name in added_names:
+                    kept_map.pop(name, None)
+                    notes.pop(name, None)
+                outcome = AddOutcome(True, False, None, "The sender mails them to its run now (--now).")
+            else:
+                try:
+                    evaluated = evaluate_mail(destination, run_id, request, added_names, already_kept=kept_map)
+                except (RemoteFailure, ValueError, OSError):
+                    evaluated = None
+                if evaluated is not None:
+                    decision, _, _, note = evaluated
+                    if decision.mail:
+                        for name in added_names:
+                            notes[name] = note
+                        outcome = AddOutcome(True, False, decision, f"The sender mails them to its run ({note}).")
+                    else:
+                        for name in added_names:
+                            kept_map[name] = note
+                        outcome = AddOutcome(False, True, decision, f"Kept for the next run ({note}).")
+                else:
+                    outcome = AddOutcome(True, False, None, "The sender mails them to its run.")
+            updated = _with_run_scoped(updated, KEEP_NEXT_KEY, run_id, kept_map)
+            updated = _with_run_scoped(updated, MAIL_NOW_KEY, run_id, forced)
+            updated = _with_run_scoped(updated, MAIL_NOTES_KEY, run_id, notes)
+        write_list(destination, updated)
     # Read after the list was written: the sender empties the record of its run before it looks at the list for the last time.
-    return has_sender(destination) and read_record(destination / PENDING_FILE) is not None
+    if not has_sender(destination) or read_record(destination / PENDING_FILE) is None:
+        return AddOutcome(False, False, None, "")
+    return outcome
+
+
+def add_parts(cwd, destination, entries, version=None, before=None, *, mail_now=False):
+    """Adds the parts `entries` to the list that the folder `destination` belongs to: in front of the part named `before`, or at the end.
+    With `version`, a commit, they are done with that one, and without it with the list's own. Refuses, by a RemoteFailure or a ValueError,
+    what couldn't run, and by ListFull (a ValueError) when the list only lacks free places right now. Returns whether a sender is at work
+    that will mail them to its run. False says that there is no run yet, no sender any more, or the parts are kept for the next run."""
+    return add_parts_outcome(cwd, destination, entries, version, before, mail_now=mail_now).mailed
 
 
 def mail(cwd, run_id, commit, listed, done, message):
@@ -1361,6 +1474,7 @@ class Collector:
         self.cwd, self.destination, self.folder, self.message, self.progress = cwd, destination, folder, message, progress
         self.collect_only = collect_only
         self.mails, self.mailed, self.seen, self.refusals = mails, [], None, set()
+        self.kept, self.kept_logged, self.sent_list = {}, set(), None
         # An old sender could spread one run over several folders. Skip only the jobs already collected, since
         # another job's failure can overturn a pass. A NO SIMULATOR retry in a new run can reuse the artifact name.
         self.saved = {place.name for place, content in shared_list.published_results(destination)
@@ -1381,16 +1495,60 @@ class Collector:
         """Report each failed attempt. The sender prints the time, even when the reason hasn't changed."""
         self.progress(f"while the run goes on: {reason}")
 
-    def _mail(self, run_id, commit, listed):
-        """Try a changed list until a letter gets through. A failed attempt must still leave this poll free to collect."""
+    def _mail(self, run_id, commit, content, state):
+        """Try a changed list until a letter gets through. Parts kept for the next run (TL108) are logged once and
+        omitted from the letter. A failed attempt must still leave this poll free to collect."""
+        request = content["request"]
+        listed = request[shared_list.LIST_KEY]
+        kept_map = {**self.kept, **_run_scoped(content, KEEP_NEXT_KEY, run_id, {})}
+        forced = set(_run_scoped(content, MAIL_NOW_KEY, run_id, []))
+        notes = dict(_run_scoped(content, MAIL_NOTES_KEY, run_id, {}))
+        done = shared_list.results(self.destination)
+        # Re-evaluate any newly added parts that were not already judged by add_parts or forced with --now.
+        pending = read_record(self.destination / PENDING_FILE)
+        if pending and pending.get("run_id") == run_id and isinstance(pending.get("request"), dict):
+            initial = {entry["name"] for entry in pending["request"].get(shared_list.LIST_KEY, [])}
+            already_sent = initial | set(pending.get("mailed", [])) | set(self.mailed)
+            unjudged = [entry["name"] for entry in listed if entry["name"] not in already_sent
+                        and entry["name"] not in done and entry["name"] not in kept_map
+                        and entry["name"] not in forced and entry["name"] not in notes]
+            if unjudged:
+                try:
+                    evaluated = evaluate_mail(self.destination, run_id, request, unjudged, already_kept=kept_map)
+                except (RemoteFailure, ValueError, OSError) as error:
+                    self._trouble(error)
+                    return []
+                if evaluated is not None:
+                    decision, _, _, note = evaluated
+                    if decision.mail:
+                        for name in unjudged:
+                            notes[name] = note
+                    else:
+                        for name in unjudged:
+                            self.kept[name] = note
+                            kept_map[name] = note
+        # Log each newly kept batch once, grouped by its decision sentence.
+        unlogged = [(name, reason) for name, reason in kept_map.items() if name not in self.kept_logged]
+        if unlogged:
+            groups = {}
+            for name, reason in unlogged:
+                groups.setdefault(reason, []).append(name)
+            for reason, names in groups.items():
+                self.progress(f"kept for the next run: {', '.join(names)} ({reason})")
+            self.kept_logged.update(name for name, _ in unlogged)
+        to_send = [entry for entry in listed if entry["name"] not in kept_map]
+        if to_send == self.sent_list:
+            self.seen = state
+            return []
         # The push can be visible to a job before it returns here. Use the earliest possible send time.
         started = int(WALL_TIME())
         try:
-            new = mail(self.cwd, run_id, commit, listed, shared_list.results(self.destination), self.message)
+            new = mail(self.cwd, run_id, commit, to_send, done, self.message)
         except (RemoteFailure, ValueError, OSError) as error:
             self._trouble(error)
             return []
-        self.seen = listed
+        self.seen = state
+        self.sent_list = to_send
         if new:
             self.mailed += new
             pending = read_record(self.destination / PENDING_FILE)
@@ -1400,7 +1558,8 @@ class Collector:
                 # An explicit empty record keeps status from inferring a refusal from older results (legacy senders).
                 pending.setdefault("mail_refused", {})
                 write_record(self.destination / PENDING_FILE, {**pending, "mailed": mailed})
-            self.progress(f"mailed to the run: {', '.join(new)}")
+            tail = _mail_log_tail(new, forced, notes)
+            self.progress(f"mailed to the run: {', '.join(new)}{tail}")
         return new
 
     def _check_mail_refusals(self, run_id, collected, just_mailed):
@@ -1440,9 +1599,11 @@ class Collector:
         run_id = run["databaseId"]
         collected, just_mailed = [], []
         try:
-            listed = read_list(self.destination)["request"][shared_list.LIST_KEY]
-            if going and self.mails and listed != self.seen:
-                just_mailed = self._mail(run_id, commit, listed)
+            content = read_list(self.destination)
+            listed = content["request"][shared_list.LIST_KEY]
+            state = (listed, _run_scoped(content, KEEP_NEXT_KEY, run_id, {}), _run_scoped(content, MAIL_NOW_KEY, run_id, []))
+            if going and self.mails and state != self.seen:
+                just_mailed = self._mail(run_id, commit, content, state)
             wanted = {entry["name"] for entry in listed}
             for folder in download_parts(run_id, self.folder, wanted, self._trouble if going else None,
                                          saved=self.saved, progress=self.progress):
