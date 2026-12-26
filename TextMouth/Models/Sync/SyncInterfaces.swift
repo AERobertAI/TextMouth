@@ -55,11 +55,12 @@ struct SyncStamp: Comparable, Hashable, Codable, Sendable {
     /// right after its entry (`next(by:)`), and must not bring the book back (B285). So the removal comes after such
     /// moves. It comes before a person's change of the same bookmark (`nextChoice(by:)`), which does bring the book back. A
     /// place has no such gap, as every save of it while a book plays is one step: the removal leaves room for a few
-    /// edits, and about two minutes of listening count for more than it.
+    /// edits, and about two minutes of listening count for more than it. It leaves the same room after a title or another
+    /// value that a launch there reads anew from the book's file (B295).
     func nextRemoval(following key: SyncKey, by device: String) -> SyncStamp {
         if SyncValueCoding.canMove(key) { return later(by: Self.choiceGap - 1, on: device) }
-        if case .book(_, .position) = key { return later(by: 4, on: device) }
-        return next(by: device)
+        let isPlace = if case .book(_, .position) = key { true } else { false }
+        return later(by: isPlace || key.isReadFromFile ? 4 : 1, on: device)
     }
 }
 

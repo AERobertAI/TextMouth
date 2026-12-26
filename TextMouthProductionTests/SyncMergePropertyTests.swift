@@ -1044,11 +1044,11 @@ extension SyncMergePropertyTests {
 
 extension SyncMergePropertyTests {
     /// What the third device, which hasn't heard of the removal, does with the book.
-    private enum UnawareOfTheRemoval: CaseIterable { case edited, editedThreeTimes, listened }
+    private enum UnawareOfTheRemoval: CaseIterable { case edited, editedThreeTimes, readAnew, listened }
 
-    /// An edit of the audio moves the book's bookmarks and place, and nobody chose that: a book that another device removed
-    /// stays removed, though the clock of a third one, which made them, is days ahead (B285). It does so whichever device's
-    /// ID is the later one, whether the removal or the edit came first, and whether the removal has a receipt or was held
+    /// An edit of the audio moves the book's bookmarks and place, and a launch may read another title from its file, and
+    /// nobody chose that: a book that another device removed stays removed, though the clock of a third one, which made
+    /// them, is days ahead (B285). It does so whichever device's ID is the later one, whether the removal or the edit came first, and whether the removal has a receipt or was held
     /// until Sync Now. Five minutes of listening are the listener's, and bring the book back.
     func testAnEditOfItsAudioNeverBringsARemovedBookBack() async throws {
         for deed in UnawareOfTheRemoval.allCases {
@@ -1082,10 +1082,15 @@ extension SyncMergePropertyTests {
         var devices = try numbers.enumerated().map {
             try SyncHistory.Device($0.element, root: root, library: library, time: clock($0.offset, 1_000))
         }
+        /// A title that the first device read from the file, as a TextMouth before 0.6.13 dated it: the last word on the book.
+        let named = deed != .readAnew ? [] : [SyncTestFixtures.entry(
+            .book(book.id, .title), .string("The Mill, read aloud (1)"), wall: Int64(clock(0, 1_120) * 1_000), device: devices[0].identity.name
+        )]
         /// Every device takes what all the others have sent, at `time`.
         func meet(at time: TimeInterval) async throws {
             for index in devices.indices {
-                try await devices[index].receive(devices.indices.filter { $0 != index }.flatMap { devices[$0].entries }, time: clock(index, time))
+                let sent = named + devices.indices.filter { $0 != index }.flatMap { devices[$0].entries }
+                try await devices[index].receive(sent, time: clock(index, time))
             }
         }
         /// Changes the book on the device `index` at `time`, and records it.
@@ -1128,6 +1133,7 @@ extension SyncMergePropertyTests {
                         if let moved = row.readingPosition?.dateOnceMoved { row.readingPosition?.lastUpdated = moved }
                     }
                 }
+            case .readAnew: try await change(2, at: start) { $0.title = "The Mill" }
             case .listened:
                 for save in 0..<10 {
                     let time = start + 30 * Double(save), read = place(1_000 + save, 2, time)

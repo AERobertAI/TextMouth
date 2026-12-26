@@ -108,6 +108,7 @@ So a person's change of one leaves room for 1,024 moves (`SyncStamp.nextChoice`,
 Nothing else has that room: a book removed on one device would come back for its mere opening on another before.
 A removal that has to follow such an entry goes past those moves (`SyncStamp.nextRemoval`, B285), so an edit of the audio on another device can't undo it.
 A reading place has no such room, so a removal goes four steps past one: past an edit or two, and before a listener who went on for some minutes.
+A title, an author, or a detail that a launch reads anew from the book's file (`SyncKey.isReadFromFile`, B295) comes right after the value it replaces, so a removal goes four steps past those too.
 `latestStamp(answeredBy:)` puts a merge's repair just after what it answers so later choices can still win.
 
 ## Keys, registers, and merging
