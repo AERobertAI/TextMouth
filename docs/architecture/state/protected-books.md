@@ -14,7 +14,7 @@ A book whose own file has a password opens through the person's password, from m
   - and a Word document saved with a password (Standard or Agile encryption).
 - Refused with words that say a password is why: Word 97-2003 and OpenDocument encrypted by its own manifest; and a protected ZIP whose contents pass 4 GB (`EncryptedArchiveError`, which names the files it could not read; a follow-up).
 - A protected ZIP, RAR, or 7z collection (several books, or tracks) is asked for once and then imported as a plain one (see Protected and large collections, below).
-- Not built: protecting a book that has none, a sealed copy of the text, hiding a title the format encrypts, and a protected audiobook (refused).
+- Not built: protecting a book that has none, a sealed copy of the text, hiding a title the format encrypts, and an audiobook that stays protected: a protected collection's tracks are kept plain, and a True Audio file with a password is refused.
 - A PowerPoint or Excel file in a ZIP package with its entries encrypted opens as other ZIP-based books do, and one saved with a password (an encrypted package in a compound file) is unlocked as a Word document is; the readers are in [Slides, sheets, and iWork imports](imports-slides-sheets.md).
 - DRM is not a password and is refused where each format is read.
 
