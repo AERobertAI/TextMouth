@@ -24,7 +24,10 @@
 # for and the login keychain is never touched; the others with stub security
 # and codesign commands.
 #
-# Usage: Scripts/check-selftest.sh   (or: make check-selftest)
+# Usage: Scripts/check-selftest.sh [GROUP...]   (or: make check-selftest)
+#
+# With the names of groups of cases, such as real_run_cases, only these run.
+# signing_identity_cases is the one group that makes a keychain.
 #
 # Output: one "ok" or "not ok" line per case, with the reasons and the gate's
 # report under each failure, then the totals.
@@ -666,6 +669,29 @@ plant_earlier_builds() {
     mkdir -p "$sandbox/$folder"
     : > "$sandbox/$folder/stand-in"
   done
+}
+
+# plant_late_writer <times>: makes the sandbox's own rm, in late-rm. The first <times> times that it empties Xcode's build
+# folder a file lands there at once, as Finder's does, and rm says what the real one says then (TL107).
+plant_late_writer() {
+  mkdir -p "$sandbox/late-rm"
+  echo "$1" > "$sandbox/late-rm/left"
+  cat > "$sandbox/late-rm/rm" <<'STUB'
+#!/bin/bash
+/bin/rm "$@" || exit
+left=$(cat "$(dirname "$0")/left")
+case " $* " in
+  *" build/DerivedData/Build "*)
+    if [ "$left" -gt 0 ]; then
+      echo $(( left - 1 )) > "$(dirname "$0")/left"
+      mkdir -p build/DerivedData/Build
+      : > build/DerivedData/Build/.DS_Store
+      echo "rm: build/DerivedData/Build: Directory not empty" >&2
+      exit 1
+    fi ;;
+esac
+STUB
+  chmod +x "$sandbox/late-rm/rm"
 }
 
 # expect_present <path>: the sandbox must still hold <path>.
@@ -1444,6 +1470,25 @@ real_run_cases() {
   expect_verdict "check: PASSED"
   end_case
 
+  begin_case "a file that Finder writes while earlier builds are removed doesn't stop the gate"
+  plant_earlier_builds
+  plant_late_writer 2
+  run_gate PATH="$sandbox/late-rm:$STUBS:$PATH"
+  expect_status 0
+  expect_absent build/DerivedData/Build
+  expect_report "removed the compiled code of earlier builds, so every source compiles: build/DerivedData/Build and TextMouthTests/.build"
+  expect_verdict "check: PASSED"
+  end_case
+
+  begin_case "earlier builds that can't be removed fail the gate before it builds"
+  plant_earlier_builds
+  plant_late_writer 3
+  run_gate PATH="$sandbox/late-rm:$STUBS:$PATH"
+  expect_status 1
+  expect_commands "make generate" "make l10n-check" "make resolve-packages"
+  expect_verdict "check: FAILED: step 3 of 4 (build the Release app): cannot remove the compiled code of earlier builds: build/DerivedData/Build and TextMouthTests/.build"
+  end_case
+
   begin_case "a failing hosted test fails the gate and names the failure"
   run_gate STUB_TEST_OUTPUT="$FIXTURES/tests-fail.log" STUB_TEST_STATUS=65
   expect_status 1
@@ -2019,21 +2064,27 @@ signing_identity_cases() {
   end_case
 }
 
-# main: runs every case and prints the totals; succeeds only when all pass.
+# main [group...]: runs every case, or those of the named groups, and prints the totals; succeeds only when all pass.
 main() {
+  local group
+  if (( $# == 0 )); then
+    set -- dry_run_cases refusal_cases real_run_cases catalog_check_cases makefile_cases install_cases signing_identity_cases
+  fi
+  for group in "$@"; do
+    if [[ $group != *_cases ]] || ! declare -F "$group" > /dev/null; then
+      echo "check-selftest: no group of cases is called $group" >&2
+      return 2
+    fi
+  done
   write_stubs
   write_fixtures
-  dry_run_cases
-  refusal_cases
-  real_run_cases
-  catalog_check_cases
-  makefile_cases
-  install_cases
-  signing_identity_cases
+  for group in "$@"; do
+    "$group"
+  done
   printf '%d passed, %d failed\n' "$passed" "$failed"
   (( failed == 0 ))
 }
 
 # bash reads a script as it runs it. Exiting on the same line as main means a
 # run never reads past this point, even if the file is edited mid-run.
-main; exit $?
+main "$@"; exit $?
