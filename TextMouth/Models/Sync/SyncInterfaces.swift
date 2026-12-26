@@ -32,11 +32,13 @@ struct SyncStamp: Comparable, Hashable, Codable, Sendable {
     /// practice).
     func next(by device: String) -> SyncStamp { later(by: 1, on: device) }
 
-    /// The stamp `steps` after this one, made by `device`.
+    /// The stamp `steps` after this one, made by `device`. Carry the remaining steps into the next millisecond:
+    /// starting again at zero would let a move tie a removal or a rename just across that boundary.
     private func later(by steps: UInt32, on device: String) -> SyncStamp {
-        counter <= UInt32.max - steps
-            ? SyncStamp(wall: wall, counter: counter + steps, device: device)
-            : SyncStamp(wall: wall + 1, counter: 0, device: device)
+        let (next, carry) = counter.addingReportingOverflow(steps)
+        // A damaged entry can already name the greatest millisecond a file can hold.
+        if carry && wall == .max { return SyncStamp(wall: .max, counter: .max, device: device) }
+        return SyncStamp(wall: carry ? wall + 1 : wall, counter: next, device: device)
     }
 
     /// How far after an entry a person's change of it comes, for the moves made meanwhile (`nextChoice(by:)`). No entry
@@ -57,8 +59,7 @@ struct SyncStamp: Comparable, Hashable, Codable, Sendable {
     /// person's own word does bring the book back: a bookmark's new name (`nextChoice(by:)`), or some minutes of listening,
     /// in which each save of the place is one step.
     func nextRemoval(following key: SyncKey, by device: String) -> SyncStamp {
-        let isPlace = if case .book(_, .position) = key { true } else { false }
-        return later(by: isPlace || SyncValueCoding.canMove(key) || key.isReadFromFile ? 4 : 1, on: device)
+        later(by: key.isSavedPlace || key.isReadFromFile ? 4 : 1, on: device)
     }
 }
 
@@ -500,6 +501,9 @@ struct SyncApplication: Sendable {
     /// book's own here (FU25), in the library's order. None of their keys is in `appliedKeys`: the host
     /// carries each out, by reading the book again where it must (`SyncLibraryHost.syncApplySharedValue`).
     var sharedValueUpdates: [SyncSharedValueUpdate] = []
+    /// What the book held before each proposed re-read, or null if it had no choice. A different
+    /// choice when its files arrive belongs to the listener (FU21). Only used during this merge.
+    var sharedValuesBefore: [SyncKey: JSONValue] = [:]
     /// The books this device lacks and the merge adds, however their files come.
     var addedBookIDs: Set<UUID> { Set(booksToAdd.map(\.book.id)).union(webBooksToAdd.map(\.id)) }
     /// The path changes for this device's sort choices (B111).
@@ -654,6 +658,12 @@ struct StorePointer: Codable, Equatable, Sendable {
     /// a person made here (B236). TextMouth 0.6.11 and earlier pass over both, and drop them when they write the pointer.
     var recording: Recording?
     var arriving: Arrival?
+    /// Between installing two conflicting files and telling the listener, whether this device's file is in use.
+    /// Nil once told. Local to this package. Older apps ignore it and drop it when they write the pointer (FU109).
+    var keptBothUsingOwnFile: Bool?
+    /// This version changed a file used to form the text without changing the book itself. If the library
+    /// still asks to apply this version after a stop, the row needs its text again (FU109). Local, like the notice above.
+    var readingFilesChanged: Bool?
     /// The files of the version `manifest` names that this volume can't hold, since it ignores capitals and has another file
     /// by that name (B176, `StoreManifest.split`). They stay in the book: the next version made here lists them as they are.
     /// TextMouth 0.6.11 and earlier pass over this key and drop it. In a pointer of the `replacementVersion`, also those

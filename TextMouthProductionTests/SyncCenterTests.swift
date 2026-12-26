@@ -48,8 +48,18 @@ import XCTest
     /// What another device's reading choice for a book comes to here, and how often the center gave the host one.
     var sharedValueOutcome = SyncSharedValueOutcome.landed
     var sharedValueTries = 0
+    /// Whether a choice the host made in memory reached the library on disk.
+    var savesRows = true
+
+    /// Return the save result chosen for this run.
+    func syncSaveRows() async -> Bool { savesRows }
+
+    /// Carry out a reading choice in the row so the next recording can see it.
     func syncApplySharedValue(_ update: SyncSharedValueUpdate) async -> SyncSharedValueOutcome {
         sharedValueTries += 1
+        if sharedValueOutcome == .landed, let choice = BookSharedValues.named(update.name) {
+            library.edit(update.bookID) { _ = choice.set(update.value, &$0) }
+        }
         return sharedValueOutcome
     }
     func applySync(_ application: SyncApplication, from start: Library) async -> Set<SyncKey> {
@@ -58,7 +68,7 @@ import XCTest
         lastAdded = application.addedBookIDs
         if let pauseApply { await pauseApply() }
         guard !defersEverything else { return [] }
-        // The text rules are the one part of a merge that this host carries out, so the next record finds them (FR117).
+        // Carry out the text rules so the next record finds them (FR117).
         for merged in application.rules.changed where merged.list == .text {
             syncRules.text = merged.textRules(keeping: syncRules.text ?? [])
         }
@@ -134,6 +144,8 @@ final class SyncCenterTests: XCTestCase {
     @MainActor private final class Accesses {
         var made = 0
         var whenMade: ((_ number: Int) -> Void)?
+        /// A drive whose reads or writes the test can refuse, even when a bookmark would follow a moved folder.
+        var drive: SyncTestDrive?
     }
 
     /// Makes a center whose library is at `library` and whose iCloud Drive folder is `drive`, by the answers of `locate`;
@@ -156,6 +168,7 @@ final class SyncCenterTests: XCTestCase {
             makeAccess: { bookmark in
                 accesses?.made += 1
                 accesses?.whenMade?(accesses?.made ?? 0)
+                if let drive = accesses?.drive { return drive }
                 return PlainSyncFolderAccess(bookmark: bookmark)
             },
             locate: { $0.standardizedFileURL.path.hasPrefix(dataPath) ? library : folder },
@@ -540,6 +553,25 @@ final class SyncCenterTests: XCTestCase {
         try await waitUntil { world.center.keptBookIDs == [book] }
     }
 
+    /// Keep on All Devices changes no library row. Quit can follow the command before its task even
+    /// starts. Both that choice and the one made just after it must have reached the folder (B299).
+    func testQuitJustAfterKeepOnAllDevicesSendsTheFinalChoice() async throws {
+        let (world, _) = try await makeDriveWorld()
+        let (other, folder) = try anotherDevice(in: world)
+        let first = UUID(), second = UUID()
+        world.center.setKeep(true, for: [first, second])
+        world.center.setKeep(false, for: [second])
+        let quit = world.center.quitWork()
+        XCTAssertTrue(quit.isRunning())
+        if quit.isRunning() { await QuitHold.end(quit) }
+        _ = try await other.exchange(in: folder)
+        let firstEntry = await other.entry(for: .book(first, .keep))
+        let secondEntry = await other.entry(for: .book(second, .keep))
+        XCTAssertEqual(firstEntry?.value, .bool(true))
+        XCTAssertEqual(secondEntry?.value, .bool(false))
+        XCTAssertFalse(quit.isRunning())
+    }
+
     /// The app quits before the delayed recorder. Of three absent rows
     /// only one was deliberately removed. A failed operation must leave
     /// no receipt, and a restored row must be spared too (B136).
@@ -852,6 +884,29 @@ final class SyncCenterTests: XCTestCase {
         XCTAssertEqual(asked, 1)
     }
 
+    /// After a failed library save the recorder can run again before the app is stopped. A remote reading
+    /// choice held in memory alone must not go back out as a choice made here (FU109).
+    func testAnUnsavedReadingChoiceIsNotSentBack() async throws {
+        var book = SyncTestFixtures.book()
+        let (world, _) = try await makeDriveWorld(books: [book])
+        let files = SyncLocalFiles(dataDirectory: world.dataDirectory, storeID: try XCTUnwrap(world.center.storeID))
+        let key = SyncKey.bookValue(book.id, name: BookSharedValues.textEncoding.name)
+        let saved = files.loadBaseline().values[key]
+        let (other, folder) = try anotherDevice(in: world)
+        book.textEncodingRecord = TextEncodingRecord(identifier: "koi8-r", source: .chosen)
+        try await other.record(library: library([book]))
+        _ = try await other.exchange(in: folder)
+
+        world.host.savesRows = false
+        world.center.moment(.active)
+        await world.center.waitUntilIdle()
+        XCTAssertEqual(world.host.library.books.first?.textEncodingRecord, book.textEncodingRecord)
+        XCTAssertEqual(files.loadBaseline().values[key], saved)
+        await world.center.recordNow()
+        XCTAssertEqual(files.loadBaseline().values[key], saved, "a recording cannot vouch for a failed save")
+        XCTAssertEqual(world.center.status.pendingChanges, 0)
+    }
+
     /// Removals held back are reported in the status, and Sync Now, chosen while they are held, sends them.
     func testHeldRemovalsAreReportedAndSyncNowSendsThem() async throws {
         let world = try makeWorld()
@@ -875,6 +930,88 @@ final class SyncCenterTests: XCTestCase {
         await world.center.waitUntilIdle()
         XCTAssertEqual(try presence(of: books[0], in: world), .null)
         XCTAssertEqual(world.center.status.heldRemovals, 0)
+    }
+
+    /// A phone whose clock is days ahead asked to keep a book before the Mac confirmed removing it. Sync Now is the
+    /// listener's later choice, even if this is the Mac's first chance to read the phone's entry (FU109).
+    func testAConfirmedRemovalFollowsTheOtherDevicesUnseenChoice() async throws {
+        let books = (0..<6).map { _ in SyncTestFixtures.book() }
+        let first = try XCTUnwrap(books.first)
+        let (world, _) = try await makeDriveWorld(books: books)
+        let ahead = TimerClock().now.addingTimeInterval(3 * 86_400)
+        let (other, folder) = try anotherDevice(in: world, now: { ahead })
+        _ = try await other.exchange(in: folder)
+
+        for book in books { try world.center.removing(book.id, from: world.host) {} }
+        world.host.library = library([])
+        await world.center.recordNow()
+        XCTAssertEqual(world.center.status.heldRemovals, books.count)
+        try await other.recordKeep(true, for: [first.id])
+        _ = try await other.exchange(in: folder)
+
+        world.center.syncNow()
+        await world.center.waitUntilIdle()
+        XCTAssertEqual(world.center.status.heldRemovals, 0)
+        _ = try await other.exchange(in: folder)
+        let heard = await other.entry(for: .book(first.id, .presence))
+        let kept = await other.entry(for: .book(first.id, .keep))
+        let removal = try XCTUnwrap(heard), choice = try XCTUnwrap(kept)
+        XCTAssertEqual(removal.value, .null)
+        XCTAssertEqual(choice.value, .bool(true))
+        XCTAssertFalse(choice.bringsBack(from: removal))
+    }
+
+    /// A folder that could not be read gives no assurance about the other devices' stamps. A later automatic sync
+    /// can't spend that failed confirmation. A second batch removed during the next Sync Now needs its own answer.
+    func testOnlyTheBatchConfirmedBeforeACompleteReadGoesOut() async throws {
+        // The reader can run out of time before it even gets to the other device's folder.
+        var cutShort = SyncExchangeResult()
+        cutShort.read.ranOutOfTime = true
+        XCTAssertEqual(SyncCenter.problem(of: cutShort), .folderBusy)
+
+        let count = SyncEngine.massRemovalLimit + 1
+        let first = (0..<count).map { _ in SyncTestFixtures.book() }
+        let later = (0..<count).map { _ in SyncTestFixtures.book() }
+        let (world, drive) = try await makeDriveWorld(books: first + later)
+        for book in first { try world.center.removing(book.id, from: world.host) {} }
+        world.host.library = library(later)
+        await world.center.recordNow()
+
+        drive.setFolderLost(true)
+        world.center.syncNow()
+        await world.center.waitUntilIdle()
+        XCTAssertEqual(world.center.status.problem, .folderMissing)
+        XCTAssertEqual(world.spoken.lines.last, SyncWording.statusFolderMissing(device: SyncWording.thisDevice(isPhone: false)))
+        drive.setFolderLost(false)
+        // A device file tells which changes should be here, including one the folder does not yet list.
+        let (other, folder) = try anotherDevice(in: world)
+        _ = try await other.exchange(in: folder)
+        drive.setBusy(SyncNames.deviceFile)
+        world.center.syncNow()
+        await world.center.waitUntilIdle()
+        XCTAssertEqual(world.spoken.lines.last, SyncWording.folderBusy, "the folder was busy when the listener tried Sync Now")
+        XCTAssertEqual(world.center.status.heldRemovals, count)
+        drive.setBusy(SyncNames.deviceFile, false)
+        world.center.moment(.active)
+        await world.center.waitUntilIdle()
+        XCTAssertEqual(world.center.status.heldRemovals, count)
+        XCTAssertEqual(try presence(of: XCTUnwrap(first.first), in: world), .bool(true))
+
+        drive.atNextRead(of: SyncNames.storeFile) { [self] in
+            do {
+                for book in later { try world.center.removing(book.id, from: world.host) {} }
+                world.host.library = library([])
+                await world.center.recordNow()
+                XCTAssertEqual(world.center.status.heldRemovals, count * 2)
+            } catch {
+                XCTFail("Could not make the second batch: \(error)")
+            }
+        }
+        world.center.syncNow()
+        await world.center.waitUntilIdle()
+        XCTAssertEqual(world.center.status.heldRemovals, count)
+        XCTAssertEqual(try presence(of: XCTUnwrap(first.first), in: world), .null)
+        XCTAssertEqual(try presence(of: XCTUnwrap(later.first), in: world), .bool(true))
     }
 
     /// The status says that a list this version can't read isn't syncing, until the list can be read (B134).
@@ -936,13 +1073,19 @@ final class SyncCenterTests: XCTestCase {
         try FileManager.default.setAttributes([.posixPermissions: 0o555], ofItemAtPath: own.outboxFolder.path)
         let book = SyncTestFixtures.book()
         world.host.library = library([book])
+        world.center.libraryDidChange()
         world.center.applyAtNextSync()
         world.center.moment(.active)
         await world.center.waitUntilIdle()
         try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: own.outboxFolder.path)
 
-        await world.center.recordNow()
+        // If the listener now quits, the place has not even reached the outbox. Give recording another
+        // chance while the disk is writable, as for a copy refused by the sync folder (B299).
+        let quit = world.center.quitWork()
+        XCTAssertTrue(quit.isRunning())
+        if quit.isRunning() { await QuitHold.end(quit) }
         XCTAssertEqual(try presence(of: book, in: world), .bool(true), "recording works again")
+        XCTAssertFalse(quit.isRunning())
     }
 
     // MARK: - A folder in a trash (sync-iphone review item 10)
@@ -1148,10 +1291,10 @@ final class SyncCenterTests: XCTestCase {
     }
 
     /// Another device's engine and the sync folder it writes to.
-    private func anotherDevice(in world: World) throws -> (engine: SyncEngine, folder: SyncFolder) {
+    private func anotherDevice(in world: World, now: @escaping @Sendable () -> Date = { Date() }) throws -> (engine: SyncEngine, folder: SyncFolder) {
         let folder = SyncFolder(root: world.parent.appendingPathComponent("TextMouth Sync"), access: PlainSyncFolderAccess(bookmark: try XCTUnwrap(SyncPreferences.bookmark.read(from: world.preferences))))
         let otherFiles = SyncLocalFiles(root: world.dataDirectory.deletingLastPathComponent().appendingPathComponent("other-device", isDirectory: true))
-        let other = try SyncEngine(local: otherFiles, identity: SyncDeviceIdentity(name: "Phone Name", platform: "ios", appVersion: "0.6.0", installID: "other-install"))
+        let other = try SyncEngine(local: otherFiles, identity: SyncDeviceIdentity(name: "Phone Name", platform: "ios", appVersion: "0.6.0", installID: "other-install"), now: now)
         return (other, folder)
     }
 
@@ -1168,6 +1311,87 @@ final class SyncCenterTests: XCTestCase {
     }
 
     // MARK: - As the Mac's TextMouth quits (B299)
+
+    /// Joins a drive that the test can take away or make read-only after the first exchange.
+    private func makeDriveWorld(books: [Book] = []) async throws -> (World, SyncTestDrive) {
+        let accesses = Accesses(), world = try makeWorld(accesses: accesses)
+        let folder = try SyncFolder.create(in: world.parent, creator: "Test Mac", version: "0.6.0").folder
+        let drive = SyncTestDrive(root: folder)
+        accesses.drive = drive
+        world.host.library = library(books)
+        world.center.install(host: world.host, dataDirectory: world.dataDirectory)
+        try await world.center.join(folder)
+        await world.center.waitUntilIdle()
+        await world.center.waitUntilBackupEnds()
+        return (world, drive)
+    }
+
+    /// The drive won't even finish reading the Mac's own last file until the quit has given up. Another quit arrives
+    /// meanwhile. Neither request can take a change for sent early or copy the same batch twice (B299).
+    func testAStuckFolderLetsQuitGoAndTwoRequestsCopyOnce() async throws {
+        let book = SyncTestFixtures.book()
+        let (world, drive) = try await makeDriveWorld(books: [book])
+        let last = try XCTUnwrap(drive.copiedNames.last)
+        let before = drive.copiedPaths
+        var release = false, waited = false, gaveUp = false
+        drive.atNextRead(of: last) { [self] in
+            waited = true
+            XCTAssertTrue(world.center.quitWork().isRunning())
+            world.center.moment(.quit)
+            try? await waitUntil(limit: .seconds(8)) { release }
+        }
+        world.host.library.edit(book.id) { $0.readingPosition = ReadingPosition(characterOffset: 23) }
+        world.center.libraryDidChange()
+        var quit = world.center.quitWork()
+        quit.gaveUp = { gaveUp = true }
+        await QuitHold.end(quit)
+        XCTAssertTrue(waited)
+        XCTAssertTrue(gaveUp)
+        XCTAssertTrue(quit.isRunning())
+        XCTAssertEqual(drive.copiedPaths, before)
+        release = true
+        await world.center.waitUntilIdle()
+        XCTAssertFalse(quit.isRunning())
+        let copied = drive.copiedPaths.dropFirst(before.count).filter { $0.hasSuffix(".changes.json") }
+        XCTAssertEqual(copied.count, 1)
+    }
+
+    /// First the drive refuses copies. At quit the folder itself is read-only. The last place must still go
+    /// when it can, even if the listener hasn't moved again since the failed attempts (B299).
+    func testAQuitRetriesAPlaceThatDidNotReachTheFolder() async throws {
+        let book = SyncTestFixtures.book()
+        let (world, drive) = try await makeDriveWorld(books: [book])
+        let (other, folder) = try anotherDevice(in: world)
+        _ = try await other.exchange(in: folder)
+
+        drive.failCopies(after: 0)
+        let place = ReadingPosition(characterOffset: 157)
+        world.host.library.edit(book.id) { $0.readingPosition = place }
+        world.center.libraryDidChange()
+        world.center.moment(.active)
+        await world.center.waitUntilIdle()
+        XCTAssertGreaterThan(world.center.status.pendingChanges, 0)
+        drive.failCopies(after: nil)
+
+        let work = world.center.quitWork()
+        let local = SyncLocalFiles(dataDirectory: world.dataDirectory, storeID: try XCTUnwrap(world.center.storeID))
+        let directory = folder.deviceFolder(try XCTUnwrap(local.loadDevice()).deviceID)
+        let before = drive.copiedPaths
+        try FileManager.default.setAttributes([.posixPermissions: 0o555], ofItemAtPath: directory.path)
+        if work.isRunning() { await QuitHold.end(work) }
+        try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: directory.path)
+        XCTAssertEqual(drive.copiedPaths, before)
+        XCTAssertTrue(work.isRunning(), "a read-only folder is no receipt")
+
+        drive.setUpload(.uploading)
+        // The delegate ignores a piece of work that says it is idle.
+        if work.isRunning() { await QuitHold.end(work) }
+        _ = try await other.exchange(in: folder)
+        let heard = await other.entry(for: .book(book.id, .position))
+        XCTAssertEqual(heard?.value, SyncValueCoding.json(place))
+        XCTAssertGreaterThan(world.center.status.pendingChanges, 0, "the drive is still uploading the copy")
+        XCTAssertFalse(work.isRunning(), "a second quit doesn't wait for iCloud")
+    }
 
     /// A quit sends the last change at once and says nothing. With sync off, or with nothing new, it waits for nothing.
     func testAQuitSendsTheLastChange() async throws {
@@ -1195,14 +1419,12 @@ final class SyncCenterTests: XCTestCase {
 
     /// With the sync folder away, a quit goes on, and the change isn't taken for sent: it goes once the folder is back.
     func testAQuitWithoutTheSyncFolderLosesNoChange() async throws {
-        let world = try makeWorld(), work = world.center.quitWork()
-        world.center.install(host: world.host, dataDirectory: world.dataDirectory)
-        try await world.center.setUp(in: world.parent)
-        await world.center.waitUntilIdle()
-        // The first sync's backup would make its folders again, if it came to them after this.
-        await world.center.waitUntilBackupEnds()
+        let (world, drive) = try await makeDriveWorld()
+        let work = world.center.quitWork(), before = drive.copiedPaths
+        // Moving the folder alone would let a bookmark follow it to its new address.
         let away = world.dataDirectory.deletingLastPathComponent().appendingPathComponent("away")
         try FileManager.default.moveItem(at: world.parent, to: away)
+        drive.setFolderLost(true)
         let book = SyncTestFixtures.book(title: "The Mill")
         world.host.library = library([book])
         world.center.libraryDidChange()
@@ -1210,8 +1432,11 @@ final class SyncCenterTests: XCTestCase {
         XCTAssertEqual(work.longestWait, .seconds(2))
         await QuitHold.end(work)
         XCTAssertFalse(FileManager.default.fileExists(atPath: world.parent.path), "nothing is made where the folder was")
+        XCTAssertEqual(drive.copiedPaths, before)
+        XCTAssertGreaterThan(world.center.status.pendingChanges, 0)
 
         try FileManager.default.moveItem(at: away, to: world.parent)
+        drive.setFolderLost(false)
         world.center.moment(.active)
         await world.center.waitUntilIdle()
         let (other, folder) = try anotherDevice(in: world)

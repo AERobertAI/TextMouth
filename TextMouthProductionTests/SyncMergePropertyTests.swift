@@ -606,8 +606,9 @@ extension SyncMergePropertyTests {
                 if quits { try phone.reopen(removal + 1) }
                 let result = try await phone.engine.record(library: phone.library, feeds: [], removalIDs: phone.files.removalIDs())
                 XCTAssertEqual(result.heldRemovals, count > 1 ? count : 0, label)
-                await phone.engine.confirmHeldRemovals()
-                try await phone.engine.record(library: phone.library, feeds: [], removalIDs: phone.files.removalIDs())
+                try await phone.engine.record(
+                    library: phone.library, feeds: [], removalIDs: phone.files.removalIDs(), confirming: result.heldKeys
+                )
 
                 try await mac.receive(phone.entries, time: ahead + removal)
                 try await phone.receive(mac.entries, time: removal + 2)
@@ -1049,16 +1050,16 @@ extension SyncMergePropertyTests {
     /// An edit of the audio moves the book's bookmarks and place, and a launch may read another title from its file, and
     /// nobody chose that: a book that another device removed stays removed, though the clock of a third one, which wrote
     /// the entries they follow, is hours or days ahead (B285). That holds whichever device's ID is the later one, whether the
-    /// removal or the edit came first, and whether the removal has a receipt or was held until Sync Now. Five minutes of
+    /// removal or the edit came first, and whether the removal went out at once or was held until Sync Now. Five minutes of
     /// listening are the listener's, and bring the book back.
     func testAnEditOfItsAudioNeverBringsARemovedBookBack() async throws {
         for deed in UnawareOfTheRemoval.allCases {
             for ahead: TimeInterval in [0, 7_200, 3 * 86_400] {
                 for numbers in [[1, 2, 3], [1, 3, 2]] {
                     for removesFirst in [true, false] where removesFirst || ahead > 86_400 {
-                        for hasReceipt in [true, false] {
-                            let what = "\(deed), clock \(Int(ahead)) s ahead, devices \(numbers), \(removesFirst ? "removed" : "changed") first, \(hasReceipt ? "" : "no ")receipt"
-                            let books = try await removeABook(whileElsewhere: deed, clockAhead: ahead, numbers: numbers, removesFirst: removesFirst, hasReceipt: hasReceipt)
+                        for isHeld in [true, false] {
+                            let what = "\(deed), clock \(Int(ahead)) s ahead, devices \(numbers), \(removesFirst ? "removed" : "changed") first, \(isHeld ? "held" : "at once")"
+                            let books = try await removeABook(whileElsewhere: deed, clockAhead: ahead, numbers: numbers, removesFirst: removesFirst, isHeld: isHeld)
                             XCTAssertEqual(books, Array(repeating: deed == .listened ? 1 : 0, count: 3), what)
                         }
                     }
@@ -1071,9 +1072,9 @@ extension SyncMergePropertyTests {
     /// other. The first one, whose clock is `ahead`, was the last to name the bookmark and to listen. Returns how many books
     /// each device has once all have heard of everything.
     private func removeABook(
-        whileElsewhere deed: UnawareOfTheRemoval, clockAhead ahead: TimeInterval, numbers: [Int], removesFirst: Bool, hasReceipt: Bool
+        whileElsewhere deed: UnawareOfTheRemoval, clockAhead ahead: TimeInterval, numbers: [Int], removesFirst: Bool, isHeld: Bool
     ) async throws -> [Int] {
-        var book = SyncTestFixtures.book(id: SyncTestFixtures.id(3), title: "The Mill, read aloud")
+        var book = SyncTestFixtures.book(id: SyncTestFixtures.id(3), title: "The Mill, read aloud", format: .audio)
         book.bookmarks = [Bookmark(
             id: SyncTestFixtures.id(21), number: 1, chapterIndex: 0, characterOffset: 900, label: "Race", dateCreated: Date(timeIntervalSince1970: 100)
         )]
@@ -1083,6 +1084,7 @@ extension SyncMergePropertyTests {
         var devices = try numbers.enumerated().map {
             try SyncHistory.Device($0.element, root: root, library: library, time: clock($0.offset, 1_000))
         }
+        guard devices.count == 3 else { XCTFail("The history needs three devices"); return [] }
         /// A title that the first device read from the file, as a TextMouth before 0.6.13 dated it: the last word on the book.
         let named = deed != .readAnew ? [] : [SyncTestFixtures.entry(
             .book(book.id, .title), .string("The Mill, read aloud (1)"), wall: Int64(clock(0, 1_120) * 1_000), device: devices[0].identity.name
@@ -1114,18 +1116,33 @@ extension SyncMergePropertyTests {
         // Both in one record, as where someone names a bookmark while the book plays.
         let listening = place(800, 0, 1_100)
         try await change(0, at: 1_100) { row in
-            row.bookmarks[0].label = "Sluice"
+            guard let first = row.bookmarks.indices.first else { XCTFail("Missing bookmark before listening"); return }
+            row.bookmarks[first].label = "Sluice"
             row.readingPosition = listening
         }
         for time: TimeInterval in [1_150, 1_160] { try await meet(at: time) }
 
-        /// The second device removes the book, with the person's receipt or as Sync Now confirms it.
+        /// The second device removes the book. Model a receipt that survived a held batch by putting the
+        /// hold on disk, so the same three devices test both ways of sending a removal.
         func remove() async throws {
-            try devices[1].reopen(1_200)
-            try await devices[1].record()
-            if hasReceipt { try devices[1].files.removing(book.id, at: Date(timeIntervalSince1970: 1_200)) {} }
-            devices[1].library.removeBook(id: book.id)
-            try await devices[1].engine.record(library: devices[1].library, removalIDs: hasReceipt ? devices[1].files.removalIDs() : nil)
+            let second = try XCTUnwrap(devices.indices.dropFirst().first)
+            try devices[second].reopen(1_200)
+            try await devices[second].record()
+            let files = devices[second].files
+            try files.removing(book.id, at: Date(timeIntervalSince1970: 1_200)) { devices[second].library.removeBook(id: book.id) }
+            let ids = try files.removalIDs()
+            if isHeld {
+                let device = try XCTUnwrap(files.loadDevice())
+                let request = try XCTUnwrap(files.removal(XCTUnwrap(ids.first), device: device))
+                try files.hold(request)
+            }
+            let engine = devices[second].engine, rows = devices[second].library
+            let result = try await engine.record(library: rows, removalIDs: ids)
+            XCTAssertEqual(result.heldKeys, isHeld ? [.book(book.id, .presence)] : [])
+            if isHeld {
+                let confirmed = try await engine.record(library: rows, removalIDs: ids, confirming: result.heldKeys)
+                XCTAssertTrue(confirmed.heldKeys.isEmpty)
+            }
         }
         /// What the third device does, with one record each time.
         func act() async throws {
@@ -1134,7 +1151,8 @@ extension SyncMergePropertyTests {
             case .edited, .editedThreeTimes:
                 for edit in 0..<(deed == .edited ? 1 : 3) {
                     try await change(2, at: start + Double(edit)) { row in
-                        row.bookmarks[0].characterOffset -= 50
+                        guard let first = row.bookmarks.indices.first else { XCTFail("Missing bookmark before an edit"); return }
+                        row.bookmarks[first].characterOffset -= 50
                         row.readingPosition?.characterOffset -= 50
                         if let moved = row.readingPosition?.dateOnceMoved { row.readingPosition?.lastUpdated = moved }
                     }

@@ -146,9 +146,17 @@ final class SyncOutboxTests: XCTestCase {
         let copy = deviceFolder.appendingPathComponent("000000000001.changes.json")
         let before = try Data(contentsOf: copy)
         try FileManager.default.removeItem(at: copy)
+        // A file lost between the copy and the upload check carries no iCloud flags. It cannot
+        // count as sent like a present file on a drive that never reports upload states (B299).
+        drive.setUpload(.notReported)
+        try outbox.refreshUploads(in: deviceFolder, using: drive)
+        XCTAssertEqual(outbox.pendingChanges, 1)
+        XCTAssertEqual(outbox.index.items.first?.state, .written)
         let copied3 = try await outbox.copy(into: deviceFolder, using: drive)
         XCTAssertEqual(copied3, 1)
         XCTAssertEqual(try Data(contentsOf: copy), before)
+        try outbox.refreshUploads(in: deviceFolder, using: drive)
+        XCTAssertEqual(outbox.pendingChanges, 0)
     }
 
     /// Where the drive reports no state, a copy counts as sent but not confirmed.

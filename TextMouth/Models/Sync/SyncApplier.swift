@@ -66,6 +66,7 @@ private struct SyncApplier {
     var contentUpdates: [SyncContentUpdate] = []
     var webBooksToAdd: [Book] = []
     var sharedValueUpdates: [SyncSharedValueUpdate] = []
+    var sharedValuesBefore: [SyncKey: JSONValue] = [:]
     var booksAwaitingFiles: Set<UUID> = []
     var placesInWords: [UUID: [SyncKey: JSONValue]] = [:]
     var checksumsHeldHere: Set<String> = []
@@ -113,7 +114,8 @@ private struct SyncApplier {
             library: library, booksToAdd: booksToAdd, booksToRemove: booksToRemove,
             movesPackages: movesPackages, entriesToRecord: entriesToRecord, appliedKeys: appliedKeys,
             feeds: feeds, rules: rules, contentUpdates: contentUpdates, webBooksToAdd: webBooksToAdd,
-            sharedValueUpdates: sharedValueUpdates, sortPaths: plan.sortPaths, ownValues: ownValues(),
+            sharedValueUpdates: sharedValueUpdates, sharedValuesBefore: sharedValuesBefore,
+            sortPaths: plan.sortPaths, ownValues: ownValues(),
             booksAwaitingFiles: booksAwaitingFiles, placesInWords: placesInWords, checksumsHeldHere: checksumsHeldHere
         )
     }
@@ -245,9 +247,12 @@ private struct SyncApplier {
         for shared in BookSharedValues.choices {
             let key = SyncKey.bookValue(book.id, name: shared.name)
             guard let entry = entries[key], entry.value != .null, SyncBookValues.canSync(shared, in: book) else { continue }
-            if let own = shared.value(book), SyncValueCoding.isSame(own, entry.value, for: key) {
+            let own = shared.value(book)
+            if let own, SyncValueCoding.isSame(own, entry.value, for: key) {
                 appliedKeys.insert(key)
             } else if shared.isUsableHere(entry.value) {
+                // Keep only the value we might replace. The host need not scan the library a second time.
+                sharedValuesBefore[key] = own ?? .null
                 sharedValueUpdates.append(SyncSharedValueUpdate(bookID: book.id, name: shared.name, value: entry.value))
             }
         }
