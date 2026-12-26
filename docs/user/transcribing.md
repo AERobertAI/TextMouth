@@ -314,6 +314,8 @@ An audiobook can take one from a WebVTT (.vtt), SubRip (.srt), TTML (.ttml, .dfx
 - For several files: "These transcript files beside the audio weren't attached: “03.vtt”, “07.vtt”, and “09.srt”.
   The debug log says why."
   At most five are named, then how many more.
+- When a file is attached without some of its passages, or with some cut short, TextMouth names it and says how many, in the words of [Attach Transcript…](#attach-transcript).
+  An archive that held the file is then kept.
 - A transcript file may be up to 20 MB.
 
 ### Where a transcript came from
