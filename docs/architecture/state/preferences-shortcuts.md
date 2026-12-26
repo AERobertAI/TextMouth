@@ -166,16 +166,25 @@ The keys held are forgotten when the last keyboard goes (`forgetKeysWithTheKeybo
 The scrub goes straight to the sheet's action.
 
 ### Command-Period on the iPhone
-<!-- id: phone-command-period; keys: B332, keyCommands, stopTitle, Stop, Cancel, held key, wantsPriorityOverSystemBehavior; src: TextMouth/Platform/iOS/App/MagicTapWindow.swift, TextMouth/Platform/iOS/App/PhoneShortcuts.swift, TextMouthiOSTests/PhoneShortcutKeysTests.swift -->
+<!-- id: phone-command-period; keys: B332, buildMenu, menuCommands, stopTitle, Stop, Cancel, held key, wantsPriorityOverSystemBehavior; src: TextMouth/Platform/iOS/App/MagicTapWindow.swift, TextMouth/Platform/iOS/App/TextMouthAppDelegate.swift, TextMouth/Platform/iOS/App/PhoneShortcuts.swift, TextMouthiOSTests/PhoneShortcutKeysTests.swift -->
 
 iOS never gives the app a plain press of Command-Period (10 of 10 tries on iOS 27.2), only a command that the app has for the key (B332).
-So `MagicTapWindow.keyCommands` has one while the screen in front does something at it:
+So the app's main menu has one, beside Command-Comma's (`TextMouthAppDelegate.buildMenu(with:)`, `MagicTapWindow.menuCommands`).
+A command among the window's `keyCommands` isn't enough: it runs only while something has the keyboard, such as a field.
+The window takes the command (`canPerformAction`) and names it (`validate`) while the screen in front does something at it:
 - Stop in Search Library, even scrolled away or while the field has the keyboard;
 - an action with that key, such as Stop in New Recording; or
 - Cancel on the Library's import or conversion card.
 
 `PhoneShortcutHost.stopTitle` names what the last two do, and a sheet in front keeps the key.
 The host decides again at the press, and ignores another Cancel within a second, since a held key comes again and the next book in line may have begun.
+
+### Command-Plus on the iPhone
+<!-- id: phone-command-plus; keys: B335, typesPlus, olderPhoneRecording, Shift, equals sign, US keyboard, Increase Speed; src: TextMouth/Platform/iOS/Views/Settings/PhoneShortcutSettings.swift, TextMouth/Platform/iOS/App/MagicTapWindow.swift, TextMouthiOSTests/PhoneShortcutTests.swift -->
+
+With Command held, iOS names Shift and "=" by the "=" alone, so `KeyBinding.phoneKey` reads that press as Plus (B335).
+The hyphen's key doesn't count: the Czech and Slovak layouts have "=" there, with "%" above it.
+A shortcut recorded before 0.6.14 as Shift, Command and "=" still works (`olderPhoneRecording`).
 
 ### Escape right after a shortcut
 <!-- id: phone-escape-after-shortcut; keys: stale modifier flags, PhoneKeyPresses, GCKeyboard, typeKey, usage code 41, three sheets; src: TextMouth/Platform/iOS/App/MagicTapWindow.swift, TextMouthiOSUITests/ScreenOpeningUITests.swift -->
