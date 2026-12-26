@@ -138,7 +138,7 @@ enum ProtectionWording {
     }
 
     /// What is said when the passwords so far opened only some of the books:
-    /// how many, of how many the question began with.
+    /// how many, of how many there are to open.
     static func partlyOpened(_ opened: Int, of total: Int) -> String {
         // Translators: Said and shown when a typed password opened some of the protected books but not all. %1$lld is how many are open so far, %2$lld how many there were.
         InterfaceText.line("protection.partlyUnlocked", "Books unlocked: \(number: opened) of \(number: total). Try another password, or choose Import Locked.")
