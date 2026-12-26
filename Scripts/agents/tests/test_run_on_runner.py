@@ -66,7 +66,7 @@ class RunnerTestCase(unittest.TestCase):
                    f"sys.stdout.write({printed!r}); sys.stdout.flush()\n"
                    f"time.sleep({sleep})\n"
                    f"sys.exit({status})\n")
-        return lambda areas, classes, derived, log, jobs=3, extra=(): [sys.executable, "-I", "-B", "-c", program, str(log)]
+        return lambda areas, classes, derived, log, jobs=3, extra=(), beside=False: [sys.executable, "-I", "-B", "-c", program, str(log)]
 
     @staticmethod
     def bundle_in(extra):
@@ -186,14 +186,15 @@ class AreaRunTests(RunnerTestCase):
     def test_the_command_gets_the_requests_areas_classes_and_the_runners_jobs(self):
         seen = {}
 
-        def spy(areas, classes, derived, log, jobs=3, extra=()):
-            seen.update(areas=areas, classes=classes, derived=derived, log=log, jobs=jobs, extra=extra)
+        def spy(areas, classes, derived, log, jobs=3, extra=(), beside=False):
+            seen.update(areas=areas, classes=classes, derived=derived, log=log, jobs=jobs, extra=extra, beside=beside)
             return self.child(SUMMARY_PASSED, LOG_PASSED)(areas, classes, derived, log)
 
         with mock.patch.object(test_command, "area_command", spy):
             self.run_main()
         self.assertEqual((seen["areas"], seen["classes"], seen["jobs"]), (["stats"], ["FooTests"], runner.RUNNER_JOBS))
         self.assertEqual(Path(seen["log"]).resolve(), (self.out / "run.log").resolve())
+        self.assertTrue(seen["beside"], "the host-free bundle runs beside the hosted one (TL93)")
 
 
 class GateRulesTests(RunnerTestCase):
@@ -329,6 +330,13 @@ class GateRulesTests(RunnerTestCase):
         self.assertIn("FAILED: no test failed, but xcodebuild never printed ** TEST SUCCEEDED ** in the log",
                       (self.out / "run-summary.txt").read_text())
 
+    def test_one_of_two_runs_side_by_side_that_failed_without_a_test_is_the_reason(self):
+        log = "** TEST EXECUTE FAILED **\nTest Suite 'Selected tests' passed at x\n** TEST EXECUTE SUCCEEDED **\n"
+        with mock.patch.object(test_command, "area_command", self.child("Executed 3 tests, with 0 failures\nFAILED in 5 seconds\n", log)):
+            self.run_main()
+        self.assertIn("FAILED: no test failed, but xcodebuild printed ** TEST EXECUTE FAILED ** in the log",
+                      (self.out / "run-summary.txt").read_text())
+
     def test_a_failed_test_keeps_the_plain_reason_since_the_summary_names_it(self):
         with mock.patch.object(test_command, "area_command", self.child(SUMMARY_FAILED, LOG_PASSED, status=1)):
             self.run_main()
@@ -394,7 +402,7 @@ class StaleCacheTests(RunnerTestCase):
                    f"sys.stdout.write({second_printed!r} if again else {SUMMARY_FAILED!r})\n"
                    "sys.exit(0 if again else 1)\n")
 
-        return lambda areas, classes, derived, log, jobs=3, extra=(): [
+        return lambda areas, classes, derived, log, jobs=3, extra=(), beside=False: [
             sys.executable, "-I", "-B", "-c", program, str(log), self.bundle_in(extra)]
 
     def run_count(self):
@@ -552,7 +560,7 @@ class TimeLimitTests(RunnerTestCase):
     def test_both_commands_get_the_limit(self):
         seen = {}
 
-        def spy_area(areas, classes, derived, log, jobs=3, extra=()):
+        def spy_area(areas, classes, derived, log, jobs=3, extra=(), beside=False):
             seen["area"] = list(extra)
             return self.child(SUMMARY_PASSED, LOG_PASSED)(areas, classes, derived, log)
 
@@ -573,7 +581,7 @@ class TimeLimitTests(RunnerTestCase):
     def test_an_area_run_keeps_its_result_bundle_where_the_workflow_uploads_it_from(self):
         seen = {}
 
-        def spy(areas, classes, derived, log, jobs=3, extra=()):
+        def spy(areas, classes, derived, log, jobs=3, extra=(), beside=False):
             seen["extra"] = list(extra)
             return self.child(SUMMARY_PASSED, LOG_PASSED)(areas, classes, derived, log)
 
@@ -793,7 +801,7 @@ class VoiceOverProbeHookTests(RunnerTestCase):
         self.write_request(request)
         happened = []
 
-        def tests(areas, classes, derived, log, jobs=3, extra=()):
+        def tests(areas, classes, derived, log, jobs=3, extra=(), beside=False):
             happened.append("tests")
             return self.child(SUMMARY_PASSED, LOG_PASSED)(areas, classes, derived, log)
 
@@ -835,7 +843,7 @@ class SizeTrialHookTests(RunnerTestCase):
         self.write_request(request)
         happened = []
 
-        def tests(areas, classes, derived, log, jobs=3, extra=()):
+        def tests(areas, classes, derived, log, jobs=3, extra=(), beside=False):
             happened.append("tests")
             return self.child(SUMMARY_PASSED, LOG_PASSED)(areas, classes, derived, log)
 
@@ -903,7 +911,7 @@ class ShardTests(RunnerTestCase):
         self.write_request({"areas": ["stats"], "classes": []})
         seen = []
 
-        def spy(areas, classes, derived, log, jobs=3, extra=()):
+        def spy(areas, classes, derived, log, jobs=3, extra=(), beside=False):
             seen.append((areas, classes))
             return self.child(SUMMARY_PASSED, LOG_PASSED)(areas, classes, derived, log)
 

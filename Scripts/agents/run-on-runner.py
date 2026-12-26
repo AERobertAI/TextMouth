@@ -42,6 +42,8 @@ It exits 0 when the tests passed and 1 when they did not. Every wait has a
 limit: the whole run (--limit-minutes), and a test host that writes nothing
 to the log for too long is killed, as the Mac's train kills one.
 
+The host-free test bundle runs beside the hosted one, not after it (bundles_beside.py, TL93), as in make check.
+
 With --shard I --of N (N above 1) the job runs only its share of the request's classes, the I-th of N
 slices shard.py makes of them, so that N jobs run the request side by side; merge_shards.py joins
 their results.
@@ -353,7 +355,7 @@ def run_tests(train, request, out, limit_minutes):
                                                   extra=runner_arguments(request, read_skips()))
     else:
         command = test_command.area_command(request["areas"], request["classes"], derived, log,
-                                            jobs=RUNNER_JOBS,
+                                            jobs=RUNNER_JOBS, beside=True,
                                             extra=runner_arguments(request, read_skips())
                                             + ["-resultBundlePath", str(out / "result.xcresult")])
     if request.get("diagnose"):
@@ -401,7 +403,8 @@ def judge(train, output, log, timed_out, limit_minutes):
 
 def unexplained_failure(train, output, log):
     """Why a run that did not pass says so, when no time limit or restart explains it: the first compile or log
-    ERROR line, else the first CRASH line, else (with a log that lacks it) that xcodebuild never printed TEST SUCCEEDED.
+    ERROR line, else the first CRASH line, else (with a log that lacks it) that xcodebuild never printed TEST SUCCEEDED,
+    or, in a run of two bundles side by side, that it printed TEST EXECUTE FAILED for one of them.
     A failed test needs no reason, for it is named in the summary. Run 42911613586 had 11,849 tests and no failure and
     was judged FAILED for an ERROR line of the log, and its page said only "the tests did not pass"."""
     _, _, failures, errors, crashed = train.summarize(output)
@@ -412,7 +415,10 @@ def unexplained_failure(train, output, log):
     if crashed:
         line = next((l.strip() for l in output.splitlines() if l.strip().startswith("CRASH")), "CRASH")
         return f"no test failed, but {line[:240]}"
-    if log.exists() and "** TEST SUCCEEDED **" not in log.read_text(encoding="utf-8", errors="replace"):
+    text = log.read_text(encoding="utf-8", errors="replace") if log.exists() else ""
+    if "** TEST EXECUTE FAILED **" in text:
+        return "no test failed, but xcodebuild printed ** TEST EXECUTE FAILED ** in the log"
+    if text and "** TEST SUCCEEDED **" not in text and "** TEST EXECUTE SUCCEEDED **" not in text:
         return "no test failed, but xcodebuild never printed ** TEST SUCCEEDED ** in the log"
     return "the tests did not pass"
 
