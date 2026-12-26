@@ -218,7 +218,64 @@ final class TextFileDecoderTests: XCTestCase {
         ("Russian with an emoji", "Привет 😀 мир, это строка с эмодзи и кириллицей.\n"),
         ("Latin", "Café au lait for the señor — naïve, “quoted” text.\n"),
         ("ASCII", "Hello world, plain ASCII in Unicode without a mark.\n"),
+        ("Hindi", "सभी मनुष्यों को गौरव और अधिकारों के मामले में समानता प्राप्त है।\n"),
+        ("Bengali", "সমস্ত মানুষ স্বাধীনভাবে সমান মর্যাদা নিয়ে জন্মগ্রহণ করে।\n"),
+        ("Tamil", "மனிதப் பிறவியினர் சகலரும் சுதந்திரமாகவே பிறக்கின்றனர்.\n"),
+        ("Kannada", "ಎಲ್ಲಾ ಮಾನವರೂ ಸ್ವತಂತ್ರರಾಗಿಯೇ ಜನಿಸಿದ್ದಾರೆ.\n"),
+        ("Sinhala", "සියලු මනුෂ්‍යයෝ නිදහස්ව උපත ලබා ඇත.\n"),
+        ("Thai", "เราทุกคนเกิดมาอย่างอิสระ เราทุกคนมีความคิด\n"),
+        ("Khmer", "មនុស្សទាំងអស់ កើតមកមានសេរីភាព។\n"),
+        ("Burmese", "လူတိုင်းသည် တူညီလွတ်လပ်သော အခွင့်အရေး ရှိသည်။\n"),
+        ("Tibetan", "འགྲོ་བ་མིའི་རིགས་རྒྱུད་ཡོངས་ལ། ཐོབ་ཐང་འདྲ་མཉམ་ཡོད།\n"),
     ]
+
+    /// Short Chinese, Japanese, and Korean UTF-16, with too few spaces for the
+    /// rule of anchors (DR19), and short Indic text with no space, are read by
+    /// their control bytes, or by a line end or two among East Asian text.
+    func testShortEastAsianAndIndicTextIsRecognized() throws {
+        let samples = [
+            "他说：“好。”", "中文测试。第二句。", "ブック、オーディオ。", "你好，世界！\n", "그는 “네.”라고 했다.",
+            "अधिकारकेअंतर्गत", "กรุงเทพมหานคร", "வணக்கம்உலகம்",
+        ]
+        var failures: [String] = []
+        for text in samples {
+            for form in [UnmarkedForm.utf16LittleEndian, .utf16BigEndian] {
+                let decoded = try decode(form.bytes(of: text))
+                if decoded != DecodedText(text: text, encoding: form.encoding, basis: .unmarkedUnicode) {
+                    failures.append("\(text) as \(form): read as \(TextFileDecoder.name(of: decoded.encoding)) \(decoded.text.prefix(16).debugDescription)")
+                }
+            }
+        }
+        XCTAssertEqual(failures, [], "short text that was not recognized")
+    }
+
+    /// The bytes a column of single characters makes are those of a script of
+    /// India, its separator the high byte: a few NULs in it, which give the
+    /// anchors of the other rules, still leave it as it was.
+    func testAColumnOfSingleCharactersWithStrayNULsIsNotTakenForIndicText() {
+        var numbers = SeededNumbers()
+        var failures: [String] = []
+        let separators = ["\n", "\r\n", "\t", "\u{0C}"]
+        let alphabets = ["abcdefghij", "0123456789", "абвгдежзик"]
+        for separator in separators {
+            for alphabet in alphabets {
+                for count in [8, 16, 40] {
+                    let letters = Array(alphabet)
+                    let text = (0..<count).map { _ in String(letters[numbers.next(below: letters.count)]) + separator }.joined()
+                    for encoding in [String.Encoding.utf8, .windowsCP1251] {
+                        guard let data = text.data(using: encoding) else { continue }
+                        for nulCount in [0, 1, 2, 4] {
+                            let damaged = insertingNULs(nulCount, into: data, &numbers)
+                            if let read = TextFileDecoder.unmarkedUnicode(in: damaged) {
+                                failures.append("\(separator.debugDescription) \(alphabet) × \(count), \(nulCount) NULs: \(TextFileDecoder.name(of: read.encoding))")
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        XCTAssertEqual(failures, [], "a column of single characters taken for unmarked Unicode")
+    }
 
     /// Unmarked UTF-16 in an alphabet or in Chinese, Japanese, or Korean, and
     /// unmarked UTF-32, are read as Unicode in their byte order, the text
