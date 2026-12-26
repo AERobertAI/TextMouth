@@ -242,22 +242,28 @@ final class PhoneSentFilesTests: XCTestCase {
         XCTAssertEqual(model.errorFiles, [])
     }
 
-    /// A mixed archive takes the batch path. The library already has the
-    /// recording, and the new text book lets Delete After Import act (B284).
-    private func importDuplicateTrack(withTranscript: Bool) throws {
-        keepDeletionsOutOfTheTrash()
-        useAfterImportingBehavior(.deleteAfterImport)
-        let model = try makeLibrary()
+    /// A recording without a transcript and the mixed ZIP in which it
+    /// appears again. The text book lets Delete After Import act (B284).
+    private func mixedArchive(withTranscript: Bool) throws -> (archive: URL, track: URL) {
         let track = try makeSandboxDirectory("Recording").appendingPathComponent("Talk.wav")
         try ToneWriting.writeWAVE([.silence(1)], to: track, sampleRate: 8_000)
-        let existing = try FileImportService.importFile(from: track)
-        model.library = Library(books: [existing])
         var entries = ["Audio/Talk.wav": try Data(contentsOf: track), "Index.txt": Data("Platform numbers.".utf8)]
         if withTranscript {
             entries["Audio/Talk.VTT"] = Data("WEBVTT\n\n00:00.000 --> 00:00.800\nPlatform two.\n".utf8)
         }
         let archive = try makeTemporaryZip(prefix: "Timetable", entries: entries)
-        defer { try? FileManager.default.removeItem(at: archive) }
+        addTeardownBlock { try? FileManager.default.removeItem(at: archive) }
+        return (archive, track)
+    }
+
+    /// Import the ZIP when the library already has its recording.
+    private func importDuplicateTrack(withTranscript: Bool) throws {
+        keepDeletionsOutOfTheTrash()
+        useAfterImportingBehavior(.deleteAfterImport)
+        let model = try makeLibrary()
+        let (archive, track) = try mixedArchive(withTranscript: withTranscript)
+        let existing = try FileImportService.importFile(from: track)
+        model.library = Library(books: [existing])
         let original = try Data(contentsOf: archive)
 
         // The same completion tells the iPhone whether a sent archive can go.
@@ -300,6 +306,45 @@ final class PhoneSentFilesTests: XCTestCase {
         try importDuplicateTrack(withTranscript: false)
     }
 
+    /// Another copy joins after extraction, before the new books are listed.
+    /// Its checksum says nothing about the transcript in the rejected package.
+    func testLateDuplicateKeepsTheSentArchiveWithItsTranscript() throws {
+        let model = try makeLibrary()
+        let (archive, track) = try mixedArchive(withTranscript: true)
+        let result = try FileImportService.importZip(from: archive)
+        for book in result.books {
+            addTeardownBlock { try? FileManager.default.removeItem(at: book.tmbDirectory) }
+        }
+        XCTAssertFalse(result.keepsOriginal)
+        let incoming = try XCTUnwrap(result.books.first { $0.format == .audio })
+        XCTAssertTrue(TranscriptStore.hasTranscript(of: incoming))
+        let existing = try FileImportService.importFile(from: track)
+        model.library = Library(books: [existing])
+        try verifyArchiveStays(archive, after: result, in: model)
+        XCTAssertEqual(model.library.books.filter { $0.format == .audio }.map(\.id), [existing.id])
+        XCTAssertFalse(TranscriptStore.hasTranscript(of: existing))
+    }
+
+    /// Run the same handover and settlement as the iPhone copier. The alert
+    /// must offer the archive and the cleanup list must leave it alone.
+    private func verifyArchiveStays(_ archive: URL, after result: ZipImportResult, in model: LibraryViewModel) throws {
+        let files = try receive(archive.lastPathComponent)
+        let original = try XCTUnwrap(files.first)
+        try Data(contentsOf: archive).write(to: original)
+        var sent = PhoneSentFiles(inbox: inbox)
+        sent.handOver(files, copiedTo: [archive], books: [archive], cancellation: ImportCancellation())
+        model.importEnded = { sources, books in
+            let originals = sources.compactMap { sent.ended($0, cameIn: books != nil) }
+            return books == nil ? originals : []
+        }
+        model.completeZIPImport(
+            result, originalURL: archive, folderPath: "", request: ImportRequest(appliesAfterImportingBehavior: false)
+        )
+        XCTAssertEqual(gone(&sent), [])
+        XCTAssertTrue(eventually { model.showError })
+        XCTAssertEqual(model.errorFiles, files)
+    }
+
     /// Tracks differing only by extension share one transcript. Name
     /// it once if both were skipped, and leave its reporting to whichever
     /// import took it otherwise, in either order.
@@ -334,18 +379,8 @@ final class PhoneSentFilesTests: XCTestCase {
         let known = try FileImportService.md5Hash(of: sample)
         let new = Array("new".utf8)
         let bytes = pack([("Talk.wv", data), ("Talk.vtt", new), ("Talk.wvc", new), ("Notes.mobi", data), ("Notes.apnx", new)])
-        let files = try receive(name)
-        let original = try XCTUnwrap(files.first)
-        try Data(bytes).write(to: original)
         let copy = folder.appendingPathComponent(name)
-        try FileManager.default.copyItem(at: original, to: copy)
-        var sent = PhoneSentFiles(inbox: inbox)
-        sent.handOver(files, copiedTo: [copy], books: [copy], cancellation: ImportCancellation())
-        let model = try makeLibrary()
-        model.importEnded = { sources, books in
-            let originals = sources.compactMap { sent.ended($0, cameIn: books != nil) }
-            return books == nil ? originals : []
-        }
+        try Data(bytes).write(to: copy)
         let collection = try CollectionArchive(of: copy, questions: nil, isCancelled: { false })
         defer { collection.remove() }
         guard case .batch(let result) = try FileImportService.importCollection(
@@ -356,14 +391,10 @@ final class PhoneSentFilesTests: XCTestCase {
         }
         XCTAssertEqual(result.skippedDuplicates, 2)
         XCTAssertEqual(result.failures.count, 3)
-        model.completeZIPImport(
-            result, originalURL: copy, folderPath: "", request: ImportRequest(appliesAfterImportingBehavior: false)
-        )
-        XCTAssertTrue(eventually { model.showError })
-        XCTAssertEqual(model.errorFiles, files)
+        let model = try makeLibrary()
+        try verifyArchiveStays(copy, after: result, in: model)
         let message = try XCTUnwrap(model.errorMessage)
         for companion in ["Talk.vtt", "Talk.wvc", "Notes.apnx"] { XCTAssertTrue(message.contains(companion), message) }
-        XCTAssertEqual(gone(&sent), [])
     }
 
     /// An archive stays when a file in it failed, when it was cancelled, and when it held no book: the alert offers it. One

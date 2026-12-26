@@ -1214,10 +1214,14 @@ extension LibraryViewModel {
         }
         save()
         let acceptedIDs = Set(acceptedBooks.map(\.id))
-        // An archive stays that holds more than came in, or no book at all.
+        // A match at insertion proves nothing about the other copy's
+        // files. Its transcript may be only in the package we couldn't
+        // list (B284). Keep a sent archive just as we keep a chosen one.
+        let lateDuplicates = result.books.count - acceptedBooks.count
         let foundNothing = result.foundNoNewBook && result.skippedDuplicates == 0
+        let whole = !result.keepsOriginal && !foundNothing && lateDuplicates == 0
         let kept = endImport(
-            of: [originalURL] + request.laterVolumes, wholeIn: result.keepsOriginal || foundNothing ? nil : Array(acceptedIDs)
+            of: [originalURL] + request.laterVolumes, wholeIn: whole ? Array(acceptedIDs) : nil
         )
         // VoiceOver counts only the books that joined. Keep the original
         // result for the file reports and the decision to retain the ZIP.
@@ -1225,8 +1229,8 @@ extension LibraryViewModel {
             books: acceptedBooks, failures: result.failures,
             notices: result.notices.filter { acceptedIDs.contains($0.bookID) }, lacksSound: result.lacksSound,
             incompleteBooks: result.incompleteBooks, cancellation: result.cancellation,
-            skippedDuplicates: result.skippedDuplicates + (result.books.count - acceptedBooks.count),
-            skippedUnproven: result.skippedUnproven && (mayLetOriginalGo(request) || !kept.isEmpty),
+            skippedDuplicates: result.skippedDuplicates + lateDuplicates,
+            skippedUnproven: (result.skippedUnproven || lateDuplicates > 0) && (mayLetOriginalGo(request) || !kept.isEmpty),
             nonBookFiles: result.nonBookFiles
         )
         progressResult.notices.forEach { $0.log() }
@@ -1248,8 +1252,7 @@ extension LibraryViewModel {
                 keeping: kept
             )
         }
-        if !result.keepsOriginal, !result.tookOnlyPartOfABook,
-           !acceptedBooks.isEmpty, acceptedBooks.count == result.books.count,
+        if whole, !result.tookOnlyPartOfABook, !acceptedBooks.isEmpty,
            let question = originalFileQuestion(for: originalURL, of: nil, request: request) {
             ask(question)
         }
