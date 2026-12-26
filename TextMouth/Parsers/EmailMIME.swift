@@ -13,7 +13,12 @@ enum EmailDamage: String, LocalizedError, LogDescribing, NamedCase {
 /// can use an entirely different character set from its enclosing message.
 struct EmailPart {
     static let headerLimit = 256 * 1024
-    let fields: [String: String]
+    // Never construct a dictionary of all the routing and trace fields.
+    private static let retained: Set<String> = [
+        "subject", "from", "date", "content-type", "content-disposition", "content-transfer-encoding",
+    ]
+    private let fields: [String: String]
+    let hasHeaders: Bool
     let body: Data
     let type: Field
     let disposition: Field
@@ -22,6 +27,7 @@ struct EmailPart {
     /// the first occurrence only. The limit includes ignored headers too.
     init(_ bytes: Data, defaultType: String = "text/plain") throws {
         var fields: [String: String] = [:]
+        var sawHeader = false
         var name = ""
         var value = Data()
         var rest = bytes
@@ -31,16 +37,20 @@ struct EmailPart {
             guard bytes.count - rest.count <= limit else { throw DocumentTooLargeError(limit: Int64(limit)) }
             if line.isEmpty { break }
             if line.first == 32 || line.first == 9 {
-                value.append(line)
+                guard sawHeader else { throw EmailDamage.malformed }
+                if !name.isEmpty { value.append(line) }
                 continue
             }
-            if !name.isEmpty, fields[name] == nil { fields[name] = Self.fieldText(value) }
+            if !name.isEmpty { fields[name] = Self.fieldText(value) }
             guard let colon = line.firstIndex(of: 58), colon > line.startIndex,
                   line[..<colon].allSatisfy({ (33...126).contains($0) }) else { throw EmailDamage.malformed }
-            name = String(decoding: line[..<colon], as: UTF8.self).lowercased()
-            value = Data(line[(colon + 1)...])
+            sawHeader = true
+            let key = String(decoding: line[..<colon], as: UTF8.self).lowercased()
+            name = Self.retained.contains(key) && fields[key] == nil ? key : ""
+            value = name.isEmpty ? Data() : Data(line[(colon + 1)...])
         }
-        if !name.isEmpty, fields[name] == nil { fields[name] = Self.fieldText(value) }
+        if !name.isEmpty { fields[name] = Self.fieldText(value) }
+        self.hasHeaders = sawHeader
         self.fields = fields
         self.body = rest
         self.type = Field(fields["content-type"] ?? defaultType)
@@ -109,11 +119,20 @@ struct EmailPart {
     /// declaration. Honour multibyte Unicode encodings before that test.
     static func text(_ bytes: Data, charset: String?) -> String {
         let encoding = charset.flatMap { $0.utf8.count <= 100 ? TextFileDecoder.encoding(forLabel: $0) : nil }
+        // ISO-2022-JP is seven-bit and therefore also syntactically UTF-8.
+        if let encoding, TextEncodingCatalog.entry(for: encoding)?.isSevenBit == true,
+           let declared = TextFileDecoder.decodedText(bytes, in: encoding) { return declared }
         if !bytes.contains(0), let utf8 = String(data: bytes, encoding: .utf8) {
             return TextFileDecoder.droppingLeadingByteOrderMarks(utf8)
         }
         let text = encoding.flatMap { TextFileDecoder.decodedText(bytes, in: $0) }
         return TextFileDecoder.droppingLeadingByteOrderMarks(text ?? TextFileDecoder.windows1252Text(bytes))
+    }
+
+    /// Only these transfer encodings allocate a decoded enclosure.
+    var hasTransferEncoding: Bool {
+        let kind = fields["content-transfer-encoding"]?.lowercased()
+        return kind == "base64" || kind == "quoted-printable"
     }
 
     /// Do not read a cut-off base64 message as though it were complete.
@@ -122,7 +141,9 @@ struct EmailPart {
         switch fields["content-transfer-encoding"]?.lowercased() {
         case "base64":
             let compact = body.filter { $0 != 32 && $0 != 9 && $0 != 10 && $0 != 13 }
-            guard let decoded = Data(base64Encoded: compact) else { throw EmailDamage.malformed }
+            guard compact.count.isMultiple(of: 4), let decoded = Data(base64Encoded: compact) else {
+                throw EmailDamage.malformed
+            }
             return decoded
         case "quoted-printable": return Self.unescape(body, marker: 61)
         default: return body
@@ -132,6 +153,7 @@ struct EmailPart {
     /// Quoted-printable, including soft wrapping, Q words (underscore
     /// means space) and RFC 2231 percent escapes share two-digit bytes.
     static func unescape(_ data: Data, marker: UInt8, word: Bool = false) -> Data {
+        guard word || data.contains(marker) else { return data }
         var output = Data()
         output.reserveCapacity(data.count)
         var index = data.startIndex

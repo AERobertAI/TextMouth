@@ -41,12 +41,19 @@ package enum EmailParser {
     private struct Writer {
         var output = ""
         var remainingParts = 100_000
+        // Many tiny lines cost far more as paragraph nodes than as bytes.
+        var remainingBlocks = 500_000
+        // An encoded message inside another can keep every decoded buffer
+        // alive until recursion unwinds. Limit those copies per message.
+        var decodedEnclosures: Int64 = 0
 
         /// Never let a subject or a line of body text supply a second
         /// Markdown heading, a page marker, an image or an active link.
         mutating func append(_ line: String, heading: Bool = false) throws {
             let trimmed = line.trimmingCharacters(in: .whitespacesAndNewlines)
             guard !trimmed.isEmpty else { return }
+            guard remainingBlocks > 0 else { throw MarkupRefusal.tooMuchMarkup }
+            remainingBlocks -= 1
             let literal = MarkdownLiteral.escaped(trimmed)
             let prefix = heading ? "# " : ""
             try DocumentByteLimit.check(byteCount: Int64(output.utf8.count + prefix.utf8.count + literal.utf8.count + 2))
@@ -58,7 +65,8 @@ package enum EmailParser {
         /// The envelope in an mbox is a separator only. Read header fields
         /// from the message itself, in the order used by the heading list.
         mutating func message(_ part: EmailPart, depth: Int) throws {
-            guard !part.fields.isEmpty else { throw EmailDamage.malformed }
+            guard part.hasHeaders else { throw EmailDamage.malformed }
+            if depth == 0 { decodedEnclosures = 0 }
             var heading = [part.header("subject").nilIfEmpty ?? EmailWording.noSubject]
             let sender = part.header("from")
             let date = part.header("date")
@@ -76,17 +84,26 @@ package enum EmailParser {
             remainingParts -= 1
             let kind = part.type.token
             let embedded = kind == "message/rfc822" || kind == "message/global"
-            if let filename = part.filename { try append(EmailWording.attachment(filename)) }
+            let name = part.filename
+            if let name { try append(EmailWording.attachment(name)) }
             if embedded {
-                try message(EmailPart(part.decodedBody()), depth: depth + 1)
-            } else if part.isAttachment {
+                let enclosed = try part.decodedBody()
+                if part.hasTransferEncoding {
+                    decodedEnclosures += Int64(enclosed.count)
+                    try DocumentByteLimit.check(byteCount: decodedEnclosures)
+                }
+                try message(EmailPart(enclosed), depth: depth + 1)
+            } else if part.disposition.token == "attachment" || name != nil {
                 return
             } else if kind.hasPrefix("multipart/") {
                 let children = try part.children()
                 if kind == "multipart/alternative" {
                     try alternative(children, depth: depth + 1)
                 } else {
-                    for child in children { try read(child, depth: depth + 1) }
+                    let defaultType = kind == "multipart/digest" ? "message/rfc822" : "text/plain"
+                    for bytes in children {
+                        try read(EmailPart(bytes, defaultType: defaultType), depth: depth + 1)
+                    }
                 }
             } else if kind == "text/plain" || kind == "text/html" {
                 try body(part)
@@ -95,14 +112,21 @@ package enum EmailParser {
 
         /// Prefer plain text regardless of order. A multipart/related
         /// alternative often holds the HTML and its inline pictures.
-        mutating func alternative(_ children: [EmailPart], depth: Int) throws {
+        mutating func alternative(_ children: [Data], depth: Int) throws {
             let start = output.utf8.count
-            for plain in [true, false] {
-                for child in children where !child.isAttachment && (child.type.token == "text/plain") == plain {
+            var fallback: Data?
+            for bytes in children {
+                try ImportCancellation.throwIfCancelled()
+                let child = try EmailPart(bytes)
+                guard child.disposition.token != "attachment", child.filename == nil else { continue }
+                if child.type.token == "text/plain" {
                     try read(child, depth: depth)
                     if output.utf8.count > start { return }
+                } else if child.type.token == "text/html" || child.type.token.hasPrefix("multipart/") {
+                    fallback = bytes
                 }
             }
+            if let fallback { try read(EmailPart(fallback), depth: depth) }
         }
 
         /// HTMLReadingText visits only the local tree. No web view, network
@@ -154,21 +178,17 @@ private extension EmailPart {
         return Self.words(name).nilIfEmpty
     }
 
-    /// A named text file in a mixed message is an attachment too.
-    var isAttachment: Bool { disposition.token == "attachment" || filename != nil }
-
     /// RFC 2046 delimiters must occupy a line of their own. Ignore the
-    /// preamble and epilogue. Return slices sharing the enclosing bytes,
-    /// excluding the line ending that belongs to the next delimiter.
-    func children() throws -> [EmailPart] {
+    /// preamble and epilogue. Keep only slices sharing the enclosing bytes,
+    /// so thousands of siblings never retain thousands of header maps.
+    func children() throws -> [Data] {
         guard let boundary = type.parameter("boundary"), !boundary.isEmpty, boundary.utf8.count <= 200 else {
             throw EmailDamage.malformed
         }
         let marker = Data(("--" + boundary).utf8)
-        let defaultType = type.token == "multipart/digest" ? "message/rfc822" : "text/plain"
         var rest = body
         var start: Int?
-        var result: [EmailPart] = []
+        var result: [Data] = []
         var count = 0
         while !rest.isEmpty {
             if count.isMultiple(of: 1024) { try ImportCancellation.throwIfCancelled() }
@@ -184,7 +204,7 @@ private extension EmailPart {
                 if end > start, body[end - 1] == 10 { end -= 1 }
                 if end > start, body[end - 1] == 13 { end -= 1 }
                 guard result.count < 4096 else { throw EmailDamage.malformed }
-                result.append(try EmailPart(body[start..<end], defaultType: defaultType))
+                result.append(body[start..<end])
             }
             if final, !result.isEmpty { return result }
             start = rest.startIndex

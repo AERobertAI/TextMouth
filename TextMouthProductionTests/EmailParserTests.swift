@@ -7,6 +7,78 @@ import XCTest
 
 /// All messages are written here. No mail account or external file is used.
 final class EmailParserTests: XCTestCase {
+    /// Routing headers are ignored, including folded lines. A sender may
+    /// use a seven-bit Japanese character set that also looks like UTF-8.
+    func testRoutingHeadersAndSevenBitText() throws {
+        let bytes = try XCTUnwrap("日本".data(using: .iso2022JP))
+        let subject = "=?ISO-2022-JP?B?\(bytes.base64EncodedString())?="
+        let part = try EmailPart(Data("Received: private\n trace\nSubject: \(subject)\nSubject: second\n\n".utf8))
+        XCTAssertEqual(part.header("subject"), "日本")
+        XCTAssertEqual(part.header("received"), "")
+    }
+
+    /// The plain alternative can be empty. Read the HTML then, keeping its
+    /// own heading as ordinary text and never requesting the tracking image.
+    func testEmptyPlainAlternative() throws {
+        let source = """
+        Subject: Receipt
+        Content-Type: multipart/alternative; boundary=s
+
+        --s
+        Content-Type: text/plain
+
+
+        --s
+        Content-Type: text/html
+
+        <h2>Ordered</h2><img src="https://example.invalid/receipt">
+        --s--
+        """
+        let book = try EmailParser.parse(url: file(source))
+        XCTAssertEqual(headingLines(of: book), ["1: Receipt"])
+        XCTAssertTrue(allText(of: book).contains("Ordered"))
+        XCTAssertFalse(allText(of: book).contains("example.invalid"))
+    }
+
+    /// A digest defaults to embedded messages. A large attachment's
+    /// payload is not decoded even when it is invalid base64.
+    func testDigestAndNamedAttachment() throws {
+        let digest = """
+        Subject: Digest
+        Content-Type: multipart/digest; boundary=x
+
+        --x
+
+        Subject: One
+
+        Greetings
+        --x
+        Content-Type: message/rfc822
+        Content-Disposition: attachment; filename="two.eml"
+
+        Subject: Two
+        Content-Type: application/octet-stream
+        Content-Disposition: attachment; filename="data.bin"
+        Content-Transfer-Encoding: base64
+
+        broken!
+        --x--
+        """
+        let book = try EmailParser.parse(url: file(digest))
+        XCTAssertEqual(headingLines(of: book), ["1: Digest", "1: One", "1: Two"])
+        XCTAssertTrue(allText(of: book).contains("Attachment two.eml"))
+        XCTAssertTrue(allText(of: book).contains("Attachment data.bin"))
+        XCTAssertFalse(allText(of: book).contains("broken!"))
+    }
+
+    /// A small but wide multipart hits the part count before the byte limit.
+    func testManySiblings() throws {
+        let header = "Content-Type: multipart/mixed; boundary=x\n\n"
+        let source = header + String(repeating: "--x\n\nOne\n", count: 4097) + "--x--"
+        let url = try file(source)
+        XCTAssertThrowsError(try EmailParser.markdown(url: url)) { XCTAssertTrue($0 is EmailDamage) }
+    }
+
     /// Both pickers offer the extensions and the system's preferred types.
     func testOpenBook() throws {
         let offered = FileImportService.supportedTypes
