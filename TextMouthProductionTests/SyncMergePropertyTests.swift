@@ -1048,7 +1048,7 @@ extension SyncMergePropertyTests {
 
     /// An edit of the audio moves the book's bookmarks and place, and a launch may read another title from its file, and
     /// nobody chose that: a book that another device removed stays removed, though the clock of a third one, which wrote
-    /// the entries they follow, is days ahead (B285). That holds whichever device's ID is the later one, whether the
+    /// the entries they follow, is hours or days ahead (B285). That holds whichever device's ID is the later one, whether the
     /// removal or the edit came first, and whether the removal has a receipt or was held until Sync Now. Five minutes of
     /// listening are the listener's, and bring the book back.
     func testAnEditOfItsAudioNeverBringsARemovedBookBack() async throws {
@@ -1108,6 +1108,8 @@ extension SyncMergePropertyTests {
             return place
         }
         for index in devices.indices { try await devices[index].record() }
+        // Without its file's entry, no device would be offered the book that a listener brings back.
+        try await devices[0].engine.recordContent(SyncTestFixtures.content(of: book), for: book.id, joining: true)
         try await meet(at: 1_050)
         // Both in one record, as where someone names a bookmark while the book plays.
         let listening = place(800, 0, 1_100)
