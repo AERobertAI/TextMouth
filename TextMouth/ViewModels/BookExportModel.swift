@@ -825,7 +825,10 @@ final class BookExportModel: ObservableObject, Identifiable {
                 hint: BookExportWording.transcriptChoiceHint(for: format)
             )
         }
-        return [asKept] + writerChoices + captions
+        let transcriptText = TranscriptTextWriter.allCases.map {
+            BookExportConversionChoice(id: $0.id, name: $0.name, hint: $0.hint)
+        }
+        return [asKept] + transcriptText + writerChoices + captions
     }
 
     /// The choices of the Convert audio to picker beside the Audio checkbox
@@ -862,7 +865,8 @@ final class BookExportModel: ObservableObject, Identifiable {
     /// The writer whose `id` is `id` among the picker's writers; nil for
     /// Markdown and for an unknown `id`.
     private func writer(id: String) -> (any TextExportWriter)? {
-        writers.first { $0.id == id }
+        if let transcript = TranscriptTextWriter(rawValue: id) { return transcript }
+        return writers.first { $0.id == id }
     }
 
     /// The `id` of the picker's choice for `kind`: its first choice until

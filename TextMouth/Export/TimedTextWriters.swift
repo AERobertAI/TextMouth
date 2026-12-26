@@ -199,7 +199,7 @@ package enum SubRipWriter {
 // MARK: - Timing Lines
 
 /// The timing line both writers give a cue, in the form each format names.
-private enum CueTiming {
+enum CueTiming {
     /// The timing line of `cue`: when it begins and when it ends, as
     /// `timestamp(_:fractionSeparator:)` writes them, with " --> " between,
     /// as in "00:00:01.500 --> 00:00:02.940". A time before 0 is written as

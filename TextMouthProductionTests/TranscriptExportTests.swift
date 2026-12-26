@@ -2,6 +2,7 @@ import AppKit
 import XCTest
 import ZIPFoundation
 @testable import TextMouth
+@testable import TextMouthBase
 @testable import TextMouthExport
 @testable import TextMouthParsers
 
@@ -441,7 +442,8 @@ final class TranscriptExportTests: XCTestCase {
 
     // MARK: - The Picker
 
-    /// The Transcript checkbox's picker offers JSON and Markdown, then every
+    /// The Transcript checkbox's picker offers JSON and Markdown, the three
+    /// transcript text formats, then every
     /// text writer, then WebVTT, then SubRip, with the hints the user hears.
     /// The first choice and the last two are pinned exactly; the writers are
     /// those of `TextExportWriters.all`, exactly as Text as Markdown's picker
@@ -459,7 +461,7 @@ final class TranscriptExportTests: XCTestCase {
             )
         )
         XCTAssertEqual(
-            Array(choices.dropFirst().dropLast(2)),
+            Array(choices.dropFirst(4).dropLast(2)),
             TextExportWriters.all.map { BookExportConversionChoice(id: $0.id, name: $0.name, hint: $0.hint) }
         )
         XCTAssertEqual(
@@ -481,7 +483,7 @@ final class TranscriptExportTests: XCTestCase {
         )
         let textChoices = model.conversionChoices(for: .markdown)
         XCTAssertEqual(textChoices.first?.id, "markdown")
-        XCTAssertEqual(Array(textChoices.dropFirst()), Array(choices.dropFirst().dropLast(2)), "one list of writers")
+        XCTAssertEqual(Array(textChoices.dropFirst()), Array(choices.dropFirst(4).dropLast(2)), "one list of writers")
     }
 
     /// The picker beside Transcript is called "Convert transcript to", and
@@ -722,6 +724,63 @@ final class TranscriptExportTests: XCTestCase {
             )]
         )
         XCTAssertEqual(plan.booksInCloud, [])
+    }
+
+    /// A transcript exports as a single Markdown or plain text file with
+    /// visible times only on request. JSON and Markdown stays unchanged.
+    func testParagraphTimesAreAnExportChoice() throws {
+        let world = try makeIntegrationWorld("Transcript export times")
+        let book = try makeTranscribedBook(in: world)
+        let model = BookExportModel(books: [book])
+        model.setChecked(true, for: .transcript)
+        let offer = BookExportService.offer(for: book)
+        for id in ["transcript-json", "transcript-md-times", "transcript-txt", "transcript-txt-times"] {
+            model.setConversionID(id, for: .transcript)
+            let output = try makeSandboxDirectory("Export \(id)")
+            let outcome = BookExportService.export([offer], kinds: [.transcript], conversions: model.conversions, to: output)
+            XCTAssertEqual(outcome.failures, [])
+            let files = outcome.exported.map(\.pathExtension).sorted()
+            let plain = id.hasPrefix("transcript-txt")
+            XCTAssertEqual(files, id == "transcript-json" ? ["json", "md"] : [plain ? "txt" : "md"])
+            let url = try XCTUnwrap(outcome.exported.first { $0.pathExtension != "json" })
+            let text = try String(contentsOf: url, encoding: .utf8)
+            XCTAssertFalse(text.contains("<!--"))
+            XCTAssertTrue(text.contains("The pilot boat ties up at the slip."))
+            XCTAssertEqual(text.contains("# 01"), !plain)
+            XCTAssertEqual(text.contains("00:00:00.000 Gulls"), id.hasSuffix("-times"))
+            XCTAssertEqual(text.contains("00:00:03.000 The pilot"), id.hasSuffix("-times"))
+            XCTAssertFalse(text.contains("00:00:01.500"), "Only paragraph starts are shown")
+        }
+    }
+
+    /// A timed export of a legacy file can use the matching local sentence
+    /// index, without replacing the book's text. A later save that no longer
+    /// matches the index must never be annotated with its old times.
+    func testLegacyExportUsesOnlyAnIndexForTheseWords() throws {
+        let world = try makeIntegrationWorld("Legacy transcript export")
+        let book = try makeTranscribedBook(in: world)
+        let cache = MarkdownCacheService.cacheURL(for: book)
+        let original = try String(contentsOf: cache, encoding: .utf8)
+        let plain = original.components(separatedBy: "\n").filter { !$0.hasPrefix("<!-- time: ") }.joined(separator: "\n")
+        try Data(plain.utf8).write(to: cache, options: .atomic)
+        var index = try XCTUnwrap(BookInfo.load(from: book.tmbDirectory).contentIndex)
+        index.transcript?.textCacheFingerprint.cache = try XCTUnwrap(FileFingerprint(of: cache, hasher: .md5))
+        try book.saveBookInfoThrowing(contentIndex: index)
+        let conversion = TextExportConversion(TranscriptTextWriter.timedPlain, options: NoTextExportOptions())
+        for matches in [true, false] {
+            let expected = matches ? plain : plain + " A correction."
+            if !matches { try Data(expected.utf8).write(to: cache, options: .atomic) }
+            let output = try makeSandboxDirectory("Legacy export \(matches)")
+            let outcome = BookExportService.export(
+                [BookExportService.offer(for: book)], kinds: [.transcript], conversions: [.transcript: .text(conversion)], to: output
+            )
+            XCTAssertEqual(outcome.failures, [])
+            let file = try XCTUnwrap(outcome.exported.first)
+            let text = try String(contentsOf: file, encoding: .utf8)
+            XCTAssertEqual(text.contains("00:00:03.000 The pilot"), matches)
+            XCTAssertEqual(text.contains("A correction."), !matches)
+            XCTAssertEqual(try String(contentsOf: cache, encoding: .utf8), expected)
+        }
     }
 
     /// The Convert transcript to picker offers every text writer, EPUB 3
@@ -1018,7 +1077,8 @@ final class TranscriptExportTests: XCTestCase {
             XCTAssertEqual(popUps(in: hostingView).first?.titleOfSelectedItem, "JSON and Markdown")
             XCTAssertEqual(
                 popUps(in: hostingView).first?.itemTitles,
-                ["JSON and Markdown"] + TextExportWriters.all.map { $0.name } + ["WebVTT", "SubRip"]
+                ["JSON and Markdown", "Markdown with times", "Plain Text", "Plain text with times"]
+                    + TextExportWriters.all.map { $0.name } + ["WebVTT", "SubRip"]
             )
 
             model.setConversionID("transcript-srt", for: .transcript)

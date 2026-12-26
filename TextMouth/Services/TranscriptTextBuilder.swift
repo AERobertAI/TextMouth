@@ -25,6 +25,8 @@ enum TranscriptTextBuilder {
     struct ChapterTranscript: Equatable, Sendable {
         var title: String
         var sentences: [ChapterSentence]
+        /// The chapter's start on the same timeline Search in Book uses.
+        var bookStartMilliseconds = 0
     }
 
     // MARK: - Laying a Transcript over Chapters
@@ -90,7 +92,11 @@ enum TranscriptTextBuilder {
     static func chapters(of transcript: Transcript, over audio: BookContentIndex, bookFileName: String) -> [ChapterTranscript] {
         let placed = placedSentences(of: transcript, over: audio, bookFileName: bookFileName)
         return zip(audio.chapters, placed).map { chapter, sentences in
-            ChapterTranscript(title: chapter.title, sentences: sentences.map(\.sentence))
+            ChapterTranscript(
+                title: chapter.title,
+                sentences: sentences.map(\.sentence),
+                bookStartMilliseconds: Transcript.milliseconds(AudioBookParser.time(forCharacterOffset: chapter.startCharacterOffset))
+            )
         }
     }
 
@@ -238,14 +244,92 @@ enum TranscriptTextBuilder {
             let title = headingTitle(of: chapter, number: number)
             let opening = MarkdownCacheService.chapterMarker(title: title)
                 + "\n# " + MarkdownLiteral.minimallyEscaped(title, smartPunctuation: true)
-            let paragraphs = paragraphs(of: chapter.sentences).map { paragraph in
+            let paragraphs = paragraphs(of: chapter.sentences).compactMap { paragraph -> String? in
+                guard let first = paragraph.first else { return nil }
+                let start = chapter.bookStartMilliseconds.clampedPlus(first.startMilliseconds)
                 // Joined first, so a run of dashes or dots across a join is
                 // seen as the one piece the reader sees.
                 let joined = paragraph.map(\.text).joined(separator: " ")
-                return MarkdownLiteral.guardingLineStart(MarkdownLiteral.minimallyEscaped(joined, smartPunctuation: true))
+                let line = MarkdownLiteral.guardingLineStart(MarkdownLiteral.minimallyEscaped(joined, smartPunctuation: true))
+                return MarkdownTranscriptTime.marker(start) + "\n" + line
             }
             return ([opening] + paragraphs).joined(separator: "\n\n")
         }.joined(separator: "\n\n")
+    }
+
+    // MARK: - Existing Text
+
+    /// Refresh only time lines in an editor's save, or supply them in memory
+    /// for an export of a pre-FR27 book. Match the writer's layout against
+    /// the actual reading paragraphs, since a person can split or join them
+    /// without changing a sentence. Leave custom Markdown alone if the lines
+    /// cannot be paired exactly. Never regenerate the person's words.
+    static func refreshingTimes(
+        in markdown: String, chapters: [Chapter], sentences: [[BookContentSentenceIndex]], audio: BookContentIndex
+    ) -> String {
+        guard chapters.count == sentences.count, chapters.count == audio.chapters.count else { return markdown }
+        // A marker can be the only break between paragraphs. Remember
+        // its position before stripping it, even when it shares a line.
+        var lines: [String] = []
+        var markedStarts = Set<Int>()
+        for line in markdown.components(separatedBy: "\n") {
+            let content = MarkdownTranscriptTime.contentLine(line)
+            if content != line { markedStarts.insert(lines.count) }
+            if let content { lines.append(content) }
+        }
+        // Keep blank lines exactly as an editor saved them.
+        func isBlank(_ line: String) -> Bool { line.utf8.allSatisfy { $0 == 32 || $0 == 9 } }
+        let chapterPrefix = "<!-- chapter: "
+        var cursor = 0
+        for (number, chapter) in chapters.enumerated() {
+            let start = Transcript.milliseconds(AudioBookParser.time(forCharacterOffset: audio.chapters[number].startCharacterOffset))
+            guard lines.indices.contains(cursor), lines[cursor].hasPrefix(chapterPrefix) else { return markdown }
+            cursor += 1
+            var offset = 0
+            for (part, words) in chapter.text.components(separatedBy: "\n\n").enumerated() {
+                guard lines.indices.contains(cursor) else { return markdown }
+                let line = lines[cursor]
+                if part == 0 {
+                    guard line.hasPrefix("# ") else { return markdown }
+                } else {
+                    let first = cursor
+                    while cursor + 1 < lines.count, !markedStarts.contains(cursor + 1),
+                          !isBlank(lines[cursor + 1]), !lines[cursor + 1].hasPrefix(chapterPrefix) {
+                        cursor += 1
+                    }
+                    guard isParagraph(lines[first...cursor], reading: words) else { return markdown }
+                    let time = TranscriptText.chapterTime(atTextOffset: offset, among: sentences[number])
+                    lines[first] = MarkdownTranscriptTime.marker(start.clampedPlus(Transcript.milliseconds(time))) + "\n" + line
+                }
+                offset += words.utf16.count + 2
+                cursor += 1
+                while lines.indices.contains(cursor), isBlank(lines[cursor]) { cursor += 1 }
+            }
+        }
+        guard cursor == lines.count else { return markdown }
+        let marked = lines.joined(separator: "\n")
+        guard !marked.utf8.elementsEqual(markdown.utf8) else { return markdown }
+        // A comment can split a Markdown block. Check exact offsets before
+        // adopting any changed markup under the editor's existing index.
+        let read = MarkdownCacheService.parseMultiChapterMarkdown(marked, bookTitle: "", bookAuthor: "").chapters
+        guard read.count == chapters.count, zip(read, chapters).allSatisfy({ pair in
+            pair.0.text.utf8.elementsEqual(pair.1.text.utf8) && pair.0.headings == pair.1.headings
+        }) else { return markdown }
+        return marked
+    }
+
+    /// Most paragraphs are still one line of literal words. For a hand
+    /// edit with emphasis, smart punctuation or wrapping, ask the parser
+    /// whether the lines still form one paragraph. The final read above
+    /// checks the words and offsets in the context of the whole chapter.
+    private static func isParagraph(_ lines: ArraySlice<String>, reading words: String) -> Bool {
+        if lines.count == 1, let line = lines.first, RawChapterLines.unescaped(line).utf8.elementsEqual(words.utf8) {
+            return true
+        }
+        let single = try? MarkdownTree.read(lines.joined(separator: "\n"), within: MarkupGuard.limits) { document in
+            document.firstChild?.kind == .paragraph && document.firstChild?.next == nil
+        }
+        return single == true
     }
 
     // MARK: - The Index

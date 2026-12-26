@@ -119,6 +119,10 @@ final class TranscriptTextTests: XCTestCase {
         let secondChapter = try XCTUnwrap(chapters[safe: 1], "the transcript has no second chapter")
         XCTAssertEqual(secondChapter.sentences.map(\.startMilliseconds), [0, 5_000])
         XCTAssertEqual(secondChapter.sentences.map(\.endMilliseconds), [2_000, 8_000])
+        // A sentence crossing the boundary starts at the new chapter.
+        // The next one follows a pause, so it starts another paragraph.
+        let lines = TranscriptTextBuilder.markdown(of: chapters).components(separatedBy: "\n")
+        XCTAssertEqual(lines.compactMap { MarkdownTranscriptTime.milliseconds(in: $0) }, [0, 10_000, 15_000])
     }
 
     // MARK: - content.md
@@ -148,17 +152,22 @@ final class TranscriptTextTests: XCTestCase {
         <!-- chapter: The Ferry -->
         # The Ferry
 
+        <!-- time: 0ms -->
         One. Two. Three. Four.
 
+        <!-- time: 4000ms -->
         Five.
 
+        <!-- time: 7000ms -->
         Six.
 
         <!-- chapter: Heading 2 -->
         # Heading 2
 
+        <!-- time: 0ms -->
         \(first) \(second)
 
+        <!-- time: 36000ms -->
         \(third)
         """)
     }
@@ -187,8 +196,10 @@ final class TranscriptTextTests: XCTestCase {
         <!-- chapter: Dock Road -->
         # Dock Road
 
+        <!-- time: 0ms -->
         Well, he said: why not? It\\'s the sailors\\' \\"best\\" \\-\\- really\\.\\.\\. truly. Issue #5 and \\*bold\\* here.
 
+        <!-- time: 6000ms -->
         1\\. First stop is the quay.
         """)
 
@@ -570,6 +581,37 @@ final class TranscriptTextTests: XCTestCase {
         XCTAssertNil(load.withheld, "text is shown, so none is withheld")
         XCTAssertEqual(FileStamp(of: cache), stamp)
         XCTAssertEqual(debugLogLines(containing: "TRANSCRIPT_TEXT_REBUILT: \(title):"), [])
+    }
+
+    /// A current cache written before FR27 remains valid. The old reader's
+    /// full chapter index (including headings, words and UTF-16 offsets)
+    /// also fits the marked text, and sync compares neither cache as a source.
+    func testTimeCommentsLeaveLegacyTextAndPlacesAlone() throws {
+        let world = try makeIntegrationWorld("Transcript before time comments")
+        let book = try world.makeSilentAudioBook(title: "Dock Ledger", trackDurations: [9, 6])
+        let installation = try TranscriptStore.install(try TranscriptFixtures.transcript(of: book, sentences: Self.sentences), for: book)
+        let cache = MarkdownCacheService.cacheURL(for: book)
+        let old = Self.expectedMarkdown.replacingOccurrences(of: "<!-- time: 0ms -->\n", with: "")
+            .replacingOccurrences(of: "<!-- time: 9000ms -->\n", with: "")
+        try Data(old.utf8).write(to: cache, options: .atomic)
+        var index = installation.index
+        let fingerprint = try XCTUnwrap(FileFingerprint(of: cache, hasher: .md5))
+        index.transcript?.textCacheFingerprint.cache = fingerprint
+        let load = TranscriptTextLoader.load(for: book, audioIndex: index)
+
+        XCTAssertFalse(load.indexChanged)
+        XCTAssertEqual(try String(contentsOf: cache, encoding: .utf8), old)
+        XCTAssertEqual(FileFingerprint(of: cache, hasher: .md5), fingerprint)
+        let legacy = try XCTUnwrap(load.text)
+        XCTAssertEqual(legacy.chapters.map(\.text), installation.text.chapters.map(\.text))
+        // Rebuild the old positions independently. A comparison of two
+        // loaded indexes could pass just because the same one was reused.
+        let rebuilt = BookContentIndex.build(fromChapters: legacy.chapters, format: .markdown)
+        XCTAssertEqual(rebuilt.chapters, installation.text.index.readingIndex.chapters)
+        XCTAssertEqual(rebuilt.totalWordCount, installation.text.index.totalWordCount)
+        XCTAssertEqual(rebuilt.totalCharacterCount, installation.text.index.totalCharacterCount)
+        XCTAssertFalse(StoreBackup.travels(cache.lastPathComponent))
+        XCTAssertTrue(StoreBackup.travels(TextMouthPaths.transcriptFileName))
     }
 
     /// A book without a transcript is left alone: no text, no change, and
@@ -1406,11 +1448,13 @@ final class TranscriptTextTests: XCTestCase {
     <!-- chapter: 01 -->
     # 01
 
+    <!-- time: 0ms -->
     Quillwort grows by the ferry slip. Tide tables hang in the harbor office. Nobody reads them twice.
 
     <!-- chapter: 02 -->
     # 02
 
+    <!-- time: 9000ms -->
     The salt road bends east. Carts wait at the toll.
     """
 
