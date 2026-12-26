@@ -683,8 +683,9 @@ extension StoreFetch {
 
     /// The version of the book `bookID` that the package at `package` holds, as its files tell: the one they differ from
     /// least, first in the book's own files, then in the others that travel. Of two as near it isn't the later one, so that
-    /// what that one changed still counts as another device's change. `listed` are the files of the package's pointer, by
-    /// path, and those that are away count as here.
+    /// what that one changed still counts as another device's change. Nor is it one that lost to another device's: the
+    /// device that made that has sent its files again since, and they would count as known here. `listed` are the files of
+    /// the package's pointer, by path, and those that are away count as here.
     ///
     /// The version noted as held can't decide it. One is noted, too, when it comes for a package without a pointer, and none
     /// of its files does. The older ones there would then go up over the newer.
@@ -707,15 +708,17 @@ extension StoreFetch {
         let line = [newest] + (try await storedManifest(named: newest, of: bookID).madeFrom ?? [])
         let stored = Set(try folder.access.list(folder.bookFolder(bookID)).map(\.name))
             .filter { $0.hasSuffix(SyncNames.manifestName(sha256: "")) }
-        var nearest = (name: newest, own: Int.max, others: Int.max)
+        var nearest = (name: newest, distance: (Int.max, Int.max))
         for name in line.filter(stored.contains) + stored.subtracting(line).sorted() {
             guard let version = try await readableManifest(named: name, of: bookID) else { continue }
-            let found = (
-                name: name, own: own.symmetricDifference(marks(version.files, own: true)).count,
-                others: others.symmetricDifference(marks(version.files, own: false)).count
+            let distance = (
+                own.symmetricDifference(marks(version.files, own: true)).count,
+                others.symmetricDifference(marks(version.files, own: false)).count
             )
-            if (found.own, found.others) <= (nearest.own, nearest.others) { nearest = found }
-            if found.own + found.others == 0 { break }
+            // As near is enough for an older version that led to the newest, but not for one that lost.
+            let isNearer = line.contains(name) ? distance <= nearest.distance : distance < nearest.distance
+            if isNearer { nearest = (name, distance) }
+            if distance == (0, 0) { break }
         }
         return nearest.name
     }

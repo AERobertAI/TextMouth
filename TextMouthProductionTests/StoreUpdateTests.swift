@@ -2003,6 +2003,28 @@ final class StoreUpdateTests: XCTestCase {
         XCTAssertEqual(look(for: (id, version), in: world), .unchanged)
     }
 
+    /// A second device's correction lost to a third one's version, and went up again on top of that. The file corrected here
+    /// is as far from all of these. It is no change of the version that lost, or the correction would count as known here,
+    /// and nobody would be told of it on this device.
+    func testAChangeMadeHereIsNoneOfAVersionThatLost() async throws {
+        let ours = "The book, corrected here.", theirs = "The book, corrected elsewhere.", descriptions = "{\"pictures\":12}"
+        let world = try await makeWorld(), heir = try addSharingBook(to: world)
+        let second = try await download(heir, in: world), third = try await download(heir, in: world)
+        _ = try nextVersion(of: heir.id, in: second, by: world.secondBackup) { try self.write(theirs, as: Name.book, in: $0) }
+        let winner = try nextVersion(of: heir.id, in: third, by: world.secondBackup) {
+            try self.write(descriptions, as: Name.descriptions, in: $0)
+        }.manifestName
+        _ = try await world.fetch.update(package: second, to: winner, takesDerivedText: false)
+        let newest = try nextVersion(of: heir.id, in: second, by: world.secondBackup) { _ in }.manifestName
+        try write(ours, as: Name.book, in: world.first)
+
+        try await takeOver(by: heir, holding: nil, newest: newest, in: world)
+        XCTAssertEqual(text(of: Name.book, in: world.first), ours)
+        XCTAssertEqual(try keptFiles(in: world.first), [theirs])
+        XCTAssertEqual(text(of: Name.descriptions, in: world.first), descriptions)
+        XCTAssertEqual(look(for: (heir.id, newest), in: world), .changed)
+    }
+
     /// TextMouth was stopped as another device's edition of the former book came into the package, whose pointer says still
     /// that its version was made here. The file goes up as the other book's, and the other devices keep theirs beside it.
     func testAnEditionThatAStopLeftInThePackageIsNoChangeMadeHere() async throws {
