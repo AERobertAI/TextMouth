@@ -674,7 +674,7 @@ final class FormattedTextCoordinator: NSObject, ObservableObject, WKNavigationDe
         if isReady, let spokenBlock, focusedBlock == spokenBlock {
             voiceOverStayed()
         } else {
-            focusSpokenBlock()
+            focus(.spoken, forSkip: true)
         }
     }
 
@@ -707,10 +707,11 @@ final class FormattedTextCoordinator: NSObject, ObservableObject, WKNavigationDe
     /// shown has it; asked while a page loads, it waits for the page, in
     /// place of any focus that waited already, and of a skip's landing: the
     /// latest command decides.
-    private func focus(_ target: FocusTarget, asASheetCloses: Bool = false) {
-        // An explicit focus command replaces a pending skip. A skip that
-        // is taking focus itself has already cleared its landing in land().
-        if landing != nil { sayIfVoiceOverStays = nil }
+    private func focus(_ target: FocusTarget, asASheetCloses: Bool = false, forSkip: Bool = false) {
+        // Only the skip's own request may keep its sentence. By the time
+        // another command takes over, the page may have taken focus and
+        // still be waiting to hear whether VoiceOver followed it.
+        if !forSkip { sayIfVoiceOverStays = nil }
         endLanding()
         guard isReady || problem != nil else {
             focusWhenReady = (

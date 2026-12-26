@@ -632,6 +632,30 @@ final class FormattedTextFollowingTests: XCTestCase {
         XCTAssertNil(text.sayIfVoiceOverStays)
     }
 
+    /// A command may also take over after WebKit gave the paragraph
+    /// focus, while the iPhone is still waiting for VoiceOver to land.
+    func testAFocusCommandAfterThePagesFocusForgetsTheSkipsWords() async throws {
+        let sample = Fixtures.sample()
+        let host = FormattedTextHost(chapters: [sample.chapter])
+        defer { host.takeDown() }
+        let text = host.coordinator
+        text.landingsAreTold = true
+        (text.landingDelay, text.landingAfterFocus, text.landingOnNewPage) = (0, 3_600, 3_600)
+        guard await host.load(place(0)) else { return }
+        await moveVoiceOver(toBlock: 0, in: host)
+        host.focusIsInView = true
+        text.voiceOverMovedInText()
+
+        text.commandMoved(to: place(sample.mark("second").lowerBound))
+        text.sayIfVoiceOverStays = { XCTFail("spoke the skip after a new focus command") }
+        let arrived = await host.wait { text.focusedBlock == 8 }
+        XCTAssertTrue(arrived)
+        XCTAssertNil(text.landing)
+        XCTAssertNotNil(text.sayIfVoiceOverStays, "the skip must keep its own sentence until VoiceOver lands")
+        text.focusLastOrSpokenBlock()
+        XCTAssertNil(text.sayIfVoiceOverStays)
+    }
+
     /// A skip to another page: VoiceOver can't be on its paragraph already.
     /// However late it lands there, the landing is the one the app asked for,
     /// and the next one is the listener's own. What the skip left for
