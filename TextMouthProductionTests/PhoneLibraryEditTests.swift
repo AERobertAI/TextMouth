@@ -677,7 +677,10 @@ extension PhoneLibraryEditTests {
         let store = RecentlyDeleted(root: root)
         let folder = BookFolder(name: "Travel")
         var book = PhoneLibraryFixture.book("Venice", in: folder.name, percent: 28)
-        book.bookmarks = [Bookmark(number: 1, chapterIndex: 0, characterOffset: 28, label: "Note")]
+        // A launch reads this date from bookInfo.json, which keeps whole
+        // seconds. Compare the full bookmark, including its stored date.
+        book.bookmarks = [Bookmark(number: 1, chapterIndex: 0, characterOffset: 28, label: "Note",
+                                   dateCreated: Date(timeIntervalSince1970: 1_700_000_000))]
         book.localWPM = 275
         book.tmbDirectoryName = "Venice.tmb"
         let package = book.packageDirectory(inDataDirectory: store.root)
