@@ -91,6 +91,25 @@ final class PhoneButtonPlace {
     weak var view: UIView?
 }
 
+/// A reader button whose key belongs to the sheet above it while covered
+/// (FU89). SwiftUI can still call the button underneath, as for Save in
+/// Book Information. Put the key on the visible button alone (FR123).
+struct PhoneReaderKeyButton: View {
+    let title: String
+    let shortcut: KeyboardShortcut
+    let action: @MainActor () -> Void
+    @State private var place = PhoneButtonPlace()
+
+    var body: some View {
+        Button(title) {
+            guard place.view?.belongsToFrontScreen == true else { return }
+            action()
+        }
+        .keyboardShortcut(shortcut)
+        .background(PhoneButtonPlaceReader(place: place))
+    }
+}
+
 /// Puts an empty view where the button is, for `PhoneButtonPlace`.
 struct PhoneButtonPlaceReader: UIViewRepresentable {
     let place: PhoneButtonPlace

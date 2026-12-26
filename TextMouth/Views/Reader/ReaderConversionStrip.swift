@@ -40,10 +40,23 @@ struct ReaderConversionStrip: View {
 
     /// What Cancel does.
     private func cancel() {
+        // A key can reach a button while its strip is going away.
+        guard conversion.isAskedFor(bookID) else { return }
         // Asked first: a cancelled conversion no longer tells who started it.
         let goingToPlay = conversion.isStartedByPlay(bookID)
         endsAtPlay = goingToPlay
         onCancel(goingToPlay)
+    }
+
+    /// Keep the iPhone's Command-Period with whichever screen is in front.
+    @ViewBuilder
+    private var cancelButton: some View {
+        #if os(iOS)
+        PhoneReaderKeyButton(title: ReaderViewWording.cancelTitle, shortcut: .phoneCancelButton, action: cancel)
+        #else
+        Button(ReaderViewWording.cancelTitle, action: cancel)
+            .keyboardShortcut(.cancelAction)
+        #endif
     }
 
     var body: some View {
@@ -58,12 +71,7 @@ struct ReaderConversionStrip: View {
                 .accessibilityElement(children: .ignore)
                 .accessibilityLabel(OggConversionProgress.title)
                 .accessibilityValue(status)
-                Button(ReaderViewWording.cancelTitle, action: cancel)
-                    #if os(iOS)
-                    .keyboardShortcut(.phoneCancelButton)
-                    #else
-                    .keyboardShortcut(.cancelAction)
-                    #endif
+                cancelButton
                     .accessibilityHint(OggConversionWording.cancelHint)
             }
             .padding(.horizontal, 16)
