@@ -36,7 +36,8 @@ Every ZIP import of several books ends with a ZIP_IMPORT_FINISHED line naming th
 An IMPORT_NOTICE line names each book whose import had something to tell, by its file's name, or a book package by its title, since an alert about many books names only some of them.
 Its MOVE_SHEET_SHOWN line tells of the Move to Folder or Move to Library sheet appearing, with how many places it lists and how many items it moves, as in "MOVE_SHEET_SHOWN: Move to Folder lists 5 place(s) for 2 item(s)", never a title or a path.
 Its LIBRARY_ROWS_KEPT line tells, when library.json is read, how many of its rows need a newer TextMouth and are kept as they are, and its ASYNC_TIME_LIMIT line of an audio read that passed its limit and was abandoned, naming no file or title.
-On the iPhone, its EDITOR_DRAFT_NOT_KEPT line tells of unsaved changes in the editor that could not be kept on the device, naming the draft's file by its kind and, for a book's text or manifest, the book's identifier, with the system's reason, and never the text (see [The editor on the iPhone](reader-on-iphone.md#the-editor)).
+On the iPhone, its EDITOR_DRAFT_NOT_KEPT line tells of unsaved changes in the editor that could not be kept on the device, with the system's reason, and never the text (see [The editor on the iPhone](reader-on-iphone.md#the-editor)).
+It names the draft's file by its kind and, for a book's text or manifest, the book's identifier.
 
 ### Recovery and sync in the debug log
 <!-- id: user-log-recovery-sync; keys: interrupted move, index rebuild, later version, recording, typed text; src: TextMouth/Services/FileImportService.swift, TextMouth/ViewModels/LibraryViewModel+Duplicates.swift, TextMouth/ViewModels/LibraryViewModel+IndexRecovery.swift, TextMouth/Services/Sync/SyncLocalFiles.swift -->
