@@ -257,6 +257,8 @@ class StatusTests(MacListCase):
         folder = self.results / "run-1" / name / f"part-{name}.1.1.1.1"
         folder.mkdir(parents=True)
         (folder / "part.json").write_text(json.dumps({"name": name, "verdict": verdict, "minutes": 14, "job": 1, "after": []}))
+        # The Finder leaves such a file in a folder it has shown, and it holds no logs.
+        (folder.parent / ".DS_Store").touch()
         return folder
 
     def test_each_mac_and_each_part_has_a_sentence(self):
