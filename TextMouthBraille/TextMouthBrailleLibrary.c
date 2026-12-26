@@ -8160,6 +8160,8 @@ static const char *const BRITISH_SHORTFORMS[] = {
 	"noback always rejoicing 1235-245-14-1245",
 	"noback always together 2345-1245-1235",
 	"noback always would 2456-145",
+	/* The table begins "sheart" with ⠋, a typing error, in liblouis 3.40.0 too: "d-disheartened" read "d-difheartened". */
+	"noback partword sheart 234-125-15-345-2345",
 };
 
 /* What contracted American braille's table is given so. It writes "hafnium" ⠋⠁⠋⠝⠒⠥⠍, a typing error, and "Ch 5" ⠠⠡⠀⠼⠑,

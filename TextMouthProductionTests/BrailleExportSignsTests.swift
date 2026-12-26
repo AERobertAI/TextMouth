@@ -959,6 +959,8 @@ final class BrailleExportSignsTests: XCTestCase {
         try assertWrites([("w-will", "W-WILL"), ("th-these", "TH-THESE"), ("W-what", ",W-WHAT"), ("s-t-o-p", "S-T-O-P")], uncontracted)
         try skipWithoutBritishTables()
         try assertWrites(samples, british)
+        // The British tables begin "sheart" with an f, a typing error, so that this read "d-difheartened" (B324).
+        try assertWrites([("d-disheartened", "D-DISHE>T5$"), ("D-Disheartening", ",D-,DISHE>T5+"), ("disheartened", "4HE>T5$")], british)
     }
 
     /// In "Sh-sh!", no stammer before a word, the sign for "sh" "must not be used alone", since it is "shall" (Rule XII.38.d; British
