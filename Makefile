@@ -369,7 +369,9 @@ release-goldens:
 ## (.claude/skills/issue-library/tests), which work only in temporary folders,
 ## and the layering check's (Scripts/layers/check_layers.py), on fixtures in a
 ## temporary folder of its own, and the error-text check's
-## (Scripts/test/error-text-lint.py), the same way
+## (Scripts/test/error-text-lint.py), the same way. The translation tools' tests
+## run three files at a time, one for each core of GitHub's runner: one after
+## another they were 189 of the 322 seconds this target took there
 check-selftest:
 	@Scripts/check-selftest.sh
 	@Scripts/perf-baselines-selftest.sh
@@ -393,7 +395,7 @@ check-selftest:
 	@python3 -I -B -m unittest discover -s Scripts/agents/tests -p 'test_*_paths.py'
 	@python3 -I -B -m unittest discover -s .claude/skills/issue-library/tests
 	@python3 -I -B Scripts/ios/app-size.py --selftest
-	@python3 -I -B -m unittest discover -s Scripts/l10n/tests
+	@python3 -I -B Scripts/agents/tools_tests.py --now --jobs 3 --folder Scripts/l10n/tests
 	@python3 -I -B -m unittest discover -s Scripts/packs/tests
 
 ## Run the tests of the agents' tools (Scripts/agents/tests): the board's train,
