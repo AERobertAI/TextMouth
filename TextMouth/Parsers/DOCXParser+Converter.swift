@@ -1548,47 +1548,17 @@ package class DOCXToMarkdownConverter: DOCXSAXParser {
     /// A table of text cells as a Markdown table, its first row the header
     /// and every row padded to the widest; nil when it has no cells.
     private static func markdownTable(of table: ReadTable) -> String? {
-        let rows = table.rows.map { row in row.map(cellText) }
-
-        // A table in which no cell holds a word (every word hidden, say) is not
-        // written
-        guard rows.contains(where: { $0.contains { !$0.isEmpty } }) else { return nil }
-
-        // Determine column count from the widest row
-        let columnCount = rows.map(\.count).max() ?? 0
-        guard columnCount > 0 else { return nil }
-
-        var written = "\n"
-        for (rowIndex, row) in rows.enumerated() {
-            // Pad rows to consistent column count
-            let cells = row + Array(repeating: "", count: columnCount - row.count)
-            written += "| " + cells.joined(separator: " | ") + " |\n"
-
-            // Add header separator after first row
-            if rowIndex == 0 {
-                written += "| " + Array(repeating: "---", count: columnCount).joined(separator: " | ") + " |\n"
-            }
-        }
-        return written + "\n"
+        DocumentTableMarkdown.write(table.rows.map { row in row.map(cellText) })
     }
 
-    /// The text of a cell of a Markdown table: the text of its paragraphs,
-    /// joined by spaces and trimmed. A table row is one line of Markdown, so
-    /// a line break inside a paragraph (`w:br`) is a space here: a newline
-    /// would end the row, and the rest of the cell would be read as a row of
-    /// its own, after a pipe the listener would hear.
+    /// The paragraphs of a text cell, including any Word line breaks.
     private static func cellText(_ cell: ReadTable.Cell) -> String {
-        cell.compactMap { content -> String? in
+        DocumentTableMarkdown.cell(cell.compactMap { content -> String? in
             if case .text(let text) = content {
                 return text
             }
             return nil
-        }
-        .flatMap { $0.split(whereSeparator: \.isNewline) }
-        .map { $0.trimmingCharacters(in: .whitespaces) }
-        .filter { !$0.isEmpty }
-        .joined(separator: " ")
-        .trimmingCharacters(in: .whitespacesAndNewlines)
+        })
     }
 
     /// A table that holds tables, as paragraphs (see `rowParagraphs(of:)`)

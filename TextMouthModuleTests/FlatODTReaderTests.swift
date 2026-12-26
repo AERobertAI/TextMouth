@@ -89,6 +89,48 @@ final class FlatODTReaderTests: XCTestCase {
         XCTAssertEqual(odfBodyLines(text), ["<p>Missing local script \(target)first</a><br>\(target)second</a> after</p>"])
     }
 
+    /// Writer uses a paragraph for each part of a cell. On import the
+    /// breaks stay inside that cell, as do a link and the start of a page.
+    func testWriterTableWithSeveralParagraphsAndALink() throws {
+        let words = """
+            <table:table xmlns:xlink="http://www.w3.org/1999/xlink"><table:table-header-rows><table:table-row>\
+            <table:table-cell><text:p>Desk</text:p></table:table-cell>\
+            <table:table-cell><text:p>Hours</text:p></table:table-cell></table:table-row></table:table-header-rows>\
+            <table:table-row><table:table-cell><text:p>Notes</text:p><text:p>and<text:line-break/>books</text:p></table:table-cell>\
+            <table:table-cell><text:p><text:soft-page-break/><text:a xlink:href="https://example.org/a|b">A | B</text:a></text:p>\
+            </table:table-cell></table:table-row><table:table-row><table:table-cell><text:p>Closed</text:p></table:table-cell>\
+            </table:table-row></table:table>
+            """
+        for url in try [file(Data(flat(body(words)).utf8)), makeODT(body: words)] {
+            let markdown = try TextutilDocumentReader.extractMarkdown(from: url, bookFormat: .odt)
+            XCTAssertTrue(markdown.contains("| Desk | Hours |\n| --- | --- |"), markdown)
+            XCTAssertTrue(markdown.contains(#"[A \| B](<https://example.org/a&#124;b>)"#), markdown)
+            XCTAssertTrue(markdown.contains("| Closed |  |"), markdown)
+            let chapter = try MarkdownDocParser.parseChapter(markdown: markdown, includeNavigationHeadings: true, usesTableCommas: true)
+            XCTAssertEqual(chapter.text, "Desk, Hours\n\nNotes and books, A | B\n\nClosed")
+            XCTAssertEqual(chapter.pages.map(\.label), ["1", "2"])
+            XCTAssertEqual(chapter.pages.last?.characterOffset, (chapter.text as NSString).range(of: "A | B").location)
+            let legacy = try MarkdownDocParser.parseChapter(markdown: markdown)
+            XCTAssertEqual(legacy.text, "Desk Hours\n\nNotes and books A | B\n\nClosed")
+        }
+    }
+
+    /// Padding the short rows of a very sparse table would multiply its
+    /// size. Keep the reading of all its words in source order instead.
+    func testOneWideRowCannotMultiplyAllTheOtherRows() throws {
+        let wide = String(repeating: "<table:table-cell/>", count: 100)
+        let narrow = "<table:table-row><table:table-cell><text:p>Short</text:p></table:table-cell></table:table-row>"
+        let words = """
+            <table:table><table:table-row><table:table-cell><text:p>Wide</text:p></table:table-cell>\(wide)</table:table-row>\
+            \(String(repeating: narrow, count: 100))</table:table>
+            """
+        let url = try file(Data(flat(body(words)).utf8))
+        let markdown = try TextutilDocumentReader.extractMarkdown(from: url, bookFormat: .odt)
+        XCTAssertFalse(markdown.contains("|"), String(markdown.prefix(150)))
+        let chapter = try MarkdownDocParser.parseChapter(markdown: markdown)
+        XCTAssertEqual(chapter.text, "Wide" + String(repeating: "\n\nShort", count: 100))
+    }
+
     /// The flat sample is the package sample in one file, with what is never
     /// read around it, so both make the same HTML, names and pages included.
     /// It alone has a picture, without a description, which is passed on (FR62).

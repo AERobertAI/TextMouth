@@ -72,7 +72,8 @@ package enum HTMLToMarkdownConverter {
     /// rules are `readingFlow`, exactly as `convert(_:stripDuplicateNavigation:headingTargets:pages:includesPages:notesPictures:)`
     /// converts that markup, so a reader that has parsed a document for
     /// other reasons need not parse it again. Removing duplicate navigation
-    /// changes `document`.
+    /// changes `document`. Only the rich text and OpenDocument readers
+    /// supply `fromRichDocument`, for the markup they generate themselves.
     package static func convert(
         document: Document,
         readingFlow: PublicationSemantics.ReadingFlow,
@@ -80,7 +81,8 @@ package enum HTMLToMarkdownConverter {
         headingTargets: [String: MarkdownHeadingAnnotation] = [:],
         pages: HTMLPageTargets = HTMLPageTargets(),
         includesPages: Bool = true,
-        notesPictures: Bool? = nil
+        notesPictures: Bool? = nil,
+        fromRichDocument: Bool = false
     ) throws -> String {
         let body = document.body() ?? document
         if stripDuplicateNavigation {
@@ -92,7 +94,7 @@ package enum HTMLToMarkdownConverter {
             body, into: &result,
             context: Context(
                 headingTargets: headingTargets, readingFlow: readingFlow, pages: pages, includesPages: includesPages,
-                notesPictures: notesPictures ?? includesPages
+                notesPictures: notesPictures ?? includesPages, fromRichDocument: fromRichDocument
             )
         )
         return result.trimmingCharacters(in: writtenWhitespace)
@@ -279,6 +281,9 @@ package enum HTMLToMarkdownConverter {
         /// 0.6.13, since the launch compares that text with the stored one, and
         /// a web page's reload with the page it had.
         let notesPictures: Bool
+        /// The markup the rich text and OpenDocument readers make. They
+        /// can distinguish a table of cells from a web page's layout.
+        let fromRichDocument: Bool
         /// The ids whose pages are written already (PG05).
         let writtenPageIDs = WrittenPageIDs()
         /// The numbered list written last in the buffer being written.
@@ -428,7 +433,12 @@ package enum HTMLToMarkdownConverter {
                 inner.insideLink = true
                 let start = result.utf8.count
                 convertNode(element, into: &result, context: inner)
-                wrap(from: start, in: &result, opener: "[", closer: "](" + MarkdownLiteral.destination(href) + ")")
+                var destination = MarkdownLiteral.destination(href)
+                // A bar in the destination would end a table cell. Literal
+                // text already escapes bars, but an address needs its own
+                // protection that the Markdown reader will undo.
+                if context.fromRichDocument { destination = destination.replacingOccurrences(of: "|", with: "&#124;") }
+                wrap(from: start, in: &result, opener: "[", closer: "](" + destination + ")")
             }
 
         // Images — emit alt text for accessibility, read like any other text.
@@ -475,6 +485,11 @@ package enum HTMLToMarkdownConverter {
                 emit(marker, inline: true, into: &result, context: context)
             }
             appendSpaced(HTMLReadingText.inlineText(of: element), to: &result, context: context, codeSpan(_:after:))
+
+        // Keep a table of text cells, including those holding inline
+        // pictures and links, in the same form as a Word document's.
+        case "table" where context.fromRichDocument:
+            convertDocumentTable(element, into: &result, context: context)
 
         // Convert a cell on its own so the paragraph wrappers Word and
         // rich text put inside it do not put every cell on another line.
@@ -527,6 +542,37 @@ package enum HTMLToMarkdownConverter {
         let source = (try? image.attr("src")) ?? ""
         guard source.isEmpty, context.notesPictures, let number = try? image.attr("recindex"), !number.isEmpty else { return source }
         return "recindex:" + number // l10n: no (an address in the stored text)
+    }
+
+    /// `RTFHTMLWriter` writes rows of cells that hold paragraphs or lists.
+    /// SwiftSoup may put the rows in a `tbody`. A list needs its own lines,
+    /// so a table containing one keeps the usual reading of its blocks.
+    /// Decide before converting any cell, since conversion emits pages once.
+    private static func convertDocumentTable(_ table: Element, into result: inout String, context: Context) {
+        let rows = table.children().array().flatMap { child in
+            child.tagName() == "tr" ? [child] : child.children().array()
+        }.map { $0.children().array() }
+
+        // Do not let one very wide row multiply the work of padding many
+        // short ones. A cell cost 64 bytes in the reader. At three bytes
+        // per empty cell, even sixteen places fit within that allowance.
+        let cells = rows.reduce(0) { $0 + $1.count }
+        let budget = min(cells * 16, MarkupGuard.limits.mostMemoryUnits)
+        guard let width = rows.map(\.count).max(), width <= Int(UInt16.max), width <= budget / rows.count,
+              rows.joined().allSatisfy({ $0.children().array().allSatisfy { $0.tagName() == "p" } }) else {
+            convertNode(table, into: &result, context: context)
+            return
+        }
+
+        let written = rows.map { row in
+            row.map { cell in
+                var markdown = ""
+                convertNode(cell, into: &markdown, context: context.forPart())
+                return DocumentTableMarkdown.cell([markdown])
+            }
+        }
+        TableExtraction.current?.noteTable()
+        if let markdown = DocumentTableMarkdown.write(written) { result += markdown }
     }
 
     /// Write one row of a table read with commas (B26). Each cell is

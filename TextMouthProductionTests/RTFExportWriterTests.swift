@@ -342,6 +342,47 @@ final class RTFExportWriterTests: XCTestCase {
 
     // MARK: - Tables
 
+    /// A Word-style table with a short row and literal punctuation comes
+    /// back as one table. Each row is one paragraph, with the separators
+    /// the book asks for, even at a cell without any words.
+    func testTableReadsBackWithEveryCellInItsRow() throws {
+        let rows = [["Name | alias", "Note", "Room"], ["A [B]", "", "9"], ["C"]]
+        let tables = TableExtraction()
+        let markdown = try TableExtraction.$current.withValue(tables) {
+            try readBack([.table(ExportTable(rows: rows, hasHeaderRow: true))])
+        }
+        let marked = tables.marked(markdown, mayContainPipeTables: false)
+        XCTAssertTrue(marked.hasPrefix(ContentMarkdown.tableMarker), marked)
+        let document = try ExportDocumentWalker.document(fromMarkdown: markdown, book: ExportBookDetails(title: ""))
+        let read = document.blocks.compactMap { block -> ExportTable? in
+            if case .table(let table) = block { return table }
+            return nil
+        }
+        XCTAssertEqual(read.count, 1, markdown)
+        XCTAssertEqual(read.first?.rows, [["Name | alias", "Note", "Room"], ["A [B]", "", "9"], ["C", "", ""]])
+        let chapter = try MarkdownDocParser.parseChapter(markdown: markdown, usesTableCommas: true)
+        XCTAssertEqual(chapter.text, "Name | alias, Note, Room\n\nA [B], 9\n\nC")
+    }
+
+    /// An ordered list needs lines of its own. Putting its marks inside
+    /// one Markdown table line would make the numbers part of the words.
+    func testAListInATableStillHasItemsOnImport() throws {
+        let source = #"""
+            {\rtf1\ansi\trowd\cellx3000\cellx6000
+            \pard\intbl{\listtext 1.\tab}First\par
+            \pard\intbl{\listtext 2.\tab}Second\cell
+            \pard\intbl After\cell\row}
+            """#
+        let url = try makeFolder().appendingPathComponent("Items.rtf")
+        try Data(source.utf8).write(to: url)
+        let markdown = try TableExtraction.$current.withValue(TableExtraction()) {
+            try TextutilDocumentReader.extractMarkdown(from: url, bookFormat: .rtf)
+        }
+        XCTAssertTrue(markdown.contains("1. First"), markdown)
+        XCTAssertTrue(markdown.contains("2. Second"), markdown)
+        XCTAssertEqual(try MarkdownDocParser.parseChapter(markdown: markdown).text, "First\n\nSecond\n\nAfter")
+    }
+
     /// A table of 64 columns is written as paragraphs with tabs, since Word allows 63.
     func testATableOfSixtyFourColumnsIsWrittenAsParagraphs() throws {
         let row = (1...64).map { "c\($0)" }

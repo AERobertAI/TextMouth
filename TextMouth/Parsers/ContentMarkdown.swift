@@ -65,6 +65,38 @@ package final class TableExtraction: Sendable {
     }
 }
 
+/// The Markdown table shared by Word, rich text and OpenDocument. Its
+/// cells are already Markdown, so links, pictures, pages and emphasis stay
+/// in their cells. The reader chooses the book's separators when it reads.
+enum DocumentTableMarkdown {
+    /// A row fits on one line. A paragraph or line break in a cell becomes
+    /// a space, or the rest of the cell would begin a row of its own.
+    static func cell(_ paragraphs: [String]) -> String {
+        paragraphs.flatMap { $0.split(whereSeparator: \.isNewline) }
+            .map { $0.trimmingCharacters(in: .whitespaces) }
+            .filter { !$0.isEmpty }
+            .joined(separator: " ")
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
+    /// The first row is the header. Every row, including the first, has
+    /// the width of the widest, or Markdown would drop its extra cells.
+    /// A table with no words (every word hidden, say) writes nothing.
+    static func write(_ rows: [[String]]) -> String? {
+        guard rows.contains(where: { $0.contains { !$0.isEmpty } }),
+              let width = rows.map(\.count).max() else { return nil }
+        var written = "\n"
+        for (index, row) in rows.enumerated() {
+            let cells = row + Array(repeating: "", count: width - row.count)
+            written += "| " + cells.joined(separator: " | ") + " |\n"
+            if index == 0 {
+                written += "| " + Array(repeating: "---", count: width).joined(separator: " | ") + " |\n"
+            }
+        }
+        return written + "\n"
+    }
+}
+
 /// One table row's Markdown, joined from the Markdown each of its cells was
 /// written as on its own, by an extraction that reads tables with commas
 /// (B26): the HTML converter's rows and the DTBook converter's. A cell is

@@ -115,12 +115,11 @@ final class ODTExportWriterTests: XCTestCase {
 
     // MARK: - Reading It Back
 
-    /// TextMouth's own reader gets the same headings, paragraphs, and list items from the file as the book has, and the
-    /// words of a table's cells, each a paragraph, which is how it reads this format's tables.
+    /// The book reads back with the same headings, paragraphs, lists and
+    /// table rows. Export can find the cells again without guessing at spaces.
     func testEverythingReadsBack() throws {
         let document = try Support.document(Support.everything)
-        let cells = Support.outline(of: document).flatMap { $0.components(separatedBy: " | ") }
-        XCTAssertEqual(try outlineReadBack(from: document), cells)
+        XCTAssertEqual(try outlineReadBack(from: document), Support.outline(of: document))
     }
 
     /// The styles and the link's address survive a trip through the package.
