@@ -62,11 +62,20 @@ extension LibraryViewModel {
     /// are open, in a reader or the audio editor, and the conversions of the
     /// audio of any. None is of a book that stays for the work on it.
     private func whatStops(with books: some Collection<Book>) -> (playing: Book?, open: [Book], converting: Set<UUID>) {
-        let going = books.filter { workRefusal(of: $0) == nil }
+        let player = playingBookID()
+        let openInReaders = openBookIDsNow
+        // Only check package ownership if something could stop. A download
+        // has its own feed folder, so asking about it needs no library scan.
+        let active = books.filter { book in
+            guard book.id == player || openInReaders.contains(book.id) || audioEditActivity.isBeingEdited(book.id)
+                || oggConversion.isConverting(book.id) else { return false }
+            return !book.isFeedItem || !audioEditorIsAtWork(book.id)
+        }
+        let shared = active.contains { !$0.isFeedItem } ? sharedPackages() : []
+        let going = active.compactMap { removalCandidate($0, shared: shared) }
         let converting = Set(going.map(\.id).filter { oggConversion.isConverting($0) })
         // A reader that waits for a conversion shows Playing, but plays nothing yet.
-        let playing = playingBookID().flatMap { id in going.first { $0.id == id && !converting.contains(id) } }
-        let openInReaders = openBookIDsNow
+        let playing = going.first { $0.id == player && !converting.contains($0.id) }
         let open = going.filter { book in
             book.id != playing?.id && (openInReaders.contains(book.id) || audioEditActivity.isBeingEdited(book.id))
         }
@@ -115,11 +124,7 @@ extension LibraryViewModel {
         let shared = sharedPackages()
         // Use the same row Remove will check. A download moved to the library keeps its ID,
         // and a book moved between folders can now share a package with another row.
-        let going = Set(books.compactMap { requested -> UUID? in
-            guard let book = bookByID(requested.id), removalTargetChanged(requested, current: book) == nil,
-                  removalRefusal(of: book, shared: shared) == nil else { return nil }
-            return book.id
-        })
+        let going = Set(books.compactMap { removalCandidate($0, shared: shared)?.id })
         if let review = unsavedEditsReview(going), await !review() { return false }
         booksBeingRemoved.formUnion(going)
         defer { booksBeingRemoved.subtract(going) }
@@ -142,13 +147,13 @@ extension LibraryViewModel {
         return "\(requested.title): \(RemovalText.libraryChanged)"
     }
 
-    /// Why `book` can't be removed now, whatever is stopped first, or nil.
-    /// - Parameter shared: The packages of several books (`sharedPackages()`).
-    private func removalRefusal(of book: Book, shared: Set<String>) -> String? {
-        if let work = feedBookWork(on: book.id), book.isFeedItem {
-            return FeedDownloadInUseError(title: book.title, use: work).localizedDescription
-        }
-        return removalRefusalWhileMoving(book) ?? packageRemovalRefusal(book, shared: shared)
+    /// Only warn about stopping work that the removal can actually stop.
+    /// Check the current row again when the listener answers the question.
+    private func removalCandidate(_ requested: Book, shared: Set<String>) -> Book? {
+        guard let book = bookByID(requested.id), removalTargetChanged(requested, current: book) == nil,
+              removalRefusalWhileMoving(book) == nil, packageRemovalRefusal(book, shared: shared) == nil else { return nil }
+        if book.isFeedItem, feedBookWork(on: book.id) != nil { return nil }
+        return book
     }
 
     /// Refuses to take `book` away while something writes into it that the

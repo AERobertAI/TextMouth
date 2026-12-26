@@ -205,6 +205,8 @@ final class RemovalOutcomeTests: XCTestCase {
         let model = LibraryViewModel(initializeServices: false)
         model.library = Library(books: [owner, sharing])
         model.readerCloser = { _ in XCTFail("Closed a reader for a book that must stay") }
+        model.playingBookID = { sharing.id }
+        XCTAssertEqual(model.deletionMessage("Remove?", deleting: [earlier]), "Remove?", "The shared book keeps playing")
         let outcome = model.removeBooksAndDeleteReturningOutcome([earlier]) { _ in XCTFail("Deleted the shared package") }
         XCTAssertTrue(outcome.failureMessage?.contains(RemovalText.filesAreShared) == true)
         XCTAssertEqual(model.library.books, [owner, sharing])
