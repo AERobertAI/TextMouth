@@ -185,7 +185,7 @@ Not yet checked:
   Only a change by more than TextMouth can follow is refused, with "TextMouth can't convert “NAME”: its sound changes rate or channels partway through, by more than it can follow."
 - A file that makes the converter stop is refused with "TextMouth's converter stopped unexpectedly while reading “NAME”.
   The file may be damaged."
-  The converter confines itself before it reads a file (see [Helper programs](helper-programs.md)), so a hostile file cannot harm the Mac.
+  Before reading the file, the Mac's converter [shuts off access to other files and the network](helper-programs.md#textmouths-own-converter-for-audio-macos-cannot-read).
 - Copy-protected Windows Media files (including PlayReady's) are refused with "TextMouth cannot open copy-protected files." before the converter runs.
   A Matroska or WebM file whose every sound track is encrypted is told so too, with the same sentence.
   A RealMedia file with copy protection, and a Matroska file that lists its tracks after its sound, are not told so: they are refused as damaged.
@@ -201,16 +201,17 @@ Not yet checked:
 - A feed's episode in one of these formats still fails, as it did before.
 
 ### Sound that is damaged or too large
-<!-- id: ffmpeg-damaged-sound; keys: silence, partly decoded, frame too large, damaged stretch, FU03; src: TextMouth/Services/FFmpegAudioConverter.swift, TextMouth/Models/FFmpegImportWording.swift, TextMouthFFmpeg/Session/session.c -->
+<!-- id: ffmpeg-damaged-sound; keys: silence, partly decoded, frame too large, damaged stretch, FU03; src: TextMouth/Services/FFmpegAudioConverter.swift, TextMouth/Services/ImportAudioConverter.swift, TextMouth/Parsers/FFmpegContainer.swift, TextMouth/Models/FFmpegImportWording.swift, TextMouthFFmpeg/Session/session.c -->
 
 - A file whose sound is partly refused by the decoder imports, with the damaged stretch kept as silence, and the import says so: "Part of “Lecture.wma” could not be decoded and is kept as silence.".
   For several files it says "Part of 2 files, “a.wma” and “b.wma”, could not be decoded and is kept as silence."
   Damage inside a piece that the decoder took leaves no silence, and it then says "Part of “Lecture.wma” could not be decoded."
-  It says so, too, of a recording in any format that comes out more than 0.2 seconds shorter than its file says it is.
+  It says so, too, when the converted recording it accepts is more than 0.2 seconds short of the stated length of the sound.
+  An estimate from the file's size, or the length of a film whose sound may end before its picture, gives no such warning.
   Either way TextMouth keeps [the original](adding-books.md#the-original-file-after-an-import) where it is the only copy of that sound.
 - A file with a piece of sound too large for TextMouth to decode, as no good file has, is refused with "TextMouth can't convert “NAME”: part of its sound is in one piece too large to decode."
-- A file that claims no length is limited by its size: its output may be at most 50 times the file's size, and no less than 64 MB.
-  The import refuses it before running when the disk lacks room for that.
+- For a file with no length the converter can use, it allows up to 50 times the file's size, or 64 MB if that is more.
+  Before it starts, it checks for that much free space and 512 MB more.
   [Helper programs](helper-programs.md) lists what else stops the converter.
 
 ### On the iPhone
