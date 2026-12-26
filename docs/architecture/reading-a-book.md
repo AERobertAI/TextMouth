@@ -122,6 +122,7 @@ So an audiobook may be playing from either service:
 - Ask `usesAudioPlayer`, not `isAudioBook`, which service plays, fades, or pauses, and `playbackBackendPaused` whether that one is paused.
   `isAudioBook` still says what the cursor counts, which is always the recording's time.
 - `followNarrationWord(at:)` moves the cursor to the time of the sentence spoken, rounded up into it, so the next Play finds the same words.
+- `applyNarrationVoiceSettings()` speaks them at the voice's own speed and pitch times the recording's.
 - `stopTranscriptPlay()` ends the play before the voice, so a late end can't turn a page, and `releaseNarrationVoice()` gives the voice back its own speed and pitch.
 - `NarrationChoice` keeps the choice in this device's preferences, by the book's ID, and tells open readers.
   A change while Where Am I? speaks, or in a chapter pause, waits for its end.

@@ -95,14 +95,15 @@ A new error alert or a Speech Stopped report set aside for another sheet can sup
 ## Moves to another book
 <!-- id: phone-reader-book-moves; keys: FR88, Next in Folder, Previous in Folder, Next in Reading List, PhoneBookMove, gridRows, readFromReadingList, noteMoveBegan; src: TextMouth/Phone/PhoneReaderState.swift, TextMouth/Phone/PhoneReaderControls.swift, TextMouth/Phone/PhoneReaderModel.swift, TextMouth/Phone/PhoneReaderSnapshot.swift, TextMouth/Phone/PhoneSession.swift, TextMouth/Platform/iOS/Views/Reader/PhoneReaderView.swift, TextMouth/ViewModels/ReaderViewModel+BookMoves.swift, TextMouthProductionTests/PhoneReaderControlsTests.swift, TextMouthProductionTests/PhoneListeningFlowTests.swift, TextMouthiOSUITests/ListeningFlowUITests.swift -->
 
-- The grid under Play is `PhoneReaderControl.gridRows(readFromReadingList:)`, row by row:
+- The grid under Play is `PhoneReaderControl.gridRows(readFromReadingList:offersTextBy:)`, row by row:
   - Where Am I?, Navigation unit, Speed;
   - Add bookmark, Bookmarks, Headings;
   - Go To, Return, Book Actions;
   - Previous in Folder, Next in Folder;
   - Previous in Reading List, Next in Reading List, only for a book read from the Reading List;
-  - Show text as.
-- `grid(readFromReadingList:)` is the rows' concatenation, so VoiceOver's order is the same at the largest text sizes, where `PhoneReaderView` draws one control to a row.
+  - Show text as;
+  - Show text by, only while the text is formatted and the book has pages to show one at a time (FR95).
+- `grid(readFromReadingList:offersTextBy:)` is the rows' concatenation, so VoiceOver's order is the same at the largest text sizes, where `PhoneReaderView` draws one control to a row.
 - The folder's pair is there for every book, so its two buttons never change place or name.
   The list's pair comes and goes with `PhoneReaderSnapshot.isReadFromReadingList`, where the Mac's Navigate menu dims its two commands.
   A book that leaves the list while VoiceOver is on one of that pair is the one case where a move's button goes from under VoiceOver's focus.
