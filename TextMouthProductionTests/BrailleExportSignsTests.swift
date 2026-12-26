@@ -334,6 +334,17 @@ final class BrailleExportSignsTests: XCTestCase {
         XCTAssertEqual(try BrailleTranslator.translate(cells, table: table, direction: .brailleToPrint, workingIn: work), words)
     }
 
+    /// The capitals of Bashkir's own letters are written as the small ones, as its table writes all others, and Hungarian's "ź" as
+    /// its "ž". With eight dots for them, a book with one of them wasn't exported (B316).
+    func testLettersThatATableHadInEightDots() throws {
+        let bashkir = try tableOfThisDevice("ba.utb"), own = "ӘӨҠҒҪҘҺҮҢ"
+        let cells = try BrailleTranslator.translate(
+            [own, own.lowercased(), "Һәм Өфө", "БАШҠОРТ", "5 Ҡ"], table: bashkir, direction: .printToBraille, workingIn: work
+        )
+        XCTAssertEqual(cells, ["⠜⠣⠩⠻⠌⠬⠧⠽⠹", "⠜⠣⠩⠻⠌⠬⠧⠽⠹", "⠧⠜⠍⠀⠣⠋⠣", "⠃⠁⠱⠩⠕⠗⠞", "⠼⠑⠀⠩"])
+        try assertCells([("Łódź", "⠨⠇⠪⠙⠣"), ("\u{2512}\u{2571}", "⠶⠢")], tableOfThisDevice("hu-hu-g2.ctb"))
+    }
+
     /// The other tables with eight dots for a mark in some places, or everywhere: Hungarian's "’" that closes no word, Hebrew's
     /// "[" that opens none, the hyphen at which no line ends, Swedish's "«", and Norwegian's "¹".
     func testMarksOfOtherLanguagesInSixDots() throws {

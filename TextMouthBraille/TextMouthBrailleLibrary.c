@@ -8087,12 +8087,37 @@ static const char *const HUNGARIAN_MARKS[] = {
 	"noback always \\x2018 236",
 	"noback always \\x2019 6-3",
 	"noback always \\x201E 236",
-	/* Between a letter and a dash the table takes a mark's own cell, a bracket's too, whatever the rules above say. */
+	/* The letter of a foreign name, "Łódź", as the table's "ž", the corner of a frame as its other corners, and a frame's
+	   two slanting lines as a character that the table doesn't know. */
+	"noback always \\x017A 126",
+	"noback always \\x2512 2356",
+	"noback always \\x2571 26",
+	"noback always \\x2572 26",
+	/* Between a letter and a dash the table takes a mark's own cell, a bracket's and "ź" too, whatever the rules above say. */
 	"noback pass2 [@23567]@36-36 @236",
 	"noback pass2 [@47]@36-36 @6-3",
 	"noback pass2 [@1268]@36-36 @236",
+	"noback pass2 [@134568]@36-36 @126",
+	"noback pass2 [@18]@36-36 @26",
 	"noback pass2 [@123567]@36-36 @46-2346",
 	"noback pass2 [@234567]@36-36 @46-1356",
+};
+
+/*
+ * The capitals of Bashkir's nine letters that Russian hasn't. The table builds on the Russian one, which writes a capital as
+ * its small letter, but gives these dot 7, so that a book with "Һәм" at the beginning of a sentence couldn't be exported.
+ * Here are the cells of the small letters, with the table's dot 9, which tells them from Latin letters and is in no output.
+ */
+static const char *const BASHKIR_CAPITALS[] = {
+	"noback always \\x04D8 3459",
+	"noback always \\x04E8 1269",
+	"noback always \\x04A0 1469",
+	"noback always \\x0492 124569",
+	"noback always \\x04AA 349",
+	"noback always \\x0498 3469",
+	"noback always \\x04BA 12369",
+	"noback always \\x04AE 134569",
+	"noback always \\x04A2 14569",
 };
 
 /* The hyphen at which no line may end, for the tables that write it with an eight-dot cell: it is a hyphen. */
@@ -8151,6 +8176,7 @@ add_rules(const char *table) {
 			{"hu-hu-g1.ctb", RULES(HUNGARIAN_MARKS)},
 			{"hu-hu-g2.ctb", RULES(HUNGARIAN_MARKS)},
 			{"hu.tbl", RULES(HUNGARIAN_MARKS)},
+			{"ba.utb", RULES(BASHKIR_CAPITALS)},
 			{"ckb.tbl", RULES(FIRM_HYPHEN)},
 			{"en-gb-g1.utb", RULES(FIRM_HYPHEN)},
 			{"en_GB.tbl", RULES(FIRM_HYPHEN)},
