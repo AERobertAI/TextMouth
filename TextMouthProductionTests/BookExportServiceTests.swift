@@ -1045,6 +1045,31 @@ final class BookExportServiceTests: XCTestCase {
         XCTAssertFalse(FileManager.default.fileExists(atPath: package.path), "the source folder was kept")
     }
 
+    /// A different file can hold the source name by the time a failed
+    /// rename turns into a copy. Neither export that file nor delete it.
+    func testACrossVolumeMoveLeavesAReplacementSourceAlone() throws {
+        let folder = try makeSandboxDirectory("Export Source Changed")
+        let source = folder.appendingPathComponent("source.txt")
+        let moved = folder.appendingPathComponent("moved.txt")
+        let target = folder.appendingPathComponent("chosen.txt")
+        let original = Data("original".utf8)
+        let other = Data("someone else's".utf8)
+        try original.write(to: source)
+
+        XCTAssertThrowsError(try BookExportService.moveExclusively(source, to: target, rename: { from, _ in
+            do {
+                try FileManager.default.moveItem(at: from, to: moved)
+                try other.write(to: from, options: .withoutOverwriting)
+            } catch { XCTFail(error.localizedDescription) }
+            errno = EXDEV
+            return -1
+        }))
+
+        XCTAssertEqual(try Data(contentsOf: moved), original)
+        XCTAssertEqual(try Data(contentsOf: source), other)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: target.path))
+    }
+
     /// Any other error of the rename is thrown as it is, and nothing moves.
     func testMovingExclusivelyThrowsAnyOtherError() throws {
         let folder = try makeSandboxDirectory("Export Exclusive Error")

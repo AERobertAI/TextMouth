@@ -1799,6 +1799,7 @@ enum BookExportService {
         to target: URL,
         rename: (_ source: URL, _ target: URL) -> Int32 = renameWithoutReplacing
     ) throws {
+        let original = ItemIdentity(ofItemAt: source)
         guard rename(source, target) != 0 else { return }
         // Read at once: anything that follows may change errno.
         let code = errno
@@ -1806,8 +1807,17 @@ enum BookExportService {
         case EEXIST:
             throw targetExistsError(target)
         case EXDEV, ENOTSUP, EINVAL:
-            try copyExclusively(source, to: target)
-            try FileManager.default.removeItem(at: source)
+            // A file that takes the source name during the rename or
+            // the copy belongs to someone else. Check inside the copy
+            // so its own cleanup also runs if that happens.
+            try copyExclusively(source, to: target) { from, to, descriptor in
+                try verifyIdentity(at: from, made: original)
+                try copyIntoCreatedItem(from, to, descriptor)
+                try verifyIdentity(at: from, made: original)
+            }
+            if let original, ItemIdentity(ofItemAt: source) == original {
+                try FileManager.default.removeItem(at: source)
+            }
         default:
             throw posixError(code)
         }
@@ -1890,8 +1900,8 @@ enum BookExportService {
     /// Writing to a descriptor can succeed even after another program moves
     /// the file away or takes its name. The same can happen to a folder.
     private static func verifyIdentity(at target: URL, made: ItemIdentity?) throws {
-        guard let made else { throw POSIXError(.EIO) }
         guard let found = ItemIdentity(ofItemAt: target) else { throw posixError(errno) }
+        guard let made else { throw POSIXError(.EIO) }
         guard found == made else { throw targetExistsError(target) }
     }
 
