@@ -127,6 +127,28 @@ final class RemovalOutcomeTests: XCTestCase {
 
     // MARK: - Remove & Delete
 
+    /// Replace Existing carries the ID and date added and can even have
+    /// the same checksum. No answer about the old package applies to it.
+    func testEarlierRemovalCannotTakeAReplacementPackage() async {
+        var original = unpackagedBook("Dispatch")
+        original.tmbDirectoryName = "First.tmb"
+        var replacement = original
+        replacement.tmbDirectoryName = "Second.tmb"
+        let model = LibraryViewModel(initializeServices: false)
+        model.library = Library(books: [replacement])
+        model.readerCloser = { _ in XCTFail("Closed the replacement") }
+        model.unsavedEditsReview = { ids in
+            XCTAssertTrue(ids.isEmpty)
+            return nil
+        }
+
+        let ready = await model.readyForRemoval([original])
+        XCTAssertTrue(ready)
+        let result = model.removeBooksAndDeleteReturningOutcome([original]) { _ in XCTFail("Deleted the replacement") }
+        XCTAssertTrue(result.failureMessage?.contains(RemovalText.libraryChanged) == true)
+        XCTAssertEqual(model.library.books, [replacement])
+    }
+
     /// Move to Library keeps the ID. An earlier offer to delete a download cannot authorize removing
     /// the library book, even if the confirmation was still open in another window.
     func testRemovingADownloadCannotRemoveTheBookItBecame() {

@@ -110,7 +110,7 @@ extension LibraryViewModel {
         // Use the same row Remove will check. A download moved to the library keeps its ID,
         // and a book moved between folders can now share a package with another row.
         let going = Set(books.compactMap { requested -> UUID? in
-            guard let book = bookByID(requested.id), book.feedLink == requested.feedLink,
+            guard let book = bookByID(requested.id), removalTargetChanged(requested, current: book) == nil,
                   removalRefusal(of: book, shared: shared) == nil else { return nil }
             return book.id
         })
@@ -127,6 +127,14 @@ extension LibraryViewModel {
     }
 
     // MARK: - What Keeps a Book
+
+    /// The same ID survives Move to Library and Replace Existing. Neither the
+    /// new library book nor a replacement package was offered for removal.
+    /// Moving a folder and converting audio leave the package name alone.
+    func removalTargetChanged(_ requested: Book, current: Book) -> String? {
+        guard current.feedLink != requested.feedLink || current.tmbDirectoryName != requested.tmbDirectoryName else { return nil }
+        return "\(requested.title): \(RemovalText.libraryChanged)"
+    }
 
     /// Why `book` can't be removed now, whatever is stopped first, or nil.
     /// - Parameter shared: The packages of several books (`sharedPackages()`).

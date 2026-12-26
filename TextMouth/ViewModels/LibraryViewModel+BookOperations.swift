@@ -71,12 +71,8 @@ extension LibraryViewModel {
             // the current row, so a book moved meanwhile is marked where its
             // package is now; a book no longer listed needs nothing.
             guard let current = bookByID(requested.id) else { continue }
-            // Move to Library can turn a refused download into an ordinary book while we wait.
-            guard current.feedLink == requested.feedLink else {
-                refused.append("\(requested.title): \(RemovalText.libraryChanged)")
-                continue
-            }
-            if let refusal = removalRefusalWhileMoving(current) ?? packageRemovalRefusal(current, shared: shared) {
+            if let refusal = removalTargetChanged(requested, current: current) ?? removalRefusalWhileMoving(current)
+                ?? packageRemovalRefusal(current, shared: shared) {
                 refused.append(refusal)
                 continue
             }
@@ -209,11 +205,8 @@ extension LibraryViewModel {
         // about to go, and never turn Delete Download into Remove Book after Move to Library.
         let allowed = books.compactMap { requested -> Book? in
             guard let book = bookByID(requested.id) else { return nil }
-            guard book.feedLink == requested.feedLink else {
-                failures.append("\(requested.title): \(RemovalText.libraryChanged)")
-                return nil
-            }
-            if let refusal = removalRefusalWhileMoving(book) ?? (deletingPackages ? packageRemovalRefusal(book, shared: shared) : nil) {
+            if let refusal = removalTargetChanged(requested, current: book) ?? removalRefusalWhileMoving(book)
+                ?? (deletingPackages ? packageRemovalRefusal(book, shared: shared) : nil) {
                 failures.append(refusal)
                 return nil
             }
