@@ -400,82 +400,60 @@ def active_macs(jobs, marks, listed, now):
     return macs, at_work, len(list_jobs)
 
 
-def _simulate_run(workers, queue, *, first_build=0.0, start=0.0):
-    """Simulates one run of `workers` (ActiveMacs) over `queue`, a list of (minutes, tag) pairs, choosing the first part
-    that fits each worker's remaining budget as `choose` does. Returns (run_end, all_done, tag_done, leftovers), where
-    `tag_done` maps each tag that ran to its latest finish time."""
+def _run_once(workers, queue, *, first_build=0.0, start=0.0):
+    """Simulates one run of `workers` (ActiveMacs) over `queue` (part durations in minutes), choosing the first part
+    that fits each worker's remaining budget as `choose` does. Returns (run_end, leftovers)."""
     remaining = list(queue)
-    pool = [[max(start, worker.busy), max(start, worker.left), first_build == 0.0] for worker in workers]
+    pool = [[max(start, mac.busy), max(start, mac.left), first_build == 0.0] for mac in workers]
     ended = start
-    tag_done = {}
     while pool:
         index = min(range(len(pool)), key=lambda i: pool[i][0])
         at, limit, built = pool[index]
         ended = max(ended, at)
-        if not remaining:
-            pool.pop(index)
-            continue
         extra = 0.0 if built else first_build
-        chosen = next((i for i, (minutes, _) in enumerate(remaining) if at + extra + minutes <= limit), None)
-        # On a fresh run, guarantee forward progress even if a part's minutes plus build slightly exceed LIST_MINUTES.
-        if chosen is None and not built and at == start:
+        chosen = next((i for i, minutes in enumerate(remaining) if at + extra + minutes <= limit), None)
+        # On a fresh run, guarantee progress even if a part's minutes plus build slightly exceed LIST_MINUTES.
+        if chosen is None and remaining and not built and at == start:
             chosen = 0
         if chosen is None:
             pool.pop(index)
             continue
-        minutes, tag = remaining.pop(chosen)
-        done_at = at + extra + minutes
+        done_at = at + extra + remaining.pop(chosen)
         pool[index] = [done_at, limit, True]
         ended = max(ended, done_at)
-        tag_done[tag] = max(tag_done.get(tag, 0.0), done_at)
-    return ended, tag_done, remaining
+    return ended, remaining
 
 
-def _simulate_followups(start, queue, new_jobs, build_minutes):
-    """Simulates one or more fresh runs of `new_jobs` Macs starting at `start`, each needing `build_minutes` for its
-    first build, until `queue` is empty. Returns (all_done, tag_done)."""
-    now, remaining, tag_done = start, list(queue), {}
+def _finish_followups(start, queue, new_jobs, build_minutes):
+    """When fresh runs of `new_jobs` Macs starting at `start` finish all of `queue` (minutes each)."""
+    now, remaining = start, list(queue)
     jobs = max(1, int(new_jobs))
     while remaining:
         fresh = [ActiveMac(now, now + LIST_MINUTES) for _ in range(min(jobs, len(remaining)))]
-        now, run_tags, remaining = _simulate_run(fresh, remaining, first_build=build_minutes, start=now)
-        for tag, finished in run_tags.items():
-            tag_done[tag] = max(tag_done.get(tag, 0.0), finished)
-    return now, tag_done
+        now, remaining = _run_once(fresh, remaining, first_build=build_minutes, start=now)
+    return now
 
 
 def mail_or_keep(macs, waiting, added, new_jobs, *, before=None, build_minutes=FIRST_BUILD_MINUTES):
-    """Decides whether `added` (part durations in minutes) finish sooner if mailed to `macs` (ActiveMacs of the present
-    run, which already has `waiting` part durations queued) or kept for a next run of `new_jobs` Macs (each needing
-    `build_minutes` for its first build).
-
-    When `before` places `added` ahead of waiting parts (`before < len(waiting)`), compares when the added parts
-    themselves finish so a short urgent part is not held back behind a long waiting queue. Otherwise compares when all
-    parts finish. Returns MailDecision(mail, mailed_minutes, kept_minutes)."""
+    """Decides whether `added` (minutes each) finish sooner if mailed to `macs` (ActiveMacs of the present run, which
+    already has `waiting` minutes queued) or kept for a next run of `new_jobs` Macs (each needing `build_minutes` for
+    its first build). When `before` places `added` ahead of waiting parts, compares when `added` finishes so a short
+    urgent part is not held back behind a long queue; otherwise compares when all parts finish."""
     if not added:
         return MailDecision(False, 0.0, 0.0)
     workers = [mac if isinstance(mac, ActiveMac) else ActiveMac(*mac) for mac in macs]
     place = len(waiting) if before is None else max(0, min(before, len(waiting)))
     ahead, behind = waiting[:place], waiting[place:]
-
-    # Option 1: mail `added` into the present run at `place`.
-    mailed_queue = [(m, "wait") for m in ahead] + [(m, "add") for m in added] + [(m, "wait") for m in behind]
-    run_end, tags_now, leftovers = _simulate_run(workers, mailed_queue) if workers else (0.0, {}, mailed_queue)
-    mailed_all, tags_later = _simulate_followups(run_end, leftovers, new_jobs, build_minutes)
-    mailed_added = max(tags_now.get("add", 0.0), tags_later.get("add", 0.0))
-
-    # Option 2: keep `added` for the next run, which begins once the present run finishes `waiting`.
-    kept_now_queue = [(m, "before") for m in ahead] + [(m, "after") for m in behind]
-    kept_end, _, kept_left = _simulate_run(workers, kept_now_queue) if workers else (0.0, {}, kept_now_queue)
-    next_queue = ([(m, "wait") for m, tag in kept_left if tag == "before"]
-                  + [(m, "add") for m in added]
-                  + [(m, "wait") for m, tag in kept_left if tag == "after"])
-    kept_all, kept_tags = _simulate_followups(kept_end, next_queue, new_jobs, build_minutes)
-    kept_added = kept_tags.get("add", kept_end)
-
-    if place < len(waiting):
-        return MailDecision(mailed_added < kept_added, mailed_added, kept_added)
-    return MailDecision(mailed_all < kept_all, mailed_all, kept_all)
+    kept_end, kept_left = _run_once(workers, waiting) if workers else (0.0, list(waiting))
+    if behind:
+        mailed_end, mailed_left = _run_once(workers, [*ahead, *added]) if workers else (0.0, [*ahead, *added])
+        ahead_left = kept_left[:max(0, len(kept_left) - len(behind))]
+        kept = _finish_followups(kept_end, [*ahead_left, *added], new_jobs, build_minutes)
+    else:
+        mailed_end, mailed_left = _run_once(workers, [*waiting, *added]) if workers else (0.0, [*waiting, *added])
+        kept = _finish_followups(kept_end, [*kept_left, *added], new_jobs, build_minutes)
+    mailed = _finish_followups(mailed_end, mailed_left, new_jobs, build_minutes)
+    return MailDecision(mailed < kept, mailed, kept)
 
 
 def mail_reason(decision, active, wanted):

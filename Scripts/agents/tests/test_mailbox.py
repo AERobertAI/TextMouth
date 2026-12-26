@@ -669,7 +669,7 @@ class RehearsalTests(remote_case.RemoteTestCase):
         # Keep the 12 parts short in pretend seconds so the rehearsal finishes quickly, with 40m budgets for the decision.
         twelve = [{"name": f"s{i:02}", "kind": "practice", "minutes": 40, "request": {"seconds": 60}} for i in range(1, 13)]
         busy = {"name": "busy", "kind": "practice", "minutes": 60, "request": {"seconds": 6 * MINUTE}}
-        self.events = [(3 * MINUTE, lambda: self.assertIs(self.add(*twelve), False))]
+        self.events = [(3 * MINUTE, lambda: self.assertIs(self.add(*twelve), True))]
         self.said = []
         outcome = github_run.run_list(
             self.repo, self.head, {"list_jobs": 5, "list": [busy]}, self.folder / "results", "Test build: list",

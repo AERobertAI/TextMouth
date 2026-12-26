@@ -146,7 +146,7 @@ A Mac takes an added part when it has ended the one it is at, so put it in front
 - `send` and `add` ask the VoiceOver bench of their own checkout about a `voiceover` part, and refuse one whose version has another bench.
   Add that one with the copy of `mac-list.py` in a checkout of its version; an older copy has no `--wait`.
 - Parts that come too late for the run are in the next ordinary one.
-  When most Macs have ended and a new run with all its Macs would finish sooner, `add` keeps them for the next run too and prints both times; `--now` mails them anyway (TL108).
+  When most Macs have ended and a new run with all its Macs would finish sooner, the sender keeps them for the next run and logs both times; `--now` mails them anyway (TL108).
   If no sender is at work, `add` says so: send the same list again with the same folder.
 - A list may hold at most 20 unfinished parts at once: finished parts free their places for added ones, though each job still has 28 rounds in one run.
   A full list can't take an urgent part, so don't fill it: mail what is needed next, and keep the rest beside it.
@@ -263,7 +263,7 @@ Each with what it costs, and when it can go.
 - **No Mac waits for work.**
   GitHub's terms forbid a burden out of proportion to the use, so a part that comes after the last one ended waits for a new run and its Macs.
   Long work at the list's end is the way around it.
-  When most Macs have ended and a new run would finish sooner, `mac-list.py add` keeps added parts for the next run unless `--now` is given (TL108).
+  When most Macs have ended and a new run would finish sooner, the sender keeps added parts for the next run unless `add --now` is given (TL108).
 - **A part that a Mac may have read can't be taken back or changed.**
   The jobs read the mail at different times, and would disagree.
   Add the right part under another name, and ignore the wrong one's result.

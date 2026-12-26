@@ -956,25 +956,25 @@ class MailOrKeepTests(MacListCase):
         self.seed_running([self.part("busy", 60)], jobs, artifacts, now_minute=130)
         twelve = [self.part(f"s{i:02}", m) for i, m in enumerate(self.REAL_ADDED, 1)]
 
+        # `add` asks GitHub nothing and leaves the decision to the sender.
         with github_run.sender_at_work(self.results):
             status, said = self.do("add", self.results, entries=twelve)
-        self.assertEqual(status, 0, said)
-        self.assertIn("Kept for the next run (1 of 5 Macs at work: about 185 minutes in a new run vs 315 if mailed).", said)
+        self.assertEqual((status, self.gh_calls()), (0, []), said)
+        self.assertIn("The sender mails them to its run, or keeps them for the next one if that is sooner; its log says which.", said)
 
-        # Collector logs the kept parts once and sends no letter.
+        # Collector judges them once, keeps them in memory, logs both times, and omits them from mail().
         sent, logged = [], []
         self.patch_github(mail=lambda cwd, run_id, commit, listed, done, msg: (sent.append([e["name"] for e in listed]), [])[1])
         collector = github_run.Collector(self.repo, self.results, self.results / "run-1", "letter", True, logged.append)
         collector(remote_case.STARTED, self.head, True)
         self.assertEqual(sent, [["busy"]], "kept parts are omitted from what mail() sees")
-        self.assertTrue(any("kept for the next run:" in line and "185 minutes in a new run vs 315 if mailed" in line for line in logged), logged)
+        self.assertEqual(sum("kept for the next run:" in line for line in logged), 1, logged)
+        self.assertTrue(any("185 minutes in a new run vs 315 if mailed" in line for line in logged), logged)
 
         # A short urgent part added next is judged without the 12 already-kept parts, so it is mailed alone.
         with github_run.sender_at_work(self.results):
             status, said = self.do("add", self.results, entries=[self.part("urgent", 15)])
         self.assertEqual(status, 0, said)
-        self.assertIn("The sender mails them to its run (1 of 5 Macs at work: about 55 minutes if mailed vs 65 in a new run).", said)
-
         self.patch_github(mail=lambda cwd, run_id, commit, listed, done, msg: (sent.append([e["name"] for e in listed]), ["urgent"])[1])
         collector(remote_case.STARTED, self.head, True)
         self.assertEqual(sent[-1], ["busy", "urgent"], "only the urgent part is mailed; the 12 kept parts stay for run 2")
@@ -989,10 +989,15 @@ class MailOrKeepTests(MacListCase):
         twelve = [self.part(f"s{i:02}", m) for i, m in enumerate(self.REAL_ADDED, 1)]
 
         with github_run.sender_at_work(self.results):
-            status, said = self.do("add", self.results, entries=twelve)
-        self.assertEqual(status, 0, said)
-        self.assertIn("The sender mails them to its run (5 of 5 Macs at work: about ", said)
-        self.assertIn("minutes if mailed vs ", said)
+            self.assertEqual(self.do("add", self.results, entries=twelve)[0], 0)
+        sent, logged = [], []
+        self.patch_github(mail=lambda cwd, run_id, commit, listed, done, msg: (
+            sent.append([e["name"] for e in listed]), [e["name"] for e in twelve])[1])
+        collector = github_run.Collector(self.repo, self.results, self.results / "run-1", "letter", True, logged.append)
+        collector(remote_case.STARTED, self.head, True)
+        self.assertEqual(sent, [[*(e["name"] for e in initial), *(e["name"] for e in twelve)]])
+        self.assertTrue(any("mailed to the run:" in line and "5 of 5 Macs at work: about " in line
+                            and "minutes if mailed vs " in line for line in logged), logged)
 
     def test_before_short_part_is_mailed_ahead_of_long_waiting_list(self):
         jobs = self.five_jobs(active_count=1, now_minute=130)
@@ -1001,11 +1006,15 @@ class MailOrKeepTests(MacListCase):
         self.seed_running(initial, jobs, artifacts, now_minute=130)
 
         with github_run.sender_at_work(self.results):
-            status, said = self.do("add", self.results, "--before", "w1", entries=[self.part("urgent", 15)])
-        self.assertEqual(status, 0, said)
-        self.assertIn("The sender mails them to its run (1 of 5 Macs at work: about 55 minutes if mailed vs 185 in a new run).", said)
+            self.assertEqual(self.do("add", self.results, "--before", "w1", entries=[self.part("urgent", 15)])[0], 0)
+        logged = []
+        self.patch_github(mail=lambda *args: ["urgent"])
+        collector = github_run.Collector(self.repo, self.results, self.results / "run-1", "letter", True, logged.append)
+        collector(remote_case.STARTED, self.head, True)
+        self.assertTrue(any("mailed to the run: urgent (1 of 5 Macs at work: about 55 minutes if mailed vs 185 in a new run)" in line
+                            for line in logged), logged)
 
-    def test_now_mails_even_when_a_new_run_would_finish_sooner(self):
+    def test_now_mails_even_when_a_new_run_would_finish_sooner_and_github_error_falls_back_to_mailing(self):
         jobs = self.five_jobs(active_count=1, now_minute=130)
         artifacts = [{"name": "mark-claim-busy.1.1.1.1", "created_at": stamp(110)}]
         self.seed_running([self.part("busy", 60)], jobs, artifacts, now_minute=130)
@@ -1014,7 +1023,7 @@ class MailOrKeepTests(MacListCase):
         with github_run.sender_at_work(self.results):
             status, said = self.do("add", "--now", self.results, entries=twelve)
         self.assertEqual(status, 0, said)
-        self.assertIn("The sender mails them to its run now (--now).", said)
+        self.assertIn("The sender mails them to its run now.", said)
 
         sent, logged = [], []
         self.patch_github(mail=lambda cwd, run_id, commit, listed, done, msg: (
@@ -1023,6 +1032,15 @@ class MailOrKeepTests(MacListCase):
         collector(remote_case.STARTED, self.head, True)
         self.assertEqual(sent, [["busy", *(e["name"] for e in twelve)]])
         self.assertTrue(any("mailed to the run:" in line and "(--now)" in line for line in logged), logged)
+
+        # When GitHub fails while judging a non-forced addition, the sender mails as before TL108.
+        with github_run.sender_at_work(self.results):
+            self.assertEqual(self.do("add", self.results, entries=[self.part("fallback", 40)])[0], 0)
+        self.patch_github(jobs_of=lambda run: (_ for _ in ()).throw(github_run.RemoteFailure("api unavailable")),
+                          mail=lambda cwd, run_id, commit, listed, done, msg: (sent.append([e["name"] for e in listed]), ["fallback"])[1])
+        collector(remote_case.STARTED, self.head, True)
+        self.assertIn("fallback", sent[-1])
+        self.assertIn("mailed to the run: fallback", logged)
 
 
 if __name__ == "__main__":

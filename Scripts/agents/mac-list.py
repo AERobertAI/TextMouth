@@ -133,7 +133,7 @@ def add_waiting(files, folder, version=None, before=None, *, mail_now=False, sle
                 return 1
             try:
                 target, note = place_for(folder, before, own_added)
-                outcome = github_run.add_parts_outcome(ROOT, folder, entries, version, target, mail_now=mail_now)
+                mailed = github_run.add_parts(ROOT, folder, entries, version, target, mail_now=mail_now)
             except github_run.ListFull:
                 if not waited:
                     github_run.list_progress(f"Waiting for a free place for {', '.join(names)}.")
@@ -146,9 +146,7 @@ def add_waiting(files, folder, version=None, before=None, *, mail_now=False, sle
             own_added.update(names)
             where = f" ({note})" if note else (f" before {target}" if target else "")
             github_run.list_progress(f"Added: {', '.join(names)}{where}.")
-            if outcome.kept or mail_now or outcome.decision is not None:
-                github_run.list_progress(outcome.reason)
-            if not outcome.mailed and not outcome.kept and not github_run.has_sender(folder):
+            if not mailed and not github_run.has_sender(folder):
                 left_files = files[index + 1:]
                 tail = f"; not added: {', '.join(left_files)}" if left_files else ""
                 print(f"mac-list: no sender is at work any more{tail}.", file=sys.stderr)
@@ -162,15 +160,16 @@ def add(given, sleep=None):
     if given.wait:
         return add_waiting(given.files, given.folder, given.version, given.before, mail_now=given.now, sleep=sleep)
     entries = read_request(given.list)[shared_list.LIST_KEY]
-    outcome = github_run.add_parts_outcome(ROOT, given.folder, entries, given.version, given.before, mail_now=given.now)
+    mailed = github_run.add_parts(ROOT, given.folder, entries, given.version, given.before, mail_now=given.now)
     print(f"Added: {', '.join(entry['name'] for entry in entries)}.")
-    if outcome.kept:
-        print(outcome.reason)
-        return 0
-    if not outcome.mailed and not github_run.has_sender(given.folder):
+    if not mailed and not github_run.has_sender(given.folder):
         print("No sender is at work: send the list again with the same folder.")
         return 3
-    print(outcome.reason if outcome.mailed else "The sender has no run yet, and takes them along in its next one.")
+    if mailed:
+        print("The sender mails them to its run now." if given.now
+              else "The sender mails them to its run, or keeps them for the next one if that is sooner; its log says which.")
+    else:
+        print("The sender has no run yet, and takes them along in its next one.")
     return 0
 
 
