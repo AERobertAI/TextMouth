@@ -181,9 +181,11 @@ extension TranscriptStore {
                     if keepingExisting { throw OutsideTranscriptError.alreadyTranscribed }
                     throw CocoaError(.fileWriteFileExists, userInfo: [NSFilePathErrorKey: transcriptURL.lastPathComponent])
                 }
-                transcriptWritten = hasher.digestOfData(bytes)
+                let sourceDigest = hasher.digestOfData(bytes)
+                transcriptWritten = sourceDigest
                 let written = try TranscriptTextLoader.writeText(
                     of: transcript,
+                    sourceDigest: sourceDigest,
                     for: book,
                     over: audioIndex,
                     replacing: writtenDigest,

@@ -256,7 +256,14 @@ enum TranscriptTextLoader {
         withoutText.transcript = nil
         let dropped = Load(text: nil, index: withoutText, indexChanged: audioIndex.transcript != nil)
 
-        switch TranscriptStore.read(from: book.tmbDirectory) {
+        // The audio check can take time. Remember exactly which transcript
+        // the decoder saw, even if a later save keeps its size and date.
+        var sourceDigest: String?
+        switch TranscriptStore.read(from: book.tmbDirectory, using: { url in
+            let bytes = try SavedFile.readWithoutDownloading(url)
+            sourceDigest = hasher.digestOfData(bytes)
+            return bytes
+        }) {
         case .missing, .unusable:
             return dropped
         case .inCloud:
@@ -275,8 +282,10 @@ enum TranscriptTextLoader {
                 break
             }
             do {
+                guard let sourceDigest else { throw TranscriptTextError.notFingerprinted }
                 let written = try writeText(
                     of: transcript,
+                    sourceDigest: sourceDigest,
                     for: book,
                     over: withoutText,
                     replacing: audioIndex.transcript?.textCacheFingerprint.cache.digest,
@@ -289,10 +298,10 @@ enum TranscriptTextLoader {
                 index.transcript = written.layer
                 return Load(text: written.text, index: index, indexChanged: index != audioIndex)
             } catch let error as TranscriptTextError where error.leavesTextAsItIs {
-                // content.md is as it was: only in the cloud, or holding text
-                // no copy could be made of. The book's index is left as it
-                // is, and the next open tries again.
+                // A source changed, a file went to the cloud or text
+                // couldn't be kept. Leave the index for the next open.
                 logLine(rebuiltTag, about: book, "content.md was left as it is (\(reason)): \(error.logDescription)")
+                if error == .transcriptOnlyInCloud { return unchanged.withholding(.transcriptInCloud) }
                 return error == .textOnlyInCloud ? unchanged.withholding(.textInCloud) : unchanged
             } catch {
                 // The error is named by its domain and code: its own words
@@ -338,6 +347,8 @@ enum TranscriptTextLoader {
     ///   not kept; nor is one that is exactly what an edited transcript
     ///   wrote, which a cleaned-up copy of it replaces.
     ///
+    /// - Parameter sourceDigest: The digest of the transcript.json bytes
+    ///   decoded by the loader or written by the install.
     /// - Parameter previous: The transcript content.md was written from before
     ///   `transcript` replaces it, as an install's (`TranscriptStore.install`)
     ///   reads it from the package; nil when it is `transcript` itself, as in
@@ -356,10 +367,11 @@ enum TranscriptTextLoader {
     /// replaces content.md.
     /// - Returns: The text and its layer, with the earlier file for rollback
     ///   only if this call actually changed content.md.
-    /// - Throws: `TranscriptTextError.textOnlyInCloud` or `.textNotKept`, or
-    ///   why content.md or the fingerprints could not be written.
+    /// - Throws: Why a file was unavailable, the source changed, or
+    ///   content.md or its fingerprint could not be written.
     static func writeText(
         of transcript: Transcript,
+        sourceDigest: String,
         for book: Book,
         over audioIndex: BookContentIndex,
         replacing writtenDigest: String? = nil,
@@ -387,23 +399,34 @@ enum TranscriptTextLoader {
             try requireTextOnThisMac(at: cacheURL, isDataless: isDataless)
             let before = try PackageFileBeforeInstall(checkingTextAt: cacheURL)
             let previousText = before.keptFile
-            var cacheStamp = previousText?.stamp
-            var replaced: PackageFileBeforeInstall?
-            if previousText?.bytes != bytes {
-                if let existing = previousText?.bytes,
-                   unwrittenTextNeedsKeeping(
-                       existing,
-                       writtenDigest: writtenDigest,
-                       replacedBy: text,
-                       of: transcript,
-                       previous: previous,
-                       over: audioIndex,
-                       book: book,
-                       hasher: hasher
-                   ),
-                   !keepUnwrittenText(of: book, at: cacheURL, bytes: existing, keepCopy: keepCopy) {
-                    throw TranscriptTextError.textNotKept
-                }
+            if let existing = previousText?.bytes, existing != bytes,
+               unwrittenTextNeedsKeeping(
+                   existing,
+                   writtenDigest: writtenDigest,
+                   replacedBy: text,
+                   of: transcript,
+                   previous: previous,
+                   over: audioIndex,
+                   book: book,
+                   hasher: hasher
+               ),
+               !keepUnwrittenText(of: book, at: cacheURL, bytes: existing, keepCopy: keepCopy) {
+                throw TranscriptTextError.textNotKept
+            }
+            // Check after keeping an edit and before changing content.md.
+            // A later transcript must never validate this transcript's text.
+            // Once we write, the caller needs our snapshot for any rollback.
+            guard !isDataless(transcriptURL) else { throw TranscriptTextError.transcriptOnlyInCloud }
+            guard let source = DatalessFiles.withoutDownloading({ FileFingerprint(of: transcriptURL, hasher: hasher) }) else {
+                throw TranscriptTextError.notFingerprinted
+            }
+            guard source.digest == sourceDigest else { throw TranscriptTextError.sourceChanged(book.title) }
+            let cacheStamp: FileStamp
+            let replaced: PackageFileBeforeInstall?
+            if let previousText, previousText.bytes == bytes {
+                cacheStamp = previousText.stamp
+                replaced = nil
+            } else {
                 // The editor can save again during the copy. Exchange only
                 // the bytes we examined and fingerprint our own write.
                 guard let written = try TranscriptStore.installText(bytes, replacing: previousText, for: book) else {
@@ -412,9 +435,6 @@ enum TranscriptTextLoader {
                 cacheStamp = written
                 replaced = before
                 ReadingTextCache.shared.remove(bookID: book.id)
-            }
-            guard let source = FileFingerprint(of: transcriptURL, hasher: hasher), let cacheStamp else {
-                throw TranscriptTextError.notFingerprinted
             }
             let fingerprint = TextCacheFingerprint(
                 source: source,
@@ -601,12 +621,15 @@ enum TranscriptTextWithheld: Equatable, Sendable {
 }
 
 /// Why a transcript's text could not be written.
-enum TranscriptTextError: LocalizedError {
+enum TranscriptTextError: LocalizedError, Equatable {
     /// The text written did not read back as one chapter for each of the
     /// book's chapters.
     case chaptersNotReadBack
     /// transcript.json or content.md could not be fingerprinted once written.
     case notFingerprinted
+    /// Another device or editor saved a different transcript before its
+    /// reading text could be published. The title identifies the book.
+    case sourceChanged(String)
     /// The transcript itself went to the cloud before the install.
     case transcriptOnlyInCloud
     /// content.md is only in iCloud: TextMouth leaves it as it is, rather
@@ -619,13 +642,17 @@ enum TranscriptTextError: LocalizedError {
     /// Whether the text was left exactly as it was (nothing written, and
     /// nothing in the package changed by the attempt).
     var leavesTextAsItIs: Bool {
-        self == .transcriptOnlyInCloud || self == .textOnlyInCloud || self == .textNotKept
+        switch self {
+        case .sourceChanged, .transcriptOnlyInCloud, .textOnlyInCloud, .textNotKept: return true
+        case .chaptersNotReadBack, .notFingerprinted: return false
+        }
     }
 
     /// What the debug log says about this error: never a path or any text.
     var logDescription: String {
         switch self {
         case .transcriptOnlyInCloud, .textOnlyInCloud: return "it is only in iCloud"
+        case .sourceChanged: return "the transcript changed while writing its text"
         case .textNotKept: return "no copy of the text it holds could be kept"
         case .chaptersNotReadBack, .notFingerprinted: return "the text could not be written"
         }
@@ -633,6 +660,8 @@ enum TranscriptTextError: LocalizedError {
 
     var errorDescription: String? {
         switch self {
+        case .sourceChanged(let title):
+            return BookTextEditWording.refused(.transcriptChanged, bookTitle: title)
         case .transcriptOnlyInCloud:
             return TranscriptionWording.transcriptInCloud
         case .textOnlyInCloud:
