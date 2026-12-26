@@ -208,8 +208,8 @@ class TextMouthUITestCase: XCTestCase {
     ///
     /// Only a test may use this that changes nothing the app keeps (no setting, no bookmark, no place in the book, no book)
     /// and that doesn't need a fresh launch to mean what it says. It ends by closing what it opened and calling
-    /// `handBack(_:on:)`. A test that fails never gets there, and every other launch ends the app, so the next test then
-    /// starts an app of its own: no failure passes from one test to another.
+    /// `handBack(_:on:)`. It declines an app after a recorded test failure,
+    /// and any fresh launch clears the previous handoff.
     func appToRead(on screen: FirstScreen) throws -> XCUIApplication {
         // Taken, not borrowed: this test has to hand it back itself.
         let waiting = Self.handedBack
@@ -602,8 +602,8 @@ class TextMouthUITestCase: XCTestCase {
         return previous
     }
 
-    /// Scrolls the list on screen to its end and back to its start, waiting for it to be still after each swipe, so that
-    /// every row has been made and laid out once before anything is audited (`swipeThroughTheList`). The way back is a tap on
+    /// Scrolls the list to its end and back to its start, checking for stillness at each end before the audit.
+    /// The swipes let the list lay out rows as they come into view (`swipeThroughTheList`). The way back is a tap on
     /// the clock, which brings a list to its top in about 3 seconds where twenty swipes took 55 (TL93). The swipes after it
     /// find the list there, one of them moving nothing, or go on to the top themselves.
     func scrollThroughTheList(of app: XCUIApplication) throws {
@@ -614,10 +614,9 @@ class TextMouthUITestCase: XCTestCase {
     }
 
     /// Swipes the list on screen toward its end (or its start) until `isDone` says so or a swipe moves nothing, which is the
-    /// list's end, and at most twenty swipes; returns how many it made. Either counts only once the screen is still
-    /// (`waitUntilStill`), so the caller finds it at rest. Between two swipes one look is enough, since XCUITest itself waits
-    /// for the momentum to end after each swipe and before the next: of 307 swipes in one run of the suite, 305 left a
-    /// screen that the first look already found still (TL93).
+    /// list's end, and at most twenty swipes. Returns how many it made. After a swipe that might end the search,
+    /// check the frames again once the screen is still (`waitUntilStill`). Between other swipes one look usually
+    /// suffices. Of 307 swipes in one run, 305 left a screen that the first look already found still (TL93).
     ///
     /// A row the list makes lazily waits at a depth that grows with every row above it and with the text size, and
     /// a swipe's momentum carries the list a little farther or shorter from run to run, so no fixed count of swipes
@@ -652,9 +651,9 @@ class TextMouthUITestCase: XCTestCase {
     /// could be touched could leave the rows under it unmade, because where a swipe's momentum ends moves with anything
     /// above that changes height (train 1128-2138, where Join Sync Folder… and the braille guess switch were missing).
     /// So the screen swipes up until `first` can be touched, then moves on a quarter of the screen at a time, by drags
-    /// that carry no momentum, until all of `last` is on the screen too. It waits for the screen to be still after each
-    /// move and fails, with the tree, if the run never shows whole: at most twenty swipes and ten drags. The failure names
-    /// the two elements by their queries, since reading the label of one that is not there fails on its own.
+    /// that carry no momentum, until all of `last` is on the screen too. It waits for a still screen after the swipes
+    /// and after each drag and fails with the tree if the run never shows whole. The limit is twenty swipes and ten drags.
+    /// The failure names both queries, since reading a missing element's label fails on its own.
     ///
     /// For one row to tap, give it as both. A swipe can leave a row's middle under the bar, where XCUITest still calls the row
     /// hittable and a tap does nothing (run 50984201056: Feed Info's folder row, tapped three times).
