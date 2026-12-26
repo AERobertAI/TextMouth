@@ -906,6 +906,11 @@ actor SyncEngine {
     /// Changes still waiting for iCloud Drive to upload.
     func pendingChanges() -> Int { outbox.pendingChanges }
 
+    /// Count the pending uploads and check for files still on this device alone in one look at the outbox.
+    func outboxStatus() -> (pending: Int, needsCopy: Bool) {
+        (pendingChanges(), outbox.index.items.contains { $0.state == .written })
+    }
+
     /// Whether registers hold an entry for `key`: for tests and the center.
     func entry(for key: SyncKey) -> SyncEntry? { registers.entries[key] }
 

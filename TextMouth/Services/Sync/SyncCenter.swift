@@ -135,6 +135,8 @@ struct SyncCenterEnvironment {
     private var installing: SyncLocalFiles?
     private var scheduler = SyncScheduler()
     private var recorder: SyncRecorder?
+    /// A change taken off the timer that has yet to reach the sync folder, even if a run has tried to send it.
+    private var needsCopy = false
     /// The run going now, and the moments that came during it, folded into one.
     private var isRunning = false
     private var pendingReason: SyncReason?
@@ -318,6 +320,7 @@ struct SyncCenterEnvironment {
         deviceNames = [:]
         sharedValuesLeft = [:]
         sharedValuesFailed = [:]
+        needsCopy = false
         scheduler.turnOff()
         SyncActivity.set(false)
         status = SyncStatus()
@@ -496,7 +499,7 @@ struct SyncCenterEnvironment {
     /// since a change counts as sent only once its file is there (B299).
     func quitWork() -> QuitHold.Work {
         QuitHold.Work(
-            isRunning: { [self] in status.isOn && scheduler.hasUnsentChange },
+            isRunning: { [self] in status.isOn && (scheduler.hasUnsentChange || needsCopy) },
             end: { [self] in
                 moment(.quit)
                 await waitUntilIdle()
@@ -746,8 +749,15 @@ struct SyncCenterEnvironment {
         let feeds = host.syncFeeds, rules = host.syncRules
         // A record that throws leaves what was held as it was.
         try? await record(library, feeds: feeds, rules: rules, with: engine)
-        let pending = await engine.pendingChanges()
-        if self.engine === engine { status.pendingChanges = pending }
+        await updateOutboxStatus(of: engine)
+    }
+
+    /// The status counts changes waiting for iCloud too. Quit retries just what hasn't made it into the folder.
+    private func updateOutboxStatus(of engine: SyncEngine) async {
+        let (pending, toCopy) = await engine.outboxStatus()
+        guard self.engine === engine else { return }
+        status.pendingChanges = pending
+        needsCopy = toCopy
     }
 
     /// Each suspension can let Stop Syncing or another library retire
@@ -846,6 +856,8 @@ struct SyncCenterEnvironment {
         }
         isRunning = true
         status.isSyncing = true
+        // A quit while the recorder is writing must still see the change the scheduler is handing it.
+        needsCopy = needsCopy || scheduler.hasUnsentChange
         scheduler.runStarted(for: reason, at: environment.now())
         defer {
             isRunning = false
@@ -869,12 +881,12 @@ struct SyncCenterEnvironment {
         // read, no apply, no backup (section 7).
         if !Self.reads(reason) {
             let seconds = reason == .quit ? Self.longestQuitWait : 20
-            let sent = await bounded(seconds) {
-                try await access.withFolder { root -> Int in
-                    try await engine.exchange(in: SyncFolder(root: root, access: access), readsOthers: false).pendingChanges
+            _ = await bounded(seconds) {
+                try await access.withFolder { root in
+                    try await engine.exchange(in: SyncFolder(root: root, access: access), readsOthers: false)
                 }
             }
-            if let sent, self.engine === engine { status.pendingChanges = sent }
+            await updateOutboxStatus(of: engine)
             return
         }
 
@@ -889,6 +901,7 @@ struct SyncCenterEnvironment {
         } catch {
             exchange = .failure(error)
         }
+        await updateOutboxStatus(of: engine)
         guard self.engine === engine else { return }
         // Before the merge, which may move such a book's package or change its record. A folder that can't be read is no
         // reason to wait: on a restored iPhone it may have to be chosen again, and a book in the cloud says so when opened.
@@ -901,9 +914,6 @@ struct SyncCenterEnvironment {
             guard self.engine === engine else { return }
             status.problem = problem
             status.isOffline = problem == .offline
-            let pending = await engine.pendingChanges()
-            guard self.engine === engine else { return }
-            status.pendingChanges = pending
             announcement = SyncStatusLine.text(for: status, isPhone: environment.isPhone)
         } catch {
             guard self.engine === engine else { return }
@@ -931,7 +941,6 @@ struct SyncCenterEnvironment {
     private func finish(_ result: SyncExchangeResult, reason: SyncReason, engine: SyncEngine, host: any SyncLibraryHost) async throws -> String {
         status.problem = problem(of: result)
         status.isOffline = status.problem == .offline
-        status.pendingChanges = result.pendingChanges
         for (id, date) in result.read.lastHeard { status.lastHeard[result.read.names[id] ?? id] = date }
 
         // Apply what other devices wrote; until the first apply after launch even when nothing changed, as an older

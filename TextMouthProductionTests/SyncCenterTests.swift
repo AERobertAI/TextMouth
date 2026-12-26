@@ -134,6 +134,8 @@ final class SyncCenterTests: XCTestCase {
     @MainActor private final class Accesses {
         var made = 0
         var whenMade: ((_ number: Int) -> Void)?
+        /// A drive whose reads or writes the test can refuse, even when a bookmark would follow a moved folder.
+        var drive: SyncTestDrive?
     }
 
     /// Makes a center whose library is at `library` and whose iCloud Drive folder is `drive`, by the answers of `locate`;
@@ -156,6 +158,7 @@ final class SyncCenterTests: XCTestCase {
             makeAccess: { bookmark in
                 accesses?.made += 1
                 accesses?.whenMade?(accesses?.made ?? 0)
+                if let drive = accesses?.drive { return drive }
                 return PlainSyncFolderAccess(bookmark: bookmark)
             },
             locate: { $0.standardizedFileURL.path.hasPrefix(dataPath) ? library : folder },
@@ -1169,6 +1172,48 @@ final class SyncCenterTests: XCTestCase {
 
     // MARK: - As the Mac's TextMouth quits (B299)
 
+    /// Joins a drive that the test can take away or make read-only after the first exchange.
+    private func makeQuitWorld(books: [Book] = []) async throws -> (World, SyncTestDrive) {
+        let accesses = Accesses(), world = try makeWorld(accesses: accesses)
+        let folder = try SyncFolder.create(in: world.parent, creator: "Test Mac", version: "0.6.0").folder
+        let drive = SyncTestDrive(root: folder)
+        accesses.drive = drive
+        world.host.library = library(books)
+        world.center.install(host: world.host, dataDirectory: world.dataDirectory)
+        try await world.center.join(folder)
+        await world.center.waitUntilIdle()
+        await world.center.waitUntilBackupEnds()
+        return (world, drive)
+    }
+
+    /// A sync started while the folder refused writes. When it recovers just before quit, the last place must still go,
+    /// even if the listener hasn't moved again since the failed attempt.
+    func testAQuitRetriesAPlaceThatDidNotReachTheFolder() async throws {
+        let book = SyncTestFixtures.book()
+        let (world, drive) = try await makeQuitWorld(books: [book])
+        let (other, folder) = try anotherDevice(in: world)
+        _ = try await other.exchange(in: folder)
+
+        drive.failCopies(after: 0)
+        let place = ReadingPosition(characterOffset: 157)
+        world.host.library.edit(book.id) { $0.readingPosition = place }
+        world.center.libraryDidChange()
+        world.center.moment(.active)
+        await world.center.waitUntilIdle()
+        XCTAssertGreaterThan(world.center.status.pendingChanges, 0)
+        drive.failCopies(after: nil)
+        drive.setUpload(.uploading)
+
+        let work = world.center.quitWork()
+        // The delegate ignores a piece of work that says it is idle.
+        if work.isRunning() { await QuitHold.end(work) }
+        _ = try await other.exchange(in: folder)
+        let heard = await other.entry(for: .book(book.id, .position))
+        XCTAssertEqual(heard?.value, SyncValueCoding.json(place))
+        XCTAssertGreaterThan(world.center.status.pendingChanges, 0, "the drive is still uploading the copy")
+        XCTAssertFalse(work.isRunning(), "a second quit doesn't wait for iCloud")
+    }
+
     /// A quit sends the last change at once and says nothing. With sync off, or with nothing new, it waits for nothing.
     func testAQuitSendsTheLastChange() async throws {
         let world = try makeWorld(), work = world.center.quitWork()
@@ -1195,23 +1240,19 @@ final class SyncCenterTests: XCTestCase {
 
     /// With the sync folder away, a quit goes on, and the change isn't taken for sent: it goes once the folder is back.
     func testAQuitWithoutTheSyncFolderLosesNoChange() async throws {
-        let world = try makeWorld(), work = world.center.quitWork()
-        world.center.install(host: world.host, dataDirectory: world.dataDirectory)
-        try await world.center.setUp(in: world.parent)
-        await world.center.waitUntilIdle()
-        // The first sync's backup would make its folders again, if it came to them after this.
-        await world.center.waitUntilBackupEnds()
-        let away = world.dataDirectory.deletingLastPathComponent().appendingPathComponent("away")
-        try FileManager.default.moveItem(at: world.parent, to: away)
+        let (world, drive) = try await makeQuitWorld()
+        let work = world.center.quitWork(), before = drive.copiedPaths
+        drive.setFolderLost(true)
         let book = SyncTestFixtures.book(title: "The Mill")
         world.host.library = library([book])
         world.center.libraryDidChange()
 
         XCTAssertEqual(work.longestWait, .seconds(2))
         await QuitHold.end(work)
-        XCTAssertFalse(FileManager.default.fileExists(atPath: world.parent.path), "nothing is made where the folder was")
+        XCTAssertEqual(drive.copiedPaths, before)
+        XCTAssertGreaterThan(world.center.status.pendingChanges, 0)
 
-        try FileManager.default.moveItem(at: away, to: world.parent)
+        drive.setFolderLost(false)
         world.center.moment(.active)
         await world.center.waitUntilIdle()
         let (other, folder) = try anotherDevice(in: world)
