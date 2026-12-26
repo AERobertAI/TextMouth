@@ -122,6 +122,22 @@ final class BookExportServiceTests: XCTestCase {
         )
     }
 
+    /// A file the index names in another letter case or Unicode form is that
+    /// file, in its place and with its title, and isn't missing; one that is
+    /// gone is, once, however often the index names it (B301).
+    func testATrackNamedInAnotherLetterCaseIsNotMissing() {
+        let index = Self.audioIndex(chapters: [
+            ("Ebb", "Track02.MP3", []), ("Flood", "TRACK01.mp3", ["gone.mp3"]), ("Slack", "E\u{301}t\u{E9}.mp3", ["gone.mp3"]),
+        ])
+        let listed = ["track01.mp3", "track02.mp3", "\u{C9}te\u{301}.mp3"]
+
+        let ordered = BookExportService.audioFileOrder(listed: listed, index: index)
+
+        XCTAssertEqual(ordered.map(\.path), ["track02.mp3", "track01.mp3", "\u{C9}te\u{301}.mp3"])
+        XCTAssertEqual(ordered.map(\.title), ["Ebb", "Flood", "Slack"])
+        XCTAssertEqual(BookExportService.missingTracks(listed: listed, index: index), ["gone.mp3"])
+    }
+
     /// A DAISY book kept as loose files offers every file of the book,
     /// laid out as in its own folder, in a folder named after the book,
     /// and none of the files TextMouth keeps beside them.

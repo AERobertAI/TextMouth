@@ -659,19 +659,15 @@ enum BookExportService {
     /// paths, with no title; with no index, every file does. A file the
     /// index names that is not listed, being gone, is left out.
     static func audioFileOrder(listed: [String], index: BookContentIndex?) -> [(path: String, title: String?)] {
-        // Paths are compared in one Unicode form, as the file system does.
-        func key(_ path: String) -> String { path.precomposedStringWithCanonicalMapping }
-        let listedByKey = Dictionary(listed.map { (key($0), $0) }, uniquingKeysWith: { first, _ in first })
-
+        let tracks = ListedTracks(listed)
         var ordered: [(path: String, title: String?)] = []
         var placed: Set<String> = []
         for named in namedAudioFiles(of: index) {
-            let pathKey = key(named.path)
-            guard let found = listedByKey[pathKey], placed.insert(pathKey).inserted else { continue }
+            guard let found = tracks.file(named: named.path), placed.insert(found).inserted else { continue }
             ordered.append((path: found, title: named.title))
         }
         let rest = listed
-            .filter { !placed.contains(key($0)) }
+            .filter { !placed.contains($0) }
             .sortedStably { $0.localizedStandardCompare($1) == .orderedAscending }
         return ordered + rest.map { (path: $0, title: nil) }
     }
@@ -795,11 +791,10 @@ enum BookExportService {
             return { _ in name }
         }
         let listed = try access.read(audio) { try audioFiles(in: audio) }
-        let names = Dictionary(
-            exportedTrackNames(listed: listed, index: index).map { ($0.path.precomposedStringWithCanonicalMapping, $0.name) }
-        ) { first, _ in first }
+        let tracks = ListedTracks(listed)
+        let names = Dictionary(exportedTrackNames(listed: listed, index: index).map { ($0.path, $0.name) }) { first, _ in first }
         return { path in
-            path.flatMap { names[$0.precomposedStringWithCanonicalMapping] }.map { "\(stem)/\($0)" }
+            path.flatMap(tracks.file(named:)).flatMap { names[$0] }.map { "\(stem)/\($0)" }
         }
     }
 

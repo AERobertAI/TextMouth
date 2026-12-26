@@ -63,11 +63,30 @@ extension BookExportService {
         }
     }
 
+    /// The audio files of a book's folder of tracks, found by the names its
+    /// index gives them. A DAISY book can name `Track01.MP3` and hold
+    /// `track01.mp3`, which plays on the Mac's disk, so a name no file has as
+    /// written is looked for in any letter case. Swift compares names in one
+    /// Unicode form, as the disk does.
+    struct ListedTracks {
+        /// The files' paths, by themselves and by their small letters.
+        private let paths: [String: String]
+
+        /// The files `listed`, by their paths inside the folder.
+        init(_ listed: [String]) {
+            paths = Dictionary(listed.map { ($0, $0) } + listed.map { ($0.lowercased(), $0) }) { first, _ in first }
+        }
+
+        /// The listed path of the file the index names `path`; nil when it is gone.
+        func file(named path: String) -> String? { paths[path] ?? paths[path.lowercased()] }
+    }
+
     /// The audio files `index` names that are not among `listed`, the files
     /// of the book's folder of tracks, each once, by their paths inside it.
     static func missingTracks(listed: [String], index: BookContentIndex?) -> [String] {
-        var known = Set(listed.map(\.precomposedStringWithCanonicalMapping))
-        return namedAudioFiles(of: index).map(\.path).filter { known.insert($0.precomposedStringWithCanonicalMapping).inserted }
+        let tracks = ListedTracks(listed)
+        var told: Set<String> = []
+        return namedAudioFiles(of: index).map(\.path).filter { tracks.file(named: $0) == nil && told.insert($0).inserted }
     }
 
     // MARK: Reading the Book
@@ -115,10 +134,11 @@ extension BookExportService {
 
         /// The heading a track has that no heading names: its file's name.
         func fileName(_ path: String) -> String { ((path as NSString).lastPathComponent as NSString).deletingPathExtension }
-        let places = Dictionary(tracks.enumerated().map { ($1.path.precomposedStringWithCanonicalMapping, $0) }) { place, _ in place }
+        let files = ListedTracks(listed)
+        let places = Dictionary(tracks.enumerated().map { ($1.path, $0) }) { place, _ in place }
         let starts = try index.map { try headingStarts(of: $0, audio: audio, access: access) } ?? []
         var headings = zip(index?.chapters ?? [], starts).compactMap { chapter, start -> AudioExportSource.Heading? in
-            guard let place = chapter.audioFilePath.flatMap({ places[$0.precomposedStringWithCanonicalMapping] }) else { return nil }
+            guard let place = chapter.audioFilePath.flatMap(files.file(named:)).flatMap({ places[$0] }) else { return nil }
             return AudioExportSource.Heading(title: chapter.title, track: place, start: start)
         }
         if conversion.track == nil {
