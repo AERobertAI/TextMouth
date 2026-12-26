@@ -184,7 +184,7 @@ Downloads.
   The next launch asks for them again (resumeDownloadsSavedAtQuit, after sweepLeftovers), only where the engine works on its own.
   - A quit the person asks for (0.4.4) is cancelled while the downloads keep their place, says so, and is asked again, instead of being left pending.
     - TextMouth says "TextMouth is finishing up before it quits: keeping the place of your feed downloads for next time.
-      It will quit as soon as that is done." in a panel and through VoiceOver (QuitFinisher, QuitNotice).
+      It quits when that is done." in a panel and through VoiceOver (QuitFinisher, QuitNotice).
     - A second Command-Q or the Dock's Quit during those three seconds is cancelled too and says the same words again, so it no longer quits at once with the list of downloads half written.
     - Only the system ending the session (log out, restart, shut down) is still answered .terminateLater by FeedQuitHold.hold, since cancelling it would stop the log out.
   - Downloads stopped for a quit that is then cancelled stay stopped (0.4.4).

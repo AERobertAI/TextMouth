@@ -238,7 +238,7 @@ The request that follows the work is told which kinds of work were waited for (Q
 A kind that began while TextMouth was waiting is waited for, once.
 
 The words are one sentence in two places, QuitHoldWording: the panel titled "Quitting TextMouth" (QuitNotice, ordered to the front without taking the keyboard from the window the person is in) and a VoiceOver announcement from that panel.
-They are "TextMouth is finishing up before it quits: " followed by the phrases, joined as "a", "a and b", or "a, b, and c", and then " It will quit as soon as that is done."
+They are "TextMouth is finishing up before it quits: " followed by the phrases, joined as "a", "a and b", or "a, b, and c", and then " It quits when that is done."
 The panel comes down before the quit is asked again.
 
 With no such work running, step 4 answers .terminateNow and the quit goes ahead.

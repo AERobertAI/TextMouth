@@ -297,7 +297,7 @@ AsyncBridge (Base/AsyncBridge.swift): lets synchronous parsing and analysis wait
 The work runs at the waiter's priority or .medium, whichever is higher (waitPriority(for:)), so no thread waits on work of lower priority (#1581).
 waitForResult(timeLimit:cancelledBy:of:) ends the wait after a limit (ST07):
 - the detached task is cancelled, so work that follows cancellation ends, and work that ignores it finishes on its own and stores its late result where nobody reads it;
-- TimeLimitExceeded is thrown ("Reading the audio took longer than 5 minutes, so TextMouth stopped waiting for it.");
+- TimeLimitExceeded is thrown ("Reading the audio took longer than 5 minutes; TextMouth stopped waiting.");
 - and ASYNC_TIME_LIMIT is logged, naming no file or title.
 
 Reading an audio file's tags has AsyncBridge.audioTagsTimeLimit (30 seconds; the import's and the reader's try? fall back to empty tags, and Book Info's LibraryBookInfoReader falls back to the metadata the library keeps).

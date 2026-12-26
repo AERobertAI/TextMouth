@@ -130,11 +130,10 @@ Part of [TextMouth's architecture](../../ARCHITECTURE.md).
   - `returnsFocusToPlay(errorAlertNow:)` is true only when no alert is showing once the alert has closed, so focus is never taken from a fresh alert.
   - `PhoneReaderErrorAlert` presents the alert from the session's snapshot (`snapshot.errorAlert`), which changes only when the alert comes or goes.
 - The Speech Stopped sheet is `PhoneSpeechRefusalSheet`, over the Mac's `SpeechRefusalReport` and `SpeechRefusalWording`.
-  Its words say iPhone where the Mac's say Mac.
-  - The summary reads "The iPhone's speech engine refused to speak the text here, twice, so speech stopped.
+  - The summary is the Mac's, and names no device: "The speech engine refused to speak the text here, twice, so speech stopped.
     Play tries again from the same place."
   - The report's device heading is "This iPhone", and its system line starts "iOS:".
-  - `SpeechRefusalWording.runsOnPhone` chooses the words, and each function takes an `onPhone` parameter, so the Mac's tests reach both.
+    `SpeechRefusalWording.deviceHeading(onPhone:)` and `systemLine(version:onPhone:)` choose between the devices, so the Mac's tests reach both.
   - The sheet has no Show Logs in Finder.
     VoiceOver's order is the heading with what happened, the Details text area, Copy Details, and Close in the toolbar.
   - `PhoneSpeechRefusalPresentation.shows` decides when it shows.

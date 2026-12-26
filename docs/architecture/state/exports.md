@@ -163,7 +163,7 @@ Spoken audio (FMT43; 0.4.2): a text book, or a range of its headings, spoken by 
   - It stops every export as Stop does, with the chapters it finished kept, and waits at most 5 seconds (SpeechExportsUnderWay.longestQuitWait).
   - A quit the person asks for is cancelled while it does, and TextMouth asks to quit again afterwards (0.4.4).
     It says "TextMouth is finishing up before it quits: stopping a speech export with the chapters it finished kept.
-    It will quit as soon as that is done." in a panel and through VoiceOver.
+    It quits when that is done." in a panel and through VoiceOver.
     With several exports under way it says "stopping 2 speech exports with the chapters they finished kept", counting them.
   - A second Command-Q or the Dock's Quit meanwhile is cancelled too and says the same words again, so it no longer quits at once and cuts the export off.
   - The system ending the session is answered later with the same words, and replied to when the exports have stopped or after 5 seconds.
