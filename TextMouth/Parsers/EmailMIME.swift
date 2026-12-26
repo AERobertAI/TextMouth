@@ -113,9 +113,14 @@ struct EmailPart {
         return oneLine(result)
     }
 
-    /// Keep address punctuation and remove any control or line breaks.
+    /// Foundation counts the zero-width joiner and non-joiner as controls.
+    /// Keep these within words and emoji while disarming line breaks.
+    private static let headerBreaks = CharacterSet.controlCharacters.union(.newlines)
+        .subtracting(CharacterSet(charactersIn: "\u{200C}\u{200D}"))
+
+    /// Keep address punctuation and the shape of the sender's words.
     static func oneLine(_ text: String) -> String {
-        text.components(separatedBy: CharacterSet.controlCharacters.union(.newlines)).joined(separator: " ")
+        text.components(separatedBy: headerBreaks).joined(separator: " ")
             .trimmingCharacters(in: .whitespacesAndNewlines)
     }
 

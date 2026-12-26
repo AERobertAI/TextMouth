@@ -342,6 +342,16 @@ final class EmailParserTests: XCTestCase {
         XCTAssertEqual(EmailPart.text(Data([0xFF, 0xFE]) + bytes, charset: nil), "あ")
     }
 
+    /// The header stays on one line without splitting a Persian word
+    /// or an emoji into separate words for the listener.
+    func testHeaderJoiners() throws {
+        let subject = "می\u{200C}روم 👩\u{200D}🔬"
+        let encoded = Data("\(subject)\nToday".utf8).base64EncodedString()
+        let book = try EmailParser.parse(url: file("Subject: =?UTF-8?B?\(encoded)?=\n\nBody"))
+        XCTAssertEqual(book.title, "\(subject) Today")
+        XCTAssertEqual(headingLines(of: book), ["1: \(subject) Today"])
+    }
+
     /// Quoted pairs, extended parameters and a split multibyte filename.
     func testFilenames() {
         let field = EmailPart.Field(#"attachment; filename="two; \"parts\".txt""#)
