@@ -947,5 +947,38 @@ extension PhoneImportCopyTests {
         XCTAssertEqual(opened.ids, [cueBook.id])
         XCTAssertEqual(try BookContentAnalysisService.load(book: cueBook).content.chapters.map(\.title), ["Question", "Answer"])
     }
+
+    /// A folder chosen with Import Folder… is imported from its copy alone, so TextMouth's access to the folder may end
+    /// with the copying: an unpacked workbook whose folder is gone by then arrives whole. A folder that holds no book is
+    /// refused by its own name, in the Mac's words (FU39).
+    func testAChosenFolderIsImportedFromItsCopyAlone() throws {
+        let model = try makeLibraryForImports()
+        let sandbox = try makeSandboxDirectory("PhoneChosenFolders")
+        let request = PhoneAddToLibraryRequest(location: LibraryLocation(category: .folders, folderPath: ""))
+        /// Copies a folder of `files` as the picker's choice, removes the folder, and imports the copy.
+        func importFolder(of files: [String: String], named name: String) throws {
+            let folder = try DAISYPackageFixtures.writeFolder(files, named: name, in: sandbox)
+            let copies = try scratchCopies([folder], in: sandbox)
+            try FileManager.default.removeItem(at: folder)
+            PhoneImportCopier.handOver(copies, protected: [], to: .library(request), into: model) {}
+            waitForQueuedImports(in: model)
+        }
+
+        try importFolder(of: excelFolderFiles(), named: "Tide Tables")
+        XCTAssertFalse(model.showError, model.errorMessage ?? "")
+        let book = try XCTUnwrap(model.library.books.first)
+        XCTAssertEqual(book.title, "Tide Tables")
+        XCTAssertEqual(book.format, .spreadsheet)
+        XCTAssertTrue(try openedContent(of: book).allText.contains(PublicationFolderFixtures.workbookSentence))
+
+        try importFolder(of: ["notes.txt": "Nothing to read here."], named: "Harbor Notes")
+        XCTAssertEqual(model.errorTitle, ImportProgressWording.nothingImportedTitle)
+        XCTAssertEqual(
+            model.errorMessage,
+            "Could not import “Harbor Notes”. Checking its format failed: “Harbor Notes” holds no unpacked book "
+                + "and no audio tracks to import as one book. It holds 1 .txt file."
+        )
+        XCTAssertEqual(model.library.books.map(\.id), [book.id])
+    }
 }
 #endif
