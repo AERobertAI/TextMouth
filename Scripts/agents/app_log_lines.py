@@ -20,8 +20,9 @@ shards' counts), run-ios-ui-tests.py (the iPhone's summary), build-train.py and 
 results), and test-logs.py (slowest and flaky reports, TL78).
 
 It also mends lines cut by Xcode's Thread Performance Checker or Main Thread Checker warning and backtrace (which have
-no time stamp, seen cutting an iPhone test's STARTED line in train 1213-0012, TL78), and emits whole XCTest lines ahead
-of a held app-line start so anchored readers (_EXECUTED, _TEST_ERROR) never lose them (TL78). What it still cannot
+no time stamp, seen cutting an iPhone test's STARTED line in train 1213-0012, TL78) or by a message of the Objective-C
+runtime ("objc[67028]: Class ... is implemented in both ...", no time stamp either, TL106), and emits whole XCTest lines
+ahead of a held app-line start so anchored readers (_EXECUTED, _TEST_ERROR) never lose them (TL78). What it still cannot
 mend: a line cut by arbitrary timestamp-less text with no recognizable prefix (such as the app's own `print` lines).
 
 Python 3 standard library only; importing it leaves no __pycache__ folder.
@@ -44,8 +45,10 @@ _CHECKER_BLOCK_SRC = (
     r"(?:PID: \d+, TID: \d+\n)?"
     r"(?:Backtrace\n={3,}\n(?:\d+[ \t]+\S+[ \t]+0x[0-9a-fA-F]+[^\n]*\n)*)?"
 )
-# Either an app log line or a runtime checker block that can land mid-line and split a test line.
-INTRUDING = re.compile(f"(?:{_APP_LOG_LINE_SRC}|{_CHECKER_BLOCK_SRC})")
+# A message of the Objective-C runtime, whole: its name, the process's [pid], and its words to its end of line (TL106).
+_RUNTIME_LINE_SRC = r"objc\[\d+\]: [^\n]*\n"
+# An app log line, a runtime checker block, or a runtime's message, which can land mid-line and split a test line.
+INTRUDING = re.compile(f"(?:{_APP_LOG_LINE_SRC}|{_CHECKER_BLOCK_SRC}|{_RUNTIME_LINE_SRC})")
 
 # The most passes `rejoin` makes. One pass mends every line that whole app lines cut; a line cut by an app line that was
 # itself cut needs a second, and a third finds nothing left to move: the 31 train logs kept from December 13 to 17, 2026
