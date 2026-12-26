@@ -172,7 +172,8 @@ extension LibraryViewModel {
     /// reader imports use, or nil when the book is left as it is: its file
     /// is missing, for a launch that finds it; or its files are in the
     /// cloud, counted in `skips`, or went there while it was read, so
-    /// nothing read in part is kept (FR02). A book whose format keeps no
+    /// nothing read in part is kept (FR02); or TextMouth ended as it read
+    /// the file (`ReadingNotes`). A book whose format keeps no
     /// metadata in its file is not looked at and is read as naming
     /// nothing. A folder of tracks has no title or author of its own, and
     /// names a series and a narrator in its first track's tags, which count
@@ -189,8 +190,8 @@ extension LibraryViewModel {
         let file = book.bookFileURL
         do {
             try access.requireOnThisMac(book, reading: .content)
-            guard access.presence(of: file) == .present else { return nil }
-            let reading = try access.read(file) {
+            guard access.presence(of: file) == .present, !ReadingNotes.closedTextMouth(book) else { return nil }
+            let reading = try access.read(file) { try ReadingNotes.whileReading(book) {
                 var isFolder: ObjCBool = false
                 guard FileManager.default.fileExists(atPath: file.path, isDirectory: &isFolder) else {
                     return MetadataReading(bookID: book.id)
@@ -210,7 +211,7 @@ extension LibraryViewModel {
                 let read = ImportedFileMetadata.read(
                     from: file, format: book.format, fallbackTitle: "", brailleReading: braille)
                 return MetadataReading(bookID: book.id, read: read)
-            }
+            } }
             // A file that went to the cloud while it was read may have been
             // read in part, so nothing read from it is kept.
             try access.requireOnThisMac(book, reading: .content)
