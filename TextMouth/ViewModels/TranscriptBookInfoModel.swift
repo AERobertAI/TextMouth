@@ -82,12 +82,9 @@ final class TranscriptBookInfoModel: ObservableObject {
                       isDataless: DatalessFiles.isDataless, hasher: .md5,
                       secondLook: TranscriptAudioSecondLook(for: book)
                   ) else { return false }
-            let chapters = TranscriptTextBuilder.chapters(
+            return TranscriptTextBuilder.containsMappedSentence(
                 of: transcript, over: index, bookFileName: book.bookFileURL.lastPathComponent
-            )
-            return chapters.contains { chapter in
-                chapter.sentences.contains { ReaderViewModel.hasSpeakableText($0.text) }
-            }
+            ) { ReaderViewModel.hasSpeakableText($0) }
         }
     }
 

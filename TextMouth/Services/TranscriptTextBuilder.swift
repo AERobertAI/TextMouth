@@ -94,6 +94,22 @@ enum TranscriptTextBuilder {
         }
     }
 
+    /// Book Information needs just one readable sentence that the book plays.
+    /// Stop there instead of placing and sorting the whole transcript again.
+    static func containsMappedSentence(
+        of transcript: Transcript, over audio: BookContentIndex, bookFileName: String,
+        matching accepts: (String) -> Bool
+    ) -> Bool {
+        let byFile = Dictionary(grouping: stretches(of: audio, bookFileName: bookFileName), by: \.file)
+        for file in transcript.files {
+            guard let stretches = byFile[file.path] else { continue }
+            for sentence in file.sentences where bestStretch(for: sentence, among: stretches) != nil {
+                if accepts(sentence.text) { return true }
+            }
+        }
+        return false
+    }
+
     /// The sentences of `transcript` each chapter of `audio` plays, in the
     /// order the chapter plays them, each with where it is in the
     /// transcript; sentences heard at the same moment keep the transcript's

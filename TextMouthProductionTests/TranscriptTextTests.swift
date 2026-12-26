@@ -66,7 +66,8 @@ final class TranscriptTextTests: XCTestCase {
             ],
         ])
 
-        let chapters = TranscriptTextBuilder.chapters(of: transcript, over: try audioIndex(of: book), bookFileName: "")
+        let audio = try audioIndex(of: book)
+        let chapters = TranscriptTextBuilder.chapters(of: transcript, over: audio, bookFileName: "")
 
         XCTAssertEqual(chapters.map(\.title), ["Gate", "Bridge", "Market"])
         XCTAssertEqual(chapters.map { $0.sentences.map(\.text) }, [
@@ -79,6 +80,18 @@ final class TranscriptTextTests: XCTestCase {
         XCTAssertEqual(secondChapter.sentences.map(\.startMilliseconds), [0, 2_000, 4_000])
         XCTAssertEqual(secondChapter.sentences.map(\.endMilliseconds), [2_000, 3_500, 7_500])
         XCTAssertEqual(thirdChapter.sentences.map(\.startMilliseconds), [200])
+
+        // Book Information checks only as far as the first usable match,
+        // and the words after the last clip cannot enable Text.
+        var checked = 0
+        XCTAssertTrue(TranscriptTextBuilder.containsMappedSentence(of: transcript, over: audio, bookFileName: "") { _ in
+            checked += 1
+            return true
+        })
+        XCTAssertEqual(checked, 1)
+        XCTAssertFalse(TranscriptTextBuilder.containsMappedSentence(of: transcript, over: audio, bookFileName: "") {
+            $0 == "Music plays past closing."
+        })
     }
 
     /// A single file's chapters split its sentences where the reader starts
