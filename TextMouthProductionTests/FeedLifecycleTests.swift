@@ -401,6 +401,9 @@ final class FeedLifecycleTests: XCTestCase {
         FeedSettings.deleteDownloadsDaysAfterPlayedPreference.write(0, to: world.preferences)
         world.center.markPlayed("guid:ep-1", of: feed.id)
         await startConversionUntilCancelled(of: book, in: world.library) {}
+        // Even after a day, closing a finished reader cannot free this book.
+        world.advance(by: 86_400)
+        world.library.finishedReaderCloser = { _ in XCTFail("Tried to close a reader during conversion") }
 
         let waiting = await world.center.sweepPlayedDownloads()
 

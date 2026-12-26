@@ -103,30 +103,22 @@ extension FeedCenter {
     ///   device's reading, which may lack a book not arrived yet, never
     ///   removes a folder that device kept. The outcome then says `.none`.
     /// - Returns: What deleting did, for the words the listener hears; nil
-    ///   for a feed TextMouth has no record of, or one being deleted already.
+    ///   for a missing feed, a deletion under way, or a sync waiting for work on a download.
     /// - Throws: `FeedDeleteError`, the feed then staying with what was not
     ///   deleted.
     @discardableResult
     func deleteFeed(_ feedID: UUID, fromSync: Bool = false) async throws(FeedDeleteError) -> FeedDeleteOutcome? {
         guard store.record(of: feedID) != nil, let library, !downloads.isClosed(feedID) else { return nil }
-        if let inUse = downloadInUse(of: feedID, in: library, fromSync: fromSync) {
-            throw inUse
-        }
+        guard try mayDelete(feedID, in: library, fromSync: fromSync) else { return nil }
 
         // 1. The feed downloads nothing more, and nothing already in flight
         // is left to land.
         downloads.closeFeed(feedID)
+        defer { downloads.reopenFeed(feedID) }
         await downloads.runBesideImports {}
-        // The feed, the library, or the readers may have changed meanwhile:
-        // an episode opened during the wait is readied again.
-        guard let feed = store.record(of: feedID)?.feed, let library = self.library else {
-            downloads.reopenFeed(feedID)
-            return nil
-        }
-        if let inUse = downloadInUse(of: feedID, in: library, fromSync: fromSync) {
-            downloads.reopenFeed(feedID)
-            throw inUse
-        }
+        // A reader or conversion can start during the wait (B292).
+        guard let feed = store.record(of: feedID)?.feed, let library = self.library,
+              try mayDelete(feedID, in: library, fromSync: fromSync) else { return nil }
 
         // 2. Its downloads and kept packages, the index written first.
         let root = TextMouthPaths.root
@@ -144,12 +136,10 @@ extension FeedCenter {
                 }
             }
         } catch {
-            downloads.reopenFeed(feedID)
             DiagnosticLog.event(.feeds, "FEED_DELETE_PUT_OFF: \(feed.title): \(error.localizedDescription); nothing was deleted")
             throw .indexNotWritten
         }
         guard removal.failures.isEmpty else {
-            downloads.reopenFeed(feedID)
             let stayed = removal.failures.map { "\($0.row.title): \($0.error.localizedDescription)" }
             DiagnosticLog.event(
                 .feeds,
@@ -167,11 +157,9 @@ extension FeedCenter {
         store.remove(feedID)
         await store.flush()
         if let problem = store.removalProblem(feedID) {
-            downloads.reopenFeed(feedID)
             throw .recordStayed(problem)
         }
         fetchStates.remove(feedID)
-        downloads.reopenFeed(feedID)
         rulePauses[feedID] = nil
 
         // 5. Its library folder, when nothing else is in it, unless the folder's fate is another device's.
@@ -186,14 +174,17 @@ extension FeedCenter {
         return outcome
     }
 
-    /// Readies the downloads of the feed `feedID` in `library` for the
-    /// deletion, as Delete Download and Delete Episode ready one, and returns
-    /// the refusal for the first still in use, or nil. The debug log says
-    /// which, and why.
-    private func downloadInUse(of feedID: UUID, in library: FeedLibraryHost, fromSync: Bool) -> FeedDeleteError? {
-        guard let inUse = library.readyFeedBooksForDeletion(library.everyRow(ofFeed: feedID), fromSync: fromSync) else { return nil }
-        DiagnosticLog.event(.feeds, "FEED_DELETE_REFUSED: \(inUse.title): it \(inUse.use.logName); nothing was deleted")
-        return .downloadInUse(title: inUse.title, use: inUse.use)
+    /// Keeps the usual refusal for a reader, transcription or export. Sync
+    /// also waits for any work the automatic rules spare, without closing
+    /// readers or stopping conversions. A nil deletion with a record still
+    /// present leaves the feed pending in `applySync` (B292).
+    private func mayDelete(_ feedID: UUID, in library: FeedLibraryHost, fromSync: Bool) throws(FeedDeleteError) -> Bool {
+        let books = library.everyRow(ofFeed: feedID)
+        if let inUse = library.readyFeedBooksForDeletion(books, fromSync: fromSync) {
+            DiagnosticLog.event(.feeds, "FEED_DELETE_REFUSED: \(inUse.title): it \(inUse.use.logName); nothing was deleted")
+            throw .downloadInUse(title: inUse.title, use: inUse.use)
+        }
+        return !fromSync || library.feedBooksInUse.isDisjoint(with: books.lazy.map(\.id))
     }
 
     /// Removes the feed `feedID`'s own folder in the data directory at

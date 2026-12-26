@@ -270,25 +270,22 @@ extension LibraryViewModel: FeedLibraryHost {
         return outcome
     }
 
-    /// The books in use now, which the feed engine's rules leave for their
-    /// next pass (REV11 F1): the books `feedBookUses` lists, which the
-    /// listener's own deletions refuse, or close when they are only open
-    /// (`readyFeedBooksForDeletion`), and the books being
-    /// edited with Edit Text (`textEditSessions`), which they delete:
-    /// an editing session ends only when TextMouth quits, so a deletion
-    /// refused for it would stay refused until then. A rule that waits
-    /// leaves the text the listener is editing in its download until the
-    /// next pass; a download that goes anyway keeps its transcript in its
-    /// package, and a save made after it went is kept when the episode is
-    /// downloaded again (`FeedEpisodeImporter`).
-    var feedBooksInUse: Set<UUID> {
-        feedBookUses.reduce(into: textEditSessions.bookIDs) { inUse, use in inUse.formUnion(use.bookIDs) }
+    /// The rules and a synced deletion leave a busy download for their
+    /// next pass. A local deletion can close its reader, stop conversion
+    /// and keep an edited transcript with the package (B292).
+    var feedBooksInUse: Set<UUID> { feedBooksAtWork.union(openBookIDsNow) }
+
+    /// Work that keeps a download even when its reader has finished (B206).
+    private var feedBooksAtWork: Set<UUID> {
+        var held = textEditSessions.bookIDs.union(oggConversion.pendingBookIDs)
+        for (use, ids) in feedBookUses where use != .openInReader { held.formUnion(ids) }
+        return held
     }
 
     /// How the book `bookID` is in use now, the first that holds of open in
     /// a reader, being transcribed, and being exported, or nil when none
-    /// does. A book being edited with Edit Text is not in use here: it
-    /// waits only for the rules (`feedBooksInUse`).
+    /// does. Only automatic removals wait for Edit Text and conversions
+    /// (`feedBooksInUse`).
     func feedBookUse(of bookID: UUID) -> FeedBookUse? {
         feedBookUses.first { $0.bookIDs.contains(bookID) }?.use
     }
@@ -324,13 +321,11 @@ extension LibraryViewModel: FeedLibraryHost {
 
     /// Closes the reader resting at the end of the book `bookID`, a played
     /// download or one that the reading list drops (`finishedReaderCloser`,
-    /// B206, B216). A book being transcribed, exported, or edited with Edit
-    /// Text keeps its reader too, since the rule for downloads waits for that
-    /// work whether or not the book is open.
+    /// B206, B216). While work still holds the book its reader stays too.
     /// - Returns: Whether nothing holds the book any more.
     @discardableResult
     func closeFinishedReader(of bookID: UUID) -> Bool {
-        guard feedBookWork(on: bookID) == nil, !textEditSessions.isEditing(bookID) else { return false }
+        guard !feedBooksAtWork.contains(bookID) else { return false }
         finishedReaderCloser(bookID)
         return !openBookIDsNow.contains(bookID)
     }
