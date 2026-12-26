@@ -682,8 +682,8 @@ extension StoreFetch {
     }
 
     /// The version of the book `bookID` that the package at `package` holds, as its files tell: the one they differ from
-    /// least, first in the book's own files, then in the others that travel. Of several as near it is the earliest, so that
-    /// what a later one changed still counts as another device's change. `listed` are the files of the package's pointer, by
+    /// least, first in the book's own files, then in the others that travel. Of two as near it isn't the later one, so that
+    /// what that one changed still counts as another device's change. `listed` are the files of the package's pointer, by
     /// path, and those that are away count as here.
     ///
     /// The version noted as held can't decide it. One is noted, too, when it comes for a package without a pointer, and none
