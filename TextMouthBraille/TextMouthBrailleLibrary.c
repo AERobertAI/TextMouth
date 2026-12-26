@@ -264,9 +264,10 @@ typedef struct {
 	/* Whose rules the table writes print by (`print_rules`), and whether it writes contractions (`writes_contractions`). */
 	int rules;
 	int is_written_contracted;
-	/* The eight-dot sign for an unknown character, or zero. Only tables with such a sign need the cells
-	   of the ASCII characters in liblouis's escapes (`look_up_unknown_sign`). */
+	/* A single sign for every unknown character, or, in a few tables, different eight-dot
+	   signs for different characters. Both need the cells of liblouis's escapes. */
 	widechar unknown_sign;
+	int spells_eight_dots;
 	widechar escape_cells[128];
 	/* What the table is given for each of TYPESET_MARKS when it writes (`look_up_typeset_marks`). */
 	widechar settled_marks[TYPESET_MARK_COUNT];
@@ -7847,7 +7848,9 @@ check_readable(const char *table, table_emphasis *emphasis) {
 }
 
 /*
- * Look up the table's sign for a character it doesn't know. Only a single cell with dot 7 or 8 needs replacing.
+ * Look up the table's sign for a character it doesn't know. A few tables also give
+ * individual characters computer braille, even after `add_rules` has supplied the
+ * signs of the language's six-dot code. In these alone, spell those characters too.
  * Use the table's own cells for the code, as liblouis does without an `undefined` rule (manual §2.15).
  * For example, the apostrophe is dot 5 in sv-6common.uti and dot 3 in lt-6dot.utb. Return 0 on failure.
  */
@@ -7859,20 +7862,33 @@ look_up_unknown_sign(const char *table, table_emphasis *emphasis) {
 		'\'', '\\', 'x', 'y', 'z', '0', '1', '2', '3', '4', '5', '6', '7', '8', '9', 'a', 'b', 'c', 'd', 'e', 'f'
 	};
 	enum { LETTERS = sizeof alphabet / sizeof alphabet[0] };
+	const char *name = table_name(table);
 	widechar dots[LETTERS];
 	translation t;
 	if (!translate(table, 1, unknown, NULL, 1, 0, &t)) return 0;
 	if (t.length == 1 && (t.chars[0] & OWN_DOTS)) emphasis->unknown_sign = t.chars[0];
 	free_translation(&t);
-	if (!emphasis->unknown_sign) return 1;
+	/* The punctuation lists in World Braille Usage (3rd ed.), Ethiopia, p. 41,
+	   and Mandarin, p. 196, give no literary @ or ^ (B317). */
+	emphasis->spells_eight_dots = strcmp(name, "gez.tbl") == 0 || strcmp(name, "zh_CHN.tbl") == 0;
+	if (!emphasis->unknown_sign && !emphasis->spells_eight_dots) return 1;
 	if (!lou_charToDots(table, alphabet, dots, LETTERS, ucBrl)) return 0;
 	for (int i = 0; i < LETTERS; i++) {
 		/* A multi-cell backslash has no display cell. liblouis then uses its own escape backslash. */
 		if (alphabet[i] == '\\' && dots[i] == CELL_BLANK) dots[i] = CELL_ESCAPE;
+		/* zh_CHN has no display digits. As in its own escape for U+FDD0, use Braille ASCII's. */
+		if (dots[i] == CELL_BLANK && emphasis->spells_eight_dots && is_print_digit(alphabet[i]))
+			dots[i] = letter_cell((char)alphabet[i]);
 		if (dots[i] == CELL_BLANK) return 0;
 		emphasis->escape_cells[alphabet[i]] = dots[i];
 	}
 	return 1;
+}
+
+/* An escape's backslash is already written in six dots by the file writers. */
+static int
+needs_code(const table_emphasis *emphasis, widechar cell) {
+	return emphasis->spells_eight_dots ? (cell & OWN_DOTS) != 0 && cell != CELL_ESCAPE : cell == emphasis->unknown_sign;
 }
 
 /*
@@ -7885,11 +7901,10 @@ static int
 spell_unknown_characters(const table_emphasis *emphasis, const widechar *print, int count, translation *t) {
 	/* '\z0010fffd', the longest code. */
 	enum { MOST_CELLS = 12 };
-	widechar sign = emphasis->unknown_sign;
 	int unknown = 0;
 	cell_list out = {0};
 	for (int i = 0; i < t->length; i++) {
-		if (t->chars[i] != sign) continue;
+		if (!needs_code(emphasis, t->chars[i])) continue;
 		/* A code must name the character that made the cell. Never guess a missing position. */
 		if (t->input_pos[i] < 0 || t->input_pos[i] >= count) {
 			free_translation(t);
@@ -7898,16 +7913,28 @@ spell_unknown_characters(const table_emphasis *emphasis, const widechar *print, 
 		unknown++;
 	}
 	if (unknown == 0) return 1;
-	/* Each code replaces one cell. Even (MAX_LINE * MOST_ROOM + 64) * MOST_CELLS fits in an int. */
+	/* Each code replaces at least one cell. Even (MAX_LINE * MOST_ROOM + 64) * MOST_CELLS fits in an int. */
 	if (!begin_mending(&out, (size_t)t->length + (size_t)unknown * (MOST_CELLS - 1), t)) return 0;
-	for (int i = 0; i < t->length; i++) {
+	for (int i = 0, end; i < t->length; i = end) {
 		char code[MOST_CELLS + 1];
 		unsigned character;
-		if (t->chars[i] != sign) {
-			put_cell(&out, t->chars[i]);
+		int at = t->input_pos[i];
+		int spell = needs_code(emphasis, t->chars[i]);
+		end = i + 1;
+		/* Replace a character's entire sign once, including any six-dot cells in it.
+		   With an `undefined` sign only, leave the surrounding indicators alone. */
+		if (emphasis->spells_eight_dots) {
+			while (end < t->length && t->input_pos[end] == at) {
+				if (needs_code(emphasis, t->chars[end])) spell = 1;
+				end++;
+			}
+		}
+		/* A braille cell in the print is the reader's own. Never mask a genuine eight-dot cell. */
+		if (!spell || (emphasis->spells_eight_dots && print[at] >= BRAILLE_FIRST && print[at] <= BRAILLE_LAST)) {
+			put_cells(&out, t->chars, i, end);
 			continue;
 		}
-		character = (unsigned)print[t->input_pos[i]];
+		character = (unsigned)print[at];
 		snprintf(code, sizeof code,
 				character < 0x10000 ? "'\\x%04x'" : character < 0x100000 ? "'\\y%05x'" : "'\\z%08x'", character);
 		for (const char *c = code; *c != '\0'; c++) put_cell(&out, emphasis->escape_cells[(unsigned char)*c]);
@@ -8078,7 +8105,8 @@ write_braille(const char *table, const table_emphasis *emphasis, widechar *origi
 	}
 	ok = translate(table, 1, has_stand_ins ? stand_ins : print, typeform, count, 0, result);
 	/* Only the original translation has liblouis's positions. Mending English cells can change their count. */
-	if (ok && emphasis->unknown_sign) ok = spell_unknown_characters(emphasis, print, count, result);
+	if (ok && (emphasis->unknown_sign || emphasis->spells_eight_dots))
+		ok = spell_unknown_characters(emphasis, print, count, result);
 	else if (ok && strcmp(table_name(table), "el.ctb") == 0) ok = mend_greek_quotes(print, count, result);
 	else if (ok) ok = mend(table, emphasis, print, count, result, starts);
 	if (ok && styles != NULL && !is_styled_quotation(print, styles, count))
@@ -8306,8 +8334,8 @@ static const char *const GREEK_MARKS[] = {
 	"noback always \\x201D 356-3",
 };
 
-/* Hebrew's and Yiddish's, whose table has the other brackets' cells everywhere. */
-static const char *const HEBREW_MARKS[] = {
+/* Hebrew and Yiddish, and Ethiopic (World Braille Usage, 3rd ed., p. 41, brackets). */
+static const char *const SQUARE_BRACKETS[] = {
 	"noback always [ 6-2356",
 	"noback always ] 2356-3",
 };
@@ -8397,8 +8425,9 @@ add_rules(const char *table) {
 			{"ko-g2.ctb", RULES(KOREAN_COM)},
 			{"ko-2006-g2.ctb", RULES(KOREAN_COM)},
 			{"el.ctb", RULES(GREEK_MARKS)},
-			{"he-IL.utb", RULES(HEBREW_MARKS)},
-			{"yi.utb", RULES(HEBREW_MARKS)},
+			{"he-IL.utb", RULES(SQUARE_BRACKETS)},
+			{"yi.utb", RULES(SQUARE_BRACKETS)},
+			{"gez.tbl", RULES(SQUARE_BRACKETS)},
 			/* The iPhone's two tables, and the names macOS has for them. */
 			{"hu-hu-g1.ctb", RULES(HUNGARIAN_MARKS)},
 			{"hu-hu-g2.ctb", RULES(HUNGARIAN_MARKS)},
@@ -8433,16 +8462,17 @@ add_rules(const char *table) {
 	return 1;
 }
 
-/*
- * Hungarian Braille Committee, Magyar nagy rövid írás szabálykönyv, "16 egyjegyű rövidítés"
- * (https://liblouis.io/braille-specs/hungarian/). The list of exceptions combines two
- * one-cell words, e.g. cs (csak) and i (is) for csakis. The table reads those two cells as
- * the whole word even inside "kicsi", "csiga" and "kacsint". Correct only such expansions,
- * after the table has read its longer forms (e.g. csakilyen) and separated the article.
- * In "dehogyis" and "dehogynem" the first two cells really do mean "dehogy" (B317).
- */
+/* Rules specific to reading a book, kept out of both writing and the comparison with liblouis. */
 static int
 add_reading_rules(const char *table) {
+	/*
+	 * Hungarian Braille Committee, Magyar nagy rövid írás szabálykönyv, "16 egyjegyű rövidítés"
+	 * (https://liblouis.io/braille-specs/hungarian/). The list of exceptions combines two
+	 * one-cell words, e.g. cs (csak) and i (is) for csakis. The table reads those two cells as
+	 * the whole word even inside "kicsi", "csiga" and "kacsint". Correct only such expansions,
+	 * after the table has read its longer forms (e.g. csakilyen) and separated the article.
+	 * In "dehogyis" and "dehogynem" the first two cells really do mean "dehogy" (B317).
+	 */
 	static const char *const hungarian[] = {
 		/* In a correct rule _$l looks back one letter, $l after the brackets looks ahead one. */
 #define AFTER_LETTER(word, letters) "nofor correct _$l[\"" word "\"] \"" letters "\""
@@ -8456,7 +8486,11 @@ add_reading_rules(const char *table) {
 #undef WITHIN_WORD
 #undef AFTER_LETTER
 	};
-	if (strcmp(table_name(table), "hu-hu-g2.ctb") != 0) return 1;
+	const char *name = table_name(table);
+	/* Without the pair in SQUARE_BRACKETS, each bracket reads as a 7 and a punctuation mark. */
+	if (strcmp(name, "gez.tbl") == 0)
+		return lou_compileString(table, "nofor always [ 6-2356") && lou_compileString(table, "nofor always ] 2356-3");
+	if (strcmp(name, "hu-hu-g2.ctb") != 0) return 1;
 	for (size_t i = 0; i < sizeof hungarian / sizeof hungarian[0]; i++)
 		if (!lou_compileString(table, hungarian[i])) return 0;
 	return 1;

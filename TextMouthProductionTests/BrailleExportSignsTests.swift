@@ -291,9 +291,9 @@ final class BrailleExportSignsTests: XCTestCase {
         XCTAssertEqual(cells, samples.map(\.cells), table, file: file, line: line)
     }
 
-    /// The marks of print, wherever they stand, are written in six dots with every table of the app's own pack but five, for
+    /// The marks of print, wherever they stand, are written in six dots with every table of the app's own pack but three, for
     /// which no six-dot cell is known: one such cell fails the export of a whole book.
-    func testOnlyFiveTablesWriteAMarkInEightDots() throws {
+    func testTablesThatStillWriteAMarkInEightDots() throws {
         let marks = "!\"#$%&'()*+,-./:;<=>?@[]^_`{|}~\u{A1}\u{A7}\u{AB}\u{B0}\u{B7}\u{B9}\u{BB}\u{BF}\u{D7}"
             + "\u{2010}\u{2011}\u{2013}\u{2014}\u{2018}\u{2019}\u{201A}\u{201C}\u{201D}\u{201E}\u{2020}\u{2022}\u{2026}\u{2032}"
             + "\u{2039}\u{203A}\u{20AC}\u{2610}\u{1F642}"
@@ -303,8 +303,23 @@ final class BrailleExportSignsTests: XCTestCase {
             try BrailleTranslator.translate(prints, table: table, direction: .printToBraille, workingIn: work)
                 .contains { BrailleCells.firstEightDotCell(in: $0) != nil }
         }
-        let known = ["fa-ir-g1.utb", "gez.tbl", "zh-hk.ctb", "zh-tw.ctb", "zh_CHN.tbl"]
+        let known = ["fa-ir-g1.utb", "zh-hk.ctb", "zh-tw.ctb"]
         XCTAssertEqual(Set(found), Set(known).intersection(tables))
+    }
+
+    /// Both tables gave @ and ^ eight dots. Keep the same code liblouis writes for
+    /// a character it lacks, including the lowered digits in Mainland Chinese (B317).
+    func testEthiopicAndMainlandChineseKeepTheWordsAroundACode() throws {
+        let at = "⠄⡳⠭⠴⠴⠲⠴⠄", caret = "⠄⡳⠭⠴⠴⠢⠑⠄"
+        let marks = ("a@b^c", "⠁" + at + "⠃" + caret + "⠉")
+        try assertCells([marks, ("መላ@ሀሁ", "⠍⠢⠇⠁" + at + "⠓⠢⠓⠥")], tableOfThisDevice("gez.tbl"))
+        try assertCells([marks, ("中文@中文", "⠌⠲⠒" + at + "⠌⠲⠒")], tableOfThisDevice("zh_CHN.tbl"))
+    }
+
+    /// World Braille Usage, third edition, Ethiopia, p. 41. Without the reading rule
+    /// both brackets would be read as a 7 beside a punctuation mark.
+    func testEthiopicBracketsReadBackWithTheirWords() throws {
+        try assertWrites([("[መላ]", ",7M5LA7'"), ("[ሀሁ]", ",7H5HU7'"), ("[abc]", ",7ABC7'")], tableOfThisDevice("gez.tbl"))
     }
 
     #if os(iOS)
