@@ -784,6 +784,8 @@ struct ZipImportResult {
     /// the library or found earlier in the archive: none of them is
     /// imported, and none is a failure.
     var skippedDuplicates = 0
+    /// Library matches to recheck at insertion, excluding repeats within the batch.
+    var skippedLibraryHashes: Set<String> = []
     /// Whether one of those may not be there after all: the library's row has
     /// its checksum, and the book's files couldn't show that they are that
     /// file (B254); or it is a package, whose notes and places nothing has
@@ -803,8 +805,8 @@ struct ZipImportResult {
 
     /// Whether the batch ran to its end without bringing a book into the
     /// library and without anything in it failing: every book it found was
-    /// already in the library, or it found none. `failureSummary` is nil for
-    /// such a batch and no question follows it, so the library's alert says
+    /// already in the library, or it found none. Unless a match is unproven,
+    /// `failureSummary` is nil and the library's alert says
     /// what it found instead (`ImportProgressWording.nothingImported`).
     var foundNoNewBook: Bool {
         books.isEmpty && failures.isEmpty && cancellation == nil
@@ -823,7 +825,7 @@ struct ZipImportResult {
     /// (`failureSummary`), which a listener is then not told otherwise.
     var hasSummary: Bool {
         !failures.isEmpty || !incompleteBooks.isEmpty || !notices.isEmpty || cancellation != nil
-            || (skippedUnproven && !books.isEmpty)
+            || skippedUnproven
     }
 
     /// What the library's alert says about the batch: where it stopped, when
@@ -2939,6 +2941,7 @@ enum FileImportService {
                 incompleteBooks: imported.incompleteBooks,
                 cancellation: imported.cancellation,
                 skippedDuplicates: imported.skippedDuplicates,
+                skippedLibraryHashes: imported.skippedLibraryHashes,
                 skippedUnproven: imported.skippedUnproven,
                 nonBookFiles: candidates.nonBookFiles,
                 tookOnlyPartOfABook: imported.tookOnlyPartOfABook
@@ -3158,6 +3161,7 @@ enum FileImportService {
         // A book's checksum covers none of the files beside it. Only a
         // successful import can account for a shared companion (B284).
         var skippedDuplicates = 0
+        var skippedLibraryHashes: Set<String> = []
         var companions = ArchiveCompanions(files: companionFiles)
         // The library's recordings whose files were read, by checksum, for
         // the transcripts beside further copies of them.
@@ -3185,6 +3189,7 @@ enum FileImportService {
                 incompleteBooks: incompleteBooks,
                 cancellation: cancellation,
                 skippedDuplicates: skippedDuplicates,
+                skippedLibraryHashes: skippedLibraryHashes,
                 skippedUnproven: skippedUnproven,
                 tookOnlyPartOfABook: tookOnlyPartOfABook
             )
@@ -3240,6 +3245,7 @@ enum FileImportService {
                     seenHashes.remove(hash)
                     isKnownChecksum = false
                 }
+                if isKnownChecksum { skippedLibraryHashes.insert(hash) }
             }
             if isKnownChecksum || isListedBook {
                 skippedDuplicates += 1

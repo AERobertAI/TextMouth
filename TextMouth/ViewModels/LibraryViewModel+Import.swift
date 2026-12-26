@@ -1218,10 +1218,19 @@ extension LibraryViewModel {
         // files. Its transcript may be only in the package we couldn't
         // list (B284). Keep a sent archive just as we keep a chosen one.
         let lateDuplicates = result.books.count - acceptedBooks.count
+        // A skipped book may have gone since verification. Record one current
+        // copy per checksum for the iPhone's Inbox check after a restart.
+        var missing = result.skippedLibraryHashes
+        var wholeIDs = acceptedIDs
+        for book in library.books where !book.isFeedItem {
+            if missing.isEmpty { break }
+            if missing.remove(book.md5Hash) != nil { wholeIDs.insert(book.id) }
+        }
+        let unproven = result.skippedUnproven || lateDuplicates > 0 || !missing.isEmpty
         let foundNothing = result.foundNoNewBook && result.skippedDuplicates == 0
-        let whole = !result.keepsOriginal && !foundNothing && lateDuplicates == 0
+        let whole = !result.keepsOriginal && !foundNothing && !unproven
         let kept = endImport(
-            of: [originalURL] + request.laterVolumes, wholeIn: whole ? Array(acceptedIDs) : nil
+            of: [originalURL] + request.laterVolumes, wholeIn: whole ? Array(wholeIDs) : nil
         )
         // VoiceOver counts only the books that joined.
         let progressResult = ZipImportResult(
@@ -1229,7 +1238,7 @@ extension LibraryViewModel {
             notices: result.notices.filter { acceptedIDs.contains($0.bookID) }, lacksSound: result.lacksSound,
             incompleteBooks: result.incompleteBooks, cancellation: result.cancellation,
             skippedDuplicates: result.skippedDuplicates + lateDuplicates,
-            skippedUnproven: (result.skippedUnproven || lateDuplicates > 0) && (mayLetOriginalGo(request) || !kept.isEmpty),
+            skippedUnproven: unproven && (mayLetOriginalGo(request) || !kept.isEmpty),
             nonBookFiles: result.nonBookFiles
         )
         progressResult.notices.forEach { $0.log() }
