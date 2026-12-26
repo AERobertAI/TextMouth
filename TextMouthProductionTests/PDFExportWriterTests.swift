@@ -543,6 +543,19 @@ final class PDFExportWriterTests: XCTestCase {
         XCTAssertGreaterThan(cut.count, 100, "paragraphs go on over a page's end, each as one element")
     }
 
+    /// A paragraph as long as a book, as a text without a blank line has one,
+    /// is one element with every word once and in order, and its link is one
+    /// link, though it is laid out a stretch at a time.
+    func testAParagraphAsLongAsABook() throws {
+        let runs = [ExportRun(counted(30_000, "word") + " "), ExportRun(counted(6000, "link"), link: "https://example.org/"), ExportRun(" " + counted(9000, "end"))]
+        let pdf = try export(ExportDocument(book: ExportBookDetails(title: "One Breath", language: "en"), blocks: [.paragraph(runs)])).pdf
+        XCTAssertEqual(pdf.problems, [])
+        XCTAssertGreaterThan(pdf.pageCount, 50)
+        XCTAssertEqual(pdf.document.children.map(\.role), ["P"])
+        XCTAssertEqual(words(pdf.document.text), words(runs.plainText))
+        XCTAssertEqual(pdf.document.all.filter { $0.role == "Link" }.count, 1)
+    }
+
     // MARK: - Stopping and Failing
 
     /// An export stopped before it begins, or while its pages are drawn,

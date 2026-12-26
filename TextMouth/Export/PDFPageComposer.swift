@@ -52,6 +52,8 @@ enum PDFPageLook {
     static let mostPicturePixels = 1600
     /// How well a photo is kept, from 0 to 1.
     static let photoQuality = 0.8
+    /// The most characters laid out at once: some pages of text.
+    static let longestLayout = 20_000
 
     /// The most characters of a link's words that describe its annotations. It
     /// has one on every line, and a link may be as long as a chapter.
@@ -450,7 +452,7 @@ final class PDFPageComposer {
         case .heading(let heading):
             let level = WordProcessorLook.headingLevel(heading.level)
             let style = TextStyle(size: PDFPageLook.headingSize(level: level), isStrong: true)
-            let items = inlineItems(of: heading.runs, style: style, width: width, tallest: PDFPageLook.textHeight)
+            let items = try inlineItems(of: heading.runs, style: style, width: width, tallest: PDFPageLook.textHeight)
             guard let first = items.first else { return }
             addSpace(PDFPageLook.headingSpace)
             // A heading is kept on the page of the text it heads: it moves
@@ -466,14 +468,17 @@ final class PDFPageComposer {
             addSpace(PDFPageLook.paragraphSpace)
 
         case .paragraph(let runs):
-            let items = inlineItems(of: runs, style: TextStyle(), width: width, tallest: PDFPageLook.textHeight)
-            guard !items.isEmpty else { return }
             let paragraph = structure.addElement(.paragraph, in: parent)
-            try place(items, owner: paragraph, left: left)
+            var isEmpty = true
+            try layOut(runs, style: TextStyle(), width: width, tallest: PDFPageLook.textHeight) { items in
+                try cancellation.checkCancelled()
+                try place(items, owner: paragraph, left: left)
+                isEmpty = false
+            }
             closeMark()
-            // A paragraph of nothing but a picture that says nothing is no element.
+            // A paragraph of nothing, or of nothing but a picture that says nothing, is no element.
             structure.removeElementIfEmpty(paragraph)
-            addSpace(PDFPageLook.paragraphSpace)
+            if !isEmpty { addSpace(PDFPageLook.paragraphSpace) }
 
         case .list(let list):
             let listElement = structure.addElement(.list, in: parent, attribute: .list(isOrdered: list.isOrdered))
@@ -503,7 +508,7 @@ final class PDFPageComposer {
             let element = structure.addElement(.code, in: paragraph)
             let style = TextStyle(size: PDFPageLook.codeSize, isCode: true)
             for line in code.split(separator: "\n", omittingEmptySubsequences: false) {
-                var items = inlineItems(of: [ExportRun(String(line))], style: style, width: width, tallest: PDFPageLook.textHeight)
+                var items = try inlineItems(of: [ExportRun(String(line))], style: style, width: width, tallest: PDFPageLook.textHeight)
                 if items.isEmpty { items = [Item(content: .space, height: lineHeight(of: font(style)))] }
                 try place(items, owner: element, left: left)
                 // The lines of code are apart in the words the content says, too.
@@ -580,9 +585,9 @@ final class PDFPageComposer {
         let pictureCells = Dictionary(table.pictureCells.map { ([$0.row, $0.column], $0.runs) }) { first, _ in first }
 
         /// The cells of the row `row`, each laid out no taller than `tallest`.
-        func cells(ofRow row: Int, tallest: CGFloat) -> [ArraySlice<Item>] {
-            ExportTable.cells(of: table.rows[row], columns: columnCount).enumerated().map { column, text in
-                inlineItems(
+        func cells(ofRow row: Int, tallest: CGFloat) throws -> [ArraySlice<Item>] {
+            try ExportTable.cells(of: table.rows[row], columns: columnCount).enumerated().map { column, text in
+                try inlineItems(
                     of: pictureCells[[row, column]] ?? (text.isEmpty ? [] : [ExportRun(text)]),
                     style: TextStyle(size: size, isStrong: table.hasHeaderRow && row == 0),
                     width: max(columnWidths[column] - 2 * padding, PDFPageLook.narrowestCell), tallest: tallest
@@ -619,7 +624,7 @@ final class PDFPageComposer {
 
         // The header row, unless it is so tall that it would crowd out the rows on every page: then it is a row like the others.
         let tallest = PDFPageLook.textHeight - 2 * padding
-        var header = table.hasHeaderRow ? cells(ofRow: 0, tallest: tallest) : []
+        var header = table.hasHeaderRow ? try cells(ofRow: 0, tallest: tallest) : []
         if !header.isEmpty, rowHeight(of: header) > PDFPageLook.tallestRepeatedHeader { header = [] }
         let headerHeight = header.isEmpty ? 0 : rowHeight(of: header)
         // The table element of the page being drawn, and that page.
@@ -637,7 +642,7 @@ final class PDFPageComposer {
             try cancellation.checkCancelled()
             try autoreleasepool {
                 // What of the row is not drawn yet: it is drawn in slices, one to a page, when it does not fit a page.
-                var rest = cells(ofRow: row, tallest: tallest - headerHeight)
+                var rest = try cells(ofRow: row, tallest: tallest - headerHeight)
                 repeat {
                     let whole = rowHeight(of: rest)
                     let least = whole + headerHeight <= PDFPageLook.textHeight ? whole : rowHeight(of: rest.map { $0.prefix(1) })
@@ -861,20 +866,28 @@ final class PDFPageComposer {
     private static let textColor = CGColor(gray: 0, alpha: 1)
     private static let linkColor = CGColor(srgbRed: 0.02, green: 0.39, blue: 0.76, alpha: 1)
 
-    /// The items `runs` are laid out as in `width`: the lines of each stretch
-    /// of text, and each picture, no taller than `tallest`, between them. A
-    /// picture whose file cannot be read any more is its words.
-    private func inlineItems(of runs: [ExportRun], style: TextStyle, width: CGFloat, tallest: CGFloat) -> [Item] {
-        let isFromTheRight = isWrittenFromTheRight(runs.plainText)
+    /// All the items that `runs` are laid out as (`layOut`), for a block that is measured before it is drawn.
+    private func inlineItems(of runs: [ExportRun], style: TextStyle, width: CGFloat, tallest: CGFloat) throws -> [Item] {
         var items: [Item] = []
+        try layOut(runs, style: style, width: width, tallest: tallest) { items += $0 }
+        return items
+    }
+
+    /// Lays out `runs` in `width`: the lines of each stretch of text, and each
+    /// picture, no taller than `tallest`, between them. A picture whose file
+    /// cannot be read any more is its words.
+    /// - Parameter each: Given the items in order, some pages of lines or one
+    ///   picture at a time, so that no paragraph is held whole that is as long
+    ///   as a book, or has a hundred pictures.
+    private func layOut(
+        _ runs: [ExportRun], style: TextStyle, width: CGFloat, tallest: CGFloat, each: ([Item]) throws -> Void
+    ) throws {
+        let isFromTheRight = isWrittenFromTheRight(runs.plainText)
         let text = NSMutableAttributedString()
         var segments: [LinkSegment?] = []
         /// Lays out the text gathered so far, and begins anew.
-        func flushText() {
-            // A copy: the lines keep their text after the gathering begins anew.
-            items += lines(
-                of: NSAttributedString(attributedString: text), segments: segments, width: width, isFromTheRight: isFromTheRight
-            )
+        func flushText() throws {
+            try layOutLines(of: text, segments: segments, width: width, isFromTheRight: isFromTheRight, each: each)
             text.setAttributedString(NSAttributedString())
         }
         for group in runs.linkGroups {
@@ -887,11 +900,9 @@ final class PDFPageComposer {
             if link != nil || segments.last.map({ $0 != nil }) ?? true { segments.append(link) }
             for run in group.runs where !run.isPlace {
                 if let picture = run.picture, let (image, size) = image(of: picture, widest: width, tallest: tallest) {
-                    flushText()
+                    try flushText()
                     if picture.isUndescribed || !XMLEscaping.hasVisibleText(run.text) { everyPictureIsDescribed = false }
-                    items.append(Item(
-                        content: .picture(image, size: size, alternativeText: run.text, link: link), height: size.height
-                    ))
+                    try each([Item(content: .picture(image, size: size, alternativeText: run.text, link: link), height: size.height)])
                     continue
                 }
                 var runStyle = style
@@ -907,31 +918,46 @@ final class PDFPageComposer {
                 ))
             }
         }
-        flushText()
-        return items
+        try flushText()
     }
 
-    /// The lines `text` breaks into in `width`, set against the right edge
-    /// when it, or the book, is written from there.
-    private func lines(of text: NSAttributedString, segments: [LinkSegment?], width: CGFloat, isFromTheRight: Bool) -> [Item] {
-        guard text.length > 0 else { return [] }
-        let piece = TextPiece(string: NSString(string: text.string), segments: segments)
-        let typesetter = CTTypesetterCreateWithAttributedString(text)
-        var items: [Item] = []
+    /// Gives `each` the lines `text` breaks into in `width`, set against the right
+    /// edge when it, or the book, is written from there. The time Core Text takes for
+    /// a text grows with the square of its length, so a long one is laid out
+    /// `PDFPageLook.longestLayout` characters at a time, each stretch
+    /// beginning with the line that the end of the one before it cut.
+    private func layOutLines(
+        of text: NSAttributedString, segments: [LinkSegment?], width: CGFloat, isFromTheRight: Bool, each: ([Item]) throws -> Void
+    ) throws {
+        var linkElements: [Int: Int] = [:]
         var start = 0
         while start < text.length {
-            let count = max(CTTypesetterSuggestLineBreak(typesetter, start, Double(width)), 1)
-            let line = CTTypesetterCreateLine(typesetter, CFRange(location: start, length: count))
-            var (ascent, descent, leading): (CGFloat, CGFloat, CGFloat) = (0, 0, 0)
-            _ = CTLineGetTypographicBounds(line, &ascent, &descent, &leading)
-            let offset = isFromTheRight || isRightToLeft ? CGFloat(CTLineGetPenOffsetForFlush(line, 1, Double(width))) : 0
-            items.append(Item(
-                content: .line(line, piece: piece, ascent: ascent, descent: descent, offset: offset),
-                height: ((ascent + descent + leading) * 1.2).rounded(.up)
-            ))
-            start += count
+            try autoreleasepool {
+                let length = min(text.length - start, PDFPageLook.longestLayout)
+                let stretch = text.attributedSubstring(from: NSRange(location: start, length: length))
+                let typesetter = CTTypesetterCreateWithAttributedString(stretch)
+                let piece = TextPiece(string: NSString(string: stretch.string), segments: segments)
+                piece.linkElements = linkElements
+                var items: [Item] = []
+                var end = 0
+                while end < length {
+                    let count = max(CTTypesetterSuggestLineBreak(typesetter, end, Double(width)), 1)
+                    if end > 0, end + count == length, start + length < text.length { break }
+                    let line = CTTypesetterCreateLine(typesetter, CFRange(location: end, length: count))
+                    var (ascent, descent, leading): (CGFloat, CGFloat, CGFloat) = (0, 0, 0)
+                    _ = CTLineGetTypographicBounds(line, &ascent, &descent, &leading)
+                    let offset = isFromTheRight || isRightToLeft ? CGFloat(CTLineGetPenOffsetForFlush(line, 1, Double(width))) : 0
+                    items.append(Item(
+                        content: .line(line, piece: piece, ascent: ascent, descent: descent, offset: offset),
+                        height: ((ascent + descent + leading) * 1.2).rounded(.up)
+                    ))
+                    end += count
+                }
+                start += end
+                try each(items)
+                linkElements = piece.linkElements
+            }
         }
-        return items
     }
 
     /// The attributes of text in `font` that is the segment `segment` of its
