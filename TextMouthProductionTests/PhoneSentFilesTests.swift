@@ -4,6 +4,18 @@ import XCTest
 @testable import TextMouthBase
 @testable import TextMouthParsers
 
+private extension PhoneSentFiles {
+    /// Tests concerned only with the import outcome give each success a book that stays listed.
+    mutating func ended(_ source: URL, cameIn: Bool) -> URL? {
+        ended(source, wholeIn: cameIn ? [UUID()] : nil)
+    }
+
+    /// Finish without any intervening removals.
+    mutating func settle(saving save: () -> Bool) -> (whole: [URL], untold: [URL])? {
+        settle(stillListed: { _ in true }, saving: save)
+    }
+}
+
 /// What becomes of a file another app sends to the iPhone (B274): it stays in
 /// the Inbox until the library has all it holds, whatever ends its import, and
 /// the alert that tells of a failure offers it again. The Inbox here is a
@@ -37,6 +49,26 @@ final class PhoneSentFilesTests: XCTestCase {
     private func gone(_ sent: inout PhoneSentFiles) -> [String] { names(sent.settle { true }?.whole ?? []) }
 
     // MARK: - Which Files Go
+
+    /// A successful import can lose a book before cleanup, even after a first attempt to save (B311).
+    /// The archive, a cancelled duplicate and the companion stay. An unrelated book can still go.
+    func testSweepRechecksEveryBookBeforeLettingASentFileGo() throws {
+        let files = try receive("Books.zip", "Talk.mp3", "Talk.vtt", "Guide.txt")
+        let copies = copies(of: files)
+        let archive = try XCTUnwrap(copies.first)
+        let recording = try XCTUnwrap(copies.first { $0.pathExtension == "mp3" })
+        let guide = try XCTUnwrap(copies.last)
+        var sent = PhoneSentFiles(inbox: inbox)
+        sent.handOver(files, copiedTo: copies, books: [archive, recording, guide], cancellation: ImportCancellation())
+        let kept = UUID(), removed = UUID(), discarded = UUID()
+        _ = sent.ended(archive, wholeIn: [removed, kept])
+        _ = sent.ended(recording, wholeIn: [discarded])
+        _ = sent.ended(guide, wholeIn: [kept])
+        XCTAssertNil(sent.settle(stillListed: { _ in true }, saving: { false }))
+        let result = try XCTUnwrap(sent.settle(stillListed: { $0 == kept }, saving: { true }))
+        XCTAssertEqual(names(result.whole), ["Guide.txt"])
+        XCTAssertEqual(names(result.untold), ["Books.zip", "Talk.mp3"])
+    }
 
     /// The import reports success before the duplicate question. Cancel discards the new book, and Replace Existing
     /// can discard its transcript. In either case the transcript's only copy is inside the sent archive (B284).
@@ -490,7 +522,7 @@ final class PhoneSentFilesTests: XCTestCase {
         var sent = PhoneSentFiles(inbox: inbox)
         sent.handOver(files, copiedTo: [archive], books: [archive], cancellation: ImportCancellation())
         model.importEnded = { sources, books in
-            let originals = sources.compactMap { sent.ended($0, cameIn: books != nil) }
+            let originals = sources.compactMap { sent.ended($0, wholeIn: books) }
             return books == nil ? originals : []
         }
         model.completeZIPImport(
