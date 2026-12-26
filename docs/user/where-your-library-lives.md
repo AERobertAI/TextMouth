@@ -4,7 +4,8 @@
 Part of [TextMouth's documentation](../../README.md).
 
 TextMouth keeps everything in one data directory: .TextMouth in your home folder unless you chose another folder in Storage settings.
-On the iPhone it is a .TextMouth folder in the app's own Library/Application Support folder, backed up with the iPhone and hidden from the Files app; no other place can be chosen there yet, so choosing and moving the library are the Mac's.
+On the iPhone it is a .TextMouth folder in the app's own Library/Application Support folder, backed up with the iPhone, all but [the books sync fetched](syncing-on-iphone.md#books-on-the-iphone), and hidden from the Files app.
+No other place can be chosen there yet, so choosing and moving the library are the Mac's.
 Any folder can hold it, hidden or not: on this Mac, on an external or network drive, or in a cloud folder such as iCloud Drive, Dropbox, or Google Drive (see [Keeping your library in the cloud](cloud-library.md)).
 That choice itself is kept in TextMouth's preferences, with a bookmark of the folder and the identity of the library in it, because config.json lives inside the directory it names.
 
