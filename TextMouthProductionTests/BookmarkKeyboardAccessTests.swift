@@ -901,6 +901,13 @@ final class BookmarkKeyboardAccessTests: XCTestCase {
     /// opened and asked for VoiceOver focus, and pass the hosting view to
     /// `body` while the panel is still on its window.
     private func withRenderedPanel(for reader: ReaderViewModel, _ body: (NSView) throws -> Void) throws {
+        // This hidden window cannot be VoiceOver's front window. Let it
+        // take the keyboard by itself, independently of the host Mac.
+        // Tests of VoiceOver install their own front window and movers
+        // inside this scope (asIfVoiceOverStood).
+        let runs = VoiceOverLanding.voiceOverRuns
+        defer { VoiceOverLanding.voiceOverRuns = runs }
+        VoiceOverLanding.voiceOverRuns = { false }
         try withHostedView(
             BookmarkPanelView(viewModel: reader),
             size: NSSize(width: 380, height: 400),
@@ -1021,6 +1028,12 @@ final class BookmarkKeyboardAccessTests: XCTestCase {
             hostingView.layoutSubtreeIfNeeded()
             guard let list = self.list(in: hostingView) else { return false }
             return list.window?.firstResponder === list && list.keyboardIndex == row
+        }
+        if !hasCome, let window = hostingView.window {
+            let current = list(in: hostingView)
+            let holder = window.firstResponder.map { String(describing: type(of: $0)) } ?? "none"
+            print("B296 key=\(window.isKeyWindow) responder=\(holder) list=\(current != nil)"
+                  + " index=\(String(describing: current?.keyboardIndex)) arrivals=\(VoiceOverLanding.shared.arrivalCount(of: window))")
         }
         XCTAssertTrue(hasCome, "After \(way) the keyboard never came to row \(row)", file: file, line: line)
     }
