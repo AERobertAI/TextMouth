@@ -634,14 +634,24 @@ extension XCTestCase {
     /// The first call measures it: it hosts `ControlDrawingProbe`, as
     /// `withHostedView` hosts a view under test, and waits, as that waits out
     /// a slow first render, for a pop-up button and a checkbox among the
-    /// views AppKit drew. Later calls return that answer.
+    /// views AppKit drew, or for the same two among what an accessibility
+    /// client finds: once those are there with no AppKit view behind them,
+    /// SwiftUI has drawn them itself, and waiting longer brings none (it took
+    /// the whole five seconds of every run on macOS 27). A wrong answer
+    /// fails `testSwiftUIDrawsItsOwnControlsFromMacOS27On`. Later calls
+    /// return that answer.
     @MainActor
     func swiftUIDrawsAppKitControls() -> Bool {
         if let verdict = SwiftUIControlDrawing.verdict {
             return verdict
         }
         var drawn = false
-        withHostedView(ControlDrawingProbe(), until: { self.drawsAppKitPopUpAndCheckbox(in: $0) }) { hostingView in
+        withHostedView(
+            ControlDrawingProbe(),
+            until: { self.drawsAppKitPopUpAndCheckbox(in: $0) || self.clientFindsPopUpAndCheckbox(in: $0) }
+        ) { hostingView in
+            // AppKit's views come with what a client finds; a moment more for one that comes just after.
+            if !drawsAppKitPopUpAndCheckbox(in: hostingView) { settleHostedView(hostingView) }
             drawn = drawsAppKitPopUpAndCheckbox(in: hostingView)
             if !drawn {
                 // Say once, in the run's log, why the tests that find these
@@ -674,6 +684,13 @@ extension XCTestCase {
     private func drawsAppKitPopUpAndCheckbox(in hostingView: NSView) -> Bool {
         !descendants(of: hostingView, as: NSPopUpButton.self).isEmpty
             && descendants(of: hostingView, as: NSButton.self).contains { !($0 is NSPopUpButton) && $0.title.isEmpty }
+    }
+
+    /// Whether an accessibility client finds both of the probe's controls in
+    /// `hostingView`'s window, whoever drew them: the form is drawn.
+    @MainActor
+    private func clientFindsPopUpAndCheckbox(in hostingView: NSView) -> Bool {
+        Set(clientControls(in: hostingView).map(\.role)).isSuperset(of: ["AXPopUpButton", "AXCheckBox"])
     }
 }
 
