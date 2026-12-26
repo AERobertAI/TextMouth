@@ -324,6 +324,21 @@ final class PDFExportWriterTests: XCTestCase {
         XCTAssertEqual(pdf.pageCount, 1, "a picture larger than the page is made to fit its cell")
     }
 
+    /// A photo stays a JPEG in the PDF, and a drawing, whose lines a JPEG
+    /// would blur, stays as sharp as it was.
+    func testAPhotoStaysAJPEG() throws {
+        func file(of kind: ExportPictureKind, _ type: UTType) throws -> Data {
+            let picture = ExportPicture(number: 1, kind: kind) { Self.picture(width: 300, height: 200, type: type) }
+            let blocks: [ExportBlock] = [.paragraph([ExportRun("A net shed", picture: picture)])]
+            let (url, pdf) = try export(ExportDocument(book: ExportBookDetails(title: "Photo", language: "en"), blocks: blocks), named: type.identifier)
+            XCTAssertEqual(pdf.problems, [])
+            XCTAssertEqual(pdf.document.all.filter { $0.role == "Figure" }.map(\.alternativeText), ["A net shed"])
+            return try Data(contentsOf: url)
+        }
+        XCTAssertNotNil(try file(of: .jpeg, .jpeg).range(of: Data("/DCTDecode".utf8)))
+        XCTAssertNil(try file(of: .png, .png).range(of: Data("/DCTDecode".utf8)))
+    }
+
     // MARK: - Links
 
     /// A link is met once on a line, also with a word of it in bold. One with a
@@ -660,8 +675,8 @@ final class PDFExportWriterTests: XCTestCase {
         }.joined() + (isPartOfALine ? "" : " ")
     }
 
-    /// A PNG of one colour, `width` by `height` pixels.
-    private static func picture(width: Int, height: Int) -> Data? {
+    /// A picture of one colour, `width` by `height` pixels, as a file of `type`.
+    private static func picture(width: Int, height: Int, type: UTType = .png) -> Data? {
         guard let context = CGContext(
             data: nil, width: width, height: height, bitsPerComponent: 8, bytesPerRow: 0,
             space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
@@ -670,7 +685,7 @@ final class PDFExportWriterTests: XCTestCase {
         context.fill(CGRect(x: 0, y: 0, width: width, height: height))
         let data = NSMutableData()
         guard let image = context.makeImage(),
-              let destination = CGImageDestinationCreateWithData(data, UTType.png.identifier as CFString, 1, nil) else { return nil }
+              let destination = CGImageDestinationCreateWithData(data, type.identifier as CFString, 1, nil) else { return nil }
         CGImageDestinationAddImage(destination, image, nil)
         return CGImageDestinationFinalize(destination) ? data as Data : nil
     }

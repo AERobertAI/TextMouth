@@ -4,6 +4,7 @@ import Foundation
 import ImageIO
 import TextMouthBase
 import TextMouthParsers
+import UniformTypeIdentifiers
 
 // MARK: - The Look of an Exported PDF (FMT49)
 
@@ -47,6 +48,8 @@ enum PDFPageLook {
     /// scaled down as it is read, so that one picture never takes more than
     /// some megabytes of memory.
     static let mostPicturePixels = 1600
+    /// How well a photo is kept, from 0 to 1.
+    static let photoQuality = 0.8
 
     /// The most characters of a link's words that describe its annotations. It
     /// has one on every line, and a link may be as long as a chapter.
@@ -951,14 +954,26 @@ final class PDFPageComposer {
             kCGImageSourceCreateThumbnailWithTransform: true,
             kCGImageSourceThumbnailMaxPixelSize: PDFPageLook.mostPicturePixels,
         ]
-        guard let image = CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary),
+        guard var image = CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary),
               image.width > 0, image.height > 0 else { return nil }
+        if picture.kind == .jpeg, let photo = Self.photo(image) { image = photo }
         var size = CGSize(
             width: CGFloat(image.width) * PDFPageLook.pointsPerPixel, height: CGFloat(image.height) * PDFPageLook.pointsPerPixel
         )
         let scale = min(1, widest / size.width, tallest / size.height)
         size = CGSize(width: size.width * scale, height: size.height * scale)
         return (image, size)
+    }
+
+    /// `image` as a JPEG, which Core Graphics puts into the PDF as it is. Any
+    /// other image it stores as its pixels: for a photo, many times as large.
+    private static func photo(_ image: CGImage) -> CGImage? {
+        let bytes = NSMutableData()
+        guard let destination = CGImageDestinationCreateWithData(bytes, UTType.jpeg.identifier as CFString, 1, nil) else { return nil }
+        let options = [kCGImageDestinationLossyCompressionQuality: PDFPageLook.photoQuality]
+        CGImageDestinationAddImage(destination, image, options as CFDictionary)
+        guard CGImageDestinationFinalize(destination), let provider = CGDataProvider(data: bytes) else { return nil }
+        return CGImage(jpegDataProviderSource: provider, decode: nil, shouldInterpolate: true, intent: .defaultIntent)
     }
 
     /// `text` on one line: every run of white space, line ends included, one space.
