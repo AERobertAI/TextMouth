@@ -5334,7 +5334,7 @@ read_braille(const char *table, const table_emphasis *emphasis, const widechar *
  * affect the use of adjacent contractions" (5.2.15): "now—come" ⠝⠪⠤⠤⠉⠕⠍⠑ and
  * "anti-Communist" ⠁⠝⠞⠊⠤⠠⠉⠕⠍⠍⠥⠝⠊⠌. liblouis's tables know "-com" alone. The
  * American one makes two cells of three ⠤, so that "now—come" read "now -- every"
- * (B324), and the British one wrote all three, "now---every".
+ * (B324), and the British one wrote all three, a longer dash and "every".
  *
  * The apostrophe ⠄ and the single quotation marks ⠠⠦ and ⠴⠄ (`put_quote`): see
  * `settle_quotes`, which tells them apart in the print. liblouis's British

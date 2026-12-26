@@ -692,9 +692,9 @@ final class BrailleExportSignsTests: XCTestCase {
         }
     }
 
-    /// "The contraction for com must not be used in contact with the apostrophe, hyphen or dash" (8.4.20, whose examples the first two
-    /// are), nor with a capital sign between, which "does not affect the use of adjacent contractions" (5.2.15). "now—come" was
-    /// ⠤⠤⠤, a longer dash, and "every".
+    /// "The contraction for com must not be used in contact with the apostrophe, hyphen or dash. Examples: com'st; in-comer;
+    /// most–comely" (British Braille, 8.4.20), nor with a capital sign between, which "does not affect the use of adjacent
+    /// contractions" (5.2.15). "most–comely" was ⠍⠕⠌⠤⠤⠤⠑⠇⠽, a longer dash and "ely".
     func testBritishComHasNoSignAfterADash() throws {
         try skipWithoutBritishTables()
         let samples = [
