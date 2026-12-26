@@ -518,22 +518,14 @@ enum LibraryPersistenceService {
         let data = try encodedIndex(library)
         let file = libraryFileURL
         libraryIndexOnDisk.startOver(unlessIn: TextMouthPaths.root)
+        // Also where another Mac has replaced the file since: this library has nothing new to put over that Mac's changes.
+        if libraryIndexOnDisk.bytes.holds(data, for: libraryIndexMemoryKey, at: file) {
+            // A trace line, never an event: checkpoints are frequent.
+            DiagnosticLog.trace(.storage, "library.json is unchanged; not written again")
+            return
+        }
         let previous = libraryIndexOnDisk
         let shared = checksForOtherWriters
-        let unchanged = previous.bytes.holds(data, for: libraryIndexMemoryKey, at: file)
-        if unchanged {
-            if !shared { return }
-            // A touch or an identical replacement must not start another
-            // upload. Check the bytes only when metadata changed.
-            if let current = ContentFileIdentity(of: file) {
-                if current == previous.identity { return }
-                if current.byteCount == data.count, (try? SavedFile.readWithoutDownloading(file)) == data,
-                   ContentFileIdentity(of: file) == current {
-                    libraryIndexOnDisk.identity = current
-                    return
-                }
-            }
-        }
         var identity: ContentFileIdentity?
         try libraryIndexOnDisk.bytes.write(data, for: libraryIndexMemoryKey) {
             if shared {

@@ -639,20 +639,27 @@ final class LibraryIndexPersistenceTests: XCTestCase {
         XCTAssertTrue(LibraryPersistenceService.booksWithCheckpointsAhead().isEmpty)
     }
 
-    /// A provider can restore an older index before a checkpoint which
-    /// repeats the last local snapshot. Clearing the journal then requires
-    /// the local bytes to be on disk again.
+    /// An open TextMouth that has nothing new to save leaves the index that another Mac saved meanwhile alone, as it did
+    /// before B264: that Mac's new book stays in the library. The first save with a change of its own keeps a copy.
     @MainActor
-    func testRepeatedSaveAfterARollbackChecksTheFileBeforeSkipping() throws {
-        _ = try makeCurrentDataDirectory("Rolled Back Index")
+    func testASaveWithNothingNewLeavesTheOtherMacsIndex() throws {
+        _ = try makeCurrentDataDirectory("Idle Mac")
         let file = TextMouthPaths.libraryIndexFile
-        let local = LibraryIndexSandbox.sampleLibrary()
-        XCTAssertTrue(LibraryPersistenceService.saveAndWait(local))
-        let rollback = try LibraryIndexSandbox.encoded(Library())
-        try rollback.write(to: file, options: .atomic)
-        XCTAssertTrue(LibraryPersistenceService.saveAndWait(local))
-        XCTAssertEqual(try changedIndexes(beside: file), [rollback])
-        XCTAssertEqual(try Data(contentsOf: file), try LibraryIndexSandbox.encoded(local))
+        var here = Library()
+        XCTAssertTrue(LibraryPersistenceService.saveAndWait(here))
+        let foreign = try LibraryIndexSandbox.encoded(LibraryIndexSandbox.sampleLibrary())
+        try foreign.write(to: file, options: .atomic)
+
+        XCTAssertTrue(LibraryPersistenceService.saveAndWait(here))
+        LibraryPersistenceService.save(here)
+        LibraryPersistenceService.flushPendingSave()
+        XCTAssertEqual(try Data(contentsOf: file), foreign, "an idle Mac put its older index over the other's")
+        XCTAssertTrue(try changedIndexes(beside: file).isEmpty)
+
+        here.folders.append(BookFolder(name: "New here"))
+        XCTAssertTrue(LibraryPersistenceService.saveAndWait(here))
+        XCTAssertEqual(try Data(contentsOf: file), try LibraryIndexSandbox.encoded(here))
+        XCTAssertEqual(try changedIndexes(beside: file), [foreign])
     }
 
     /// A library that arrived between a missing load and the very first
@@ -721,7 +728,7 @@ final class LibraryIndexPersistenceTests: XCTestCase {
     func testOversizedReplacementIsKeptWithoutReadingItAll() throws {
         _ = try makeCurrentDataDirectory("Oversized Index")
         let file = TextMouthPaths.libraryIndexFile
-        let local = LibraryIndexSandbox.sampleLibrary()
+        var local = LibraryIndexSandbox.sampleLibrary()
         XCTAssertTrue(LibraryPersistenceService.saveAndWait(local))
         let oversized = UInt64(LibraryPersistenceService.indexInspectionLimit) + 1
         let handle = try FileHandle(forWritingTo: file)
@@ -729,6 +736,7 @@ final class LibraryIndexPersistenceTests: XCTestCase {
         try handle.close()
         let inode = try LibraryIndexSandbox.inode(of: file)
 
+        local.folders.append(BookFolder(name: "New here"))
         XCTAssertTrue(LibraryPersistenceService.saveAndWait(local))
         let copies = LibraryPersistenceService.changedIndexCopies(of: file)
         XCTAssertFalse(FileManager.default.fileExists(atPath: copies.first.path))
@@ -852,9 +860,10 @@ final class LibraryIndexPersistenceTests: XCTestCase {
         XCTAssertTrue(try changedIndexes(beside: file).isEmpty)
 
         // Unlike those identical bytes, an earlier index now restored
-        // from backup must be kept on the very next save.
+        // from backup must be kept when the next change is saved.
         let restored = try LibraryIndexSandbox.encoded(Library())
         try restored.write(to: file, options: .atomic)
+        local.folders.append(BookFolder(name: "After the backup"))
         XCTAssertTrue(LibraryPersistenceService.saveAndWait(local))
         XCTAssertEqual(try changedIndexes(beside: file), [restored])
     }
