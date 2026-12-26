@@ -78,13 +78,12 @@ A part of the kind `speed` measures the Mac it gets.
   - `voiceover` is one place of the VoiceOver bench, asked for by `voiceover_focus`, and needs a commit that has the bench;
   - `mac-tests` is what `run-on-runner.py` does with a request, and its first comment names the keys;
   - `iphone-tests` builds the iPhone app and runs its tests, all with `{"ios_ui": true}`, or those that `ios_ui_classes` names;
+  - `sound-restarts` measures whether repeated restarts of `coreaudiod` stop an iPhone simulator from booting (`runner_sound_restarts.py`, TL103);
   - `practice` only waits, and a list of nothing else runs on Linux, to try the list itself.
     With `lost` in its request, the first job that takes it pretends that its machine was lost.
 - `request` is the request that the kind's script reads, and `slice` (`[2, 4]`) the share of it that this part does.
 - `version`, if given, is the full hash of the commit that the part is done with; without it, the list's own.
-- `minutes` is the most the part may take, builds included, and 300 at most.
-  Then it is stopped, and its result says `STOPPED`.
-  Each kind has a default (`KINDS`).
+- `minutes` is the most the part may take, builds included (up to 300, defaulting per kind in `KINDS`); past that it is stopped as `STOPPED`.
 
 A mistake in the list, such as a test class that the version does not have, stops the send, or the plan at the latest, and never a Mac.
 So does a part that would run no test, such as one with more pieces than classes: `send` and `add` ask the scripts of its version.

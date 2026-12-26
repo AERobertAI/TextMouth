@@ -39,7 +39,7 @@ final class PerformanceBaselineTests: XCTestCase {
     /// Each sort's direction in the list measurements: names from A, dates
     /// and sizes from the newest or largest, as the developer reads them.
     private static let sortAscending: [LibrarySortField: Bool] = [
-        .title: true, .author: true, .dateAdded: false, .lastOpened: false, .fileSize: false, .manual: true,
+        .title: true, .author: true, .dateAdded: false, .lastOpened: false, .fileSize: false, .manual: true, .series: true,
     ]
 
     /// The run every test shares, which compares or records each number.

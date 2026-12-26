@@ -471,16 +471,11 @@ final class ScreenOpeningUITests: TextMouthUITestCase {
         XCTAssertTrue(sheet.exists, "Command-Return saved behind a sheet:\n\(app.debugDescription)")
 
         let field = title(), save = sheet.buttons["Save"]
-        field.tap()
-        dismissKeyboardIntroduction(in: app)
-        let isDimmed = Self.repeatUntil(!save.isEnabled, atMost: 5) {
-            app.typeKey("a", modifierFlags: .command)
-            field.typeText(XCUIKeyboardKey.delete.rawValue)
-        }
-        XCTAssertTrue(isDimmed, "Save takes a book without a title:\n\(app.debugDescription)")
+        // Save is dimmed once the title is empty.
+        try emptyText(of: field, named: "book's title", until: !save.isEnabled, in: app)
         try pressSave()
         assertStaysOpen(sheet, in: app)
-        field.typeText("Pier Notes")
+        try type("Pier Notes", into: field, named: "book's title", in: app)
         try pressSave()
         XCTAssertTrue(sheet.waitForNonExistence(timeout: Self.patience), "Command-Return left the sheet open:\n\(app.debugDescription)")
 
