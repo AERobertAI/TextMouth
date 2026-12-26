@@ -1072,7 +1072,7 @@ final class TranscriptTextTests: XCTestCase {
             savedPosition: ReadingPosition(chapterIndex: 0, characterOffset: 30)
         )
         book.bookmarks = [Bookmark(number: 1, chapterIndex: 0, characterOffset: 31, label: "Call before boarding")]
-        book.skippedHeadings = [SkippedHeading(level: 1, label: "Appendix", chapterIndex: 1, characterOffset: 0)]
+        book.setSkippedHeadings([SkippedHeading(level: 1, label: "Appendix", chapterIndex: 1, characterOffset: 0)])
         var transcript = try TranscriptFixtures.transcript(of: book, sentences: Self.sentences)
         world.library.updateBook(id: book.id) { $0.readingState = book.readingState }
         transcript.source = .narration
@@ -1100,6 +1100,16 @@ final class TranscriptTextTests: XCTestCase {
         XCTAssertEqual(reader.currentCharacterOffset, 30)
         reader.speechService.onWordSpoken?(NSRange(location: 80, length: 1), "")
         XCTAssertEqual(reader.currentCharacterOffset, 51)
+
+        // A sync from a device still playing the recording can add a note
+        // and change the skips during speech. The local voice must keep both.
+        world.library.updateBook(id: book.id) { row in
+            row.bookmarks.append(Bookmark(number: 2, chapterIndex: 0, characterOffset: 52, label: "Check the return"))
+            row.setSkippedHeadings([SkippedHeading(level: 1, label: "Index", chapterIndex: 1, characterOffset: 0)])
+        }
+        let merged = try XCTUnwrap(world.library.bookByID(book.id))
+        reader.takeSyncedReadingState(SyncedReadingState(bookID: book.id, state: merged.readingState, device: "iPhone"))
+        XCTAssertEqual(reader.currentCharacterOffset, 51)
         reader.pause(playingPauseSound: false)
         reader.chooseNarrationText(false)
         XCTAssertFalse(reader.isPlaybackUnderWay)
@@ -1107,7 +1117,8 @@ final class TranscriptTextTests: XCTestCase {
         XCTAssertTrue(reader.usesAudioPlayer)
         oldEnd?()
         XCTAssertEqual(reader.currentChapterIndex, 0)
-        XCTAssertEqual(reader.bookmarks, book.bookmarks)
+        XCTAssertEqual(reader.bookmarks, merged.bookmarks)
+        XCTAssertEqual(reader.book.skippedHeadings, merged.skippedHeadings)
         reader.stop()
     }
 
