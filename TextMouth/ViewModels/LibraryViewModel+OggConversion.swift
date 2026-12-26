@@ -819,8 +819,18 @@ extension LibraryViewModel {
             }
             ImportAudioConverter.discard(named)
         }
+        // A manifest midway through an edit cannot follow the new names.
+        // Its change is atomic. Until it succeeds neither file has changed,
+        // and only our new tracks need removing.
         do {
-            try ImportAudioConverter.renameTracks(of: named, inManifestOf: folder, bookID: book.id)
+            guard try ImportAudioConverter.renameTracks(of: named, inManifestOf: folder, bookID: book.id) else {
+                throw CocoaError(.fileReadCorruptFile)
+            }
+        } catch {
+            ImportAudioConverter.discard(named)
+            throw error
+        }
+        do {
             let index = current.renamingAudioFiles(renames)
             guard let committed = try save(book, index) else {
                 undo()

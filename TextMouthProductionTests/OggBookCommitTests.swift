@@ -96,6 +96,28 @@ final class OggBookCommitTests: XCTestCase {
         }
     }
 
+    /// A manifest midway through an edit cannot follow the tracks yet.
+    /// Keep the index, the manifest and the originals together until it can.
+    func testAConversionWaitsForAReadableManifest() throws {
+        let world = try makeIntegrationWorld("Track names not ready")
+        let (book, folder) = try makeJunkBook(in: world, index: true)
+        let index = TextMouthPaths.contentIndexPath(in: book.tmbDirectory)
+        let before = try Data(contentsOf: index)
+        let manifest = folder.appendingPathComponent(AudioManifest.fileName)
+        let unfinished = Data(#"{"order":["01.ogg","#.utf8)
+        try unfinished.write(to: manifest)
+        let names = OggTestFixtures.names(in: folder)
+        let conversions = try makeConversions(in: folder)
+
+        XCTAssertThrowsError(try LibraryViewModel.commitTracks(conversions, of: book, folder: folder)) { error in
+            XCTAssertEqual((error as? CocoaError)?.code, .fileReadCorruptFile)
+        }
+
+        XCTAssertEqual(OggTestFixtures.names(in: folder), names)
+        XCTAssertEqual(try Data(contentsOf: index), before)
+        XCTAssertEqual(try Data(contentsOf: manifest), unfinished)
+    }
+
     /// A commit that fails once it has written the index, before the book's
     /// record (a full disk), puts the index back with the files' names: no
     /// load doubts an index for files that are gone, so the book would have
