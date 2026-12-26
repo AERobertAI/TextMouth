@@ -322,6 +322,101 @@ final class BookInfoRereadModelTests: XCTestCase {
         try Data(contentsOf: TextMouthPaths.bookInfoPath(in: book.tmbDirectory))
     }
 
+    // MARK: - Document Switches on Both Devices
+
+    /// A document with a saved place, a bookmark with a note, a header
+    /// before both places and a comment that follows them when read.
+    private func markedDocument() throws -> Book {
+        let name = "Minutes-\(UUID().uuidString).tmb"
+        let package = TextMouthPaths.tmbPath(folderPath: folderPath, tmbName: name)
+        try FileManager.default.createDirectory(at: package, withIntermediateDirectories: true)
+        let file = package.appendingPathComponent("Minutes.rtf")
+        let report = #"""
+        {\rtf1\ansi\sectd{\header\pard\plain February minutes\par}
+        \pard\plain The timetable on the station wall lists all the local trains.\par
+        \pard\plain The ticket office opens at six{\cs15{\*\atnid OB}{\*\atnauthor Oda Brandt}\chatn
+        {\*\annotation\pard\plain Ask about Saturdays.}}.\par}
+        """#
+        try Data(report.utf8).write(to: file)
+        let book = try cache(Book(
+            title: "Minutes", format: .rtf, filePath: file.path, md5Hash: UUID().uuidString, folderPath: folderPath,
+            tmbDirectoryName: name, cacheFormatVersion: MarkdownCacheService.currentCacheVersion
+        ))
+        return try placing(
+            book, positionAt: place(of: "timetable", in: book), bookmarkAt: place(of: "ticket", in: book),
+            label: "Check the opening time before buying a return."
+        )
+    }
+
+    /// After a switch starts extracting a new text, the editor saves one
+    /// more line. Neither a local switch nor sync may put that save aside.
+    func testASaveDuringADocumentRereadStaysAtTheSavedPlaces() async throws {
+        let book = try markedDocument()
+        let library = makeLibrary(with: [book])
+        let record = try recordBytes(of: book)
+        let index = try indexBytes(of: book)
+        let edited = try contentMD(of: book) + Data("\nThe fare has changed.\n".utf8)
+        let before = MarkdownCacheService.extractionObserver
+        MarkdownCacheService.extractionObserver = { reading in
+            guard reading.id == book.id else { return }
+            try? edited.write(to: MarkdownCacheService.cacheURL(for: reading), options: .atomic)
+        }
+        defer { MarkdownCacheService.extractionObserver = before }
+
+        let store = makeSandboxedPreferences("document-save")
+        DocumentPreferences.readsHeadersAndFooters.write(true, to: store)
+        let said = await heard {
+            library.followDocumentSwitches(in: store)
+            await library.documentSwitchesPass?.value
+        }
+        XCTAssertEqual(try contentMD(of: book), edited, "the save must stay in content.md itself")
+        XCTAssertEqual(said, [try XCTUnwrap(DocumentWording.outcome(changed: 0, kept: 1, waiting: 0))])
+        XCTAssertTrue(DocumentPreferences.progress.read(from: store).waiting.isEmpty)
+        MarkdownCacheService.extractionObserver = before
+        let synced = await library.syncApplySharedValue(
+            SyncSharedValueUpdate(bookID: book.id, name: "marginReading", value: .string("both"))
+        )
+        XCTAssertEqual(synced, .left)
+        XCTAssertEqual(library.bookByID(book.id), book)
+        XCTAssertEqual(try recordBytes(of: book), record)
+        XCTAssertEqual(try indexBytes(of: book), index)
+        XCTAssertEqual(try contentMD(of: book), edited)
+        XCTAssertTrue(LibraryIndexQuarantine.existingCopies(
+            of: MarkdownCacheService.cacheURL(for: book), marker: TextMouthPaths.keptTextCopyMarker
+        ).isEmpty)
+    }
+
+    /// An edit taken by Edit Text can reach the record before the row.
+    /// A launch with a pending switch and a later sync both keep that edit,
+    /// including its note and both places, even with the row's marker lost.
+    func testADocumentEditRecordedOnlyInThePackageSurvivesLaunchAndSync() async throws {
+        let book = try markedDocument()
+        let baseline = try BookTextEditSessions.baseline(of: book, access: .live).get()
+        let edited = try contentMD(of: book) + Data("\nSaturday tickets are half price.\n".utf8)
+        try edited.write(to: MarkdownCacheService.cacheURL(for: book), options: .atomic)
+        let texts = ReadingTextCache(folder: book.tmbDirectory.appendingPathComponent("Test texts", isDirectory: true))
+        let checked = BookTextEditSessions.check(book, against: baseline, access: .live, readingTexts: texts)
+        guard case .adopted(let edit) = checked.found else { return XCTFail("Edit Text did not take the save") }
+        var lagging = edit.committed
+        lagging.editedText = nil
+        let library = makeLibrary(with: [lagging])
+        let record = try recordBytes(of: book)
+        let store = makeSandboxedPreferences("document-edited")
+        DocumentPreferences.readsComments.write(true, to: store)
+        library.followDocumentSwitches(in: store, atLaunch: true)
+        await library.documentSwitchesPass?.value
+        let synced = await library.syncApplySharedValue(
+            SyncSharedValueUpdate(bookID: book.id, name: "marginReading", value: .string("both"))
+        )
+        XCTAssertEqual(synced, .left)
+        XCTAssertEqual(try contentMD(of: book), edited)
+        XCTAssertEqual(try recordBytes(of: book), record)
+        XCTAssertEqual(library.bookByID(book.id)?.bookmarks.first?.id, book.bookmarks.first?.id)
+        try assertPlaces(
+            of: book, in: library, positionAt: "timetable", bookmarkAt: "ticket", label: XCTUnwrap(book.bookmarks.first?.label)
+        )
+    }
+
     // MARK: - Which Books Have Which Rows
 
     /// A text book from the listener's own file, or one that records an

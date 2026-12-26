@@ -739,8 +739,12 @@ extension LibraryViewModel: SyncLibraryHost {
             // A first opening or edit may have begun during the file check.
             if let choice = shared.reread(update.value), choice.leavesEditedText(of: book) {
                 guard choice.fits(book) else { return .left }
-                let protected = await OffMainWork.run { DatalessFiles.withoutDownloading { book.isPasswordProtected } }
-                guard !protected else { return .left }
+                let mayChoose = await OffMainWork.run {
+                    DatalessFiles.withoutDownloading {
+                        !book.isPasswordProtected && EditedTextTravel.hasNoReadingHere(book, access: .live)
+                    }
+                }
+                guard mayChoose else { return .left }
                 guard bookByID(book.id) == book, isFreeForEditedText(book) else { return .waits }
             }
             var changed = book

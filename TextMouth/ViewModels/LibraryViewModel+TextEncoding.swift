@@ -447,6 +447,8 @@ extension LibraryViewModel {
                 } }
             } catch where DatalessFiles.isDownloadRefusal(error) {
                 return notDownloaded
+            } catch let kept as EditedTextKept {
+                return .refused(kept.localizedDescription, lasts: true)
             } catch is UnwrittenTextNotKept {
                 return .refused(TextEncodingWording.editNotKeptRefusal(bookTitle: book.title))
             } catch is CommitDropped {
@@ -540,18 +542,19 @@ extension LibraryViewModel {
         // 2. Text TextMouth did not write: left alone where the choice was
         // not made for this book, or kept beside the new text, the copies
         // already there noted first.
-        if choice.leavesEditedText(of: book), try unwrittenText(of: book, access: access) != nil {
+        let leavesEditedText = choice.leavesEditedText(of: book)
+        if leavesEditedText, try hasEditedText(book, access: access) {
             return .refused(BookTextEditWording.keptOnReRead(bookTitle: book.title), lasts: true)
         }
         let copiesBefore = Set(keptTextCopies(of: book))
-        let keptCopy = try keptUnwrittenText(of: book, access: access)
+        let keptCopy = leavesEditedText ? nil : try keptUnwrittenText(of: book, access: access)
         // A reload's copy takes the place of the book's file now, the old
         // file kept aside until the commit, and put back when anything below
         // fails or refuses, so the book is then as it was (FR69).
         let reloaded = try choice.reloadedFile.map { try ReloadedBookFile.install($0, inPlaceOf: book.bookFileURL) }
         // 3. Like a batch, keep both files and the intended digest just before
         // the atomic write. A test's stop leaves the journal for the next launch.
-        let write = MarkdownCacheService.BatchWrite(access: access, requiresJournal: true)
+        let write = MarkdownCacheService.BatchWrite(access: access, requiresJournal: true, leavesEditedText: leavesEditedText)
         var journalStays = false
         var saved = false
         defer {
@@ -560,7 +563,7 @@ extension LibraryViewModel {
         let generated: MarkdownCacheService.GeneratedCache
         do {
             guard let made = try MarkdownCacheService.generateReportedCacheAnalyzeAndStamp(
-                for: &updated, replacingEditedText: true, decidingEncoding: true,
+                for: &updated, replacingEditedText: !leavesEditedText, decidingEncoding: true,
                 adoptingTableCommas: choice.reloadedFile != nil, batch: write
             ) else {
                 reloaded?.putBack()
@@ -751,6 +754,13 @@ extension LibraryViewModel {
             }
         }
         return nil
+    }
+
+    /// A switch leaves both a recorded edit and an editor's unacknowledged
+    /// save alone. After a stop the package record can be ahead of the row.
+    nonisolated static func hasEditedText(_ book: Book, access: MaintenanceFileAccess) throws -> Bool {
+        if BookTextEditSessions.recordedEdit(of: book, access: access) != nil { return true }
+        return try unwrittenText(of: book, access: access) != nil
     }
 
     /// Keeps the text `book`'s content.md holds beside it before the re-read

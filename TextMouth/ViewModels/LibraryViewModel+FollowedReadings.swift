@@ -165,7 +165,7 @@ extension LibraryViewModel {
                 // Read so already: before a quit stopped the pass, or by a
                 // sync since it began.
                 if reading.isReading(of: book) { return .changed }
-                let stays = book.isPasswordProtected || (try? Self.unwrittenText(of: book, access: access)) != nil
+                let stays = book.isPasswordProtected || (try? Self.hasEditedText(book, access: access)) == true
                 return stays ? .kept : nil
             }
         }
@@ -192,6 +192,11 @@ extension LibraryViewModel {
             return .changed
         case .failure(let reason):
             DiagnosticLog.event(.storage, "\(choice.logTag): \(book.title): not read again (\(reason))") // l10n: no (debug log text)
+            // A save between the first check and the write is kept for
+            // good, just as one already here is. Never queue it as damage.
+            if isRefused, await OffMainWork.run({ (try? Self.hasEditedText(book, access: access)) == true }) {
+                return .kept
+            }
             return isRefused ? .refused : .waits
         }
     }
