@@ -96,6 +96,9 @@ package final class SheetBookWriter {
     /// The open sheet's name, written as its heading with its first row;
     /// nil once written, or for a sheet without a heading.
     private var pendingHeading: String?
+    /// The print margins of visible sheets, heard once where they change.
+    /// Wait for a row before counting them as heard, as for the heading.
+    private var printMargins = MarginTracker()
     /// Whether a sheet is open.
     private var isInSheet = false
     /// The open sheet's hidden columns, counted from 0.
@@ -125,11 +128,15 @@ package final class SheetBookWriter {
     /// Begins a sheet named `name`, which becomes its heading; nil for a
     /// file that is one unnamed table. `hiddenColumns` (counted from 0) and
     /// the cells `merges` covers are left out of every row.
-    package func beginSheet(named name: String?, hiddenColumns: IndexSet = IndexSet(), merges: SheetMergedRanges = SheetMergedRanges()) {
+    package func beginSheet(
+        named name: String?, hiddenColumns: IndexSet = IndexSet(), merges: SheetMergedRanges = SheetMergedRanges(),
+        margins: [MarginText] = []
+    ) {
         endSheet()
         sheetCount += 1
         isInSheet = true
         pendingHeading = name.map(Self.singleLine).flatMap { $0.isEmpty ? nil : $0 }
+        printMargins.begin(margins)
         self.hiddenColumns = hiddenColumns
         self.merges = merges
         rowsWritten = 0
@@ -217,11 +224,16 @@ package final class SheetBookWriter {
         try checkSize()
     }
 
-    /// Writes the open sheet's heading before the first thing it holds.
+    /// A sheet's heading and any printed words come before its rows.
+    /// Neither supplies column names or counts towards the row limit.
     private func writePendingHeading() {
-        guard let heading = pendingHeading else { return }
-        appendParagraph("# " + MarkdownLiteral.escaped(heading))
-        pendingHeading = nil
+        if let heading = pendingHeading {
+            appendParagraph("# " + MarkdownLiteral.escaped(heading))
+            pendingHeading = nil
+        }
+        if printMargins.isWaiting {
+            for line in printMargins.take(page: nil) { appendParagraph(MarkdownLiteral.escaped(line)) }
+        }
     }
 
     /// Adds `paragraph`, already Markdown, after a blank line.

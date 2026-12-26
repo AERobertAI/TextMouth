@@ -9,6 +9,41 @@ final class XLSXReaderTests: XCTestCase {
 
     // MARK: - Sheets
 
+    /// The printed words follow the sheet's name, even without a merged
+    /// range to make the layout reader look past the rows. The first sheet
+    /// with words gets them, never the empty or hidden ones before it.
+    func testPrintHeadersAndFootersFollowTheDocumentSwitch() throws {
+        let rows = "<row>\(xlsxText("A1", "Boxes"))</row>"
+        let settings = """
+            <pageSetup useFirstPageNumber="1" firstPageNumber="7"/>
+            <headerFooter differentFirst="true">
+              <oddHeader>&amp;L&amp;"Arial,Bold"&amp;12Orders &amp;&amp; returns&amp;R23 April</oddHeader>
+              <firstHeader>&amp;CDispatch desk</firstHeader>
+              <evenHeader>Inactive even header</evenHeader>
+              <oddFooter>&amp;L&amp;KFF0000Call ahead&amp;R&amp;P</oddFooter>
+              <firstFooter>&amp;D&amp;T&amp;F&amp;Z&amp;N</firstFooter>
+            </headerFooter>
+            """
+        let sheets = [
+            XLSXTestSheet(name: "Empty", rows: "", after: settings),
+            XLSXTestSheet(name: "Hidden", rows: rows, after: settings, state: "hidden"),
+            XLSXTestSheet(name: "May", rows: rows, after: settings),
+            XLSXTestSheet(name: "June", rows: rows, after: settings),
+            XLSXTestSheet(name: "July", rows: rows, after: """
+                <headerFooter differentOddEven="1">
+                  <oddHeader>&amp;A inventory</oddHeader><evenFooter>Check the seals</evenFooter>
+                  <firstFooter>Inactive first footer</firstFooter>
+                </headerFooter>
+                """),
+        ]
+        XCTAssertEqual(try xlsxLines(sheets: sheets), ["# May", "Boxes", "# June", "Boxes", "# July", "Boxes"])
+        let reading = try MarginReading.$current.withValue(.headersAndFooters) { try xlsxLines(sheets: sheets) }
+        XCTAssertEqual(reading, [
+            "# May", "Header: Dispatch desk", "Header: Orders & returns, 23 April", "Footer: Call ahead", "Page 7", "Boxes",
+            "# June", "Boxes", "# July", "Header: July inventory", "Footer: Check the seals", "Boxes",
+        ])
+    }
+
     /// The sheets are read in the workbook's order, each under its name,
     /// without the hidden and very hidden ones and the ones with no words.
     func testSheetsInOrderWithoutHiddenAndEmptyOnes() throws {
