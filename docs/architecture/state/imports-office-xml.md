@@ -35,6 +35,7 @@ A run's text is split at its line feeds by `String.splitAtLineFeeds()`, which fi
   - the run's w:rFonts (w:ascii, else w:hAnsi), else
   - its character style's, else
   - its paragraph style's (the default paragraph style's when it names none), else
+  - its table's style's, else
   - the document defaults'.
 
   Each goes through w:basedOn within one kind of style, stopping on a loop.
@@ -42,7 +43,7 @@ A run's text is split at its line feeds by `String.splitAtLineFeeds()`, which fi
   Its parseFontTable catches every error but ImportCancelled, so a missing, damaged, or refused part loses only the character sets.
   A w:char is up to four hexadecimal digits and nothing else (a sign once reached Unicode.Scalar and would have trapped); anything else, and a code no table settles, is a space.
   A hidden, deleted, or moved-from run's symbol is not read, and the first run of a note in the reference style (its custom mark) is skipped.
-  Not done: a table style's font, a theme-only font, w:cs and w:eastAsia fonts.
+  Not done: a font that only a table style's conditional formatting names, a theme-only font, w:cs and w:eastAsia fonts.
 - Tracked changes: the w:t of a w:del and everything in w:moveFrom are not read; inserted and moved-to text is.
 - Notes: footnotes.xml then endnotes.xml go through the same converter (readsNotes) after the body, skipping the separator, continuationSeparator, and continuationNotice entries, and only the notes that DOCXNoteReferences records for a reference the converter read, in the file's order.
   Both w:customMarkFollows and a note's first run in a reference style are the mark and are not read.
