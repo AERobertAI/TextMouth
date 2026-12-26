@@ -270,11 +270,11 @@ extension LibraryFeedsPresenter {
             feedInfo = nil
         }
         return Task {
-            // Before any work is stopped, and again after waiting for it.
+            // Before any work is stopped, and again after each wait, the engine's own for the imports included.
             guard stillHolds(), await library.readyForRemoval(Array(library.feedItemRows(of: feedID).downloaded.values)),
                   stillHolds() else { return }
             do throws(FeedDeleteError) {
-                guard let outcome = try await center.deleteFeed(feedID) else { return }
+                guard let outcome = try await center.deleteFeed(feedID, stillAgreed: stillHolds) else { return }
                 say(FeedWording.deletedFeed(outcome, noun: noun, keptParts: partsKept), afterAlert: true, in: context)
             } catch {
                 refuse(message: FeedWording.deleteFeedRefused(error, title: feed.title, mode: terms.mode))

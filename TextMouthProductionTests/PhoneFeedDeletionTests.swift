@@ -190,6 +190,28 @@ final class PhoneFeedDeletionTests: XCTestCase {
         }
     }
 
+    /// Delete Feed… waits for the imports under way too, and a Trash setting changed during that wait keeps the feed as well.
+    func testDeleteFeedAsksOfTheTrashAgainAfterTheImports() async throws {
+        let service = ConfigService.shared
+        let setting = service.config.moveToTrashInsteadOfDeleting
+        defer { service.config.moveToTrashInsteadOfDeleting = setting }
+        service.config.moveToTrashInsteadOfDeleting = true
+        let episode = try await OpenEpisode(self, label: "PhoneDeleteFeedTrashChanges")
+        let center = episode.world.center
+        let imports = await episode.world.holdImports(self)
+        let question = try XCTUnwrap(episode.presenter.deleteFeedConfirmation(for: episode.feed.id, in: episode.context))
+        episode.presenter.confirm(question, in: episode.context)
+        await waitFor("Delete Feed… waits for the imports") { center.downloads.isClosed(episode.feed.id) }
+
+        service.config.moveToTrashInsteadOfDeleting = false
+        imports.release()
+
+        await waitFor("the refusal") { episode.presenter.notice != nil }
+        XCTAssertEqual(episode.takeRefusal(), RemovalText.libraryChanged)
+        XCTAssertNotNil(center.store.record(of: episode.feed.id))
+        XCTAssertTrue(FileManager.default.fileExists(atPath: episode.book.filePath))
+    }
+
     // MARK: - The Questions
 
     /// Delete Download asks, as the other removals do, while the episode is open or plays, and nothing closes or goes before
