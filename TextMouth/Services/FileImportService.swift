@@ -796,8 +796,6 @@ struct ZipImportResult {
     /// then holds the only copy of (`ImportedBook.tookOnlyPartOfOriginal`):
     /// the ZIP is neither deleted nor offered for deletion.
     var tookOnlyPartOfABook = false
-    /// A book staged successfully can still lose its place to a duplicate at insertion.
-    var pendingCompanions: [PendingArchiveCompanion] = []
 
     /// Whether the batch ran to its end without bringing a book into the
     /// library and without anything in it failing: every book it found was
@@ -2936,8 +2934,7 @@ enum FileImportService {
                 skippedDuplicates: imported.skippedDuplicates,
                 skippedUnproven: imported.skippedUnproven,
                 nonBookFiles: candidates.nonBookFiles,
-                tookOnlyPartOfABook: imported.tookOnlyPartOfABook,
-                pendingCompanions: imported.pendingCompanions
+                tookOnlyPartOfABook: imported.tookOnlyPartOfABook
             )
         }
         if let cancellation = result.cancellation {
@@ -3103,8 +3100,8 @@ enum FileImportService {
     /// Library Only retained, by taking that one back where it is. A package
     /// that cannot be identified is listed among the failures.
     /// - Parameters:
-    ///   - companionFiles: the files discovery set aside for these books.
-    ///     Without a directory listing, look beside the files directly.
+    ///   - companionFiles: the files that the search of the archive found
+    ///     to belong beside these books.
     ///   - existingHashes: the checksums of the books the library holds; a
     ///     file known by one of them is skipped as a duplicate.
     ///   - existingBookIDs: the books the library lists; a package whose
@@ -3133,7 +3130,7 @@ enum FileImportService {
     ///     given as each step on the book's package begins.
     static func importSupportedFiles(
         _ supportedFiles: [URL],
-        companionFiles: [URL]? = nil,
+        companionFiles: [URL] = [],
         toFolder folderPath: String,
         existingHashes: Set<String> = [],
         existingBookIDs: Set<UUID> = [],
@@ -3155,8 +3152,9 @@ enum FileImportService {
         // successful import can account for a shared companion (B284).
         var skippedDuplicates = 0
         var companions = ArchiveCompanions(files: companionFiles)
-        // Keep the proof with the hash for later copies of this recording.
-        var verifiedAudio: [String: ArchiveRecording] = [:]
+        // The library's recordings whose files were read, by checksum, for
+        // the transcripts beside further copies of them.
+        var verifiedAudio: [String: Book] = [:]
         // Whether one of them may not be in the library after all (B254).
         var skippedUnproven = false
         var tookOnlyPartOfABook = false
@@ -3181,8 +3179,7 @@ enum FileImportService {
                 cancellation: cancellation,
                 skippedDuplicates: skippedDuplicates,
                 skippedUnproven: skippedUnproven,
-                tookOnlyPartOfABook: tookOnlyPartOfABook,
-                pendingCompanions: companions.pending
+                tookOnlyPartOfABook: tookOnlyPartOfABook
             )
         }
 
@@ -3239,7 +3236,7 @@ enum FileImportService {
             }
             if isKnownChecksum || isListedBook {
                 skippedDuplicates += 1
-                companions.record(beside: fileURL, verified: hash.flatMap { verifiedAudio[$0] })
+                companions.note(beside: fileURL, cameIn: false, copy: hash.flatMap { verifiedAudio[$0] })
                 // A package can hold another file of the listed book, and
                 // places, notes and an edited text of its own.
                 if package != nil { skippedUnproven = true }
@@ -3262,10 +3259,10 @@ enum FileImportService {
                 seenHashes.insert(imported.book.md5Hash)
                 seenBookIDs.insert(imported.book.id)
                 books.append(imported.book)
-                companions.record(beside: fileURL, takenBy: imported.book.id)
+                companions.note(beside: fileURL, cameIn: true)
                 // A second folder can hold the same recording and captions.
                 if imported.book.format.isAudio {
-                    verifiedAudio[imported.book.md5Hash] = ArchiveRecording(imported.book)
+                    verifiedAudio[imported.book.md5Hash] = imported.book
                 }
                 if imported.tookOnlyPartOfOriginal { tookOnlyPartOfABook = true }
                 if let left = imported.archiveLeftovers, !left.otherBooks.isEmpty {

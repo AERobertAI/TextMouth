@@ -24,89 +24,44 @@ struct CollectionImportObservers {
     var batch: ((ZipImportProgress) -> Void)?
 }
 
-/// The recording whose bytes the import verified. Never trust a library
-/// row alone, or a transcript in a package that is no longer listed.
-struct ArchiveRecording: Equatable, Sendable {
-    let id: UUID
-    let package: URL
-    let hash: String
-
-    /// Keep only what the caption comparison and the final insertion need.
-    init(_ book: Book) {
-        id = book.id
-        package = book.tmbDirectory
-        hash = book.md5Hash
-    }
-}
-
-/// An extracted file may belong to several recordings. Only one needs to
-/// join the library. Keep their IDs until insertion, never an extraction URL.
-struct PendingArchiveCompanion {
-    let name: String
-    let owners: Set<UUID>
-}
-
-/// What the imported books took or reported themselves, and what a
-/// skipped duplicate left behind, in either order (B284).
+/// The files in an archive that belong beside its books, and those of them that the library has now: what an imported book
+/// took along, and a transcript that the library's copy of a recording has already (B284). The others keep the archive.
 struct ArchiveCompanions {
-    private var files: [URL] = []
-    private var owners: [String: Set<UUID>] = [:]
-    private let stems: Set<String>?
+    /// Every one that the search of the archive found, spelled as on the disk.
+    private let files: [URL]
+    /// The paths of those that the library has.
+    private var inLibrary: Set<String> = []
 
-    /// Start with the files discovery actually saw. A lookup alone can
-    /// miss a differently spelled correction file or Kindle page file.
-    init(files: [URL]? = nil) {
-        stems = files.map { Set($0.map(Self.stem)) }
-        for file in files ?? [] { note(file, takenBy: nil) }
-    }
+    /// Begins with `files`, none of which the library has yet.
+    init(files: [URL]) { self.files = files }
 
-    /// Match within one folder. Only disk lookups, below, settle the actual case.
+    /// Two files of one folder have the same stem when only their endings and capitals differ.
     private static func stem(_ file: URL) -> String {
         CompanionFiles.caseFolded(file.deletingPathExtension().path)
     }
 
-    /// URL bases may differ between enumeration and lookup. Use the stored path.
-    private mutating func note(_ file: URL, takenBy id: UUID?) {
-        let path = file.path
-        if owners[path] == nil {
-            files.append(file)
-            owners[path] = []
-        }
-        if let id { owners[path]?.insert(id) }
-    }
-
-    /// Use the same lookups as staging. Keep the spelling on disk, even
-    /// when the volume found the file under another capitalization.
-    mutating func record(beside file: URL, takenBy id: UUID? = nil, verified: ArchiveRecording? = nil) {
-        // No extra filesystem lookups for a batch of tracks alone.
-        if let stems, stems.isEmpty || !stems.contains(Self.stem(file)) { return }
-        let format = BookFormat.format(forExtension: file.pathExtension.lowercased())
-        guard format == .audio || format == .mobi else { return }
+    /// Notes what the library has of the files beside `file`, a book of the archive: all that its import takes when it
+    /// `cameIn`, by the lookups of the import itself, and otherwise the transcript that `copy`, the library's own, has too.
+    mutating func note(beside file: URL, cameIn: Bool, copy: Book? = nil) {
+        // An archive without any costs no look at the disk.
+        guard !files.isEmpty else { return }
         let folder = file.deletingLastPathComponent()
-        if format == .audio,
-           let caption = TranscriptPairing.besideFile(file).foundFile(forTrack: file.lastPathComponent) {
-            let owner = id ?? (Self.holdsCaption(caption, in: verified) ? verified?.id : nil)
-            note(folder.appendingPathComponent(caption.name), takenBy: owner)
+        let format = BookFormat.format(forExtension: file.pathExtension.lowercased())
+        if format == .audio, let caption = TranscriptPairing.besideFile(file).foundFile(forTrack: file.lastPathComponent),
+           cameIn || Self.holds(caption, in: copy) {
+            inLibrary.insert(folder.appendingPathComponent(caption.name).path)
         }
-        if let other = format == .audio ? OwnAudioConverter.companion(of: file) : KindlePageFile.companion(of: file) {
-            let name = (try? other.resourceValues(forKeys: [.nameKey]))?.name ?? other.lastPathComponent
-            note(folder.appendingPathComponent(name), takenBy: id)
-        }
+        guard cameIn, let other = format == .audio ? OwnAudioConverter.companion(of: file)
+            : format == .mobi ? KindlePageFile.companion(of: file) : nil else { return }
+        // The lookup can have found it under other capitals.
+        let name = (try? other.resourceValues(forKeys: [.nameKey]))?.name ?? other.lastPathComponent
+        inLibrary.insert(folder.appendingPathComponent(name).path)
     }
 
-    /// Files no imported book took. A failed attachment already has its own notice.
+    /// The files that are only in the archive. One that a book refused has a notice of its own.
     var leftOut: [ZipImportFailure] {
-        let unused = files.filter { owners[$0.path]?.isEmpty == true }
-        return unused.map { ZipImportFailure.companion($0.lastPathComponent) }
+        files.filter { !inLibrary.contains($0.path) }.map { ZipImportFailure.companion($0.lastPathComponent) }
             .sortedStably { $0.fileName.localizedStandardCompare($1.fileName) == .orderedAscending }
-    }
-
-    /// A duplicate found at insertion can still leave one of these files behind.
-    var pending: [PendingArchiveCompanion] {
-        files.compactMap { file in
-            guard let ids = owners[file.path], !ids.isEmpty else { return nil }
-            return PendingArchiveCompanion(name: file.lastPathComponent, owners: ids)
-        }
     }
 
     /// A mixed archive imports each book separately. No such import takes
@@ -143,12 +98,10 @@ struct ArchiveCompanions {
 
     /// Compare exactly what attaching the caption would store, including word timings.
     /// A missing, damaged, truncated or stale transcript cannot prove a match.
-    private static func holdsCaption(
-        _ caption: TranscriptPairing.FoundFile, in verified: ArchiveRecording?
-    ) -> Bool {
-        guard let verified, case .found(let transcript) = TranscriptStore.read(from: verified.package),
+    private static func holds(_ caption: TranscriptPairing.FoundFile, in copy: Book?) -> Bool {
+        guard let copy, case .found(let transcript) = TranscriptStore.read(from: copy.tmbDirectory),
               transcript.files.count == 1, let track = transcript.files.first,
-              track.fingerprint.digest == verified.hash,
+              track.fingerprint.digest == copy.md5Hash,
               let document = try? TimedTextReader.read(fileAt: caption.url, as: caption.format),
               document.skippedCueCount == 0, document.cutCueCount == 0 else { return false }
         return track.sentences == document.sentences

@@ -1219,21 +1219,13 @@ extension LibraryViewModel {
         // list (B284). Keep a sent archive just as we keep a chosen one.
         let lateDuplicates = result.books.count - acceptedBooks.count
         let foundNothing = result.foundNoNewBook && result.skippedDuplicates == 0
-        // A verified recording can have left the library while the batch ran.
-        // A shared caption needs only one owner, including on Inbox recovery.
-        var wholeIn = acceptedIDs
-        let leftBehind = result.pendingCompanions.compactMap { file -> ZipImportFailure? in
-            guard let owner = file.owners.first(where: listedIDs.contains) else { return .companion(file.name) }
-            wholeIn.insert(owner)
-            return nil
-        }
-        let whole = !result.keepsOriginal && !foundNothing && lateDuplicates == 0 && leftBehind.isEmpty
+        let whole = !result.keepsOriginal && !foundNothing && lateDuplicates == 0
         let kept = endImport(
-            of: [originalURL] + request.laterVolumes, wholeIn: whole ? Array(wholeIn) : nil
+            of: [originalURL] + request.laterVolumes, wholeIn: whole ? Array(acceptedIDs) : nil
         )
         // VoiceOver counts only the books that joined.
         let progressResult = ZipImportResult(
-            books: acceptedBooks, failures: result.failures + leftBehind,
+            books: acceptedBooks, failures: result.failures,
             notices: result.notices.filter { acceptedIDs.contains($0.bookID) }, lacksSound: result.lacksSound,
             incompleteBooks: result.incompleteBooks, cancellation: result.cancellation,
             skippedDuplicates: result.skippedDuplicates + lateDuplicates,
@@ -1249,7 +1241,7 @@ extension LibraryViewModel {
             // library, so the title says what the batch left out.
             presentAlert(
                 failureSummary,
-                title: ImportProgressWording.zipAlertTitle(for: leftBehind.isEmpty ? result : progressResult, addedBooks: acceptedBooks.count),
+                title: ImportProgressWording.zipAlertTitle(for: result, addedBooks: acceptedBooks.count),
                 keeping: kept
             )
         } else if progressResult.foundNoNewBook {

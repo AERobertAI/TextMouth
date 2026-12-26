@@ -322,37 +322,18 @@ final class PhoneSentFilesTests: XCTestCase {
         try importDuplicateTrack(withTranscript: true, existingEnd: "799")
     }
 
-    /// The recording was verified on the import queue. Before insertion the
-    /// listener removed it. Its transcript can no longer release a sent ZIP.
-    func testRemovedRecordingCannotVouchForItsTranscript() throws {
-        let model = try makeLibrary()
-        let (archive, track) = try mixedArchive(withTranscript: true)
-        defer { try? FileManager.default.removeItem(at: archive) }
-        try Data("WEBVTT\n\n00:00.000 --> 00:00.800\nPlatform two.\n".utf8)
-            .write(to: track.deletingPathExtension().appendingPathExtension("vtt"))
-        let existing = try FileImportService.importFile(from: track)
-        defer { try? FileManager.default.removeItem(at: existing.tmbDirectory) }
-        let result = try FileImportService.importZip(
-            from: archive, existingHashes: [existing.md5Hash], match: { _ in .heldAudio(ArchiveRecording(existing)) }
-        )
-        XCTAssertFalse(result.keepsOriginal)
-        XCTAssertEqual(result.skippedDuplicates, 1)
-        try verifyArchiveStays(archive, after: result, in: model)
-        let message = try XCTUnwrap(model.errorMessage)
-        XCTAssertEqual(message.components(separatedBy: "Talk.VTT").count, 2, message)
-    }
-
     /// A later failure or cancellation cannot swallow the earlier skipped
     /// caption, nor cause a second announcement that the original stayed.
     func testStoppedBatchStillReportsTheSkippedCaption() throws {
         let folder = try makeSandboxDirectory("Stopped")
         let audio = folder.appendingPathComponent("Talk.wav")
         let broken = folder.appendingPathComponent("Broken.txt")
-        try Data().write(to: folder.appendingPathComponent("Talk.srt"))
+        let caption = folder.appendingPathComponent("Talk.srt")
+        try Data().write(to: caption)
         for stops in [true, false] {
             let cancellation = ImportCancellation()
             let result = FileImportService.importSupportedFiles(
-                [audio, broken], toFolder: "", existingHashes: ["Talk.wav"],
+                [audio, broken], companionFiles: [caption], toFolder: "", existingHashes: ["Talk.wav"],
                 progress: { step in
                     if stops && step == .importing(done: 1, total: 2, skippedDuplicate: true) { cancellation.cancel() }
                 },
@@ -388,8 +369,7 @@ final class PhoneSentFilesTests: XCTestCase {
         model.library = Library(books: [existing])
         try verifyArchiveStays(archive, after: result, in: model)
         let message = try XCTUnwrap(model.errorMessage)
-        XCTAssertEqual(message.components(separatedBy: "Talk.VTT").count, 2, message)
-        XCTAssertFalse(message.contains("Index.txt"), message)
+        XCTAssertTrue(message.contains("The original file was kept, because"), message)
         XCTAssertEqual(model.library.books.filter { $0.format == .audio }.map(\.id), [existing.id])
         XCTAssertFalse(TranscriptStore.hasTranscript(of: existing))
     }
@@ -422,18 +402,16 @@ final class PhoneSentFilesTests: XCTestCase {
         let wave = folder.appendingPathComponent("Talk.wav")
         let mp3 = folder.appendingPathComponent("Talk.mp3")
         let tracks = [wave, mp3]
-        try Data().write(to: folder.appendingPathComponent("Talk.vtt"))
-        let id = UUID()
+        let caption = folder.appendingPathComponent("Talk.vtt")
+        try Data().write(to: caption)
         for (skipped, taken) in [(wave, mp3), (mp3, wave)] {
-            var companions = ArchiveCompanions()
-            companions.record(beside: skipped)
-            companions.record(beside: taken, takenBy: id)
+            var companions = ArchiveCompanions(files: [caption])
+            companions.note(beside: skipped, cameIn: false)
+            companions.note(beside: taken, cameIn: true)
             XCTAssertTrue(companions.leftOut.isEmpty)
-            XCTAssertEqual(companions.pending.count, 1)
-            XCTAssertEqual(companions.pending.first?.owners, [id])
         }
-        var companions = ArchiveCompanions()
-        for track in tracks { companions.record(beside: track) }
+        var companions = ArchiveCompanions(files: [caption])
+        for track in tracks { companions.note(beside: track, cameIn: false) }
         XCTAssertEqual(companions.leftOut.map(\.fileName), ["Talk.vtt"])
     }
 

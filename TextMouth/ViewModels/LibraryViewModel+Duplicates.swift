@@ -106,7 +106,7 @@ extension LibraryViewModel {
             case .isTheFiles:
                 // Prefer a recording if another format happens to have the same bytes.
                 if case .heldAudio = match { break }
-                match = book.format.isAudio ? .heldAudio(ArchiveRecording(book)) : .held
+                match = book.format.isAudio ? .heldAudio(book) : .held
             case .isUnproven, nil: if match == .none { match = .unproven }
             case .isAnothers: break
             }
