@@ -126,7 +126,6 @@ extension ReaderViewModel {
     func stopTranscriptPlay() {
         guard transcriptPlay != nil else { return }
         chapterPlaybackGeneration += 1
-        speechService.stop()
         releaseNarrationVoice()
         isCurrentlyPaused = false
         isCurrentlyPlaying = false
@@ -136,6 +135,10 @@ extension ReaderViewModel {
     /// including when a spoken chapter reached its natural end.
     func releaseNarrationVoice() {
         transcriptPlay = nil
+        // A plain stop keeps rendered audio for a resume. The next play
+        // here starts from the recording clock and may never use speech
+        // again. Drop both the chapter string and its rendered samples.
+        speechService.releaseSpeech()
         speechService.restoreEngineVolume()
         speechService.setSpeedRealtime(settingsViewModel.wordsPerMinute)
         speechService.setPitchRealtime(settingsViewModel.pitchMultiplier)

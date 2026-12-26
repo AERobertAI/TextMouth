@@ -1122,6 +1122,7 @@ final class TranscriptTextTests: XCTestCase {
         XCTAssertTrue(reader.speechService.isSpeaking)
         reader.chooseNarrationText(false)
         XCTAssertFalse(reader.speechService.isSpeaking)
+        XCTAssertTrue(reader.speechService.currentText.isEmpty)
         XCTAssertTrue(reader.audioPlaybackService.isPlaying)
         XCTAssertEqual(reader.currentCharacterOffset, 32)
         let previousEnd = reader.audioPlaybackService.onPlaybackFinished
@@ -1153,6 +1154,7 @@ final class TranscriptTextTests: XCTestCase {
         end()
         XCTAssertEqual(reader.currentChapterIndex, 1)
         XCTAssertNil(reader.narrationSpeech)
+        XCTAssertTrue(reader.speechService.currentText.isEmpty)
         XCTAssertTrue(reader.usesAudioPlayer)
         end()
         XCTAssertFalse(reader.hasFinishedBook)
