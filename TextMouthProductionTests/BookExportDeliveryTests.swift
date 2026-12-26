@@ -177,6 +177,34 @@ final class BookExportDeliveryTests: XCTestCase {
 
     // MARK: - An export through each delivery
 
+    /// A package can hold transcript.json before it has the Markdown made
+    /// from it. A text conversion must name the missing text even when a
+    /// second book succeeds. Copying the JSON itself still works.
+    func testATranscriptWithoutMarkdownSaysWhyItsTextIsMissing() throws {
+        let sandbox = try makeSandboxDirectory("Transcript Without Markdown")
+        let json = sandbox.appendingPathComponent(TextMouthPaths.transcriptFileName)
+        let bytes = Data("{}".utf8)
+        try bytes.write(to: json)
+        let book = Book(title: "Minutes", format: .audio, filePath: json.path, md5Hash: "")
+        let file = BookExportFile(source: .copy(json), path: "Minutes - Transcript.json", byteCount: Int64(bytes.count))
+        let item = BookExportItem(kind: .transcript, folderName: nil, files: [file], fileInCloud: nil)
+        let offer = BookExportOffer(book: book, items: [item], isPackageInCloud: false)
+        let destination = sandbox.appendingPathComponent("Chosen", isDirectory: true)
+        let other = try makeConvertedOffer(in: sandbox)
+
+        let written = BookExportService.export(
+            [offer, other], kinds: [.transcript, .markdown], conversions: [.transcript: .markdown], to: destination
+        )
+
+        XCTAssertEqual(written.exported.map(\.lastPathComponent), ["Harbour - Text.md"])
+        XCTAssertEqual(written.failures.map(\.name), ["Minutes - Transcript.md"])
+        XCTAssertTrue(BookExportWording.finished(written, folderName: "Chosen").contains("The transcript's Markdown text is unavailable."))
+        XCTAssertFalse(FileManager.default.fileExists(atPath: destination.appendingPathComponent("Minutes").path))
+        let copied = BookExportService.export([offer], kinds: [.transcript], to: destination)
+        XCTAssertEqual(copied.failures, [])
+        XCTAssertEqual(try Data(contentsOf: XCTUnwrap(copied.exported.first)), bytes)
+    }
+
     /// An export through the coordinated copy writes the book's file under the
     /// name the plan chose: a name that is taken is followed by a number, and
     /// the file that was there is untouched.

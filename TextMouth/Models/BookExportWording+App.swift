@@ -210,6 +210,12 @@ extension BookExportWording {
         InterfaceText.line("bookExport.noTimedTranscriptReason", "The book has no timed transcript to write as captions.")
     }
 
+    /// A text writer needs the transcript's Markdown even if its JSON is here.
+    static var noTranscriptTextReason: String {
+        // Translators: Why the transcript could not be exported as text. Markdown is the name of the source format.
+        InterfaceText.line("bookExport.noTranscriptTextReason", "The transcript's Markdown text is unavailable.")
+    }
+
     /// What the picker's hint says while `format` is chosen: what reads the
     /// format, and how its captions are laid out.
     static func transcriptChoiceHint(for format: TranscriptExportFormat) -> String {

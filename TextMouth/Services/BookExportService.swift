@@ -1228,24 +1228,27 @@ enum BookExportService {
         }
     }
 
-    /// The captions asked of `offers` that cannot be made, each a failure
-    /// a listener hears with the export's end (S4): a book whose Transcript
-    /// item holds its Markdown but no transcript.json, as when its
-    /// transcript was set aside as unusable, has no timed transcript to
-    /// write, and would otherwise be skipped in silence. One whose
-    /// transcript.json is only in the cloud is left in the cloud instead
-    /// (`plan`), and one in the cloud as a whole is not asked here.
-    private static func captionsWithoutATranscript(
+    /// A transcript can have only one of its two files. Name the missing
+    /// source when the chosen conversion needs it, even among successful
+    /// books. The plan already reports items left in the cloud.
+    private static func missingTranscriptSources(
         _ offers: [BookExportOffer],
         kinds: Set<BookExportKind>,
         conversions: [BookExportKind: BookExportConversion]
     ) -> [BookExportFailure] {
         guard kinds.contains(.transcript), let conversion = conversions[.transcript],
-              case .timedText = conversion else { return [] }
+              conversion.applies(to: .transcript) else { return [] }
         return offers.compactMap { offer in
             guard !offer.isPackageInCloud, let item = offer.item(.transcript), !item.isInCloud,
-                  item.transcriptInCloud == nil, !item.files.contains(where: isTranscriptFile) else { return nil }
+                  files(of: item, for: offer.book, conversions: conversions).isEmpty else { return nil }
             let name = "\(fileNameStem(for: offer.book.title)) - Transcript.\(conversion.fileExtension)"
+            if case .text = conversion {
+                return BookExportFailure(
+                    name: name, reason: BookExportWording.noTranscriptTextReason,
+                    logReason: "the transcript's Markdown text is unavailable" // l10n: no (debug log, stays English)
+                )
+            }
+            guard item.transcriptInCloud == nil else { return nil }
             return BookExportFailure(
                 name: name, reason: BookExportWording.noTimedTranscriptReason,
                 logReason: "the book has no timed transcript to write as captions" // l10n: no (debug log, stays English)
@@ -1327,7 +1330,7 @@ enum BookExportService {
     ) -> BookExportOutcome {
         let (files, booksInCloud) = plan(offers, kinds: kinds, conversions: conversions, in: destination)
         var outcome = BookExportOutcome(destination: destination, booksInCloud: booksInCloud)
-        outcome.failures += captionsWithoutATranscript(offers, kinds: kinds, conversions: conversions)
+        outcome.failures += missingTranscriptSources(offers, kinds: kinds, conversions: conversions)
         outcome.failures += missingTracks(offers, kinds: kinds, conversions: conversions)
         // The format the books' audio is exported in too, which a list of its headings names (FMT30).
         var audio: AudioExportConversion?
