@@ -2390,11 +2390,26 @@ extension BraillePageAnalyzerTests {
     /// A bare xii still belongs to the text when only two cells separate
     /// it from the previous word. A print page number needs three (BF 2016 §1.11.2).
     func testABareRomanNumeralNeedsThePrintPageGap() {
+        /// Fill a 40-cell line up to the chosen gap before its numeral.
+        func page(_ number: String, gap: Int, braille: String) -> [String] {
+            let words = String(repeating: "A", count: max(0, 40 - gap - number.count))
+            return formatsPage(print: number, braille: braille, words)
+        }
         let number = "XII"
-        let text = String(repeating: "A", count: 40 - 2 - number.count)
-        let structure = bookStructure([formatsPage(print: number, braille: "#A", text)])
+        let structure = bookStructure([page(number, gap: 2, braille: "#A")])
         XCTAssertNil(structure.pages.first?.printPageNumber)
         XCTAssertTrue(structure.blocks.contains { $0.text.contains(cells(number)) })
+
+        // A lone XII would also stay for lack of a sequence. Establish
+        // one first, then vary only the gap before the next number.
+        let start = [formatsPage(print: "XII", braille: "#A"), formatsPage(print: "XIII", braille: "#B")]
+        let next = "XIV"
+        for gap in [2, 3] {
+            let book = bookStructure(start + [page(next, gap: gap, braille: "#C")])
+            let expected = cellsOrNil(["XII", "XIII", gap == 3 ? next : nil])
+            XCTAssertEqual(book.pages.map(\.printPageNumber), expected, "gap \(gap)")
+            XCTAssertEqual(book.blocks.contains { $0.text.contains(cells(next)) }, gap == 2, "gap \(gap)")
+        }
     }
 
     /// Without the position on the page to go by, a braille page label
