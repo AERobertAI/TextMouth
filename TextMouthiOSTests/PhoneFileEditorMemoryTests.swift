@@ -132,6 +132,48 @@ final class PhoneFileEditorMemoryTests: XCTestCase {
         }
     }
 
+    /// If the parent sheet disappears during Save, its last draft must
+    /// outlive both the field and the completion of the older save.
+    func testClosingTheCleanupSheetDuringSaveKeepsTheNewerRules() async throws {
+        try TestMachine.skipUnlessGitHubRunner("UIKit editor input")
+        let folder = try makeSandboxDirectory("ClosingRules")
+        let hub = PhoneFileEditorHub()
+        hub.announce = { _ in XCTFail("Spoke for a dismissed editor") }
+        hub.announceAfterClosing = hub.announce
+        let drafts = PhoneFileEditorDrafts(folder: { folder })
+        hub.drafts = drafts
+        hub.isCleanUpSheetOpen = true
+        let field = UITextView(usingTextLayoutManager: true)
+        let box = PhoneEditableTextBox()
+        box.view = field
+        let submitted = "Two rules."
+        let latest = "Three rules."
+        var closes = 0
+        let document = PhoneFileEditorDocument(
+            kind: .cleanupRules, title: "Rules", text: "One rule.",
+            save: { [weak hub] text in
+                XCTAssertEqual(text, submitted)
+                field.text = latest
+                hub?.isCleanUpSheetOpen = false
+                // The dismissed field is no longer available when Save
+                // reports its success. Only the on-disk draft remains.
+                box.view = nil
+                return .saved(announcement: nil)
+            },
+            close: { closes += 1 }
+        )
+        _ = await hub.editCleanupRules { .success(document) }
+        let editor = try XCTUnwrap(hub.screen)
+        box.connect(to: editor)
+        field.text = submitted
+        await editor.save(submitted)
+        XCTAssertNil(hub.screen)
+        XCTAssertFalse(field.isEditable)
+        XCTAssertEqual(closes, 1)
+        let kept = await drafts.draft(for: .cleanupRules)
+        XCTAssertEqual(kept?.text, latest)
+    }
+
     /// Removes the books the test imported.
     override func tearDown() async throws {
         try? FileManager.default.removeItem(at: TextMouthPaths.libraryDir.appendingPathComponent(folderPath, isDirectory: true))

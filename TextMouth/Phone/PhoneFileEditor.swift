@@ -327,6 +327,13 @@ final class PhoneFileEditorModel: ObservableObject, Identifiable {
         }
         let outcome = await document.save(text)
         isSaving = false
+        // The Clean Up sheet can take the editor away during this save.
+        // Its draft may already belong to a reopened editor. Finish the
+        // document's work without deleting that draft or speaking over it.
+        if isClosed {
+            await document.close()
+            return
+        }
         switch outcome {
         case .saved(let announcement):
             // A large book takes seconds to check. A later keystroke,
@@ -369,15 +376,29 @@ final class PhoneFileEditorModel: ObservableObject, Identifiable {
         await close(saying: nil)
     }
 
+    /// Stop the field and its draft timer synchronously. A SwiftUI update
+    /// can arrive after document.close has suspended.
+    private func endEditing() {
+        isClosed = true
+        stopEditing()
+    }
+
+    /// The sheet that presents Edit Rules is going away. Keep the text
+    /// before losing its view. A save in progress finishes the document
+    /// itself, after its write returns.
+    fileprivate func leaveKeepingDraft() {
+        guard !isClosed else { return }
+        keepDraftNow()
+        endEditing()
+        if !isSaving { Task { [document] in await document.close() } }
+    }
+
     /// Closes the editor, once: the draft goes, since its text was saved or
     /// given up; the document ends what it began; and `finished` hears what
     /// to say.
     private func close(saying announcement: String?) async {
         guard !isClosed else { return }
-        isClosed = true
-        // Do this synchronously after checking the last keystroke. A
-        // SwiftUI update can arrive after document.close has suspended.
-        stopEditing()
+        endEditing()
         drafts?.remove(document.kind)
         await document.close()
         finished(self, announcement)
@@ -435,8 +456,8 @@ final class PhoneFileEditorHub: ObservableObject {
     /// from opening.
     var isCleanUpSheetOpen = false {
         didSet {
-            guard !isCleanUpSheetOpen, screen(overCleanUpSheet: true) != nil else { return }
-            keepDraftNow()
+            guard !isCleanUpSheetOpen, let editor = screen(overCleanUpSheet: true) else { return }
+            editor.leaveKeepingDraft()
             screen = nil
         }
     }
