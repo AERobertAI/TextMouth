@@ -57,6 +57,9 @@ final class PhoneBookManifestEditing {
         /// The digest of a save not taken that the manifest may still hold;
         /// nil while it holds what TextMouth took or wrote.
         var refusedDigest: String?
+        /// The digest of what the manifest holds as far as this editor knows: what it read, saved, or put back. Save
+        /// writes over nothing else, and over a save of its own also where that one waits for tracks still to come.
+        var heldDigest: String
     }
 
     /// The sessions of the manifests being edited.
@@ -133,7 +136,7 @@ final class PhoneBookManifestEditing {
             }
             return .failure(PhoneFileEditorRefusal(BookManifestEditWording.openFailed(bookTitle: book.title, reason: reason)))
         }
-        edits[bookID] = OpenEdit(library: library, lease: lease, takenBytes: bytes)
+        edits[bookID] = OpenEdit(library: library, lease: lease, takenBytes: bytes, heldDigest: FingerprintHasher.md5.digestOfData(bytes))
         return .success(PhoneFileEditorDocument(
             kind: .manifest(bookID),
             title: PhoneFileEditorWording.manifestTitle(bookTitle: book.title),
@@ -217,16 +220,15 @@ final class PhoneBookManifestEditing {
         let data = Data(text.utf8)
         let digest: String
         do {
-            let taken = edit.takenBytes
-            let refused = edit.refusedDigest
+            let held = edit.heldDigest
             digest = try await OffMainWork.runThrowing {
-                let expected = refused ?? FingerprintHasher.md5.digestOfData(taken)
-                try Self.write(data, asManifestOf: book, sessions: sessions, notingIt: false, onlyOver: expected)
+                try Self.write(data, asManifestOf: book, sessions: sessions, notingIt: false, onlyOver: held)
                 return FingerprintHasher.md5.digestOfData(data)
             }
         } catch {
             return .refused(BookManifestEditWording.cannotBegin(bookTitle: book.title, reason: error.localizedDescription))
         }
+        if edits[bookID]?.lease === lease { edits[bookID]?.heldDigest = digest }
         let found = await results.check(bookID, on: sessions.queue) { sessions.scheduleCheck(of: book) }
         // A replacement can land between our write and the session's
         // check. Report success or restore only for our own exact bytes.
@@ -322,6 +324,7 @@ final class PhoneBookManifestEditing {
         // Still the same refusal: a later check may have found another meanwhile.
         if isSettled, edits[bookID]?.lease === edit.lease, edits[bookID]?.refusedDigest == refused {
             edits[bookID]?.refusedDigest = nil
+            edits[bookID]?.heldDigest = FingerprintHasher.md5.digestOfData(taken)
         }
     }
 

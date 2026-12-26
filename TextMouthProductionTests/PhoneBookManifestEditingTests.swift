@@ -160,6 +160,25 @@ final class PhoneBookManifestEditingTests: XCTestCase {
         XCTAssertFalse(fixture.world.library.isBookBusyForSync(fixture.book.id))
     }
 
+    /// A save waits while tracks of the book are still in the sync folder, and the manifest holds it meanwhile. Save again
+    /// once they are here goes over it: it is this editor's own, no other device's.
+    func testSaveAgainOnceTheTracksAreHereIsTaken() async throws {
+        let fixture = try makeFixture("Manifest Waits For Tracks")
+        let document = try await open(fixture)
+        let book = fixture.book
+        try book.writeSyncPointer(away: [book.bookFileURL.lastPathComponent + "/04.wav"])
+        let early = await document.save(#"{"tracks":["03.wav","02.wav","01.wav"]}"#)
+        XCTAssertEqual(early, .refused(BookManifestEditWording.inCloud(bookTitle: book.title)))
+
+        try FileManager.default.removeItem(at: book.tmbDirectory.appendingPathComponent(StorePointer.fileName))
+        let text = #"{"tracks":["02.wav","03.wav","01.wav"]}"#
+        let again = await document.save(text)
+        XCTAssertEqual(again, .saved(announcement: BookManifestEditWording.updated))
+        XCTAssertEqual(try manifestText(of: book), text)
+        await document.close()
+        XCTAssertEqual(try manifestText(of: book), text)
+    }
+
     /// A callback from an old sheet belongs to that sheet alone. Cancel
     /// keeps the lease while it asks, and Discard releases it.
     func testLateSaveAndCloseCannotUseTheNextSheetsLease() async throws {
