@@ -62,6 +62,7 @@ The rich text reader (RTFDocumentReader, written from Microsoft's RTF 1.9.1 spec
 1. html(of:as:includesPages:) picks the file: for an .rtfd that is a folder, the file named TXT.rtf (matched without regard to case; a link, or no such file, is TextutilConverter.Failure.unreadable(.rtfd)), and otherwise the file itself.
    DocumentByteLimit.contents(of:) reads it (empty is FileImportError.noTextToRead, past the limit DocumentTooLargeError), and TextutilSourceCheck.beginsAsRTF must find {\rtf at its start, else Failure.unreadable.
    An rtfd's attachments are never opened and do not count toward the limit.
+   `RTFInterpreter` reads each at its place (DR17): a picture as one without a description, any other file as a line that names it (`RTFAttachmentWording`).
 2. RTFTokenizer turns the bytes into group starts and ends, control words (names of at most 32 letters, parameters of at most 10 digits clamped to 32 bits), control symbols, \'hh bytes, and runs of text.
    It skips the bytes of a \binN, and a \binN that claims more bytes than remain ends the document.
 3. RTFInterpreter walks the tokens with its own array for the group stack, so no recursion follows the file's depth; a nesting of more than 10,000 groups (deepestNesting) throws Failure.unreadable(.rtf).

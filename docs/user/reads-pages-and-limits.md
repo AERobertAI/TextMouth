@@ -199,7 +199,7 @@ The iPhone finds pages and tables, and holds to the limits, as the Mac does, sin
 - Each text file of a DAISY book, in a ZIP or in a folder, may hold up to 64 MB.
   An audio file may be of any size: a folder has no limit, and a ZIP that holds audio may unpack to 8 GB in all.
   In a ZIP that a password protects, an audio file may hold up to 256 MB, and the whole DAISY book 512 MB.
-- For an .rtfd the limit is on its text file, TXT.rtf, alone: the attachments are not read, and do not count toward it.
+- For an .rtfd the limit is on its text file, TXT.rtf, alone: attached files are [named, not opened](what-textmouth-reads.md#rich-text-word-6-to-word-2003-opendocument-text-and-word-2003-xml), and do not count toward it.
 
 ## How the Library window names a format
 <!-- id: how-library-window-names-format; keys: Format column, displayName, Kindle Book, Rich Text, Word Document; src: TextMouth/Models/Book.swift -->
