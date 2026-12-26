@@ -193,7 +193,9 @@ enum AudioAnalysisFailures {
     fileprivate static func signature(of book: Book) -> String? {
         let audio = book.bookFileURL
         var files = [audio]
-        if FolderContents.isFolder(audio) {
+        // FileStamp already measures an RTFD's document and attachments.
+        // Looking for tracks there would yield no stamp and no crash note.
+        if book.format.isAudio, FolderContents.isFolder(audio) {
             files = (try? AudioBookParser.audioFiles(in: audio, scan: .package)) ?? []
             if let manifest = AudioManifestLocation.find(in: audio) { files.append(manifest.url) }
         }

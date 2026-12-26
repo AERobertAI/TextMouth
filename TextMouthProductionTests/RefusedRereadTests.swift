@@ -421,6 +421,18 @@ final class RefusedRereadTests: XCTestCase {
         XCTAssertFalse(ReadingNotes.closedTextMouth(sheet))
     }
 
+    /// An RTFD is a folder without tracks. Its document and attachments
+    /// still identify a reading that must wait until its source changes.
+    func testARichTextFolderKeepsItsReadingNoteUntilAnAttachmentChanges() throws {
+        let book = try makeBook("With attachments", format: .rtfd, file: Data("Document".utf8))
+        let attachment = book.bookFileURL.appendingPathComponent("Notes.txt")
+        try Data("Notes".utf8).write(to: attachment)
+        try endTextMouth(whileReading: book)
+        XCTAssertTrue(ReadingNotes.closedTextMouth(book))
+        try Data("More notes".utf8).write(to: attachment)
+        XCTAssertFalse(ReadingNotes.closedTextMouth(book))
+    }
+
     /// A quit, or the iPhone app leaving the screen, takes the notes away, and writes none until the app is back: the system may end
     /// it then, which is no book's fault.
     func testLeavingTextMouthBlamesNoBook() throws {
