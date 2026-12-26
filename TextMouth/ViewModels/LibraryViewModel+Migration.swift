@@ -655,9 +655,9 @@ extension LibraryViewModel {
     /// `RereadJournal`), and each conversion of audio that a stop left with a
     /// converted file beside its source is settled
     /// (`settleStoppedConversions(access:)`). Then each pass on a
-    /// background queue: first, once for each library, the titles and
-    /// authors edited by hand before FR17 kept in their books' manifests,
-    /// queued at once on the manifest sessions' queue, so it comes before
+    /// background queue: first, once for each library, the titles, authors
+    /// and details typed before manifests took them kept in their books'
+    /// manifests, queued at once on the manifest sessions' queue, so it comes before
     /// every look at a manifest, a reader's included
     /// (`keepHandEditedTitlesInManifestsOnce`); beside them all, once for
     /// each library, its Ogg audio converted to AAC, a book at a time

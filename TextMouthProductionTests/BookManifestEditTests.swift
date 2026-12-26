@@ -1430,6 +1430,51 @@ final class BookManifestEditTests: XCTestCase {
         )
     }
 
+    /// A series typed before manifests gave one (0.6.13) outlives the launch
+    /// that first reads the manifest's, and the number beside it goes with
+    /// it. What nobody typed is the manifest's, and so is the title: the pass
+    /// of titles was made before, so another in the manifest is a later edit.
+    /// Afterwards the manifest's series wins as well.
+    func testASeriesTypedBeforeManifestsGaveOneSurvivesTheUpdate() async throws {
+        let world = try makeIntegrationWorld("Outside Manifest Typed Series")
+        let book = try world.makeSilentAudioBook(
+            title: "Harbour Pilots",
+            trackDurations: [0.2, 0.2],
+            manifest: #"{"title": "Harbour Pilots, Annotated", "series": "Old Watch", "seriesNumber": "4", "narrator": "Ines Okafor"}"#
+        )
+        world.library.updateBook(id: book.id) { row in
+            row.title = "Harbour Pilots, Revised"
+            row.details[.series] = "Tide Watch"
+            row.markEditedByHand([.title, .series])
+        }
+        let manifest = try XCTUnwrap(AudioManifestLocation.find(in: book.bookFileURL)).url
+        LibraryPersistenceService.flushPendingSave()
+        let preferences = makeSandboxedPreferences("Manifest Typed Series")
+        preferences.set(1, forKey: LibraryViewModel.manifestHandEditsKeptKey(in: preferences))
+        let editor = makeEditor()
+        defer { editor.editor.endAll() }
+        let announcements = AnnouncementCapture()
+        defer { announcements.stop() }
+        /// The row's title, series, number and narrator.
+        func shown() -> [String] {
+            guard let row = world.library.bookByID(book.id) else { return [] }
+            return [row.title] + Book.MetadataField.details.map { row.details[$0] ?? "" }
+        }
+
+        let first = await launch(world, editor: editor, preferences: preferences)
+
+        XCTAssertEqual(first, LibraryViewModel.ManifestHandEditsOutcome(kept: 1, waiting: 0))
+        XCTAssertEqual(shown(), ["Harbour Pilots, Annotated", "Tide Watch", "", "Ines Okafor"])
+        let kept = try AudioManifest.decoded(from: Data(contentsOf: manifest))
+        XCTAssertEqual([kept.title, kept.series, kept.seriesNumber, kept.narrator], ["Harbour Pilots, Annotated", "Tide Watch", "", "Ines Okafor"])
+
+        try save(#"{"series": "Night Watch", "seriesNumber": "2"}"#, to: manifest)
+        let second = await launch(world, editor: editor, preferences: preferences)
+
+        XCTAssertNil(second, "The one-time pass was made again")
+        XCTAssertEqual(shown(), ["Harbour Pilots, Annotated", "Night Watch", "2", "Ines Okafor"])
+    }
+
     /// Makes the launch's one-time pass and then its look at every book of
     /// tracks, as the launch makes them, waiting for each, and returns what
     /// the pass did: nil when it was made already.
