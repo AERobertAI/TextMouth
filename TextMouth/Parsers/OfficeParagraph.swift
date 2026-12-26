@@ -302,6 +302,15 @@ package struct OfficeOpenList {
     }
 }
 
+/// A table being read.
+package struct OfficeOpenTable {
+    /// Whether its style ends its page (`fo:break-after`).
+    let startsPageAfter: Bool
+    /// The paragraphs of the cell open, if a file repeats the cell, to be
+    /// read again for each repeat.
+    var repeatedCell: (times: Int, paragraphs: [OfficeOpenParagraph])?
+}
+
 /// Where paragraphs are being collected: the main text, or the notes that
 /// follow it. Each has its own builder, so a note in the middle of a
 /// paragraph does not break the paragraph.
@@ -309,14 +318,8 @@ package final class OfficeFlow {
     /// Builds the blocks: it gathers the words, places the pages, groups
     /// the cells of a table, and keeps the budget (`RTFBlockBuilder`).
     package var builder: RTFBlockBuilder
-    /// How many tables are open: a table inside a cell is read into the
-    /// cell around it.
-    package var tableDepth = 0
-    /// Whether each open table's style ends its page (`fo:break-after`).
-    package var tablesStartPageAfter: [Bool] = []
-    /// The paragraphs of the cell open, if a file repeats the cell, to be
-    /// read again for each repeat.
-    package var repeatedCell: (times: Int, paragraphs: [OfficeOpenParagraph])?
+    /// The tables open, outermost first.
+    var tables: [OfficeOpenTable] = []
     /// The notes of the paragraphs written in this flow, in file order: the
     /// notes of a note follow it.
     package var committedNotes: [OfficeFlow] = []

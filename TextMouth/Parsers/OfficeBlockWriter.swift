@@ -63,11 +63,17 @@ package final class OfficeBlockWriter {
     /// The most pages that can wait (a file cannot make a loop of them).
     private static let mostPendingBreaks = 1_000
 
+    /// How deep a table is still a table: the words of one nested deeper are
+    /// read into the cell around it.
+    private let deepestTable: Int
+
     /// Prepares to gather the blocks of a document, with pages if
-    /// `includesPages`, and no more than `limit` bytes of text.
-    package init(includesPages: Bool, limit: Int64) {
+    /// `includesPages`, no more than `limit` bytes of text, and tables nested
+    /// as far as `deepestTable`.
+    package init(includesPages: Bool, limit: Int64, deepestTable: Int = 1) {
         self.includesPages = includesPages
         self.limit = limit
+        self.deepestTable = deepestTable
         main = OfficeFlow(includesPages: includesPages, limit: limit)
         flow = main
     }
@@ -81,13 +87,13 @@ package final class OfficeBlockWriter {
     /// any are read, follow the notes.
     /// - Throws: `DocumentTooLargeError`.
     package func finish() throws -> (blocks: [RTFBlock], pageBreaks: Int) {
-        var blocks = try main.builder.finish(lastParagraph: .body, inTable: false)
+        var blocks = try main.builder.finish(lastParagraph: .body, depth: 0)
         // A picture's description is no part of a paragraph's text, so the
         // guess neither counts it nor makes a heading of it.
         if !hasHeadings { blocks = RTFSizeHeadings.apply(to: blocks) }
         let notes = Self.notes(of: main)
         for note in notes.filter({ !$0.isComment }) + notes.filter(\.isComment) {
-            blocks += try note.builder.finish(lastParagraph: .body, inTable: false)
+            blocks += try note.builder.finish(lastParagraph: .body, depth: 0)
         }
         return (blocks, main.builder.pageBreaks)
     }
@@ -208,7 +214,7 @@ package final class OfficeBlockWriter {
         startsPageAfter: Bool = false,
         isHiddenByStyle: Bool = false
     ) {
-        let allowsPages = flow.tableDepth == 0 && flow.paragraphs.isEmpty
+        let allowsPages = flow.tables.isEmpty && flow.paragraphs.isEmpty
         var paragraph = OfficeOpenParagraph(kind: kind, run: run)
         paragraph.startsPageAfter = startsPageAfter && allowsPages
         paragraph.isHiddenByStyle = isHiddenByStyle
@@ -288,10 +294,10 @@ package final class OfficeBlockWriter {
                 beginPage(requiresText: false)
             }
         }
-        try flow.builder.finishParagraph(paragraph.kind, inTable: flow.tableDepth > 0)
+        try flow.builder.finishParagraph(paragraph.kind, depth: min(flow.tables.count, deepestTable))
         // Only a heading with words is a heading: one whose words are all
         // hidden writes none, and does not turn off the guess at headings.
-        if hasWords, flow.tableDepth == 0, flow === main, case .heading = paragraph.kind { hasHeadings = true }
+        if hasWords, flow.tables.isEmpty, flow === main, case .heading = paragraph.kind { hasHeadings = true }
         // The notes of a paragraph that is read are read, after the text.
         flow.committedNotes += paragraph.notes
         if !isWordless { paragraphSincePendingBreak = true }
@@ -302,16 +308,21 @@ package final class OfficeBlockWriter {
         for item in paragraph.deferred { try run(item) }
     }
 
+    /// The innermost table open, when it is not too deep to be one.
+    private var table: Int? {
+        flow.tables.count <= deepestTable ? flow.tables.indices.last : nil
+    }
+
     /// Keeps a copy of `paragraph` for each repeat of the cell open, when a
     /// file repeats it (`table:number-columns-repeated`).
     private func record(_ paragraph: OfficeOpenParagraph) throws {
-        guard flow.tableDepth == 1, flow.repeatedCell != nil else { return }
+        guard let table, flow.tables[table].repeatedCell != nil else { return }
         var copy = paragraph
         // The notes would be read once more, and what is anchored in it was
         // written with it.
         copy.notes = []
         copy.deferred = []
-        flow.repeatedCell?.paragraphs.append(copy)
+        flow.tables[table].repeatedCell?.paragraphs.append(copy)
     }
 
     /// Writes what waited with a paragraph.
@@ -320,38 +331,33 @@ package final class OfficeBlockWriter {
         case .paragraph(var paragraph):
             try write(&paragraph, atEnd: true)
         case .beginTable(let startsPage, let startsPageAfter):
-            if flow.tableDepth == 0, startsPage { beginPage() }
-            flow.tableDepth += 1
-            flow.tablesStartPageAfter.append(startsPageAfter)
+            if flow.tables.isEmpty, startsPage { beginPage() }
+            flow.tables.append(OfficeOpenTable(startsPageAfter: startsPageAfter))
         case .beginCell(let repeated):
             // A cell is repeated when a file asks, up to a limit.
-            if flow.tableDepth == 1, repeated > 1 {
-                flow.repeatedCell = (min(repeated, Self.mostRepeatedCells), [])
+            if let table, repeated > 1 {
+                flow.tables[table].repeatedCell = (min(repeated, Self.mostRepeatedCells), [])
             }
         case .endCell:
-            if flow.tableDepth == 1 {
-                let repeated = flow.repeatedCell
-                flow.repeatedCell = nil
-                try flow.builder.endCell()
-                if let repeated {
-                    for _ in 1..<repeated.times {
-                        for var again in repeated.paragraphs { try write(&again, atEnd: true) }
-                        try flow.builder.endCell()
-                    }
+            guard let table else { return }
+            let repeated = flow.tables[table].repeatedCell
+            flow.tables[table].repeatedCell = nil
+            try flow.builder.endCell(depth: table + 1)
+            if let repeated {
+                for _ in 1..<repeated.times {
+                    for var again in repeated.paragraphs { try write(&again, atEnd: true) }
+                    try flow.builder.endCell(depth: table + 1)
                 }
             }
         case .endRow:
-            if flow.tableDepth == 1 { try flow.builder.endRow() }
+            if let table { try flow.builder.endRow(depth: table + 1) }
             rowHasSoftBreak = false
         case .endTable:
-            guard flow.tableDepth > 0 else { return }
-            flow.tableDepth -= 1
-            let startsPageAfter = flow.tablesStartPageAfter.popLast() ?? false
-            guard flow.tableDepth == 0 else { return }
-            // The outermost table is closed in the builder by a paragraph that
-            // holds nothing, which also keeps it from joining one that follows.
-            try flow.builder.finishParagraph(.body, inTable: false)
-            if startsPageAfter { beginPage() }
+            guard let ended = flow.tables.popLast(), flow.tables.count < deepestTable else { return }
+            // The table is closed in the builder by a paragraph that holds
+            // nothing, which also keeps it from joining one that follows.
+            try flow.builder.finishParagraph(.body, depth: flow.tables.count)
+            if flow.tables.isEmpty, ended.startsPageAfter { beginPage() }
         }
     }
 
@@ -375,7 +381,7 @@ package final class OfficeBlockWriter {
     /// table has one, however many of its cells the layout broke. It begins a
     /// page even before the first words, and adds no space to the words.
     package func softPageBreak() {
-        if flow.tableDepth > 0 {
+        if !flow.tables.isEmpty {
             guard !rowHasSoftBreak else { return }
             rowHasSoftBreak = true
         }
@@ -408,16 +414,16 @@ package final class OfficeBlockWriter {
 
     /// Whether what begins now stands in the main text itself: in no note, no
     /// table, and no other paragraph.
-    var isInMainText: Bool { flow === main && flow.tableDepth == 0 && flow.paragraphs.isEmpty }
+    var isInMainText: Bool { flow === main && flow.tables.isEmpty && flow.paragraphs.isEmpty }
 
     // MARK: Tables
 
-    /// A table begins; one inside a cell is read into the cell around it,
-    /// and one inside a paragraph (in a text box) waits for it. Its style's
-    /// page breaks count only for a table outside a table and a paragraph.
+    /// A table begins; one inside a paragraph (in a text box) waits for it.
+    /// Its style's page breaks count only for a table outside a table and a
+    /// paragraph.
     /// - Throws: `DocumentTooLargeError`.
     package func beginTable(startsPage: Bool, startsPageAfter: Bool) throws {
-        let allowsPages = flow.tableDepth == 0 && flow.paragraphs.isEmpty
+        let allowsPages = flow.tables.isEmpty && flow.paragraphs.isEmpty
         try perform(.beginTable(startsPage: startsPage && allowsPages, startsPageAfter: startsPageAfter && allowsPages))
     }
 

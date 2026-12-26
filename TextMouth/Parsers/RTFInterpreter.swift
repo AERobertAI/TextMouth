@@ -251,7 +251,9 @@ package struct RTFInterpreter {
         let kind = paragraphKind(of: lastParagraphProperties)
         if case .heading = kind, builder.currentParagraphHasWords { hasNamedHeading = true }
         var document = RTFDocument()
-        document.blocks = try builder.finish(lastParagraph: kind, inTable: lastParagraphProperties.inTable)
+        document.blocks = try builder.finish(
+            lastParagraph: kind, depth: min(lastParagraphProperties.tableDepth, RTFBlockBuilder.deepestTable)
+        )
         // Text boxes anchored in the paragraph the document ended in
         document.blocks.append(contentsOf: pendingBoxBlocks)
         document.notes = noteBlocks + commentBlocks
@@ -454,6 +456,8 @@ package struct RTFInterpreter {
             }
         }
         if name == "fldrslt" { state.isInFieldResult = true }
+        // The look of a nested row, which holds the word that ends the row.
+        if name == "nesttableprops" { return nil }
         if let known = RTFDestination.named(name) { return known }
         return starred ? .skipped : nil
     }
@@ -702,7 +706,7 @@ package struct RTFInterpreter {
         try endNoteMarkWait(isParagraphStart: false)
         commentLead = nil
         // Whatever the note leaves open is closed as paragraphs of body text.
-        let blocks = try builder.finish(lastParagraph: .body, inTable: false)
+        let blocks = try builder.finish(lastParagraph: .body, depth: 0)
         let spent = builder.spentBytes
         builder = saved.builder
         listMarker = saved.listMarker
@@ -721,11 +725,13 @@ package struct RTFInterpreter {
 
     /// Writes the text boxes anchored in the paragraph or cell that has just
     /// ended, right after it, in its cell when it is in one.
-    /// - Parameter afterCell: whether a `\cell` ended it, so the cell is the
-    ///   last one of the row.
-    private mutating func writeBoxes(inTable: Bool, afterCell: Bool = false) {
+    /// - Parameters:
+    ///   - depth: how deep in tables that paragraph or cell is.
+    ///   - afterCell: whether a `\cell` ended it, so the cell is the last one
+    ///     of the row.
+    private mutating func writeBoxes(depth: Int, afterCell: Bool = false) throws {
         guard !isReadingSideText, !pendingBoxBlocks.isEmpty else { return }
-        builder.appendBoxBlocks(pendingBoxBlocks, inTable: inTable, afterCell: afterCell)
+        try builder.appendBoxBlocks(pendingBoxBlocks, depth: depth, afterCell: afterCell)
         pendingBoxBlocks = []
     }
 
@@ -1185,7 +1191,7 @@ package struct RTFInterpreter {
         case ansi, mac, pc, pca, ansicpg, deff
         case plain, b, i, v, deleted, mvf, f, fs, uc
         case line, lbr, par, pard, s, outlinelevel, ls, ilvl, intbl, itap
-        case cell, row, nestcell
+        case cell, row, nestcell, nestrow
         case page, pagebb, sect, sectd, sbkpage, sbkeven, sbkodd, sbknone, sbkcol
         case facingp, titlepg
 
@@ -1245,21 +1251,17 @@ package struct RTFInterpreter {
         case .outlinelevel: state.paragraph.outlineLevel = parameter
         case .ls: state.paragraph.listOverride = parameter
         case .ilvl: state.paragraph.listLevel = min(max(parameter ?? 0, 0), 8)
-        case .intbl: state.paragraph.inTable = true
-        case .itap: state.paragraph.inTable = (parameter ?? 1) > 0
+        case .intbl: state.paragraph.tableDepth = max(state.paragraph.tableDepth, 1)
+        case .itap: state.paragraph.tableDepth = max(parameter ?? 1, 0)
 
-        // Tables. A nested cell ends a paragraph of the cell it is in, and a
-        // nested row ends nothing: the words of a nested table stay in the
-        // cell around it.
-        case .cell:
+        // Tables. The words for a nested table's end say only that it is
+        // nested; the paragraph says how deep.
+        case .cell, .nestcell:
             try endNoteMarkWait(isParagraphStart: false)
-            try endCell()
-        case .row:
+            try endCell(depth: word == .cell ? 1 : max(state.paragraph.tableDepth, 2))
+        case .row, .nestrow:
             try endNoteMarkWait(isParagraphStart: false)
-            try endRow()
-        case .nestcell:
-            try endNoteMarkWait(isParagraphStart: false)
-            try endParagraph(inTable: true)
+            try endRow(depth: word == .row ? 1 : max(state.paragraph.tableDepth, 2))
 
         // Pages and sections
         case .page:
@@ -1324,28 +1326,32 @@ package struct RTFInterpreter {
     }
 
     /// `\par`: the paragraph ends.
-    private mutating func endParagraph(inTable forcedInTable: Bool = false) throws {
+    private mutating func endParagraph() throws {
         let properties = state.paragraph
         let kind = paragraphKind(of: properties)
         // A heading that holds no words (all hidden, say) names no heading
         if case .heading = kind, builder.currentParagraphHasWords { hasNamedHeading = true }
-        try builder.finishParagraph(kind, inTable: forcedInTable || properties.inTable)
-        writeBoxes(inTable: forcedInTable || properties.inTable)
+        let depth = min(properties.tableDepth, RTFBlockBuilder.deepestTable)
+        try builder.finishParagraph(kind, depth: depth)
+        try writeBoxes(depth: depth)
         listMarker = nil
     }
 
-    /// `\cell`: the cell ends.
-    private mutating func endCell() throws {
+    /// `\cell`, `\nestcell`: the cell of the table `depth` deep ends. In a
+    /// table too deep to be one, a paragraph of the cell around it ends.
+    private mutating func endCell(depth: Int) throws {
+        guard depth <= RTFBlockBuilder.deepestTable else { return try endParagraph() }
         // The cell's last paragraph is a paragraph of the table whatever
         // its properties say.
-        try builder.endCell(lastParagraph: paragraphKind(of: state.paragraph))
-        writeBoxes(inTable: true, afterCell: true)
+        try builder.endCell(lastParagraph: paragraphKind(of: state.paragraph), depth: depth)
+        try writeBoxes(depth: depth, afterCell: true)
         listMarker = nil
     }
 
-    /// `\row`: the row ends.
-    private mutating func endRow() throws {
-        try builder.endRow(lastParagraph: paragraphKind(of: state.paragraph))
+    /// `\row`, `\nestrow`: the row of the table `depth` deep ends.
+    private mutating func endRow(depth: Int) throws {
+        guard depth <= RTFBlockBuilder.deepestTable else { return }
+        try builder.endRow(lastParagraph: paragraphKind(of: state.paragraph), depth: depth)
         listMarker = nil
     }
 }

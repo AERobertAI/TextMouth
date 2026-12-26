@@ -1,0 +1,155 @@
+import XCTest
+@testable import TextMouthBase
+@testable import TextMouthExport
+@testable import TextMouthParsers
+
+// MARK: - One Markup for Word, Rich Text and OpenDocument
+
+/// A link, a table, the numbers of a list, and a line between two parts of the
+/// text read the same from a Word document, rich text, and OpenDocument text
+/// (FR125). The samples hold the markup that Word, LibreOffice, TextEdit, and
+/// TextMouth's own exports write.
+final class RichDocumentMarkupTests: XCTestCase {
+
+    // MARK: - Reading a File as the Import Does
+
+    /// A sample, and the name of what wrote it.
+    private typealias Sample = (name: String, url: URL)
+
+    /// The Markdown the import makes of the file at `url`, by its extension,
+    /// for a book whose cells are read with commas between them.
+    private func markdown(of url: URL) throws -> String {
+        try TableExtraction.$current.withValue(TableExtraction()) {
+            switch url.pathExtension {
+            case "docx": try DOCXParser.extractMarkdown(from: url)
+            case "rtf": try TextutilDocumentReader.extractMarkdown(from: url, bookFormat: .rtf)
+            default: try TextutilDocumentReader.extractMarkdown(from: url, bookFormat: .odt)
+            }
+        }
+    }
+
+    /// The document that `markdown` is, as Formatted Text and the exports have it.
+    private func document(_ markdown: String) throws -> ExportDocument {
+        try ExportDocumentWalker.document(fromMarkdown: markdown, book: ExportBookDetails(title: "Rope Work"))
+    }
+
+    /// Asserts that the import makes of each sample the document that
+    /// `expected` is in Markdown: the same blocks, whatever their spacing.
+    private func check(_ samples: [Sample], readAs expected: String, file: StaticString = #filePath, line: UInt = #line) throws {
+        let blocks = try document(expected).blocks
+        for sample in samples {
+            let read = try markdown(of: sample.url)
+            XCTAssertTrue(try document(read).blocks == blocks, "\(sample.name) is read as:\n\(read)", file: file, line: line)
+        }
+    }
+
+    /// The rich text file that holds `body`, after the tables in `head`.
+    private func rtf(_ body: String, head: String = "") throws -> URL {
+        let url = try makeSandboxDirectory("RichDocument").appendingPathComponent("Sample.rtf")
+        try Data((#"{\rtf1\ansi\ansicpg1252\deff0{\fonttbl{\f0 Helvetica;}}"# + head + "\n" + body + "}").utf8).write(to: url)
+        return url
+    }
+
+    /// The Word document that holds `body`; `links` are the addresses of its
+    /// relationships, by id.
+    private func docx(_ body: String, styles: String? = nil, numbering: String? = nil, links: [String: String] = [:]) throws -> URL {
+        let relationships = links.map { id, address in
+            "<Relationship Id=\"\(id)\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/hyperlink\" "
+                + "Target=\"\(address)\" TargetMode=\"External\"/>"
+        }
+        let part = "<Relationships xmlns=\"http://schemas.openxmlformats.org/package/2006/relationships\">\(relationships.joined())</Relationships>"
+        return try makeDOCXPackage(
+            document: docxDocumentXML(body), styles: styles, numbering: numbering, otherParts: ["word/_rels/document.xml.rels": part]
+        )
+    }
+
+    /// A paragraph of `words` in a Word document, and in an OpenDocument text.
+    private func wordParagraph(_ words: String) -> String { docxParagraph(docxRun(words)) }
+    private func openParagraph(_ words: String) -> String { "<text:p>\(words)</text:p>" }
+
+    /// The table of `rows`, whose cells hold markup, in a Word document, and in an OpenDocument text.
+    private func wordTable(_ rows: [[String]]) -> String { table(rows, ("w:tbl", "w:tr", "w:tc")) }
+    private func openTable(_ rows: [[String]]) -> String { table(rows, ("table:table", "table:table-row", "table:table-cell")) }
+
+    /// The table of `rows` in the elements named by `names`.
+    private func table(_ rows: [[String]], _ names: (table: String, row: String, cell: String)) -> String {
+        let cells = rows.map { $0.map { "<\(names.cell)>\($0)</\(names.cell)>" }.joined() }
+        return "<\(names.table)>" + cells.map { "<\(names.row)>\($0)</\(names.row)>" }.joined() + "</\(names.table)>"
+    }
+
+    // MARK: - Tables
+
+    /// A table in a cell of another: its rows stand between the words of the
+    /// row around it, each a paragraph.
+    func testATableInACellIsReadRowByRow() throws {
+        /// The sample's body, of paragraphs and tables that the two functions write.
+        func body(_ paragraph: (String) -> String, _ table: ([[String]]) -> String) -> String {
+            let vise = table([["Jaw", "Wooden"], ["Screw", "Steel"]].map { $0.map(paragraph) })
+            return table([[paragraph("Bench"), vise + paragraph("Keep it dry")], [paragraph("Awl"), paragraph("Piercing")]]) + paragraph("After")
+        }
+        // Word ends a nested row in a group of its own, which older programs
+        // skip, and writes paragraphs for them where a nested cell ends.
+        let instead = #"{\nonesttables\par }"#
+        let nested = [["Jaw", "Wooden"], ["Screw", "Steel"]].map { row in
+            row.map { #"\pard\intbl\itap2 {"# + $0 + #"\nestcell"# + instead + "}" }.joined()
+                + #"\pard\intbl\itap2 {{\*\nesttableprops\trowd \cellx2088\cellx4176\nestrow}"# + instead + "}"
+        }.joined()
+        let word = #"\trowd\cellx4320\cellx8748 \pard\plain\intbl {Bench\cell }"# + nested + #"\pard\intbl {Keep it dry\cell }"#
+            + #"\pard\intbl {\trowd\cellx4320\cellx8748\row }\pard\intbl {Awl\cell Piercing\cell }{\trowd\cellx4320\cellx8748\row }\pard {After\par }"#
+        let textEdit = #"""
+            \itap1\trowd \taflags0 \trgaph108\trleft-108 \clvertalc \cellx4320 \clvertalc \cellx8640
+            \pard\intbl\itap1\pardeftab720 Bench\cell
+            \itap2\trowd \taflags0 \cellx2160 \cellx4320
+            \pard\intbl\itap2 Jaw\nestcell
+            \pard\intbl\itap2 Wooden\nestcell \nestrow
+            \itap2\trowd \taflags0 \cellx2160 \cellx4320
+            \pard\intbl\itap2 Screw\nestcell
+            \pard\intbl\itap2 Steel\nestcell \lastrow\nestrow
+            \pard\intbl\itap1 Keep it dry\cell \row
+            \itap1\trowd \cellx4320 \cellx8640
+            \pard\intbl\itap1 Awl\cell
+            \pard\intbl\itap1 Piercing\cell \lastrow\row
+            \pard After\par
+            """#
+        try check([
+            ("Word document", docx(body(wordParagraph, wordTable))), ("OpenDocument", makeODT(body: body(openParagraph, openTable))),
+            ("Word's rich text", rtf(word)), ("TextEdit's rich text", rtf(textEdit)),
+        ], readAs: "Bench\n\nJaw, Wooden\n\nScrew, Steel\n\nKeep it dry\n\nAwl, Piercing\n\nAfter")
+    }
+
+    /// Tables nested deeper than a reader opens them, with a list of forty
+    /// levels in the innermost, keep every word in order.
+    func testTablesAndListsNestedTooDeepKeepTheirWords() throws {
+        let levels = 1...10
+        let lists = String(repeating: "<text:list><text:list-item>", count: 40) + openParagraph("Core")
+            + String(repeating: "</text:list-item></text:list>", count: 40)
+        /// Tables around `core`, each in a cell of the one before, between two paragraphs.
+        func body(_ core: String, _ paragraph: (String) -> String, _ table: ([[String]]) -> String) -> String {
+            levels.reversed().reduce(core) { inside, level in
+                table([[paragraph("In\(level)") + inside + paragraph("Out\(level)")]])
+            }
+        }
+        let rich = levels.map { #"\pard\intbl\itap\#($0) In\#($0)\par"# + "\n" }.joined() + #"\pard\intbl\itap10 Core\par"#
+            + levels.dropFirst().reversed().map { #"\pard\intbl\itap\#($0) Out\#($0)\nestcell\nestrow"# + "\n" }.joined()
+            + #"\pard\intbl Out1\cell\row\pard"#
+        let samples: [Sample] = try [
+            ("Word document", docx(body(wordParagraph("Core"), wordParagraph, wordTable))),
+            ("OpenDocument", makeODT(body: body(lists, openParagraph, openTable))), ("rich text", rtf(rich)),
+        ]
+        let words = levels.map { "In\($0)" } + ["Core"] + levels.reversed().map { "Out\($0)" }
+        for sample in samples {
+            let heard = try MarkdownDocParser.parseChapter(markdown: markdown(of: sample.url)).text
+            XCTAssertEqual(heard.split(whereSeparator: \.isWhitespace).map(String.init), words, sample.name)
+        }
+    }
+
+    /// A row of more cells than a Markdown table counts, which the file never
+    /// ends, is read in a moment, with every cell of it.
+    func testARowThatNeverEndsIsRead() throws {
+        let count = 70_000
+        let url = try rtf(#"\trowd\cellx1\pard\intbl "# + String(repeating: #"x\cell "#, count: count))
+        let read = try XCTUnwrap(finishing(within: 20, "an endless row") { try self.markdown(of: url) }).get()
+        XCTAssertEqual(read.utf8.lazy.filter { $0 == UInt8(ascii: "x") }.count, count)
+        XCTAssertFalse(read.contains("|"))
+    }
+}

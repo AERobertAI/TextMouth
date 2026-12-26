@@ -48,25 +48,11 @@ package enum RTFInline: Equatable {
     case picture(String)
 }
 
-/// Where a list item stands in its list.
-package struct RTFListPosition: Equatable {
-    /// The nesting depth (0 is the outermost list).
-    package var level: Int
-    /// Whether the list is numbered.
-    package var numbered: Bool
-}
-
 /// A paragraph's content.
 package struct RTFParagraph: Equatable {
     /// The paragraph's content, in order.
     package var inlines: [RTFInline] = []
-    /// For a paragraph in a table's cell that is a list item: its place in
-    /// its list, so that the cell writes the number or bullet a list item
-    /// has outside a table. (A list item outside a table is an
-    /// `RTFBlock.listItem` and carries it there.) Nil for any other
-    /// paragraph.
-    package var listItem: RTFListPosition?
-    /// The number the document gives the item. Nil for a bullet, or for
+    /// The number the document gives a list item. Nil for a bullet, or for
     /// an item the writer can count on from the one before.
     package var listNumber: Int?
     /// Whether it is a header or footer of the document's pages (DR16), which
@@ -119,9 +105,10 @@ package struct RTFParagraph: Equatable {
     }
 }
 
-/// A table: its rows of cells, each cell the paragraphs it holds.
+/// A table: its rows of cells, each cell the blocks it holds: paragraphs,
+/// list items, and the tables nested in it. No block in a cell is a heading.
 package struct RTFTable: Equatable {
-    package var rows: [[[RTFParagraph]]] = []
+    package var rows: [[[RTFBlock]]] = []
 }
 
 /// One block of the document's body, in order.

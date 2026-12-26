@@ -70,7 +70,7 @@ package enum RTFHTMLWriter {
             case .paragraph(let paragraph), .heading(let paragraph, _), .listItem(let paragraph, _, _):
                 return [paragraph]
             case .table(let table):
-                return table.rows.flatMap { $0.flatMap { $0 } }
+                return table.rows.flatMap { $0.flatMap(paragraphs(of:)) }
             }
         }
     }
@@ -180,9 +180,7 @@ package enum RTFHTMLWriter {
             picturesAfterItem = ""
         }
 
-        /// Writes a table: a cell holds a paragraph for each of its own, and
-        /// a cell's list items are lists, with the numbers or bullets they
-        /// have outside a table.
+        /// Writes a table, whose cells hold what the body does.
         private func write(_ table: RTFTable, to output: inout String) {
             output += "<table>\n"
             for row in table.rows {
@@ -195,17 +193,16 @@ package enum RTFHTMLWriter {
             output += "</table>\n"
         }
 
-        /// The HTML inside one cell. A cell's paragraphs are written as `p`
-        /// except for list items, which go through a writer of their own
-        /// (a list cannot continue out of its cell into the next).
-        private func html(ofCell paragraphs: [RTFParagraph]) -> String {
+        /// The HTML inside one cell, with a writer of its own: a list cannot
+        /// go on out of its cell into the next.
+        private func html(ofCell blocks: [RTFBlock]) -> String {
             var cellWriter = BlockWriter(writesPages: writesPages)
             var markup = ""
-            for paragraph in paragraphs {
-                if let item = paragraph.listItem {
-                    cellWriter.writeListItem(paragraph, level: item.level, numbered: item.numbered, to: &markup)
-                } else {
+            for block in blocks {
+                if case .paragraph(let paragraph) = block {
                     cellWriter.write(paragraph, to: &markup)
+                } else {
+                    cellWriter.write(block, to: &markup)
                 }
             }
             cellWriter.closeLists(in: &markup)

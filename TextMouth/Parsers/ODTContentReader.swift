@@ -108,7 +108,7 @@ package final class ODTContentReader: ODTXMLReader {
     package init(data: Data, file: String, sheet: ODTStyleSheet, includesPages: Bool, limit: Int64) {
         self.sheet = sheet
         collector = ODTStyleCollector(sheet: sheet)
-        writer = OfficeBlockWriter(includesPages: includesPages, limit: limit)
+        writer = OfficeBlockWriter(includesPages: includesPages, limit: limit, deepestTable: RTFBlockBuilder.deepestTable)
         super.init(data: data, file: file)
     }
 

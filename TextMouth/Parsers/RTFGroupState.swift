@@ -125,7 +125,7 @@ package enum RTFDestination: Equatable {
             "latentstyles", "xmlnstbl", "rsidtbl", "revtbl", "protusertbl", "userprops",
             "pgdsctbl", "template", "tc", "tcn", "xe", "txe", "rxe", "ftnsep", "ftnsepc",
             "ftncn", "aftnsep", "aftnsepc", "aftncn", "pn", "pntxta", "pntxtb",
-            "nesttableprops", "nonesttables", "wgrffmtfilter", "mmathPr", "mathPr",
+            "nonesttables", "wgrffmtfilter", "mmathPr", "mathPr",
             "listpicture", "stylerestrictions", "sp", "shpinst"
         ]
         for name in skippedNames { table[name] = .skipped }
@@ -146,8 +146,9 @@ package struct RTFParagraphProperties: Equatable {
     package var listOverride: Int?
     /// The paragraph's level in its list, `\ilvlN`.
     package var listLevel = 0
-    /// Whether the paragraph is in a table, `\intbl` or `\itapN`.
-    package var inTable = false
+    /// How deep in tables the paragraph is, `\itapN`: 0 outside them, 1 in a
+    /// cell (`\intbl`), 2 in a cell of a table in a cell.
+    package var tableDepth = 0
 }
 
 /// Everything a group inherits from the group around it and gives back when
