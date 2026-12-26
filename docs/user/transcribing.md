@@ -148,7 +148,7 @@ After a cleanup, an undo, or a new transcription, choose Edit Text again to edit
 
 A feed episode's transcript can be edited and cleaned up as any audiobook's can:
 - Edit Text in Default Editor, Edit Text With…, and Clean Up Transcript (Experimental)… are offered for a transcribed episode in its feed, in its row's menu and its reader's Book menu,
-- while Edit Audio…, Book Info's editing, and, for a feed's article, Edit Text still are not (see [Podcasts and article feeds](feed-commands.md)).
+- while Edit Audio…, Book Info's editing, and, for a feed's article, Edit Text still are not (see [Feed, episode, and article commands](feed-commands.md)).
 
 Your changes stay with the episode in its feed, even after its download is deleted; Delete Episode… and Delete Feed… delete them, and Move to Library… keeps them with the episode as a book.
 
@@ -239,7 +239,6 @@ On the iPhone, Settings has a Transcription section, after Pictures, which choos
 ## Transcripts that come from a file
 <!-- id: transcripts-that-come-from-file; keys: captions, subtitles, sidecar file, TranscriptSource; src: TextMouth/Services/OutsideTranscript.swift, TextMouth/Parsers/TimedText.swift, TextMouth/Parsers/LRCReader.swift, TextMouth/Parsers/TTMLReader.swift -->
 
-Part of version 0.4.2.
 A transcript need not be made by recognition.
 An audiobook can take one from a WebVTT (.vtt), SubRip (.srt), TTML (.ttml, .dfxp, .itt), or LRC (.lrc) file, on any macOS, and nothing is transcribed.
 
@@ -338,5 +337,5 @@ An audiobook can take one from a WebVTT (.vtt), SubRip (.srt), TTML (.ttml, .dfx
 ### Podcast transcripts
 <!-- id: podcast-transcripts; keys: Podcasting 2.0, episode download, chapters; src: TextMouth/Parsers/PodcastTranscriptReader.swift, TextMouth/Models/TranscriptionWording.swift -->
 
-- A podcast episode brings its own transcript and chapters when it downloads (see [Podcasts and article feeds](feed-listening-and-settings.md)).
+- A podcast episode brings its own transcript and chapters when it downloads (see [Listening on, feed settings, and transcripts](feed-listening-and-settings.md)).
 - Downloading an episode again replaces its own transcript with the new one, unless you made or changed the transcript yourself.
