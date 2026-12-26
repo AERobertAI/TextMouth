@@ -165,6 +165,13 @@ struct ImportedBook {
     /// was, an EPUB kept unpacked in one included).
     var originalKeptNotice: String? {
         if tookOnlyPartOfOriginal, let leftovers = archiveLeftovers {
+            if book.format == .braille {
+                // A BARD package lists its braille volumes. The usual
+                // DAISY notice would call it a different kind of book.
+                return SentenceWording.joined([
+                    ZipImportResult.originalKeptSentence, ArchiveLeftoversWording.notImported(leftovers.otherBooks)
+                ])
+            }
             return ArchiveLeftoversWording.originalKept(bookTitle: book.title, leftovers: leftovers)
         }
         if tookOnlyPartOfOriginal, !isFromFolder {
@@ -390,6 +397,7 @@ struct ImportedFileMetadata {
         from url: URL, format: BookFormat, fallbackTitle: String?,
         readingTextutilNames: Bool = false,
         daisyProvider: DAISYFileProvider? = nil,
+        bard: BardBraillePackage? = nil,
         brailleReading: (table: String, fileCode: String?)? = nil
     ) throws -> ImportedFileMetadata {
         var metadata = ImportedFileMetadata(title: fallbackTitle ?? url.deletingPathExtension().lastPathComponent)
@@ -420,11 +428,11 @@ struct ImportedFileMetadata {
             if readingTextutilNames, let named = try? TextutilDocumentReader.readMetadata(from: url, bookFormat: format) {
                 adopt(title: named.title, author: named.author)
             }
-        case .braille where BardBraillePackage.isPackage(at: url):
+        case .braille where bard != nil || BardBraillePackage.isPackage(at: url):
             // An NLS BARD braille book names its title, author, publisher,
             // date, language, and identifier in its package (FMT56), which a
             // BRF's title page is no match for.
-            if let named = try BardBraillePackage.readMetadata(from: url) {
+            if let named = try bard?.metadata ?? BardBraillePackage.readMetadata(from: url) {
                 adopt(title: named.title, author: named.author)
                 metadata.epub = named.epub
             }
@@ -795,8 +803,9 @@ struct ZipImportResult {
     var skippedDuplicates = 0
     /// Library matches to recheck at insertion, excluding repeats within the batch.
     var skippedLibraryHashes: Set<String> = []
-    /// Only the recording checked for a transcript can vouch for it, even among identical tracks (B312).
-    var skippedRecordingIDs: [String: UUID] = [:]
+    /// Each verified copy's ID. A second row with its checksum can have
+    /// different or missing files, including a missing transcript (B312).
+    var skippedBookIDs: [String: UUID] = [:]
     /// Whether one of those may not be there after all: the library's row has
     /// its checksum, and the book's files couldn't show that they are that
     /// file (B254); or it is a package, whose notes and places nothing has
@@ -1536,6 +1545,11 @@ enum FileImportService {
             // once, here, so the title page below is read with the table the
             // book will be read with, a guessed one included (brfguess).
             let brailleReading = try format == .braille ? Self.brailleReading(ofImportedBook: sourceURL) : nil
+            // Only a BARD package imports as braille directly from a ZIP.
+            // Read the package once for its names and the list of volumes
+            // that will be read. Other books need their own import (B261).
+            let bard = try format == .braille && package == nil && sourceURL.pathExtension.lowercased() == "zip"
+                ? BardBraillePackage.open(at: sourceURL) : nil
             // A textutil format is listed by its file's name until its text
             // is read: that one conversion names its title and author
             // (`publishReadableBook`), so none is run here.
@@ -1543,6 +1557,7 @@ enum FileImportService {
                 from: package?.entryURL ?? sourceURL,
                 format: format,
                 fallbackTitle: package?.untitledName ?? webPageTitle(of: sourceURL, format: format, web: web),
+                bard: bard,
                 brailleReading: brailleReading.map { (table: $0.table, fileCode: $0.fileCode) }
             )
             // A small part may have ended before the next periodic check.
@@ -1662,14 +1677,17 @@ enum FileImportService {
             // A DAISY package is copied file by file from its folder; an RTFD
             // is a folder, whole, which no import deletes.
             imported.isFromFolder = package != nil || isRTFDFolder(sourceURL)
-            // A DAISY ZIP is copied whole, and another book in it would be out of reach in this book's package (B261).
-            if format == .daisy, package == nil, let archive = Archive.openedForReading(at: sourceURL) {
-                let left = daisyArchiveLeftovers(
-                    of: ArchiveFileProvider(archive: archive), archiveName: (original ?? sourceURL).lastPathComponent, takingOnlyAudio: false
+            // A book beside the one read from a ZIP would be out of reach
+            // inside that book's package, even though the ZIP is copied whole.
+            let archiveName = (original ?? sourceURL).lastPathComponent
+            if let bard {
+                imported.archiveLeftovers = bardArchiveLeftovers(of: bard, archiveName: archiveName)
+            } else if format == .daisy, package == nil, let archive = Archive.openedForReading(at: sourceURL) {
+                imported.archiveLeftovers = daisyArchiveLeftovers(
+                    of: ArchiveFileProvider(archive: archive), archiveName: archiveName, takingOnlyAudio: false
                 )
-                imported.tookOnlyPartOfOriginal = !left.isEmpty
-                imported.archiveLeftovers = left
             }
+            if let left = imported.archiveLeftovers { imported.tookOnlyPartOfOriginal = !left.isEmpty }
             imported.isFromWeb = web != nil
             imported.notice = joinedNotices(narrationNotice, imported.notice)
             if let pageFileNotice {
@@ -2965,7 +2983,7 @@ enum FileImportService {
                 cancellation: imported.cancellation,
                 skippedDuplicates: imported.skippedDuplicates,
                 skippedLibraryHashes: imported.skippedLibraryHashes,
-                skippedRecordingIDs: imported.skippedRecordingIDs,
+                skippedBookIDs: imported.skippedBookIDs,
                 skippedUnproven: imported.skippedUnproven,
                 nonBookFiles: candidates.nonBookFiles,
                 tookOnlyPartOfABook: imported.tookOnlyPartOfABook,
@@ -3188,8 +3206,9 @@ enum FileImportService {
         var skippedDuplicates = 0
         var skippedLibraryHashes: Set<String> = []
         var companions = ArchiveCompanions(files: companionFiles)
-        // The library's recordings whose files were read, by checksum, for
-        // the transcripts beside further copies of them.
+        // Keep the ID for insertion and Inbox cleanup. Only a recording's
+        // transcript needs its whole row, also for repeats within the batch.
+        var skippedBookIDs: [String: UUID] = [:]
         var verifiedAudio: [String: Book] = [:]
         // Whether one of them may not be in the library after all (B254).
         var skippedUnproven = false
@@ -3204,6 +3223,15 @@ enum FileImportService {
         // naming one of them never becomes a second row of it.
         var seenBookIDs = existingBookIDs
 
+        /// Name loose books even when the book beside them was skipped
+        /// as a duplicate. They are still only in the original archive.
+        func noteBooksLeftOut(_ leftovers: ArchiveLeftovers?, in file: URL) {
+            guard let leftovers, !leftovers.otherBooks.isEmpty else { return }
+            failures.append(ZipImportFailure(
+                fileName: file.lastPathComponent, message: ArchiveLeftoversWording.notImported(leftovers.otherBooks)
+            ))
+        }
+
         /// Report every skipped companion before the extraction is removed,
         /// even when cancellation stopped the batch at a later book.
         func result(cancellation: ZipImportCancellation? = nil) -> ZipImportResult {
@@ -3216,7 +3244,7 @@ enum FileImportService {
                 cancellation: cancellation,
                 skippedDuplicates: skippedDuplicates,
                 skippedLibraryHashes: skippedLibraryHashes,
-                skippedRecordingIDs: verifiedAudio.filter { skippedLibraryHashes.contains($0.key) }.mapValues(\.id),
+                skippedBookIDs: skippedBookIDs,
                 skippedUnproven: skippedUnproven,
                 tookOnlyPartOfABook: tookOnlyPartOfABook,
                 lockedBookIDs: lockedBookIDs
@@ -3267,7 +3295,9 @@ enum FileImportService {
             if let hash, unprovenHashes.remove(hash) != nil {
                 switch match(hash) {
                 case .held: break
-                case .heldAudio(let recording): verifiedAudio[hash] = recording
+                case .verified(let book):
+                    skippedBookIDs[hash] = book.id
+                    if book.format.isAudio { verifiedAudio[hash] = book }
                 case .unproven: skippedUnproven = true
                 case .none:
                     seenHashes.remove(hash)
@@ -3278,9 +3308,21 @@ enum FileImportService {
             if isKnownChecksum || isListedBook {
                 skippedDuplicates += 1
                 companions.note(beside: fileURL, cameIn: false, copy: hash.flatMap { verifiedAudio[$0] })
-                // A package can hold another file of the listed book, and
-                // places, notes and an edited text of its own.
-                if package != nil { skippedUnproven = true }
+                // A TextMouth package can have places and notes of its own.
+                // A loose DAISY or BARD book's checksum covers the entry
+                // file and the other files' names and sizes, not their
+                // contents. The same applies to a BARD ZIP, which may also
+                // hold a separate book beside the volumes (B261).
+                if package != nil || DAISYParser.isPackageEntryFile(fileURL)
+                    || (isFolder(fileURL) && DAISYParser.isDAISYDirectory(url: fileURL)) {
+                    skippedUnproven = true
+                } else if fileURL.pathExtension.lowercased() == "zip", BardBraillePackage.isPackageZip(url: fileURL) {
+                    skippedUnproven = true
+                    if let bard = try? BardBraillePackage.open(at: fileURL) {
+                        let left = bardArchiveLeftovers(of: bard, archiveName: fileURL.lastPathComponent)
+                        noteBooksLeftOut(left, in: fileURL)
+                    }
+                }
                 progress?(.importing(done: number, total: total, skippedDuplicate: true))
                 continue
             }
@@ -3307,11 +3349,7 @@ enum FileImportService {
                     verifiedAudio[imported.book.md5Hash] = imported.book
                 }
                 if imported.tookOnlyPartOfOriginal { tookOnlyPartOfABook = true }
-                if let left = imported.archiveLeftovers, !left.otherBooks.isEmpty {
-                    failures.append(ZipImportFailure(
-                        fileName: fileURL.lastPathComponent, message: ArchiveLeftoversWording.notImported(left.otherBooks)
-                    ))
-                }
+                noteBooksLeftOut(imported.archiveLeftovers, in: fileURL)
                 if !imported.report.isComplete {
                     incompleteBooks.append(
                         ZipImportFailure(
@@ -3672,17 +3710,28 @@ enum FileImportService {
         }
     }
 
-    /// The most SMIL files and XML files `daisyArchiveLeftovers` reads
-    /// looking for text: an archive is untrusted, and one text file settles
-    /// the question.
+    /// Bound the search for text and tracks in an untrusted archive.
     private static let leftoverScanLimit = 2_000
+
+    /// Only the braille volumes selected by the BARD reader belong to
+    /// this book. A loose DTBook or another volume can be a book of its own.
+    private static func bardArchiveLeftovers(of book: BardBraillePackage, archiveName: String) -> ArchiveLeftovers {
+        let paths = book.provider.listFiles().filter { !DAISYParser.isHiddenPackagePath($0) }
+        let volumes = Set(book.volumePaths)
+        let named = namedFiles(among: paths, provider: book.provider, takingOnlyAudio: false)
+        let others = booksLeftOut(
+            besideDAISYBook: book.entryPath, in: paths, xmlBooks: named.otherXML.union(named.dtBooks),
+            isItsOwn: volumes.contains
+        )
+        return ArchiveLeftovers(archiveName: archiveName, otherBooks: others)
+    }
 
     /// What the import of one DAISY book leaves in the archive that
     /// `provider` reads: whether the book has text the audio book lacks (a
     /// DTBook, or a text document a SMIL file points to, other than the
     /// navigation file, which a talking book's SMIL files point to for its
     /// headings), and what else TextMouth could import
-    /// (`booksLeftOut(besideDAISYBook:in:under:isItsOwn:)`), wherever it lies
+    /// (`booksLeftOut`), wherever it lies
     /// (B261).
     ///
     /// With `takingOnlyAudio`, the book became the audio its SMIL files
@@ -3700,28 +3749,35 @@ enum FileImportService {
         // The importer takes the first navigation file the archive lists, or its first package file without one.
         let entry = paths.first { DAISYParser.isNCCFileName(($0 as NSString).lastPathComponent) }
             ?? paths.first { DAISYParser.isPackageEntryName(($0 as NSString).lastPathComponent) } ?? ""
-        let archive = URL(fileURLWithPath: archiveName, isDirectory: true)
-        guard takingOnlyAudio else {
-            let others = booksLeftOut(besideDAISYBook: entry, in: paths, under: archive, isItsOwn: isDAISYBooksKind)
-            return ArchiveLeftovers(archiveName: archiveName, otherBooks: others)
-        }
         let homes = DAISYBookFolders(entry: entry, paths: paths)
-        let named = namedFiles(among: paths.filter { homes.otherBook(holding: $0) == nil }, provider: provider)
-        let others = booksLeftOut(besideDAISYBook: entry, in: paths, under: archive) { path in
-            named.text.contains(path.lowercased()) || (formatByName(of: path) == .audio && named.isTrack(path))
+        let named = namedFiles(
+            among: paths.filter { homes.otherBook(holding: $0) == nil }, provider: provider, takingOnlyAudio: takingOnlyAudio
+        )
+        let unselected = DAISYParser.unselectedDTBooks(named.dtBooks, entry: entry, in: provider)
+        let others = booksLeftOut(besideDAISYBook: entry, in: paths, xmlBooks: named.otherXML.union(unselected)) { path in
+            if !takingOnlyAudio { return isDAISYBooksKind(of: path) }
+            return named.text.contains(path.lowercased()) || (formatByName(of: path) == .audio && named.isTrack(path))
         }
         return ArchiveLeftovers(archiveName: archiveName, holdsText: named.holdsText, otherBooks: others)
     }
 
-    /// The names of what lies among `paths`, relative to `root`, beside the
-    /// one book imported from there, and that TextMouth could import: other
+    /// The names of what lies among `paths` beside the book imported
+    /// from there, and that TextMouth could import: other
     /// DAISY books, each by its folder and once, and files of a book format or
     /// archives that aren't the book's own by `isItsOwn`. The book is the
     /// DAISY book of the file `entry`, or an audiobook of the tracks when that
     /// is nil. Hidden files and pictures are no books (FMT34).
-    static func booksLeftOut(
-        besideDAISYBook entry: String?, in paths: [String], under root: URL, isItsOwn: (String) -> Bool
+    private static func booksLeftOut(
+        besideDAISYBook entry: String?, in paths: [String], under root: URL? = nil,
+        xmlBooks: Set<String> = [], isItsOwn: (String) -> Bool
     ) -> [String] {
+        /// Only extracted files have a path on disk. For members still in a
+        /// ZIP, the archive's reader has already checked the XML roots.
+        func isBook(_ path: String) -> Bool {
+            if let root { return BookFormat.detectBookAmongOtherFiles(from: root.appendingPathComponent(path)) != nil }
+            return xmlBooks.contains(path) || formatByName(of: path)?.isBookAmongOtherFiles == true
+        }
+
         let homes = DAISYBookFolders(entry: entry, paths: paths)
         var names: [String] = []
         var countedFolders = Set<String>()
@@ -3736,9 +3792,7 @@ enum FileImportService {
                 // A DAISY 2.02 book may have a DAISY 3 package too. Two package files are two books.
                 let isSameBook = entry.map { DAISYParser.isNCCFileName(($0 as NSString).lastPathComponent) } == true
                 if !isSameBook && !isItsOwn(path) { names.append(name) }
-            } else if ArchiveInspection.isArchiveOrCompressedFile(named: name)
-                        || BookFormat.detectBookAmongOtherFiles(from: root.appendingPathComponent(path)) != nil,
-                      !isItsOwn(path) {
+            } else if ArchiveInspection.isArchiveOrCompressedFile(named: name) || isBook(path), !isItsOwn(path) {
                 names.append(name)
             }
         }
@@ -3804,6 +3858,10 @@ enum FileImportService {
 
     /// What a DAISY book's files say of its text and its tracks.
     private struct DAISYNamedFiles {
+        /// DTBook files in the order in which the reader finds them.
+        var dtBooks: [String] = []
+        /// Loose XML books to name separately, in the archive's spelling.
+        var otherXML = Set<String>()
         /// Whether the book has text outside its navigation.
         var holdsText = false
         /// The documents the text elements name and the book holds, in lowercase.
@@ -3828,20 +3886,35 @@ enum FileImportService {
     /// file that can't be read, or one too many, may be either, and the
     /// archive its only copy. Tracks are named by the SMIL files, and by the
     /// audio labels of the navigation and resource files.
-    private static func namedFiles(among paths: [String], provider: DAISYFileProvider) -> DAISYNamedFiles {
+    private static func namedFiles(
+        among paths: [String], provider: DAISYFileProvider, takingOnlyAudio: Bool
+    ) -> DAISYNamedFiles {
         var named = DAISYNamedFiles()
-        /// The files with one of `extensions`, as many as are read.
-        func files(_ extensions: Set<String>) -> [String] {
-            let all = paths.filter { extensions.contains(($0 as NSString).pathExtension.lowercased()) }
-            if all.count > leftoverScanLimit { named.isCutShort = true }
-            return Array(all.prefix(leftoverScanLimit))
+        // A Word document, braille book, caption or speech document beside
+        // a DTBook is a separate book (B261). Check even after finding the
+        // DTBook. If we cannot tell, keep the archive for that file too.
+        var remaining = leftoverScanLimit
+        for path in paths where path.lowercased().hasSuffix(".xml") {
+            guard remaining > 0 else {
+                named.otherXML.insert(path)
+                continue
+            }
+            remaining -= 1
+            switch try? provider.xmlRootKind(at: path) {
+            case .dtbook:
+                named.dtBooks.append(path)
+                named.holdsText = takingOnlyAudio
+            case .other: break
+            default: named.otherXML.insert(path)
+            }
         }
-        named.holdsText = files(["xml"]).contains { path in
-            guard let data = try? provider.readFile(at: path) else { return true }
-            return XMLDocumentSniffer.rootKind(of: data) != .other
-        }
+        guard takingOnlyAudio else { return named }
+
+        // The navigation and timing files, up to the same limit as the XML.
+        let timing = paths.filter { ["smil", "ncx", "res"].contains(($0 as NSString).pathExtension.lowercased()) }
+        named.isCutShort = timing.count > leftoverScanLimit
         let held = Set(paths.map { $0.lowercased() })
-        for file in files(["smil", "ncx", "res"]) {
+        for file in timing.prefix(leftoverScanLimit) {
             guard let data = try? provider.readFile(at: file) else {
                 named.isCutShort = true
                 continue

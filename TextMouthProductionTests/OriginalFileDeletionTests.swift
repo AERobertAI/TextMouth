@@ -132,6 +132,43 @@ final class OriginalFileDeletionTests: XCTestCase {
         }
     }
 
+    /// A download can put a different file at the same path with exactly
+    /// the old size and date. The file's number changes even then. Neither
+    /// a single book nor any volume of such a set may go (B265, FU122).
+    func testAnotherFileWithTheOriginalsSizeAndDateStays() throws {
+        let center = cleanSharedFailureCenter()
+        let model = LibraryViewModel(initializeServices: false)
+        let date = Date(timeIntervalSince1970: 1_700_000_000)
+        for isSet in [false, true] {
+            center.reset()
+            let folder = try makeSandboxDirectory("SameStamp")
+            let first = folder.appendingPathComponent(isSet ? "Set.part1.rar" : "Notes.txt")
+            let changed = isSet ? folder.appendingPathComponent("Set.part2.rar") : first
+            if isSet { try Data("Part one".utf8).write(to: first) }
+            try Data("Page one".utf8).write(to: changed)
+            try FileManager.default.setAttributes([.modificationDate: date], ofItemAtPath: changed.path)
+            let before = try XCTUnwrap(FileStamp(of: changed))
+            var request = ImportRequest().importing(first)
+            if isSet {
+                let stamp = try XCTUnwrap(ImportRequest().importing(changed).originalStamp)
+                request = request.reading(laterVolumes: [changed], stamps: [changed: stamp])
+            }
+            XCTAssertNotNil(request.originalStamp)
+            try Data("Page two".utf8).write(to: changed, options: .atomic)
+            try FileManager.default.setAttributes([.modificationDate: date], ofItemAtPath: changed.path)
+            XCTAssertEqual(FileStamp(of: changed), before)
+
+            let deleted = CallLog<URL>()
+            model.deleteOriginalFile(at: first, unchangedSince: request.originalStamp, and: request.laterOriginals) {
+                deleted.record($0)
+            }
+
+            XCTAssertEqual(deleted.calls, [])
+            XCTAssertEqual(center.outstandingFailures().map(\.key), [.originalFile(changed.path)])
+            XCTAssertNil(center.outstandingFailures().first?.retry)
+        }
+    }
+
     /// The same for a ZIP archive, which its import reads in another way.
     func testAnArchiveSavedOverTheOriginalSinceItsImportStays() throws {
         let center = cleanSharedFailureCenter()
@@ -219,8 +256,8 @@ final class OriginalFileDeletionTests: XCTestCase {
         let first = try writeOriginal(named: "Set.part1.rar", in: folder)
         let second = try writeOriginal(named: "Set.part2.rar", in: folder)
         let model = LibraryViewModel(initializeServices: false)
-        let firstStamp = try XCTUnwrap(FileStamp(of: first))
-        let secondStamp = try XCTUnwrap(FileStamp(of: second))
+        let firstStamp = try XCTUnwrap(OriginalFileStamp(of: first))
+        let secondStamp = try XCTUnwrap(OriginalFileStamp(of: second))
         let deleted = CallLog<String>()
         /// Deletes the set, recording what would have gone.
         func delete() {
@@ -268,13 +305,15 @@ final class OriginalFileDeletionTests: XCTestCase {
         let center = cleanSharedFailureCenter()
         let folder = try makeSandboxDirectory("RenamedVolume")
         let volumes = try ["Set.part1.rar", "Set.part2.rar", "Set.part3.rar"].map { try writeOriginal(named: $0, in: folder) }
-        let later = try volumes.dropFirst().map { (url: $0, stamp: Optional(try XCTUnwrap(FileStamp(of: $0)))) }
+        let first = try XCTUnwrap(volumes.first)
+        let second = try XCTUnwrap(volumes.dropFirst().first)
+        let later = try volumes.dropFirst().map { (url: $0, stamp: Optional(try XCTUnwrap(OriginalFileStamp(of: $0)))) }
         let model = LibraryViewModel(initializeServices: false)
         let renamed = folder.appendingPathComponent("Kept.part2.rar")
-        try FileManager.default.moveItem(at: volumes[1], to: renamed)
+        try FileManager.default.moveItem(at: second, to: renamed)
 
         withTrashPreference(movesToTrash: false) {
-            model.deleteOriginalFile(at: volumes[0], unchangedSince: FileStamp(of: volumes[0]), and: later)
+            model.deleteOriginalFile(at: first, unchangedSince: OriginalFileStamp(of: first), and: later)
         }
         XCTAssertEqual(try names(in: folder), ["Kept.part2.rar", "Set.part1.rar", "Set.part3.rar"])
         XCTAssertEqual(center.outstandingFailures().map(\.sentence), ["""
@@ -282,13 +321,13 @@ final class OriginalFileDeletionTests: XCTestCase {
             The book's other original files stay too.
             """])
 
-        try FileManager.default.moveItem(at: renamed, to: volumes[1])
+        try FileManager.default.moveItem(at: renamed, to: second)
         withTrashPreference(movesToTrash: false) { center.retry(.originalFileCleanup) }
         XCTAssertEqual(try names(in: folder), [])
         XCTAssertTrue(center.outstandingFailures().isEmpty)
 
         withTrashPreference(movesToTrash: false) {
-            model.deleteOriginalFile(at: volumes[0], unchangedSince: nil, and: later)
+            model.deleteOriginalFile(at: first, unchangedSince: nil, and: later)
         }
         XCTAssertTrue(center.outstandingFailures().isEmpty, "nothing is left to remove")
     }

@@ -558,10 +558,11 @@ struct BookFileReading: Equatable, Sendable {
 
 /// What the library's books, looked at as they are on the disk, say of a checksum that an import compares by (B254).
 enum LibraryChecksumMatch: Equatable, Sendable {
-    /// A book holds that very file.
+    /// The caller supplied a known checksum without a library to search.
     case held
-    /// This recording holds it, whose package can show that the transcript beside the file is in the library too (B284).
-    case heldAudio(Book)
+    /// This book's file was checked. For a recording, its package can also
+    /// show whether the library has the transcript beside the file (B284).
+    case verified(Book)
     /// A book's row has the checksum, and its files can't show whether they are that file's: they are in the cloud, can't
     /// be read, or were made from it.
     case unproven

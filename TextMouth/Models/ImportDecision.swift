@@ -47,25 +47,25 @@ struct ImportRequest: Sendable {
     /// (`LibraryViewModel.cancelImports()`). A request made outside the
     /// import queue has a batch of its own, which nothing cancels.
     var batch = ImportCancellation()
-    /// How large the file chosen was, and when it last changed, before the
+    /// Which file was chosen, its size and when it last changed, before the
     /// import read it. "After Importing a Book" may delete the original hours
     /// later, once a question is answered. Another file can lie at its path
     /// by then: a new edition, or a download that had only begun (B265). Nil
     /// when nobody looked, and for a folder, which is never deleted.
-    var originalStamp: FileStamp?
+    var originalStamp: OriginalFileStamp?
     /// The later volumes that the archive imported was read from, which share
     /// the fate of the file it was chosen by (B281).
     var laterVolumes: [URL] = []
     /// The stamps of `laterVolumes` from before the archive read them, as
     /// `originalStamp` is of the first.
-    var laterStamps: [URL: FileStamp] = [:]
+    var laterStamps: [URL: OriginalFileStamp] = [:]
 
     /// A typed book or recording has no other source. Its owner keeps
     /// the draft or take until this reports the actual, indexed copy.
     var authoredResult: (@MainActor @Sendable (Result<Book, Error>) -> Void)?
 
     /// The later volumes with their stamps, for their deletion with the first.
-    var laterOriginals: [(url: URL, stamp: FileStamp?)] {
+    var laterOriginals: [(url: URL, stamp: OriginalFileStamp?)] {
         laterVolumes.map { ($0, laterStamps[$0]) }
     }
 
@@ -78,7 +78,7 @@ struct ImportRequest: Sendable {
     /// at its path later. It is kept, whatever "After Importing a Book" says.
     func importing(_ url: URL) -> ImportRequest {
         var request = self
-        request.originalStamp = FileStamp(of: url)
+        request.originalStamp = OriginalFileStamp(of: url)
         if request.originalStamp == nil, !FolderContents.isFolder(url) {
             request.appliesAfterImportingBehavior = false
         }
@@ -89,7 +89,7 @@ struct ImportRequest: Sendable {
     /// and `laterVolumes`, whose stamps `stamps` are. A volume without one
     /// could never be told from another at its path later, so then "After
     /// Importing a Book" leaves every file of the set.
-    func reading(laterVolumes: [URL], stamps: [URL: FileStamp]) -> ImportRequest {
+    func reading(laterVolumes: [URL], stamps: [URL: OriginalFileStamp]) -> ImportRequest {
         var request = self
         request.laterVolumes = laterVolumes
         request.laterStamps = stamps

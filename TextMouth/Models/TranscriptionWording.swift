@@ -800,10 +800,17 @@ enum TranscriptionWording {
     /// were cut short (`TimedTextLimits.maximumCueCharacters`), how many:
     /// " 1 timed passage was too long and was cut short."
     static func attached(fileName: String, bookTitle: String, wordCount: Int, skipped: Int, cut: Int = 0) -> String {
-        var sentences = [
+        let sentences = [
             // Translators: What VoiceOver hears once a transcript file is attached. %1$@ is the file's name; %2$@ is the audiobook's title; %3$@ is the number of words, such as "7,077 words".
             InterfaceText.line("transcription.attached.toAudiobook", "Attached “\(fileName)” to \(bookTitle): \(words(wordCount)).")
         ]
+        return SentenceWording.joined(sentences + omittedPassages(skipped: skipped, cut: cut))
+    }
+
+    /// The same counts apply to a transcript chosen by hand and one found
+    /// beside the recording when a book is imported.
+    static func omittedPassages(skipped: Int, cut: Int) -> [String] {
+        var sentences: [String] = []
         if skipped > 0 {
             // Translators: Sentence added to the announcement of an attached transcript when some of the file's timed passages could not be read. %lld is how many.
             sentences.append(InterfaceText.line("transcription.attached.unreadable", "\(number: skipped) timed passages were unreadable and left out."))
@@ -812,7 +819,7 @@ enum TranscriptionWording {
             // Translators: Sentence added to the announcement of an attached transcript when some of the file's timed passages were longer than TextMouth keeps. %lld is how many.
             sentences.append(InterfaceText.line("transcription.attached.short", "\(number: cut) timed passages were too long and cut short."))
         }
-        return SentenceWording.joined(sentences)
+        return sentences
     }
 
     // MARK: Book Information
