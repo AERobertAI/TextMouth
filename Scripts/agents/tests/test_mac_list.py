@@ -61,6 +61,105 @@ class MacListCase(remote_case.RemoteTestCase):
         return status, out.getvalue()
 
 
+class OlderSenderTests(MacListCase):
+    """A sender started before TL104 still has its own sender.lock and expects results in its current run folder."""
+
+    def setUp(self):
+        """An older list, now on run 10, with one large result holding up its mail."""
+        super().setUp()
+        self.run = self.results / "run-10"
+        self.run.mkdir(parents=True)
+        (self.results / "run-9").mkdir()
+        request = {"list": [practice("a"), practice("b")]}
+        github_run.write_list(self.results, github_run.request_key(self.repo, self.head, request))
+        github_run.write_record(self.results / github_run.PENDING_FILE, {**RUN, "mailed": ["b"]})
+        self.artifact = "part-a.1.1.1.1"
+        self.gh_state({"artifacts": {"7001": {self.artifact: {"part.json": '{"name":"a","verdict":"FAILED"}',
+                                                             "part.log": "complete", "result.xcresult/Data/1": "screen"},
+                                              "part-b.1.1.1.2": {"part.json": '{"name":"b","verdict":"PASSED"}'}}}})
+
+    def test_logs_fit_the_live_senders_folder_without_touching_its_list_mail_or_lock(self):
+        """One specific stuck part, no other download, no mail and no pushes from the helper."""
+        records = [self.results / name for name in (github_run.PENDING_FILE, github_run.LIST_FILE)]
+        before = [record.read_bytes() for record in records]
+        with github_run.sender_at_work(self.results):
+            status, said = self.do("logs", self.results, "a")
+            self.assertEqual(status, 0, said)
+            self.assertTrue(github_run.has_sender(self.results))
+            self.assertEqual([record.read_bytes() for record in records], before)
+        place = self.run / "a" / self.artifact
+        self.assertIn(str(place), said)
+        self.assertIn("a: FAILED", said)
+        self.assertEqual((place / "part.log").read_text(), "complete")
+        self.assertEqual(list(self.results.rglob("part.json")), [place / "part.json"])
+        self.assertTrue(all(call[0] == "api" and ("/runs/7001/" in call[1] or "/artifacts/1/zip" in call[1])
+                            for call in self.gh_calls()))
+        self.assertEqual(self.pushed_refs(), {})
+
+    def test_a_live_sender_already_downloading_this_part_gets_to_publish_first(self):
+        """The old sender would fail on a rename over our nonempty folder. Wait for its scratch download to end."""
+        in_progress = self.run / "tmp-active" / self.artifact
+        in_progress.mkdir(parents=True)
+        place = self.run / "a" / self.artifact
+
+        def finish(seconds):
+            """The old sender actually got the whole result this time."""
+            self.pause(seconds)
+            self.assertFalse(place.exists())
+            (in_progress / "part.json").write_text('{"name":"a","verdict":"FAILED"}')
+            (in_progress / "part.log").write_text("older sender")
+            in_progress.rename(place)
+
+        self.patch_github(SLEEP=finish)
+        with github_run.sender_at_work(self.results):
+            status, said = self.do("logs", self.results, "a")
+        self.assertEqual(status, 0, said)
+        self.assertEqual((place / "part.log").read_text(), "older sender")
+
+    def test_the_helper_fills_the_gap_after_an_older_download_times_out(self):
+        """A failed legacy download leaves no target. The next poll can use the helper's complete logs."""
+        in_progress = self.run / "tmp-active" / self.artifact
+        in_progress.mkdir(parents=True)
+
+        def time_out(seconds):
+            """The sender's scratch copy goes away between two polls."""
+            self.pause(seconds)
+            in_progress.rename(self.folder / "incomplete")
+
+        self.patch_github(SLEEP=time_out)
+        with github_run.sender_at_work(self.results):
+            status, said = self.do("logs", self.results, "a")
+        self.assertEqual(status, 0, said)
+        self.assertIn("Waiting for the sender", said)
+        self.assertEqual((self.run / "a" / self.artifact / "part.log").read_text(), "complete")
+
+    def test_waiting_for_a_busy_sender_is_bounded(self):
+        """An abandoned scratch directory must not hold the helper forever."""
+        (self.run / "tmp-active" / self.artifact).mkdir(parents=True)
+        with github_run.sender_at_work(self.results):
+            status, said = self.do("logs", self.results, "a")
+        self.assertEqual(status, 1, said)
+        self.assertIn("still downloading a", said)
+        self.assertLess(self.now, 600)
+        self.assertFalse((self.run / "a" / self.artifact).exists())
+
+    def test_no_longer_pending_or_not_yet_available_publishes_nothing(self):
+        """An ill-timed request cannot write into a different run."""
+        self.assertEqual(self.do("logs", self.results, "unknown")[0], 1)
+        self.assertEqual(self.gh_calls(), [])
+        read = github_run.part_range
+
+        def advance(*args, **kwargs):
+            """The old sender moved on during the range downloads."""
+            github_run.write_record(self.results / github_run.PENDING_FILE, {**RUN, "run_id": 7002})
+            return read(*args, **kwargs)
+
+        self.patch_github(part_range=advance)
+        self.assertEqual(self.do("logs", self.results, "a")[0], 1)
+        self.assertEqual(self.do("logs", self.results, "b")[0], 1)
+        self.assertEqual(list(self.results.rglob("part.json")), [])
+
+
 class RecordingTests(MacListCase):
     """TL104: the optional recording of one result must never start a sender or change its logs."""
 

@@ -13,6 +13,8 @@ Usage:
       order as places free up (checking every 60 seconds), and exits 1 if no sender is at work or another refusal comes up.
   python3 -I -B Scripts/agents/mac-list.py status FOLDER
       Says what each Mac does, which parts are done, and what is left, a sentence a line.
+  python3 -I -B Scripts/agents/mac-list.py logs FOLDER PART
+      Collects one part's logs for an older sender stuck on a large download. Leaves the sender and its mail in place.
   python3 -I -B Scripts/agents/mac-list.py recording RESULT
       Gets the Xcode recording for one part and prints its location. RESULT is the folder of its logs, the one with part.json.
 
@@ -220,8 +222,8 @@ def mail_refusal(folder, run, left):
     refused = [name for name in run.get("mailed", []) if name in left]
     if not refused:
         return [], ""
-    runs = sorted(folder.glob("run-*"), key=lambda path: int(path.name.split("-")[1]) if path.name.split("-")[1].isdigit() else 0)
-    latest = shared_list.results(runs[-1]) if runs else {}
+    last = github_run.latest_run(folder)
+    latest = shared_list.results(last) if last else {}
     reason = next((each["mail"] for each in latest.values() if each.get("mail")), "")
     return (refused, reason.removeprefix("mail not taken: ").rstrip(".")) if reason else ([], "")
 
@@ -274,6 +276,9 @@ def main(argv):
     parser = argparse.ArgumentParser(prog="mac-list.py", description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     commands = parser.add_subparsers(dest="command", required=True)
     sending, adding, asking = (commands.add_parser(name) for name in ("send", "add", "status"))
+    logs = commands.add_parser("logs", description="Bring one part's logs into the pending run's folder for an older sender.")
+    logs.add_argument("folder", metavar="FOLDER", help="the list's results folder")
+    logs.add_argument("part", metavar="PART", help="the name of the part the sender cannot download")
     recording = commands.add_parser("recording", description="Get a part's Xcode recording without sending the list again.")
     recording.add_argument("result", metavar="RESULT", help="the folder with part.json, shown by status for a failed part")
     sending.add_argument("list", metavar="LIST.json")
@@ -293,6 +298,9 @@ def main(argv):
         if not given.wait and len(given.files) > 1:
             adding.error("without --wait, add takes one PARTS.json and FOLDER")
     try:
+        if given.command == "logs":
+            github_run.collect_logs(given.folder, given.part, progress=tell)
+            return 0
         if given.command == "recording":
             tell(f"Xcode recording in {github_run.recording(given.result)}")
             return 0

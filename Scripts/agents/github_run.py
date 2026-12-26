@@ -916,10 +916,11 @@ def recording(folder):
     return target
 
 
-def download_parts(run_id, destination, names, on_error=None):
+def download_parts(run_id, destination, names, on_error=None, *, before_publish=None):
     """Yields each new result folder as soon as it is whole. One failed download must not hold back the others (TL104).
     During a run, tell `on_error` at once and let the next poll try again. At the end raise after the other downloads, so the
-    record of this run stays for the next send."""
+    record of this run stays for the next send. A helper working beside an older sender can check that it is still safe to
+    publish each folder just before its rename."""
     failures = []
     destination = Path(destination)
     # A concurrent add or status reads part.json anywhere below the list. Stage beside it until every log is whole.
@@ -937,6 +938,11 @@ def download_parts(run_id, destination, names, on_error=None):
             with tempfile.TemporaryDirectory(dir=staging) as scratch:
                 ready = Path(scratch) / artifact
                 _part_logs(each, part, ready, retry=on_error is None)
+                if before_publish:
+                    before_publish(folder)
+                if folder.exists():
+                    # Another collector finished this artifact in the meantime.
+                    continue
                 ready.rename(folder)
         except (RemoteFailure, ValueError, OSError) as error:
             reason = f"{artifact}: {error}"
@@ -948,6 +954,47 @@ def download_parts(run_id, destination, names, on_error=None):
         yield folder
     if failures:
         raise RemoteFailure("; ".join(failures))
+
+
+def latest_run(folder):
+    """The most recent run folder of a list, counting run-10 after run-9."""
+    runs = (path for path in Path(folder).glob("run-*") if path.name[4:].isdigit() and path.is_dir())
+    return max(runs, key=lambda path: int(path.name[4:]), default=None)
+
+
+def collect_logs(destination, name, progress=print):
+    """Help a sender started before TL104 get past a large download. Never mail, send or write its pending record."""
+    destination = Path(destination)
+    if name not in {part.name for part in shared_list.parts(read_list(destination)["request"], most=None)}:
+        raise RemoteFailure(f"the list has no part {name}")
+    pending = read_record(destination / PENDING_FILE)
+    run = latest_run(destination)
+    if not pending or not run:
+        raise RemoteFailure("the list has no pending run")
+
+    def between_downloads(target):
+        """An older sender stages inside run-N and expects an empty destination when it renames its copy.
+        Let its current attempt finish or time out before making our logs visible to its next poll."""
+        deadline = CLOCK() + GH_ATTEMPTS * (CALL_SECONDS + GH_RETRY_SECONDS) + POLL_SECONDS
+        waiting = False
+        while any((temp / target.name).exists() for temp in run.glob("tmp*") if temp != target.parent) and has_sender(destination):
+            if CLOCK() >= deadline:
+                raise RemoteFailure(f"the sender is still downloading {name}")
+            if not waiting:
+                progress(f"Waiting for the sender's own download of {name} to finish.")
+                waiting = True
+            SLEEP(LOCK_POLL_SECONDS)
+        if not target.exists():
+            current = read_record(destination / PENDING_FILE)
+            if not current or current["run_id"] != pending["run_id"] or latest_run(destination) != run:
+                raise RemoteFailure("the sender has moved on to another run")
+
+    for folder in download_parts(pending["run_id"], run, {name}, before_publish=between_downloads):
+        progress(f"The logs of {name}: {folder}")
+    content = shared_list.results(run / name).get(name)
+    if not content:
+        raise RemoteFailure(f"no results for {name} yet in this run")
+    progress(shared_list.result_line(content))
 
 
 def request_key(cwd, parent, request):
