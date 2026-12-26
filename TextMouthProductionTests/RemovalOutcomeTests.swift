@@ -443,8 +443,9 @@ final class RemovalOutcomeTests: XCTestCase {
     }
 
     /// Of several books that stay in a shared package, the one added first
-    /// gets its record, wherever its row is, and of two added at once the
-    /// one with the lower ID. The sync gives the package's pointer to the
+    /// gets its record, wherever its row is, and of two added within one
+    /// second the one with the lower ID: a relaunch and other devices know
+    /// no more of the date. The sync gives the package's pointer to the
     /// same one, on every device (B328).
     func testTheBookAddedFirstTakesASharedPackagesRecord() throws {
         let going = try makePackagedBook("Atlas")
@@ -455,7 +456,7 @@ final class RemovalOutcomeTests: XCTestCase {
             book.dateAdded = Date(timeIntervalSince1970: seconds)
             return book
         }
-        for (dates, heir) in [([2_000, 1_000], ids[0]), ([2_000, 2_000], ids[0]), ([1_000, 2_000], ids[1])] as [([TimeInterval], UUID)] {
+        for (dates, heir) in [([2_000, 1_000], ids[0]), ([2_000.1, 2_000.9], ids[0]), ([1_000, 2_000], ids[1])] as [([TimeInterval], UUID)] {
             let model = LibraryViewModel(initializeServices: false)
             let rows = [sharer(ids[1], addedAt: dates[0]), sharer(ids[0], addedAt: dates[1])]
             // The last removal gave the record to one of them.

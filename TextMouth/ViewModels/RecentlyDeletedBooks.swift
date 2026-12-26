@@ -203,9 +203,14 @@ struct RemovalPackages {
 extension Sequence where Element == Book {
     /// Of these books, which all use one package, the one that takes over its record and its pointer when the book that had
     /// them leaves (B328): the one added first, then the one with the lower ID. The order of the rows differs between
-    /// devices, and these don't, so every device chooses the same book.
+    /// devices, and these don't, so every device chooses the same book. Only whole seconds count, since the library's file
+    /// and the sync keep no more of a date.
     var heir: Book? {
-        self.min { ($0.dateAdded, $0.id.uuidString) < ($1.dateAdded, $1.id.uuidString) }
+        /// What the books are put in order by.
+        func order(_ book: Book) -> (TimeInterval, String) {
+            (book.dateAdded.timeIntervalSince1970.rounded(.down), book.id.uuidString)
+        }
+        return self.min { order($0) < order($1) }
     }
 }
 
