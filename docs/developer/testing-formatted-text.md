@@ -143,7 +143,7 @@ Nothing here opens a browser or a mail app, and nothing speaks.
   - a page with no place and no highlight, and a pressed link that asks;
   - focus taken once on the first paragraph, or left where the person moved it.
 - `FeedUICommandsTests` hosts the real sheets.
-  A hosted description is written by the view's own `.task`, so its test awaits it with `withHostedView(_:size:awaiting:_:)`, which suspends between layouts (see [the hosted test sandbox](../architecture/state/hosted-test-sandbox.md#a-hosted-views-work-during-a-wait)).
+  A hosted description is written by the view's own `.task`, so its test awaits it with `withHostedView(_:size:awaiting:_:)`, which suspends between layouts (see [the hosted test sandbox](../architecture/state/hosted-test-views.md#a-hosted-views-work-during-a-wait)).
 - Return and Escape in Show Description…: a hosted window is never key, so the test presses both with the keyboard outside the text.
   From the text it only prints `FEED_NOTES_KEYS from_text taken=… closed=… holds_focus=…`, a line for a person to read in a train's result, and asserts nothing; that the keys close the sheet from the text is a hand check.
 - Left out of every train, as before (FU42): `FormattedTextAccessibilityTreeTests` and `FormattedTextScriptTests.testAnAccessibilityPressOnAParagraphPlaysFromIt`.

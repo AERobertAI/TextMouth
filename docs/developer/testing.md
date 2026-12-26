@@ -84,10 +84,10 @@ A failure that begins with SETTINGS_STORE_LOST_WRITE is the store's and not the 
 - A full run compiles the app and runs every test; [Reusable test tools](testing-tools.md) gives how long that takes.
   Some tests skip in an ordinary run:
   - Opt-in tests that need a copied book or a library to profile, set up as TextMouthTests/README.md describes, with Scripts/profile-production-playback.sh.
-  - No test skips for want of an accessibility client: hosted tests read the window through the accessibility server, as VoiceOver does ([how](../architecture/state/hosted-test-sandbox.md#hosted-controls-read-as-voiceover-reads-them)).
-    Its rules ([here](../architecture/state/hosted-test-sandbox.md#hosted-windows-and-accessibility-controls)): words spoken once, a placeholder only while its field is empty, `control(labelled:)` requires a control, title texts.
+  - No test skips for want of an accessibility client: hosted tests read the window through the accessibility server, as VoiceOver does ([how](../architecture/state/hosted-test-views.md#hosted-controls-read-as-voiceover-reads-them)).
+    Its rules ([here](../architecture/state/hosted-test-views.md#hosted-windows-and-accessibility-controls)): words spoken once, a placeholder only while its field is empty, `control(labelled:)` requires a control, title texts.
   - Tests that open a pop-up's menu, as VoiceOver does, skip anywhere but on a GitHub runner, since the menu opens on the screen.
-    Tests of SwiftUI's own pickers, checkboxes, radio buttons, and sliders otherwise read and press them through the accessibility server on every Mac, with no Accessibility permission ([how](../architecture/state/hosted-test-sandbox.md#hosted-controls-read-as-voiceover-reads-them)).
+    Tests of SwiftUI's own pickers, checkboxes, radio buttons, and sliders otherwise read and press them through the accessibility server on every Mac, with no Accessibility permission ([how](../architecture/state/hosted-test-views.md#hosted-controls-read-as-voiceover-reads-them)).
   - The bookmark keyboard tests, which need Keyboard navigation turned on in System Settings.
   - The microphone test, which records about three seconds, with a pause, from this Mac's default microphone, and runs only with TEST_RUNNER_TEXTMOUTH_MICROPHONE=1; its first run may show macOS's microphone prompt.
     Every other recording test uses a stand-in microphone and an answer of its own to the permission question, so the suite never shows the prompt.

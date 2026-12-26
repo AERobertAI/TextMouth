@@ -108,6 +108,7 @@ Each entry names a kind of state, then its owner, who may write it, how others o
   - [Exports on the iPhone](docs/architecture/state/exports-iphone.md): the delivery seam, kept folder, memory check.
 - [Logs](docs/architecture/state/logs.md)
 - [The hosted-test sandbox](docs/architecture/state/hosted-test-sandbox.md)
+  - [Hosted tests: views and waits](docs/architecture/state/hosted-test-views.md): controls read as VoiceOver does, redraws, waits.
 
 ## The rest
 
