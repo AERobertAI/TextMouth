@@ -610,7 +610,7 @@ enum LibraryPersistenceService {
             try make(copy)
             logIndexEvent("index changed outside TextMouth, kept \(copy.lastPathComponent)")
         } catch {
-            logIndexEvent("index changed outside TextMouth, and no copy could be kept: \(error)")
+            logIndexEvent("index changed outside TextMouth, and no copy could be kept: \(ErrorLogDescription.logDescription(of: error))")
         }
     }
 
