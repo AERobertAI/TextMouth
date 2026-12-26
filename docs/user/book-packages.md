@@ -29,12 +29,14 @@ A copy that replaced such an audiobook has the folder too (see [Duplicate books]
 Nothing in TextMouth opens these files; Export copies them out (see [Exporting books](exporting-books.md)).
 
 ## bookInfo.json, the book's record
-<!-- id: bookinfo-json-book-record; keys: book record, metadata, bookmarks, per-book settings, publisher, ISBN; src: TextMouth/Models/BookInfo.swift, TextMouth/Models/Book.swift, TextMouth/Services/LibraryPersistenceService.swift -->
+<!-- id: bookinfo-json-book-record; keys: book record, metadata, bookmarks, per-book settings, publisher, ISBN, marginReading; src: TextMouth/Models/BookInfo.swift, TextMouth/Models/Book.swift, TextMouth/Services/LibraryPersistenceService.swift, TextMouth/Parsers/MarginReading.swift -->
 
 bookInfo.json: the book's record, with its metadata (for an EPUB, its publisher, publication date, ISBN, language, identifier, and EPUB version, read at import or, for a book imported before TextMouth kept them, the first time a reader opens it;
 
 - for a braille book, the braille table it is read with, such as en-ueb-g2.ctb, or "mac:" and the file name of one of this Mac's tables, such as mac:fr-bfu-g2.ctb, with the liblouis version of this Mac's tables, such as 3.34.0, when it is one of them, all of which its row in library.json holds too),
 - how to read tables, `tableReading` set to "commas" for the new reading, or for a spreadsheet to "columnNames", also kept in the library row and removedFromLibrary.json, and kept by an older TextMouth that doesn't know it,
+- which [Documents settings](settings.md#documents) the book uses, in `marginReading`.
+  With no choice recorded, TextMouth skips headers, footers, and comments and includes slide numbers when it rebuilds the text.
 - which of its metadata fields you edited by hand, reading position, bookmarks, and per-book settings, written within half a second of each change, and every 30 seconds while the book plays.
 
 It can rebuild a book's library entry if library.json is lost.

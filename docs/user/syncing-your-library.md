@@ -19,7 +19,8 @@ Both ways, each device keeping the latest change of each thing:
 - the books you add, and the books you remove;
 - each book's place, bookmarks, and skipped headings;
 - each book's details, such as title, author, series, and narrator, and its own voice and speed settings; a device that doesn't have the voice reads the book with its usual one, and the book keeps the voice where you chose it;
-- how each book is read: its text encoding, its braille code and braille file characters, for an HTML book, Article only or Whole page, for a spreadsheet, whether it says its column names, and for a document, whether its headers, footers, and comments are read;
+- how each book is read, including its text encoding, braille code and braille file characters, Article only or Whole page for HTML, and column names for a spreadsheet;
+- whether you hear a document's headers, footers, and comments, and a presentation's slide numbers;
 - [how much of a book's formatted text shows at once](reader-pages.md#one-page-at-a-time-in-formatted-text);
 - the web address of a book added from the web, and how often it reloads;
 - folders and the books in them, with same-named folders combined only when they have the same parent or are both at the top level;
@@ -29,6 +30,10 @@ Both ways, each device keeping the latest change of each thing:
 - your text rules and Clean Up Transcript rules; a rule changed on two devices is kept in both versions, and TextMouth names it.
 
 A book, bookmark, or feed you remove stays removed, even if another device's clock is wrong.
+
+The [Documents switches](settings.md#documents) on each device set how it reads new books.
+Sync carries the choices for each book.
+If you turn on comments here, a book keeps the choice of headers and footers you made for it on another device.
 
 A device with TextMouth 0.6.10 or older ignores that voice, speed, and pitch, and switches none of them off elsewhere.
 Once updated, it gets them within about a day of use.
