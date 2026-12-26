@@ -112,7 +112,7 @@ In EBAE one number sign ⠼ holds for a whole number, its marks too (BANA's Rule
   Such a cell comes back from liblouis as its dots ("\278/"), and `place_own_cells` puts the mark in that notation's place.
 - After a hyphen or a slash a word is told from a number by the letter sign the rules ask for, and by its cells: "40-acre", "$20/hour".
 - In contracted EBAE ⠼ is "ble" too: `is_number_after_letters` takes it for a number sign after a letter sign, after consonants alone ("MP3"), and where nothing but a number follows, unless the word ends in "bled", "bledness", or "blebee".
-- `symbol_beside_number` reads the signs of money and of inches, which are letters in braille, and `is_lone_symbol` a £, ¢, or ¥ that stands alone, as in "the £ fell".
+- `symbol_beside_number` reads the signs of money, inches, sections (§), and paragraphs (¶), which are letters in braille, and `is_lone_symbol` a £, ¢, or ¥ that stands alone, as in "the £ fell".
   Two numbers with nothing between them are a chapter and its verse ("6:9"), and `is_capital_ordinal_ending` keeps the ending of "21ST" and "5TH".
 - `mark_inside_word` reads the brackets and marks inside a word, whose cells are digits or contractions too:
   - beside a number, "47(1)" and "-5";
