@@ -178,7 +178,7 @@ final class ScreenOrderUITests: TextMouthUITestCase {
             "Book content height", "Hide skip buttons from VoiceOver", "Sounds",
             "Braille code", "Braille file characters", "Guess the braille code of new books",
             // The Documents section, after Pages (DR16, DR15), then Spreadsheets, before Pictures (FR58).
-            "Read headers and footers", "Read comments",
+            "Read headers and footers", "Read comments", "Read slide numbers",
             "Say column names before cells",
             // Which descriptions are read, and the sound before each (FR64).
             "Pictures read", "Picture Description sound", "Preview Picture Description sound",
@@ -291,27 +291,32 @@ final class ScreenOrderUITests: TextMouthUITestCase {
 
     // MARK: - Settings, Documents (DR15, DR16)
 
-    /// The Documents section's two switches are off until the listener turns
-    /// them on, each turns by itself, and what they were turned to is there
-    /// when Settings is opened again.
+    /// Each switch starts in its original state, changes independently and
+    /// keeps the change when Settings reopens. Restore all three and leave.
     func testTheDocumentsSwitchesStartOffAndKeepWhatTheyAreTurnedTo() throws {
         let app = try launch(sendingTheBook: false)
-        tap(app.buttons["Settings"], until: app.navigationBars["Settings"], in: app, what: "Settings")
         let headers = app.switches["Read headers and footers"]
         let comments = app.switches["Read comments"]
-        try scrollToTheRun(from: headers, through: comments, in: app)
-        XCTAssertEqual(headers.value as? String, "0", "Read headers and footers is on before the listener turned it on")
-        XCTAssertEqual(comments.value as? String, "0", "Read comments is on before the listener turned it on")
-        press(switch: comments, expecting: true, in: app)
-        XCTAssertEqual(headers.value as? String, "0", "Read comments turned the other switch too")
-        keepScreenshot(of: app, named: "Settings, Documents")
-
-        app.navigationBars["Settings"].buttons.firstMatch.tap()
-        XCTAssertTrue(app.navigationBars["Settings"].waitForNonExistence(timeout: Self.patience), "Settings never closed:\n\(app.debugDescription)")
-        tap(app.buttons["Settings"], until: app.navigationBars["Settings"], in: app, what: "Settings, again")
-        try scrollToTheRun(from: headers, through: comments, in: app)
-        XCTAssertEqual(comments.value as? String, "1", "Read comments did not stay on")
-        press(switch: comments, expecting: false, in: app)
+        let numbers = app.switches["Read slide numbers"]
+        // Bring each row fully on screen before pressing it. The three
+        // captions together need more room than a small phone may have.
+        func changeSettings(restoring: Bool) throws {
+            tap(app.buttons["Settings"], until: app.navigationBars["Settings"], in: app, what: "Settings")
+            try scrollToTheRun(from: headers, through: headers, in: app)
+            XCTAssertEqual(headers.value as? String, restoring ? "1" : "0")
+            press(switch: headers, expecting: !restoring, in: app)
+            try scrollToTheRun(from: comments, through: comments, in: app)
+            XCTAssertEqual(comments.value as? String, restoring ? "1" : "0", "Headers also changed comments")
+            press(switch: comments, expecting: !restoring, in: app)
+            try scrollToTheRun(from: numbers, through: numbers, in: app)
+            XCTAssertEqual(numbers.value as? String, restoring ? "0" : "1", "Comments also changed numbering")
+            press(switch: numbers, expecting: restoring, in: app)
+            if !restoring { keepScreenshot(of: app, named: "Settings, Documents") }
+            app.navigationBars["Settings"].buttons.firstMatch.tap()
+            XCTAssertTrue(app.navigationBars["Settings"].waitForNonExistence(timeout: Self.patience), "Settings never closed:\n\(app.debugDescription)")
+        }
+        try changeSettings(restoring: false)
+        try changeSettings(restoring: true)
     }
 
     // MARK: - Settings, Feeds (FR53, phases F2 and F3)

@@ -5,11 +5,11 @@ import XCTest
 @testable import TextMouthBase
 @testable import TextMouthParsers
 
-/// "Read headers and footers" (DR16) and "Read comments" (DR15), the switches
+/// "Read headers and footers", "Read slide numbers" (DR16) and "Read comments" (DR15), the switches
 /// under Documents in Settings: how they are kept and mirrored in
 /// config.json, how a document added after them is read, how the library's
-/// follow them, and what becomes of the places in those. With both off, no
-/// document is read again or reads otherwise than it did.
+/// follow them, and what becomes of the places in those. At their defaults
+/// no document is read again or reads otherwise than it did.
 ///
 /// The pass that reads the library's books again is the Spreadsheets
 /// switch's too, whose tests (`SpreadsheetSwitchTests`) try what stops it:
@@ -83,6 +83,7 @@ final class DocumentSwitchTests: CloudMaintenanceTestCase {
     private func turn(_ store: UserDefaults, to reading: MarginReading) {
         DocumentPreferences.readsHeadersAndFooters.write(reading.readsHeadersAndFooters, to: store)
         DocumentPreferences.readsComments.write(reading.readsComments, to: store)
+        DocumentPreferences.readsSlideNumbers.write(!reading.skipsSlideNumbers, to: store)
     }
 
     /// Has the library of `model` follow the switches in `store`, first
@@ -114,7 +115,7 @@ final class DocumentSwitchTests: CloudMaintenanceTestCase {
 
     // MARK: - The Settings
 
-    /// Both switches are off until they are turned on. Turning one on in
+    /// Only slide numbers start on. Turning a switch in
     /// Settings publishes the change and saves it to config.json; an edit of
     /// config.json that turns it off reaches the setting, and one that
     /// doesn't name it changes nothing.
@@ -132,28 +133,34 @@ final class DocumentSwitchTests: CloudMaintenanceTestCase {
         XCTAssertEqual(MarginReading.chosen(in: store), .neither, "a switch is on before anyone turned it on")
         XCTAssertFalse(settings.readsHeadersAndFooters)
         XCTAssertFalse(settings.readsDocumentComments)
+        XCTAssertTrue(settings.readsSlideNumbers)
 
         settings.readsHeadersAndFooters = true
         XCTAssertEqual(MarginReading.chosen(in: store), .headersAndFooters)
         XCTAssertGreaterThan(published, 0, "turning it on published nothing")
         settings.readsDocumentComments = true
         XCTAssertEqual(MarginReading.chosen(in: store), .both)
+        settings.readsSlideNumbers = false
+        XCTAssertEqual(MarginReading.chosen(in: store), .bothWithoutNumbers)
         service.flushScheduledSave()
         let saved = try JSONSerialization.jsonObject(with: Data(contentsOf: url)) as? [String: Any]
         XCTAssertEqual(saved?["readsHeadersAndFooters"] as? Bool, true)
         XCTAssertEqual(saved?["readsDocumentComments"] as? Bool, true)
+        XCTAssertEqual(saved?["readsSlideNumbers"] as? Bool, false)
 
         settings.applyConfigChanges(try JSONDecoder().decode(ConfigService.AppConfig.self, from: Data("{}".utf8)))
-        XCTAssertEqual(MarginReading.chosen(in: store), .both, "a config.json without them turned them off")
+        XCTAssertEqual(MarginReading.chosen(in: store), .bothWithoutNumbers, "a config.json without them changed the reading")
         var edit = service.config
         edit.readsHeadersAndFooters = false
+        edit.readsSlideNumbers = true
         settings.applyConfigChanges(edit)
         XCTAssertFalse(settings.readsHeadersAndFooters)
         XCTAssertTrue(settings.readsDocumentComments)
+        XCTAssertTrue(settings.readsSlideNumbers)
     }
 
-    /// The Playback settings hold a checkbox for each switch, unchecked at
-    /// first, with what it does as its hint, headers before comments, and a
+    /// The Playback settings hold a checkbox for each switch, with its
+    /// value and what it does as its hint, headers before comments, and a
     /// press turns on that switch alone. Hosted in a frame of its own fixed
     /// size, tall enough for every section.
     func testThePlaybackSettingsHaveACheckboxForEachSwitch() throws {
@@ -162,10 +169,12 @@ final class DocumentSwitchTests: CloudMaintenanceTestCase {
             notificationCenter: NotificationCenter(), initializeServices: false, userDefaults: store
         )
         let size = NSSize(width: 600, height: 3600)
-        let labels = [DocumentWording.readsHeadersAndFooters, DocumentWording.readsComments]
+        let labels = [DocumentWording.readsHeadersAndFooters, DocumentWording.readsComments, DocumentWording.readsSlideNumbers]
+        /// The Documents controls, in accessibility order.
         func checkboxes(in view: NSView) -> [AccessibleControl] {
             accessibleControls(in: view).filter { $0.role == .checkBox && labels.contains($0.label) }
         }
+        /// The states reported by the controls themselves.
         func areOn(in view: NSView) -> [Bool?] {
             checkboxes(in: view).map { ($0.element.accessibilityValue() as? NSNumber)?.boolValue }
         }
@@ -174,16 +183,26 @@ final class DocumentSwitchTests: CloudMaintenanceTestCase {
                 .environmentObject(SoundEffectService(preferences: makeSandboxedPreferences("document-tab-sounds"), player: SilentSoundEffectPlayer()))
                 .frame(width: size.width, height: size.height),
             size: size,
-            until: { checkboxes(in: $0).count == 2 }
+            until: { checkboxes(in: $0).count == labels.count }
         ) { hostingView in
             let found = checkboxes(in: hostingView)
-            XCTAssertEqual(found.map(\.label), ["Read headers and footers", "Read comments"])
-            XCTAssertEqual(found.map(\.hint), [DocumentWording.readsHeadersAndFootersHint, DocumentWording.readsCommentsHint])
-            XCTAssertEqual(areOn(in: hostingView), [false, false])
+            XCTAssertEqual(found.map(\.label), ["Read headers and footers", "Read comments", "Read slide numbers"])
+            XCTAssertEqual(found.map(\.hint), [
+                DocumentWording.readsHeadersAndFootersHint, DocumentWording.readsCommentsHint, DocumentWording.readsSlideNumbersHint
+            ])
+            XCTAssertEqual(areOn(in: hostingView), [false, false, true])
 
-            XCTAssertTrue(try XCTUnwrap(found.last).element.accessibilityPerformPress())
-            XCTAssertTrue(waitUntil { MarginReading.chosen(in: store) == .comments }, "the press turned on \(MarginReading.chosen(in: store))")
-            XCTAssertTrue(waitUntil { areOn(in: hostingView) == [false, true] }, "the checkboxes read \(areOn(in: hostingView))")
+            /// Look up the control afresh after each redraw.
+            func press(_ label: String, expecting reading: MarginReading) throws {
+                let control = try XCTUnwrap(checkboxes(in: hostingView).first { $0.label == label })
+                XCTAssertTrue(control.element.accessibilityPerformPress(), label)
+                XCTAssertTrue(waitUntil { MarginReading.chosen(in: store) == reading }, label)
+                let expected: [Bool?] = [reading.readsHeadersAndFooters, reading.readsComments, !reading.skipsSlideNumbers]
+                XCTAssertTrue(waitUntil { areOn(in: hostingView) == expected }, label)
+            }
+            try press(DocumentWording.readsComments, expecting: .comments)
+            try press(DocumentWording.readsHeadersAndFooters, expecting: .both)
+            try press(DocumentWording.readsSlideNumbers, expecting: .bothWithoutNumbers)
         }
     }
 
@@ -237,9 +256,8 @@ final class DocumentSwitchTests: CloudMaintenanceTestCase {
         }
     }
 
-    /// Slides have footers and no comments that are read, so only the first
-    /// switch concerns them; the formats whose headers can't be told from
-    /// the text, such as a PDF, and a book without pages follow neither.
+    /// Each book records only the choices its format supports. The switch
+    /// for slide numbers does not change a Word document.
     func testEachFormatFollowsTheSwitchesForWhatItHas() {
         let store = makeSandboxedPreferences("document-formats")
         turn(store, to: .both)
@@ -252,9 +270,31 @@ final class DocumentSwitchTests: CloudMaintenanceTestCase {
         }
         turn(store, to: .comments)
         XCTAssertNil(DocumentPreferences.marginReading(ofNew: .slides, in: store))
+        turn(store, to: .bothWithoutNumbers)
+        XCTAssertEqual(DocumentPreferences.marginReading(ofNew: .slides, in: store), .headersWithoutNumbers)
+        XCTAssertEqual(DocumentPreferences.marginReading(ofNew: .iworkKeynote, in: store), .skipSlideNumbers)
+        XCTAssertEqual(DocumentPreferences.marginReading(ofNew: .docx, in: store), .both)
     }
 
     // MARK: - The Documents of the Library
+
+    /// A change to numbering alone rewrites only presentations. Restoring
+    /// the original setting restores every byte, page markers included.
+    func testOnlyTheDeckFollowsSlideNumberChanges() async throws {
+        let store = makeSandboxedPreferences("slide-numbers")
+        let report = try makeReport("Quays"), deck = try makeDeck()
+        let model = makeModel(with: [report, deck])
+        let file = MarkdownCacheService.cacheURL(for: deck)
+        let numbered = try Data(contentsOf: file)
+        _ = await follow(store, turnedTo: .skipSlideNumbers, in: model)
+        XCTAssertNotEqual(try Data(contentsOf: file), numbered)
+        XCTAssertEqual(model.bookByID(deck.id)?.marginReading, .skipSlideNumbers)
+        XCTAssertEqual(try BookInfo.load(from: deck.tmbDirectory).metadata.marginReading, .skipSlideNumbers)
+        _ = await follow(store, turnedTo: .neither, in: model)
+        XCTAssertEqual(try Data(contentsOf: file), numbered)
+        XCTAssertEqual(timesReadAgain(report), 0)
+        XCTAssertEqual(timesReadAgain(deck), 2)
+    }
 
     /// Turning a switch on reads the library's documents again with what it
     /// is for, and VoiceOver says so once, when all are done. A switch for

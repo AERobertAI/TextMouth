@@ -1285,6 +1285,7 @@ final class ConfigSyncTests: XCTestCase {
             // Documents: headers and footers, and comments, read (DR15, DR16).
             "readsHeadersAndFooters": true,
             "readsDocumentComments": true,
+            "readsSlideNumbers": false,
             // Audiobooks' rows naming their narrator (FR121).
             "showsNarratorInLibraryRows": true,
             // Braille: the table braille files are read and written with, and

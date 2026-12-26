@@ -15,8 +15,10 @@ enum DocumentPreferences {
     static let readsHeadersAndFooters = StoredPreference.flag("readsHeadersAndFooters", default: false)
     /// The switch for comments, kept and followed the same way.
     static let readsComments = StoredPreference.flag("readsDocumentComments", default: false)
+    /// The number added to each slide heading. On as in every earlier reading.
+    static let readsSlideNumbers = StoredPreference.flag("readsSlideNumbers", default: true)
 
-    /// How far this device's library has followed the two.
+    /// How far this device's library has followed the switches.
     static let progress: StoredPreference<ReadingProgress<MarginReading>> = .readingProgress(
         "documentReadingProgress", readingKey: "reading",
         read: { ($0 as? String).flatMap(MarginReading.init(rawValue:)) ?? .neither },
@@ -24,23 +26,25 @@ enum DocumentPreferences {
     )
 
     /// What is read of a book of `format` added now, for its row
-    /// (`Book.marginReading`): nil, as always, unless a switch in `store` is
-    /// on for something the format has.
+    /// (`Book.marginReading`): nil for the original reading of this format.
     static func marginReading(ofNew format: BookFormat, in store: UserDefaults) -> MarginReading? {
         let reading = MarginReading.chosen(in: store).intersection(format.margins)
         return reading == .neither ? nil : reading
     }
 }
 
-/// The library's documents follow the two switches.
+/// The library's documents follow the switches that apply to their format.
 extension MarginReading: FollowedReading {
-    static var switches: [StoredPreference<Bool>] { [DocumentPreferences.readsHeadersAndFooters, DocumentPreferences.readsComments] }
+    static var switches: [StoredPreference<Bool>] {
+        [DocumentPreferences.readsHeadersAndFooters, DocumentPreferences.readsComments, DocumentPreferences.readsSlideNumbers]
+    }
     static var progress: StoredPreference<ReadingProgress<MarginReading>> { DocumentPreferences.progress }
 
     static func chosen(in preferences: UserDefaults) -> MarginReading {
         MarginReading(
             headersAndFooters: DocumentPreferences.readsHeadersAndFooters.read(from: preferences),
-            comments: DocumentPreferences.readsComments.read(from: preferences)
+            comments: DocumentPreferences.readsComments.read(from: preferences),
+            skipSlideNumbers: !DocumentPreferences.readsSlideNumbers.read(from: preferences)
         )
     }
 
@@ -78,7 +82,7 @@ enum DocumentWording {
     /// That switch's hint.
     static var readsHeadersAndFootersHint: String {
         // Translators: Hint of the switch "Read headers and footers". "Each one" is a header or a footer.
-        InterfaceText.line("documentSettings.headersAndFootersHint", "Reads each one once, where it begins or changes. Changing the switch reads your documents again and keeps your places in them.")
+        InterfaceText.line("documentSettings.headersAndFootersHint", "Reads each one where it begins or changes, including dates and page numbers. When this changes, TextMouth reads your documents again and keeps your places.")
     }
 
     /// The switch for comments.
@@ -90,7 +94,19 @@ enum DocumentWording {
     /// That switch's hint.
     static var readsCommentsHint: String {
         // Translators: Hint of the switch "Read comments".
-        InterfaceText.line("documentSettings.commentsHint", "Reads them after the text, each with the name of who wrote it. Changing the switch reads your documents again and keeps your places in them.")
+        InterfaceText.line("documentSettings.commentsHint", "Reads comments after the text, with the author's name when given. When this changes, TextMouth reads your documents again and keeps your places.")
+    }
+
+    /// The switch for the numbers in slide headings.
+    static var readsSlideNumbers: String {
+        // Translators: Label of a switch in Settings for presentations. Slides have numbers as well as titles.
+        InterfaceText.line("documentSettings.slideNumbers", "Read slide numbers")
+    }
+
+    /// Page navigation stays available even with the numbers turned off.
+    static var readsSlideNumbersHint: String {
+        // Translators: Hint of the switch "Read slide numbers". The reading position and bookmarks stay at the same words.
+        InterfaceText.line("documentSettings.slideNumbersHint", "Adds the slide number to each heading. When this changes, TextMouth reads your presentations again and keeps your places.")
     }
 
     /// What a change of the switches did (`FollowedReading.outcome`).

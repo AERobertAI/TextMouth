@@ -293,7 +293,7 @@ final class OnDiskContractTests: XCTestCase {
             "feedRefreshAlert", "feedNotifications", "logLocation", "transcriptionLocale",
             "offerTranscriptionAfterImport", "brailleTable", "brailleFileCode",
             "leadingArticles", "pictureReading", "pictureDescriptionInstructions", "namesSpreadsheetColumns",
-            "showsNarratorInLibraryRows", "readsHeadersAndFooters", "readsDocumentComments",
+            "showsNarratorInLibraryRows", "readsHeadersAndFooters", "readsDocumentComments", "readsSlideNumbers",
         ]
         XCTAssertEqual(
             Set(object.keys),
@@ -950,6 +950,7 @@ final class OnDiskContractTests: XCTestCase {
         config.namesSpreadsheetColumns = true
         config.readsHeadersAndFooters = true
         config.readsDocumentComments = true
+        config.readsSlideNumbers = false
         config.showsNarratorInLibraryRows = true
         config.libraryViews = LibraryViewDefinitionList.shipped.fileEntries
         return config
