@@ -229,7 +229,9 @@ A later single removal can therefore go through.
 `SyncLaunchHold.settle` preserves their baseline entries for confirmation.
 `SyncMerge.apply` passes over those IDs when adding books, so neither a placeholder, a scheduled web book nor a return from Recently Deleted undoes the hold.
 
-Sync Now confirms only the keys held at the time, for that run alone.
+Sync Now confirms only the keys held at the press (`heldKeys`), for that run alone.
+The run reads the other devices first, then records the removals and sends them, since an older choice made on a clock days ahead could otherwise bring a book back.
+If that read had a problem (`SyncCenter.problem(of:)`), they stay held and Sync Now says why (`outcomeLine`).
 Confirmed book removals take fresh stamps when recorded so reading on another device during the wait does not undo them.
 They, and the removals of folders and feeds, follow every entry the registers hold for the row (`followingItsRow`).
 Stop Syncing discards the held book receipts.

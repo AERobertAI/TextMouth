@@ -87,8 +87,8 @@ The settings are `SyncPreferences.booksOnThisDevice`, `removeAfterDays`, and `re
 
 `PhoneSyncLifeCycle.install` joins the moments to the phone's life cycle.
 - On `didBecomeActive` it fires `.active`, except for the first activation of an app launched to the screen, whose launch sync has begun already; an app launched with no screen counts its first.
-- On `didEnterBackground` it begins a background hold named sync, fires `.background`, and ends the hold at whichever comes first: the sync going idle (`waitUntilIdle`), or `backgroundHold`, 20 seconds.
-  `HoldEnd` makes the end run once however many times it is asked, since the idle wait can't be cancelled.
+- On `didEnterBackground` it begins a background hold named sync, fires `.background`, and ends the hold at whichever comes first: the send being done (`SyncCenter.waitForSend`), also while a book still downloads, or `backgroundHold`, 20 seconds.
+  `HoldEnd` makes the end run once however many times it is asked, since the wait can't be cancelled.
 - With sync off every handler does nothing (R1).
 
 ## A file changed on two devices at once
