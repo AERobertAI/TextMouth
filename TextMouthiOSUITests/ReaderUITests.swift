@@ -285,16 +285,17 @@ final class ReaderUITests: TextMouthUITestCase {
     }
 
     /// Book Actions opens a menu of Search in Book, Sleep Timer, Voice, Book
-    /// Info, and Export this book, in that order, none of which is on the reader by itself, and
-    /// its Book Info opens the Book Information sheet (FR51).
+    /// Info, and Export this book, then Go to Spoken Passage, and last Speak Info and Speak Full Info (FR86), in that
+    /// order. None of the reader's commands is on the reader by itself, and Book Info in the menu opens the Book
+    /// Information sheet (FR51).
     func testBookActionsOpensItsMenu() throws {
         let app = try appToRead(on: .reader)
         let before = try elementsInOrder(of: app)
-        for item in Self.bookActionItems {
+        for item in Self.bookActionItems + SpeakInfoUITests.commands {
             XCTAssertFalse(before.contains { $0.label == item }, "\(item) is loose in the reader: \(Self.describe(before))")
         }
         tap(app.buttons["Book Actions"], until: app.buttons["Book Info"], in: app, what: "Book Actions")
-        assertOrder(Self.bookActionItems, in: try elementsInOrder(of: app))
+        assertOrder(Self.bookActionItems + ["Go to Spoken Passage"] + SpeakInfoUITests.commands, in: try elementsInOrder(of: app))
         keepScreenshot(of: app, named: "Book Actions")
         app.buttons["Book Info"].tap()
         XCTAssertTrue(
