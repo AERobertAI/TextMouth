@@ -61,6 +61,298 @@ class MacListCase(remote_case.RemoteTestCase):
         return status, out.getvalue()
 
 
+class OlderSenderTests(MacListCase):
+    """A sender started before TL104 still has its own sender.lock and expects results in its current run folder."""
+
+    def setUp(self):
+        """An older list, now on run 10, with one large result holding up its mail."""
+        super().setUp()
+        self.run = self.results / "run-10"
+        self.run.mkdir(parents=True)
+        (self.results / "run-9").mkdir()
+        request = {"list": [practice("a"), practice("b")]}
+        github_run.write_list(self.results, github_run.request_key(self.repo, self.head, request))
+        github_run.write_record(self.results / github_run.PENDING_FILE, {**RUN, "mailed": ["b"]})
+        self.artifact = "part-a.1.1.1.1"
+        self.gh_state({"artifacts": {"7001": {self.artifact: {"part.json": '{"name":"a","verdict":"FAILED"}',
+                                                             "part.log": "complete", "result.xcresult/Data/1": "screen"},
+                                              "part-b.1.1.1.2": {"part.json": '{"name":"b","verdict":"PASSED"}'}}}})
+
+    def test_the_new_sender_resumes_the_original_tree_with_its_old_logs_and_mailed_parts(self):
+        """A new tool checkout necessarily has a different tree. Require the old version and prove no fresh send is needed."""
+        original = [practice("a")]
+        key = github_run.request_key(self.repo, self.head, {"list": original})
+        commit = github_run.commit_with_request(self.repo, self.head, key["request"], "previous send")
+        github_run.record_run(self.results / github_run.PENDING_FILE, key, remote_case.STARTED, commit)
+        earlier = self.run / "a" / self.artifact
+        earlier.mkdir(parents=True)
+        (earlier / "part.json").write_text('{"name":"a","verdict":"PASSED"}')
+        (earlier / "part.log").write_text("earlier log")
+        # The longer list includes b from an earlier letter. The pending run has just ended.
+        state = json.loads((self.gh.parent / "state.json").read_text())
+        ended = {"headSha": commit, "status": "completed", "conclusion": "success", "url": RUN["url"]}
+        self.gh_state({**state, "view": [ended]})
+        other = self.commit("Scripts/new-tool.py")
+        for args in ([], ["--resume-at", other], ["--resume-at", other, "--dry-run"]):
+            with self.subTest(args=args):
+                status, said = self.do("send", self.results, *args, entries=original)
+                self.assertEqual(status, 1, said)
+                self.assertIn("another list or version", said)
+        args = ["--resume-at", self.head]
+        self.assertEqual(self.do("send", self.results, *args, "--dry-run", entries=original)[0], 0)
+        self.assertEqual(self.gh_calls(), [])
+        status, said = self.do("send", self.results, *args, entries=original)
+        self.assertEqual(status, 0, said)
+        self.assertIn("collecting run", said)
+        self.assertIn("2 of 2 parts are done", said)
+        self.assertEqual((earlier / "part.log").read_text(), "earlier log")
+        self.assertFalse(any("/artifacts/1/zip" in call[1] for call in self.gh_calls()))
+        self.assertIsNone(github_run.read_record(self.results / github_run.PENDING_FILE))
+        self.assertEqual(self.pushed_refs(), {})
+
+    def test_resume_cannot_start_a_new_list_or_take_a_live_senders_lock(self):
+        """The original sender's protections still apply."""
+        args = ["--resume-at", self.head]
+        entries = [practice("a")]
+        status, said = self.do("send", self.folder / "new", *args, entries=entries)
+        self.assertEqual(status, 1, said)
+        self.assertIn("existing list", said)
+        with github_run.sender_at_work(self.results):
+            status, said = self.do("send", self.results, *args, entries=entries)
+        self.assertEqual(status, 1, said)
+        self.assertIn("another sender", said)
+        self.assertEqual(self.gh_calls(), [])
+        self.assertEqual(self.pushed_refs(), {})
+
+    def test_a_legacy_resume_can_leave_the_same_run_in_two_folders(self):
+        """An older send created a new folder even for a recovered run. An earlier pass must not hide a late failure."""
+        request = github_run.read_list(self.results)["request"]
+        key = github_run.request_key(self.repo, self.head, request)
+        github_run.record_run(self.results / github_run.PENDING_FILE, key, remote_case.STARTED, self.head)
+        # The first send got the pass. Its next try made run-10, then stopped before getting the other job's failure.
+        passed = "part-a.1.2.1.1"
+        earlier = self.results / "run-9" / "a" / passed
+        earlier.mkdir(parents=True)
+        (earlier / "part.json").write_text('{"name":"a","verdict":"PASSED"}')
+        state = json.loads((self.gh.parent / "state.json").read_text())
+        state["artifacts"]["7001"][passed] = {"part.json": (earlier / "part.json").read_text()}
+        state["view"] = [{"headSha": self.head, "status": "completed", "conclusion": "failure"}]
+        self.gh_state(state)
+        status, said = self.do("send", self.results, entries=request["list"])
+        self.assertEqual(status, 1, said)
+        self.assertIn("a: FAILED", said)
+        self.assertFalse((self.run / "a" / passed).exists(), "the previous complete download is still there")
+        self.assertTrue((self.run / "a" / self.artifact / "part.log").is_file())
+        self.assertEqual(self.pushed_refs(), {})
+
+    def test_resume_never_relabels_a_different_pending_run_as_this_lists(self):
+        """Even a genuine GitHub commit can be the wrong one for the folder. Keep the record for diagnosis."""
+        original = github_run.read_list(self.results)
+        other = self.commit("changed.txt")
+        pending = self.results / github_run.PENDING_FILE
+        different = {"list": [{**practice("a"), "request": {"seconds": 15}}]}
+        for version, request in ((other, original["request"]), (self.head, different)):
+            with self.subTest(version=version):
+                key = github_run.request_key(self.repo, version, request)
+                github_run.record_run(pending, key, remote_case.STARTED, version)
+                before = pending.read_bytes()
+                state = json.loads((self.gh.parent / "state.json").read_text())
+                state["view"] = [{"headSha": version, "status": "completed", "conclusion": "success"}]
+                self.gh_state(state)
+                status, said = self.do("logs", self.results, "a")
+                self.assertEqual(status, 1, said)
+                self.assertIn("another list or version", said)
+                for more in ([], ["--dry-run"]):
+                    status, said = self.do("send", self.results, "--resume-at", self.head, *more,
+                                           entries=original["request"]["list"])
+                    self.assertEqual(status, 1, said)
+                    self.assertIn("another list or version", said)
+                    self.assertEqual(pending.read_bytes(), before)
+                self.assertEqual(self.gh_calls(), [])
+                self.assertEqual(self.pushed_refs(), {})
+
+    def test_a_torn_pending_record_cannot_turn_an_incomplete_collection_into_a_pass(self):
+        """An older sender wrote in place. Its last mail update could stop while a failed job's result was still due."""
+        for name in ("a", "b"):
+            passed = self.run / name / f"part-{name}.1.2.1.1"
+            passed.mkdir(parents=True)
+            (passed / "part.json").write_text(json.dumps({"name": name, "verdict": "PASSED"}))
+        pending = self.results / github_run.PENDING_FILE
+        entries = [practice("a"), practice("b")]
+        for broken in ('{"run_id":7', '{"mailed":["b"]}'):
+            pending.write_text(broken)
+            for command, args in (("status", []), ("send", ["--dry-run"]), ("send", [])):
+                with self.subTest(broken=broken, command=command, args=args):
+                    if command == "status":
+                        status, said = self.do(command, self.results)
+                    else:
+                        status, said = self.do(command, self.results, "--resume-at", self.head, *args, entries=entries)
+                    self.assertEqual(status, 1, said)
+                    self.assertIn("pending.json", said)
+                    self.assertEqual(pending.read_text(), broken)
+        self.assertEqual(self.gh_calls(), [])
+        self.assertEqual(self.pushed_refs(), {})
+        # A completed collection explicitly empties the record, which is safe to read.
+        github_run.write_record(pending, None)
+        self.assertEqual(self.do("send", self.results, entries=entries)[0], 0)
+
+    def test_logs_fit_the_live_senders_folder_without_touching_its_list_mail_or_lock(self):
+        """One specific stuck part, no other download, no mail and no pushes from the helper."""
+        records = [self.results / name for name in (github_run.PENDING_FILE, github_run.LIST_FILE)]
+        before = [record.read_bytes() for record in records]
+        with github_run.sender_at_work(self.results):
+            status, said = self.do("logs", self.results, "a")
+            self.assertEqual(status, 0, said)
+            self.assertTrue(github_run.has_sender(self.results))
+            self.assertEqual([record.read_bytes() for record in records], before)
+        place = self.run / "a" / self.artifact
+        self.assertIn(str(place), said)
+        self.assertIn("a: FAILED", said)
+        self.assertEqual((place / "part.log").read_text(), "complete")
+        self.assertEqual(list(self.results.rglob("part.json")), [place / "part.json"])
+        self.assertTrue(all(call[0] == "api" and ("/runs/7001/" in call[1] or "/artifacts/1/zip" in call[1])
+                            for call in self.gh_calls()))
+        self.assertEqual(self.pushed_refs(), {})
+
+    def test_a_live_sender_already_downloading_this_part_gets_to_publish_first(self):
+        """The old sender would fail on a rename over our nonempty folder. Wait for its scratch download to end."""
+        in_progress = self.run / "tmp-active" / self.artifact
+        in_progress.mkdir(parents=True)
+        place = self.run / "a" / self.artifact
+
+        def finish(seconds):
+            """The old sender actually got the whole result this time."""
+            self.pause(seconds)
+            self.assertFalse(place.exists())
+            (in_progress / "part.json").write_text('{"name":"a","verdict":"FAILED"}')
+            (in_progress / "part.log").write_text("older sender")
+            in_progress.rename(place)
+
+        self.patch_github(SLEEP=finish)
+        with github_run.sender_at_work(self.results):
+            status, said = self.do("logs", self.results, "a")
+        self.assertEqual(status, 0, said)
+        self.assertEqual((place / "part.log").read_text(), "older sender")
+
+    def test_the_helper_fills_the_gap_after_an_older_download_times_out(self):
+        """A failed legacy download leaves no target. The next poll can use the helper's complete logs."""
+        in_progress = self.run / "tmp-active" / self.artifact
+        in_progress.mkdir(parents=True)
+
+        def time_out(seconds):
+            """The sender's scratch copy goes away between two polls."""
+            self.pause(seconds)
+            in_progress.rename(self.folder / "incomplete")
+
+        self.patch_github(SLEEP=time_out)
+        with github_run.sender_at_work(self.results):
+            status, said = self.do("logs", self.results, "a")
+        self.assertEqual(status, 0, said)
+        self.assertIn("Waiting for the sender", said)
+        self.assertEqual((self.run / "a" / self.artifact / "part.log").read_text(), "complete")
+
+    def test_waiting_for_a_busy_sender_is_bounded(self):
+        """An abandoned scratch directory must not hold the helper forever."""
+        (self.run / "tmp-active" / self.artifact).mkdir(parents=True)
+        with github_run.sender_at_work(self.results):
+            status, said = self.do("logs", self.results, "a")
+        self.assertEqual(status, 1, said)
+        self.assertIn("still downloading a", said)
+        self.assertLess(self.now, 600)
+        self.assertFalse((self.run / "a" / self.artifact).exists())
+
+    def test_no_longer_pending_or_not_yet_available_publishes_nothing(self):
+        """An ill-timed request cannot write into a different run."""
+        self.assertEqual(self.do("logs", self.results, "unknown")[0], 1)
+        self.assertEqual(self.gh_calls(), [])
+        read = github_run.part_range
+
+        def advance(*args, **kwargs):
+            """The old sender moved on during the range downloads."""
+            github_run.write_record(self.results / github_run.PENDING_FILE, {**RUN, "run_id": 7002})
+            return read(*args, **kwargs)
+
+        self.patch_github(part_range=advance)
+        self.assertEqual(self.do("logs", self.results, "a")[0], 1)
+        self.assertEqual(self.do("logs", self.results, "b")[0], 1)
+        self.assertEqual(list(self.results.rglob("part.json")), [])
+
+
+class RecordingTests(MacListCase):
+    """TL104: the optional recording of one result must never start a sender or change its logs."""
+
+    def collect(self):
+        """Collect a failed iPhone part. After the run ends only its folder knows the id of the ZIP."""
+        files = {"part.json": json.dumps({"name": "phone", "verdict": "FAILED"}), "part.log": "log",
+                 "ios-unit-result.xcresult/Info.plist": "unit", "ios-ui-result.xcresult/Data/1": "screen"}
+        self.gh_state({"artifacts": {"7001": {"part-phone.1.1.1.1": files}}})
+        run = self.results / "run-1"
+        run.mkdir(parents=True)
+        folder, = github_run.download_parts(7001, run, {"phone"})
+        self.assertEqual(list(folder.rglob("*.xcresult")), [])
+        return folder
+
+    def test_the_recording_comes_only_on_request_and_a_second_request_uses_it(self):
+        """The stored id works after pending.json has gone, for every bundle, with no duplicate verdict."""
+        folder = self.collect()
+        github_run.write_list(self.results, {"request": {"list": [practice("phone")]}})
+        self.assertIn("mac-list.py recording", self.do("status", self.results)[1])
+        before = len(self.gh_calls())
+        status, said = self.do("recording", folder)
+        target = folder / "recording"
+        self.assertEqual(status, 0, said)
+        self.assertIn(str(target), said)
+        self.assertEqual((target / "ios-unit-result.xcresult" / "Info.plist").read_text(), "unit")
+        self.assertEqual((target / "ios-ui-result.xcresult" / "Data" / "1").read_text(), "screen")
+        self.assertFalse((target / "part.log").exists())
+        self.assertEqual(list(self.results.rglob("part.json")), [folder / "part.json"])
+        self.assertEqual((folder / "part.log").read_text(), "log")
+        calls = self.gh_calls()
+        self.assertGreater(len(calls), before)
+        self.assertTrue(all(call[0] == "api" and call[1].endswith("/1/zip") for call in calls[before:]))
+        self.assertEqual(self.do("recording", folder)[0], 0)
+        self.assertNotIn("mac-list.py recording", self.do("status", self.results)[1])
+        self.assertEqual(self.gh_calls(), calls)
+        self.assertEqual(self.pushed_refs(), {})
+
+    def test_a_file_inside_a_recording_cannot_be_taken_for_another_verdict(self):
+        """The list searches its whole folder for part.json. Reject another one before it could be seen there."""
+        files = {"part.json": '{"name":"phone","verdict":"FAILED"}',
+                 "result.xcresult/part.json": '{"name":"other","verdict":"PASSED"}'}
+        self.gh_state({"artifacts": {"7001": {"part-phone.1.1.1.1": files}}})
+        self.results.mkdir()
+        folder, = github_run.download_parts(7001, self.results, {"phone"})
+        self.assertEqual(self.do("recording", folder)[0], 1)
+        self.assertEqual(list(github_run.shared_list.results(self.results)), ["phone"])
+
+    def test_a_broken_recording_leaves_the_logs_and_no_partial_copy(self):
+        """A clean later attempt succeeds in the same folder."""
+        folder = self.collect()
+        state = json.loads((self.gh.parent / "state.json").read_text())
+        self.gh_state({**state, "break_off": {"part-phone.1.1.1.1": github_run.GH_ATTEMPTS}})
+        status, said = self.do("recording", folder)
+        self.assertEqual(status, 1, said)
+        self.assertIn("connection reset", said)
+        self.assertFalse((folder / "recording").exists())
+        self.assertEqual((folder / "part.log").read_text(), "log")
+        self.assertEqual(self.do("recording", folder)[0], 0)
+
+    def test_old_results_need_no_lookup_and_bad_references_make_no_request(self):
+        """A previous sender brought the whole ZIP. Leave its recording in place."""
+        self.results.mkdir()
+        (self.results / "part.json").write_text('{"name":"phone","verdict":"FAILED"}')
+        self.assertEqual(self.do("recording", self.results)[0], 1)
+        for receipt in ([], {"id": "../other", "size_in_bytes": 1}, {"id": 1, "size_in_bytes": -2}):
+            with self.subTest(receipt=receipt):
+                (self.results / github_run.RECORDING_FILE).write_text(json.dumps(receipt))
+                self.assertEqual(self.do("recording", self.results)[0], 1)
+        (self.results / "result.xcresult").mkdir()
+        status, said = self.do("recording", self.results)
+        self.assertEqual(status, 0, said)
+        self.assertIn(str(self.results), said)
+        self.assertEqual(self.gh_calls(), [])
+
+
 class SendTests(MacListCase):
     """Sending and adding."""
 
@@ -102,6 +394,64 @@ class SendTests(MacListCase):
         self.assertEqual(ended, 1, said)
         self.assertIn("Not passed: a.", said)
         self.assertIn("a: NO SIMULATOR in 2 minutes, on Mac 1, after nothing.", said)
+
+    def test_the_same_failure_is_told_with_the_time_at_each_poll(self):
+        """A timed-out result must never leave the sender's log silent while it keeps trying."""
+        self.github(a="PASSED", b="PASSED")
+        state = json.loads((self.gh.parent / "state.json").read_text())
+        self.gh_state({**state, "view": [remote_case.STARTED, remote_case.STARTED, *state["view"]],
+                       "break_off": {"part-a.1.1.1.1": 3 * github_run.GH_ATTEMPTS}})
+        status, said = self.do("send", self.results, entries=[practice("a"), practice("b")])
+        self.assertEqual(status, 1, said)
+        tries = [line for line in said.splitlines() if "while the run goes on" in line and "part-a." in line]
+        self.assertEqual(len(tries), 2, said)
+        for line in tries:
+            self.assertRegex(line, r"^\d\d:\d\d ")
+        # On the final pass there is no next poll, so the sender retries the missing range itself.
+        final = [line for line in said.splitlines() if "artifact 1, bytes" in line and "connection reset" in line]
+        self.assertEqual(len(final), github_run.GH_ATTEMPTS, said)
+        for attempt, line in enumerate(final, 1):
+            self.assertRegex(line, rf"^\d\d:\d\d .*attempt {attempt} of {github_run.GH_ATTEMPTS}")
+        self.assertIn("b: PASSED in 2 minutes", said)
+
+    def test_a_refusal_in_a_waiting_result_cannot_name_a_letter_just_sent(self):
+        """Mail goes first now. A result already waiting at that poll can report only earlier letters."""
+        self.results.mkdir()
+        listed = [practice(name) for name in ("ready", "new")]
+        github_run.write_list(self.results, {"request": {"list": listed}})
+        pending = self.results / github_run.PENDING_FILE
+        github_run.write_record(pending, RUN)
+        result = {"name": "ready", "verdict": "PASSED", "job": 1, "mail": "mail not taken: fetch failed"}
+        self.gh_state({"artifacts": {"7001": {"part-ready.1.1.1.1": {"part.json": json.dumps(result)}}}})
+        self.patch_github(mail=lambda *args: ["new"])
+        said = []
+        collector = github_run.Collector(self.repo, self.results, self.results / "run-1", "letter", True, said.append)
+        self.assertTrue(collector(remote_case.STARTED, self.head, True))
+        self.assertIn("mailed to the run: new", said)
+        self.assertFalse(any("mail refused by" in line for line in said), said)
+        self.assertEqual(mac_list.mail_refusal(self.results, github_run.read_record(pending), ["new"]), ([], ""))
+
+    def test_a_delayed_refusal_still_belongs_to_the_earlier_letter_after_a_restart(self):
+        """A broken transfer can move a result past the poll that sent a new letter, or past the sender's restart."""
+        run = self.results / "run-1"
+        run.mkdir(parents=True)
+        listed = [practice(name) for name in ("ready", "earlier", "new")]
+        github_run.write_list(self.results, {"request": {"list": listed}})
+        pending = self.results / github_run.PENDING_FILE
+        github_run.write_record(pending, {**RUN, "mailed": ["earlier"]})
+        result = {"name": "ready", "verdict": "PASSED", "job": 1, "began": 10, "mail": "mail not taken: fetch failed"}
+        artifact = "part-ready.1.1.1.1"
+        self.gh_state({"artifacts": {"7001": {artifact: {"part.json": json.dumps(result)}}}, "break_off": {artifact: 1}})
+        self.now = 60
+        said = []
+        self.patch_github(mail=lambda *args: ["new"])
+        sender = github_run.Collector(self.repo, self.results, run, "letter", True, said.append)
+        self.assertFalse(sender(remote_case.STARTED, self.head, True))
+        resumed = github_run.Collector(self.repo, self.results, run, "letter", False, said.append)
+        self.assertTrue(resumed(remote_case.STARTED, self.head, False))
+        self.assertIn("mail refused by Mac 1 for earlier: fetch failed", said)
+        self.assertEqual(mac_list.mail_refusal(self.results, github_run.read_record(pending), ["earlier", "new"]),
+                         (["earlier"], "fetch failed"))
 
     def test_a_dry_run_sends_nothing_and_refuses_what_a_send_would(self):
         entries = [{"name": "mac", "kind": "mac-tests", "request": {"classes": ["OneTests"]}}]
@@ -277,6 +627,21 @@ class StatusTests(MacListCase):
         said = self.stands(52, [job(1), job(2)], [("claim-rest.1.2.1.1", 50), ("claim-rest.1.1.1.1", 51)])
         self.assertIn("Mac 1 is between two parts, or not ready for its first.", said)
         self.assertTrue(any(line.startswith("Mac 2 is at rest since") for line in said))
+
+    def test_done_marks_do_not_hide_a_sender_that_stopped_during_collection(self):
+        """Even after every job ended, an outstanding download can still change a verdict."""
+        self.LIST = [practice("rest")]
+        marks = [("done-rest.1.1.1.1", 5)]
+        for downloaded in (False, True):
+            with self.subTest(downloaded=downloaded):
+                if downloaded:
+                    self.result("rest", "PASSED")
+                said = self.stands(6, [], marks, sender=False)
+                self.assertIn("The pending run may still have results to collect.", said)
+                self.assertIn("No sender is at work: send the list again with the same folder.", said)
+                self.assertFalse(any("on their way" in line for line in said), said)
+                if not downloaded:
+                    self.assertIn("rest: done, but its logs have not arrived.", said)
 
     def test_macs_that_ended_or_never_came_are_told_of_and_when_the_part_of_a_lost_one_can_be_taken(self):
         ended = [job(1, "completed", "success", 70), job(2, "completed", "failure", 60), job(3, "completed", "cancelled", 20)]

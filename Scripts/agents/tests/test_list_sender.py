@@ -69,27 +69,154 @@ class ListSenderTests(remote_case.RemoteTestCase):
         """The calls that asked GitHub to run a run again."""
         return [call for call in self.gh_calls() if call[:2] == ["run", "rerun"]]
 
+    def reads(self):
+        """The ids of the requested ZIPs in order, with each poll marked by 'view'."""
+        reads = []
+        for call in self.gh_calls():
+            if call[:2] == ["run", "view"]:
+                reads.append("view")
+            elif call[0] == "api" and call[1].endswith("/zip"):
+                self.assertIn("Range: bytes=", call[call.index("-H") + 1])
+                reads.append(int(call[1].split("/")[-2]))
+        return reads
+
     def test_a_list_that_is_done_in_one_run_is_sent_once_and_its_parts_are_downloaded(self):
         self.github(("success", [], {**part("a"), **part("b"), **part("c")}))
         outcome = self.send()
         self.assertEqual((sorted(outcome["done"]), outcome["missing"], outcome["runs"]), (["a", "b", "c"], [], [URL.format(7001)]))
         self.assertEqual(self.asked, [["a", "b", "c"]])
         self.assertIn("a: PASSED in 2 minutes, on Mac 1, after nothing", self.said)
-        download = [call for call in self.gh_calls() if call[:2] == ["run", "download"]]
-        self.assertEqual([call[call.index("-n") + 1] for call in download], [f"part-{name}.1.1.1.1" for name in "abc"])
+        self.assertEqual(list(dict.fromkeys(self.reads())), ["view", 1, 2, 3])
+        self.assertFalse(any(call[:2] == ["run", "download"] for call in self.gh_calls()))
 
     def test_a_parts_results_come_while_the_run_goes_on_and_only_once(self):
         self.github(("success", [], {**part("a"), **part("b"), **part("c")}))
         state = json.loads((self.gh.parent / "state.json").read_text())
         state["view"] = [{**state["view"][0], "status": "in_progress", "conclusion": ""}, *state["view"]]
-        # Twice as long as the downloads' tries: the first look finds no connection, and that ends nothing.
+        # No pause for another attempt during a poll. The final collection retries the missing range.
         self.gh_state({**state, "break_off": {"part-b.1.1.1.1": github_run.GH_ATTEMPTS}})
         self.assertEqual(self.send()["missing"], [])
-        calls = [call[:2] + call[-3:-2] for call in self.gh_calls() if call[:2] in (["run", "view"], ["run", "download"])]
-        first_end = [index for index, call in enumerate(calls) if call[1] == "view"][1]
-        self.assertIn("part-a.1.1.1.1", str(calls[:first_end]))
+        calls = self.reads()
+        first_end = calls.index("view", 1)
+        self.assertEqual(set(calls[1:first_end]), {1, 2, 3})
+        self.assertEqual(calls[1:first_end].count(2), 1, "retrying a stalled result must wait for the next poll")
+        self.assertEqual(set(calls[first_end + 1:]), {2})
         self.assertEqual(sum("a: PASSED" in text for text in self.said), 1)
-        self.assertTrue(any(text.startswith("while the run goes on: gh run download failed") for text in self.said))
+        self.assertTrue(any(text.startswith("while the run goes on: part-b.1.1.1.1:") and "connection reset" in text for text in self.said))
+
+    def test_only_the_logs_land_in_the_original_folder_for_a_failed_part(self):
+        """The same upload an older job made, with a recording beside the logs, still counts as one finished part."""
+        files = {"part.json": json.dumps({"name": "a", "verdict": "FAILED"}), "part.log": "part log",
+                 "ios-ui-result.xcresult/Data/1": "recording", "ios-ui.log": "test log", "ios-ui-summary.txt": "failed"}
+        self.github(("failure", [], {"part-a.1.1.1.1": files, **part("b"), **part("c")}))
+        outcome = self.send()
+        self.assertEqual((outcome["done"]["a"]["verdict"], len(self.asked)), ("FAILED", 1))
+        folder = self.folder / self.results / "run-1" / "a" / "part-a.1.1.1.1"
+        self.assertEqual((folder / "ios-ui.log").read_text(), "test log")
+        self.assertEqual((folder / "ios-ui-summary.txt").read_text(), "failed")
+        self.assertFalse((folder / "ios-ui-result.xcresult").exists())
+        self.assertTrue((folder / github_run.RECORDING_FILE).is_file())
+        self.assertFalse(any(call[:2] == ["run", "download"] for call in self.gh_calls()))
+
+    def test_a_cut_in_the_middle_leaves_no_visible_verdict_or_result_folder(self):
+        """Even a status command running during extraction must not count a half-written result."""
+        folder = self.folder / self.results
+        run = folder / "run-1"
+        run.mkdir(parents=True)
+        github_run.write_list(folder, {"request": self.LIST})
+        files = {**next(iter(part("a").values())), "result.xcresult/Data/1": "recording", "run.log": "test log"}
+        self.github(("failure", [], {"part-a.1.1.1.1": files}))
+        archive = (self.gh.parent / "1.zip").read_bytes()
+        log = archive.index(b"run.log")
+
+        def lose_log(number, start, stop, *, retry_progress):
+            """The index and part.json come through, then the log's range fails."""
+            if start <= log < stop:
+                self.assertEqual(github_run.shared_list.results(folder), {})
+                raise github_run.RemoteFailure("lost the log")
+            return archive[start:stop]
+
+        with mock.patch.object(github_run, "part_range", lose_log), self.assertRaisesRegex(github_run.RemoteFailure, "lost the log"):
+            list(github_run.download_parts(7001, run, {"a"}))
+        self.assertEqual(github_run.shared_list.results(folder), {})
+        place = run / "a" / "part-a.1.1.1.1"
+        self.assertFalse(place.exists())
+        self.assertEqual(list(github_run.download_parts(7001, run, {"a"})), [place])
+        self.assertEqual((place / "run.log").read_text(), "test log")
+
+    def test_a_broken_zip_or_another_parts_verdict_does_not_publish_a_folder(self):
+        """A subsequent send must try again, even if part.json arrived before the damage."""
+        for index, files in enumerate(({"part.json": "{"}, {"part.json": '{"name":"b","verdict":"PASSED"}'},
+                                       {"part.json": '{"name":"a","verdict":" "}'},
+                                       {"part.log": "ran nothing"}, {"part.json": "{}", "../outside.log": "wrong"})):
+            with self.subTest(files=files):
+                self.results = f"broken-{index}"
+                self.github(("success", [], {"part-a.1.1.1.1": files, **part("b"), **part("c")}))
+                with self.assertRaisesRegex(github_run.RemoteFailure, "part-a"):
+                    self.send()
+                folder = self.folder / self.results
+                self.assertFalse((folder / "run-1" / "a" / "part-a.1.1.1.1").exists())
+                self.assertEqual(sorted(github_run.shared_list.results(folder)), ["b", "c"])
+
+    def test_each_poll_tries_mail_first_and_collects_even_if_mail_failed(self):
+        """TL104: the list changes while downloads are broken, then the letter itself needs another try."""
+        folder = self.folder / self.results
+        run = folder / "run-1"
+        run.mkdir(parents=True)
+        github_run.write_list(folder, {"request": self.LIST})
+        events, said = [], []
+        collect = github_run.Collector(self.repo, folder, run, "letter", True, said.append)
+
+        def mail(*args):
+            """The first look at the branch fails. Only a successful look may mark this list seen."""
+            events.append("mail")
+            if events.count("mail") == 1:
+                raise github_run.RemoteFailure("branch unavailable")
+            return ["b"]
+
+        def artifacts(run_id):
+            """Looking for results independently fails on each call."""
+            events.append("results")
+            raise github_run.RemoteFailure("listing unavailable")
+
+        self.patch_github(mail=mail, artifacts_of=artifacts)
+        for _ in range(3):
+            self.assertFalse(collect(remote_case.STARTED, self.head, True))
+        self.assertEqual(events, ["mail", "results", "mail", "results", "results"])
+        self.assertEqual(collect.mailed, ["b"])
+        self.assertEqual(sum("listing unavailable" in line for line in said), 3)
+        self.assertEqual(sum("branch unavailable" in line for line in said), 1)
+        with self.assertRaisesRegex(github_run.RemoteFailure, "listing unavailable"):
+            collect(remote_case.STARTED, self.head, False)
+
+    def test_an_invalid_artifact_or_damaged_file_name_cannot_stop_the_queue(self):
+        """Even if the server loses a name or a ZIP's name starts with a NUL, the next result must get through."""
+        damaged = remote_case.zip_bytes({"part.json": '{"name":"b","verdict":"FAILED"}', "b.log": "broken"})
+        archives = {2: damaged.replace(b"b.log", b"\0.log"), 3: remote_case.zip_bytes(next(iter(part("c").values())))}
+        index = [{}, {"name": "part-a.1.1.1.1", "id": 1, "size_in_bytes": 0}]
+        index += [{"name": f"part-{name}.1.1.1.1", "id": number, "size_in_bytes": len(archives[number])}
+                  for number, name in ((2, "b"), (3, "c"))]
+        self.patch_github(artifacts_of=lambda run: index,
+                          part_range=lambda number, start, stop, retry_progress: archives[number][start:stop])
+        errors = []
+        folders = list(github_run.download_parts(7001, self.folder, {"a", "b", "c"}, errors.append))
+        self.assertEqual([folder.name for folder in folders], ["part-c.1.1.1.1"])
+        self.assertEqual(len(errors), 3, errors)
+        self.assertIn("part-a", errors[1])
+        self.assertIn("part-b", errors[2])
+
+    def test_a_final_download_failure_keeps_the_record_and_saves_every_other_result(self):
+        """The last poll must finish the queue before reporting all the artifacts still missing."""
+        self.github(("failure", [], {**part("a"), **part("b", "FAILED"), **part("c")}),
+                    break_off={f"part-{name}.1.1.1.1": github_run.GH_ATTEMPTS for name in "ac"})
+        with self.assertRaises(github_run.RemoteFailure) as trouble:
+            self.send()
+        for name in "ac":
+            self.assertIn(f"part-{name}.1.1.1.1", str(trouble.exception))
+        folder = self.folder / self.results
+        self.assertEqual(github_run.shared_list.results(folder)["b"]["verdict"], "FAILED")
+        self.assertEqual(github_run.read_record(folder / github_run.PENDING_FILE)["run_id"], 7001)
+        self.assertEqual(self.asked, [["a", "b", "c"]])
 
     def test_only_the_missing_parts_are_asked_for_again_in_their_order(self):
         self.github(("failure", [job(1)], part("b")), ("success", [], {**part("a"), **part("c")}))
@@ -146,6 +273,60 @@ class ListSenderTests(remote_case.RemoteTestCase):
         self.github(("success", [], {**part("a"), **part("b"), **part("c")}), break_off={"part-b.1.1.1.1": 1})
         self.assertEqual((self.send()["missing"], len(self.asked)), ([], 1))
 
+    def test_resuming_a_failed_collection_must_not_let_a_pass_hide_another_jobs_failure(self):
+        """Both jobs ran a. All names have results, but the first job's failure could not yet be collected."""
+        second = {"part-a.1.2.1.1": next(iter(part("a").values()))}
+        self.github(("failure", [], {**part("a", "FAILED"), **second, **part("b"), **part("c")}),
+                    break_off={"part-a.1.1.1.1": github_run.GH_ATTEMPTS})
+        with self.assertRaises(github_run.RemoteFailure):
+            self.send()
+        # Until GitHub can confirm the original commit, keep the record and send no new request.
+        pending = self.folder / self.results / github_run.PENDING_FILE
+        before = pending.read_bytes()
+        with self.assertRaisesRegex(github_run.RemoteFailure, "could not verify the pending run"):
+            self.send()
+        self.assertEqual((self.asked, pending.read_bytes()), ([], before))
+        state = json.loads((self.gh.parent / "state.json").read_text())
+        state["view"][0]["headSha"] = self.pushed_refs()["refs/heads/TestBuild"]
+        self.gh_state({**state, "calls": []})
+        outcome = self.send()
+        self.assertEqual(outcome["done"]["a"]["verdict"], "FAILED")
+        self.assertEqual(self.asked, [], "a second collection must never start another run for completed parts")
+        self.assertEqual(set(self.reads()), {"view", 1})
+        self.assertIsNone(github_run.read_record(pending))
+
+    def test_collecting_one_run_twice_preserves_the_no_simulator_retry(self):
+        """The same NO SIMULATOR artifact in a recovered run cannot count as a second attempt (TL103)."""
+        self.github(("failure", [], {**part("a", "NO SIMULATOR"), **part("b"), **part("c")}),
+                    ("success", [], part("a")), break_off={"part-b.1.1.1.1": github_run.GH_ATTEMPTS})
+        with self.assertRaises(github_run.RemoteFailure):
+            self.send()
+        state = json.loads((self.gh.parent / "state.json").read_text())
+        previous = {"headSha": self.pushed_refs()["refs/heads/TestBuild"], "status": "completed", "conclusion": "failure"}
+        self.gh_state({**state, "view": [previous, *state["view"]], "calls": []})
+        outcome = self.send()
+        self.assertEqual((self.asked, outcome["done"]["a"]["verdict"]), ([["a"]], "PASSED"))
+        self.assertEqual(set(self.reads()), {"view", 2, 4})
+
+    def test_repeated_interruptions_cannot_spend_a_lists_last_chance_to_collect_a_failure(self):
+        """A train can push again after three lost collections. A list with a verdict for each name can only collect."""
+        request = {**self.LIST, "list": self.LIST["list"][:1]}
+        folder = self.folder / self.results
+        earlier = folder / "run-1" / "a" / "part-a.1.2.1.1"
+        earlier.mkdir(parents=True)
+        (earlier / "part.json").write_text('{"name":"a","verdict":"PASSED"}')
+        key = github_run.request_key(self.repo, self.head, request)
+        github_run.write_list(folder, key)
+        pending = folder / github_run.PENDING_FILE
+        github_run.write_record(pending, {**key, "commit": self.head, "run_id": 7001, "url": URL.format(7001),
+                                          "tries": github_run.MAX_COLLECT_TRIES})
+        self.gh_state({"view": [{"status": "completed", "conclusion": "failure", "headSha": self.head}],
+                       "artifacts": {"7001": part("a", "FAILED")}})
+
+        self.assertEqual(self.send(request)["done"]["a"]["verdict"], "FAILED")
+        self.assertEqual(self.asked, [])
+        self.assertIsNone(github_run.read_record(pending))
+
     def test_a_send_that_was_cut_off_goes_on_in_the_same_folder_and_collects_its_run(self):
         # The connection is lost for good at the second run's results: before the first of them, or after it.
         for lost in "bc":
@@ -167,7 +348,8 @@ class ListSenderTests(remote_case.RemoteTestCase):
             self.send()
         # GitHub's answer about the run now names no commit, so it isn't collected. The next run has the rest.
         self.github(("success", [], {**part("b"), **part("c")}))
-        self.assertEqual((self.send()["missing"], self.asked), ([], [["b", "c"]]))
+        # The download of b failed, but c was still collected in the first run.
+        self.assertEqual((self.send()["missing"], self.asked), ([], [["b"]]))
 
     def test_a_folder_of_another_list_is_refused(self):
         self.github(("success", [], {**part("a"), **part("b"), **part("c")}))

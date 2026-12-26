@@ -51,6 +51,7 @@ sys.dont_write_bytecode = True
 # python3 -I leaves the script's folder out of the search path.
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import lock_tickets  # noqa: E402
+import part_archive  # noqa: E402
 import shared_list  # noqa: E402
 
 # The public repository, and the one branch anything is ever pushed to.
@@ -108,6 +109,8 @@ MOST_FRUITLESS = 2
 # What a list's folder says about the list it belongs to, with the parts added since, and the file that keeps its run until the
 # results are in hand. The third is locked as long as a sender is at work on the list.
 LIST_FILE, PENDING_FILE, SENDER_FILE = "list.json", "pending.json", "sender.lock"
+# Only a result that left a recording on GitHub needs the ZIP's id and length beside its logs.
+RECORDING_FILE = ".recording.json"
 # What the message of a push's last commit must hold for GitHub to start no run for it (its page "Skip workflow runs"). GitHub's
 # announcement of 2021 says "any commit", but run 51652505945 started though a commit behind its own had the words.
 STARTS_NO_RUN = "[skip ci]"
@@ -126,8 +129,11 @@ LOCK_POLL_SECONDS = 2
 # How many times in all a failed `gh` call that asks GitHub about runs is made, and the pause between them.
 GH_ATTEMPTS = 4
 GH_RETRY_SECONDS = 15
-# How long one `gh` or `git` call may take before it counts as failed.
+# How long one ordinary `gh` or `git` call may take before it counts as failed.
 CALL_SECONDS = 120
+# A range of a part's ZIP gets time for the connection, then for the bytes it asks for. Allow half the 100 kB/s seen in TL104.
+CONNECT_SECONDS = 20
+DOWNLOAD_BYTES_PER_SECOND = 50_000
 # The conclusions of a run that ended without a verdict on its tests (a cancelled run's results are partial, and none is
 # collected later). build-train.py and run_suite.py judge a finished run by this list too.
 UNFINISHED_RUNS = ("cancelled", "timed_out", "startup_failure", "skipped", "stale", "action_required")
@@ -139,8 +145,7 @@ NO_SUCH_RUN_WORDS = ("404", "not found", "could not find")
 # The parts of a request that do not say what is tested, and so are left out when a recorded run is matched with a new
 # request: the train's own name, which is new at every train.
 REQUEST_KEYS_NOT_TESTED = ("train",)
-# How many times in all a record may be used to collect a run before it is ignored: a record whose run keeps failing to
-# be collected must not keep a train from ever pushing.
+# How many times an automatic train may collect a recorded run before it pushes again.
 MAX_COLLECT_TRIES = 3
 # What GitHub's annotation on a job says when no runner took it ("The job was not acquired by Runner of type hosted even
 # after multiple attempts", run 45667831635 and 45639853419, November 25, 2026, when macOS runners were scarce): a job lost
@@ -163,6 +168,8 @@ RERUN_UPLOAD_STEP = "name: Upload the results"
 # guess/convention rather than a measured rule (TL80).
 CLOCK = functools.partial(time.clock_gettime, time.CLOCK_UPTIME_RAW)
 SLEEP = time.sleep
+# Like a job's `began` in part.json, seconds since 1970. CLOCK instead measures local time awake.
+WALL_TIME = time.time
 
 
 class RemoteFailure(Exception):
@@ -173,14 +180,14 @@ class ListFull(ValueError):
     """The shared list has no room right now for the parts to be added (at most shared_list.MOST_PARTS unfinished)."""
 
 
-def call(command, cwd=None, env=None, input_text=None):
-    """Runs `command` with a time limit and returns the finished process, text
-    mode. A program that is missing, hangs, or cannot start is a RemoteFailure."""
+def call(command, cwd=None, env=None, input_text=None, *, timeout=None, stdout=subprocess.PIPE):
+    """Run a command with a time limit. Read its output as text unless stdout goes straight to a file."""
+    seconds = CALL_SECONDS if timeout is None else timeout
     try:
-        return subprocess.run(command, cwd=cwd, env=env, input=input_text, capture_output=True, text=True,
-                              timeout=CALL_SECONDS)
+        return subprocess.run(command, cwd=cwd, env=env, input=input_text, stdout=stdout, stderr=subprocess.PIPE, text=True,
+                              timeout=seconds)
     except subprocess.TimeoutExpired:
-        raise RemoteFailure(f"`{' '.join(command[:3])}` did not finish in {CALL_SECONDS} seconds")
+        raise RemoteFailure(f"`{' '.join(command[:3])}` did not finish in {seconds} seconds")
     except OSError as error:
         raise RemoteFailure(f"could not start `{command[0]}`: {error}")
 
@@ -538,20 +545,47 @@ def _send(cwd, commit, idle_minutes, progress, description, limit_minutes=None, 
         yield began, deadline
 
 
-def gh_call(args, final=lambda result: False):
+def download_seconds(size):
+    """A connection allowance plus the transfer time for `size` bytes, rounded up to the next second."""
+    return CONNECT_SECONDS + (size + DOWNLOAD_BYTES_PER_SECOND - 1) // DOWNLOAD_BYTES_PER_SECOND
+
+
+def _binary_call(command, byte_count):
+    """Keep binary output out of the text decoder. A server that ignores Range must not put the whole ZIP in memory."""
+    with tempfile.TemporaryFile() as output:
+        result = call(command, timeout=download_seconds(byte_count), stdout=output)
+        if result.returncode == 0:
+            received = output.tell()
+            if received != byte_count:
+                raise RemoteFailure(f"asked for {byte_count} bytes, received {received}")
+            output.seek(0)
+            result.stdout = output.read()
+        return result
+
+
+def gh_call(args, final=lambda result: False, *, retry=True, byte_count=None, on_failure=None):
     """Runs `gh` with `args`; returns the finished process of the first call that succeeded or that `final` says no retry
     will change. A call that fails is tried again up to GH_ATTEMPTS times in all, GH_RETRY_SECONDS apart, since a
     connection to api.github.com drops now and then (it ended a wait for a pushed run on November 10, 2026, which was
     going well), and so does one that hangs or cannot start (call() raises RemoteFailure for it): only the last failure
-    counts, as the last process, or as the RemoteFailure raised when the last call itself failed."""
-    for attempt in range(1, GH_ATTEMPTS + 1):
+    counts, as the last process, or as the RemoteFailure raised when the last call itself failed.
+    With `byte_count` expect that many binary bytes. Without `retry` the next poll takes the place of another try.
+    A caller that needs to show the wait can take each failed attempt's number and reason in `on_failure`."""
+    attempts = GH_ATTEMPTS if retry else 1
+    for attempt in range(1, attempts + 1):
         try:
-            result = call([GH, *args])
-        except RemoteFailure:
-            if attempt == GH_ATTEMPTS:
+            result = call([GH, *args]) if byte_count is None else _binary_call([GH, *args], byte_count)
+        except RemoteFailure as error:
+            if on_failure:
+                on_failure(attempt, str(error))
+            if attempt == attempts:
                 raise
         else:
-            if result.returncode == 0 or final(result) or attempt == GH_ATTEMPTS:
+            if result.returncode == 0 or final(result):
+                return result
+            if on_failure:
+                on_failure(attempt, result.stderr.strip()[:300])
+            if attempt == attempts:
                 return result
         SLEEP(GH_RETRY_SECONDS)
 
@@ -825,20 +859,164 @@ def artifacts_of(run_id):
         page += 1
 
 
-def download_parts(run_id, destination, names):
-    """Downloads what the run has by now of the results of the parts `names` of a shared list and `destination` hasn't, each artifact
-    into a folder of its own in its part's. Yields each folder at once, so that one is known even if the next download breaks off. A
-    folder is there whole or not at all, so a download that broke off is simply made again."""
-    for artifact in (each["name"] for each in artifacts_of(run_id)):
-        # A mark is of no part (None), which `names` never has.
-        folder = Path(destination) / str(shared_list.part_of(artifact)) / artifact
-        if folder.parent.name in names and not folder.exists():
+def list_progress(text):
+    """Print a shared list's progress with the time, at once, since the sender's log is read as it goes."""
+    print(time.strftime("%H:%M"), text, flush=True)
+
+
+def part_range(artifact_id, start, stop, *, retry_progress=list_progress):
+    """The bytes [start, stop) of one part's ZIP. GitHub wants the last byte included in the range.
+    With no retry reporter, try only once and let the collector report the failure at this poll."""
+    def report(attempt, reason):
+        """Show each failed try during the final collection and downloads on request."""
+        retry_progress(f"artifact {artifact_id}, bytes {start} to {stop - 1}, attempt {attempt} of {GH_ATTEMPTS} failed: {reason}")
+
+    retry = retry_progress is not None
+    result = gh_call(["api", f"repos/{REPO}/actions/artifacts/{artifact_id}/zip", "-H", f"Range: bytes={start}-{stop - 1}"],
+                     retry=retry, byte_count=stop - start, on_failure=report if retry else None)
+    if result.returncode:
+        raise RemoteFailure(f"could not read bytes {start} to {stop - 1}: {result.stderr.strip()[:300]}")
+    return result.stdout
+
+
+def _unpack_part(artifact, folder, *, retry_progress=list_progress, recordings=False):
+    """Read the requested half of an artifact by its immutable id, even if another job used the same name."""
+    if not isinstance(artifact, dict):
+        raise RemoteFailure("invalid artifact reference")
+    number, size = artifact.get("id"), artifact.get("size_in_bytes")
+    if not all(type(value) is int and value > 0 for value in (number, size)):
+        raise RemoteFailure("missing or invalid artifact id or size")
+    fetch = functools.partial(part_range, number, retry_progress=retry_progress)
+    return part_archive.unpack(folder, size, fetch, recordings=recordings)
+
+
+def _part_logs(artifact, part, folder, *, retry_progress):
+    """Stage the logs and verify the verdict before the folder can count as a finished part."""
+    has_recording = _unpack_part(artifact, folder, retry_progress=retry_progress)
+    verdict = folder / shared_list.PART_FILE
+    if not verdict.is_file():
+        raise ValueError(f"expected one {shared_list.PART_FILE} at the top of the ZIP")
+    content = json.loads(verdict.read_text(encoding="utf-8"))
+    if not (isinstance(content, dict) and content.get("name") == part
+            and isinstance(content.get("verdict"), str) and content["verdict"].strip()):
+        raise ValueError(f"no verdict for {part} in {shared_list.PART_FILE}")
+    # A malformed history must not stop the progress report halfway through the remaining parts.
+    try:
+        shared_list.result_line(content)
+    except TypeError as error:
+        raise ValueError(f"invalid {shared_list.PART_FILE}: {error}") from error
+    receipt = folder / RECORDING_FILE
+    if receipt.exists():
+        raise ValueError(f"the ZIP contains the sender's own {RECORDING_FILE}")
+    if has_recording:
+        receipt.write_text(json.dumps({key: artifact[key] for key in ("id", "size_in_bytes")}) + "\n", encoding="utf-8")
+
+
+def recording(folder):
+    """Bring just the .xcresult bundles of one collected part. Return their folder, including for older complete downloads."""
+    folder = Path(folder)
+    if not (folder / shared_list.PART_FILE).is_file():
+        raise RemoteFailure(f"give the result folder that contains {shared_list.PART_FILE}")
+    if any(folder.glob("*.xcresult")):
+        return folder
+    target = folder / "recording"
+    if target.exists():
+        if any(target.rglob("*.xcresult")):
+            return target
+        raise RemoteFailure(f"cannot put the recording in {target} because it is already in use")
+    receipt = folder / RECORDING_FILE
+    if not receipt.is_file():
+        raise RemoteFailure("this result has no recording to download")
+    artifact = json.loads(receipt.read_text(encoding="utf-8"))
+    with tempfile.TemporaryDirectory(dir=folder) as scratch:
+        ready = Path(scratch) / "recording"
+        if not _unpack_part(artifact, ready, recordings=True):
+            raise RemoteFailure("this artifact holds no recording")
+        ready.rename(target)
+    return target
+
+
+def download_parts(run_id, destination, names, on_error=None, *, saved=(), before_publish=None, progress=list_progress):
+    """Yields each new result folder as soon as it is whole. One failed download must not hold back the others (TL104).
+    During a run, tell `on_error` at once and let the next poll try again. At the end raise after the other downloads, so the
+    record of this run stays for the next send. Skip artifacts already `saved` in earlier folders. A helper working beside
+    an older sender can check that it is still safe to publish each folder just before its rename."""
+    failures = []
+    destination = Path(destination)
+    # An older add or status reads part.json anywhere below the list. Stage beside it until every log is whole.
+    staging = destination.parent.parent if (destination.parent / LIST_FILE).is_file() else destination
+    for each in artifacts_of(run_id):
+        artifact = each.get("name") if isinstance(each, dict) else None
+        try:
+            if not isinstance(artifact, str) or not artifact or Path(artifact).name != artifact:
+                raise ValueError("missing or invalid artifact name")
+            part = shared_list.part_of(artifact)
+            if part not in names or artifact in saved:
+                continue
+            folder = destination / part / artifact
+            if folder.exists():
+                continue
             folder.parent.mkdir(parents=True, exist_ok=True)
-            with tempfile.TemporaryDirectory(dir=destination) as scratch:
-                if not download(run_id, Path(scratch) / artifact, ("-n", artifact)):
+            with tempfile.TemporaryDirectory(dir=staging) as scratch:
+                ready = Path(scratch) / artifact
+                _part_logs(each, part, ready, retry_progress=progress if on_error is None else None)
+                if before_publish:
+                    before_publish(folder)
+                if folder.exists():
+                    # Another collector finished this artifact in the meantime.
                     continue
-                (Path(scratch) / artifact).rename(folder)
-            yield folder
+                ready.rename(folder)
+        except (RemoteFailure, ValueError, OSError, RecursionError) as error:
+            reason = f"{artifact or 'artifact'}: {error}"
+            if on_error is None:
+                failures.append(reason)
+            else:
+                on_error(reason)
+            continue
+        yield folder
+    if failures:
+        raise RemoteFailure("; ".join(failures))
+
+
+def latest_run(folder):
+    """The most recent run folder of a list, counting run-10 after run-9."""
+    runs = (path for path in Path(folder).glob("run-*") if path.name[4:].isdigit() and path.is_dir())
+    return max(runs, key=lambda path: int(path.name[4:]), default=None)
+
+
+def collect_logs(destination, name, progress=list_progress):
+    """Help a sender started before TL104 get past a large download. Never mail, send or write its pending record."""
+    destination = Path(destination)
+    request, pending = check_list_folder(destination)
+    if name not in {part.name for part in shared_list.parts(request, most=None)}:
+        raise RemoteFailure(f"the list has no part {name}")
+    run = latest_run(destination)
+    if not pending or not run:
+        raise RemoteFailure("the list has no pending run")
+
+    def between_downloads(target):
+        """An older sender stages inside run-N and expects an empty destination when it renames its copy.
+        Let its current attempt finish or time out before making our logs visible to its next poll."""
+        deadline = CLOCK() + GH_ATTEMPTS * (CALL_SECONDS + GH_RETRY_SECONDS) + POLL_SECONDS
+        waiting = False
+        while any((temp / target.name).exists() for temp in run.glob("tmp*") if temp != target.parent) and has_sender(destination):
+            if CLOCK() >= deadline:
+                raise RemoteFailure(f"the sender is still downloading {name}")
+            if not waiting:
+                progress(f"Waiting for the sender's own download of {name} to finish.")
+                waiting = True
+            SLEEP(LOCK_POLL_SECONDS)
+        if not target.exists():
+            current = read_record(destination / PENDING_FILE)
+            if not current or current["run_id"] != pending["run_id"] or latest_run(destination) != run:
+                raise RemoteFailure("the sender has moved on to another run")
+
+    for folder in download_parts(pending["run_id"], run, {name}, before_publish=between_downloads, progress=progress):
+        progress(f"The logs of {name}: {folder}")
+    content = shared_list.results(run / name).get(name)
+    if not content:
+        raise RemoteFailure(f"no results for {name} yet in this run")
+    progress(shared_list.result_line(content))
 
 
 def request_key(cwd, parent, request):
@@ -849,20 +1027,38 @@ def request_key(cwd, parent, request):
             "request": {name: value for name, value in request.items() if name not in REQUEST_KEYS_NOT_TESTED}}
 
 
-def read_record(path):
-    """The run recorded in the file `path`, or None when there is none, it cannot be read, or it is not a record."""
+def read_record(path, *, strict=False):
+    """Return the run, or None for a missing or cleared record. A train can ignore a damaged record too.
+    When checking a list, use strict so a write interrupted in an older sender cannot hide an outstanding result."""
     try:
         record = json.loads(Path(path).read_text(encoding="utf-8"))
-    except (OSError, ValueError):
+        if record == {}:
+            return None
+        if not isinstance(record, dict) or not record.get("run_id"):
+            raise ValueError("missing run id")
+        return record
+    except FileNotFoundError:
         return None
-    return record if isinstance(record, dict) and record.get("run_id") else None
+    except (OSError, ValueError, RecursionError) as error:
+        if strict:
+            raise RemoteFailure(f"cannot tell whether all results arrived. Could not read {Path(path).name} ({error})") from error
+        return None
+
+
+def _replace_text(path, text):
+    """Publish a list or run record in one rename, on the same volume. A short write leaves the original intact."""
+    path = Path(path)
+    with tempfile.TemporaryDirectory(dir=path.parent) as scratch:
+        new = Path(scratch) / path.name
+        new.write_text(text, encoding="utf-8")
+        new.replace(path)
 
 
 def write_record(path, record):
     """Writes `record` (a dictionary, or None for no record) to the file `path`. A record is never deleted, only replaced
     by an empty one, so that nothing here removes a file. A file that cannot be written is left: the record is a help."""
     try:
-        Path(path).write_text(json.dumps(record or {}, indent=2) + "\n", encoding="utf-8")
+        _replace_text(path, json.dumps(record or {}, indent=2) + "\n")
     except OSError:
         pass
 
@@ -875,7 +1071,7 @@ def record_run(path, key, run, commit):
 
 def recorded_run(path, key, progress=None):
     """The run to collect instead of pushing again, or None. The file `path` must hold a record whose tree and request
-    equal `key` exactly, that has been used fewer than MAX_COLLECT_TRIES times, and whose run GitHub still has, built
+    equal `key` exactly, that a train has used fewer than MAX_COLLECT_TRIES times, and whose run GitHub still has, built
     from the recorded commit, and not ended without a verdict (a cancelled run has no results). The run comes back as
     find_run's does, with its current status, conclusion, and attempt, and the record's commit. The attempt keeps a run
     that the earlier send already re-ran (rerun_lost_jobs) from being re-run again: a run that has ended is not polled
@@ -886,8 +1082,11 @@ def recorded_run(path, key, progress=None):
     waits its turn, rather than pushing a run that would only repeat the first). A run that is not there
     (NO_SUCH_RUN_WORDS) is ignored."""
     record = read_record(path)
-    if record is None or record.get("tree") != key["tree"] or record.get("request") != key["request"] \
-            or record.get("tries", 0) >= MAX_COLLECT_TRIES:
+    if record is None or record.get("tree") != key["tree"] or record.get("request") != key["request"]:
+        return None
+    # A shared list resumes by hand. A new run would drop any late failure of a part already marked done,
+    # and when all parts have results the sender cannot start another run at all.
+    if shared_list.LIST_KEY not in key["request"] and record.get("tries", 0) >= MAX_COLLECT_TRIES:
         return None
     try:
         state = gh_json("run", "view", str(record["run_id"]), "-R", REPO, "--json", "status,conclusion,url,headSha,attempt")
@@ -906,7 +1105,7 @@ def recorded_run(path, key, progress=None):
 
 
 def run_remotely(cwd, parent, request, destination, message, limit_minutes=None, progress=print, pending=None, reruns=RERUNS,
-                 collect=None):
+                 collect=None, *, resume_key=None):
     """Pushes `parent` plus `request` to TestBuild, waits for its run, and
     downloads the results into `destination`. Returns a dictionary with the
     pushed "commit", the run's "url", its "conclusion", the "minutes" from the
@@ -926,12 +1125,16 @@ def run_remotely(cwd, parent, request, destination, message, limit_minutes=None,
     (recorded_run); one that ends in a RemoteFailure leaves the record for the next. `limit_minutes` is the run's own
     limit (RUN_LIMIT_MINUTES, read when this is called, when not given). `reruns` is how often at most the run is re-run for
     jobs that no runner took, as long as its place in line lasts: a sender by hand asks for more when runners are scarce.
-    `collect` stands in for the download of the run's one artifact (a shared list has many): it is called with the run, its commit and
-    whether the run still goes on, after each poll and once at the end, and returns whether there were results."""
+    `collect` stands in for the download of the run's one artifact. It takes the run, its commit and whether the run still
+    goes on, after each poll and once at the end. A shared list's Collector chooses its folder once the previous run has
+    been verified or ruled out. Its `resume_key` is the checked request for the pending run, which can differ from the
+    parts that still need sending if that run is gone."""
     limit_minutes = RUN_LIMIT_MINUTES if limit_minutes is None else limit_minutes
     key = request_key(cwd, parent, request) if pending else None
-    run = recorded_run(pending, key, progress) if pending else None
+    run = recorded_run(pending, resume_key or key, progress) if pending else None
     collected = run is not None
+    if isinstance(collect, Collector):
+        collect.prepare(collected)
     commit = run["commit"] if collected else commit_with_request(cwd, parent, request, message)
     # A recovered run can also lose a job and need a re-run. Keep the same protection
     # through the decision and the second attempt, then let others go before download.
@@ -991,9 +1194,7 @@ def read_list(destination):
 
 def write_list(destination, content):
     """Replaces what the folder says of its list, in one step: the sender may read it at any moment."""
-    new = Path(destination) / (LIST_FILE + ".new")
-    new.write_text(json.dumps(content, indent=1), encoding="utf-8")
-    new.replace(Path(destination) / LIST_FILE)
+    _replace_text(Path(destination) / LIST_FILE, json.dumps(content, indent=1))
 
 
 @contextlib.contextmanager
@@ -1153,36 +1354,76 @@ def mail(cwd, run_id, commit, listed, done, message):
 
 
 class Collector:
-    """What the sender of a shared list does while a run of it goes on, and once more at its end: it downloads each part's results as
-    soon as they are there, and mails the run the parts that were added to the list."""
+    """Mails new parts before looking for results at each poll. Collects once more when the run ends."""
 
-    def __init__(self, cwd, destination, folder, message, mails, progress):
-        """The list's folder is `destination`, and this run's results go to `folder`. Without `mails` nothing is mailed."""
+    def __init__(self, cwd, destination, folder, message, mails, progress, *, collect_only=False):
+        """The list's folder is `destination`, a new run's is `folder`. With `collect_only` no new run may start."""
         self.cwd, self.destination, self.folder, self.message, self.progress = cwd, destination, folder, message, progress
-        self.mails, self.mailed, self.seen, self.troubles, self.refusals = mails, [], None, set(), set()
-        # What an earlier run brought isn't downloaded again, except a NO SIMULATOR part being tried a second time (TL103).
-        self.here = set(shared_list.results(destination)) - shared_list.no_simulator_retries(destination)
+        self.collect_only = collect_only
+        self.mails, self.mailed, self.seen, self.refusals = mails, [], None, set()
+        # An old sender could spread one run over several folders. Skip only the jobs already collected, since
+        # another job's failure can overturn a pass. A NO SIMULATOR retry in a new run can reuse the artifact name.
+        self.saved = {place.name for place, content in shared_list.published_results(destination)
+                      if content.get("verdict") != shared_list.NO_SIMULATOR}
 
-    def _check_mail_refusals(self, run_id, collected):
+    def prepare(self, recovered):
+        """Use the same folder for the same verified run. Only a new run gets a fresh folder."""
+        if recovered:
+            previous = latest_run(self.destination)
+            if previous:
+                self.folder = previous
+                return
+        elif self.collect_only:
+            raise RemoteFailure("could not verify the pending run to finish collecting its results. No new run was sent")
+        self.folder.mkdir()
+
+    def _trouble(self, reason):
+        """Report each failed attempt. The sender prints the time, even when the reason hasn't changed."""
+        self.progress(f"while the run goes on: {reason}")
+
+    def _mail(self, run_id, commit, listed):
+        """Try a changed list until a letter gets through. A failed attempt must still leave this poll free to collect."""
+        # The push can be visible to a job before it returns here. Use the earliest possible send time.
+        started = int(WALL_TIME())
+        try:
+            new = mail(self.cwd, run_id, commit, listed, shared_list.results(self.destination), self.message)
+        except (RemoteFailure, ValueError, OSError) as error:
+            self._trouble(error)
+            return []
+        self.seen = listed
+        if new:
+            self.mailed += new
+            pending = read_record(self.destination / PENDING_FILE)
+            if pending and pending.get("run_id") == run_id:
+                mailed = list(dict.fromkeys([*pending.get("mailed", []), *self.mailed]))
+                pending.setdefault("mailed_at", {}).update(dict.fromkeys(new, started))
+                # An explicit empty record keeps status from inferring a refusal from older results (legacy senders).
+                pending.setdefault("mail_refused", {})
+                write_record(self.destination / PENDING_FILE, {**pending, "mailed": mailed})
+            self.progress(f"mailed to the run: {', '.join(new)}")
+        return new
+
+    def _check_mail_refusals(self, run_id, collected, just_mailed):
         """Records and logs any mail refusal seen in `collected` parts, and clears refused parts once they end."""
         done = shared_list.results(self.destination)
         pending = read_record(self.destination / PENDING_FILE)
         same_run = pending is not None and pending.get("run_id") == run_id
         mailed = list(dict.fromkeys([*(pending.get("mailed", []) if same_run else []), *self.mailed]))
+        mailed_at = pending.get("mailed_at", {}) if same_run else {}
         if same_run and isinstance(pending.get("mail_refused"), dict):
             kept = [name for name in pending["mail_refused"].get("parts", []) if name not in done]
             if kept != pending["mail_refused"].get("parts", []):
-                updated = {**pending}
-                if kept:
-                    updated["mail_refused"] = {**pending["mail_refused"], "parts": kept}
-                else:
-                    updated.pop("mail_refused", None)
-                write_record(self.destination / PENDING_FILE, updated)
-                pending = updated
+                pending["mail_refused"] = {**pending["mail_refused"], "parts": kept} if kept else {}
+                write_record(self.destination / PENDING_FILE, pending)
         for content in collected:
             if not content.get("mail"):
                 continue
-            refused = [name for name in mailed if name not in done]
+            # A job reads mail before beginning its part. An already waiting result predates this poll's letter.
+            refused = [name for name in mailed if name not in done and name not in just_mailed]
+            # A failed transfer may have delayed this result for many polls. Older records have no mail times.
+            began = content.get("began")
+            if isinstance(began, (int, float)):
+                refused = [name for name in refused if name not in mailed_at or mailed_at[name] <= began]
             if not refused:
                 continue
             reason = str(content["mail"]).removeprefix("mail not taken: ").rstrip(".")
@@ -1195,34 +1436,26 @@ class Collector:
                 write_record(self.destination / PENDING_FILE, pending)
 
     def __call__(self, run, commit, going):
-        """Collects what `run` has by now. While it is `going`, trouble is told and tried again at the next call; at the end it is
-        raised."""
+        """Mail first, even if GitHub can't list artifacts. Never mail a finished run."""
+        run_id = run["databaseId"]
+        collected, just_mailed = [], []
         try:
             listed = read_list(self.destination)["request"][shared_list.LIST_KEY]
-            wanted = {entry["name"] for entry in listed} - self.here
-            collected = []
-            for folder in download_parts(run["databaseId"], self.folder, wanted):
+            if going and self.mails and listed != self.seen:
+                just_mailed = self._mail(run_id, commit, listed)
+            wanted = {entry["name"] for entry in listed}
+            for folder in download_parts(run_id, self.folder, wanted, self._trouble if going else None,
+                                         saved=self.saved, progress=self.progress):
                 for content in shared_list.results(folder).values():
                     self.progress(shared_list.result_line(content))
                     collected.append(content)
-            if collected:
-                self._check_mail_refusals(run["databaseId"], collected)
-            if going and self.mails and listed != self.seen:
-                new = mail(self.cwd, run["databaseId"], commit, listed, shared_list.results(self.destination), self.message)
-                self.seen = listed
-                if new:
-                    self.mailed += new
-                    pending = read_record(self.destination / PENDING_FILE)
-                    if pending and pending.get("run_id") == run["databaseId"]:
-                        mailed = list(dict.fromkeys([*pending.get("mailed", []), *self.mailed]))
-                        write_record(self.destination / PENDING_FILE, {**pending, "mailed": mailed})
-                    self.progress(f"mailed to the run: {', '.join(new)}")
-        except (RemoteFailure, ValueError) as trouble:
+        except (RemoteFailure, ValueError, OSError) as trouble:
             if not going:
                 raise
-            if str(trouble) not in self.troubles:
-                self.troubles.add(str(trouble))
-                self.progress(f"while the run goes on: {trouble}")
+            self._trouble(trouble)
+        finally:
+            if collected:
+                self._check_mail_refusals(run_id, collected, just_mailed)
         return bool(shared_list.results(self.folder))
 
 
@@ -1239,7 +1472,7 @@ def check_list(cwd, parent, request):
     check_dealt(cwd, parent, listed)
 
 
-def run_list(cwd, parent, request, destination, message, progress=print):
+def run_list(cwd, parent, request, destination, message, progress=list_progress):
     """Has the parts of the request's list done by `parent`'s version on GitHub, and again those that are missing, until each has its
     results in `destination`, one folder for each run. Returns {"done": {part's name: its PART_FILE's content}, "missing": [names],
     "runs": [their urls]}. A part is done once it ran to its end, whatever its verdict: one that failed is not repeated, since a pass
@@ -1261,17 +1494,34 @@ def run_list(cwd, parent, request, destination, message, progress=print):
         return _send_until_done(cwd, parent, request, destination, message, progress)
 
 
+def check_list_folder(destination, key=None):
+    """Return the list and its checked pending record, allowing for added parts and parts already collected."""
+    destination = Path(destination)
+    own = read_list(destination)
+    pending = read_record(destination / PENDING_FILE, strict=True)
+    for source, record in ((destination, key), (destination / PENDING_FILE, pending)):
+        if record is None:
+            continue
+        # The logs helper can use an old run id alone. Resuming a send always needs the tree and its request.
+        if key is None and "tree" not in record and "request" not in record:
+            continue
+        request = record.get("request")
+        names = {part.name for part in shared_list.parts(request, most=None)}
+        if not names:
+            raise RemoteFailure(f"{source} has no list to resume")
+        # The previous request can be a subset, but each part's version, contents and order must still agree.
+        subset = [entry for entry in own["request"][shared_list.LIST_KEY] if entry["name"] in names]
+        if record.get("tree") != own.get("tree") or {**own["request"], shared_list.LIST_KEY: subset} != request:
+            raise RemoteFailure(f"{source} belongs to another list or version")
+    return own["request"], pending
+
+
 def _send_until_done(cwd, parent, request, destination, message, progress):
     """What run_list does once its request is known to be sound and the folder is its own."""
     key = request_key(cwd, parent, request)
-    if (destination / LIST_FILE).exists():
-        # The same list, but for the parts that were added to it since.
-        own = read_list(destination)
-        entries = [entry for entry in own["request"][shared_list.LIST_KEY] if entry in request[shared_list.LIST_KEY]]
-        if {**own, "request": {**own["request"], shared_list.LIST_KEY: entries}} != key:
-            raise RemoteFailure(f"{destination} belongs to another list or version")
-    else:
+    if not (destination / LIST_FILE).exists():
         write_list(destination, key)
+    _, left = check_list_folder(destination, key)
     runs, fruitless, stopped, mails = [], 0, False, True
     while True:
         request = read_list(destination)["request"]
@@ -1279,20 +1529,23 @@ def _send_until_done(cwd, parent, request, destination, message, progress):
         retry = shared_list.no_simulator_retries(destination)
         missing = [entry["name"] for entry in request[shared_list.LIST_KEY]
                    if entry["name"] not in done or entry["name"] in retry]
-        if not missing or stopped or len(runs) == LIST_ROUNDS or fruitless == MOST_FRUITLESS:
+        # A pending run can have another job's result still to collect even when every part already has one.
+        if (not missing and not left) or stopped or len(runs) == LIST_ROUNDS or fruitless == MOST_FRUITLESS:
             return {"done": done, "missing": missing, "runs": runs}
-        rest = {**request, shared_list.LIST_KEY: [entry for entry in request[shared_list.LIST_KEY] if entry["name"] in missing]}
-        left = read_record(destination / PENDING_FILE)
-        if left:
-            # The run that an earlier call left here is of this very list, and is collected for what is still missing: some of its
-            # results may have come before the call was cut off.
-            write_record(destination / PENDING_FILE, {**left, **request_key(cwd, parent, rest)})
-        progress(f"asking for {len(missing)} of {len(request[shared_list.LIST_KEY])} parts: {', '.join(missing)}")
-        folder = destination / f"run-{len(list(destination.glob('run-*'))) + 1}"
-        folder.mkdir()
-        collect = Collector(cwd, destination, folder, message, mails, progress)
+        if missing:
+            rest = {**request, shared_list.LIST_KEY: [entry for entry in request[shared_list.LIST_KEY] if entry["name"] in missing]}
+            progress(f"asking for {len(missing)} of {len(request[shared_list.LIST_KEY])} parts: {', '.join(missing)}")
+        else:
+            # Verify the original record without rewriting it as a request for zero parts.
+            rest = left["request"]
+            progress("checking for results still to come from the pending run")
+        previous = latest_run(destination)
+        folder = destination / f"run-{int(previous.name[4:]) + 1 if previous else 1}"
+        collect = Collector(cwd, destination, folder, message, mails, progress, collect_only=not missing)
         result = run_remotely(cwd, parent, rest, folder, message, LIST_RUN_LIMIT_MINUTES, progress,
-                              pending=destination / PENDING_FILE, reruns=0, collect=collect)
+                              pending=destination / PENDING_FILE, reruns=0, collect=collect, resume_key=left)
+        # A completed collection consumes the checked record. A failed collection raises and leaves it for another send.
+        left = None
         runs.append(result["url"])
         if result["conclusion"] == "cancelled":
             stopped = "cancelled_by" not in result
@@ -1303,4 +1556,4 @@ def _send_until_done(cwd, parent, request, destination, message, progress):
                 mails = False
                 progress("the run was cancelled after a mail, so nothing more is mailed")
         else:
-            fruitless = fruitless + 1 if not shared_list.results(folder) and had_a_mac(result) else 0
+            fruitless = fruitless + 1 if not shared_list.results(collect.folder) and had_a_mac(result) else 0

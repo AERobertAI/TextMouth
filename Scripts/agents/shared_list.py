@@ -41,6 +41,7 @@ Python 3 standard library only, and importing it leaves no __pycache__ folder.
 """
 import contextlib
 import json
+import os
 import re
 import sys
 from pathlib import Path
@@ -328,38 +329,60 @@ def choose(listed, marks, now, minutes_left, job, attempt):
 # The results, as the sender downloads them.
 # ---------------------------------------------------------------------------
 
+def published_results(folder):
+    """Yield (artifact folder, verdict) in folder order, skipping recordings and an old sender's scratch copies."""
+    root = Path(folder)
+    for directory, children, files in os.walk(root):
+        children.sort()
+        if PART_FILE not in files:
+            continue
+        place = Path(directory)
+        # A caller can give one artifact or a folder of artifacts directly. Deeper results must have reached
+        # run-N/NAME/part-NAME.…, not run-N/tmp…/part-NAME.… (the older sender's unfinished download).
+        if place != root and place.parent != root and place.parent.name != part_of(place.name):
+            children.clear()
+            continue
+        try:
+            content = json.loads((place / PART_FILE).read_text(encoding="utf-8"))
+        except (OSError, ValueError, RecursionError):
+            continue
+        if isinstance(content, dict) and isinstance(content.get("name"), str):
+            # Everything else under a result belongs to it, even if a recording also contains a part.json.
+            children.clear()
+            yield place, content
+
+
 def results(folder):
     """What the downloaded results under `folder` say, as {part's name: the content of its PART_FILE}. Of a part that was done
     twice the first stays, by the folders' order, or the first that didn't pass (a pass must not hide a failure, TL39), except
     that any result that actually ran tests supersedes NO_SIMULATOR and NO_SIMULATOR never hides PASSED (TL103)."""
     found = {}
-    for path in sorted(Path(folder).rglob(PART_FILE)):
-        try:
-            content = json.loads(path.read_text(encoding="utf-8"))
-        except (OSError, ValueError):
-            continue
-        if isinstance(content, dict) and isinstance(content.get("name"), str):
-            earlier = found.get(content["name"])
-            if earlier is None or (
-                content.get("verdict") != NO_SIMULATOR
-                and earlier.get("verdict") in ("PASSED", NO_SIMULATOR)
-                and (earlier.get("verdict") == NO_SIMULATOR or content.get("verdict") != "PASSED")
-            ):
-                found[content["name"]] = content
+    for _, content in published_results(folder):
+        earlier = found.get(content["name"])
+        if earlier is None or (
+            content.get("verdict") != NO_SIMULATOR
+            and earlier.get("verdict") in ("PASSED", NO_SIMULATOR)
+            and (earlier.get("verdict") == NO_SIMULATOR or content.get("verdict") != "PASSED")
+        ):
+            found[content["name"]] = content
     return found
 
 
 def no_simulator_retries(folder):
     """The parts in `folder` whose only result so far is a single NO_SIMULATOR (tested nothing, and not yet tried again, TL103)."""
-    counts = {}
-    for path in sorted(Path(folder).rglob(PART_FILE)):
-        try:
-            content = json.loads(path.read_text(encoding="utf-8"))
-        except (OSError, ValueError):
-            continue
-        if isinstance(content, dict) and isinstance(content.get("name"), str):
-            counts.setdefault(content["name"], []).append(content.get("verdict"))
-    return {name for name, verdicts in counts.items() if verdicts == [NO_SIMULATOR]}
+    first, retry = {}, set()
+    for place, content in published_results(folder):
+        # A job may upload its result twice or an old sender may collect it twice. Both copies have the same
+        # start time on the same Mac. For older reports without a start time, keep counting each folder.
+        name = content["name"]
+        attempt = (content.get("began", place), content.get("job"))
+        if name not in first:
+            first[name] = attempt
+            if content.get("verdict") == NO_SIMULATOR:
+                retry.add(name)
+        elif first[name] != attempt or content.get("verdict") != NO_SIMULATOR:
+            retry.discard(name)
+    return retry
 
 
 def result_line(content):

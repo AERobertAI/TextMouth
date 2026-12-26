@@ -2,17 +2,21 @@
 """mac-list.py: has a list of test parts done on GitHub's Macs, adds parts to it while it runs, and says how it stands (TL95).
 
 Usage:
-  python3 -I -B Scripts/agents/mac-list.py send LIST.json FOLDER [--message TEXT] [--dry-run]
+  python3 -I -B Scripts/agents/mac-list.py send LIST.json FOLDER [--message TEXT] [--dry-run] [--resume-at COMMIT]
       Has the list done by this checkout's last commit, and asks again until every part is done. That takes hours, so run it in the
       background. The same command goes on where it stopped, if it was cut off or parts were added after its end. --dry-run checks all
       that can be checked here, and sends nothing. TEXT is the pushed commit's message, which is public. Exit status: 0 if every
-      part passed, 1 if not.
+      part passed, 1 if not. With newer tools, use --resume-at with the original commit to continue an existing list.
   python3 -I -B Scripts/agents/mac-list.py add [--wait] PARTS.json... FOLDER [--before NAME] [--version COMMIT]
       Adds parts to the list of FOLDER, in front of the part NAME or at the end, done with COMMIT or else the list's own. Without
       --wait it takes one file and exits 3 if nobody is at work to send them. With --wait it takes one or more files, adds them in
       order as places free up (checking every 60 seconds), and exits 1 if no sender is at work or another refusal comes up.
   python3 -I -B Scripts/agents/mac-list.py status FOLDER
       Says what each Mac does, which parts are done, and what is left, a sentence a line.
+  python3 -I -B Scripts/agents/mac-list.py logs FOLDER PART
+      Collects one part's logs for an older sender stuck on a large download. Leaves the sender and its mail in place.
+  python3 -I -B Scripts/agents/mac-list.py recording RESULT
+      Gets the Xcode recording for one part and prints its location. RESULT is the folder of its logs, the one with part.json.
 
 LIST.json holds a request with a list, PARTS.json {"list": [...]} with the new parts alone. FOLDER, one for each list, gets the results;
 it must be one that git ignores, such as build/lists/NAME. docs/developer/testing-github-list.md says how to write a list and how to read
@@ -52,11 +56,6 @@ def seconds_of(stamp):
     return datetime.datetime.fromisoformat(stamp.replace("Z", "+00:00")).timestamp()
 
 
-def tell(text):
-    """Prints a line with the time, at once, since a send's output is read while it goes on."""
-    print(clock(time.time()), text, flush=True)
-
-
 def read_request(path):
     """The request with a list in the file `path`. A ValueError says what is wrong with it."""
     try:
@@ -73,13 +72,21 @@ def send(given):
     request = read_request(given.list)
     if github_run.git(ROOT, "status", "--porcelain"):
         raise github_run.RemoteFailure("this checkout has changes that aren't committed, and the Macs would work without them")
-    head, listed = github_run.git(ROOT, "rev-parse", "HEAD"), shared_list.parts(request)
+    folder = Path(given.folder).resolve()
+    if given.resume_at is not None and not (folder / github_run.LIST_FILE).is_file():
+        raise github_run.RemoteFailure("--resume-at needs an existing list folder")
+    version = "HEAD" if given.resume_at is None else given.resume_at
+    head = github_run.git(ROOT, "rev-parse", "--verify", "--end-of-options", f"{version}^{{commit}}")
     if given.dry_run:
         github_run.check_list(ROOT, head, request)
+        # A plain dry run checks a proposed request without depending on the contents of a scratch folder.
+        if given.resume_at is not None:
+            github_run.check_list_folder(folder, github_run.request_key(ROOT, head, request))
         github_run.check_push(ROOT, github_run.commit_with_request(ROOT, head, request, given.message))
+        listed = shared_list.parts(request)
         print(f"It could be sent. Nothing was. {shared_list.sentence(listed, shared_list.job_count(request, listed))}")
         return 0
-    outcome = github_run.run_list(ROOT, head, request, Path(given.folder).resolve(), given.message, progress=tell)
+    outcome = github_run.run_list(ROOT, head, request, folder, given.message)
     print("\n".join(lines(given.folder)))
     return 0 if not outcome["missing"] and all(each["verdict"] == "PASSED" for each in outcome["done"].values()) else 1
 
@@ -133,7 +140,7 @@ def add_waiting(files, folder, version=None, before=None, sleep=None):
                 mailed = github_run.add_parts(ROOT, folder, entries, version, target)
             except github_run.ListFull:
                 if not waited:
-                    tell(f"Waiting for a free place for {', '.join(names)}.")
+                    github_run.list_progress(f"Waiting for a free place for {', '.join(names)}.")
                     waited = True
                 pause(WAIT_POLL_SECONDS)
                 continue
@@ -142,7 +149,7 @@ def add_waiting(files, folder, version=None, before=None, sleep=None):
                 return 1
             own_added.update(names)
             where = f" ({note})" if note else (f" before {target}" if target else "")
-            tell(f"Added: {', '.join(names)}{where}.")
+            github_run.list_progress(f"Added: {', '.join(names)}{where}.")
             if not mailed and not github_run.has_sender(folder):
                 left_files = files[index + 1:]
                 tail = f"; not added: {', '.join(left_files)}" if left_files else ""
@@ -218,8 +225,8 @@ def mail_refusal(folder, run, left):
     refused = [name for name in run.get("mailed", []) if name in left]
     if not refused:
         return [], ""
-    runs = sorted(folder.glob("run-*"), key=lambda path: int(path.name.split("-")[1]) if path.name.split("-")[1].isdigit() else 0)
-    latest = shared_list.results(runs[-1]) if runs else {}
+    last = github_run.latest_run(folder)
+    latest = shared_list.results(last) if last else {}
     reason = next((each["mail"] for each in latest.values() if each.get("mail")), "")
     return (refused, reason.removeprefix("mail not taken: ").rstrip(".")) if reason else ([], "")
 
@@ -229,7 +236,7 @@ def standing(folder, now=None, with_lost=True):
     Without `with_lost`, GitHub is not asked for failed jobs' annotations, which only the status lines for lost Macs need."""
     folder = Path(folder)
     listed, results = shared_list.parts(github_run.read_list(folder)["request"], most=None), shared_list.results(folder)
-    run = github_run.read_record(folder / github_run.PENDING_FILE)
+    run = github_run.read_record(folder / github_run.PENDING_FILE, strict=True)
     marks, macs, at_work = marks_of([], listed), [], []
     if run:
         jobs, marks = github_run.jobs_of(run["run_id"]), marks_of(github_run.artifacts_of(run["run_id"]), listed)
@@ -251,12 +258,25 @@ def lines(folder, now=None):
     refused, reason = mail_refusal(folder, run, left)
     if refused:
         said.append(f"Mail refused for {', '.join(refused)}: {reason}.")
-    if len(done) < len(listed) and not github_run.has_sender(folder):
+    # A done mark confirms an upload. It cannot tell us whether the sender collected all the jobs' results.
+    stopped = (run is not None or len(done) < len(listed)) and not github_run.has_sender(folder)
+    if stopped:
+        if len(done) == len(listed):
+            said.append("The pending run may still have results to collect.")
         said.append("No sender is at work: send the list again with the same folder.")
     said += macs
     for name in done:
-        said.append(shared_list.result_line(results[name]) + "." if name in results else f"{name}: done, and its results are on their way.")
-        said += [f"The logs of {name}: {place}" for place in sorted(folder.glob(f"run-*/{name}/part-*")) if name in bad]
+        if name in results:
+            said.append(shared_list.result_line(results[name]) + ".")
+        elif stopped:
+            said.append(f"{name}: done, but its logs have not arrived.")
+        else:
+            said.append(f"{name}: done, and its results are on their way.")
+        if name in bad:
+            for place in sorted(folder.glob(f"run-*/{name}/part-*")):
+                said.append(f"The logs of {name}: {place}")
+                if (place / github_run.RECORDING_FILE).is_file() and not (place / "recording").exists():
+                    said.append("Use mac-list.py recording with this folder to get the Xcode recording.")
     if left:
         said.append(f"Left, the next one first: {', '.join(left)}.")
     # An address is long to listen to, so it comes last.
@@ -268,6 +288,11 @@ def main(argv):
     parser = argparse.ArgumentParser(prog="mac-list.py", description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     commands = parser.add_subparsers(dest="command", required=True)
     sending, adding, asking = (commands.add_parser(name) for name in ("send", "add", "status"))
+    logs = commands.add_parser("logs", description="Bring one part's logs into the pending run's folder for an older sender.")
+    logs.add_argument("folder", metavar="FOLDER", help="the list's results folder")
+    logs.add_argument("part", metavar="PART", help="the name of the part the sender cannot download")
+    recording = commands.add_parser("recording", description="Get a part's Xcode recording without sending the list again.")
+    recording.add_argument("result", metavar="RESULT", help="the folder with part.json, shown by status for a failed part")
     sending.add_argument("list", metavar="LIST.json")
     adding.add_argument("list", metavar="PARTS.json")
     adding.add_argument("more", nargs="+", metavar="FOLDER")
@@ -275,6 +300,7 @@ def main(argv):
         command.add_argument("folder", metavar="FOLDER")
     sending.add_argument("--message", default="Test build: a list of parts (scratch, never merged)")
     sending.add_argument("--dry-run", action="store_true")
+    sending.add_argument("--resume-at", metavar="COMMIT", help="continue an existing list with its original commit")
     adding.add_argument("--before", metavar="NAME")
     adding.add_argument("--version", metavar="COMMIT")
     adding.add_argument("--wait", action="store_true")
@@ -285,6 +311,12 @@ def main(argv):
         if not given.wait and len(given.files) > 1:
             adding.error("without --wait, add takes one PARTS.json and FOLDER")
     try:
+        if given.command == "logs":
+            github_run.collect_logs(given.folder, given.part)
+            return 0
+        if given.command == "recording":
+            github_run.list_progress(f"Xcode recording in {github_run.recording(given.result)}")
+            return 0
         if given.command == "status":
             print("\n".join(lines(given.folder)))
             return 0

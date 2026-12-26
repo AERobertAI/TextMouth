@@ -201,6 +201,7 @@ class GitHub:
         """The runs have `jobs` jobs each. Without `honours_skip` a push starts a run whatever its message says."""
         self.case, self.jobs, self.honours_skip = case, jobs, honours_skip
         self.runs, self.tip = [], None
+        self.index, self.archives = {}, {}
 
     def stamp(self, seconds):
         """The time `seconds` as GitHub writes one."""
@@ -247,6 +248,21 @@ class GitHub:
                 "conclusion": ended if run.ended is not None else "", "createdAt": self.stamp(run.began),
                 "startedAt": self.stamp(run.began), "updatedAt": self.stamp(run.ended if run.ended is not None else self.case.now)}
 
+    def artifact(self, run, name, files):
+        """A part has a stable id and a ZIP of its own throughout a run. Only mark names are needed."""
+        if not name.startswith("part-"):
+            return {"name": name}
+        key = (run.number, name)
+        if key not in self.index:
+            number = len(self.index) + 1
+            self.archives[number] = remote_case.zip_bytes(files)
+            self.index[key] = {"name": name, "id": number, "size_in_bytes": len(self.archives[number])}
+        return self.index[key]
+
+    def part_range(self, number, start, stop, *, retry_progress):
+        """Serve one byte range without touching GitHub."""
+        return self.archives[number][start:stop]
+
     def call(self, args, final=None):
         """Stands in for github_run.gh_call."""
         self.advance()
@@ -257,11 +273,8 @@ class GitHub:
             answer = next(self.seen(run) for run in self.runs if str(run.number) == args[2])
         elif "/artifacts" in words:
             run = next(run for run in self.runs if f"/runs/{run.number}/" in words)
-            answer = {"artifacts": [{"name": name} for name in run.world.artifacts.seen("*", self.case.now)]}
-        elif args[:2] == ["run", "download"]:
-            run = next(run for run in self.runs if str(run.number) == args[2])
-            run.world.artifacts.download(args[args.index("-n") + 1], Path(args[args.index("-D") + 1]), self.case.now)
-            answer = {}
+            visible = run.world.artifacts.seen("*", self.case.now)
+            answer = {"artifacts": [self.artifact(run, name, files) for name, files in visible.items()]}
         else:
             answer = {"jobs": []}
         return types.SimpleNamespace(returncode=0, stdout=json.dumps(answer), stderr="")
@@ -278,7 +291,7 @@ class RehearsalTests(remote_case.RemoteTestCase):
         """Puts the made-up GitHub in place of `gh`."""
         self.hub = GitHub(self, jobs, **more)
         self.events = []
-        self.patch_github(gh_call=self.hub.call)
+        self.patch_github(gh_call=self.hub.call, part_range=self.hub.part_range)
 
     def pause(self, seconds):
         """The sender's pauses: the time in which the runs go on, and in which others do what `events` holds, as (time, function)."""
@@ -312,6 +325,27 @@ class RehearsalTests(remote_case.RemoteTestCase):
         self.assertLess(self.minute("short: PASSED"), 6)
         self.assertGreater(self.minute("long: PASSED"), 60)
         self.assertEqual([text for _, text in self.said if "PASSED" in text].count("short: PASSED in 2.0 minutes, on Mac 1, after nothing"), 1)
+
+    def test_a_result_that_never_comes_does_not_stop_a_letter_or_the_other_results(self):
+        """TL104: while the first download fails every time, a job must still get the letter and do its part."""
+        self.github()
+        folder = self.folder / "results"
+        self.events = [(5 * MINUTE, lambda: self.assertTrue(self.add(practice("new", 1))))]
+
+        def answer(number, start, stop, *, retry_progress):
+            """Lose the connection to just the first artifact, even after the job ends."""
+            if number == 1:
+                raise github_run.RemoteFailure("download timed out")
+            return self.hub.part_range(number, start, stop, retry_progress=retry_progress)
+
+        self.patch_github(part_range=answer)
+        with self.assertRaisesRegex(github_run.RemoteFailure, "download timed out"):
+            self.send(practice("first", 1), practice("second", 7))
+        self.assertEqual((len(self.hub.runs), self.pushes()), (1, 2), "one run, then a letter")
+        self.assertEqual(sorted(shared_list.results(folder)), ["new", "second"])
+        self.assertEqual(github_run.read_record(folder / github_run.PENDING_FILE)["mailed"], ["new"])
+        self.assertGreater(sum("download timed out" in line for _, line in self.said), 1)
+        self.assertLess(self.minute("mailed to the run: new"), self.minute("second: PASSED"))
 
     def test_parts_that_are_added_are_mailed_and_done_in_the_same_run_with_their_own_version(self):
         self.github(jobs=2)
