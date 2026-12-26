@@ -399,20 +399,23 @@ final class ScreenOpeningUITests: TextMouthUITestCase {
 
     /// Command-Comma opens Settings from the Library, and does nothing behind
     /// a sheet, whose list of shortcuts names it. Command-Period stops a search
-    /// of Search Library while its field is being typed in, and does nothing
-    /// behind the sheet of places (FR123).
+    /// of Search Library with no field in use, and does nothing behind the
+    /// sheet of places (FR123, B332).
     func testCommandCommaOpensSettingsAndCommandPeriodStopsASearch() throws {
         let (app, notes) = try launchForSearchKey()
         var read = Set<URL>()
         let library = app.navigationBars["Library"], settings = app.navigationBars["Settings"]
         let shortcuts = app.navigationBars["Shortcuts"]
-        /// Presses `key` with Command once the screen is still: a screen that comes or goes takes no key.
-        func press(_ key: String) throws {
+        /// Presses `key` with Command once the screen is still, since a screen that comes or goes takes no key, and returns
+        /// what the app noted of the keys.
+        @discardableResult
+        func press(_ key: String) throws -> [String] {
             try waitUntilStill(app)
             typeCommandKey(key, in: app)
             let met = try newNotes(in: notes, since: &read)
             print("FR123 Command-\(key) met \(met)")
             XCTAssertEqual(app.state, .runningForeground, "Command-\(key) left TextMouth. The app noted \(met)")
+            return met
         }
         try press("/")
         assertStaysOpen(shortcuts, in: app)
@@ -446,8 +449,13 @@ final class ScreenOpeningUITests: TextMouthUITestCase {
         XCTAssertTrue(places.waitForNonExistence(timeout: Self.patience), "Cancel left the places open")
         XCTAssertTrue(stop.exists && stop.isEnabled, "Command-Period stopped the search behind a sheet:\n\(app.debugDescription)")
 
-        app.textFields["Search the library"].tap()
-        try press(".")
+        // Return ends the typing, if the sheet gave the field its keyboard back. With no field in use iOS finds a command
+        // another way (B332).
+        try pressHardwareKey(.keyboardReturnOrEnter, called: "Return")
+        let met = try press(".")
+        #if targetEnvironment(simulator)
+        XCTAssertTrue(met.contains { $0.hasPrefix("Command + Y:") && $0.contains("typing false") }, "The field kept the keyboard: \(met)")
+        #endif
         assertSearchStopped(in: app)
     }
 
