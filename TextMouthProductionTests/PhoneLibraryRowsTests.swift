@@ -118,15 +118,7 @@ final class PhoneLibraryRowsTests: XCTestCase {
 
     /// A protected book's row shows "Locked", which its label already says (FU10).
     func testAProtectedBookShowsItIsLocked() throws {
-        // Core Graphics writes a protected PDF, on the Mac and the iPhone alike.
-        let file = try makeSandboxDirectory("LockedRow").appendingPathComponent("Sealed.pdf")
-        var page = CGRect(x: 0, y: 0, width: 300, height: 300)
-        let passwords = [kCGPDFContextUserPassword: "secret", kCGPDFContextOwnerPassword: "owner"] as CFDictionary
-        let context = try XCTUnwrap(CGContext(file as CFURL, mediaBox: &page, passwords))
-        context.beginPDFPage(nil)
-        context.endPDFPage()
-        context.closePDF()
-        let book = Book(title: "Sealed", format: .pdf, filePath: file.path, md5Hash: "sealed")
+        let book = Book(title: "Sealed", format: .pdf, filePath: try makeLockedPDF().path, md5Hash: "sealed")
         // The launch's look, which the list's words come from.
         XCTAssertNotNil(book.protectionScheme)
         let rows = PhoneLibraryFixture.rows(of: PhoneLibraryFixture.model(books: [book]))

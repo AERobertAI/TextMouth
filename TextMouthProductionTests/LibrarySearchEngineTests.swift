@@ -200,6 +200,26 @@ final class LibrarySearchEngineTests: XCTestCase {
         XCTAssertEqual(found.results[(try library.book(1)).id]?.matchCount, 1)
     }
 
+    /// A book without a text whose file has a password is counted as locked,
+    /// not as one that was never read, so the listener hears why it wasn't
+    /// searched (FU10). The search takes the answer an earlier look kept.
+    func testABookWithAPasswordIsCountedAsLocked() throws {
+        let made = try makeLibrary([("Words", "a fox"), ("Missing", "x"), ("Sealed", "x")])
+        var books = made.books
+        for book in books.dropFirst() { try FileManager.default.removeItem(at: book.contentURL) }
+        let row = Book(title: "Sealed", format: .pdf, filePath: try makeLockedPDF().path, md5Hash: "sealed")
+        books[2].ownFileURL = LibrarySearchBook(row).ownFileURL
+        let library = Library(books: books, store: made.store)
+        XCTAssertEqual(search("fox", TextSearchOptions(), in: library).tally?.booksLocked, 0, "the search read the file itself")
+
+        XCTAssertNotNil(row.protectionScheme, "the launch's look found no password")
+        let tally = try XCTUnwrap(search("fox", TextSearchOptions(), in: library).tally)
+        XCTAssertEqual(tally.booksLocked, 1, "\(tally)")
+        XCTAssertEqual(tally.booksWithoutText, 1, "\(tally)")
+        XCTAssertEqual(tally.booksSearched, 1, "\(tally)")
+        XCTAssertEqual(tally.booksDone, 3, "\(tally)")
+    }
+
     /// A book whose content.md, or whose package, is only in the cloud is
     /// counted and never read: nothing of it reaches the store, so no search
     /// downloads it.
