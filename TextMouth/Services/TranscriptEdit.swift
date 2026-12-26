@@ -303,18 +303,19 @@ extension TranscriptStore {
                          source: source, markedBytes: replacement?.bytes, edited: cache)
     }
 
-    /// Install the transcript's text, whether refreshing just the time
-    /// lines or rebuilding the whole file. Write to a free name or exchange
+    /// Install the transcript's text (content.md by default, or the timed
+    /// transcript itself at `destination`). Write to a free name or exchange
     /// the complete file for the earlier text and check what we displaced.
     /// A save during the exchange goes right back for the next check.
     /// Stamp the staged bytes so a later save can never acquire their digest.
     /// Returns nil when the earlier text changed or cannot be exchanged.
     static func installText(
         _ marked: Data, replacing previous: (bytes: Data, stamp: FileStamp)?, for book: Book,
+        at destination: URL? = nil,
         flush: (URL) throws -> Void = SavedFile.flushToDisk,
         swap: (URL, URL) -> Int32? = SavedFile.swapItems
     ) throws -> FileStamp? {
-        let url = MarkdownCacheService.cacheURL(for: book)
+        let url = destination ?? MarkdownCacheService.cacheURL(for: book)
         /// A stamp follows a symbolic link, but the swap would move the
         /// link itself. Check both before and after the swap in case an
         /// editor changed the item while the new bytes were being written.

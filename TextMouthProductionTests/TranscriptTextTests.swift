@@ -543,6 +543,54 @@ final class TranscriptTextTests: XCTestCase {
         XCTAssertEqual(TranscriptStore.read(from: book.tmbDirectory), .missing)
     }
 
+    /// A feed checks for the listener's own transcript before looking at
+    /// the audio. If one arrives during that work it belongs to the listener
+    /// just as much as one present at the first check.
+    func testAFeedCannotReplaceATranscriptSavedDuringTheInstall() throws {
+        let world = try makeIntegrationWorld("Transcript Arrives During Install")
+        let book = try world.makeSilentAudioBook(title: uniqueTitle("Meeting"), trackDurations: [9, 6])
+        let download = try TranscriptFixtures.transcript(of: book, sentences: Self.sentences)
+        let edit = try TranscriptStore.encoded(cleanedUp(download))
+        let url = TextMouthPaths.transcriptPath(in: book.tmbDirectory)
+        let before = PackageFiles(of: book)
+        XCTAssertNil(before.transcript)
+        var saved = false
+
+        XCTAssertThrowsError(try TranscriptStore.install(
+            download, for: book, keepingExisting: true, givingWayToAnUntouchedPodcastTranscript: true,
+            isDataless: { file in
+                if !saved, file.lastPathComponent == TextMouthPaths.contentMarkdownFileName {
+                    do {
+                        try edit.write(to: url, options: .withoutOverwriting)
+                        saved = true
+                    } catch { XCTFail(error.localizedDescription) }
+                }
+                return false
+            }
+        )) { error in
+            XCTAssertEqual(error as? OutsideTranscriptError, .alreadyTranscribed)
+        }
+
+        XCTAssertTrue(saved)
+        XCTAssertEqual(try Data(contentsOf: url), edit)
+        XCTAssertEqual(PackageFiles(of: book).text, before.text)
+    }
+
+    /// A link awaiting its target is an occupied name, even if a read
+    /// reports that transcript.json is missing.
+    func testAnInstallLeavesABrokenTranscriptLinkInPlace() throws {
+        let world = try makeIntegrationWorld("Incoming Transcript")
+        let book = try world.makeSilentAudioBook(title: uniqueTitle("Meeting"), trackDurations: [9, 6])
+        let url = TextMouthPaths.transcriptPath(in: book.tmbDirectory)
+        let transcript = try TranscriptFixtures.transcript(of: book, sentences: Self.sentences)
+        try FileManager.default.createSymbolicLink(atPath: url.path, withDestinationPath: "incoming.json")
+
+        XCTAssertThrowsError(try TranscriptStore.install(transcript, for: book)) { error in
+            XCTAssertEqual((error as? CocoaError)?.code, .fileWriteFileExists)
+        }
+        XCTAssertEqual(try FileManager.default.destinationOfSymbolicLink(atPath: url.path), "incoming.json")
+    }
+
     /// A content.md saved by someone else while the install ran, as the
     /// user's editor can, is never written over by putting files back: only
     /// transcript.json, which still holds the install's write, goes back.

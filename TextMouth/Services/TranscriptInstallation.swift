@@ -62,9 +62,9 @@ extension TranscriptStore {
     ///   only the podcast's own, untouched, gives way to the one fetched
     ///   (`FeedEpisodeExtras.attach(_:to:)`). The look is made inside the storage
     ///   work, at the book's package as it is now, before anything is read,
-    ///   so no data-directory move comes between it and the install's write;
-    ///   installs are not made one at a time, though, so another install of
-    ///   the same book at the same moment still could.
+    ///   so no data-directory move comes between it and the install's write.
+    ///   The install checks the actual bytes it replaces too, since a
+    ///   transcript could be saved even while the audio files are checked.
     /// - Parameter givingWayToAnUntouchedPodcastTranscript: With
     ///   `keepingExisting`, a transcript that is the podcast's own and that
     ///   the listener has neither edited nor cleaned up
@@ -137,15 +137,29 @@ extension TranscriptStore {
                 at: TextMouthPaths.contentMarkdownPath(in: book.tmbDirectory),
                 isDataless: isDataless
             )
-            // The transcript the package's content.md was written from, read
-            // before it is replaced (nothing is downloaded: only a transcript
-            // on this Mac is found), so a content.md that is exactly what an
-            // edited transcript wrote is replaced without a copy.
+            // A second install or an edit can have landed after the first
+            // check. Decide from exactly the bytes we are about to replace
+            // and could put back. Never let a feed replace a listener's edit.
+            let transcriptBefore = PackageFileBeforeInstall(transcriptURL)
+            let earlier = transcriptBefore.keptFile
+            if keepingExisting, let earlier,
+               !(givingWayToAnUntouchedPodcastTranscript
+                 && holdsUntouchedPodcastTranscript(in: book.tmbDirectory, using: { _ in earlier.bytes })) {
+                throw OutsideTranscriptError.alreadyTranscribed
+            }
+            // An unchanged content.md written by the old transcript needs
+            // no kept copy. Decode the same snapshot for that comparison.
             let previous: Transcript?
-            switch read(from: book.tmbDirectory) {
+            switch read(from: book.tmbDirectory, using: { url in
+                if let earlier { return earlier.bytes }
+                return try SavedFile.readWithoutDownloading(url)
+            }) {
             case .found(let found): previous = found
             case .inCloud: throw TranscriptTextError.transcriptOnlyInCloud
             case .missing, .unsupportedVersion, .unusable: previous = nil
+            }
+            guard transcriptBefore.isKept else {
+                throw CocoaError(.fileReadUnknown, userInfo: [NSFilePathErrorKey: transcriptURL.lastPathComponent])
             }
             // transcript.json is written first, since the text's layer
             // fingerprints it as the text's source (`writeText`), so a later
@@ -157,15 +171,17 @@ extension TranscriptStore {
             // review, item 3). The text then still agrees with its
             // transcript, and a session's next save is never laid over a
             // transcript this install left behind.
-            let transcriptBefore = PackageFileBeforeInstall(transcriptURL)
             let textBefore = PackageFileBeforeInstall(TextMouthPaths.contentMarkdownPath(in: book.tmbDirectory))
             // The stamp each file had once the install wrote it, nil until
             // then: only a file still holding that write is put back.
             var transcriptWritten: FileStamp?
             var textWritten: FileStamp?
             do {
-                try write(transcript, into: book.tmbDirectory)
-                transcriptWritten = FileStamp(of: transcriptBefore.url)
+                guard let stamp = try installText(encoded(transcript), replacing: earlier, for: book, at: transcriptURL) else {
+                    if keepingExisting { throw OutsideTranscriptError.alreadyTranscribed }
+                    throw CocoaError(.fileWriteFileExists, userInfo: [NSFilePathErrorKey: transcriptURL.lastPathComponent])
+                }
+                transcriptWritten = stamp
                 let written = try TranscriptTextLoader.writeText(
                     of: transcript,
                     for: book,
@@ -406,11 +422,14 @@ struct PackageFileBeforeInstall {
         return true
     }
 
-    /// The bytes the file had; nil when there was none, or they were not kept.
-    var keptBytes: Data? {
-        if case .kept(let bytes, _, _) = state { return bytes }
+    /// The bytes and the stamp they had when read, for a checked exchange.
+    var keptFile: (bytes: Data, stamp: FileStamp)? {
+        if case .kept(let bytes, let stamp, _) = state { return (bytes, stamp) }
         return nil
     }
+
+    /// The bytes the file had, nil when there was none or they were not kept.
+    var keptBytes: Data? { keptFile?.bytes }
 
     /// Puts the file back as it was: removes a file there was none of, or
     /// writes its bytes back and then its times.
