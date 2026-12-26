@@ -378,7 +378,9 @@ package final class ODSContentReader: ODTXMLReader {
         case "time":
             return attributes["office:time-value"].flatMap(Self.clockText(ofDuration:)) ?? ""
         default:
-            return attributes["office:string-value"] ?? ""
+            // Treat a stored blank just like a blank paragraph, before
+            // expanding a run of repeated rows. Keep spaces in real names.
+            return attributes["office:string-value"]?.nonBlank ?? ""
         }
     }
 

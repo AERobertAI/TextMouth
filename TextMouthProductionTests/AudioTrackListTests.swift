@@ -97,6 +97,19 @@ final class AudioTrackListTests: XCTestCase {
         XCTAssertEqual(try sheetLines(of: workbook), ["# Index", "File", "Tape 1.wav"])
     }
 
+    /// OpenDocument can store a whole run of blank rows in a few bytes.
+    /// With a space as their stored string they still contribute no words
+    /// to the list, and must not spend its allowance before the first file.
+    func testRepeatedStoredSpacesDoNotHideTheTrackList() throws {
+        let blank = odsCell(nil, type: nil, #"office:value-type="string" office:string-value=" ""#)
+        let rows = odsRow(blank, #"table:number-rows-repeated="4096""#) + odsRow(odsCell("b.wav"))
+        let workbook = try makeODSPackage(content: odsContentXML(odsTable("Index", rows)))
+        try DocumentByteLimit.$current.withValue(4096) {
+            XCTAssertEqual(try list(in: workbook)?.tracks, [.track(AudioManifestTrack(file: "b.wav"))])
+            XCTAssertEqual(try sheetLines(of: workbook), ["# Index", "b.wav"])
+        }
+    }
+
     /// Without numbering the sheet's row order stands. Conflicting book
     /// details leave only those fields to the archive's normal defaults.
     func testRowOrderAndNoGuessAboutTheAuthor() throws {
