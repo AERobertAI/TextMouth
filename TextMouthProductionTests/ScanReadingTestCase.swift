@@ -46,7 +46,8 @@ class ScanReadingTestCase: CloudMaintenanceTestCase {
     /// content.md of the scan whose pages read as `pages`: its outline puts a heading on the last two.
     func markdown(_ pages: [String]) -> String {
         zip(1..., pages).map { page, words in
-            let heading = page == 3 ? "# Fares\n\n" : page == 4 ? "# Gates\n\n" : ""
+            // Outline headings start with their own newline after the marker.
+            let heading = page == 3 ? "\n# Fares\n\n" : page == 4 ? "\n# Gates\n\n" : ""
             return "<!-- page: \(page) -->\n\n\(heading)\(words)"
         }.joined(separator: "\n\n")
     }

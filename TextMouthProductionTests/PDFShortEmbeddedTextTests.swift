@@ -266,6 +266,11 @@ final class PDFShortEmbeddedTextTests: XCTestCase {
             again.report.logMessage,
             "2 of 5 pages keep the text they had: page 3 (it was read with 23 letters fewer); page 4 (the model gave up)."
         )
+        // Keeping the outlined page must preserve its exact spacing too.
+        let kept = try read(["Notice", nil, "Tickets are sold/on the quay beside the crane.", "The gates close early."], keeping: earlier.markdown)
+        XCTAssertEqual(kept.report.pdf?.pagesKeepingEarlierText, [2])
+        XCTAssertEqual(kept.markdown, earlier.markdown)
+
         // A text without pages, or of another number of them, says nothing of these.
         for other in ["Tickets are sold on the quay beside the crane.", "<!-- page: 1 -->\n\nNotice of the works at the harbour"] {
             let reread = try read(["Notice", "Ferries", "Tickets", "Gates"], keeping: other)
