@@ -88,7 +88,7 @@ final class CollectionArchive {
     /// read from (`OwnArchive.laterFiles`): they share its fate (B281).
     let laterFiles: [URL]
     /// Their stamps from before the archive read them (`OwnArchive.laterFileStamps`).
-    let laterFileStamps: [URL: FileStamp]
+    let laterFileStamps: [URL: OriginalFileStamp]
     /// The scratch folder of a stand-in or a plain copy.
     private let scratch: ArchiveExtractionDirectory?
 

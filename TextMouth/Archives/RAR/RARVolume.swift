@@ -49,7 +49,7 @@ package final class ArchiveFileVolume: ArchiveVolume {
     package let url: URL
     /// Its size and time as it was opened, before any of it was read; nil
     /// when it couldn't be examined (B265).
-    package let stamp: FileStamp?
+    package let stamp: OriginalFileStamp?
     /// The file, while it is open.
     private var handle: FileHandle?
     package let byteCount: Int64
@@ -58,7 +58,7 @@ package final class ArchiveFileVolume: ArchiveVolume {
     /// - Throws: the file system's error when it cannot be opened or sized.
     package init(url: URL) throws {
         self.url = url
-        stamp = FileStamp(of: url)
+        stamp = OriginalFileStamp(of: url)
         let handle = try FileHandle(forReadingFrom: url)
         byteCount = Int64(clamping: try handle.seekToEnd())
         self.handle = handle

@@ -76,7 +76,7 @@ package protocol OwnArchive: AnyObject {
     /// The stamp of each of `laterFiles` from before it was read, by which a
     /// file is told from another at its path later (B265). One that couldn't
     /// be examined has none.
-    var laterFileStamps: [URL: FileStamp] { get }
+    var laterFileStamps: [URL: OriginalFileStamp] { get }
 
     /// Unpacks the member at `index`, passing its bytes to `sink` a piece
     /// at a time, and checks them against the archive's own record once all
@@ -118,7 +118,7 @@ package struct OwnArchiveProof: Equatable {
 extension OwnArchive {
     /// None: only a RAR archive's volumes are files that follow a first.
     package var laterFiles: [URL] { [] }
-    package var laterFileStamps: [URL: FileStamp] { [:] }
+    package var laterFileStamps: [URL: OriginalFileStamp] { [:] }
 
     /// The index of the file a password is proven by (`cheapestProof`).
     package var quickestProof: Int? { cheapestProof?.index }

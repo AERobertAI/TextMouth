@@ -100,7 +100,7 @@ package final class RARArchive {
     /// The files of the volumes after the first: only those the archive's
     /// headers were read from.
     package var laterFiles: [URL] { laterFileVolumes.map(\.url) }
-    package var laterFileStamps: [URL: FileStamp] {
+    package var laterFileStamps: [URL: OriginalFileStamp] {
         Dictionary(laterFileVolumes.compactMap { volume in volume.stamp.map { (volume.url, $0) } }, uniquingKeysWith: { first, _ in first })
     }
     /// The volumes after the first that are files.

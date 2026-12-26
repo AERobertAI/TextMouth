@@ -1388,7 +1388,7 @@ extension LibraryViewModel {
 
     /// A file an import read, with its stamp from before the read, nil when
     /// it wasn't looked at.
-    typealias ImportedOriginal = (url: URL, stamp: FileStamp?)
+    typealias ImportedOriginal = (url: URL, stamp: OriginalFileStamp?)
 
     /// Deletes `url`, the original file of a book just imported, to the
     /// Trash or permanently as "Move to Trash instead of deleting" chooses
@@ -1420,7 +1420,7 @@ extension LibraryViewModel {
     ///     reaches the real Trash. Its retry removes the same way.
     func deleteOriginalFile(
         at url: URL,
-        unchangedSince imported: FileStamp? = nil,
+        unchangedSince imported: OriginalFileStamp? = nil,
         and later: [ImportedOriginal] = [],
         using delete: @escaping @MainActor @Sendable (URL) throws -> Void = { url in
             try FileImportService.deleteOriginalFile(at: url)
@@ -1493,12 +1493,12 @@ extension LibraryViewModel {
     /// removed, and so does a folder, which the deletion itself refuses.
     /// - Throws: `OriginalFileChanged` when another file lies there, or the
     ///   system's reason when the file can't be examined.
-    private static func checkOriginal(at url: URL, isStill imported: FileStamp) throws {
+    private static func checkOriginal(at url: URL, isStill imported: OriginalFileStamp) throws {
         guard !MaintenanceFileAccess.live.isGone(url), !FolderContents.isFolder(url) else { return }
-        guard let now = FileStamp(of: url) else {
+        guard let now = OriginalFileStamp(of: url) else {
             _ = try FileManager.default.attributesOfItem(atPath: url.path)
             throw CocoaError(.fileReadUnknown)
         }
-        guard now.byteCount == imported.byteCount, now.hasSameModificationTime(as: imported) else { throw OriginalFileChanged() }
+        guard now.matches(imported) else { throw OriginalFileChanged() }
     }
 }

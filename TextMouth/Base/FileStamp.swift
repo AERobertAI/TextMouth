@@ -55,6 +55,13 @@ package struct OriginalFileStamp: Equatable, Sendable {
             modificationTimeNanoseconds: FileStamp.nanoseconds(since1970: status.st_mtimespec)
         )
     }
+
+    /// The same file, allowing the usual rounding of its modification
+    /// time. Unlocking a file or moving it back should still allow a retry.
+    package func matches(_ other: OriginalFileStamp) -> Bool {
+        identity == other.identity && stamp.byteCount == other.stamp.byteCount
+            && stamp.hasSameModificationTime(as: other.stamp)
+    }
 }
 
 /// What stat(2) reports about a regular file without reading it (or, for an
