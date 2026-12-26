@@ -9,6 +9,9 @@ How books are added is in [Adding books](adding-books.md).
 <!-- id: import-overlay; keys: progress overlay, Importing Books, ImportProgress, VoiceOver reads; src: TextMouth/ViewModels/ImportProgress.swift, TextMouth/Models/ImportProgressWording.swift -->
 
 - While books import, the import overlay in the Library window shows how far the import has got, and VoiceOver reads all of it there.
+- An update of the books' text and a conversion of a book's audio can run beside an import.
+  Each has its own progress in the Library, whose bar says what it is of, as in "Importing Books" or "Converting Audio".
+  On the Mac, Escape presses the import's Cancel while an import runs, and otherwise the conversion's.
 
 ### What the overlay says
 <!-- id: what-overlay-says; keys: Extracting, items and bytes, books processed, step, checking the package; src: TextMouth/Models/ImportProgressWording.swift, TextMouth/ViewModels/ImportProgress.swift, TextMouth/Services/ImportFailure.swift -->

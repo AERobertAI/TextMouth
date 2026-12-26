@@ -249,6 +249,7 @@ The editor covers the whole screen, and one is open at a time.
 A book of several tracks asks which to edit in a list numbered "1.", "2.", and so on, so two tracks of one name stay apart; an edit history that can't be read asks Start Over or Cancel in an alert.
 Whatever book is playing is paused, since the editor plays audio of its own, and the book's reader is closed first, VoiceOver saying "Closing the reader of" the book's title.
 The reader does not open again when the editor closes, whether Edit Audio… was chosen in the Library or in the reader's Book Actions; you are in the Library, and VoiceOver's focus returns to the book's row.
+If the list you were in doesn't have the book, the Library shows the book's folder, or Folders for a book in none.
 A book that was playing stays paused.
 
 ### The screen
