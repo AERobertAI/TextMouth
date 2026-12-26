@@ -339,6 +339,18 @@ final class UnlockedSourcesTests: XCTestCase {
         XCTAssertNil(mine.password(forBook: "a"))
     }
 
+    /// Quitting, and leaving the iPhone's app, wait for the Keychain: a password still to be forgotten stayed for good (FU10).
+    @MainActor
+    func testQuittingWaitsForAPasswordToBeForgotten() {
+        let mine = InMemoryCredentialStore()
+        let restore = CredentialStores.use(mine)
+        defer { restore() }
+        mine.remember(Secret("one"), forBook: "a")
+        CredentialStores.forgetLater(forBook: "a")
+        UnsavedChangesTerminationGuard.flushPendingWrites()
+        XCTAssertNil(mine.password(forBook: "a"))
+    }
+
     /// A test's own store is used until it puts the default back.
     func testATestCanReplaceTheStore() {
         let mine = InMemoryCredentialStore()

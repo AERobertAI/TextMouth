@@ -85,10 +85,15 @@ enum CredentialStores {
         writes.async { store.forget(forBook: key) }
     }
 
-    /// Waits for the writes asked for so far, for a test that looks at what
-    /// the store holds.
-    static func waitForWrites() {
-        writes.sync {}
+    /// Waits for the writes asked for so far: as TextMouth quits, since a
+    /// deleted book's password would otherwise stay for good, and for a test
+    /// that looks at what the store holds.
+    /// - Parameter limit: When to give up. The Mac's Keychain can have a
+    ///   question of its own up.
+    static func waitForWrites(until limit: DispatchTime = .distantFuture) {
+        let last = DispatchWorkItem {}
+        writes.async(execute: last)
+        _ = last.wait(timeout: limit)
     }
 
     /// Puts `store` in use until the returned call is made; nil restores the default.

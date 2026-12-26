@@ -355,7 +355,9 @@ final class CollectionArchive {
             defer { choice.password.wipe() }
             do {
                 let made = try attempt(choice.password)
-                if choice.remember, let key = collectionKey() { store.remember(choice.password, forBook: key) }
+                if choice.remember, let key = collectionKey() {
+                    _ = CredentialStores.writes.sync { store.remember(choice.password, forBook: key) }
+                }
                 typed = true
                 return made
             } catch let error {
