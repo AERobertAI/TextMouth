@@ -96,9 +96,7 @@ extension AudioEditRenderer {
             details: metadata.details,
             chapters: chapterList(of: timeline, leadingTitle: metadata.title)
         )
-        // Every source is opened before the file the render replaces is
-        // removed, as `render` does.
-        let pieces = try await AudioEditStretchSound.pieces(of: timeline, sources: sources)
+        let pieces = try await RenderInput(timeline, sources: sources, to: destination, bookLimit: shortfall)
         try? FileManager.default.removeItem(at: destination)
         let encoder: MP3Encoder
         do {

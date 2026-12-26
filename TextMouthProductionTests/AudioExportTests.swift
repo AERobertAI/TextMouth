@@ -82,6 +82,42 @@ final class AudioExportTests: XCTestCase {
         XCTAssertEqual(item.byteCount, .max)
     }
 
+    /// The renderer can open a book's tracks one at a time after the
+    /// export has measured them. With a missing second file the first
+    /// must already have reached the scratch output. A render replacing
+    /// an earlier file must still check every source before it starts.
+    func testJoinedTracksOpenInTurnOnlyForANewFile() async throws {
+        let (sources, folder) = try await makeSources(seconds: 1)
+        let timeline = AudioEditTimeline(
+            sampleRate: Self.rate,
+            takes: [(sources.base.url.lastPathComponent, 8_000), ("gone.caf", 8_000)],
+            chapters: []
+        )
+        let file = folder.appendingPathComponent("joined.caf")
+        let previous = Data("earlier file".utf8)
+        for replacing in [false, true] {
+            if replacing { try previous.write(to: file) }
+            let progress = ProgressLog()
+            do {
+                _ = try await AudioEditRenderer.render(
+                    timeline, sources: sources, to: file, format: .pcmCAF,
+                    metadata: AudioRenderMetadata(title: "Canal Survey", author: nil),
+                    fillingUpTo: AudioExportJob.lengthTolerance, progress: { progress.record($0) }
+                )
+                XCTFail("Rendered two tracks with only one present")
+            } catch AudioEditError.missingAudio(let name) {
+                XCTAssertEqual(name, "gone.caf")
+            }
+            if replacing {
+                XCTAssertNil(progress.last)
+                XCTAssertEqual(try Data(contentsOf: file), previous)
+            } else {
+                XCTAssertEqual(progress.last, 0.5)
+                XCTAssertFalse(FileManager.default.fileExists(atPath: file.path))
+            }
+        }
+    }
+
     /// Model two readers each delivering 0.12 seconds less than promised.
     /// The first fits the book's allowance. Reusing that allowance for the
     /// second used to replace 0.24 seconds of the book with silence.
@@ -96,7 +132,7 @@ final class AudioExportTests: XCTestCase {
         var written = 0
         do {
             try await AudioEditRenderer.readStretches(
-                [short, short], timelineRate: Self.rate,
+                .opened([short, short]), timelineRate: Self.rate,
                 settings: .make(.pcmCAF, for: sources.base),
                 fillingUpTo: AudioExportJob.lengthTolerance, progress: nil
             ) { written += CMSampleBufferGetNumSamples($0) }

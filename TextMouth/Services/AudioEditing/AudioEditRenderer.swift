@@ -624,12 +624,7 @@ enum AudioEditRenderer {
         // and gets none.
         let markers = format.isPCM && requested == nil ? chapterList(of: timeline, leadingTitle: metadata.title) : []
         let tags = format.isMPEG4 ? await metadataItems(from: sources.base.url, overriding: metadata) : []
-        // Every source is opened, and every stretch checked against it,
-        // before the file a render replaces is removed, so a render that
-        // can't read its sources leaves that file as it was. Samples copied
-        // as stored are read through the timeline's composition, whole
-        // packets, never decoded.
-        let pieces = try await AudioEditStretchSound.pieces(of: timeline, sources: sources)
+        let pieces = try await RenderInput(timeline, sources: sources, to: destination, bookLimit: shortfall)
         // Samples are copied only under the format's own settings, never under
         // those a caller asked for (a filter's input, a copy's stretch, MP3's
         // intermediate file): since depths AVFoundation refuses are stored
@@ -637,7 +632,14 @@ enum AudioEditRenderer {
         // settings of a 64-bit float book, whose samples would be copied
         // at twice the size they ask for.
         let copied = requested == nil && canCopySamples(of: timeline, base: sources.base, into: format)
-        let composition: AudioEditComposition? = try copied ? AudioEditComposition.make(pieces, sampleRate: timeline.sampleRate) : nil
+        // Only the base can be copied as stored. Such a timeline is
+        // always open and can supply the composition with whole packets.
+        let composition: AudioEditComposition?
+        if copied, case .opened(let opened) = pieces {
+            composition = try AudioEditComposition.make(opened, sampleRate: timeline.sampleRate)
+        } else {
+            composition = nil
+        }
         try? FileManager.default.removeItem(at: destination)
 
         if let made = composition {
@@ -977,16 +979,66 @@ enum AudioEditRenderer {
     /// short.
     static let readRunPast: TimeInterval = 0.25
 
+    /// The editor checks all its sources before replacing a file. For
+    /// a book joining tracks into a new scratch file the export has
+    /// already measured them all. Keep only the current track open then.
+    /// Each piece otherwise keeps both its asset and its track alive.
+    enum RenderInput {
+        case opened([AudioEditStretchSound.Piece])
+        case joining(AudioEditTimeline, AudioEditComposition.Sources)
+
+        /// A book limit is supplied only for an audiobook export. A
+        /// single file can use the composition to copy its samples.
+        init(
+            _ timeline: AudioEditTimeline, sources: AudioEditComposition.Sources,
+            to destination: URL, bookLimit: TimeInterval?
+        ) async throws {
+            try Task.checkCancellation()
+            if bookLimit != nil, timeline.segments.count > 1, !FileManager.default.fileExists(atPath: destination.path) {
+                self = .joining(timeline, sources)
+            } else {
+                self = .opened(try await AudioEditStretchSound.pieces(of: timeline, sources: sources))
+            }
+        }
+
+        /// All frames at the timeline's rate, including unopened tracks.
+        var length: Int64 {
+            switch self {
+            case .opened(let pieces): pieces.reduce(0) { $0 + $1.length }
+            case .joining(let timeline, _): timeline.length
+            }
+        }
+
+        /// Decode each piece before opening the next track. A fresh
+        /// stretch reader per track also releases its cache of assets.
+        func forEach(_ read: (AudioEditStretchSound.Piece) async throws -> Void) async throws {
+            switch self {
+            case .opened(let pieces):
+                for piece in pieces { try await read(piece) }
+            case .joining(let timeline, let sources):
+                for segment in timeline.segments {
+                    try Task.checkCancellation()
+                    guard case .take(let path) = segment.source, segment.sourceStart == 0 else {
+                        throw AudioEditError.unreadableAudio
+                    }
+                    let track = AudioEditTimeline(sampleRate: timeline.sampleRate, takes: [(path, segment.length)], chapters: [])
+                    for piece in try await AudioEditStretchSound.pieces(of: track, sources: sources) {
+                        try await read(piece)
+                    }
+                }
+            }
+        }
+    }
+
     /// Reads the sound of `pieces`, every piece of the stretches of a
-    /// timeline at `timelineRate`, their files opened and their ranges
-    /// checked (`AudioEditStretchSound.pieces(of:sources:)`), piece by
-    /// piece: each from its own file, by an asset reader of its own over
+    /// timeline at `timelineRate`, piece by piece. Each file is read
+    /// by an asset reader of its own over
     /// that piece and a little either side of it (`readRunUp`,
     /// `readRunPast`), decoded to `settings.readerSettings`, cut to the
     /// piece's own frames, and handed to `consume` buffer by buffer, timed
-    /// at its place in the edits; telling `progress` how far it is. Memory
-    /// stays flat however many pieces there are (`read`'s autorelease
-    /// pools, and a pause after each piece).
+    /// at its place in the edits, telling `progress` how far it is. The
+    /// renderer releases the buffers as it goes (`read`'s autorelease
+    /// pools and a pause after each piece).
     ///
     /// Every render that decodes reads so, not through the timeline's
     /// composition (`AudioEditComposition`): AVFoundation decodes an MP3
@@ -1004,7 +1056,7 @@ enum AudioEditRenderer {
     ///   `AudioEditError.renderFailed` when a reader fails or too much
     ///   sound is missing (`DecodeShortfall`).
     static func readStretches(
-        _ pieces: [AudioEditStretchSound.Piece],
+        _ pieces: RenderInput,
         timelineRate: Double,
         settings: AudioRenderSettings,
         fillingUpTo shortfall: TimeInterval? = nil,
@@ -1013,14 +1065,16 @@ enum AudioEditRenderer {
     ) async throws {
         // Frames at the render's rate for each frame of the edits.
         let ratio = settings.sampleRate / timelineRate
-        let total = Int((Double(pieces.reduce(0) { $0 + $1.length }) * ratio).rounded())
+        guard let total = Int(exactly: (Double(pieces.length) * ratio).rounded()), total > 0 else {
+            throw AudioEditError.unreadableAudio
+        }
         var position: Int64 = 0
         var written = 0
         var allowance = DecodeShortfall(bookLimit: shortfall)
         // The format the readers decode to, as the last buffer read was:
         // silence making up a piece is made in it.
         var format: CMFormatDescription?
-        for piece in pieces {
+        try await pieces.forEach { piece in
             position += piece.length
             // Each piece ends where the edits so far end at the render's
             // rate, so rounding never adds up from piece to piece.

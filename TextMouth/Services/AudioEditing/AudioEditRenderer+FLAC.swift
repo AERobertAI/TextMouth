@@ -18,7 +18,7 @@ extension AudioEditRenderer {
         progress: (@Sendable (Double) -> Void)?
     ) async throws -> Outcome {
         let settings = AudioRenderSettings.make(.flac, for: sources.base)
-        let pieces = try await AudioEditStretchSound.pieces(of: timeline, sources: sources)
+        let pieces = try await RenderInput(timeline, sources: sources, to: destination, bookLimit: shortfall)
         try? FileManager.default.removeItem(at: destination)
         let encoder = try FLACEncoder(
             writingTo: destination,
