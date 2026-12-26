@@ -849182,7 +849182,7 @@
       }
     },
     "sync.status.shortOfRoom" : {
-      "comment" : "A line of the sync status: this device has no room for books it would download. %1$@ is a count of books, such as \"3 books\"; %2$@ is \"this Mac\" or \"this iPhone\".",
+      "comment" : "A line of the sync status: this device has no room for books it would download. %1$@ is \"this Mac\" or \"this iPhone\"; %2$@ is a count of books, such as \"3 books\".",
       "extractionState" : "manual",
       "localizations" : {
         "ar" : {
