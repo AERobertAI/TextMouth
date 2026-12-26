@@ -739,7 +739,7 @@ final class PhoneReaderModel {
         answer(after: VoiceOverAnnouncer.afterSheetDelay) { reader in
             let message = question.remove(from: reader)
                 ? ReaderViewModel.bookmarkRemovedAnnouncement(number: question.bookmark.number)
-                : RemovalText.libraryChanged
+                : question.refusal
             reader.announceToVoiceOverWhenQuiet(message)
         }
     }

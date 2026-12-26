@@ -588085,6 +588085,162 @@
         }
       }
     },
+    "phoneBookmarks.notRemoved" : {
+      "comment" : "VoiceOver announcement on the iPhone after Remove was pressed in the question \"Remove Bookmark 3?\", when the bookmark or its note changed while the question was open, for instance on another device. The bookmark is kept. %@ is the bookmark's number, an identifier written without digit grouping.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "تغيّرت الإشارة المرجعية %@. لم تتم إزالة أي شيء."
+          }
+        },
+        "bn" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "বুকমার্ক %@ বদলে গেছে। কিছুই সরানো হয়নি।"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Lesezeichen %@ wurde geändert. Nichts wurde entfernt."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bookmark %@ changed. Nothing was removed."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "El marcador %@ cambió. No se eliminó nada."
+          }
+        },
+        "fa" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "نشانک %@ تغییر کرد. چیزی برداشته نشد."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Le signet %@ a changé. Rien n’a été retiré."
+          }
+        },
+        "he" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "סימנייה %@ השתנתה. דבר לא הוסר."
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "बुकमार्क %@ बदल गया। कुछ नहीं हटाया गया।"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Markah %@ berubah. Tidak ada yang dibuang."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Il segnalibro %@ è cambiato. Non è stato rimosso nulla."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "ブックマーク%@が変更されました。何も取り除いていません。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "북마크 %@ 변경됨. 제거된 항목 없음."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Bladwijzer %@ is gewijzigd. Er is niets verwijderd."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Zakładka %@ się zmieniła. Nic nie usunięto."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "O marcador %@ mudou. Nada foi removido."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Закладка %@ изменилась. Ничего не убрано."
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Bokmärke %@ har ändrats. Inget togs bort."
+          }
+        },
+        "th" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "ที่คั่นหน้า %@ เปลี่ยนไป ไม่มีอะไรถูกนำออก"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Yer imi %@ değişti. Hiçbir şey kaldırılmadı."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Закладка %@ змінилася. Нічого не вилучено."
+          }
+        },
+        "ur" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "بک مارک %@ بدل گیا۔ کچھ نہیں ہٹایا گیا۔"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Dấu trang %@ đã thay đổi. Không gỡ gì cả."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "书签 %@ 已更改。未移除任何内容。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "書籤 %@ 已更改。未移除任何內容。"
+          }
+        }
+      }
+    },
     "phoneBookmarks.removeQuestion" : {
       "comment" : "Title of the iPhone's question before a bookmark with a note is removed; the note is shown under it. %@ is the bookmark's number, an identifier written without digit grouping.",
       "extractionState" : "manual",

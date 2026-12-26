@@ -73,7 +73,9 @@ final class PhoneReaderModelTests: XCTestCase {
         model.confirmBookmarkRemoval(question)
 
         XCTAssertEqual(library.bookmarksForBook(reader.book.id).map(\.label), ["Revised note"])
-        XCTAssertEqual(posted.map(\.message), [RemovalText.libraryChanged])
+        // The sentence is the bookmark's own: the reader has no selection to check.
+        XCTAssertEqual(posted.map(\.message), ["Bookmark 1 changed. Nothing was removed."])
+        XCTAssertEqual(question.refusal, PhoneBookmarksWording.notRemoved(number: 1))
         XCTAssertEqual(delays, [VoiceOverAnnouncer.afterSheetDelay])
         XCTAssertEqual(posted.map(\.priority), [.low])
     }

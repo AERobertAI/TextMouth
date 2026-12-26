@@ -169,6 +169,13 @@ final class PhoneBookmarksVocabularyTests: XCTestCase {
         )
         XCTAssertEqual(reader.components(separatedBy: "model.confirmBookmarkRemoval(").count - 1, 2)
         XCTAssertEqual(reader.components(separatedBy: "model.toggleBookmark()").count - 1, 1, "Only a press that needs no question")
+        // A refusal in the Bookmarks sheet is the bookmark's own sentence, as in the reader, and not the Library's.
+        let sheet = try String(
+            contentsOf: AppSourceFile.folder.appendingPathComponent("Platform/iOS/Views/Reader/PhoneBookmarksSheet.swift"),
+            encoding: .utf8
+        )
+        XCTAssertTrue(sheet.contains("PhoneAnnouncer.say(question.refusal, after: VoiceOverAnnouncer.afterSheetDelay)"))
+        XCTAssertFalse(sheet.contains("RemovalText.libraryChanged"))
     }
 
     /// The iPhone's sheets say Cancel, Save, and Remove through the Mac's localized words, never through

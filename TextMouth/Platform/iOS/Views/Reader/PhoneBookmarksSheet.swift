@@ -239,7 +239,7 @@ struct PhoneBookmarksSheet: View {
         // Decided first, while the list still holds the bookmark's neighbors.
         let target = Focus(model.focus(after: .delete(question.bookmark.id)))
         guard question.remove(from: reader) else {
-            return PhoneAnnouncer.say(RemovalText.libraryChanged, after: VoiceOverAnnouncer.afterSheetDelay)
+            return PhoneAnnouncer.say(question.refusal, after: VoiceOverAnnouncer.afterSheetDelay)
         }
         model = PhoneBookmarksModel(reader: reader)
         returnFocus(to: target)
