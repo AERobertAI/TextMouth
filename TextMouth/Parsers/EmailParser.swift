@@ -58,7 +58,7 @@ package enum EmailParser {
         /// The envelope in an mbox is a separator only. Read header fields
         /// from the message itself, in the order used by the heading list.
         mutating func message(_ part: EmailPart, depth: Int) throws {
-            guard !part.fields.isEmpty else { throw EmailDamage() }
+            guard !part.fields.isEmpty else { throw EmailDamage.malformed }
             var heading = [part.header("subject").nilIfEmpty ?? EmailWording.noSubject]
             let sender = part.header("from")
             let date = part.header("date")
@@ -72,7 +72,7 @@ package enum EmailParser {
         /// are only named, even if they contain readable text.
         mutating func read(_ part: EmailPart, depth: Int) throws {
             try ImportCancellation.throwIfCancelled()
-            guard depth < 12, remainingParts > 0 else { throw EmailDamage() }
+            guard depth < 12, remainingParts > 0 else { throw EmailDamage.malformed }
             remainingParts -= 1
             let kind = part.type.token
             let embedded = kind == "message/rfc822" || kind == "message/global"
@@ -162,7 +162,7 @@ private extension EmailPart {
     /// excluding the line ending that belongs to the next delimiter.
     func children() throws -> [EmailPart] {
         guard let boundary = type.parameter("boundary"), !boundary.isEmpty, boundary.utf8.count <= 200 else {
-            throw EmailDamage()
+            throw EmailDamage.malformed
         }
         let marker = Data(("--" + boundary).utf8)
         let defaultType = type.token == "multipart/digest" ? "message/rfc822" : "text/plain"
@@ -183,13 +183,13 @@ private extension EmailPart {
             if let start {
                 if end > start, body[end - 1] == 10 { end -= 1 }
                 if end > start, body[end - 1] == 13 { end -= 1 }
-                guard result.count < 4096 else { throw EmailDamage() }
+                guard result.count < 4096 else { throw EmailDamage.malformed }
                 result.append(try EmailPart(body[start..<end], defaultType: defaultType))
             }
             if final, !result.isEmpty { return result }
             start = rest.startIndex
         }
-        throw EmailDamage()
+        throw EmailDamage.malformed
     }
 }
 

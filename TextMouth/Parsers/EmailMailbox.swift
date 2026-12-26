@@ -44,7 +44,7 @@ enum EmailMailbox {
         if !pending.isEmpty {
             try accept(pending, terminated: false, started: &started, message: &message, consume: consume)
         }
-        guard started, !message.isEmpty else { throw EmailDamage() }
+        guard started, !message.isEmpty else { throw EmailDamage.malformed }
         try consume(message)
     }
 
@@ -52,8 +52,8 @@ enum EmailMailbox {
     /// time zone on either side of its year and a trailing remote host.
     private static func separator(_ line: Data) -> Bool {
         guard line.count <= 1024, line.starts(with: "From ".utf8) else { return false }
-        let pattern = #"^From +\S+ +(Mon|Tue|Wed|Thu|Fri|Sat|Sun) +(Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec) +"#
-            + #"\d{1,2} +\d{1,2}:\d{2}(:\d{2})?( +([A-Z]{1,6}|[+-]\d{4}))? +\d{4}( +([A-Z]{1,6}|[+-]\d{4}))?( +remote from +\S+)? *\r?$"#
+        let pattern = #"^From +\S+ +(Mon|Tue|Wed|Thu|Fri|Sat|Sun) +(Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec) +"# // l10n: no (mbox separator pattern)
+            + #"\d{1,2} +\d{1,2}:\d{2}(:\d{2})?( +([A-Z]{1,6}|[+-]\d{4}))? +\d{4}( +([A-Z]{1,6}|[+-]\d{4}))?( +remote from +\S+)? *\r?$"# // l10n: no (mbox separator pattern)
         return String(decoding: line, as: UTF8.self).range(of: pattern, options: .regularExpression) != nil
     }
 
@@ -70,7 +70,7 @@ enum EmailMailbox {
         }
         guard started else {
             if line.isEmpty || line == Data([13]) { return }
-            throw EmailDamage()
+            throw EmailDamage.malformed
         }
         let quoted = line.first == 62 && line.drop(while: { $0 == 62 }).starts(with: "From ".utf8)
         try DocumentByteLimit.check(byteCount: Int64(message.count + line.count + (terminated ? 1 : 0)))

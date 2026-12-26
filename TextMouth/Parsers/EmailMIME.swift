@@ -2,7 +2,8 @@ import Foundation
 import TextMouthBase
 
 /// A refusal gives no excerpt of a private message, even in the log.
-struct EmailDamage: LocalizedError, LogDescribing {
+enum EmailDamage: String, LocalizedError, LogDescribing, NamedCase {
+    case malformed
     var errorDescription: String? { EmailWording.damaged }
     var logDescription: String { "Damaged or incomplete email." } // l10n: no (debug log)
 }
@@ -35,7 +36,7 @@ struct EmailPart {
             }
             if !name.isEmpty, fields[name] == nil { fields[name] = Self.fieldText(value) }
             guard let colon = line.firstIndex(of: 58), colon > line.startIndex,
-                  line[..<colon].allSatisfy({ (33...126).contains($0) }) else { throw EmailDamage() }
+                  line[..<colon].allSatisfy({ (33...126).contains($0) }) else { throw EmailDamage.malformed }
             name = String(decoding: line[..<colon], as: UTF8.self).lowercased()
             value = Data(line[(colon + 1)...])
         }
@@ -121,7 +122,7 @@ struct EmailPart {
         switch fields["content-transfer-encoding"]?.lowercased() {
         case "base64":
             let compact = body.filter { $0 != 32 && $0 != 9 && $0 != 10 && $0 != 13 }
-            guard let decoded = Data(base64Encoded: compact) else { throw EmailDamage() }
+            guard let decoded = Data(base64Encoded: compact) else { throw EmailDamage.malformed }
             return decoded
         case "quoted-printable": return Self.unescape(body, marker: 61)
         default: return body
