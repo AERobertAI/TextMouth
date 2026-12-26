@@ -88,7 +88,7 @@ extension ReaderViewModel {
     /// one (REV11).
     private func pauseBookForWhereAmI() {
         let isPlaying: Bool
-        if isAudioBook {
+        if usesAudioPlayer {
             isPlaying = audioPlaybackService.isPlaying && !audioPlaybackService.isPaused
         } else {
             isPlaying = speechService.isSpeaking && !speechService.isPaused
@@ -106,7 +106,7 @@ extension ReaderViewModel {
         // an announcement that ends with the book left paused settles the pause
         // then (`settlePauseLeftByWhereAmI()`).
         if isPlaying {
-            if isAudioBook {
+            if usesAudioPlayer {
                 audioPlaybackService.pause()
             } else {
                 speechService.pause()
@@ -759,7 +759,7 @@ extension ReaderViewModel {
             restartPlaybackAtCursor()
             return
         }
-        let resumed = isAudioBook ? audioPlaybackService.resume() : speechService.resume()
+        let resumed = usesAudioPlayer ? audioPlaybackService.resume() : speechService.resume()
         guard resumed else {
             DiagnosticLog.event(
                 .playback,

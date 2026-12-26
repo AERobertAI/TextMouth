@@ -1,4 +1,36 @@
 import Foundation
+import TextMouthBase
+import TextMouthParsers
+
+/// The playback choice belongs to a book on this device. Nothing about the
+/// choice changes the package, the library row, or what another device sees
+/// as the current place. With no preference the recording plays as before.
+@MainActor
+enum NarrationChoice {
+    static let changed = Notification.Name("NarrationChoiceChanged") // l10n: no (internal notification)
+
+    /// The library identity survives a move or rename.
+    private static func key(_ id: UUID) -> String {
+        "narrationText." + id.uuidString // l10n: no (local preference key)
+    }
+
+    /// Whether to use the listener's own voice where timed words exist.
+    static func prefersText(for id: UUID) -> Bool {
+        TextMouthRuntime.current.preferences.bool(forKey: key(id))
+    }
+
+    /// Apply a saved edit to open readers too, including a reader behind
+    /// the Library's Book Information sheet.
+    static func save(prefersText: Bool, for id: UUID) {
+        let preferences = TextMouthRuntime.current.preferences
+        if prefersText {
+            preferences.set(true, forKey: key(id))
+        } else {
+            preferences.removeObject(forKey: key(id))
+        }
+        NotificationCenter.default.post(name: changed, object: id)
+    }
+}
 
 /// What a Book Information sheet's read-only Transcript detail holds: the
 /// line saying where the book's transcript came from, once it has been read.

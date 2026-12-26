@@ -413,6 +413,14 @@ final class ReaderViewModel: ObservableObject {
     /// Whether this book is an audio book (uses audio playback instead of TTS)
     var isAudioBook: Bool { book.format.isAudio }
 
+    /// The listener's choice and the chapter actually being spoken (FR113).
+    /// A chapter without timed words always uses the recording.
+    var prefersNarrationText = false
+    var transcriptPlay: ChapterPlay?
+
+    /// The service with the current play. The book itself always counts time.
+    var usesAudioPlayer: Bool { isAudioBook && transcriptPlay == nil }
+
     /// For multi-file audio books (ZIP import): file paths for each chapter
     var audioChapterFiles: [String] = []
 
@@ -442,12 +450,16 @@ final class ReaderViewModel: ObservableObject {
 
     /// Audio playback multiplier, separate from WPM. Always a value returned
     /// by `AudioSpeed.normalized(_:)`; change it through `setAudioSpeed(_:)`.
-    @Published var audioSpeed: Double = AudioSpeed.normal
+    @Published var audioSpeed: Double = AudioSpeed.normal {
+        didSet { if transcriptPlay != nil { applyNarrationVoiceSettings() } }
+    }
 
     /// An audiobook's pitch, a multiple of its recording's (FR81), separate
     /// from the voice's pitch. Always a value returned by
     /// `AudioPitch.normalized(_:)`; change it through `setAudioPitch(_:)`.
-    @Published var audioPitch: Double = AudioPitch.normal
+    @Published var audioPitch: Double = AudioPitch.normal {
+        didSet { if transcriptPlay != nil { applyNarrationVoiceSettings() } }
+    }
 
     /// Current text transformation for mapping modified<->original offsets.
     /// Accessed from Playback extension when speaking chapters.
@@ -1011,6 +1023,14 @@ final class ReaderViewModel: ObservableObject {
 
         if isAudioBook {
             setupAudioCallbacks()
+            // The library and reader sheets both send this choice on Save.
+            prefersNarrationText = NarrationChoice.prefersText(for: book.id)
+            NotificationCenter.default.publisher(for: NarrationChoice.changed)
+                .sink { [weak self] change in
+                    guard let self, change.object as? UUID == self.book.id else { return }
+                    self.chooseNarrationText(NarrationChoice.prefersText(for: self.book.id))
+                }
+                .store(in: &cancellables)
             // Audio books keep their multiplier in `localWPM`. Restore it
             // clamped and snapped, exactly as the player and estimates use it;
             // a book with none follows its feed's, its folder's, or the
@@ -1138,10 +1158,13 @@ final class ReaderViewModel: ObservableObject {
         // (`isWaitingForChapterSpeech`).
         speechService.$isSpeaking
             .receive(on: DispatchQueue.main)
+            // A late Stop from speech cannot silence the next recording's UI.
+            .filter { [weak self] _ in self?.usesAudioPlayer == false }
             .map { [weak self] isSpeaking in isSpeaking || self?.isWaitingForChapterSpeech == true }
             .assign(to: &$isCurrentlyPlaying)
         speechService.$isPaused
             .receive(on: DispatchQueue.main)
+            .filter { [weak self] _ in self?.usesAudioPlayer == false }
             .assign(to: &$isCurrentlyPaused)
         speechService.$wordsPerMinute
             .receive(on: DispatchQueue.main)
@@ -1241,6 +1264,10 @@ final class ReaderViewModel: ObservableObject {
     private func setupCallbacks() {
         speechService.onWordSpoken = { [weak self] range, _ in
             guard let self = self else { return }
+            if self.isAudioBook {
+                self.followNarrationWord(at: range.location)
+                return
+            }
             // Map from modified-text (speech service) offset back to original-text offset
             // using the full composed offset map that tracks all transformation stages
             // (filtering, punctuation pauses, substitutions).
@@ -2620,7 +2647,7 @@ final class ReaderViewModel: ObservableObject {
     /// thirty seconds during active playback to bound crash-related data loss.
     private func publishLivePosition(now: Date) {
         let isActivelyPlaying: Bool
-        if isAudioBook {
+        if usesAudioPlayer {
             isActivelyPlaying = audioPlaybackService.isPlaying && !audioPlaybackService.isPaused
         } else {
             isActivelyPlaying = speechService.isSpeaking && !speechService.isPaused

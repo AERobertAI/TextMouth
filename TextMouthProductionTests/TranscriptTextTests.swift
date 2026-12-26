@@ -1032,6 +1032,54 @@ final class TranscriptTextTests: XCTestCase {
 
     // MARK: - The Reader
 
+    /// Choosing a voice never converts saved places, even when starting
+    /// halfway into a sentence. A stale end cannot advance the new play.
+    func testSwitchingNarrationKeepsTheRecordingClockAndNotes() throws {
+        let world = try makeIntegrationWorld("Narration")
+        var book = try world.makeSilentAudioBook(
+            title: "Crossings", trackDurations: [9, 6],
+            savedPosition: ReadingPosition(chapterIndex: 0, characterOffset: 30)
+        )
+        book.bookmarks = [Bookmark(number: 1, chapterIndex: 0, characterOffset: 31, label: "Call before boarding")]
+        book.skippedHeadings = [SkippedHeading(level: 1, label: "Appendix", chapterIndex: 1, characterOffset: 0)]
+        var transcript = try TranscriptFixtures.transcript(of: book, sentences: Self.sentences)
+        world.library.updateBook(id: book.id) { $0.readingState = book.readingState }
+        transcript.source = .narration
+        try TranscriptStore.install(transcript, for: book)
+        let reader = world.openReader(for: book)
+        waitForReaderToLoad(reader)
+        let before = reader.book.readingState
+        XCTAssertNil(reader.narrationSpeech)
+        NarrationChoice.save(prefersText: true, for: book.id)
+        defer { NarrationChoice.save(prefersText: false, for: book.id) }
+        XCTAssertEqual(reader.narrationSpeech?.offset, 39)
+        XCTAssertEqual(reader.currentCharacterOffset, 30)
+        XCTAssertFalse(reader.isPlaybackUnderWay)
+        reader.chooseNarrationText(false)
+        XCTAssertEqual(reader.book.readingState, before)
+        XCTAssertEqual(reader.book.bookmarks, book.bookmarks)
+        XCTAssertEqual(reader.book.skippedHeadings, book.skippedHeadings)
+
+        reader.chooseNarrationText(true)
+        reader.playAudioChapter()
+        XCTAssertTrue(reader.speechService.currentText.contains("Tide tables"))
+        XCTAssertTrue(reader.isPlaybackUnderWay)
+        let oldEnd = reader.speechService.onUtteranceFinished
+        reader.speechService.onWordSpoken?(NSRange(location: 40, length: 1), "")
+        XCTAssertEqual(reader.currentCharacterOffset, 30)
+        reader.speechService.onWordSpoken?(NSRange(location: 80, length: 1), "")
+        XCTAssertEqual(reader.currentCharacterOffset, 51)
+        reader.pause(playingPauseSound: false)
+        reader.chooseNarrationText(false)
+        XCTAssertFalse(reader.isPlaybackUnderWay)
+        reader.restartPlaybackAtCursor()
+        XCTAssertTrue(reader.usesAudioPlayer)
+        oldEnd?()
+        XCTAssertEqual(reader.currentChapterIndex, 0)
+        XCTAssertEqual(reader.bookmarks, book.bookmarks)
+        reader.stop()
+    }
+
     /// A transcribed audiobook opens showing its transcript around the
     /// time its cursor stands for, and still plays its audio from its
     /// files: a move to another chapter shows that chapter's text.
