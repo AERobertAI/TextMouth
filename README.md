@@ -28,13 +28,14 @@ ARCHITECTURE.md, in the same folder, is the index of the pages explaining how th
   - [Playlists, CUE sheets, and audio to convert](docs/user/adding-audio.md): headings, and every refusal.
   - [Import progress and errors](docs/user/import-progress-and-errors.md): the import overlay, and every refusal's sentence.
     - [Import errors: braille files](docs/user/import-errors-braille.md): every sentence for a braille file.
-    - [Import errors by format](docs/user/import-errors-formats.md): XML, markup, Kindle, web archives, SSML, and playlists.
+    - [Import errors by format](docs/user/import-errors-formats.md): XML, markup, Kindle, emails, SSML, and playlists.
   - [Duplicate books and Replace Existing](docs/user/duplicate-books.md): the duplicate question, and Replace Existing.
 - [The Library window](docs/user/library-window.md): views, folders, sorting, searching, and commands on books.
   - [The Reading List](docs/user/library-reading-list.md): adding, ordering, importing, and options.
   - [Book Information](docs/user/book-information.md): edited details, Text Encoding, and braille pop-ups.
     - [Kept Copies](docs/user/kept-copies.md): earlier texts and files saved on this device.
   - [Letter keys and Speak Info](docs/user/library-typing-and-speak-info.md): typing a title, leading articles, summaries.
+  - [Removing books and folders](docs/user/removing-books.md): deleting, shared files, and what closes.
 - [Search Library](docs/user/search-library.md): finding text in every book at once.
 
 ### Reading, exporting, and transcribing
@@ -46,12 +47,13 @@ ARCHITECTURE.md, in the same folder, is the index of the pages explaining how th
   - [When a book ends, and your saved places](docs/user/reader-book-end.md): what plays next.
   - [Voice and speed by feed and folder](docs/user/own-voice-and-speed.md): switches, and what counts first.
   - [When speech or audio goes wrong](docs/user/reader-speech-problems.md): refusals, stalls, memory limits.
-  - [The reader on the iPhone](docs/user/reader-on-iphone.md): VoiceOver's order, Book Actions, the timer, settings.
+  - [The reader on the iPhone](docs/user/reader-on-iphone.md): VoiceOver's order, Book Actions, the timer.
+    - [The reader's settings on the iPhone](docs/user/reader-settings-on-iphone.md): the Reading rows, the gesture.
 - [Exporting books](docs/user/exporting-books.md): what Export copies, and the Convert to menu.
   - [Exporting on the iPhone](docs/user/exporting-on-iphone.md): the sheet, the kept folder, braille rows.
   - [Exporting braille files](docs/user/exporting-braille.md): BRF and PEF options, layout, and emphasis.
   - [Exporting an audiobook's audio](docs/user/exporting-audio.md): other formats, tracks joined.
-  - [Exporting a transcript as captions](docs/user/exporting-captions.md): WebVTT and SubRip files.
+  - [Exporting a transcript as captions](docs/user/exporting-captions.md): WebVTT, SubRip, and text with times.
   - [Exporting text as spoken audio](docs/user/exporting-spoken-audio.md): M4B, M4A, and MP3 files.
 - [Editing a book's text](docs/user/editing-book-text.md): Edit Text in your own editor.
 - [Describing pictures](docs/user/describing-pictures.md): Describe Pictures, the Pictures read setting, and editing a description.
@@ -90,6 +92,7 @@ ARCHITECTURE.md, in the same folder, is the index of the pages explaining how th
 
 - [Building TextMouth](docs/developer/building.md): make targets, versions, and the check gate.
   - [Building the iOS app](docs/developer/building-ios.md): type-checks, GitHub builds, the simulator.
+  - [Launching in the simulator](docs/developer/launching-in-simulator.md): installing, the launch variables, and sound.
   - [The heavy-work lock](docs/developer/heavy-work-lock.md): one heavy job at a time, and its guards.
   - [Release builds](docs/developer/building-release.md): the size settings, their profiles, and the Release golden tests.
 - [Testing TextMouth](docs/developer/testing.md): the hosted suite and baselines.
@@ -103,9 +106,11 @@ ARCHITECTURE.md, in the same folder, is the index of the pages explaining how th
   - [Tar and Zstandard tests](docs/developer/testing-tar.md): the `tar` and `zstd` areas and samples.
   - [Formatted Book content tests](docs/developer/testing-formatted-text.md): the `formatted` area and its printed lines.
   - [Tests on GitHub Actions](docs/developer/testing-github.md): the runner, and how it differs.
+  - [Tests on GitHub Actions: time](docs/developer/testing-github-time.md): how long a run takes, and why.
   - [Tests on GitHub Actions: a shared list](docs/developer/testing-github-list.md): several Macs, one list.
   - [Tests on GitHub Actions: safety](docs/developer/testing-github-safety.md): what the workflow may read and push.
   - [Testing the iPhone app](docs/developer/testing-iphone.md): the phone area, the two iOS test targets.
+  - [The iPhone's test jobs](docs/developer/testing-iphone-jobs.md): the simulator's first minutes, and how many jobs.
   - [Mac tests the iPhone shares](docs/developer/testing-iphone-shared.md): shared test files, fences, the iPhone-only classes.
   - [VoiceOver tests on GitHub](docs/developer/testing-voiceover.md): what runs, what works, never on this Mac.
   - [Testing library sync](docs/developer/testing-sync.md): two devices, the log, real cloud drives.

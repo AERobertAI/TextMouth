@@ -92,6 +92,22 @@ final class PhoneLaunchRequestTests: XCTestCase {
         XCTAssertTrue(debug.contains("PhoneLaunchRequest.holdsSearches(ProcessInfo.processInfo.environment)"))
     }
 
+    /// The screen goes without animations only for a launch that asked for a sandbox and set the variable to exactly "1"
+    /// (TL93), and only in the iPhone's debug build: a person's app always has them.
+    func testOnlyASandboxedLaunchKeepsTheScreenStill() throws {
+        let key = "TEXTMOUTH_UI_STILL"
+        XCTAssertTrue(PhoneLaunchRequest.keepsTheScreenStill(["TEXTMOUTH_UI_TEST": "1", key: "1"]))
+        XCTAssertFalse(PhoneLaunchRequest.keepsTheScreenStill([key: "1"]), "no sandbox")
+        XCTAssertFalse(PhoneLaunchRequest.keepsTheScreenStill(["TEXTMOUTH_UI_TEST": "1"]))
+        for value in ["", "0", "true"] {
+            XCTAssertFalse(PhoneLaunchRequest.keepsTheScreenStill(["TEXTMOUTH_UI_TEST": "1", key: value]), value)
+        }
+        let scene = try Self.source("Platform/iOS/App/TextMouthSceneDelegate.swift")
+        let active = try Self.text(from: "func sceneDidBecomeActive(_ scene: UIScene) {\n        #if DEBUG\n", upTo: "#endif", in: scene)
+        XCTAssertTrue(active.contains("PhoneLaunchRequest.keepsTheScreenStill(ProcessInfo.processInfo.environment)"))
+        XCTAssertEqual(scene.components(separatedBy: "setAnimationsEnabled(").count - 1, 1, "Animations are switched outside #if DEBUG")
+    }
+
     /// Only a launch that asked for a sandbox takes another folder for its Inbox, whose files it removes, and only in the
     /// iPhone's debug build (B274).
     func testOnlyASandboxedLaunchHasAnInboxOfItsOwn() throws {
@@ -287,7 +303,8 @@ final class PhoneLaunchRequestTests: XCTestCase {
         let scene = try Self.source("Platform/iOS/App/TextMouthSceneDelegate.swift")
         let opening = try Self.text(from: "#if DEBUG", upTo: "#endif", in: scene)
         XCTAssertTrue(opening.contains("PhoneLaunchRequest.filesToOpen(ProcessInfo.processInfo.environment)"))
-        XCTAssertEqual(scene.components(separatedBy: "PhoneLaunchRequest.").count - 1, 1, "PhoneLaunchRequest is read outside #if DEBUG")
+        // The other use is the still screen's (`testOnlyASandboxedLaunchKeepsTheScreenStill`).
+        XCTAssertEqual(scene.components(separatedBy: "PhoneLaunchRequest.").count - 1, 2, "PhoneLaunchRequest is read outside #if DEBUG")
 
         let delegate = try Self.source("Platform/iOS/App/TextMouthAppDelegate.swift")
         // Its window's own debug code comes first, for the simulator only (B168).

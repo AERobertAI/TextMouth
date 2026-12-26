@@ -449,6 +449,35 @@ final class PhoneSentFilesTests: XCTestCase {
         XCTAssertTrue(message.contains("The original file was kept, because"), message)
     }
 
+    /// Two text books can still have the same checksum in the library after
+    /// one file goes missing. Only the copy checked on disk can stand for a
+    /// book skipped in the ZIP. Losing that copy must keep the ZIP (B312).
+    func testAnUnreadableRowCannotStandInForTheVerifiedTextBook() async throws {
+        let model = try makeLibrary()
+        let source = try makeSandboxDirectory("TwoCopies").appendingPathComponent("Guide.txt")
+        let text = Data("Change at the second stop.".utf8)
+        try text.write(to: source)
+        let missing = try FileImportService.importFile(from: source)
+        let existing = try FileImportService.importFile(from: source)
+        defer { try? FileManager.default.removeItem(at: existing.tmbDirectory) }
+        model.library = Library(books: [missing, existing])
+        XCTAssertEqual(missing.md5Hash, existing.md5Hash)
+        try FileManager.default.removeItem(at: missing.bookFileURL)
+        let hash = existing.md5Hash
+        let match = await OffMainWork.run { model.lookForFile(withChecksum: hash) }
+        let archive = try makeTemporaryZip(prefix: "TwoCopies", entries: [
+            "Guide.txt": text, "Index.txt": Data("Departure times.".utf8)
+        ])
+        defer { try? FileManager.default.removeItem(at: archive) }
+        let result = try FileImportService.importZip(from: archive, existingHashes: [hash], match: { _ in match })
+        XCTAssertEqual(result.skippedDuplicates, 1)
+        XCTAssertFalse(result.keepsOriginal, "One copy was verified when the book was skipped")
+
+        model.library.removeBook(id: existing.id)
+        XCTAssertEqual(model.library.books.map(\.id), [missing.id])
+        try verifyArchiveStays(archive, after: result, in: model)
+    }
+
     /// The other copy has the same audio checksum but no transcript (B312).
     /// Losing the verified copy before insertion must keep the sent ZIP.
     func testRemovingASkippedRecordingKeepsItsTranscriptInTheSentZIP() throws {
@@ -476,7 +505,7 @@ final class PhoneSentFilesTests: XCTestCase {
         XCTAssertTrue(TranscriptStore.hasTranscript(of: existing))
         model.library = Library(books: [other, existing])
         let result = try FileImportService.importZip(
-            from: archive, existingHashes: [existing.md5Hash], match: { _ in .heldAudio(existing) }
+            from: archive, existingHashes: [existing.md5Hash], match: { _ in .verified(existing) }
         )
         XCTAssertEqual(result.skippedDuplicates, 1)
         XCTAssertFalse(result.keepsOriginal)
@@ -1020,6 +1049,16 @@ final class PhoneSentFilesTests: XCTestCase {
             PhoneImportWording.alertMessage("", keeping: ["Dune.epub", "Emma.epub"]),
             "The files stay on this iPhone until they are imported or you remove them. Settings lists them under Storage."
         )
+    }
+
+    /// The alert a row of Settings opens says the file's name once: its message begins with it, so its title is the
+    /// heading's words and not the name again. The phone's view is read, since a Mac host can't show it.
+    func testTheAlertFromSettingsSaysTheFilesNameOnce() throws {
+        let file = AppSourceFile.folder.appendingPathComponent("Platform/iOS/Views/Settings/PhoneLibraryStorageRows.swift")
+        let source = try String(contentsOf: file, encoding: .utf8)
+        XCTAssertTrue(source.contains(#"presentAlert("", title: PhoneImportWording.notImportedHeading, keeping: [file.url])"#))
+        XCTAssertFalse(source.contains("title: file.id"), "The title says the name the message begins with")
+        XCTAssertTrue(PhoneImportWording.alertMessage("", keeping: ["Dune.epub"]).hasPrefix("“Dune.epub”"))
     }
 
     // MARK: - Volumes (B281)

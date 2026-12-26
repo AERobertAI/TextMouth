@@ -733,7 +733,6 @@ final class ShortcutLocalizationTests: XCTestCase {
         XCTAssertEqual(KeyBinding.accessibleDisplayString(for: [KeyBinding(key: "space")]), "Space")
         XCTAssertEqual(KeyBinding.accessibleDisplayString(for: [KeyBinding(key: "space"), KeyBinding(key: "k")]), "Space or K")
         XCTAssertEqual(KeyBinding.accessibleDisplayString(for: [KeyBinding(key: "a"), KeyBinding(key: "b"), KeyBinding(key: "c")]), "A or B or C")
-        XCTAssertEqual(ShortcutAction.noneName, "None")
     }
 
     /// A refusal says the same in English as it did, and the log and

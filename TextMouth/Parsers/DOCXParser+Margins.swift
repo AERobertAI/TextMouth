@@ -21,9 +21,6 @@ struct DOCXMarginReferences: Equatable {
     /// Whether the section's first page has its own (`w:titlePg`).
     var hasTitlePage = false
 
-    /// Every relationship named.
-    var ids: [String] { Array(headers.values) + Array(footers.values) }
-
     /// Adds the reference with `attributes`. One of no kind known is that of
     /// the ordinary pages, as the format says of one that names none.
     mutating func add(_ kind: MarginText.Kind, _ attributes: [String: String]) {
@@ -54,8 +51,9 @@ struct DOCXMarginReferences: Equatable {
 /// begins is known only of a document that Word itself laid out last, so a
 /// header that waited for it would often never be read.
 struct DOCXMarginReader {
-    /// The bytes of the part at a path of the package; nil for none.
-    let part: (String) throws -> Data?
+    /// The bytes of an optional part, held to the remaining budget as
+    /// they are inflated. Nil for a path absent from the package.
+    let part: (String, Int64) throws -> Data?
     /// The lines of the header or footer part `data` at a path, and its
     /// damage when it broke off after some of them.
     let lines: (_ data: Data, _ path: String) throws -> (lines: [String], diagnostic: DOCXParserError?)
@@ -65,7 +63,7 @@ struct DOCXMarginReader {
     private(set) var damage: [DOCXParserError] = []
 
     init(
-        part: @escaping (String) throws -> Data?,
+        part: @escaping (String, Int64) throws -> Data?,
         lines: @escaping (_ data: Data, _ path: String) throws -> (lines: [String], diagnostic: DOCXParserError?)
     ) {
         self.part = part
@@ -82,28 +80,42 @@ struct DOCXMarginReader {
         of sections: [DOCXSection], targets: [String: String], limit: Int64 = DocumentByteLimit.current
     ) throws -> [[MarginText]] {
         // The even pages' stand on none unless the whole document says so.
-        let hasEvenPages = try optional(DOCXParser.Part.settings) { data, path in
+        let hasEvenPages = try optional(DOCXParser.Part.settings, limit: limit) { data, path in
             try DOCXSettingsParser(data: data, file: path).parse()
         } ?? false
 
-        // Each part is read once, however many sections name it.
-        var read: [String: [String]] = [:]
+        // A relationship is resolved on first use. Two relationships
+        // can point at the same part, so remember its path too, including
+        // missing and damaged parts. Inherited margins share their text.
+        var triedIDs = Set<String>()
+        var triedPaths = Set<String>()
+        var byID: [String: MarginText] = [:]
+        var byPath: [String: MarginText] = [:]
         var bytesLeft = limit
         let lines = lines
-        for id in Set(sections.flatMap(\.margins.ids)).sorted() {
-            guard let path = targets[id].flatMap({ OfficePartPaths.resolve($0, relativeTo: DOCXParser.Part.document) }) else {
-                continue
+
+        /// The chosen part, read only for a page that can use it.
+        func text(_ id: String, as kind: MarginText.Kind) throws -> MarginText? {
+            if triedIDs.insert(id).inserted, let target = targets[id],
+               let path = OfficePartPaths.resolve(target, relativeTo: DOCXParser.Part.document) {
+                if bytesLeft > 0, triedPaths.insert(path).inserted {
+                    let found = try optional(path, limit: bytesLeft) { data, path in
+                        bytesLeft -= Int64(data.count)
+                        return try lines(data, path)
+                    }
+                    if let found {
+                        byPath[path] = MarginText(kind, lines: found.lines)
+                        if let diagnostic = found.diagnostic { damage.append(diagnostic) }
+                    }
+                }
+                byID[id] = byPath[path]
             }
-            let found = try optional(path) { data, path -> (lines: [String], diagnostic: DOCXParserError?) in
-                bytesLeft -= Int64(data.count)
-                return try bytesLeft >= 0 ? lines(data, path) : ([], nil)
-            }
-            read[id] = found?.lines
-            if let diagnostic = found?.diagnostic { damage.append(diagnostic) }
+            return byID[id]?.labelled(kind)
         }
 
         var references = DOCXMarginReferences()
-        return sections.map { section in
+        return try sections.map { section in
+            try ImportCancellation.throwIfCancelled()
             references = section.margins.inheriting(from: references)
             let pages = DOCXMarginReferences.Pages.allCases.filter { pages in
                 switch pages {
@@ -112,18 +124,18 @@ struct DOCXMarginReader {
                 case .even: return hasEvenPages
                 }
             }
-            let headers = pages.compactMap { references.headers[$0] }.compactMap { read[$0] }
-            let footers = pages.compactMap { references.footers[$0] }.compactMap { read[$0] }
-            return headers.map { MarginText(.header, lines: $0) } + footers.map { MarginText(.footer, lines: $0) }
+            let headers = try pages.compactMap { references.headers[$0] }.compactMap { try text($0, as: .header) }
+            let footers = try pages.compactMap { references.footers[$0] }.compactMap { try text($0, as: .footer) }
+            return headers + footers
         }
     }
 
     /// What `read` makes of the part at `path`; nil when the package has
     /// none there, or when it is damaged, which is noted.
-    private mutating func optional<Value>(_ path: String, _ read: (Data, String) throws -> Value) throws -> Value? {
+    private mutating func optional<Value>(_ path: String, limit: Int64, _ read: (Data, String) throws -> Value) throws -> Value? {
         try ImportCancellation.throwIfCancelled()
         do {
-            return try part(path).map { try read($0, path) }
+            return try part(path, limit).map { try read($0, path) }
         } catch let error as DOCXParserError {
             damage.append(error)
             return nil

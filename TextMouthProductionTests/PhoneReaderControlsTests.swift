@@ -7,6 +7,25 @@ import XCTest
 /// under "The reader".
 @MainActor
 final class PhoneReaderControlsTests: XCTestCase {
+    /// The phone still announces the stop while a panel covers the
+    /// reader. The fallback without a report uses the same short line.
+    func testSpeechRefusalNamesNeitherTheMacNorAWindow() {
+        let stop = "Speech stopped because the speech engine refused this passage."
+        XCTAssertEqual(SpeechRefusalWording.phoneAnnouncement, stop)
+        XCTAssertEqual(SpeechRefusalWording.refusedHere(times: 2, onPhone: true),
+                       "Refusals here since you opened the book: 2")
+        #if os(iOS)
+        XCTAssertEqual(SpeechService.engineRefusedAnnouncement, stop)
+        XCTAssertEqual(SpeechRefusalWording.announcement, stop)
+        XCTAssertEqual(SpeechRefusalWording.refusedHere(times: 1), "Refusals here since you opened the book: 1")
+        #else
+        XCTAssertEqual(SpeechService.engineRefusedAnnouncement, "Speech stopped: the Mac's speech engine refused this text.")
+        XCTAssertEqual(SpeechRefusalWording.announcement,
+                       "Speech stopped: the speech engine refused this passage. Details are in the book's window.")
+        XCTAssertEqual(SpeechRefusalWording.refusedHere(times: 1), "Refused here: 1 time while this window has been open.")
+        #endif
+    }
+
     // MARK: - Order
 
     /// The elements after Back and the title, in VoiceOver's order: Book

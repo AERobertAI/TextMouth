@@ -1142,8 +1142,7 @@ final class SettingsViewModel: ObservableObject {
         // apart to keep the sum below quick.
         let library: [String] = [
             LeadingArticles.preference.key, SpreadsheetPreferences.namesColumns.key, LibraryRowPreferences.showsNarrator.key,
-            DocumentPreferences.readsHeadersAndFooters.key, DocumentPreferences.readsComments.key
-        ]
+        ] + MarginReading.switches.map(\.key)
         return earlier + [BraillePreferences.table.key]
             + [BraillePreferences.fileCode.key]
             + library
@@ -1168,10 +1167,8 @@ final class SettingsViewModel: ObservableObject {
         BraillePreferences.fileCode.key,
         LeadingArticles.preference.key,
         SpreadsheetPreferences.namesColumns.key,
-        DocumentPreferences.readsHeadersAndFooters.key,
-        DocumentPreferences.readsComments.key,
         LibraryRowPreferences.showsNarrator.key,
-    ] + PicturePreferences.keys + FeedSettings.preferenceKeys)
+    ] + MarginReading.switches.map(\.key) + PicturePreferences.keys + FeedSettings.preferenceKeys)
 
     /// The language transcription uses (FR05), in Playback settings'
     /// Transcription group, as a locale identifier. Transcription keeps it
@@ -1285,6 +1282,17 @@ final class SettingsViewModel: ObservableObject {
             guard newValue != readsDocumentComments else { return }
             objectWillChange.send()
             DocumentPreferences.readsComments.write(newValue, to: preferences)
+        }
+    }
+
+    /// Whether slide headings include their numbers (DR16), kept with
+    /// the other Documents preferences on both platforms.
+    var readsSlideNumbers: Bool {
+        get { DocumentPreferences.readsSlideNumbers.read(from: preferences) }
+        set {
+            guard newValue != readsSlideNumbers else { return }
+            objectWillChange.send()
+            DocumentPreferences.readsSlideNumbers.write(newValue, to: preferences)
         }
     }
 
@@ -1455,6 +1463,7 @@ final class SettingsViewModel: ObservableObject {
         // Documents: whether their headers and footers, and their comments, are read.
         config.readsHeadersAndFooters = DocumentPreferences.readsHeadersAndFooters.read(from: preferences)
         config.readsDocumentComments = DocumentPreferences.readsComments.read(from: preferences)
+        config.readsSlideNumbers = DocumentPreferences.readsSlideNumbers.read(from: preferences)
         config.showsNarratorInLibraryRows = LibraryRowPreferences.showsNarrator.read(from: preferences)
         // This platform's own table, unless the file named one this platform lacks and the person has not changed the table
         // since (`holdBrailleTableThisPlatformLacks`): then the file's value is written back as it was.
@@ -1566,6 +1575,7 @@ final class SettingsViewModel: ObservableObject {
         adopt(config.namesSpreadsheetColumns, into: SpreadsheetPreferences.namesColumns)
         adopt(config.readsHeadersAndFooters, into: DocumentPreferences.readsHeadersAndFooters)
         adopt(config.readsDocumentComments, into: DocumentPreferences.readsComments)
+        adopt(config.readsSlideNumbers, into: DocumentPreferences.readsSlideNumbers)
         adopt(config.showsNarratorInLibraryRows, into: LibraryRowPreferences.showsNarrator)
         // An empty or unknown table name leaves the current table alone; a
         // Mac table's value is taken without reading this Mac's tables

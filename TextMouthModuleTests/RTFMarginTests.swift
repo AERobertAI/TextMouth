@@ -83,9 +83,8 @@ final class RTFMarginTests: XCTestCase {
         )
     }
 
-    /// The page's number is that of the page the header is read on; one that
-    /// is only a number is not read, and a heading repeated from the text is
-    /// left out.
+    /// The page's number is that of the page the header is read on, once
+    /// even with a second field. A repeated chapter heading is left out.
     func testTheFieldsOfAHeader() throws {
         let page = field("PAGE  \\\\* MERGEFORMAT", "7")
         let header = margin("header", "Harbour Report\\tab \(field("STYLEREF \"Heading 1\"", "Tides"))\\tab page \(page)")
@@ -94,6 +93,10 @@ final class RTFMarginTests: XCTestCase {
         XCTAssertEqual(try officeHeard(try html(body, as: .headersAndFooters, includesPages: true)), expected)
         // Without pages, the number the file last showed
         try assertHeard(body, as: .headersAndFooters, ["First.", "Header: Harbour Report, page 7", "Second."])
+        let only = "\\sectd \(margin("footer", "- \\chpgn  -"))Words.\\par"
+        XCTAssertEqual(try officeHeard(html(only, as: .neither, includesPages: true)), ["Words."])
+        XCTAssertEqual(try officeHeard(html(only, as: .headersAndFooters, includesPages: true)), ["Page 1", "Words."])
+        try assertHeard(only, as: .headersAndFooters, ["Words."])
         // A date as the file last showed it, whatever its code holds
         let date = margin("footer", field("IF {\\field{\\*\\fldinst PAGE}{\\fldrslt 1}} = 1", "3 May 2026"))
         try assertHeard("\\sectd \(date)Words.\\par", as: .headersAndFooters, ["Footer: 3 May 2026", "Words."])

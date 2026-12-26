@@ -7,6 +7,7 @@ It is a view of the reading text, which speech reads, so it never changes what i
 The design is `research/RENDERED-VIEW-2026-12-06.md` and the plan `research/RENDERED-VIEW-BUILD-2026-12-07.md`; phases 0 to 5 are built.
 Phase 4's web links, and the feed sheets' text shown the same way, are in [Web links and a text of its own](formatted-text-links.md).
 Phase 5's chapters shown as the book's own document, with its pictures and style, are in [A book's own document](formatted-text-own.md); this page describes TextMouth's own page of a chapter.
+What moves the keyboard's focus and VoiceOver in it is in [Focus and VoiceOver](formatted-text-focus.md).
 What the person sees is in [Reader windows](../user/reader-windows.md#formatted-text-and-show-text-as) and [The reader on the iPhone](../user/reader-on-iphone.md#show-text-as), and the settings and parts of phase 2 are in [Settings](../user/settings.md#formatted-text-following-the-speech).
 
 ## The choice of text
@@ -199,7 +200,7 @@ What the person sees is in [Reader windows](../user/reader-windows.md#formatted-
 
 - A window that does not begin its chapter starts with a button `tm-previous-part`, and one that does not end it ends with `tm-next-part` (`FormattedChapterWriter`, labelled by `BookContentWording.previousPart` and `nextPart`).
   They are buttons of the page outside the map, so VoiceOver's press, a click, a tap, and Return all press them.
-- The script posts a `part` message at a click, with block -1 for Previous part and 1 for Next part, one of its seven kinds of message (`activate`, `click`, `focus`, `linkfocus`, `blur`, `scroll`, `part`).
+- The script posts a `part` message at a click, with block -1 for Previous part and 1 for Next part, one of its eight kinds of message (`activate`, `click`, `focus`, `linkfocus`, `link`, `blur`, `scroll`, `part`).
   A `focus` message with no block, once the page is ready, is focus on a part button, which the coordinator keeps as `partButtonHasFocus`.
 - `FormattedTextFollowPolicy.part(_:of:from:)` gives the window to show: the text just after, or before, the window shown, up to `maximumWindowLength`, its far edge cut on a paragraph where it can be, with not a character between the two left out or shown twice.
   It is nil at the chapter's end, so parts tile the whole chapter, even when that leaves a short last part.
@@ -208,7 +209,7 @@ What the person sees is in [Reader windows](../user/reader-windows.md#formatted-
 - Return: Open Selected Book has Return in every reader, and the app's key monitor takes it first, so `KeyboardShortcutManager.handleKeyEvent` leaves a Return to the page when `FormattedTextView.takesReturn(firstResponder)` holds, that is, while `pageTakesReturn` holds.
   It holds while `partButtonHasFocus` or `linkHasFocus` (a web link has focus, which Return presses; see [Web links](formatted-text-links.md#web-links)).
   Space is Play / Pause everywhere in the reader, so a keyboard-only person presses a part button with Return or VO-Space.
-  A Return with no part button focused still opens the selected book.
+  A Return with neither focused still opens the selected book.
 
 ## One page at a time
 <!-- id: formatted-text-one-page; keys: FormattedTextScope, scopeChanged, shownPages, neighbor, breaks, Next page, Previous page, whole book; src: TextMouth/Services/FormattedText/FormattedTextFollowPolicy.swift, TextMouth/Views/Reader/FormattedTextCoordinator.swift, TextMouth/Services/FormattedText/FormattedTextAlignment.swift, TextMouth/Views/Reader/FormattedTextScript.swift, TextMouth/Models/BookContentMode.swift, TextMouthProductionTests/FormattedTextFollowTests.swift, TextMouthProductionTests/FormattedMarkdownWriterTests.swift -->
@@ -244,44 +245,3 @@ What the person sees is in [Reader windows](../user/reader-windows.md#formatted-
 - The platform's view owns the line shown under the web view, and the coordinator publishes it as `problem` (`cannotFollow` or `cannotShow`).
   The messages are text in the view, not announcements.
 - The coordinator lives as long as the view shows, so a switch to plain text ends the web view and its process; a new web process starts at each switch.
-
-## Focus and VoiceOver
-<!-- id: formatted-text-focus; keys: focusIsInView, focusBlock, ReaderControlsFocus, PhoneFormattedFocusWatcher, FORMATTED_FOCUS, commandMoved, double tap, Control-Tab; src: TextMouth/Views/Reader/FormattedTextCoordinator.swift, TextMouth/Platform/macOS/Views/Reader/FormattedTextView.swift, TextMouth/Platform/iOS/Views/Reader/PhoneFormattedTextView.swift, TextMouth/ViewModels/ReaderViewModel+Commands.swift, TextMouth/Models/BookContentMode.swift, TextMouth/Phone/PhoneReaderModel.swift, TextMouthProductionTests/FormattedTextCommandsTests.swift; status: incomplete; issues: FU56 -->
-
-- A focus message names a block only from a page that is ready (`noteFocus`): until then the view may still show the page a load replaces, whose blocks number another text, and Play from VoiceOver's place and Control-Tab would go to a paragraph the person never visited.
-  Two old-page messages are still taken: "activate", in the short window before WebKit commits the new page (dropped while the structure is read), and "part", which moves the new chapter's window; gating "part" would drop a quick second Next part.
-- The coordinator moves focus only for a command of the person's: `focusLastOrSpokenBlock` (Control-Tab into the page, falling back to `focusSpokenBlock`), `goToSpokenPassage`, `commandMoved(to:)`, and Previous part and Next part.
-  With Move VoiceOver on, it also moves focus to the block speech reaches.
-  A focused block is a block with `tabindex` that the script's `focusBlock` focuses; on the Mac, VoiceOver's cursor follows keyboard focus while VoiceOver Utility's "Synchronize keyboard focus and VoiceOver cursor" is on, as it is by default.
-- `commandMoved(to:)` hears of a skip or a heading jump (`takeVoiceOverAlong`), and `landingDelay` after the last one shows the place and focuses it, if `holdsListener` still finds VoiceOver in the text.
-  On the Mac VoiceOver's own keys can leave the keyboard in the page, so a landing beside it counts (`FormattedTextView.voiceOverIsOutside`), unless AppKit [misnamed it](state/voiceover-landing.md#voiceover-in-a-web-page).
-- On the Mac, "in the view" is the window's first responder being the web view or a view inside it (`FormattedTextView.holdsFocus`).
-  `BookContentMode.move(focusIsInContent:)` decides Control-Tab: to Play from the page, into the page or the plain text from anywhere else, and a spoken "Book content is hidden." with no text.
-- `ReaderControlsFocus.place` gives the keyboard up first (AppKit's makeFirstResponder with no view), then focuses Play: SwiftUI draws Play, and a web view left as first responder would count as holding focus and never follow again.
-  The reader's keys still work, since the app's key monitor takes them whatever the first responder is.
-  Control-Tab and Control-Shift-Tab are `KeyBinding.dialogKeys`, so a sheet keeps them.
-- Go to Spoken Passage (`ReaderViewModel.goToSpokenPassage`) moves the view even with focus in it, and in plain text or hidden says where it works.
-- The iPhone's VoiceOver moves no keyboard focus, and UIKit names one element for every paragraph of a page.
-  So `PhoneFormattedFocusWatcher` reads from its frame only whether VoiceOver is in the text, outside it (also under a sheet), or unknown, in which the view holds still.
-  The paragraph is told by the page's `focusin` just before VoiceOver lands (`landingAfterFocus`): where the app sent it, on a page's button, and at a swipe onto a paragraph that `tellOfSwipes` made one item.
-  It does so only with Play from VoiceOver's place on, and never where a link would be lost.
-  Any other landing makes it unknown (`voiceOverMovedInText()`), and a skip then asks VoiceOver there.
-  If no landing follows, VoiceOver was there, and a paused skip's sentence is said (`sayIfVoiceOverStays`), except on a new page (`pageIsNew`).
-  [Go to Spoken Passage](platforms-phone-reader.md#book-content-and-the-magic-tap) lets Book Actions finish closing before it moves the page.
-- Pressing a paragraph while the book is paused plays from its start: on the Mac a double click or VoiceOver's press, on the iPhone every click with VoiceOver on and a second tap within 0.4 seconds (an estimate) without it.
-  On the iPhone it plays through `PhoneReaderModel.listen`, Listen from Here's way in, so the book counts as opened.
-- A focus asked for while a page loads waits in `focusWhenReady`, with the view outside the text that held the keyboard when it was asked (B57).
-  When the page settles, `pendingFocusStands` gives it only if the window is still the key window and no other view took the keyboard in between; a keyboard that went from a view to no view moved nowhere, since the text a switch replaced gives it up as it goes.
-  `FormattedTextView.keyboardHolder(outside:)` and `windowIsActive` answer on the Mac.
-  Control-Tab to the controls (`ReaderBookContent.moveFocusToControls`) drops it by `focusWentElsewhere()`, and so does VoiceOver's landing outside the text on the iPhone, which has no keyboard holder, but for the system's own as the old page goes or a sheet closes (`voiceOverLandedOutside()`).
-  `owesFocus` counts a waiting focus as focus in the text, so Control-Tab pressed twice during a load goes in and out.
-- On the Mac, the keyboard check cannot see a move between SwiftUI controls that share a hosting view.
-- Each iPhone reader has its own view and coordinator (`.id` of the reader), so no book gets the last one's page.
-- Xcode's VoiceOver service (see [Testing VoiceOver](../developer/testing-voiceover.md#the-formatted-text-tests)) cannot press a paragraph or a part button or make the two-finger double tap, so these are left to hand checks:
-  - a double tap on a paragraph and on Next part, and the two-finger double tap with Play from VoiceOver's place on;
-  - that VoiceOver lands on the new part when a part is shown, and the swipes from the text to Play in a long chapter.
-- On the Mac the view knows only where the keyboard is, so with "Synchronize keyboard focus and VoiceOver cursor" off it may scroll under VoiceOver, and Control-Tab after VoiceOver was moved to Play by hand goes to Play again, since the web view keeps the keyboard.
-  So may Move VoiceOver pull VoiceOver back into the text, and Play from VoiceOver's place play from a paragraph VoiceOver has left; none is checked.
-- Control-Tab into the plain text moves VoiceOver only (`VoiceOverLanding.move(toElement:in:)`), and hides the text from it on the way out; its last landing tells if it is there (`isInside`).
-  With VoiceOver off it does nothing.
-  Switching between Formatted and Plain Text takes VoiceOver along only if it was in the text, and hiding either puts it on Play.

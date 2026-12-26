@@ -250,15 +250,22 @@ final class UnlockedSourcesTests: XCTestCase {
     }
 
     /// The detector's answer is kept by path, size, and date: asking for it without looking finds
-    /// nothing before the first look, the kept answer after, and nothing once the file is rewritten.
+    /// nothing before the first look, the kept answer after, and nothing once the answer is forgotten.
     func testTheDetectorKeepsItsAnswerWithoutLookingAgain() throws {
         let url = try lockedZIP()
         XCTAssertNil(ProtectionDetector.keptScheme(ofFileAt: url))
         XCTAssertEqual(ProtectionDetector.scheme(ofFileAt: url, format: .epub), .zip)
         XCTAssertEqual(ProtectionDetector.keptScheme(ofFileAt: url), .zip)
         XCTAssertNil(ProtectionDetector.keptScheme(ofFileAt: folder.appendingPathComponent("gone.zip")))
-        ProtectionDetector.forget(url)
+        // Publication renames the file. The row looks up the new path
+        // without opening it, and the old path must keep no answer.
+        let published = folder.appendingPathComponent("Added.zip")
+        try FileManager.default.moveItem(at: url, to: published)
+        ProtectionDetector.didMoveFile(from: url, to: published)
         XCTAssertNil(ProtectionDetector.keptScheme(ofFileAt: url))
+        XCTAssertEqual(ProtectionDetector.keptScheme(ofFileAt: published), .zip)
+        ProtectionDetector.forget(published)
+        XCTAssertNil(ProtectionDetector.keptScheme(ofFileAt: published))
     }
 
     /// A copy a crash left in a package is deleted by its exact name, and nothing else is.

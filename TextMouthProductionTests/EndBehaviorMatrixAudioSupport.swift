@@ -128,9 +128,9 @@ extension EndBehaviorMatrixTests {
 
     /// Whether the next book has been asked for, as `continued` records the
     /// requests, once a book's end has settled. A cell that expects the next
-    /// book waits for the ask, which comes `ReaderViewModel.continueToNextBookDelay`
-    /// after the announcement (`nextBookIsAskedFor`); any other cell reads
-    /// what has been asked for so far, at once.
+    /// book waits for the ask, which comes `NextBookAsk.delay` after the
+    /// announcement (`nextBookIsAskedFor`); any other cell reads what has been
+    /// asked for so far, at once.
     ///
     /// That is as strong as the wait it replaces: the next book is asked
     /// for only by a hand-over (`ReaderViewModel.handOverToNextBook`, which

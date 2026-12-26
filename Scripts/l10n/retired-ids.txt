@@ -65,3 +65,4 @@ storageSettings.redoMessage.copies
 protection.importExplanation
 protection.importHeading
 protection.partlyOpened
+phoneImport.addToLibraryButtonHint

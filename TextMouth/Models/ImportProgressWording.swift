@@ -554,6 +554,21 @@ enum ImportProgressWording {
         }
     }
 
+    /// Use the book's name in a refusal or progress message. A name
+    /// consisting only of an extension is kept whole.
+    static func displayName(ofFileNamed fileName: String) -> String {
+        let stem = (fileName as NSString).deletingPathExtension
+        return stem.isEmpty ? fileName : stem
+    }
+
+    /// A correction file sent or picked without its audio. Keep the
+    /// original translation key and quoted subject on both platforms.
+    static func correctionFile(_ fileName: String) -> String {
+        let name = "“\(displayName(ofFileNamed: fileName))”"
+        // Translators: %1$@ is a quoted name without the extension. Keep .wv unchanged.
+        return InterfaceText.line("phoneImport.correctionFile", "\(name) is a correction file. Choose it together with the .wv file of the same name.")
+    }
+
     /// Announced as an import that ran long fails; the library's alert says
     /// why, in the same opening words (`ImportFailure.errorDescription`).
     static func failed(_ subject: String) -> String {

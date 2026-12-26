@@ -8,6 +8,8 @@ import XCTest
 /// Where Am I? speaks, so no test presses it. Book Actions and Show text as,
 /// which are silent, are pressed.
 final class ReaderUITests: TextMouthUITestCase {
+    /// Only settled screens are looked at (`TextMouthUITestCase.showsAnimations`).
+    override class var showsAnimations: Bool { false }
 
     /// The reader's elements after Back and the title, in the spec's order:
     /// Book content, then Skip backward, Play, and Skip forward (FR54), then
@@ -34,7 +36,7 @@ final class ReaderUITests: TextMouthUITestCase {
     /// The reader opens on the book, titled with it, with Back first and its
     /// controls in the spec's order after the title.
     func testTheReaderHasTheSpecsOrder() throws {
-        let app = try launchIntoTheReader()
+        let app = try appToRead(on: .reader)
         let bar = app.navigationBars[Self.bookTitle]
         XCTAssertTrue(bar.waitForExistence(timeout: Self.patience), "The reader isn't titled with the book:\n\(app.debugDescription)")
         XCTAssertEqual(bar.buttons.firstMatch.label, "Library", "Back is named for where it goes")
@@ -45,6 +47,7 @@ final class ReaderUITests: TextMouthUITestCase {
             XCTAssertFalse(elements.contains { $0.label == gone }, "\(gone) is still on the reader: \(Self.describe(elements))")
         }
         keepScreenshot(of: app, named: "Reader")
+        handBack(app, on: .reader)
     }
 
     /// Before anything is pressed: Play says "Play" with no value, a text
@@ -70,6 +73,7 @@ final class ReaderUITests: TextMouthUITestCase {
         let text = try XCTUnwrap(value(of: "Book content"), "Book content holds no text")
         XCTAssertFalse(text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty, "Book content is blank")
         XCTAssertLessThanOrEqual(text.count, 20_000, "More than the passage's limit")
+        handBack(app, on: .reader)
     }
 
     /// Book content is one element, one swipe for VoiceOver (FR48): nothing
@@ -84,7 +88,7 @@ final class ReaderUITests: TextMouthUITestCase {
     /// where they are Book content's own descendants, as this checks: beside
     /// it, they would be stops of their own.
     func testBookContentIsOneElementAndTheMainArea() throws {
-        let app = try launchIntoTheReader()
+        let app = try appToRead(on: .reader)
         let content = try XCTUnwrap(Self.snapshot(labeled: "Book content", in: try app.snapshot()), "No Book content")
         let inside = Self.labeledDescendants(of: content)
         XCTAssertTrue(
@@ -99,6 +103,7 @@ final class ReaderUITests: TextMouthUITestCase {
         XCTAssertTrue(after.hasPrefix("Skip backward"), "The element after Book content: \(Self.describe(elements))")
         let play = try XCTUnwrap(elements.first { $0.label == "Play" })
         XCTAssertGreaterThan(elements[index].frame.height, play.frame.height, "Book content is smaller than Play")
+        handBack(app, on: .reader)
     }
 
     // MARK: - Show Text By (FR95)
@@ -187,7 +192,7 @@ final class ReaderUITests: TextMouthUITestCase {
         // Formatted text.
         try press(button, expecting: "Formatted text", in: app)
         let web = app.webViews.firstMatch
-        XCTAssertTrue(web.waitForExistence(timeout: Self.patience), "No web view for the formatted text:\n\(app.debugDescription)")
+        XCTAssertTrue(web.appears(within: Self.patience), "No web view for the formatted text:\n\(app.debugDescription)")
         let firstText = web.staticTexts.firstMatch
         XCTAssertTrue(firstText.waitForExistence(timeout: Self.patience), "The formatted text holds no words:\n\(app.debugDescription)")
         let words = Self.squeezed(firstText.label)
@@ -280,39 +285,49 @@ final class ReaderUITests: TextMouthUITestCase {
     }
 
     /// Book Actions opens a menu of Search in Book, Sleep Timer, Voice, Book
-    /// Info, and Export this book, in that order, none of which is on the reader by itself, and
-    /// its Book Info opens the Book Information sheet (FR51).
+    /// Info, and Export this book, then Go to Spoken Passage, and last Speak Info and Speak Full Info (FR86), in that
+    /// order. None of the reader's commands is on the reader by itself, and Book Info in the menu opens the Book
+    /// Information sheet (FR51).
     func testBookActionsOpensItsMenu() throws {
-        let app = try launchIntoTheReader()
+        let app = try appToRead(on: .reader)
         let before = try elementsInOrder(of: app)
-        for item in Self.bookActionItems {
+        for item in Self.bookActionItems + SpeakInfoUITests.commands {
             XCTAssertFalse(before.contains { $0.label == item }, "\(item) is loose in the reader: \(Self.describe(before))")
         }
         tap(app.buttons["Book Actions"], until: app.buttons["Book Info"], in: app, what: "Book Actions")
-        assertOrder(Self.bookActionItems, in: try elementsInOrder(of: app))
+        // A text label alone would satisfy the order check. Both commands
+        // must be buttons, though pressing either would speak aloud.
+        for command in SpeakInfoUITests.commands {
+            XCTAssertTrue(app.buttons[command].appears(within: Self.patience), "No \(command) button in Book Actions")
+        }
+        assertOrder(Self.bookActionItems + ["Go to Spoken Passage"] + SpeakInfoUITests.commands, in: try elementsInOrder(of: app))
         keepScreenshot(of: app, named: "Book Actions")
         app.buttons["Book Info"].tap()
         XCTAssertTrue(
-            app.navigationBars["Book Information"].waitForExistence(timeout: Self.patience),
+            app.navigationBars["Book Information"].appears(within: Self.patience),
             "Book Info in the menu opened no sheet:\n\(app.debugDescription)"
         )
+        closeSheet(titled: "Book Information", with: "Cancel", in: app)
+        handBack(app, on: .reader)
     }
 
     /// Each control is big enough to find by touch: at least 44 points tall,
     /// Apple's smallest, as `PhoneControlButton.minimumHeight` holds them.
     func testEveryControlIsBigEnoughToTouch() throws {
-        let app = try launchIntoTheReader()
+        let app = try appToRead(on: .reader)
         let elements = try elementsInOrder(of: app)
         for label in Self.controls.dropFirst() {
             let prefix = label.hasSuffix("…") ? String(label.dropLast()) : label
             let control = try XCTUnwrap(elements.first { $0.label.hasPrefix(prefix) }, "No \(label)")
             XCTAssertGreaterThanOrEqual(control.frame.height, 44, "\(control.label) is \(control.frame.height) points tall")
         }
+        handBack(app, on: .reader)
     }
 
     /// The reader passes Apple's audit, with the book loaded and paused.
     func testTheReaderPassesTheAudit() throws {
-        let app = try launchIntoTheReader()
+        let app = try appToRead(on: .reader)
         try audit(app, screen: "reader", accepting: [.navigationTitle(Self.bookTitle)])
+        handBack(app, on: .reader)
     }
 }

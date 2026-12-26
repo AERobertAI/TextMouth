@@ -204,7 +204,7 @@ enum AudioEditHistoryStore {
             return
         }
         try FileManager.default.createDirectory(at: AudioEditPackage.folder(in: package), withIntermediateDirectories: true)
-        try encoder.encode(history).write(to: AudioEditPackage.historyURL(in: package), options: .atomic)
+        try SavedFile.write(encoder.encode(history), to: AudioEditPackage.historyURL(in: package))
         // The origin record is read again rather than taken from `source`, so
         // a take left in it by a write cut short before is struck too.
         if var origin = try? loadOrigin(package), origin.originalTake != nil {

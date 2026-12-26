@@ -739,8 +739,8 @@ struct PlaybackSettingsView: View {
 }
 
 extension PlaybackSettingsView {
-    /// Documents: whether their headers and footers (DR16) and the comments
-    /// on them (DR15) are read. Explicit bindings, so the model's setters
+    /// Documents: headers, footers, slide numbers (DR16) and comments
+    /// (DR15). Explicit bindings, so the model's setters
     /// write the preferences the library follows.
     private var documentsSection: some View {
         Section {
@@ -760,6 +760,14 @@ extension PlaybackSettingsView {
                     set: { settingsViewModel.readsDocumentComments = $0 }
                 )
             )
+            hintedToggle(
+                DocumentWording.readsSlideNumbers,
+                hint: DocumentWording.readsSlideNumbersHint,
+                isOn: Binding(
+                    get: { settingsViewModel.readsSlideNumbers },
+                    set: { settingsViewModel.readsSlideNumbers = $0 }
+                )
+            )
         } header: {
             Text(DocumentWording.settingsTitle)
         }
@@ -776,23 +784,6 @@ extension PlaybackSettingsView {
             .font(.caption)
             .foregroundColor(.secondary)
             .accessibilityHidden(true)
-    }
-}
-
-struct ShortcutRow: View {
-    let key: String
-    let action: String
-
-    var body: some View {
-        HStack {
-            Text(action)
-            Spacer()
-            Text(key)
-                .font(.system(.body, design: .monospaced))
-                .foregroundColor(.secondary)
-        }
-        .accessibilityElement(children: .combine)
-        .accessibilityLabel(SentenceWording.labelled(action, key))
     }
 }
 

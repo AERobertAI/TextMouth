@@ -60,7 +60,7 @@ final class FeedUITests: TextMouthUITestCase {
 
         // The Feeds view lists the feed alone.
         app.buttons["Library view"].tap()
-        XCTAssertTrue(app.buttons["Feeds"].waitForExistence(timeout: Self.patience), "The Library view sheet offered no Feeds:\n\(app.debugDescription)")
+        XCTAssertTrue(app.buttons["Feeds"].appears(within: Self.patience), "The Library view sheet offered no Feeds:\n\(app.debugDescription)")
         app.buttons["Feeds"].tap()
         XCTAssertTrue(
             button(beginning: "\(StandInFeed.title), Feed", in: app).waitForExistence(timeout: Self.patience),
@@ -86,7 +86,7 @@ final class FeedUITests: TextMouthUITestCase {
 
         // Opening the episode downloads it, and the reader opens on it; Play plays it.
         episode.tap()
-        XCTAssertTrue(app.buttons["Play"].waitForExistence(timeout: Self.patience), "The reader never opened on the episode:\n\(app.debugDescription)")
+        XCTAssertTrue(app.buttons["Play"].appears(within: Self.patience), "The reader never opened on the episode:\n\(app.debugDescription)")
         try playTheOpenEpisode(in: app)
         try pressPause(in: app)
     }

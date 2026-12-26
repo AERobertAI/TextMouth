@@ -106,7 +106,7 @@ package enum ProtectionDetector {
             let snapshot = remembered.withLock { $0 }
             guard let data = try? JSONEncoder().encode(snapshot) else { return }
             try? FileManager.default.createDirectory(at: MachineLocalPaths.caches, withIntermediateDirectories: true)
-            try? data.write(to: rememberedFile, options: .atomic)
+            try? SavedFile.write(data, to: rememberedFile)
         }
     }
 
@@ -126,6 +126,20 @@ package enum ProtectionDetector {
     /// corrected by that pass (and at once by `forget(_:)` for a removal).
     package static func keptScheme(ofFileAt url: URL) -> ProtectionScheme? {
         remembered.withLock { $0[url.standardizedFileURL.path] }?.scheme.flatMap(ProtectionScheme.init(rawValue:))
+    }
+
+    /// After the import renames a package, keep its file's answer under
+    /// the new name. The file has not changed, so the same size and date
+    /// still tell a later look whether it can use the answer.
+    package static func didMoveFile(from source: URL, to destination: URL) {
+        let oldPath = source.standardizedFileURL.path
+        let newPath = destination.standardizedFileURL.path
+        remembered.withLock { answers in
+            if let answer = answers.removeValue(forKey: oldPath) {
+                answers[newPath] = answer
+            }
+        }
+        saveSoon()
     }
 
     /// The formats whose file is a ZIP archive that a password can lock.
@@ -202,6 +216,8 @@ package enum UnlockFailure: Error, Equatable, SelfDescribingCase {
     /// The file uses a scheme TextMouth does not open (strong encryption, a
     /// provider outside TextMouth).
     case unsupported
+    /// The protected ZIP-based book exceeds a byte limit of the in-memory reader.
+    case tooLarge
     /// The file is damaged.
     case damaged
     /// The file has no password.
@@ -260,6 +276,7 @@ package enum UnlockedSources {
                 switch failure {
                 case .wrongPassword: throw UnlockFailure.wrongPassword
                 case .unsupported: throw UnlockFailure.unsupported
+                case .tooLarge: throw UnlockFailure.tooLarge
                 case .damaged: throw UnlockFailure.damaged
                 }
             }
@@ -461,6 +478,7 @@ extension UnlockFailure {
         switch self {
         case .wrongPassword: return "wrongPassword"  // l10n: no (log text)
         case .unsupported: return "unsupported"  // l10n: no (log text)
+        case .tooLarge: return "tooLarge"  // l10n: no (log text)
         case .damaged: return "damaged"  // l10n: no (log text)
         case .notProtected: return "notProtected"  // l10n: no (log text)
         case .wrongPasswordOrDamaged: return "wrongPasswordOrDamaged"  // l10n: no (log text)

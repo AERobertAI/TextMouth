@@ -56,7 +56,8 @@ struct PhoneFilesNotImported: View {
             PhoneGroupHeading(PhoneImportWording.notImportedHeading)
             ForEach(copier.keptFiles) { file in
                 let size = ImportProgressWording.size(file.bytes)
-                Button { library.presentAlert("", title: file.id, keeping: [file.url]) } label: {
+                // Under the heading's words: the message begins with the file's name, which a title would say twice.
+                Button { library.presentAlert("", title: PhoneImportWording.notImportedHeading, keeping: [file.url]) } label: {
                     PhoneValueRow(name: file.id, value: size)
                 }
                 .accessibilityLabel(file.id)

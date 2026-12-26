@@ -94,14 +94,14 @@ final class AudioEditorUITests: TextMouthUITestCase {
         assertOrder(["Filter", "Cancel", "Remove Rumble", "Clearer Voice"], in: try elementsOfSheet(titled: "Filter", in: app))
         XCTAssertTrue(app.buttons["Remove Rumble"].isSelected)
         app.buttons["Clearer Voice"].tap()
-        XCTAssertTrue(bar.waitForNonExistence(timeout: Self.patience))
+        XCTAssertTrue(bar.disappears(within: Self.patience))
         XCTAssertTrue(row.appears(within: Self.patience))
         XCTAssertEqual(row.value as? String, "Clearer Voice")
 
         tap(row, until: bar, in: app, what: "Filter")
         XCTAssertTrue(app.buttons["Clearer Voice"].isSelected)
         bar.buttons["Cancel"].tap()
-        XCTAssertTrue(bar.waitForNonExistence(timeout: Self.patience))
+        XCTAssertTrue(bar.disappears(within: Self.patience))
         XCTAssertTrue(row.appears(within: Self.patience))
         XCTAssertEqual(row.value as? String, "Clearer Voice")
     }
@@ -138,24 +138,39 @@ final class AudioEditorUITests: TextMouthUITestCase {
         XCTAssertFalse(app.buttons["Position"].exists)
         XCTAssertFalse(app.buttons["Book Actions"].exists, "The reader's screen is still there, with its book closed:\n\(app.debugDescription)")
         let row = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", Self.audiobookTitle)).firstMatch
-        XCTAssertTrue(row.waitForExistence(timeout: Self.patience), "No row for the audiobook after the editor:\n\(app.debugDescription)")
+        XCTAssertTrue(row.appears(within: Self.patience), "No row for the audiobook after the editor:\n\(app.debugDescription)")
+    }
+
+    /// Play a little of a silent file so that Continue offers it. The book's own row starts at the top of Folders.
+    private func libraryWithContinue() throws -> (XCUIApplication, XCUIElement) {
+        try requireSound("Playing a silent file for Continue")
+        let book = try writeSilentWAV(named: "\(Self.audiobookTitle).wav", seconds: 60)
+        let app = try launchIntoTheReader(sendingBookAt: book)
+        try pressPlay(in: app)
+        try pressPause(in: app)
+        let library = app.navigationBars["Library"]
+        tap(app.navigationBars.buttons.element(boundBy: 0), until: library, in: app, what: "Back")
+        let row = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", Self.audiobookTitle)).firstMatch
+        XCTAssertTrue(row.appears(within: Self.patience), "No row for the audiobook:\n\(app.debugDescription)")
+        return (app, row)
+    }
+
+    /// Reach the editor through Continue and close it without making an edit.
+    private func closeEditorFromContinue(in app: XCUIApplication) {
+        let resume = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Continue listening")).firstMatch
+        tap(resume, until: app.buttons["Book Actions"], in: app, what: "Continue")
+        let command = app.buttons["Edit Audio…"]
+        tap(app.buttons["Book Actions"], until: command, in: app, what: "Book Actions")
+        command.tap()
+        XCTAssertTrue(app.buttons["Position"].appears(within: Self.patience), "The editor never opened:\n\(app.debugDescription)")
+        app.buttons["Close"].tap()
     }
 
     /// A book in a folder, opened from Continue, has no row on the screen the editor returns to: Close shows the folder,
     /// with the book's row (FU28). VoiceOver's focus on that row isn't read here. It types the folder's name.
     func testTheEditorShowsTheFolderOfABookOpenedFromContinue() throws {
-        try requireSound("Typing a folder's name")
-        let book = try writeSilentWAV(named: "\(Self.audiobookTitle).wav", seconds: 60)
-        let app = try launchIntoTheReader(sendingBookAt: book)
-        // A book that is opened and never used stays New, and Continue doesn't offer it.
-        try pressPlay(in: app)
-        try pressPause(in: app)
-        let library = app.navigationBars["Library"]
-        tap(app.navigationBars.buttons.element(boundBy: 0), until: library, in: app, what: "Back")
-
+        let (app, row) = try libraryWithContinue()
         // The sheet's New Folder... makes the folder and chooses it.
-        let row = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", Self.audiobookTitle)).firstMatch
-        XCTAssertTrue(row.waitForExistence(timeout: Self.patience), "No row for the audiobook:\n\(app.debugDescription)")
         row.press(forDuration: 1.5)
         let newFolder = app.buttons["New Folder..."]
         tap(app.buttons["Move to Folder..."], until: newFolder, in: app, what: "Move to Folder...")
@@ -163,22 +178,27 @@ final class AudioEditorUITests: TextMouthUITestCase {
         tap(newFolder, until: name, in: app, what: "New Folder...")
         try type("Shelf", intoFieldLabeled: "Folder name", in: app)
         app.buttons["Create"].tap()
-        XCTAssertTrue(name.waitForNonExistence(timeout: Self.patience), "New Folder never closed:\n\(app.debugDescription)")
+        XCTAssertTrue(name.disappears(within: Self.patience), "New Folder never closed:\n\(app.debugDescription)")
         app.buttons["Move"].tap()
         XCTAssertTrue(row.waitForNonExistence(timeout: Self.patience), "The book never moved:\n\(app.debugDescription)")
 
-        let resume = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Continue listening")).firstMatch
-        tap(resume, until: app.buttons["Book Actions"], in: app, what: "Continue")
-        let command = app.buttons["Edit Audio…"]
-        tap(app.buttons["Book Actions"], until: command, in: app, what: "Book Actions")
-        command.tap()
-        XCTAssertTrue(app.buttons["Position"].waitForExistence(timeout: Self.patience), "The editor never opened:\n\(app.debugDescription)")
-        app.buttons["Close"].tap()
-
+        closeEditorFromContinue(in: app)
         XCTAssertTrue(
-            app.navigationBars["Shelf"].waitForExistence(timeout: Self.patience), "Close did not show the book's folder:\n\(app.debugDescription)"
+            app.navigationBars["Shelf"].appears(within: Self.patience), "Close did not show the book's folder:\n\(app.debugDescription)"
         )
-        XCTAssertTrue(row.waitForExistence(timeout: Self.patience), "The folder shows no row for the book:\n\(app.debugDescription)")
+        XCTAssertTrue(row.appears(within: Self.patience), "The folder shows no row for the book:\n\(app.debugDescription)")
+    }
+
+    /// The top of Folders and the Reading List have the same empty folder path. The latter has no row to go back to
+    /// for a book that isn't on the list (FU28).
+    func testTheEditorRevealsAnUnfiledBookOpenedFromContinueAtTheReadingList() throws {
+        let (app, row) = try libraryWithContinue()
+        showTheReadingList(in: app)
+        XCTAssertTrue(row.waitForNonExistence(timeout: Self.patience), "The book is already on the Reading List")
+
+        closeEditorFromContinue(in: app)
+        XCTAssertTrue(row.waitForExistence(timeout: Self.patience), "Close left no book row to focus:\n\(app.debugDescription)")
+        XCTAssertFalse(app.buttons["Reading List Options"].exists, "Close left the empty Reading List on screen")
     }
 
     // MARK: - Editing
@@ -216,7 +236,7 @@ final class AudioEditorUITests: TextMouthUITestCase {
         try pressHardwareEscape()
         XCTAssertTrue(discard.appears(within: Self.patience), "Escape did not ask about the cut:\n\(app.debugDescription)")
         app.buttons["Cancel"].tap()
-        XCTAssertTrue(discard.waitForNonExistence(timeout: Self.patience))
+        XCTAssertTrue(discard.disappears(within: Self.patience))
         waitForPosition("1 second of 4 seconds", in: app)
         XCTAssertTrue(app.buttons["Undo Cut 2 Seconds"].exists)
 
@@ -226,7 +246,7 @@ final class AudioEditorUITests: TextMouthUITestCase {
         XCTAssertTrue(app.buttons["Cancel"].exists)
         XCTAssertTrue(app.staticTexts["Save the edits to “\(Self.audiobookTitle)”?"].exists, "The question is not the Mac's:\n\(app.debugDescription)")
         discard.tap()
-        XCTAssertTrue(app.navigationBars["Library"].waitForExistence(timeout: Self.patience), "Discard did not return to the Library:\n\(app.debugDescription)")
+        XCTAssertTrue(app.navigationBars["Library"].appears(within: Self.patience), "Discard did not return to the Library:\n\(app.debugDescription)")
     }
 
     // MARK: - The Sheets
@@ -263,7 +283,7 @@ final class AudioEditorUITests: TextMouthUITestCase {
             tap(rename, until: field, in: app, what: "Rename Marker 1")
             try type("Buoy", into: field, named: "marker's name field", in: app)
             app.buttons[button].tap()
-            XCTAssertTrue(field.waitForNonExistence(timeout: Self.patience), "\(button) left the field open:\n\(app.debugDescription)")
+            XCTAssertTrue(field.disappears(within: Self.patience), "\(button) left the field open:\n\(app.debugDescription)")
             tap(rename, until: field, in: app, what: "Rename Marker 1")
             let name = field.value as? String
             XCTAssertEqual(name == "Buoy", keepsTheName, "After \(button) the marker's name is \"\(name ?? "")\"")
@@ -293,7 +313,7 @@ final class AudioEditorUITests: TextMouthUITestCase {
                 tap(row, until: bar, in: app, what: "Format")
                 XCTAssertTrue(app.buttons["M4A (AAC)"].isSelected)
                 app.buttons["WAV"].tap()
-                XCTAssertTrue(bar.waitForNonExistence(timeout: Self.patience))
+                XCTAssertTrue(bar.disappears(within: Self.patience))
                 try waitForValue("WAV", of: row, in: app)
             }
             // The editor's own Export… is still in the tree under the sheet, and can't be touched there (train
@@ -339,12 +359,12 @@ extension TextMouthUITestCase {
         let app = try launchIntoTheReader(sendingBookAt: book, environment: environment)
         tap(app.navigationBars.buttons.element(boundBy: 0), until: app.navigationBars["Library"], in: app, what: "Back")
         let row = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", Self.audiobookTitle)).firstMatch
-        XCTAssertTrue(row.waitForExistence(timeout: Self.patience), "No row for the audiobook:\n\(app.debugDescription)")
+        XCTAssertTrue(row.appears(within: Self.patience), "No row for the audiobook:\n\(app.debugDescription)")
 
         // Held down, the row offers its commands, and Edit Audio… is one of them.
         row.press(forDuration: 1.5)
         let command = app.buttons["Edit Audio…"]
-        XCTAssertTrue(command.waitForExistence(timeout: Self.patience), "The row's menu has no Edit Audio…:\n\(app.debugDescription)")
+        XCTAssertTrue(command.appears(within: Self.patience), "The row's menu has no Edit Audio…:\n\(app.debugDescription)")
         command.tap()
         XCTAssertTrue(
             app.buttons["Position"].waitForExistence(timeout: Self.patience),

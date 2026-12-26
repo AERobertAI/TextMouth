@@ -100,14 +100,14 @@ class IphoneFitTests(unittest.TestCase):
     """Refusing iPhone parts that exceed the runner's limits, proposing pieces, and letting older versions through (TL96)."""
 
     def test_interface_limit_refuses_too_few_pieces_and_proposes_the_fewest_that_fit(self):
-        # Four UI classes of 25 minutes each (23.75 after margin) plus two short unit classes, against limits (40, 54).
+        # Four UI classes of 25 minutes each (27.5 with the margin) plus two short unit classes, against limits (40, 54).
         ui = ["AlphaUITests", "BetaUITests", "GammaUITests", "DeltaUITests"]
         unit = ["FirstUnitTests", "SecondUnitTests"]
         times = {**dict.fromkeys(ui, 25 * 60), **dict.fromkeys(unit, 2 * 60)}
         tests = fake_ios_tests(ui, unit, times)
-        # In 2 pieces, each has 2 UI classes (47.5 min > 40); 3 pieces still puts 2 in one; 4 pieces fits (23.75 <= 40).
+        # In 2 pieces, each has 2 UI classes (55 min > 40); 3 pieces still puts 2 in one; 4 pieces fits (27.5 <= 40).
         refused = dealt_classes.iphone_checked(tests, (40, 54), {"ios_ui": True}, 1, 2)
-        self.assertEqual(refused, {"refused": "would be cut off: its interface tests are estimated at 47.5 minutes (limit 40), "
+        self.assertEqual(refused, {"refused": "would be cut off: its interface tests are estimated at 55.0 minutes (limit 40), "
                                               "so use at least 4 pieces"})
         accepted = dealt_classes.iphone_checked(tests, (40, 54), {"ios_ui": True}, 1, 4)
         self.assertIsInstance(accepted, list)
@@ -117,20 +117,20 @@ class IphoneFitTests(unittest.TestCase):
         self.assertEqual(few, ["AlphaUITests"])
 
     def test_step_budget_refuses_long_total_even_when_interface_tests_fit(self):
-        # UI is 19.0 min (within 40), but total is 76.0 min (past step limit 54); 2 pieces fits (38.0 <= 54).
+        # UI is 22.0 min (within 40), but total is 88.0 min (past step limit 54); 2 pieces fits (44.0 <= 54).
         ui = ["OneUITests", "TwoUITests"]
         unit = [f"Unit{i}Tests" for i in range(6)]
         times = dict.fromkeys([*ui, *unit], 10 * 60)
         tests = fake_ios_tests(ui, unit, times)
         refused = dealt_classes.iphone_checked(tests, (40, 54), {"ios_ui": True}, 1, 1)
-        self.assertEqual(refused, {"refused": "would be cut off: its tests are estimated at 76.0 minutes (step limit 54), "
+        self.assertEqual(refused, {"refused": "would be cut off: its tests are estimated at 88.0 minutes (step limit 54), "
                                               "so use at least 2 pieces"})
         self.assertIsInstance(dealt_classes.iphone_checked(tests, (40, 54), {"ios_ui": True}, 1, 2), list)
 
     def test_a_single_class_past_the_limit_is_refused_without_proposing_pieces(self):
         tests = fake_ios_tests(["GiantUITests"], [], {"GiantUITests": 50 * 60})
         refused = dealt_classes.iphone_checked(tests, (40, 54), {"ios_ui": True}, 1, 1)
-        self.assertEqual(refused, {"refused": "would be cut off: its interface tests are estimated at 47.5 minutes (limit 40), "
+        self.assertEqual(refused, {"refused": "would be cut off: its interface tests are estimated at 55.0 minutes (limit 40), "
                                               "and a single class exceeds the limit"})
 
     def test_an_older_version_lacking_limits_or_estimates_is_let_through_unchecked(self):
@@ -173,11 +173,11 @@ class IphoneFitTests(unittest.TestCase):
         self.assertIsInstance(dealt_classes.iphone_checked(tests, limits, {"ios_ui": True}, 1, 4), list)
 
     def test_divide_step_time_refuses_piece_when_unit_tests_do_not_fit_even_at_bare_late_time(self):
-        # 4 UI classes of 38m (36.1m after 0.95 margin <= 40m) and 4 unit classes of 10m (total 48*0.95 = 45.6m <= 54m).
-        # Under divide_step_time: 38m + 4m = 42m bare late need leaves 9.5m < 12.5m unit need -> refuses 4, proposes 5+.
+        # 4 UI classes of 36m (39.6m with the 1.1 margin <= 40m) and 4 unit classes of 10m (total 46*1.1 = 50.6m <= 54m).
+        # Under divide_step_time: 36m + 4m = 40m bare late need leaves 11.5m < 14m unit need -> refuses 4, proposes 5+.
         ui = [f"Big{i}UITests" for i in range(4)]
         unit = [f"Slow{i}Tests" for i in range(4)]
-        times = {**dict.fromkeys(ui, 38 * 60), **dict.fromkeys(unit, 10 * 60)}
+        times = {**dict.fromkeys(ui, 36 * 60), **dict.fromkeys(unit, 10 * 60)}
         tests = fake_ios_tests(ui, unit, times)
         limits = dealt_classes.ios_limits_of(REPO)
         refused = dealt_classes.iphone_checked(tests, limits, {"ios_ui": True}, 1, 4)

@@ -13,20 +13,33 @@ final class ODTExportWriterTests: XCTestCase {
 
     // MARK: - The Package
 
-    /// `mimetype` is first and stored, as OpenDocument asks, so a program can tell the file by its first bytes; the
-    /// manifest names every other part; and each part is XML that a parser accepts.
+    /// OpenDocument 1.2 part 3, §3.3. Look at the first local ZIP header,
+    /// since a deflated entry can have the same size as the original.
+    func testTheFileStartsWithAnUncompressedMediaTypeWithoutExtraFields() throws {
+        let bytes = try Support.withFile(of: Support.document("Text."), by: writer) { try Data(contentsOf: $0) }
+        XCTAssertEqual(Array(bytes.prefix(4)), [0x50, 0x4B, 3, 4])
+        XCTAssertEqual(Array(bytes.dropFirst(8).prefix(2)), [0, 0], "compression method")
+        XCTAssertEqual(Array(bytes.dropFirst(26).prefix(4)), [8, 0, 0, 0], "name and extra field lengths")
+        XCTAssertTrue(bytes.dropFirst(30).starts(with: "mimetypeapplication/vnd.oasis.opendocument.text".utf8))
+    }
+
+    /// The manifest names each part and its media type, and every XML part parses.
     func testThePackageIsWholeAndEveryPartIsXML() throws {
         let parts = try Support.parts(of: Support.document(Support.everything), by: writer)
         XCTAssertEqual(parts.map(\.path), ["mimetype", "META-INF/manifest.xml", "meta.xml", "styles.xml", "content.xml"])
         let kind = try XCTUnwrap(parts.first)
         XCTAssertEqual(kind.text, "application/vnd.oasis.opendocument.text")
-        XCTAssertTrue(kind.isStored)
         for part in parts.dropFirst() {
             XCTAssertNoThrow(try XMLDocument(xmlString: part.text), part.path)
         }
-        let manifest = try XMLDocument(xmlString: parts[1].text)
-        let named = try manifest.nodes(forXPath: "//*[local-name()='file-entry']/@*[local-name()='full-path']").compactMap(\.stringValue)
-        XCTAssertEqual(Set(named), ["/", "content.xml", "styles.xml", "meta.xml"])
+        let xml = try XCTUnwrap(parts.first { $0.path == "META-INF/manifest.xml" }?.text)
+        let manifest = try XMLDocument(xmlString: xml)
+        let entry = "//*[local-name()='file-entry']"
+        XCTAssertEqual(try manifest.nodes(forXPath: entry).count, 4)
+        for path in ["/", "content.xml", "styles.xml", "meta.xml"] {
+            let type = entry + "[@*[local-name()='full-path']='\(path)']/@*[local-name()='media-type']"
+            XCTAssertEqual(try manifest.nodes(forXPath: type).compactMap(\.stringValue), [path == "/" ? kind.text : "text/xml"], path)
+        }
     }
 
     /// The title, the author, and the language are in the metadata, and the language, its country apart, is the text's as
@@ -40,12 +53,33 @@ final class ODTExportWriterTests: XCTestCase {
         ] {
             XCTAssertTrue(metadata.contains(expected), "\(expected) in \(metadata)")
         }
-        XCTAssertTrue(try Support.part("styles.xml", of: full, by: writer).contains("fo:language=\"fr\" fo:country=\"CA\""))
+        let styles = try Support.part("styles.xml", of: full, by: writer)
+        XCTAssertTrue(styles.contains("fo:language=\"fr\" fo:country=\"CA\""))
+        XCTAssertFalse(styles.contains("style:rfc-language-tag"))
 
         let bare = try Support.document("Text.", author: nil, language: nil)
         let bareMetadata = try Support.part("meta.xml", of: bare, by: writer)
         XCTAssertFalse(bareMetadata.contains("dc:creator") || bareMetadata.contains("dc:language"), bareMetadata)
         XCTAssertFalse(try Support.part("styles.xml", of: bare, by: writer).contains("fo:language"))
+    }
+
+    /// The metadata keeps the full BCP 47 tag. Only a script and country
+    /// before any extension belong in the text style that chooses a voice.
+    func testLanguageExtensionsDoNotChooseACountryOrScript() throws {
+        for tag in ["en-u-ca-gregory", "en-x-Arab-US"] {
+            let book = try Support.document("Words.", language: tag)
+            let style = try Support.part("styles.xml", of: book, by: writer)
+            XCTAssertTrue(style.contains("fo:language=\"en\" style:rfc-language-tag=\"\(tag)\""), tag)
+            XCTAssertFalse(style.contains("fo:script=") || style.contains("fo:country="), tag)
+            XCTAssertTrue(try Support.part("meta.xml", of: book, by: writer).contains("<dc:language>\(tag)</dc:language>"))
+        }
+        let book = try Support.document("Words.", language: "zh-Hant-TW-u-ca-gregory")
+        let style = try Support.part("styles.xml", of: book, by: writer)
+        XCTAssertTrue(style.contains("fo:language=\"zh\" fo:script=\"Hant\" fo:country=\"TW\""))
+        XCTAssertTrue(style.contains("style:rfc-language-tag-asian=\"zh-Hant-TW-u-ca-gregory\""))
+
+        let plain = try Support.part("styles.xml", of: Support.document("Text.", language: "en"), by: writer)
+        XCTAssertFalse(plain.contains("fo:country=") || plain.contains("style:rfc-language-tag"))
     }
 
     // MARK: - Headings
@@ -161,6 +195,33 @@ final class ODTExportWriterTests: XCTestCase {
         let text = try Support.part("content.xml", of: document, by: writer)
         XCTAssertTrue(text.contains("><text:s text:c=\"2\"/>One <text:span"), text)
         XCTAssertTrue(text.contains("><text:s/>two</text:span><text:line-break/>four<text:tab/>five</text:p>"), text)
+    }
+
+    /// One table and one ordered list, split only in the byte stream
+    /// handed to the ZIP. The header and numbering stay in the document.
+    func testLongListAndTableReachTheZIPInPieces() throws {
+        let document = Support.longListAndTable
+        Support.checkPieces(ODTBody(document))
+        let text = try Support.part("content.xml", of: document, by: writer)
+        XCTAssertTrue(text.contains("<text:list-item text:start-value=\"17\">"))
+        XCTAssertEqual(text.components(separatedBy: "<table:table-header-rows>").count - 1, 1)
+        XCTAssertEqual(text.components(separatedBy: "<table:table-row>").count - 1, 512)
+        XCTAssertEqual(text.components(separatedBy: "<text:list-item").count - 1, 512)
+        XCTAssertTrue(text.contains("Entry 512 "))
+        XCTAssertTrue(text.contains("Row 512 "))
+    }
+
+    /// The two spaces that span a piece boundary are still two spaces.
+    /// Every indentation, tab and line break survives the block of code.
+    func testLongQuotationStreamsWithoutLosingWhitespace() throws {
+        let document = Support.longQuotation
+        Support.checkPieces(ODTBody(document))
+        let text = try Support.part("content.xml", of: document, by: writer)
+        XCTAssertEqual(text.components(separatedBy: "Unique title").count - 1, 1)
+        XCTAssertEqual(text.components(separatedBy: "<text:p ").count - 1, 2)
+        XCTAssertTrue(text.contains(Support.longParagraph.replacingOccurrences(of: "  ", with: " <text:s/>")))
+        let line = "<text:s text:c=\"2\"/>a<text:tab/>b<text:line-break/>"
+        XCTAssertEqual(text.components(separatedBy: line).count - 1, 4_096)
     }
 
     /// The text of a book in a language written from right to left runs so; a book that names no language has a paragraph

@@ -102,7 +102,8 @@ extension XCTestCase {
         let frame = NSRect(x: 0, y: 0, width: 320, height: 120)
         let window = kind == .other
             ? NSPanel(contentRect: frame, styleMask: [.titled], backing: .buffered, defer: true)
-            : NSWindow(contentRect: frame, styleMask: [.titled], backing: .buffered, defer: true)
+            // Silent, whatever a view in it asks for or a key comes to.
+            : SilentTestWindow(contentRect: frame, styleMask: [.titled], backing: .buffered, defer: true)
         // The test owns the window; AppKit must not release it again on close.
         window.isReleasedWhenClosed = false
         // A titled window that is not key stays off screen, as a hosted test
@@ -268,7 +269,12 @@ enum ShownMenuKeys {
 /// A window, never shown, that says it is a sheet presented on
 /// `presentedOn`, as an attached sheet says (`sheetParent`), without a sheet
 /// being presented, which would show it.
-final class ShortcutTestSheet: NSWindow {
+///
+/// It is silent: a view in it that closes itself, as Bookmarks does when a
+/// bookmark is pressed, asks a window with no close button to close, which
+/// AppKit answers with the alert sound (make check heard it on December 26,
+/// 2026).
+final class ShortcutTestSheet: SilentTestWindow {
     /// The window it says it is presented on.
     weak var presentedOn: NSWindow?
 

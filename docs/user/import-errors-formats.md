@@ -76,10 +76,20 @@ Part of [Import progress and errors](import-progress-and-errors.md).
 ## Documents past the 64 MB limit
 <!-- id: documents-past-64-mb-limit; keys: size limit, too large, 64 MB, DocumentByteLimit; src: TextMouth/Parsers/DocumentByteLimit.swift, TextMouth/Parsers/FictionBookParser.swift -->
 
-- A document, web archive, SSML file, DTBook, FictionBook, or Kindle book past the limit of 64 MB (see [What TextMouth reads](reads-pages-and-limits.md)) is refused with "This document holds more than 64 MB, the most TextMouth reads from one document."
+- A document, web archive, SSML file, DTBook, FictionBook, Kindle book, or saved email past the limit of 64 MB (see [What TextMouth reads](reads-pages-and-limits.md)) is refused with "This document holds more than 64 MB, the most TextMouth reads from one document."
+- In a mailbox the limit is for each message with its attachments, and for the text of the whole mailbox.
+  When the sentence says 1 MB, one line of the mailbox is longer than that; when it says 262 KB, the headers of a message are.
 - For a rich text document the 64 MB counts the rich text file, or an .rtfd's TXT.rtf alone, whatever its attachments hold.
 - For a Word 97-2003 document it counts the Word file.
 - A FictionBook and a flat .fodt file hold their pictures inside them, so those count too.
+
+## Saved emails that can't be read
+<!-- id: emails-that-cant-be-read; keys: eml, mbox, mailbox, damaged, message, attachment; src: TextMouth/Parsers/EmailWording.swift, TextMouth/Parsers/EmailParser.swift, TextMouth/Parsers/EmailMailbox.swift -->
+
+- An email or a mailbox that is damaged or breaks off is refused with "This email file is damaged or incomplete.
+  Get a fresh copy and import it again."
+- One damaged message is enough to refuse its whole mailbox.
+- An attached file is only named, never opened, so damage inside it doesn't matter.
 
 ## Web archives that can't be read
 <!-- id: web-archives-that-cant-be; keys: .webarchive, not a web page, image/png; src: TextMouth/Parsers/WebArchiveReader.swift -->
@@ -136,7 +146,9 @@ Part of [Import progress and errors](import-progress-and-errors.md).
 
 - A playlist that can't be imported is refused at the step "Reading the file", as in "It is a streaming playlist for web audio, which TextMouth does not import."
 - The other reasons are:
-  - "It lists only web addresses, and TextMouth imports only files on this Mac."
+  - On the Mac, "It lists only web addresses, and TextMouth imports only files on this Mac."
+    On the iPhone, "It lists only web addresses.
+    TextMouth needs audio files in the playlist’s folder."
   - "It names no audio file in its own folder that TextMouth can import.", followed, when entries were skipped, by "It skipped 3 entries: " and the entries, named as the notice in [Adding playlists, CUE sheets, and audio to convert](adding-audio.md) names them.
   - "The playlist “mix.m3u” is too large to read." for a playlist file of more than 4 MiB.
   - "The playlist “mix.xspf” is not a complete, valid playlist file." for an XSPF playlist that breaks off or is no XML, and "The playlist “mix.xspf” uses XML entities of its own, which TextMouth does not read."

@@ -92,7 +92,7 @@ All three entry points use it.
   The worst shape measured, an inline element or a list closed again, touches about 200 bytes a level in a debug build and 160 to 190 in Release; the release of a tree touches none, because SwiftSoup 2.13.9's `Node.deinit` takes a deep tree apart in a loop.
   512 is two and a half times the worst, measured on 12 shapes and not on all.
 - If the system refuses a stack, the size drops to a quarter, in whole megabytes, while it is at least 8 MiB (`smallestStack`): with today's limits 490, 122, and 30 MiB, the last holding about 59,000 levels.
-  Then the body runs on the caller's thread, with the first layer's count as the only guard.
+  Then the body runs on the caller's thread, with the first layer's count as the only guard, and XML nested deeper than the usual 128 levels is refused first (B300).
   The sizes below 30 MiB are never tried, since 7 MiB is under the floor.
 - Waiting: the caller blocks in `pthread_join` until the thread ends, as it was blocked while the parse ran on its own stack.
   The thread takes no lock and waits for nothing the caller holds.

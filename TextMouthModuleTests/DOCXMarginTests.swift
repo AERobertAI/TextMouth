@@ -217,8 +217,8 @@ final class DOCXMarginTests: XCTestCase {
 
     /// The page's number is that of the page the header is read on, in the
     /// section's own numbering, or what the file last showed when the book has
-    /// no pages. Two headers that differ in it alone are one, and a header
-    /// that is nothing else is silent: the book says its pages itself.
+    /// no pages. Two headers that differ in it alone are one, and a number
+    /// repeated in the footer is spoken just once.
     func testThePageNumberOfAHeader() throws {
         let numbered = marginXML(docxParagraph(docxRun("Tides, page ") + field("PAGE \\* MERGEFORMAT", "7")))
         let simple = marginXML(docxParagraph(docxRun("Tides, page ") + "<w:fldSimple w:instr=\" PAGE \">\(docxRun("9"))</w:fldSimple>"))
@@ -230,6 +230,10 @@ final class DOCXMarginTests: XCTestCase {
             try heard(markdown(body, margins: margins, as: .headersAndFooters, includesPages: true)), ["Header: Tides, page iv", "One", "Two"]
         )
         XCTAssertEqual(try heard(markdown(body, margins: margins, as: .headersAndFooters)), ["Header: Tides, page 7", "One", "Two"])
+        let only = docxParagraph(docxRun("Words")) + "<w:sectPr>\(reference("footer", "f"))<w:pgNumType w:fmt=\"lowerRoman\" w:start=\"4\"/></w:sectPr>"
+        XCTAssertEqual(try heard(markdown(only, margins: margins, as: .neither)), ["Words"])
+        XCTAssertEqual(try heard(markdown(only, margins: margins, as: .headersAndFooters)), ["Page 7", "Words"])
+        XCTAssertEqual(try heard(markdown(only, margins: margins, as: .headersAndFooters, includesPages: true)), ["Page iv", "Words"])
     }
 
     /// A date is read as the file last showed it. A heading that the header
@@ -246,24 +250,81 @@ final class DOCXMarginTests: XCTestCase {
 
     // MARK: - Damage
 
+    /// The diagnostic itself names the damaged part. String interpolation can
+    /// give just the type name where the app ships without reflection metadata.
+    private func assertDamage(
+        _ reports: [DOCXParserError], in part: String, file: StaticString = #filePath, line: UInt = #line
+    ) {
+        guard reports.count == 1, case let .malformedXML(path, _)? = reports.first else {
+            return XCTFail("Expected one malformed part, got \(reports.map(\.logDescription))", file: file, line: line)
+        }
+        XCTAssertEqual(path, part, file: file, line: line)
+    }
+
     /// A header that is damaged, or that the package does not hold, is left
     /// out: the book is read, and the damage is reported.
     func testADamagedHeaderNeverRefusesTheBook() throws {
         let body = docxParagraph(docxRun("Words")) + "<w:sectPr>\(reference("header", "a"))\(reference("footer", "missing"))</w:sectPr>"
-        var damage: [String] = []
-        let read = try markdown(body, margins: ["a": "<w:hdr><w:p>"], as: .headersAndFooters) { damage.append("\($0)") }
+        var damage: [DOCXParserError] = []
+        let read = try markdown(body, margins: ["a": "<w:hdr><w:p>"], as: .headersAndFooters) { damage.append($0) }
         XCTAssertEqual(compact(read), "Words")
-        XCTAssertEqual(damage.count, 1)
-        XCTAssertTrue(damage.first?.contains("word/a.xml") == true, "\(damage)")
+        assertDamage(damage, in: "word/a.xml")
     }
 
-    /// A file made to say two long headers by turns, in thousands of sections,
+    /// A broken footer leaves both the text and a readable header intact.
+    func testADamagedFooterKeepsTheHeaderAndTheBook() throws {
+        let body = docxParagraph(docxRun("Words")) + "<w:sectPr>\(reference("header", "top"))\(reference("footer", "bottom"))</w:sectPr>"
+        let margins = ["top": marginXML(docxParagraph(docxRun("Draft"))), "bottom": "<w:ftr><w:p>"]
+        var damage: [DOCXParserError] = []
+        let read = try markdown(body, margins: margins, as: .headersAndFooters) { damage.append($0) }
+        XCTAssertEqual(try heard(read), ["Header: Draft", "Words"])
+        assertDamage(damage, in: "word/bottom.xml")
+    }
+
+    /// Several relationships can name the same part. The first actual
+    /// use should pay for it once. After the budget is spent the reader
+    /// can still inherit it, but must open no more parts.
+    func testOneReadPerPartAndNonePastTheBudget() throws {
+        var visited: [String] = []
+        var decoded: [String] = []
+        var reader = DOCXMarginReader(part: { path, limit in
+            if path == DOCXParser.Part.settings { return nil }
+            visited.append(path)
+            XCTAssertEqual(limit, visited.count == 1 ? 6 : 3)
+            return Data("abc".utf8)
+        }, lines: { _, path in
+            decoded.append(path)
+            return ([path], nil)
+        })
+        var first = DOCXSection()
+        first.margins.add(.header, ["r:id": "a"])
+        first.margins.add(.footer, ["r:id": "b"])
+        first.margins.add(.header, ["r:id": "unused", "w:type": "even"])
+        var second = DOCXSection()
+        second.margins.add(.header, ["r:id": "c"])
+        var third = DOCXSection()
+        third.margins.add(.header, ["r:id": "d"])
+        let targets = ["a": "same.xml", "b": "./same.xml", "c": "next.xml", "d": "past.xml", "unused": "unused.xml"]
+        let result = try reader.margins(of: [first, second, third, DOCXSection()], targets: targets, limit: 6)
+        XCTAssertEqual(visited, ["word/same.xml", "word/next.xml"])
+        XCTAssertEqual(decoded, visited)
+        XCTAssertEqual(result.map { $0.map { $0.line(page: nil) } }, [
+            ["Header: word/same.xml", "Footer: word/same.xml"],
+            ["Header: word/next.xml", "Footer: word/same.xml"],
+            ["Footer: word/same.xml"], ["Footer: word/same.xml"],
+        ])
+    }
+
+    /// A file made to say two long headers by turns, in hundreds of sections,
     /// adds no more than the most the headers of a book may.
     func testHeadersCannotFillTheBook() throws {
-        let long = String(repeating: "tide ", count: 4_000)
+        // Each must fit in a single margin, or none will be read and
+        // even a reader with no whole-book bound would pass.
+        let long = String(repeating: "tide ", count: 1_500)
         let margins = ["a": marginXML(docxParagraph(docxRun("A \(long)"))), "b": marginXML(docxParagraph(docxRun("B \(long)")))]
         let body = (0..<400).map { endOfSection("Words", reference("header", $0.isMultiple(of: 2) ? "a" : "b")) }.joined()
         let read = try markdown(body, margins: margins, as: .headersAndFooters)
+        XCTAssertGreaterThan(read.utf8.count, 900_000)
         XCTAssertLessThan(read.utf8.count, 1_100_000)
         XCTAssertEqual(try heard(read).filter { $0 == "Words" }.count, 400)
     }
@@ -307,10 +368,10 @@ final class DOCXMarginTests: XCTestCase {
     /// part loses the comments and not the book.
     func testDamagedComments() throws {
         let body = docxParagraph(docxRun("Words") + commentReference(1))
-        var damage = 0
-        let read = try markdown(body, comments: "<w:comment w:id=\"1\"><w:p>", as: .comments) { _ in damage += 1 }
+        var damage: [DOCXParserError] = []
+        let read = try markdown(body, comments: "<w:comment w:id=\"1\"><w:p>", as: .comments) { damage.append($0) }
         XCTAssertEqual(compact(read), "Words")
-        XCTAssertEqual(damage, 1)
+        assertDamage(damage, in: DOCXParser.Part.comments)
     }
 }
 
@@ -319,8 +380,7 @@ final class DOCXMarginTests: XCTestCase {
 /// The rules every reader shares: what a header's line is, and when one is new.
 final class MarginTrackerTests: XCTestCase {
 
-    /// The two settings make the four readings, and a format that has only
-    /// one of the two reads that one.
+    /// Each book records only the switches that can affect its own text.
     func testTheReadings() {
         for headers in [false, true] {
             for comments in [false, true] {
@@ -330,6 +390,11 @@ final class MarginTrackerTests: XCTestCase {
                 XCTAssertEqual(MarginReading(rawValue: reading.rawValue), reading)
                 XCTAssertEqual(reading.intersection(.headersAndFooters), headers ? .headersAndFooters : .neither)
                 XCTAssertEqual(reading.intersection(.both), reading)
+                let unnumbered = MarginReading(headersAndFooters: headers, comments: comments, skipSlideNumbers: true)
+                XCTAssertEqual(MarginReading(rawValue: unnumbered.rawValue), unnumbered)
+                XCTAssertEqual(unnumbered.intersection(.both), reading)
+                XCTAssertEqual(unnumbered.intersection(.headersWithoutNumbers), headers ? .headersWithoutNumbers : .skipSlideNumbers)
+                XCTAssertEqual(unnumbered.intersection(.skipSlideNumbers), .skipSlideNumbers)
             }
         }
         XCTAssertEqual(MarginReading.current, .neither)
@@ -356,7 +421,12 @@ final class MarginTrackerTests: XCTestCase {
         tracker.begin([
             MarginText(.header, lines: ["Tides\t\(page)"]), MarginText(.header, lines: ["\(page)", "Tides"]), MarginText(.footer, lines: ["Tides"]),
         ])
-        XCTAssertEqual(tracker.take(page: "5"), ["Header: Tides", "Footer: Tides"])
+        XCTAssertEqual(tracker.take(page: "5"), ["Header: Tides", "Footer: Tides", "Page 5"])
+        XCTAssertEqual(tracker.take(page: "5"), [])
+        tracker.begin([MarginText(.footer, lines: [page])])
+        XCTAssertEqual(tracker.take(page: "5"), [], "another margin repeated the page")
+        tracker.begin([MarginText(.footer, lines: [page])])
+        XCTAssertEqual(tracker.take(page: "6"), ["Page 6"])
     }
 
     /// A file that holds the marks of the page's number itself can't pretend

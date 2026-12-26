@@ -26,7 +26,7 @@ final class RestartGestureUITests: TextMouthUITestCase {
         // Two steps go, and the rows left fit one screen with the window after them.
         for (remove, step) in [(removeThird, "Step 3"), (app.buttons["Remove step 2"], "Step 2")] {
             remove.tap()
-            XCTAssertTrue(app.buttons[step].waitForNonExistence(timeout: Self.patience), "\(step) was not removed:\n\(app.debugDescription)")
+            XCTAssertTrue(app.buttons[step].disappears(within: Self.patience), "\(step) was not removed:\n\(app.debugDescription)")
         }
         let window = app.descendants(matching: .any)["Gesture time window"].firstMatch
         try scrollToTheRun(from: first, through: window, in: app)

@@ -3,9 +3,8 @@ import TextMouthBase
 
 // MARK: - The Text of an OpenDocument Text (FMT29)
 
-/// Makes the text of an OpenDocument text, one block of the book at a time,
-/// and keeps the automatic styles it turned out to need, which the file
-/// declares ahead of the text.
+/// Makes the text of an OpenDocument text, one piece at a time. Keeps
+/// the automatic styles the file must declare ahead of the text.
 ///
 /// It is an iterator, and a struct that shares nothing, since the ZIP file
 /// goes through the text twice (`ExportZIPFile.add(_:opening:pieces:closing:)`):
@@ -17,12 +16,13 @@ package struct ODTBody: IteratorProtocol {
     private typealias Look = WordProcessorLook
 
     /// The blocks of the book, and the title heading ahead of them if any.
-    private let blocks: [ExportBlock]
+    private var blocks: WordProcessorBlocks
     /// Whether a paragraph takes its direction from its letters: the book
     /// names no language, whose direction would be the document's own.
     private let guessesDirection: Bool
-    /// The next block to write.
-    private var position = 0
+    /// Whether to write the next space as an element, even at the
+    /// boundary between two pieces of a long paragraph.
+    private var afterSpace = true
     /// How many tables there are so far.
     private var tableCount = 0
     /// The lists that are open where the text has come to, the outermost first.
@@ -35,44 +35,51 @@ package struct ODTBody: IteratorProtocol {
 
     /// The text of `document`.
     package init(_ document: ExportDocument) {
-        blocks = document.titleHeading.map { [.heading($0)] + document.blocks } ?? document.blocks
+        blocks = WordProcessorBlocks(document)
         guessesDirection = document.book.knownLanguage == nil
     }
 
-    /// The next block's markup, empty for a block with nothing to write.
+    /// The next piece of markup, empty for a block with nothing to write.
     package mutating func next() -> String? {
-        guard position < blocks.count else { return nil }
-        defer { position += 1 }
-        return markup(of: blocks[position], indent: Look.Indent())
+        guard let piece = blocks.next() else { return nil }
+        switch piece {
+        case let .heading(heading, indent):
+            return markup(of: heading, indent: indent)
+        case let .paragraph(runs, indent):
+            return paragraph(style: bodyStyle(at: indent), indent: indent, runs)
+        case let .code(text, indent):
+            return paragraph(style: .code, indent: indent, [ExportRun(text)])
+        case .line:
+            return paragraph(style: .line, indent: Look.Indent(), [])
+        case let .list(list, indent):
+            let style = name(of: .list(isOrdered: list.isOrdered, margin: indent.quotes))
+            openLists.append(OpenList(style: style))
+            return "<text:list text:style-name=\"\(style)\">\n" // l10n: no (XML)
+        case let .item(item):
+            return markup(of: item)
+        case .endItem:
+            // Each item ends inside the list that opened it. A table
+            // may have resumed that list with an unnumbered header.
+            return "</text:\(openLists[openLists.count - 1].element)>\n"
+        case .endList:
+            openLists.removeLast()
+            return "</text:list>\n"
+        case let .row(row):
+            return markup(of: row)
+        case let .opening(text, isCode, indent):
+            let style = isCode ? ParagraphStyle.code : bodyStyle(at: indent)
+            afterSpace = true
+            return opening("p", "", style: style, indent: indent, text)
+        case let .words(text, last):
+            let words = Self.content(of: text, isAfterSpace: &afterSpace)
+            return last ? words + "</text:p>\n" : words
+        }
     }
 
-    // MARK: Blocks
-
-    /// The markup of `block`, set `indent` in.
-    private mutating func markup(of block: ExportBlock, indent: Look.Indent) -> String {
-        switch block {
-        case .heading(let heading):
-            // A heading of no visible words is a stop with nothing to say.
-            guard XMLEscaping.hasVisibleText(heading.plainText) else { return "" }
-            let level = Look.headingLevel(heading.level)
-            return paragraph("h", " text:outline-level=\"\(level)\"", style: .heading(level), indent: indent, heading.runs)
-        case .paragraph(let runs):
-            return paragraph(style: bodyStyle(at: indent), indent: indent, runs)
-        case .list(let list):
-            return markup(of: list, indent: indent)
-        case .blockQuote(let quoted):
-            return quoted.reduce(into: "") { $0 += markup(of: $1, indent: indent.inQuote) }
-        case .codeBlock(let code):
-            return paragraph(style: .code, indent: indent, [ExportRun(code)])
-        case .thematicBreak:
-            return paragraph(style: .line, indent: Look.Indent(), [])
-        case .table(let table):
-            return markup(of: table, indent: indent)
-        case .pageBreak, .navigationTarget:
-            // A page's number would be read into the text; this writer's
-            // document never keeps them.
-            return ""
-        }
+    /// The same heading, alone or at the start of a list item.
+    private mutating func markup(of heading: ExportHeading, indent: Look.Indent) -> String {
+        let level = Look.headingLevel(heading.level)
+        return paragraph("h", " text:outline-level=\"\(level)\"", style: .heading(level), indent: indent, heading.runs)
     }
 
     /// The style of an ordinary paragraph set `indent` in.
@@ -109,8 +116,24 @@ package struct ODTBody: IteratorProtocol {
         }
     }
 
-    /// A paragraph of `runs`, or, for the element `h`, a heading, with
-    /// `attributes` of its own.
+    /// Opens one paragraph or heading. Its whole text determines the
+    /// direction even when the words will be written in pieces.
+    private mutating func opening(
+        _ element: String, _ attributes: String, style: ParagraphStyle, indent: Look.Indent, _ text: @autoclosure () -> String
+    ) -> String {
+        // A list sets its paragraphs in by itself, but for a quote's; the
+        // quote style, by one quote.
+        let ownIndent = style == .quote ? Look.quoteStep : 0
+        let margin = indent.quotes > 0 ? indent.total : 0
+        let fromTheRight = guessesDirection && ExportTextDirection.opensFromTheRight(text())
+        let name = margin == ownIndent && !fromTheRight
+            ? style.identifier
+            : self.name(of: .paragraph(style, margin: margin, isFromTheRight: fromTheRight))
+
+        return "<text:\(element) text:style-name=\"\(name)\"\(attributes)>"
+    }
+
+    /// A paragraph of runs or a heading with its outline level.
     private mutating func paragraph(
         _ element: String = "p",
         _ attributes: String = "",
@@ -118,16 +141,7 @@ package struct ODTBody: IteratorProtocol {
         indent: Look.Indent,
         _ runs: [ExportRun]
     ) -> String {
-        // A list sets its paragraphs in by itself, but for a quote's; the
-        // quote style, by one quote.
-        let ownIndent = style == .quote ? Look.quoteStep : 0
-        let margin = indent.quotes > 0 ? indent.total : 0
-        let fromTheRight = guessesDirection && ExportTextDirection.opensFromTheRight(runs.plainText)
-        let name = margin == ownIndent && !fromTheRight
-            ? style.identifier
-            : self.name(of: .paragraph(style, margin: margin, isFromTheRight: fromTheRight))
-
-        var words = ""
+        var words = opening(element, attributes, style: style, indent: indent, runs.plainText)
         // White space at the start of a paragraph is dropped, as after a space.
         var isAfterSpace = true
         for group in runs.linkGroups {
@@ -138,7 +152,7 @@ package struct ODTBody: IteratorProtocol {
                 words += inner
             }
         }
-        return "<text:\(element) text:style-name=\"\(name)\"\(attributes)>\(words)</text:\(element)>\n"
+        return words + "</text:\(element)>\n"
     }
 
     /// The markup of `run`, a stretch of a paragraph in one style.
@@ -155,10 +169,16 @@ package struct ODTBody: IteratorProtocol {
     private static func content(of text: String, isAfterSpace: inout Bool) -> String {
         var result = String.UnicodeScalarView()
         var spaces = 0
+        /// Appending a collection to a scalar view can copy its entire
+        /// prefix for each tab or line break. As in XMLEscaping, append
+        /// individual scalars so a long code block takes linear time.
+        func writeElement(_ markup: String) {
+            for scalar in markup.unicodeScalars { result.append(scalar) }
+        }
         /// Writes the spaces counted.
         func writeSpaces() {
             guard spaces > 0 else { return }
-            result.append(contentsOf: (spaces == 1 ? "<text:s/>" : "<text:s text:c=\"\(spaces)\"/>").unicodeScalars)
+            writeElement(spaces == 1 ? "<text:s/>" : "<text:s text:c=\"\(spaces)\"/>")
             spaces = 0
         }
         for scalar in XMLEscaping.text(text).unicodeScalars {
@@ -168,7 +188,7 @@ package struct ODTBody: IteratorProtocol {
                 isAfterSpace = true
             case "\n", "\t":
                 writeSpaces()
-                result.append(contentsOf: (scalar == "\n" ? "<text:line-break/>" : "<text:tab/>").unicodeScalars)
+                writeElement(scalar == "\n" ? "<text:line-break/>" : "<text:tab/>")
                 isAfterSpace = true
             default:
                 writeSpaces()
@@ -188,71 +208,47 @@ package struct ODTBody: IteratorProtocol {
         let style: String
         /// The element the text is in: an item, or, in a list that a table
         /// interrupted, its header, whose paragraphs have no number.
-        var element = "list-item"
+        var element: String { wasInterrupted ? "list-header" : "list-item" } // l10n: no (XML)
         /// Whether a table interrupted it since its last item began.
         var wasInterrupted = false
     }
 
-    /// The markup of `list`. Its numbers and bullets are the word processor's
-    /// own; one that isn't the next number is given to its item.
-    private mutating func markup(of list: ExportList, indent: Look.Indent) -> String {
-        let style = name(of: .list(isOrdered: list.isOrdered, margin: indent.quotes))
-        openLists.append(OpenList(style: style))
+    /// The opening of an item, with its number when the sequence
+    /// changes or a table interrupted the list.
+    private mutating func markup(of item: WordProcessorBlocks.Item) -> String {
         let place = openLists.count - 1
-        let itemIndent = indent.inItems(of: list)
-        var result = "<text:list text:style-name=\"\(style)\">\n" // l10n: no (XML)
-        var expected = 1
-
-        for (item, number) in zip(list.items, list.numbers) {
-            let needsNumber = list.isOrdered && (number != expected || openLists[place].wasInterrupted)
-            openLists[place] = OpenList(style: style)
-            result += "<text:list-item\(needsNumber ? " text:start-value=\"\(number)\"" : "")>"
-            for block in item.markedBlocks {
-                result += markup(of: block, indent: itemIndent)
-            }
-            result += "</text:\(openLists[place].element)>\n"
-            expected = number + 1
-        }
-        openLists.removeLast()
-        return result + "</text:list>\n"
+        let needsNumber = item.list.isOrdered && (item.restarts || openLists[place].wasInterrupted)
+        openLists[place].wasInterrupted = false
+        let start = "<text:list-item\(needsNumber ? " text:start-value=\"\(item.number)\"" : "")>"
+        if let heading = item.heading { return start + markup(of: heading, indent: item.indent) }
+        return start + paragraph(style: bodyStyle(at: item.indent), indent: item.indent, item.runs)
     }
 
     // MARK: Tables
 
-    /// `table` as rows and cells, its header row marked as one; or, when it
-    /// has more columns than a word processor accepts, a paragraph for each
-    /// row with its cells apart by tabs.
-    ///
-    /// An item of a list can't hold a table: every open list is ended before
-    /// it and taken up again after it, where the item goes on without a
-    /// number of its own.
-    private mutating func markup(of table: ExportTable, indent: Look.Indent) -> String {
-        let columns = table.columnCount
-        guard columns > 0 else { return "" }
-        if columns > Look.mostTableColumns {
-            return table.rows.reduce(into: "") {
-                $0 += paragraph(style: bodyStyle(at: indent), indent: indent, [ExportRun($1.joined(separator: "\t"))])
-            }
+    /// An item of a list cannot hold a table. The first row closes all
+    /// open lists and the final row resumes them with unnumbered headers.
+    private mutating func markup(of row: WordProcessorBlocks.Row) -> String {
+        var result = ""
+        if row.isFirst {
+            result = openLists.reversed().map { "</text:\($0.element)></text:list>\n" }.joined()
+            tableCount += 1
+            let style = name(of: .table(margin: row.indent.total))
+            result += "<table:table table:name=\"Table\(tableCount)\" table:style-name=\"\(style)\">" // l10n: no (XML)
+                + "<table:table-column table:number-columns-repeated=\"\(row.cells.count)\"/>\n" // l10n: no (XML)
         }
-
-        var result = openLists.reversed().map { "</text:\($0.element)></text:list>\n" }.joined()
-        tableCount += 1
-        result += "<table:table table:name=\"Table\(tableCount)\" table:style-name=\"\(name(of: .table(margin: indent.total)))\">" // l10n: no (XML)
-            + "<table:table-column table:number-columns-repeated=\"\(columns)\"/>\n" // l10n: no (XML)
-        for (place, row) in table.rows.enumerated() {
-            let isHeader = table.hasHeaderRow && place == 0
-            let cells = ExportTable.cells(of: row, columns: columns).map { cell in
-                "<table:table-cell table:style-name=\"\(name(of: .cell))\" office:value-type=\"string\">" // l10n: no (XML)
-                    + paragraph(style: isHeader ? .headerCell : .cell, indent: Look.Indent(), [ExportRun(cell)])
-                    + "</table:table-cell>"
-            }
-            let markup = "<table:table-row>\(cells.joined())</table:table-row>\n"
-            result += isHeader ? "<table:table-header-rows>\(markup)</table:table-header-rows>\n" : markup
+        if row.isHeader { result += "<table:table-header-rows>" }
+        result += "<table:table-row>"
+        for cell in row.cells {
+            result += "<table:table-cell table:style-name=\"\(name(of: .cell))\" office:value-type=\"string\">" // l10n: no (XML)
+                + paragraph(style: row.isHeader ? .headerCell : .cell, indent: Look.Indent(), [ExportRun(cell)])
+                + "</table:table-cell>"
         }
+        result += "</table:table-row>\n"
+        if row.isHeader { result += "</table:table-header-rows>\n" }
+        guard row.isLast else { return result }
         result += "</table:table>\n"
-
         for place in openLists.indices {
-            openLists[place].element = "list-header"
             openLists[place].wasInterrupted = true
             result += "<text:list text:style-name=\"\(openLists[place].style)\" text:continue-numbering=\"true\"><text:list-header>" // l10n: no (XML)
         }

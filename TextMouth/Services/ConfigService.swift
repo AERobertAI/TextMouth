@@ -129,7 +129,7 @@ final class ConfigService: ObservableObject {
         /// The calls the app makes.
         static var system: FileOperations {
             FileOperations(
-                write: { data, url in try data.write(to: url, options: .atomic) },
+                write: { data, url in try SavedFile.write(data, to: url) },
                 openForEvents: { path in Darwin.open(path, O_EVTONLY) },
                 close: { descriptor in _ = Darwin.close(descriptor) }
             )
@@ -477,6 +477,8 @@ final class ConfigService: ObservableObject {
         /// Whether the comments on a document are read after its text
         /// (`DocumentPreferences.readsComments`, DR15).
         var readsDocumentComments: Bool?
+        /// Whether slide headings say their numbers (DR16). On by default.
+        var readsSlideNumbers: Bool?
         /// Whether audiobooks' Library rows say who narrates them
         /// (`LibraryRowPreferences.showsNarrator`, FR121).
         var showsNarratorInLibraryRows: Bool?
@@ -669,6 +671,7 @@ final class ConfigService: ObservableObject {
             namesSpreadsheetColumns = fields.optionalFlag(.namesSpreadsheetColumns)
             readsHeadersAndFooters = fields.optionalFlag(.readsHeadersAndFooters)
             readsDocumentComments = fields.optionalFlag(.readsDocumentComments)
+            readsSlideNumbers = fields.optionalFlag(.readsSlideNumbers)
             showsNarratorInLibraryRows = fields.optionalFlag(.showsNarratorInLibraryRows)
             // Without reading this Mac's tables (review R3): decoding runs on
             // the main thread at every launch. A bare table name this platform
@@ -782,7 +785,7 @@ final class ConfigService: ObservableObject {
                 // Spreadsheets: whether each cell follows its column's name (FR58).
                 mirrored += sameNames([SpreadsheetPreferences.namesColumns.key, LibraryRowPreferences.showsNarrator.key])
                 // Documents: whether their headers and footers (DR16) and their comments (DR15) are read.
-                mirrored += sameNames([DocumentPreferences.readsHeadersAndFooters.key, DocumentPreferences.readsComments.key])
+                mirrored += sameNames(MarginReading.switches.map(\.key))
                 // Braille (FMT21): the table braille files are read and written with.
                 // And the braille file characters a BRF or BRL file is imported in (braillecodes).
                 mirrored += sameNames(["brailleTable", "brailleFileCode"])

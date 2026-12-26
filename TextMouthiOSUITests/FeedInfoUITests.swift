@@ -88,7 +88,7 @@ final class FeedInfoUITests: TextMouthUITestCase {
         let feed = try subscribeToTheStandInFeed(in: app)
         feed.press(forDuration: 1.5)
         let command = app.buttons["Feed Info…"]
-        XCTAssertTrue(command.waitForExistence(timeout: Self.patience), "The feed's row has no Feed Info…:\n\(app.debugDescription)")
+        XCTAssertTrue(command.appears(within: Self.patience), "The feed's row has no Feed Info…:\n\(app.debugDescription)")
         command.tap()
         XCTAssertTrue(
             app.navigationBars[StandInFeed.title].waitForExistence(timeout: Self.patience),
@@ -245,7 +245,7 @@ final class FeedInfoUITests: TextMouthUITestCase {
         // Its row, a downloaded book's now, offers the command, as a person holding the row down finds it.
         try downloadTheNewestEpisode(in: app).press(forDuration: 1.5)
         let command = app.buttons["Move to Library…"]
-        XCTAssertTrue(command.waitForExistence(timeout: Self.patience), "The downloaded episode's row has no Move to Library…:\n\(app.debugDescription)")
+        XCTAssertTrue(command.appears(within: Self.patience), "The downloaded episode's row has no Move to Library…:\n\(app.debugDescription)")
         command.tap()
 
         // The sheet: the Mac's heading and its line saying what moving does, then Move.
@@ -255,7 +255,7 @@ final class FeedInfoUITests: TextMouthUITestCase {
         assertOrder([heading, "Moves this episode into a library folder as a book you can edit; it leaves the feed", "Destination folder"], in: sheet)
         keepScreenshot(of: app, named: "Move to Library sheet")
         app.buttons["Move"].tap()
-        XCTAssertTrue(app.navigationBars[heading].waitForNonExistence(timeout: Self.patience), "Move left the sheet open:\n\(app.debugDescription)")
+        XCTAssertTrue(app.navigationBars[heading].disappears(within: Self.patience), "Move left the sheet open:\n\(app.debugDescription)")
 
         // The feed's folder lists the episode as its own item again, In Library, and the other as it was.
         XCTAssertTrue(
@@ -275,8 +275,8 @@ final class FeedInfoUITests: TextMouthUITestCase {
         let sheet = try openReaderSheet("Move to Library…", titled: heading, waitingFor: "Move", in: app)
         assertOrder([heading, "Cancel", "Move", "Destination folder"], in: sheet)
         app.buttons["Move"].tap()
-        XCTAssertTrue(app.navigationBars[heading].waitForNonExistence(timeout: Self.patience), app.debugDescription)
-        XCTAssertTrue(app.buttons["Play"].waitForExistence(timeout: Self.patience), "The paused reader was lost")
+        XCTAssertTrue(app.navigationBars[heading].disappears(within: Self.patience), app.debugDescription)
+        XCTAssertTrue(app.buttons["Play"].appears(within: Self.patience), "The paused reader was lost")
         tap(app.buttons["Book Actions"], until: app.buttons["Book Info"], in: app, what: "Book Actions after moving")
         XCTAssertFalse(app.buttons["Move to Library…"].exists, "The reader still offers to move a library book")
     }

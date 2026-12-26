@@ -185,7 +185,9 @@ final class ScreenOpeningUITests: TextMouthUITestCase {
         try requireSound("Sending keys to a web link's question")
         typealias Sample = FormattedTextVoiceOverUITests
         let book = try writeFileToSend(named: "\(Sample.linksTitle).md", data: Data(Sample.linksText.utf8))
-        let app = try launchIntoTheReader(sendingBookAt: book)
+        let notes = try noteFolder()
+        var read = Set<URL>()
+        let app = try launchIntoTheReader(sendingBookAt: book, environment: ["TEXTMOUTH_UI_KEYS": notes.path])
         try press(try showTextAsButton(in: app), expecting: "Formatted text", in: app)
         let link = app.webViews.firstMatch.links[Sample.linkWords]
         let question = app.alerts[Sample.linkQuestion]
@@ -193,10 +195,23 @@ final class ScreenOpeningUITests: TextMouthUITestCase {
         for (key, name) in keys {
             tap(link, until: question, in: app, what: "the web link")
             try waitUntilStill(app)
+            XCTAssertTrue(question.buttons[Sample.cancelTitle].isHittable, "No Cancel before \(name)")
+            XCTAssertTrue(question.buttons["Open"].isHittable, "No Open before \(name)")
             try pressHardwareKey(key, called: name)
-            XCTAssertTrue(question.waitForNonExistence(timeout: Self.patience), "\(name) left the question up:\n\(app.debugDescription)")
+            let closed = question.waitForNonExistence(timeout: Self.patience)
+            #if targetEnvironment(simulator)
+            // A successful send tells us only that XCTest took the event.
+            // Log what arrived even on failure, and count the actual Cancel
+            // actions. Dismissal alone could also mean Open failed to launch.
+            let met = try newNotes(in: notes, since: &read)
+            print("Web link question, \(name) met \(met)")
+            XCTAssertEqual(met.filter { $0 == "web link Cancel" }.count, 1,
+                           "\(name) did not press Cancel exactly once. The app noted \(met):\n\(app.debugDescription)")
+            #endif
+            XCTAssertTrue(closed, "\(name) left the question up:\n\(app.debugDescription)")
             // A browser needs a moment to come in front of TextMouth.
             XCTAssertFalse(app.wait(for: .runningBackground, timeout: 3), "\(name) opened the link")
+            XCTAssertFalse(question.exists, "\(name) asked again")
         }
     }
 
@@ -452,6 +467,68 @@ final class ScreenOpeningUITests: TextMouthUITestCase {
                       "The search field didn't have the keyboard: \(met)")
         #endif
         assertSearchStopped(in: app)
+    }
+
+    /// iOS keeps some keys for itself unless the app has a command for them, and tells nobody: Command-Comma (FR123) and
+    /// Command-Period (B332) did nothing until the app had one. So every other key with Command or Control that a screen
+    /// of the iPhone has by default is pressed here once, and the app must hear of it, under its own name. The Library's
+    /// list of shortcuts is in front, where none of them does anything.
+    func testEveryDefaultKeyReachesTheApp() throws {
+        /// The key whose label is `name`: a letter or a digit, whose usages run from A to Z and on from 1 to 9, or a named one.
+        func key(_ name: String) -> UIKeyboardHIDUsage? {
+            let named: [String: UIKeyboardHIDUsage] = [
+                "Left Arrow": .keyboardLeftArrow, "Right Arrow": .keyboardRightArrow, "Up Arrow": .keyboardUpArrow,
+                "Down Arrow": .keyboardDownArrow, "Delete": .keyboardDeleteOrBackspace, "Tab": .keyboardTab, "Minus": .keyboardHyphen,
+                "Plus": .keyboardEqualSign, "Left Bracket": .keyboardOpenBracket, "Right Bracket": .keyboardCloseBracket,
+            ]
+            let places = "ABCDEFGHIJKLMNOPQRSTUVWXYZ123456789".map(String.init)
+            return named[name] ?? places.firstIndex(of: name).flatMap {
+                UIKeyboardHIDUsage(rawValue: UIKeyboardHIDUsage.keyboardA.rawValue + $0)
+            }
+        }
+        /// A chord's modifiers, their names as the app orders them, its letters and digits, and its other keys.
+        let chords: [(XCUIElement.KeyModifierFlags, String, String, [String])] = [
+            (.command, "Command", "ABCEFIKLOPRSVXZ123456789",
+             ["Left Arrow", "Right Arrow", "Up Arrow", "Down Arrow", "Delete", "Minus", "Left Bracket", "Right Bracket"]),
+            ([.command, .shift], "Shift + Command", "BEFHIMNOPRTZ", ["Up Arrow", "Down Arrow", "Plus"]),
+            ([.command, .option], "Option + Command", "BFGNRSZ", ["Up Arrow", "Down Arrow"]),
+            ([.command, .option, .shift], "Option + Shift + Command", "B", []),
+            (.control, "Control", "C", ["Tab"]),
+            ([.control, .shift], "Control + Shift", "", ["Tab"]),
+        ]
+        let notes = try noteFolder()
+        let app = try launchIntoTheReader(environment: ["TEXTMOUTH_UI_KEYS": notes.path])
+        let library = app.navigationBars["Library"], shortcuts = app.navigationBars["Shortcuts"]
+        tap(app.navigationBars.buttons.element(boundBy: 0), until: library, in: app, what: "Back")
+        try waitUntilStill(app)
+        // It also sends the launch's first Command key.
+        typeCommandKey("/", in: app)
+        assertStaysOpen(shortcuts, in: app)
+        try waitUntilStill(app)
+
+        var read = Set<URL>()
+        _ = try newNotes(in: notes, since: &read)
+        var unheard: [String] = []
+        for (modifiers, names, letters, others) in chords {
+            for name in letters.map(String.init) + others {
+                let chord = "\(names) + \(name)"
+                try pressHardwareKey(try XCTUnwrap(key(name), name), called: chord, modifiers: modifiers)
+                // The app can still be about to get the press.
+                var met: [String] = []
+                let deadline = Date().addingTimeInterval(3)
+                repeat {
+                    met += try newNotes(in: notes, since: &read)
+                    if met.isEmpty { RunLoop.current.run(until: Date().addingTimeInterval(0.1)) }
+                } while met.isEmpty && Date() < deadline
+                if met.contains(where: { $0.hasPrefix("\(chord):") }) { continue }
+                let isInFront = app.state == .runningForeground
+                unheard.append("\(chord), noted: \(met)\(isInFront ? "" : ", and it left the app")")
+                // Left in the background, the app would hear of none of the keys after it.
+                if !isInFront { app.activate() }
+            }
+        }
+        XCTAssertEqual(unheard, [], "The app never heard of these keys")
+        XCTAssertTrue(shortcuts.exists, "A key closed the list:\n\(app.debugDescription)")
     }
 
     /// Back to the Library with one book and a search that waits for Stop.

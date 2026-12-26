@@ -9,8 +9,8 @@ import TextMouthBase
 // not the tree. These three classes are that tree, with exactly the part of
 // Foundation's interface those readers use, so that the same reader files
 // compile for both apps: on iOS, `Platform/iOS/Parsers/XMLTree+iOS.swift`
-// names them `XMLDocument`, `XMLElement`, and `XMLNode`, and the Mac goes on
-// using Foundation's own tree, which these classes only imitate.
+// names them `XMLDocument`, `XMLElement`, and `XMLNode`. The Mac reads EPUB
+// with Foundation's tree. Both apps repair feeds with this one (B300).
 //
 // How the tree is read, and where it differs from Foundation's, is written
 // beside the readers (`PortableXMLBuilder.swift`); the XPath subset is in
@@ -22,8 +22,7 @@ import TextMouthBase
 /// What the portable tree refuses, beyond the errors it takes over from
 /// `XMLParser`.
 package enum PortableXMLError: LocalizedError, LogDescribing, Equatable {
-    /// The document nests elements deeper than
-    /// `PortableXMLDocument.maximumDepth`.
+    /// The document nests elements deeper than its builder allows.
     case tooDeep
     /// `nodes(forXPath:)` was given an expression outside the subset the
     /// readers use (`PortableXMLPath`): it is refused, never read as
@@ -227,10 +226,28 @@ package class PortableXMLElement: PortableXMLNode {
 package final class PortableXMLDocument: PortableXMLNode {
     /// How deeply elements may nest. Foundation reads a document nested
     /// thousands of levels deep; a document deeper than this is refused
-    /// with `PortableXMLError.tooDeep` instead, since no book, feed, or
-    /// subscription list nests that deep and a crafted one could use the
-    /// depth to exhaust memory or the stack.
+    /// with `PortableXMLError.tooDeep` instead. Feed repair has its own
+    /// limit because its consumers walk the tree without recursion.
     package static let maximumDepth = 512
+
+    /// Room for the 5,000-level damaged feeds and outlines in B300, with a
+    /// finite ceiling checked before the repair parser builds its tree.
+    package static let maximumFeedDepth = 8_192
+
+    /// Repair a feed or OPML list after its streaming read failed. Foundation
+    /// can exhaust a worker's stack while tidying, before the caller even
+    /// gets a tree to dismantle. The portable repair uses MarkupGuard, never
+    /// loads external entities and releases its nodes iteratively. On failure
+    /// the caller reports the original fault and line from the streaming read.
+    package init?(repairingFeed data: Data) {
+        super.init(kind: .document)
+        let builder = PortableXMLTreeBuilder(document: self, mode: .feedRepair)
+        do {
+            try PortableXMLLenientReader.read(data, into: builder)
+        } catch {
+            return nil
+        }
+    }
 
     /// Read `xmlString`, handed over as its UTF-8 bytes. Both readers honor
     /// the document's XML declaration, as Foundation's `XMLDocument` does: a
@@ -253,17 +270,17 @@ package final class PortableXMLDocument: PortableXMLNode {
     ///   leniently either), or `PortableXMLError.tooDeep`.
     package init(data: Data, options: Options = []) throws {
         super.init(kind: .document)
-        let tidy = options.contains(.documentTidyXML)
+        let mode: PortableXMLTreeBuilder.Mode = options.contains(.documentTidyXML) ? .tidy : .strict
         do {
-            try PortableXMLStrictReader.read(data, into: PortableXMLTreeBuilder(document: self, isTidy: tidy))
+            try PortableXMLStrictReader.read(data, into: PortableXMLTreeBuilder(document: self, mode: mode))
         } catch let error as PortableXMLError where error == .tooDeep {
             // A tidy reading would meet the same depth.
             throw error
         } catch {
-            guard tidy else { throw error }
+            guard mode == .tidy else { throw error }
             // Start again from an empty document.
             setChildren(nil)
-            try PortableXMLLenientReader.read(data, into: PortableXMLTreeBuilder(document: self, isTidy: true))
+            try PortableXMLLenientReader.read(data, into: PortableXMLTreeBuilder(document: self, mode: mode))
         }
     }
 

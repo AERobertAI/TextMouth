@@ -45,6 +45,7 @@ extension FolderOperationConflict: LocalizedError {
             // Translators: Error shown when a folder edit is refused because its location is not a safe library path. %@ is the location, in straight double quotes.
             return InterfaceText.line("folderOperationConflict.invalidPath.location", "\(Self.quoted(path)) is not a valid library folder location.")
         case .folderNotFound:
+            if ThisDevice.isPhone { return FolderSettingsWording.folderGone }
             // Translators: Error shown when a folder edit is refused because the folder is gone from the library.
             return InterfaceText.line("folderOperationConflict.folderNotFound", "The folder is no longer in the library. It may have been moved, renamed, or deleted in another window.")
         case .destinationNotFound(let path):

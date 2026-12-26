@@ -54,7 +54,7 @@ extension InterfaceLanguage {
     /// be such a number. Every other character stays as it was, so "1,5" in the United States fails to read too, and is
     /// never 15.
     package static func decimalInput(_ text: String, person: Locale = current.locale) -> String {
-        let visible = text.filter { !$0.unicodeScalars.allSatisfy(\.properties.isBidiControl) }
+        let visible = text.filter { !$0.isDirectionControl }
         let typed = String(visible.map { character in
             // Only decimal digits, excluding fractions, superscripts and other numeric symbols.
             guard !character.isASCII, character.unicodeScalars.count == 1,

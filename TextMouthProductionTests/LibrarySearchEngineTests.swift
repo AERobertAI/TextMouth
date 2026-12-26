@@ -202,6 +202,10 @@ final class LibrarySearchEngineTests: XCTestCase {
                 .joined(separator: "\n\n")))
         }
         let library = try makeLibrary(books)
+        // A shorter list would silently omit books from every comparison,
+        // and a longer one would have no corpus for its extra entries.
+        XCTAssertEqual(library.books.count, books.count, "Each random book needs a search corpus")
+        let corpora = zip(books, library.books).map { corpus(markdown: $0.markdown, title: $1.title) }
         var compared = 0
         for round in 0..<120 {
             let source = books[round % books.count].markdown
@@ -215,8 +219,8 @@ final class LibrarySearchEngineTests: XCTestCase {
             for matchCase in [false, true] {
                 let options = TextSearchOptions(matchCase: matchCase, isRegularExpression: false)
                 let found = search(query, options, in: library)
-                for (index, book) in library.books.enumerated() {
-                    let expected = oracle(query, options, markdown: books[index].markdown, title: book.title)
+                for (book, text) in zip(library.books, corpora) {
+                    let expected = oracle(query, options, in: text)
                     XCTAssertEqual(
                         found.results[book.id]?.matches ?? [], expected,
                         "round \(round), query \(query.unicodeScalars.map { String($0.value, radix: 16) }), match case \(matchCase), \(book.title)"
@@ -638,17 +642,25 @@ final class LibrarySearchEngineTests: XCTestCase {
         return Found(outcome: outcome, results: results.withLock { $0 })
     }
 
-    /// What Search in Book finds in the book whose content.md is `markdown`:
-    /// the reader's chapters, parsed as the reader parses them, with its
-    /// headings, searched by Search in Book's engine.
+    /// What Search in Book finds in the book whose content.md is `markdown`.
     private func oracle(_ query: String, _ options: TextSearchOptions, markdown: String, title: String) -> [BookSearchResult] {
+        oracle(query, options, in: corpus(markdown: markdown, title: title))
+    }
+
+    /// What Search in Book reads of the book whose content.md is `markdown`:
+    /// the reader's chapters, parsed as the reader parses them, with its headings.
+    private func corpus(markdown: String, title: String) -> BookSearchCorpus {
         let content = MarkdownCacheService.parseMultiChapterMarkdown(markdown, bookTitle: title, bookAuthor: "Test")
-        let corpus = BookSearchCorpus(
+        return BookSearchCorpus(
             chapterTexts: content.chapters.map(\.text),
             chapterTitles: content.chapters.map(\.title),
             headings: content.allHeadings,
             bookTitle: title
         )
+    }
+
+    /// What Search in Book's engine finds in `corpus`.
+    private func oracle(_ query: String, _ options: TextSearchOptions, in corpus: BookSearchCorpus) -> [BookSearchResult] {
         guard case .matches(let results, _) = (try? BookSearchEngine.search(
             query: query, options: options, in: corpus, limit: 100_000, isCancelled: { false }
         )) ?? .matches([], isTruncated: false) else { return [] }

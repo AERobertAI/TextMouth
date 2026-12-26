@@ -96,7 +96,7 @@ Part of [TextMouth's documentation](../../README.md).
 - **When to remove it.**
   `PhoneTextFieldScalingTests.testSwiftUIStillLeavesTheDynamicTypeSwitchOff` fails once SwiftUI turns the switch on.
   Then delete the `Accepted` values, their uses in `ScreenOrderUITests` and `SearchUITests`, and the canary.
-- The finding came and went from one launch to the next (A11Y-GOTO), so `testTheGoToSheetHasTheSpecsOrder` launches and audits Go To once, and the old test that audited it on five launches in a row is gone.
+- The finding came and went from one launch to the next (A11Y-GOTO), so `testTheGoToSheetHasTheSpecsOrder` audits Go To once, and the old test that audited it on five launches in a row is gone.
 
 ## Audits that report without failing
 <!-- id: audits-that-report-without-failing; keys: soft audit, report only, XCTAttachment, warning; src: TextMouthiOSUITests/TextMouthUITestCase.swift, TextMouthiOSUITests/LibraryUITests.swift, TextMouthiOSUITests/ScreenOrderUITests.swift, TextMouthiOSUITests/SearchUITests.swift, TextMouthiOSUITests/LargeTextUITests.swift -->
@@ -129,7 +129,9 @@ Part of [TextMouth's documentation](../../README.md).
     It accepts the system parts and `librarySummary`, and, scrolled, the three nameless findings.
   - `testSettingsHoldsAtTheLargestText` audits Settings as it first appears and then scrolled two screens down.
     A list lays its rows out lazily and a swipe's momentum carries on after the swipe returns, so the audit must not read it mid-scroll.
-    The test first scrolls the whole list to its end and back, each way until a swipe moves nothing (`scrollThroughTheList`), so every row is made, then before each audit waits for a still screen (`waitUntilStill`): each labeled element's label and frame the same on two reads half a second apart.
+    The test first scrolls the whole list to its end and back (`scrollThroughTheList`), so every row is made.
+    It swipes to the end until a swipe moves nothing, taps the clock, which brings the list to its top, and swipes there until one moves nothing.
+    Before each audit it waits for a still screen (`waitUntilStill`): each labeled element's label and frame the same on two reads half a second apart.
     It accepts the title, `brailleCaption`, and `unnamedUnsupported`, and, scrolled, the other two nameless findings.
     Switch labels and captions take `phoneWholeWords`, a point of line spacing that leaves each frame taller than its words, since a frame that fit its words exactly was read as clipped in some runs.
     `PhoneValueRow` stacks the value under the name at these sizes, and the screenshots show nothing cut or overlapped.

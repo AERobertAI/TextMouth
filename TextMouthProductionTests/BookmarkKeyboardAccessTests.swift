@@ -799,10 +799,18 @@ final class BookmarkKeyboardAccessTests: XCTestCase {
         if standingOnField { VoiceOverLanding.shared.voiceOverLanded(on: field) }
         let before = VoiceOverLanding.shared.arrivalCount(of: window)
         XCTAssertTrue(try pressKeyAsInASheet(.escape, in: view))
-        XCTAssertTrue(waitUntil {
+        // Attaching the new list queues its arrival for the next main turn.
+        // On a cold host the layout itself can exhaust waitUntil's deadline
+        // before the queue gets that turn. Do the layout before timing the
+        // callback, still holding the old field and still requiring both.
+        view.layoutSubtreeIfNeeded()
+        let arrived = waitUntil {
+            // A hidden panel needs an explicit layout for deferred changes too.
             view.layoutSubtreeIfNeeded()
-            return VoiceOverLanding.shared.arrivalCount(of: window) > before && self.list(in: view) != nil
-        })
+            return VoiceOverLanding.shared.arrivalCount(of: window) > before && self.list(in: view)?.window === window
+        }
+        XCTAssertTrue(arrived, "Escape left list=\(list(in: view) != nil), "
+                      + "arrivals=\(before) to \(VoiceOverLanding.shared.arrivalCount(of: window))")
         return window
     }
 

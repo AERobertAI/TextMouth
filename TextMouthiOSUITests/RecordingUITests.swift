@@ -61,7 +61,7 @@ final class RecordingUITests: TextMouthUITestCase {
         let sheet = app.navigationBars["New Recording"]
         assertStaysOpen(sheet, in: app)
         try pressHardwareEscape()
-        XCTAssertTrue(sheet.waitForNonExistence(timeout: Self.patience), "Escape left New Recording open")
+        XCTAssertTrue(sheet.disappears(within: Self.patience), "Escape left New Recording open")
         XCTAssertTrue(app.navigationBars["Library"].appears(within: Self.patience))
         XCTAssertFalse(app.alerts.firstMatch.exists)
     }

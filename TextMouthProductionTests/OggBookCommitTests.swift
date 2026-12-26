@@ -1,6 +1,7 @@
 import Combine
 import XCTest
 @testable import TextMouth
+@testable import TextMouthBase
 @testable import TextMouthParsers
 
 /// A folder book's Ogg conversion judges the book's saved index before it
@@ -95,6 +96,28 @@ final class OggBookCommitTests: XCTestCase {
         }
     }
 
+    /// A manifest midway through an edit cannot follow the tracks yet.
+    /// Keep the index, the manifest and the originals together until it can.
+    func testAConversionWaitsForAReadableManifest() throws {
+        let world = try makeIntegrationWorld("Track names not ready")
+        let (book, folder) = try makeJunkBook(in: world, index: true)
+        let index = TextMouthPaths.contentIndexPath(in: book.tmbDirectory)
+        let before = try Data(contentsOf: index)
+        let manifest = folder.appendingPathComponent(AudioManifest.fileName)
+        let unfinished = Data(#"{"order":["01.ogg","#.utf8)
+        try unfinished.write(to: manifest)
+        let names = OggTestFixtures.names(in: folder)
+        let conversions = try makeConversions(in: folder)
+
+        XCTAssertThrowsError(try LibraryViewModel.commitTracks(conversions, of: book, folder: folder)) { error in
+            XCTAssertEqual((error as? CocoaError)?.code, .fileReadCorruptFile)
+        }
+
+        XCTAssertEqual(OggTestFixtures.names(in: folder), names)
+        XCTAssertEqual(try Data(contentsOf: index), before)
+        XCTAssertEqual(try Data(contentsOf: manifest), unfinished)
+    }
+
     /// A commit that fails once it has written the index, before the book's
     /// record (a full disk), puts the index back with the files' names: no
     /// load doubts an index for files that are gone, so the book would have
@@ -113,6 +136,125 @@ final class OggBookCommitTests: XCTestCase {
 
         XCTAssertEqual(OggTestFixtures.names(in: folder), Self.trackNames)
         XCTAssertEqual(try Data(contentsOf: index), before, "The index names files that are gone")
+    }
+
+    /// The new index is on disk when the record write fails. A second
+    /// failure can stop the old index going back too (B315).
+    func testASecondFailureWritingTheIndexKeepsItsConvertedTracks() throws {
+        try checkInterruptedRollback(lockIndex: true)
+    }
+
+    /// The index can go back while the manifest still names the converted
+    /// tracks. Keep both sets until the journal can put the names right.
+    func testASecondFailureWritingTheManifestKeepsItsConvertedTracks() throws {
+        try checkInterruptedRollback(lockIndex: false)
+    }
+
+    /// Write the converted index, then lock the file that the undo will
+    /// have to write. Once it is unlocked, run the same recovery as at launch.
+    private func checkInterruptedRollback(lockIndex: Bool) throws {
+        let world = try makeIntegrationWorld("Track rollback")
+        let (book, folder) = try makeJunkBook(in: world, index: true)
+        let indexURL = TextMouthPaths.contentIndexPath(in: book.tmbDirectory)
+        let manifest = folder.appendingPathComponent(AudioManifest.fileName)
+        try JSONEncoder().encode(["order": Self.trackNames]).write(to: manifest)
+        let locked = lockIndex ? indexURL : manifest
+        let conversions = try makeConversions(in: folder)
+        let journal = try XCTUnwrap(AudioConversionJournal.begin(
+            for: book.id, conversions, in: folder, folder: makeSandboxDirectory("CheckedConversion")
+        ))
+        let converted = ["01.m4a", "02.m4a", "03.m4a"]
+        let files = FileManager.default
+        defer { try? files.setAttributes([.immutable: false], ofItemAtPath: locked.path) }
+
+        XCTAssertThrowsError(try LibraryViewModel.commitTracks(conversions, of: book, folder: folder) { _, index in
+            // Match BookInfo's date format so launch can read the new index.
+            let encoder = JSONEncoder()
+            encoder.dateEncodingStrategy = .iso8601
+            try encoder.encode(index).write(to: indexURL, options: .atomic)
+            try files.setAttributes([.immutable: true], ofItemAtPath: locked.path)
+            throw CocoaError(.fileWriteOutOfSpace)
+        }) { error in
+            XCTAssertEqual((error as? CocoaError)?.code, .fileWriteOutOfSpace)
+        }
+
+        // Every path still in either file must work before the next launch.
+        let index = try XCTUnwrap(try BookInfo.load(from: book.tmbDirectory).contentIndex)
+        let expected = lockIndex ? converted : Self.trackNames
+        XCTAssertEqual(index.chapters.compactMap(\.audioFilePath), expected)
+        XCTAssertEqual(AudioManifest.read(inAudioFolder: folder)?.manifest.order, converted)
+        for name in converted + Self.trackNames {
+            XCTAssertTrue(files.fileExists(atPath: folder.appendingPathComponent(name).path), name)
+        }
+
+        try files.setAttributes([.immutable: false], ofItemAtPath: locked.path)
+        try journal.settle(book, access: .live)
+        XCTAssertEqual(AudioManifest.read(inAudioFolder: folder)?.manifest.order, expected)
+        XCTAssertEqual(OggTestFixtures.names(in: folder), (expected + [AudioManifest.fileName]).sorted())
+        let originals = lockIndex
+            ? ImportAudioConverter.keptOriginals(inPackage: book.tmbDirectory)
+            : Self.trackNames.map { folder.appendingPathComponent($0) }
+        XCTAssertEqual(originals.map(\.lastPathComponent), Self.trackNames)
+        for file in originals { XCTAssertEqual(try Data(contentsOf: file), Data("not audio".utf8)) }
+        XCTAssertFalse(files.fileExists(atPath: journal.url.path))
+    }
+
+    /// A track the listener already had can have exactly the same size and
+    /// modification date as a converted file. After a stop, only the file
+    /// that actually took a final name may be removed (FU107).
+    func testRecoveryLeavesAnUnrelatedFileWithTheSameStampAlone() throws {
+        let world = try makeIntegrationWorld("Same track stamp")
+        let (book, folder) = try makeJunkBook(in: world, index: true)
+        let conversions = try makeConversions(in: folder)
+        defer { ImportAudioConverter.discard(Array(conversions.dropFirst())) }
+        let hidden = try XCTUnwrap(conversions.first)
+        let other = folder.appendingPathComponent("01.m4a")
+        let own = Data("unrelated".utf8)
+        try own.write(to: other)
+        for file in [other, hidden.converted] {
+            try FileManager.default.setAttributes(
+                [.modificationDate: Date(timeIntervalSince1970: 1_700_000_000)], ofItemAtPath: file.path
+            )
+        }
+        XCTAssertEqual(FileStamp(of: other), FileStamp(of: hidden.converted))
+        let journal = try XCTUnwrap(AudioConversionJournal.begin(
+            for: book.id, [hidden], in: folder, folder: makeSandboxDirectory("MatchingTimes")
+        ))
+        let named = try ImportAudioConverter.givingFinalName(hidden)
+        XCTAssertEqual(named.converted.lastPathComponent, "01 2.m4a")
+
+        try journal.settle(book, access: .live)
+
+        XCTAssertEqual(try Data(contentsOf: other), own)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: named.converted.path))
+        XCTAssertEqual(try Data(contentsOf: hidden.source), Data("not audio".utf8))
+    }
+
+    /// When the index already names the converted track, recovery would
+    /// move the old one among the originals. A replacement is not ours.
+    func testRecoveryDoesNotMoveAReplacementSourceWithTheSameStamp() throws {
+        let world = try makeIntegrationWorld("Changed track")
+        let (book, folder) = try makeJunkBook(in: world, index: true)
+        let conversions = try makeConversions(in: folder)
+        let source = try XCTUnwrap(conversions.first?.source)
+        let date = Date(timeIntervalSince1970: 1_700_000_000)
+        let files = FileManager.default
+        try files.setAttributes([.modificationDate: date], ofItemAtPath: source.path)
+        let before = try XCTUnwrap(FileStamp(of: source))
+        let journal = try XCTUnwrap(AudioConversionJournal.begin(
+            for: book.id, conversions, in: folder, folder: makeSandboxDirectory("ReplacedSource")
+        ))
+        let committed = try XCTUnwrap(LibraryViewModel.commitTracks(conversions, of: book, folder: folder))
+        let replacement = Data("different".utf8)
+        try replacement.write(to: source, options: .atomic)
+        try files.setAttributes([.modificationDate: date], ofItemAtPath: source.path)
+        XCTAssertEqual(FileStamp(of: source), before)
+
+        try journal.settle(book, access: .live)
+
+        XCTAssertEqual(try Data(contentsOf: source), replacement)
+        for file in committed.named { XCTAssertTrue(files.fileExists(atPath: file.converted.path)) }
+        XCTAssertEqual(ImportAudioConverter.keptOriginals(inPackage: book.tmbDirectory).count, conversions.count - 1)
     }
 
     // MARK: - Helpers

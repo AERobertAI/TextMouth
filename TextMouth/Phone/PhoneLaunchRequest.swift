@@ -64,6 +64,9 @@ import TextMouthParsers
 /// With `heldSearchVariable`, Search Library's searches go on until they are stopped, so that a UI test has the time to
 /// stop one (FR123).
 ///
+/// With `stillVariable`, the screen changes at once, without UIKit's animations, so that a UI test of what a screen holds
+/// doesn't wait for each to end (TL93).
+///
 /// With `inboxVariable`, the folder named stands for the app's Inbox, where iOS puts what another app sends, so that a UI
 /// test sees what becomes of a file whose import fails (B274).
 ///
@@ -150,6 +153,14 @@ enum PhoneLaunchRequest {
     /// Whether `environment` asks for searches that go on, in a sandbox alone.
     static func holdsSearches(_ environment: [String: String]) -> Bool {
         runsInSandbox(environment) && environment[heldSearchVariable] == "1"
+    }
+
+    /// "1": the screen changes without animations (TL93).
+    static let stillVariable = "TEXTMOUTH_UI_STILL"
+
+    /// Whether `environment` asks for a screen without animations, in a sandbox alone.
+    static func keepsTheScreenStill(_ environment: [String: String]) -> Bool {
+        runsInSandbox(environment) && environment[stillVariable] == "1"
     }
 
     /// An absolute path: the folder that stands for the app's Inbox (B274).

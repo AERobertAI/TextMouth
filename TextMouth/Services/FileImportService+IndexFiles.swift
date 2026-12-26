@@ -23,6 +23,12 @@ struct IndexFileWithoutBookError: LocalizedError, Equatable {
     }
 }
 
+/// A correction that arrived without its WavPack recording. Both apps
+/// tell the listener which other file to choose (B305).
+struct LoneWavPackCorrection: LogDescribing {
+    var logDescription: String { "A correction file needs its WavPack file." } // l10n: no (debug log)
+}
+
 extension FileImportService {
     /// What choosing a file with Open Book… does, which the file alone cannot
     /// tell: a book's index file stands for its whole folder on the Mac,
@@ -42,9 +48,12 @@ extension FileImportService {
     /// What to do with the file chosen at `url`; `onPhone` says the file is
     /// the only one of its book the app can read.
     static func indexFileAction(for url: URL, onPhone: Bool) -> IndexFileAction {
-        // A BARD index chosen by itself cannot bring its BRF volumes.
-        // Folder imports and package files found inside them stay on their usual route.
-        if onPhone, BardBraillePackage.isPackageName(url.lastPathComponent), !FolderContents.isFolder(url) {
+        // A picked file brings neither a BARD index's volumes nor a
+        // DAISY navigation file's SMIL, text or audio. Without its SMIL
+        // the DAISY reader would accept the headings as the book (B310).
+        let name = url.lastPathComponent
+        if onPhone, BardBraillePackage.isPackageName(name) || DAISYParser.isNCCFileName(name),
+           !FolderContents.isFolder(url) {
             return .refuseChooseTheFolder
         }
         // The name alone turns away almost every file, without opening it.
@@ -80,14 +89,12 @@ extension FileImportService {
         #endif
         switch indexFileAction(for: url, onPhone: onPhone) {
         case .importAsFile:
-            #if os(iOS)
             // Matching corrections have already been kept beside their audio.
             if url.pathExtension.lowercased() == OwnAudioFormat.wavPack.companionExtension, !isFolder(url) {
                 return try ImportRun.perform(importing: url.lastPathComponent, observer: observer) { _ in
-                    throw PhoneImportRefusal.correctionFile
+                    throw LoneWavPackCorrection()
                 }
             }
-            #endif
             return try importFileWithReport(from: url, toFolder: folderPath, observer: observer)
         case .importFolder(let folder):
             return try importFileWithReport(from: folder, toFolder: folderPath, observer: observer)

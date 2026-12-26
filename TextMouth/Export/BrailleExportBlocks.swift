@@ -42,9 +42,20 @@ package enum BrailleExportBlocks {
     ///   that no program has parted into pages says only that it begins with
     ///   page 1, and its number would stand on every braille page.
     package static func printBlocks(of document: ExportDocument, includesPages: Bool = true) -> [BraillePrintBlock] {
-        let blocks = everyBlock(of: document, includesPages: includesPages)
-        let hasOnePage = blocks.reduce(0) { $0 + $1.pagesBefore.count } == 1
-        return hasOnePage ? everyBlock(of: document, includesPages: false) : blocks
+        var blocks = everyBlock(of: document, includesPages: includesPages)
+        guard includesPages, let only = blocks.firstIndex(where: { !$0.pagesBefore.isEmpty }),
+              blocks[only].pagesBefore.count == 1, only == blocks.lastIndex(where: { !$0.pagesBefore.isEmpty }) else {
+            return blocks
+        }
+        // A lone marker before a block (usually the book's title) can
+        // simply be removed. Only an inline break needs the original
+        // runs joined again. Release the first pass before making them.
+        if blocks[only].isContinuation {
+            blocks.removeAll()
+            return everyBlock(of: document, includesPages: false)
+        }
+        blocks[only].pagesBefore = []
+        return blocks
     }
 
     /// The blocks of `document`, with its pages when it `includesPages`. The

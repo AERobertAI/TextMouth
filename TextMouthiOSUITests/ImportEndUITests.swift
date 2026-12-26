@@ -85,7 +85,7 @@ final class ImportEndUITests: TextMouthUITestCase {
         XCTAssertFalse(alert.exists, "The alert shows beside the question")
         keepScreenshot(of: app, named: "An archive's question")
         app.buttons["No Thanks"].tap()
-        XCTAssertTrue(question.waitForNonExistence(timeout: Self.patience), "The answer never closed the question:\n\(app.debugDescription)")
+        XCTAssertTrue(question.disappears(within: Self.patience), "The answer never closed the question:\n\(app.debugDescription)")
 
         for title in ["Tide Tables", "Deck Notes"] {
             XCTAssertTrue(button(beginning: title, in: app).appears(within: Self.patience), "\(title) is not in the Library:\n\(app.debugDescription)")
@@ -122,9 +122,11 @@ final class ImportEndUITests: TextMouthUITestCase {
         XCTAssertTrue(FileManager.default.fileExists(atPath: file.path), "The file is gone after Keep")
 
         openSettings(in: app)
-        let question = app.alerts[name]
+        // The question has the title of its list in Settings, since its words begin with the file's name: said once.
+        let question = app.alerts["Files Not Imported"]
         try pressInSettings(name, until: question, in: app)
         keepScreenshot(of: app, named: "A sent file in Settings")
+        XCTAssertEqual(question.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", name)).count, 1, question.debugDescription)
         question.buttons["Remove"].tap()
         XCTAssertTrue(app.buttons[name].waitForNonExistence(timeout: Self.patience), "Settings still lists the file")
         XCTAssertFalse(FileManager.default.fileExists(atPath: file.path), "Remove left the file")

@@ -660,6 +660,19 @@ final class LibraryIndexPersistenceTests: XCTestCase {
         XCTAssertTrue(LibraryPersistenceService.saveAndWait(here))
         XCTAssertEqual(try Data(contentsOf: file), try LibraryIndexSandbox.encoded(here))
         XCTAssertEqual(try changedIndexes(beside: file), [foreign])
+
+        // A single copy under the name "latest" would pass the check
+        // above and then disappear as soon as the other Mac wrote again.
+        let copies = LibraryPersistenceService.changedIndexCopies(of: file)
+        XCTAssertEqual(try Data(contentsOf: copies.first), foreign)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: copies.latest.path))
+        let second = try LibraryIndexSandbox.encoded(Library(folders: [BookFolder(name: "Changed elsewhere")]))
+        try second.write(to: file, options: .atomic)
+        here.folders.append(BookFolder(name: "Another change here"))
+        XCTAssertTrue(LibraryPersistenceService.saveAndWait(here))
+        XCTAssertEqual(try Data(contentsOf: copies.first), foreign)
+        XCTAssertEqual(try Data(contentsOf: copies.latest), second)
+        XCTAssertEqual(try Data(contentsOf: file), try LibraryIndexSandbox.encoded(here))
     }
 
     /// A library that arrived between a missing load and the very first
@@ -766,7 +779,8 @@ final class LibraryIndexPersistenceTests: XCTestCase {
     }
 
     /// No read permission on the file still allows a link in its folder.
-    /// The link must outlive the atomic save, preserving the original.
+    /// The link must outlive the atomic save, preserving the original, and
+    /// the next launch must be able to read what was saved (B333).
     @MainActor
     func testUnreadableReplacementSurvivesBesideTheLocalSave() throws {
         try XCTSkipIf(getuid() == 0, "the superuser can read the fixture")
@@ -780,7 +794,7 @@ final class LibraryIndexPersistenceTests: XCTestCase {
         let local = LibraryIndexSandbox.sampleLibrary()
         XCTAssertTrue(LibraryPersistenceService.saveAndWait(local))
         let copies = LibraryIndexQuarantine.existingCopies(of: file, marker: LibraryPersistenceService.changedIndexMarker)
-        for copy in copies + [file] { LibraryIndexSandbox.makeReadable(copy) }
+        for copy in copies { LibraryIndexSandbox.makeReadable(copy) }
         XCTAssertEqual(try changedIndexes(beside: file), [foreign])
         XCTAssertEqual(try Data(contentsOf: file), try LibraryIndexSandbox.encoded(local))
     }
@@ -805,7 +819,6 @@ final class LibraryIndexPersistenceTests: XCTestCase {
             let local = Library(folders: [BookFolder(name: "Readable \(isReadable)")])
             LibraryPersistenceService.save(local)
             LibraryPersistenceService.flushPendingSave()
-            LibraryIndexSandbox.makeReadable(file)
             XCTAssertFalse(center.hasUnsavedChanges)
             XCTAssertEqual(try Data(contentsOf: file), try LibraryIndexSandbox.encoded(local))
             XCTAssertEqual(try Data(contentsOf: copies.first), earlier)

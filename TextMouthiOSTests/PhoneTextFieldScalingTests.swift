@@ -55,8 +55,11 @@ final class PhoneTextFieldScalingTests: XCTestCase {
     /// hosted in the app, which always has one), and waits for SwiftUI to make
     /// its UIKit views. A form makes the views of the rows its window shows
     /// only, so a test that counts a row near a long form's end gives a
-    /// `height` taller than a phone's 844 points.
-    private func host(_ view: some View, height: CGFloat = 844) throws -> UIHostingController<AnyView> {
+    /// `height` taller than a phone's 844 points. The wait ends with
+    /// `isShown`, for a test that waits for something to be there.
+    private func host(
+        _ view: some View, height: CGFloat = 844, until isShown: (UIView) -> Bool = { _ in false }
+    ) throws -> UIHostingController<AnyView> {
         let scene = try XCTUnwrap(
             UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first,
             "The test host has no window scene"
@@ -67,17 +70,8 @@ final class PhoneTextFieldScalingTests: XCTestCase {
         window.rootViewController = controller
         window.isHidden = false
         windows.append(window)
-        settle(controller)
+        settle(controller.view, passes: 4, of: 0.15) { isShown(controller.view) }
         return controller
-    }
-
-    /// Lets SwiftUI lay the view out and the main queue run what it was given.
-    private func settle(_ controller: UIViewController) {
-        for _ in 0..<4 {
-            controller.view.setNeedsLayout()
-            controller.view.layoutIfNeeded()
-            RunLoop.main.run(until: Date().addingTimeInterval(0.15))
-        }
     }
 
     /// Recovery has long file names and a loss warning. The real sheet
@@ -118,6 +112,11 @@ final class PhoneTextFieldScalingTests: XCTestCase {
     /// The font of a UITextField or UITextView, or nil.
     private func font(of input: UIView) -> UIFont? {
         (input as? UITextField)?.font ?? (input as? UITextView)?.font
+    }
+
+    /// Whether `input`'s font is at least `leastGrowth` times the `before` points it had.
+    private func hasGrown(_ input: UIView, from before: CGFloat) -> Bool {
+        before > 0 && (font(of: input)?.pointSize ?? 0) >= before * leastGrowth
     }
 
     /// Whether a UITextField or UITextView adjusts its font for the text size.
@@ -193,13 +192,16 @@ final class PhoneTextFieldScalingTests: XCTestCase {
         // The text size changes under the same window, as the Larger Text
         // setting would change it.
         controller.traitOverrides.preferredContentSizeCategory = largest
-        settle(controller)
+        settle(controller.view, passes: 4, of: 0.15) {
+            let current = textInputs(in: controller.view)
+            return current.count == smallSizes.count && zip(current, smallSizes).allSatisfy { hasGrown($0, from: $1) }
+        }
         let grown = textInputs(in: controller.view)
         XCTAssertEqual(grown.count, inputs.count, "\(sheet) changed its text inputs when the text size changed")
         for (index, input) in grown.enumerated() where index < smallSizes.count {
             let before = smallSizes[index]
-            let after = font(of: input)?.pointSize ?? 0
-            if !(before > 0 && after >= before * leastGrowth) {
+            if !hasGrown(input, from: before) {
+                let after = font(of: input)?.pointSize ?? 0
                 misses.append("input \(index) went from \(before) to \(after) points at the largest size, less than \(leastGrowth) times")
             }
         }
@@ -301,7 +303,9 @@ final class PhoneTextFieldScalingTests: XCTestCase {
     func testAFeedEpisodesBookInformationHasNoTextInput() throws {
         let books = ownBookAndFeedArticle()
 
-        let editor = try host(NavigationStack { PhoneBookInfoSheet(book: books.own, library: books.library, info: books.info) })
+        let editor = try host(NavigationStack { PhoneBookInfoSheet(book: books.own, library: books.library, info: books.info) }) {
+            !textInputs(in: $0).isEmpty
+        }
         XCTAssertGreaterThan(textInputs(in: editor.view).count, 0, "The editor of a book of the listener's own has no text input to count")
 
         let readOnly = try host(NavigationStack { PhoneBookInfoSheet(book: books.article, library: books.library, info: books.info) })
@@ -319,7 +323,9 @@ final class PhoneTextFieldScalingTests: XCTestCase {
         let books = ownBookAndFeedArticle()
         let tall: CGFloat = 2_000
 
-        let editor = try host(NavigationStack { PhoneBookInfoSheet(book: books.own, library: books.library, info: books.info) }, height: tall)
+        let editor = try host(NavigationStack { PhoneBookInfoSheet(book: books.own, library: books.library, info: books.info) }, height: tall) {
+            !switches(in: $0).isEmpty
+        }
         XCTAssertGreaterThan(
             switches(in: editor.view).count, 0,
             "The editor of a book of the listener's own draws no switch to count, not even Also write to the library's copy of the EPUB file"

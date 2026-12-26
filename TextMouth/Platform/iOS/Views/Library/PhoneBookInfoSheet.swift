@@ -302,6 +302,9 @@ private struct PhoneAudioBookInfo: View {
             PhoneBookInfoFacts(book: book, library: library, reread: reread)
             Section {
                 PhoneBookInfoRow(PhoneLibraryVocabulary.durationRow, value: edited.duration)
+                // Show the transcript's source and edit history even for
+                // audio without the Narrator or Text choice, as on the Mac.
+                PhoneBookInfoRow(TranscriptionWording.bookInfoLabel, value: transcript.line ?? "")
                 NarrationPicker(model: transcript)
             }
         }

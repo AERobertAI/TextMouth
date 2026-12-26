@@ -181,6 +181,24 @@ final class ImportDecisionQueueTests: XCTestCase {
         XCTAssertEqual(ImportDecisionWording.counted("Duplicate Book Found", position: 1, total: 1), "Duplicate Book Found")
     }
 
+    /// A translated question already pauses at its question mark. It needs neither a comma before the count nor
+    /// another full stop before the message that VoiceOver reads.
+    func testAQuestionMarkInAnotherScriptEndsTheImportTitle() {
+        // iOS 27 puts invisible direction marks around words of the other direction, which nobody hears.
+        XCTAssertEqual(
+            InterfaceLanguagePickerWording.withoutIsolates(ImportDecisionWording.counted("إنشاء مجلد؟", position: 2, total: 3)),
+            "إنشاء مجلد؟ 2 of 3"
+        )
+        InterfaceLanguage.withScope(language: "zh-Hans", region: "CN") {
+            let batch = Self.zipQuestion("Atlas")
+            let single = ImportDecisionWording(for: batch, position: 1, total: 1, movesToTrash: false)
+            XCTAssertTrue(single.title.hasSuffix("？"), single.title)
+            XCTAssertEqual(single.announcement, single.title + single.message)
+            let counted = ImportDecisionWording(for: batch, position: 2, total: 3, movesToTrash: false)
+            XCTAssertTrue(counted.title.hasPrefix(single.title + " "), counted.title)
+        }
+    }
+
     /// Each kind of question names what it is about: a duplicate the file it
     /// came from and the book it matches, with what an incomplete copy
     /// lacks; an original file its name and where it would go; a ZIP

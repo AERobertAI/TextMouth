@@ -613,15 +613,12 @@ struct Book: Identifiable, Codable, Hashable, KeepsUnknownKeys {
         set { makeUnique(); storage.tableReading = newValue; storage.unknownKeys.unreadable["tableReading"] = nil }
         _modify { makeUnique(); yield &storage.tableReading }
     }
-    /// Which words of this document's margins were read with its text (DR15,
-    /// DR16): its headers and footers, its comments, both, or neither, as the
-    /// Documents switches in Settings stood when it was added, or as they
-    /// were last changed, here or on another device, which reads the book
-    /// again. Every later reading of its file reads the same, one that
-    /// rebuilds a lost content.md included. Nil for every book the switches
-    /// were never on for, which reads neither, as every book did before them.
-    /// A value that cannot be read counts as none. Kept in the row and the
-    /// record.
+    /// The Documents choices this format can apply (DR15, DR16). Adding
+    /// the book, changing a switch here or taking a reading by sync sets
+    /// them for later reads, including a rebuild of a lost content.md.
+    /// When neither the row nor the record gives a readable choice, use
+    /// the original reading with numbered slides and without headers,
+    /// footers or comments.
     var marginReading: MarginReading? {
         get { storage.marginReading }
         set { makeUnique(); storage.marginReading = newValue; storage.unknownKeys.unreadable["marginReading"] = nil }
@@ -1262,17 +1259,6 @@ struct Book: Identifiable, Codable, Hashable, KeepsUnknownKeys {
     /// is on (`AudioPitch.normalized(_:)`).
     func effectiveAudioPitch(fallback: Double) -> Double {
         AudioPitch.normalized(localPitch ?? fallback)
-    }
-
-    /// Resolve the saved forward unit, safely falling back for legacy or
-    /// manually edited state containing no value or an unknown value.
-    func effectiveSkipForwardUnit(fallback: SkipUnit) -> SkipUnit {
-        localSkipForwardUnit.flatMap(SkipUnit.init(rawValue:)) ?? fallback
-    }
-
-    /// Resolve the saved backward unit with the same compatibility behavior.
-    func effectiveSkipBackwardUnit(fallback: SkipUnit) -> SkipUnit {
-        localSkipBackwardUnit.flatMap(SkipUnit.init(rawValue:)) ?? fallback
     }
 
     /// The fields of a book that content analysis owns: the word and

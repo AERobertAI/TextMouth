@@ -29,12 +29,13 @@ Its feeds are real, not a stand-in: see [Feeds on the iPhone](platforms-phone-fe
 - `TextMouth/Platform/macOS/` holds what only the Mac compiles.
   Its folders mirror the ones the files came from, so a file keeps its place below `Platform/macOS/`: WatchedProcess, which came from the `Services` folder, is `TextMouth/Platform/macOS/Services/WatchedProcess.swift`.
   It holds:
-  - `App`: TextMouthApp, AppDelegate, and FrontWindowKind (split out of MenuCommands, which stays in `App`);
-  - `Services`: WatchedProcess, OrphanedConversionSweep (and its Textutil extension), PackageFileEditing, BookTextEditor, BookManifestEditor, MenuVisibilityManager, and `Export/WordDocExportWriter`;
+  - `App`: TextMouthApp, AppDelegate, BookWindows, and FrontWindowKind;
+  - `Services`: WatchedProcess, OrphanedConversionSweep (and its Textutil extension), PackageFileEditing, BookTextEditor, BookManifestEditor, InterfaceTextEditing, FolderPanelSettings, MenuVisibilityManager, and `Export/WordDocExportWriter`;
   - `Views`:
     - the window controllers of the Record window and the audio editor, and the audio editor's Edit menu and launcher;
     - the Search Library window (`LibrarySearch/LibrarySearchWindowController` and `LibrarySearchWindowView`);
-    - and QuitNotice, VoiceOverFocus, ReadOnlyTextArea, SilentKeyEquivalent, SwitchedWindowFocus, LogsInFinder, and `Reader/WindowAccessor`.
+    - Export's share picker and its alert for a chapter that nests too deeply;
+    - and KeptCopiesSheet, SyncSettingsSection, LongList, WindowTitleFollower, QuitNotice, VoiceOverFocus, ReadOnlyTextArea, SilentKeyEquivalent, SwitchedWindowFocus, LogsInFinder, `Reader/FormattedTextView`, and `Reader/WindowAccessor`.
 - `TextMouth/Platform/iOS/` holds what only the iPhone's targets compile: the iPhone app's own code (its app and scene delegates, views, and services), IOSUnavailable, and a stand-in for each Mac-only type shared code still names, in folders that mirror the Mac's.
   A stand-in's file name ends `+iOS` and starts with the comment `// Phase 0 stand-in:`, which says what the Mac version does and what iOS does instead.
 
@@ -46,8 +47,9 @@ Its feeds are real, not a stand-in: see [Feeds on the iPhone](platforms-phone-fe
   `Scripts/ios/sync-info-plist.py` writes the iOS file from the Mac's, `TextMouth/Resources/Info.plist`, so the two cannot drift, and `make check-ios-plist` (`--check`) exits 1 when the iOS file is stale:
   - It keeps every Mac document type, including CUE sheets and BARD packages.
     Opening a lone `.bopf` lets the import [ask for the folder](state/imports-braille.md#bard-braille-books).
-  - `IOS_COMPANIONS` adds document types and imported declarations for PLS, XSPF and WavPack correction files.
+  - The Mac's plist supplies the document types and imported declarations for PLS, XSPF and WavPack correction files.
     Another app can send them with their audio, and `FileImportService.supportedTypes` offers them in the picker.
+    `IOS_COMPANIONS` adds the later volumes of an older-named RAR set.
   - It leaves out the keys `LSMinimumSystemVersion` and `NSAppleEventsUsageDescription`, which are macOS's.
     The Mac's own list names `.azw3` (FMT48), so the Kindle type is the Mac's.
   - It adds the keys that only iOS has (`IOS_ONLY_KEYS` in the script):
@@ -129,7 +131,7 @@ Each of the four closures is a one-line default or argument made into a closure 
   - Helper programs: WatchedProcess throws `IOSUnavailable` from `run`, `runCapturingOutput`, and `runStreaming` and has no memory reading; OrphanedConversionSweep does nothing.
     The only document reading that needs textutil, and so a helper, is a compound-file Word document older than Word 6, which iOS refuses (`PhoneImportRefusal.wordOlderThanSix`, DR36).
     Every other document format reads on iOS through TextMouth's own shared readers, with no AppKit and no process: rich text and RTFD, Word 6 to Word 2003, Word, OpenDocument text, Word 2003 XML, MOBI, KFX, and FictionBook (see [Imports](state/imports.md)).
-  - Editing in another app: BookTextEditor and BookManifestEditor open the file in [the iPhone's own editor](state/text-caches-rereads-edits.md#the-iphones-editor).
+  - Editing in another app: BookTextEditor and BookManifestEditor open the file in [the iPhone's own editor](state/edited-text.md#the-iphones-editor).
   - Windows and keys:
     - WindowAccessor reports no window;
     - SilentKeyEquivalent takes no key;
@@ -155,7 +157,7 @@ Each of the four closures is a one-line default or argument made into a closure 
 ## The portable XML tree
 <!-- id: portable-xml-tree; keys: XMLDocument, XPath, XMLParser, SwiftSoup, Tidy, differential test, stack size; src: TextMouth/Parsers/PortableXML.swift, TextMouth/Parsers/PortableXMLPath.swift, TextMouth/Parsers/PortableXMLBuilder.swift, TextMouth/Parsers/MarkupGuard.swift, TextMouth/Parsers/EPUBParser.swift, TextMouth/Platform/iOS/Parsers/XMLTree+iOS.swift, TextMouthModuleTests/PortableXMLDifferentialTests.swift, TextMouthProductionTests/PortableXMLCorpus.swift -->
 
-The EPUB, feed, and OPML readers walk Foundation's `XMLDocument`.
+On the Mac the EPUB reader walks Foundation's `XMLDocument`.
 The EPUB reader reads its package document, NCX, and page list through `XMLElementIndex`, which uses only the tree's `children` and `localName`; the rest search it with XPath.
 See [Shared helpers: readers and markup guards](shared-helpers-parsers.md).
 iOS's Foundation has only the streaming `XMLParser`.
@@ -167,21 +169,21 @@ So phase 0 added a portable tree that has the part of the interface those reader
   Anything else throws `PortableXMLError.unsupportedXPath`.
 - `Parsers/PortableXMLBuilder.swift` builds the tree with no recursion.
   A strict reader runs on Foundation's `XMLParser`.
-  A lenient reader, used only when Tidy is asked for and the strict reading fails, runs on SwiftSoup's XML parser, which it reaches only through `MarkupGuard.parseXML(_:baseURI:deepestNesting:)` with `deepestNesting` set to `PortableXMLDocument.maximumDepth`, 512.
+  A lenient reader runs on SwiftSoup's XML parser, which it reaches only through `MarkupGuard.parseXML(_:baseURI:deepestNesting:)`.
+  With it both apps repair a feed or OPML file whose streaming reading failed (`init(repairingFeed:)`, B300): paragraphs and the spaces between words stay, and a file that can't be repaired is refused with the first reading's fault and line.
+  Its `tidy` mode, which follows Foundation's, serves only the comparison below.
   The guard counts the depth from the bytes before SwiftSoup builds anything and measures the parsed tree again afterwards, so markup nested deeper never becomes a tree of SwiftSoup's own, whose recursion would overflow the stack of an import.
   See [Shared helpers: readers and markup guards](shared-helpers-parsers.md).
   Either layer's refusal is `PortableXMLError.tooDeep`, and a document with too many tags or attributes throws `MarkupRefusal`.
-  A tree deeper than 512 levels is refused, a document that declares its own entities is refused, and releasing a tree is iterative, so a hostile feed cannot overflow the stack or hang the app.
-- The markup guard asks for a thread with a 490 MiB stack (`MarkupGuard.onLargeStack`, see Shared helpers in [Architecture](../../ARCHITECTURE.md)).
-  - On the Mac this was tried: a 4 GiB stack was created and ran.
-  - On an iPhone it is unverified.
-    Apple's Threading Programming Guide gives the iOS main thread 1 MB and a secondary thread 512 KB, lets `pthread_attr_setstacksize` set the size before the thread starts, and says the memory is reserved when the thread is created and committed only as it is touched.
-    It names no upper limit.
-  - If iOS refuses the size at creation, the fallback steps down to 122 MiB, then 30 MiB, then the caller's own thread, as the Mac would.
+  A tree deeper than 512 levels is refused (`maximumDepth`), or 8,192 in a feed's repair (`maximumFeedDepth`), whose readers walk it without recursion.
+  The strict reader refuses a document that declares its own entities, and releasing a tree is iterative, so a hostile feed cannot overflow the stack or hang the app.
+- The markup guard asks for a thread with a 490 MiB stack ([MarkupGuard's big stack](shared-helpers-parsers.md#markupguards-big-stack)).
+  - `MarkupGuardTests` checks that a parse gets it, on the Mac and in the iPhone simulator; no device has been checked.
+    Apple's Threading Programming Guide names no upper limit, and says that the memory is reserved when the thread is created and committed only as it is touched.
+  - If iOS refuses the size at creation, the fallback steps down to 122 MiB, then 30 MiB, then the caller's own thread, as the Mac would, where XML nested more than 128 deep is refused.
   - If iOS accepts a size and cannot commit the pages when they are touched, that is memory pressure, not a refusal at creation, and the fallback does not catch it.
-  - Only the type-check has run for iOS; a device or simulator check is still to do.
 - `Platform/iOS/Parsers/XMLTree+iOS.swift` is the iOS-only file that makes `XMLDocument`, `XMLElement`, and `XMLNode` the portable classes.
-  The Mac compiles the portable tree too, but only `PortableXMLDifferentialTests` uses it: no Mac code reads through it, so the Mac's own EPUB and feed reading is unchanged.
+  On the Mac those names stay Foundation's, and `EPUBParser.readingXML(_:file:_:)` refuses a file nested more than 512 deep there too.
 - `PortableXMLDifferentialTests` is what makes the tree trustworthy.
   It reads with Foundation's `XMLDocument` and with the portable tree, strictly and tidied, every XML document of every `.epub` under TestData (17 are tracked), the feed, OPML, and OPF fixtures there, and the small documents in `PortableXMLCorpus`.
   It compares every node's kind, level, name, local name, prefix, namespace, and string value, every attribute, and the answers to the XPath expressions the four reader files use.
@@ -248,7 +250,7 @@ The reader handles [Search in Book](platforms-phone-reader.md#search-in-book) an
 - It exists in debug builds only (0.4.3).
   - The whole of `PhoneLaunchRequest.swift` is inside `#if DEBUG`.
     So are its tests: `PhoneLaunchRequestTests` on the Mac, and the two tests of `IOSRuntimeTests` that read it.
-  - The [debug launch variables](../developer/building-ios.md#installing-launching-and-the-launch-variables) also supply an export folder, feed audio, a missing speech model, a draft or a damaged index.
+  - The [debug launch variables](../developer/launching-in-simulator.md#installing-launching-and-the-launch-variables) also supply an export folder, feed audio, a missing speech model, a draft or a damaged index.
   - No variable fills Search in Book.
   - The Mac's Release build was not checked for it by a build.
     By reading, the Mac's Release code never names it.

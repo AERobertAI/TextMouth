@@ -106,6 +106,7 @@ final class ImportFinishedAfterDuplicateTests: XCTestCase {
         keepDeletionsOutOfTheTrash()
         useAfterImportingBehavior(.keepOriginal)
         model.library = Library()
+        model.closesBriefly(in: self)
         previousPoster = VoiceOverAnnouncer.poster
         VoiceOverAnnouncer.poster = { [weak self] announcement, _ in
             guard let self else { return }
@@ -263,7 +264,7 @@ final class ImportFinishedAfterDuplicateTests: XCTestCase {
             model.importFiles(urls: Array(chosen), toFolder: folderPath)
             waitForQueuedImports(in: model)
             XCTAssertTrue(eventually(within: 10) { !model.isImporting }, "the imports never ended")
-            waitForWordsAfterAnswers()
+            waitForWordsAfterAnswers(in: model)
         }
 
         #if os(iOS)
@@ -296,7 +297,7 @@ final class ImportFinishedAfterDuplicateTests: XCTestCase {
             _ name: String, report: ExtractionReport? = nil, naming: ChapterNamingReport? = nil, request: ImportRequest = ImportRequest()
         ) -> String? {
             // The alert of the one before has closed.
-            waitForWordsAfterAnswers()
+            waitForWordsAfterAnswers(in: model)
             var imported = ImportedBook(book: Self.bareBook(name))
             if let report { imported.report = report }
             imported.chapterNaming = naming
@@ -365,12 +366,12 @@ final class ImportFinishedAfterDuplicateTests: XCTestCase {
             }
             model.importProgress.showBook("Partial.txt")
             model.completeSingleImportedBook(partial, originalURL: URL(fileURLWithPath: partial.book.filePath))
-            waitForWordsAfterAnswers()
+            waitForWordsAfterAnswers(in: model)
 
             XCTAssertTrue(model.answerCurrentImportDecision(.cancel).succeeded)
             for _ in 1...10 where model.showError {
                 model.showError = false
-                waitForWordsAfterAnswers()
+                waitForWordsAfterAnswers(in: model)
             }
             XCTAssertFalse(model.showError, "the alerts never ended: \(model.errorMessage ?? "")")
             XCTAssertTrue(heard.allSatisfy { Self.waitsForSpeechUnderWay($0.priority) }, "words cut off others: \(heard.map(\.priority))")
@@ -405,7 +406,7 @@ final class ImportFinishedAfterDuplicateTests: XCTestCase {
 
         model.listenerPlace = { .library }
         try importFile("Tide Tables")
-        waitForWordsAfterAnswers()
+        waitForWordsAfterAnswers(in: model)
         XCTAssertEqual(heard.count, 1, "said over the alert and the question: \(heard.map(\.words))")
     }
     #endif
@@ -439,10 +440,10 @@ final class ImportFinishedAfterDuplicateTests: XCTestCase {
         model.answerImportDecision(question.id, with: .keepBoth)
         // OK in the alert about the missing file, which the iPhone shows
         // once the question has gone, and waits for before it tells more.
-        waitForWordsAfterAnswers()
+        waitForWordsAfterAnswers(in: model)
         XCTAssertTrue(model.showError && model.errorMessage?.contains(missing.lastPathComponent) == true, "the failure was not told")
         model.showError = false
-        waitForWordsAfterAnswers()
+        waitForWordsAfterAnswers(in: model)
         XCTAssertEqual(heard.map(\.words), [
             ImportProgressWording.cancelling(.atNextStep),
             "\(ImportProgressWording.finished(book: other.lastPathComponent)) Import cancelled."
@@ -466,7 +467,7 @@ final class ImportFinishedAfterDuplicateTests: XCTestCase {
 
         XCTAssertTrue(model.answerCurrentImportDecision(.cancel).succeeded)
         XCTAssertTrue(model.answerCurrentImportDecision(.cancel).succeeded)
-        waitForWordsAfterAnswers()
+        waitForWordsAfterAnswers(in: model)
 
         XCTAssertTrue(model.importDecisions.isEmpty)
         XCTAssertEqual(model.library.books.count, 2, "a skipped copy joined the library")
@@ -486,7 +487,7 @@ final class ImportFinishedAfterDuplicateTests: XCTestCase {
 
         XCTAssertTrue(model.answerCurrentImportDecision(.keepBoth).succeeded)
         XCTAssertTrue(heard.isEmpty, "an import's end was said as its question closed")
-        waitForWordsAfterAnswers()
+        waitForWordsAfterAnswers(in: model)
 
         XCTAssertEqual(heard.map(\.words), [ImportProgressWording.finished(book: "Atlas of Tides.txt")])
         XCTAssertEqual(heard.map(\.packages.count), [2], "the copy was not in the library when its end was said")
@@ -504,11 +505,11 @@ final class ImportFinishedAfterDuplicateTests: XCTestCase {
         try importFile("Atlas of Tides")
 
         XCTAssertTrue(model.answerCurrentImportDecision(.keepBoth).succeeded)
-        waitForWordsAfterAnswers()
+        waitForWordsAfterAnswers(in: model)
         XCTAssertTrue(heard.isEmpty, "said over the question that followed: \(heard.map(\.words))")
 
         XCTAssertTrue(model.answerCurrentImportDecision(.keepBoth).succeeded)
-        waitForWordsAfterAnswers()
+        waitForWordsAfterAnswers(in: model)
         XCTAssertEqual(heard.map(\.words), ["Imported 2 books."])
         XCTAssertEqual(heard.map(\.packages.count), [4])
     }
@@ -532,7 +533,7 @@ final class ImportFinishedAfterDuplicateTests: XCTestCase {
         XCTAssertTrue(heard.isEmpty)
         model.openBookIDs = []
         XCTAssertTrue(model.answerImportDecision(decision.id, with: .replaceExisting).succeeded)
-        waitForWordsAfterAnswers()
+        waitForWordsAfterAnswers(in: model)
 
         XCTAssertEqual(heard.map(\.words), [ImportProgressWording.finished(book: "Deck Notes")])
         XCTAssertEqual(heard.map(\.packages), [[duplicate.book.tmbDirectoryName]])
@@ -553,7 +554,7 @@ final class ImportFinishedAfterDuplicateTests: XCTestCase {
         makeBookFromText("Deck Notes")
 
         XCTAssertTrue(model.answerCurrentImportDecision(.replaceExisting).succeeded)
-        waitForWordsAfterAnswers()
+        waitForWordsAfterAnswers(in: model)
 
         let package = try XCTUnwrap(model.library.books.first).tmbDirectory
         XCTAssertTrue(
@@ -599,7 +600,7 @@ final class ImportFinishedAfterDuplicateTests: XCTestCase {
 
         XCTAssertTrue(model.answerCurrentImportDecision(.replaceExisting).succeeded)
         XCTAssertEqual(leftOut, ["Tide.wav true", "Tide.wav false"])
-        waitForWordsAfterAnswers()
+        waitForWordsAfterAnswers(in: model)
 
         let package = try XCTUnwrap(model.library.books.first).tmbDirectory
         XCTAssertTrue(
@@ -638,7 +639,7 @@ final class ImportFinishedAfterDuplicateTests: XCTestCase {
             drainImports()
             heard = []
             XCTAssertTrue(model.answerCurrentImportDecision(.replaceExisting).succeeded)
-            waitForWordsAfterAnswers()
+            waitForWordsAfterAnswers(in: model)
 
             let stays = editedAt != nil
             XCTAssertEqual(FileManager.default.fileExists(atPath: archive.path), stays)
@@ -852,7 +853,7 @@ final class ImportFinishedAfterDuplicateTests: XCTestCase {
         try importAudiobook("Side two", in: sources)
         heard = []
         XCTAssertTrue(model.answerCurrentImportDecision(.replaceExisting).succeeded)
-        waitForWordsAfterAnswers()
+        waitForWordsAfterAnswers(in: model)
 
         let replacement = try XCTUnwrap(model.library.books.first)
         XCTAssertEqual(replacement.id, old.id)
@@ -950,7 +951,7 @@ final class ImportFinishedAfterDuplicateTests: XCTestCase {
             model.completeSingleImportedBook(copy, originalURL: source)
             XCTAssertTrue(heard.isEmpty)
             XCTAssertTrue(model.answerCurrentImportDecision(answer).succeeded)
-            waitForWordsAfterAnswers()
+            waitForWordsAfterAnswers(in: model)
             if answer == .cancel { XCTAssertTrue(heard.isEmpty) }
         }
         XCTAssertEqual(heard.map(\.words), [SentenceWording.joined([
@@ -1001,7 +1002,7 @@ final class ImportFinishedAfterDuplicateTests: XCTestCase {
 
         let words = ImportProgressWording.cancelling(.atNextStep)
         XCTAssertEqual(heard.map(\.words), [words, words])
-        waitForWordsAfterAnswers()
+        waitForWordsAfterAnswers(in: model)
         XCTAssertEqual(heard.map(\.words), [words, words, "Import cancelled."])
     }
 
@@ -1018,7 +1019,7 @@ final class ImportFinishedAfterDuplicateTests: XCTestCase {
 
         model.importFiles(urls: try makeFiles(["Rosters", "Shifts"]), toFolder: folderPath)
         drainImports()
-        waitForWordsAfterAnswers()
+        waitForWordsAfterAnswers(in: model)
 
         XCTAssertEqual(heard.map(\.words), [ImportProgressWording.cancelling(.afterThisBook), "Import cancelled."])
         XCTAssertTrue(Self.waitsForSpeechUnderWay(try XCTUnwrap(heard.last).priority), "it cuts off the press's words")
@@ -1096,7 +1097,7 @@ final class ImportFinishedAfterDuplicateTests: XCTestCase {
         whenAnImportBegins(.copying) { DispatchQueue.main.sync { model.cancelImports() } }
 
         try importFile("Atlas of Tides")
-        waitForWordsAfterAnswers()
+        waitForWordsAfterAnswers(in: model)
 
         XCTAssertEqual(heard.map(\.words), [ImportProgressWording.cancelling(.afterThisBook), "Import cancelled."])
         XCTAssertTrue(model.importDecisions.isEmpty, "a cancelled import asked its question")
@@ -1203,7 +1204,7 @@ final class ImportFinishedAfterDuplicateTests: XCTestCase {
             for title in titles {
                 try importFile(title)
             }
-            waitForWordsAfterAnswers()
+            waitForWordsAfterAnswers(in: model)
             XCTAssertTrue(heard.isEmpty, "said to nobody: \(heard.map(\.words))")
 
             model.listenerPlace = { .library }
@@ -1211,7 +1212,7 @@ final class ImportFinishedAfterDuplicateTests: XCTestCase {
                 center.post(name: ListenerPlace.arrivalNotification, object: nil)
             }
             XCTAssertTrue(eventually(within: 10) { !self.heard.isEmpty }, "nothing was said on the return after \(titles)")
-            waitForWordsAfterAnswers()
+            waitForWordsAfterAnswers(in: model)
             XCTAssertTrue(heard.allSatisfy { Self.waitsForSpeechUnderWay($0.priority) }, "it cuts off what VoiceOver reads on the return")
             return heard.map(\.words)
         }
@@ -1243,7 +1244,7 @@ final class ImportFinishedAfterDuplicateTests: XCTestCase {
             book.chapterNaming = stopped
             model.importProgress.showBook(source.lastPathComponent)
             model.completeSingleImportedBook(book, originalURL: source)
-            waitForWordsAfterAnswers()
+            waitForWordsAfterAnswers(in: model)
             XCTAssertTrue(heard.isEmpty, "\(context), said to nobody: \(heard.map(\.words))")
 
             bookPlays.value = playsOnReturning
@@ -1251,7 +1252,7 @@ final class ImportFinishedAfterDuplicateTests: XCTestCase {
             center.post(name: ListenerPlace.arrivalNotification, object: nil)
             if playsOnReturning {
                 waitForMainQueueTurn()
-                waitForWordsAfterAnswers()
+                waitForWordsAfterAnswers(in: model)
                 XCTAssertTrue(heard.isEmpty, "said over the book: \(heard.map(\.words))")
                 bookPlays.value = false
                 // As the iPhone's session does when a book stops (`PhoneSession`).
@@ -1259,7 +1260,7 @@ final class ImportFinishedAfterDuplicateTests: XCTestCase {
             }
             XCTAssertTrue(eventually(within: 10) { !self.heard.isEmpty }, "\(context), never said")
             center.post(name: ListenerPlace.arrivalNotification, object: nil)
-            waitForWordsAfterAnswers()
+            waitForWordsAfterAnswers(in: model)
 
             XCTAssertEqual(heard.map(\.words), [SentenceWording.joined([
                 ImportProgressWording.finished(book: source.lastPathComponent),
@@ -1281,14 +1282,14 @@ final class ImportFinishedAfterDuplicateTests: XCTestCase {
             var ended: (@MainActor (Bool) -> Void)?
             let results = AnnouncementResults(
                 now: { time }, reports: { true }, playing: { bookPlays.value },
-                wait: { _, done in ended = done; return true }
+                wait: { _, done in ended = done; return true }, settle: model.onceClosed
             )
             model.importResults = results
             heard = []
             model.tellOfImport("One is in.")
             ended?(false)
             if leaves { results.sceneResigned() } else { bookPlays.value = true }
-            waitForWordsAfterAnswers()
+            waitForWordsAfterAnswers(in: model)
             XCTAssertEqual(heard.map(\.words), ["One is in."], "\(context): said again at once")
 
             time = time.advanced(by: .seconds(3600))
@@ -1300,10 +1301,10 @@ final class ImportFinishedAfterDuplicateTests: XCTestCase {
                 bookPlays.value = false
                 model.bringWhatWaitsOnceClosed()
             }
-            waitForWordsAfterAnswers()
+            waitForWordsAfterAnswers(in: model)
             XCTAssertEqual(heard.map(\.words), ["One is in.", "One is in."], "\(context): lost")
             ended?(true)
-            waitForWordsAfterAnswers()
+            waitForWordsAfterAnswers(in: model)
             XCTAssertEqual(heard.count, 2, "\(context): said again though heard to its end")
         }
     }
@@ -1321,16 +1322,16 @@ final class ImportFinishedAfterDuplicateTests: XCTestCase {
         XCTAssertEqual(heard.map(\.words), ["One is in."], "the second was said over the first")
 
         voice.end(isWhole: false)
-        waitForWordsAfterAnswers()
+        waitForWordsAfterAnswers(in: model)
         XCTAssertEqual(heard.map(\.words), ["One is in.", "One is in."])
         voice.end(isWhole: true)
-        waitForWordsAfterAnswers()
+        waitForWordsAfterAnswers(in: model)
         XCTAssertEqual(heard.map(\.words), ["One is in.", "One is in.", "Two is in."])
 
         voice.end(isWhole: true)
         model.tellEnd(ImportEndWords(sentence: "Three is in.", isSaidAtOnce: true, isOneBook: true), isToldOtherwise: true)
         voice.end(isWhole: false)
-        waitForWordsAfterAnswers()
+        waitForWordsAfterAnswers(in: model)
         XCTAssertEqual(heard.map(\.words), ["One is in.", "One is in.", "Two is in.", "Three is in."])
         XCTAssertTrue(heard.allSatisfy { Self.waitsForSpeechUnderWay($0.priority) })
     }
@@ -1348,10 +1349,10 @@ final class ImportFinishedAfterDuplicateTests: XCTestCase {
         VoiceOverAnnouncer.poster = record
         model.tellOfImport("Next.")
         XCTAssertEqual(heard.map(\.words), ["First."])
-        waitForWordsAfterAnswers()
+        waitForWordsAfterAnswers(in: model)
         XCTAssertEqual(heard.map(\.words), ["First.", "First."])
         voice.end(isWhole: true)
-        waitForWordsAfterAnswers()
+        waitForWordsAfterAnswers(in: model)
         XCTAssertEqual(heard.map(\.words), ["First.", "First.", "Next."])
         voice.end(isWhole: true)
     }
@@ -1371,15 +1372,15 @@ final class ImportFinishedAfterDuplicateTests: XCTestCase {
         model.tellOfImport("One is in.")
         model.presentAlert("Two could not be read.")
         voice.end(isWhole: false)
-        waitForWordsAfterAnswers()
+        waitForWordsAfterAnswers(in: model)
         XCTAssertEqual(heard.count, 1, "said over the alert")
 
         model.showError = false
-        waitForWordsAfterAnswers()
+        waitForWordsAfterAnswers(in: model)
         for sayings in 2...3 {
             XCTAssertEqual(heard.map(\.words), Array(repeating: "One is in.", count: sayings))
             voice.end(isWhole: false)
-            waitForWordsAfterAnswers()
+            waitForWordsAfterAnswers(in: model)
         }
         XCTAssertEqual(heard.count, 3, "said again to a listener who moved on three times")
     }
@@ -1418,7 +1419,7 @@ final class ImportFinishedAfterDuplicateTests: XCTestCase {
         XCTAssertEqual(library.errorMessage, "Imported 1 book.\n“New.vtt” wasn't attached.")
         XCTAssertEqual(library.errorTitle, "Book Imported")
         library.showError = false
-        waitForWordsAfterAnswers()
+        waitForWordsAfterAnswers(in: library)
         XCTAssertTrue(heard.isEmpty, "told again beside the alert: \(heard.map(\.words))")
     }
 
@@ -1664,7 +1665,7 @@ final class ImportFinishedAfterDuplicateTests: XCTestCase {
             XCTAssertEqual(model.library.books.map(\.title), [listed])
             XCTAssertEqual(model.importProgress.state, ImportProgressState())
             model.showError = false
-            waitForWordsAfterAnswers()
+            waitForWordsAfterAnswers(in: model)
         }
         XCTAssertTrue(heard.isEmpty, "a package passed over said: \(heard.map(\.words))")
         XCTAssertTrue(opened.ids.isEmpty)
@@ -1706,8 +1707,23 @@ final class ImportFinishedAfterDuplicateTests: XCTestCase {
             )
             model.showError = false
         }
-        waitForWordsAfterAnswers()
+        waitForWordsAfterAnswers(in: model)
         XCTAssertTrue(heard.isEmpty, "the alert was told again: \(heard.map(\.words))")
+    }
+
+    /// XCTest can keep the old model alive. Even its already queued work
+    /// must miss the next test's recorder after the teardown action runs.
+    func testBriefSheetClosingsEndWithTheirTest() {
+        let old = LibraryViewModel(initializeServices: false)
+        let end = old.closesBriefly(in: self)
+        var calls = 0
+        old.onceClosed { calls += 1 }
+        end()
+        old.onceClosed { calls += 1 }
+
+        // The current test's library still takes its own turn.
+        waitForWordsAfterAnswers(in: model)
+        XCTAssertEqual(calls, 0, "A previous test's sheet work escaped teardown")
     }
 
     /// A message raised while the alert shows another waits until that one
@@ -1736,7 +1752,36 @@ final class ImportFinishedAfterDuplicateTests: XCTestCase {
         XCTAssertTrue(eventually(within: 10) { self.model.showError }, "the message raised as the alert closed was lost")
         XCTAssertEqual(model.errorMessage, "Fifth")
         model.showError = false
-        XCTAssertFalse(eventually(within: 1) { self.model.showError }, "a message was shown twice")
+        assertAlert(shown: false, "A message was shown twice")
+        XCTAssertFalse(model.isAlertUp, "The wait ended before the fifth alert closed")
+    }
+
+    /// The app gives an alert `VoiceOverAnnouncer.afterSheetDelay` to close,
+    /// which the other tests here shorten (`closesBriefly(in:)`).
+    func testTheNextMessageComesOnceTheAlertHasHadItsTimeToClose() {
+        let library = LibraryViewModel(initializeServices: false)
+        library.presentAlert("First")
+        library.presentAlert("Second")
+        XCTAssertEqual(VoiceOverAnnouncer.afterSheetDelay, 0.6)
+        // Measure both publications. Setup and slow polling cannot then
+        // disguise a second alert that appeared too soon.
+        var closed: DispatchTime?
+        let watch = library.$showError.dropFirst().sink { showing in
+            if !showing {
+                closed = .now()
+            } else if let closed {
+                XCTAssertGreaterThanOrEqual(DispatchTime.now(), closed + 0.6, "The next alert came too soon")
+            } else {
+                XCTFail("The second alert appeared before the first one closed")
+            }
+        }
+        defer { watch.cancel() }
+        library.showError = false
+        // The app schedules the next alert on this same queue. A second
+        // full closing delay would still fit an eventual ten-second wait.
+        letTheMainQueueRun(for: 0.7)
+        XCTAssertTrue(library.showError, "The second message missed its turn")
+        XCTAssertEqual(library.errorMessage, "Second")
     }
 
     /// What several files chosen together have to tell is told together as
@@ -1768,7 +1813,8 @@ final class ImportFinishedAfterDuplicateTests: XCTestCase {
             XCTAssertEqual(model.errorMessage, message)
             model.showError = false
         }
-        XCTAssertFalse(eventually(within: 1) { self.model.showError }, "a book was told of twice")
+        assertAlert(shown: false, "A book was told of twice")
+        XCTAssertFalse(model.isAlertUp, "The wait ended before the import alert closed")
     }
 
     /// On the iPhone a sheet or an editor can cover the screen that the alert
@@ -1777,16 +1823,21 @@ final class ImportFinishedAfterDuplicateTests: XCTestCase {
     /// waits until it has closed, with those raised meanwhile (B85). It waits
     /// for a second screen that follows the first at once, too.
     func testAMessageWaitsForWhatCoversTheScreen() {
-        model.isScreenCovered = { true }
-        model.presentAlert("First")
-        model.presentAlert("Second")
-        XCTAssertFalse(eventually(within: 1.5) { self.model.showError }, "shown over what covers the screen")
+        var checks = 0
+        model.isScreenCovered = { checks += 1; return true }
+        var initial = 0
+        assertAlert(shown: false, turns: 2, "Shown over what covers the screen") {
+            model.presentAlert("First")
+            model.presentAlert("Second")
+            initial = checks
+        }
+        XCTAssertGreaterThanOrEqual(checks - initial, 2, "The library never rechecked the cover twice")
 
         model.isScreenCovered = { false }
         XCTAssertTrue(eventually(within: 10) { self.model.showError }, "the messages went with what covered the screen")
         XCTAssertEqual(model.errorMessage, "First\nSecond")
         model.showError = false
-        waitForWordsAfterAnswers()
+        waitForWordsAfterAnswers(in: model)
 
         // Covered, free as the next screen comes, and covered by that one.
         var looks = [true, false, true]
@@ -1819,12 +1870,14 @@ final class ImportFinishedAfterDuplicateTests: XCTestCase {
             eventually(within: 10) { PhoneImportQuestion.toShow(in: self.model)?.decisionID == decision.id },
             "the question went with the alert"
         )
-        model.presentAlert("The drive is full.")
-        XCTAssertEqual(eventually(within: 1) { self.model.showError }, !takesTurns)
+        assertAlert(shown: !takesTurns, "The duplicate question and alert took the wrong turns") {
+            model.presentAlert("The drive is full.")
+        }
 
         model.answerImportDecision(decision.id, with: .keepBoth)
         XCTAssertTrue(eventually(within: 10) { self.model.showError }, "the message went with the question")
-        XCTAssertFalse(eventually(within: 1) { !self.heard.isEmpty }, "said over the alert: \(heard.map(\.words))")
+        waitForWordsAfterAnswers(in: model)
+        XCTAssertTrue(heard.isEmpty, "said over the alert: \(heard.map(\.words))")
 
         model.showError = false
         XCTAssertTrue(eventually(within: 10) { !self.heard.isEmpty }, "the import's end was never told")
@@ -1872,7 +1925,7 @@ final class ImportFinishedAfterDuplicateTests: XCTestCase {
         model.showIndexRecoveryOptions = true
         model.presentAlert("Later")
         model.ask(ImportDecision(kind: .textDrafts([]), request: ImportRequest()))
-        waitForWordsAfterAnswers()
+        waitForWordsAfterAnswers(in: model)
         XCTAssertNil(model.phoneImportSheet, "asked as the recovery opened")
         XCTAssertFalse(model.showError, "shown as the recovery opened")
 
@@ -1908,12 +1961,14 @@ final class ImportFinishedAfterDuplicateTests: XCTestCase {
     func testDisplacedQuestionReturnsAndReleasesTheNextAlert() throws {
         model.watchesPhoneImportSheet = true
         model.isScreenCovered = { false }
+        // The question must still be up as its import has ended: as long as the app takes a sheet to be opening.
+        model.onceClosed = VoiceOverAnnouncer.afterSheetCloses
         try importFile("Rosters")
         try importFile("Rosters")
         let first = try XCTUnwrap(PhoneImportQuestion.toShow(in: model))
         model.isScreenCovered = { true }
         model.presentAlert("After")
-        waitForWordsAfterAnswers()
+        waitForWordsAfterAnswers(in: model)
         XCTAssertEqual(PhoneImportQuestion.toShow(in: model), first)
         model.isScreenCovered = { false }
         XCTAssertTrue(eventually(within: 10) { self.model.phoneImportSheet == nil })
@@ -1933,7 +1988,7 @@ final class ImportFinishedAfterDuplicateTests: XCTestCase {
         var checks = 0
         model.isScreenCovered = { checks += 1; return true }
         model.presentAlert("The book could not be read.")
-        waitForWordsAfterAnswers()
+        waitForWordsAfterAnswers(in: model)
         XCTAssertEqual(checks, 0)
         XCTAssertFalse(model.showError)
         XCTAssertTrue(model.importWordsToTell.isEmpty)
@@ -1977,7 +2032,7 @@ final class ImportFinishedAfterDuplicateTests: XCTestCase {
     /// be published. The library hears the first alone.
     func testTheAlertsSecondClosingIsNotPublished() {
         model.presentAlert("The drive is full.")
-        let alert = Binding(get: { self.model.showError }, set: { self.model.showError = $0 }).droppingRepeats
+        let alert = Binding.droppingRepeats(model, \.showError)
         XCTAssertTrue(alert.wrappedValue)
         var changes = 0
         let watch = model.objectWillChange.sink { changes += 1 }
@@ -1997,14 +2052,31 @@ final class ImportFinishedAfterDuplicateTests: XCTestCase {
         let locked = URL(fileURLWithPath: "/Users/reader/Locked.epub")
         model.importPasswordRequest = ImportPasswordRequest(remaining: [.init(url: locked, format: .epub, title: "Locked")], proceed: {})
 
-        model.presentAlert("Broken Log.epub could not be read.")
-        XCTAssertEqual(eventually(within: 1) { self.model.showError }, !Self.alertAndQuestionsTakeTurns)
+        assertAlert(shown: !Self.alertAndQuestionsTakeTurns, "The password question and alert took the wrong turns") {
+            model.presentAlert("Broken Log.epub could not be read.")
+        }
 
         model.importPasswordRequest = nil
         XCTAssertTrue(eventually(within: 10) { self.model.showError }, "the message went with the question")
     }
 
     // MARK: - Helpers
+
+    /// Remember even an alert that disappears before the final sample. A
+    /// momentary presentation can displace the sheet already on screen.
+    private func assertAlert(
+        shown expected: Bool, turns: Int = 1, _ message: String, file: StaticString = #filePath, line: UInt = #line,
+        during action: () -> Void = {}
+    ) {
+        var appeared = false
+        let watch = model.$showError.sink { if $0 { appeared = true } }
+        defer { watch.cancel() }
+        // Subscribe before asking, including when presentation is synchronous.
+        action()
+        for _ in 0..<turns { waitForWordsAfterAnswers(in: model) }
+        XCTAssertEqual(appeared, expected, message, file: file, line: line)
+        XCTAssertEqual(model.showError, expected, message, file: file, line: line)
+    }
 
     /// A VoiceOver that tells how it ended what a model has it say of
     /// imports, as an iPhone's does, once a test has it end.
@@ -2018,7 +2090,7 @@ final class ImportFinishedAfterDuplicateTests: XCTestCase {
             model.importResults = AnnouncementResults(reports: { true }, playing: { false }, wait: { _, ended in
                 self.tell = ended
                 return true
-            })
+            }, settle: model.onceClosed)
         }
 
         /// Ends the words under way: said to their end, or cut off.
@@ -2059,6 +2131,7 @@ final class ImportFinishedAfterDuplicateTests: XCTestCase {
             initializeServices: false, importProgress: ImportProgress(now: { Date(timeIntervalSince1970: 0) })
         )
         model.library = Library()
+        model.closesBriefly(in: self)
         return model
     }
 
@@ -2242,6 +2315,39 @@ extension ImportFinishedAfterDuplicateTests {
         XCTAssertEqual(result.notice, TranscriptionWording.transcriptNotAttached(
             fileName: "Else.srt", reason: TranscriptionWording.howToAttach()
         ))
+    }
+
+    /// A partially readable transcript still gives the listener its usable
+    /// words. Its archive has the only complete copy of the captions, whether
+    /// the tracks become one audiobook or the archive holds other books too.
+    func testPartialTranscriptKeepsItsArchiveAndNamesWhatWasMissed() throws {
+        let complete = "WEBVTT\n\n00:00.000 --> 00:00.300\nWords kept.\n\n"
+        let damaged = complete + "00:00.600 --> 00:00.100\nWords lost.\n\n"
+            + "00:00.500 --> 00:00.800\n" + String(repeating: "x", count: TimedTextLimits.maximumCueCharacters + 1)
+        let archive = try makeTemporaryZip(prefix: "PartialTranscript", entries: [
+            "Sample.wav": ToneWriting.wave([.silence(1)], sampleRate: 8_000), "Sample.vtt": Data(damaged.utf8)
+        ])
+        defer { try? FileManager.default.removeItem(at: archive) }
+
+        let imported = try FileImportService.importAudioZipWithReport(from: archive, toFolder: folderPath)
+        XCTAssertFalse(imported.mayDeleteOriginal)
+        XCTAssertFalse(imported.holdsAllOfOriginal)
+        let notice = try XCTUnwrap(imported.notice)
+        XCTAssertTrue(notice.contains("Sample.vtt"), notice)
+        XCTAssertTrue(notice.contains("1 timed passage was unreadable and left out."), notice)
+        XCTAssertTrue(notice.contains("1 timed passage was too long and cut short."), notice)
+        guard case .found(let transcript) = TranscriptStore.read(from: imported.book.tmbDirectory) else {
+            return XCTFail("The usable passages were not attached")
+        }
+        XCTAssertEqual(transcript.files.first?.sentences.first?.text, "Words kept.")
+        XCTAssertEqual(transcript.files.first?.sentences.count, 2)
+
+        // Exercise the batch path with exactly the same files and no other
+        // reason to keep the ZIP, even a duplicate in the library.
+        let batch = try FileImportService.importZip(from: archive, toFolder: folderPath)
+        XCTAssertTrue(batch.failures.isEmpty)
+        XCTAssertTrue(batch.keepsOriginal)
+        XCTAssertEqual(batch.notices.map(\.text), [notice])
     }
 
     /// A ZIP of captions is a batch. One beside its audio in a mixed ZIP

@@ -1,3 +1,4 @@
+import Darwin
 import Foundation
 import TextMouthArchives
 import TextMouthBase
@@ -1304,9 +1305,9 @@ enum DuplicateReplacement {
             keptText = copy
         }
         if let transcript = carried.transcript {
-            try transcript.write(to: TextMouthPaths.transcriptPath(in: package), options: .atomic)
+            try SavedFile.write(transcript, to: TextMouthPaths.transcriptPath(in: package))
             if let beforeCleanup = carried.transcriptBeforeCleanup {
-                try beforeCleanup.write(to: TextMouthPaths.transcriptBeforeCleanupPath(in: package), options: .atomic)
+                try SavedFile.write(beforeCleanup, to: TextMouthPaths.transcriptBeforeCleanupPath(in: package))
             }
         }
         if let droppedAt = carried.travelingEditDroppedAt {
@@ -1722,8 +1723,8 @@ extension Book {
 /// copy, so no package the library lists ever holds it; Cancel discards
 /// the package with it; and no adoption of orphaned packages ever adopts a
 /// package holding it (`FileImportService.adoptOrphanedTMBPackages`). The
-/// launch's repair discards each such package whose question no longer
-/// waits (`LibraryViewModel.adoptOrphanedPackages`).
+/// launch puts an unanswered copy in the Mac's Trash or the iPhone's
+/// Recently Deleted (`LibraryViewModel.adoptOrphanedPackages`).
 ///
 /// Only the file's presence counts, so it is empty: unlike
 /// `RemovedFromLibraryMarker`, it is never read back, and nothing in it
@@ -1740,9 +1741,27 @@ enum DuplicateQuestionMarker {
         package.appendingPathComponent(fileName)
     }
 
-    /// Whether the package `package` holds the marker.
+    /// A repair must leave a package with an unreadable or malformed
+    /// marker in place until the question can be checked.
     static func isHeld(by package: URL) -> Bool {
-        FileManager.default.fileExists(atPath: url(in: package).path)
+        (try? checkedMarker(in: package)) != nil
+    }
+
+    /// Recover also sees ordinary packages. Only the empty regular file
+    /// we write is a marker. Never follow a link or erase another file
+    /// just because it has the marker's name. Only absence means success
+    /// without a removal.
+    private static func checkedMarker(in package: URL) throws -> URL? {
+        let marker = url(in: package)
+        var attributes = stat()
+        guard lstat(marker.path, &attributes) == 0 else {
+            if errno == ENOENT { return nil }
+            throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO)
+        }
+        guard attributes.st_mode & S_IFMT == S_IFREG, attributes.st_size == 0 else {
+            throw CocoaError(.fileReadCorruptFile)
+        }
+        return marker
     }
 
     /// Writes the marker into the package `package`, replacing any earlier
@@ -1750,30 +1769,33 @@ enum DuplicateQuestionMarker {
     /// marker is either absent or whole.
     /// - Throws: why the marker could not be written.
     static func write(into package: URL) throws {
-        try Data().write(to: url(in: package), options: .atomic)
+        try SavedFile.write(Data(), to: url(in: package))
     }
 
     /// Removes the marker from the package `package`, once an answer keeps
     /// its copy. A package without one is left as it is.
     /// - Throws: why a marker that is there could not be removed.
     static func remove(from package: URL) throws {
-        let marker = url(in: package)
-        guard FileManager.default.fileExists(atPath: marker.path) else { return }
-        try FileManager.default.removeItem(at: marker)
+        guard let marker = try checkedMarker(in: package) else { return }
+        // A directory that replaced the file since the check must survive.
+        if unlink(marker.path) != 0, errno != ENOENT {
+            throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO)
+        }
     }
 }
 
 /// The packages holding a `DuplicateQuestionMarker` that an adoption of
 /// orphaned packages passed over (`FileImportService.adoptOrphanedTMBPackages`),
-/// gathered for the launch's repair, which discards those whose questions
+/// gathered for the launch's repair, which puts aside those whose questions
 /// no longer wait (`LibraryViewModel.adoptOrphanedPackages`). An adoption
 /// given none of these only passes such packages over.
 final class UnansweredDuplicates {
     /// The packages passed over, in the order the adoption found them.
     private(set) var packages: [URL] = []
 
-    /// Records the package at `package`.
+    /// Only a real marker can send a package to Recently Deleted or the Trash.
     func record(_ package: URL) {
+        guard DuplicateQuestionMarker.isHeld(by: package) else { return }
         packages.append(package)
     }
 }

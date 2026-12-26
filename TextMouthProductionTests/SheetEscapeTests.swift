@@ -200,19 +200,24 @@ final class SheetEscapeTests: XCTestCase {
         }
     }
 
-    /// What makes `droppingRepeats` needed: as an alert closes, SwiftUI writes false into its binding though it is false already.
-    /// Through it, a model gets the two writes that change something.
-    func testSwiftUIWritesFalseAgainAsAnAlertCloses() throws {
+    /// What `droppingRepeats` is for: as an alert closes, SwiftUI writes false into its binding though it is false already, in the
+    /// middle of updating the views. The model gets only the opening and the closing, and Escape still closes the next question.
+    func testAnAlertsModelGetsOnlyTheWritesThatChangeIt() throws {
         try TestMachine.skipUnlessGitHubRunner(Self.reason)
-        for dropsRepeats in [false, true] {
-            let question = CountedQuestion()
-            try withWindowOnScreen(WindowUnderAnAlert(question: question, dropsRepeats: dropsRepeats)) { window in
-                question.isAsked = true
-                XCTAssertTrue(waitUntil(timeout: 20) { window.attachedSheet != nil }, "No alert came")
-                question.isAsked = false
-                XCTAssertTrue(waitUntil(timeout: 20) { window.attachedSheet == nil }, "The alert stayed")
-                XCTAssertEqual(waitUntil(timeout: 2) { question.writes > 2 }, !dropsRepeats, "\(question.writes) writes")
-            }
+        let question = CountedQuestion()
+        try withWindowOnScreen(WindowUnderAnAlert(question: question)) { window in
+            question.isAsked = true
+            XCTAssertTrue(waitUntil(timeout: 20) { window.attachedSheet != nil }, "No alert came")
+            question.isAsked = false
+            XCTAssertTrue(waitUntil(timeout: 20) { window.attachedSheet == nil }, "The alert stayed")
+            // SwiftUI's own write came within this time in each run on GitHub's Mac.
+            XCTAssertFalse(waitUntil(timeout: 2) { question.writes > 2 }, "\(question.writes) writes")
+
+            question.isAsked = true
+            let (alert, _) = try sheetThatCame(over: window)
+            try press(.escape, in: alert)
+            XCTAssertTrue(waitUntil(timeout: 20) { !question.isAsked && window.attachedSheet == nil }, "Escape left the next alert up")
+            XCTAssertFalse(waitUntil(timeout: 2) { question.writes != 4 }, "\(question.writes) writes")
         }
     }
 
@@ -471,13 +476,13 @@ private final class CountedQuestion: ObservableObject {
 /// A window's content, over which `question` is asked.
 private struct WindowUnderAnAlert: View {
     @ObservedObject var question: CountedQuestion
-    /// Whether the alert is bound as the app binds its own.
-    let dropsRepeats: Bool
 
     var body: some View {
         Text("A page")
             .frame(width: 300, height: 100)
-            .alert("Delete the page?", isPresented: dropsRepeats ? $question.isAsked.droppingRepeats : $question.isAsked) {}
+            .alert("Delete the page?", isPresented: .droppingRepeats(question, \.isAsked)) {
+                Button("Cancel", role: .cancel) {}
+            }
     }
 }
 

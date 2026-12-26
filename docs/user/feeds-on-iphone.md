@@ -22,10 +22,13 @@ It is the Mac's sheet, and the feed's folder goes in the folder the Library was 
 - Opening a feed's row opens its folder, which lists its episodes or articles, newest first, under a heading that counts them, with a summary line after the last row; Back returns focus to the feed's row.
 - An episode's row says its state in the Mac's words ("Not Downloaded", "Downloading", "Waiting to Download", "Download Failed", "In Library"), "Played" once you have heard it, and the place you stopped at; a downloaded one has its book's row.
   A double tap opens an episode in the reader, downloading it first when it isn't here; the reader opening says that download's end.
-- Each row's commands are on VoiceOver's Actions rotor and in its context menu, under the Mac's names:
-  - a feed's: Check Feed, Feed Info…, Mark All Played, Unsubscribe or Resubscribe, and Delete Feed…;
-  - an episode's: Open, Download, Cancel Download, Mark Played or Mark Unplayed, Show Description…, Move to Library… and Delete Download once it is downloaded, and Delete Episode….
-  A downloaded episode's book row offers the same, beside the book's own.
+- Each row's commands are on VoiceOver's Actions rotor and in its context menu, under the Mac's names.
+  - A feed offers Check Feed, Feed Info…, Mark All Played, Unsubscribe, and Delete Feed….
+    Unsubscribe… with an ellipsis [asks first](#feed-info-and-show-description).
+    While you are unsubscribed, Check Feed is gone and Resubscribe takes the place of Unsubscribe.
+  - An episode offers Open, Mark Played or Mark Unplayed, Show Description…, and Delete Episode….
+    A row that says Not Downloaded or Download Failed offers Download, one that says Downloading offers Cancel Download, and one that says Waiting to Download offers both.
+    A downloaded episode's book row offers Move to Library… and Delete Download beside the book's own commands.
 - On a downloaded episode's or article's row, Command-Delete on a keyboard deletes the download, and asks first while Confirm before removing a book is on, or the episode or article is open or playing.
   VoiceOver then goes to the episode's own row, and Delete Download names the key while a keyboard is connected.
 - A command that takes its row away, Delete Download, Move to Library…, Delete Episode…, or Delete Feed…, leaves focus on the row now in its place: the row that took its identity, else the next row, else the one before.
@@ -74,7 +77,7 @@ Move to Library…, on a downloaded episode's or article's row, makes it a book 
   A feed's choice applies to its episodes when a book of the Reading List or a choice made for one book doesn't decide first; see [Listening on to the next episode](feed-listening-and-settings.md#listening-on-to-the-next-episode).
 - The next switch gives the feed [a speed and pitch of its own](own-voice-and-speed.md), and for articles a voice.
 - Last, in a group of their own, are Unsubscribe or Resubscribe and Delete Feed….
-  Delete Feed… asks first, and so does Unsubscribe… when it would delete a place kept for a removed download, as on the Mac.
+  Delete Feed… asks first, and so does Unsubscribe… when it would delete what the feed [kept for a removed download](feed-commands.md#a-feeds-commands), as on the Mac.
   VoiceOver says what each did, once any alert has closed.
 - Closing a list of choices returns focus to the row that opened it.
 - Show Description… reads the episode's title as a heading, Close, a line of its feed, date, and duration, and its text as formatted text, and then its web page.

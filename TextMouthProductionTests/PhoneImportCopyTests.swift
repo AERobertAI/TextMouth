@@ -708,13 +708,18 @@ extension PhoneImportCopyTests {
         XCTAssertEqual(PhoneImportWording.starting([wv, correction]), "Importing 2 files")
         XCTAssertEqual(PhoneImportCopyPlan.folderSharing(forItemsNamed: ["X.wvc", "X.wv", "X.WVC"]), [1, 1, 2])
         XCTAssertEqual(PhoneImportCopyPlan.folderSharing(forItemsNamed: ["X.mp3", "X.wvc"]), [0, 1])
-        #if os(iOS)
+        // The same selection reaches the Mac without a phone scratch copy.
+        // Give the other folder its own recording. Its name agrees even
+        // on a case-sensitive disk. The first recording is now unselected.
+        let otherAudio = other.appendingPathComponent("Interview.wv")
+        try Data([1]).write(to: otherAudio)
+        let chosen = [orphan, mp3, correction, otherAudio]
+        XCTAssertEqual(LibraryViewModel.bookSources(chosen).books, [mp3, correction, otherAudio])
+        XCTAssertEqual(LibraryViewModel.bookSources([correction, mp3]).books, [correction, mp3])
+        XCTAssertNotEqual(companion, alone)
         XCTAssertThrowsError(try FileImportService.importChosenFile(from: alone, toFolder: "", observer: nil)) {
             XCTAssertEqual($0.localizedDescription, "“Interview” is a correction file. Choose it together with the .wv file of the same name.")
         }
-        #else
-        XCTAssertNotEqual(companion, alone)
-        #endif
     }
 }
 
@@ -723,8 +728,11 @@ extension PhoneImportCopyTests {
     /// Open In. Keep a standalone web page readable even when named index.
     func testLonePackageIndexesExplainImportFolderButOrdinaryHTMLStillOpens() throws {
         let sandbox = try makeSandboxDirectory("PhoneIndexes")
+        let navigation = try XCTUnwrap(DAISYPackageFixtures.navigationBook["ncc.html"])
         let files = [
             ("Book.bopf", "<package/>"),
+            ("ncc.html", navigation),
+            ("NCC.HTM", navigation),
             ("package.opf", "<package xmlns=\"http://www.idpf.org/2007/opf\"><manifest/></package>"),
             ("index.html", "<html><head><link rel=publication href=package.opf></head></html>")
         ]
@@ -746,6 +754,23 @@ extension PhoneImportCopyTests {
         let index = try XCTUnwrap(copies.last)
         try Data("<html><body>Reading hours</body></html>".utf8).write(to: index)
         XCTAssertEqual(FileImportService.indexFileAction(for: index, onPhone: true), .importAsFile)
+    }
+
+    /// A whole DAISY book, even in a folder with an index-like name,
+    /// still brings its chapters. Only a lone phone selection is refused.
+    func testDAISYNavigationFileKeepsTheFolderAndMacRoutes() throws {
+        let sandbox = try makeSandboxDirectory("PhoneDAISY")
+        let folder = try DAISYPackageFixtures.writeFolder(
+            DAISYPackageFixtures.navigationBook, named: "NCC.HTM", in: sandbox
+        )
+        let navigation = folder.appendingPathComponent("ncc.html")
+        XCTAssertEqual(FileImportService.indexFileAction(for: navigation, onPhone: false), .importAsFile)
+        XCTAssertEqual(FileImportService.indexFileAction(for: navigation, onPhone: true), .refuseChooseTheFolder)
+        let copy = try XCTUnwrap(scratchCopies([folder], in: sandbox).first)
+        XCTAssertEqual(FileImportService.indexFileAction(for: copy, onPhone: true), .importAsFile)
+        let book = try DAISYPackageInventory.make(for: copy)
+        XCTAssertEqual(book.paths, DAISYPackageFixtures.navigationBookFiles)
+        XCTAssertTrue(book.missingPaths.isEmpty)
     }
 
     #if os(iOS)
@@ -787,7 +812,11 @@ extension PhoneImportCopyTests {
         waitForQueuedImports(in: model)
         XCTAssertEqual(model.library.books.count, 1, model.errorMessage ?? "")
         let playlistBook = try XCTUnwrap(model.readingListBooks.first)
-        XCTAssertEqual(try BookContentAnalysisService.load(book: playlistBook).content.chapters.map(\.title), ["Intro", "Interview"])
+        // The phone's copied list must also play on without a pause (B306).
+        let loaded = try BookContentAnalysisService.load(book: playlistBook)
+        XCTAssertEqual(loaded.content.chapters.map(\.title), ["Intro", "Interview"])
+        XCTAssertEqual(loaded.index.audioLayout, .multiFile)
+        XCTAssertEqual(ChapterPauses.betweenTracks(of: loaded.index, inAudioFolder: playlistBook.bookFileURL), .none)
         XCTAssertTrue(opened.ids.isEmpty)
 
         let cue = folder.appendingPathComponent("Interview.cue")

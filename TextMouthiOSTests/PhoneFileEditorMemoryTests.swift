@@ -13,9 +13,7 @@ import XCTest
 /// limit it does not publish, so the editor refuses a text past a limit
 /// before it shows it. That limit protects the whole of an edit, not only
 /// the showing of the text, so the whole of an edit is what is measured
-/// here, on a real book imported into the test host's library, for texts up
-/// to the limit and past it, so the figures show where the limit could
-/// stand:
+/// here, on a real book imported into the test host's library:
 ///
 /// 1. **Open**, as `PhoneBookTextEditing.open` does: content.md is read,
 ///    decoded (`PhoneFileEditorLimits.text`), and copied aside for the
@@ -35,28 +33,28 @@ import XCTest
 ///    parses it, indexes it, moves the book's place through a diff of the
 ///    old text and the new, and commits it to the book's record.
 ///
-/// A thread samples the process's physical footprint throughout, and each
-/// run writes one line to the test's log, as
+/// A thread samples the process's physical footprint throughout. Each
+/// reported measurement has one line in the test's log, as
 /// `PHONE_EDITOR_PEAK textkit=2 text=… open=… edit=… save=… peak=… factor=… seconds=…/…/…`:
 /// the most the footprint rose above where the run began by the end of each
 /// step, the whole run's peak and what that is for each byte of text, and
-/// the seconds each step took. Both text systems open and edit each text;
-/// only the editor's own saves it, since the save does not depend on the
-/// view and takes the longest.
+/// the seconds each step took.
+///
+/// The budget applies to the largest supported text in the editor's own
+/// text system. The other sizes and the other text system still exercise
+/// editing and view release. The editor's own system also saves the text.
+/// Only the extra figures for comparing sizes and systems are optional.
 ///
 /// **Not measured:** the reader under the editor loading the saved text
 /// again (`LibraryViewModel.commitTextEdit`), which needs the app's library
 /// and a reader; the reader held the same text before the edit.
 ///
-/// **The log is what the test is for.** The test fails only when the
-/// editor's own text system holds more than the editor's budget
-/// (`PhoneFileEditorLimits.memoryBudgetBytes`) for the largest text it
-/// opens, over the whole of an edit; the seconds are logged and never failed
-/// on, since a runner's speed varies, and a text past the limit that cannot
-/// be measured is logged and never failed on. Whoever reads the lines sets
-/// the limit and the text system from them. It also fails when a run's
-/// text view outlives the run, since whatever still holds it does its work
-/// in a later test (Q68).
+/// The budget is `PhoneFileEditorLimits.memoryBudgetBytes`. The seconds are
+/// logged and never failed on, since a runner's speed varies, and a text past
+/// the limit that cannot be measured is logged and never failed on. Whoever
+/// reads the lines sets the limit and the text system from them. Any run also
+/// fails when its text view outlives it, since whatever still holds the view
+/// does its work in a later test (Q68).
 ///
 /// Nothing here plays or speaks; the keyboard is never shown; the books go
 /// to a folder of the test's own in the test host's library.
@@ -85,6 +83,9 @@ final class PhoneFileEditorMemoryTests: XCTestCase {
         var peak: UInt64 { save ?? edit }
     }
 
+    /// A request with `"large_benchmarks": true` logs comparison figures too.
+    private static let figuresVariable = "TEXTMOUTH_LARGE_BENCHMARKS"
+
     /// The folder of the test host's library the books are imported into.
     private let folderPath = "Phone Editor Memory \(UUID().uuidString.prefix(8))"
 
@@ -94,52 +95,63 @@ final class PhoneFileEditorMemoryTests: XCTestCase {
         try await super.tearDown()
     }
 
-    /// The sizes measured, in bytes of UTF-8, smallest first, so a run cut
-    /// short has logged the smaller ones: a filled interface text (about
-    /// 2 MB, `InterfaceTextOverridesFile.largestSize`'s note), the largest
-    /// text the editor opens, and twice that, past the limit.
-    private var sizes: [Int] {
-        [2 << 20, PhoneFileEditorLimits.largestTextBytes, 2 * PhoneFileEditorLimits.largestTextBytes]
-    }
-
-    /// Every run's peaks are written to the log; the test fails only when
-    /// the editor's own text system is over its budget at the largest text
-    /// the editor opens, over opening, editing, and saving it, or when a run
-    /// leaves work behind for a later test (`measure`).
+    /// Opening, editing, and saving the largest text the editor opens, in the
+    /// editor's own text system, stays within the editor's budget, and leaves
+    /// no work behind for a later test (`measure`).
     func testOpeningEditingAndSavingTheLargestTextStaysWithinTheBudget() throws {
         try TestMachine.skipUnlessGitHubRunner("it fills hundreds of megabytes of memory")
-        var lines: [String] = []
-        var peakOfTheEditorsOwn: UInt64?
-        for size in sizes {
-            let isPastTheLimit = size > PhoneFileEditorLimits.largestTextBytes
-            do {
-                let book = try importBook(ofAbout: size)
-                // The editor's own text system first, with the save; then the other, opened and edited only.
-                for usesTextKit2 in [PhoneFileEditorLimits.usesTextKit2, !PhoneFileEditorLimits.usesTextKit2] {
-                    let isTheEditorsOwn = usesTextKit2 == PhoneFileEditorLimits.usesTextKit2
-                    let measured = try measure(book, usingTextKit2: usesTextKit2, saving: isTheEditorsOwn,
-                                               jump: isTheEditorsOwn && !isPastTheLimit ? .lastCharacter : nil)
-                    let line = Self.line(for: measured, usingTextKit2: usesTextKit2, textBytes: try Self.textBytes(of: book))
-                    lines.append(line)
-                    // Into the test's log, where a train's run keeps it.
-                    NSLog("%@", line)
-                    if size == PhoneFileEditorLimits.largestTextBytes, isTheEditorsOwn {
-                        peakOfTheEditorsOwn = measured.peak
-                    }
-                }
-            } catch where isPastTheLimit {
-                // A text the editor refuses anyway: what stopped its measurement is a figure too.
-                let line = "PHONE_EDITOR_PEAK text=\(size) failed=\(error.localizedDescription)"
-                lines.append(line)
-                NSLog("%@", line)
-            }
-        }
-        let peak = try XCTUnwrap(peakOfTheEditorsOwn, "the editor's own text system was never measured at the limit")
+        let book = try importBook(ofAbout: PhoneFileEditorLimits.largestTextBytes)
+        let peak = try measureAndLog(book, usingTextKit2: PhoneFileEditorLimits.usesTextKit2, jump: .lastCharacter).peak
         XCTAssertLessThanOrEqual(
             peak, PhoneFileEditorLimits.memoryBudgetBytes,
             "Opening, editing and saving the largest text the editor opens held \(peak) bytes, past its budget: lower "
-                + "PhoneFileEditorLimits.largestTextBytes, or use the other text system if it holds less. All: \(lines.joined(separator: "; "))"
+                + "PhoneFileEditorLimits.largestTextBytes, or use the other text system if it holds less. A request with "
+                + "\"large_benchmarks\": true logs the other sizes and the other text system"
         )
+    }
+
+    /// Exercise every other size and text system even when only the budget
+    /// figure is requested. A retained view can disrupt the next test (Q68).
+    func testTheFiguresOfOtherSizesAndTheOtherTextSystem() throws {
+        try TestMachine.skipUnlessGitHubRunner("it fills hundreds of megabytes of memory")
+        let logFigures = ProcessInfo.processInfo.environment[Self.figuresVariable] == "1"
+        // In bytes of UTF-8, smallest first, so a run cut short has logged the smaller ones: a filled interface text
+        // (about 2 MB, `InterfaceTextOverridesFile.largestSize`'s note), the largest text the editor opens, and twice
+        // that, past the limit.
+        let largest = PhoneFileEditorLimits.largestTextBytes
+        for size in [2 << 20, largest, 2 * largest] {
+            do {
+                let book = try importBook(ofAbout: size)
+                for usesTextKit2 in [PhoneFileEditorLimits.usesTextKit2, !PhoneFileEditorLimits.usesTextKit2] {
+                    let own = usesTextKit2 == PhoneFileEditorLimits.usesTextKit2
+                    // The budget test already covers this combination.
+                    if size == largest && own { continue }
+                    try XCTContext.runActivity(named: "\(size) bytes, TextKit \(usesTextKit2 ? 2 : 1)") { _ in
+                        _ = try measureAndLog(
+                            book, usingTextKit2: usesTextKit2, jump: own && size <= largest ? .lastCharacter : nil,
+                            logFigures: logFigures
+                        )
+                    }
+                }
+            } catch where size > largest {
+                // A text the editor refuses anyway: what stopped its measurement is a figure too.
+                NSLog("%@", "PHONE_EDITOR_PEAK text=\(size) failed=\(error.localizedDescription)")
+            }
+        }
+    }
+
+    /// Measure one edit, saving with the editor's own system. Report the
+    /// budget case every time and the comparisons on request.
+    private func measureAndLog(
+        _ book: Book, usingTextKit2: Bool, jump: Jump?, logFigures: Bool = true
+    ) throws -> Measurement {
+        let isTheEditorsOwn = usingTextKit2 == PhoneFileEditorLimits.usesTextKit2
+        let measured = try measure(book, usingTextKit2: usingTextKit2, saving: isTheEditorsOwn, jump: jump)
+        let bytes = try Self.textBytes(of: book)
+        if logFigures {
+            NSLog("%@", Self.line(for: measured, usingTextKit2: usingTextKit2, textBytes: bytes))
+        }
+        return measured
     }
 
     /// Command-Down's selection, after typing in the middle.

@@ -3,6 +3,19 @@ import XCTest
 @testable import TextMouth
 @testable import TextMouthExport
 
+/// Filesystem errors can reach a caller through NSError even when the
+/// original throw used a Swift wrapper. Match both fields, including for
+/// writes of a transcript that use the export's exclusive move.
+func XCTAssertExportFileError(
+    _ error: Error, _ expected: Error, _ message: String = "",
+    file: StaticString = #filePath, line: UInt = #line
+) {
+    let actual = error as NSError
+    let wanted = expected as NSError
+    XCTAssertEqual(actual.domain, wanted.domain, message, file: file, line: line)
+    XCTAssertEqual(actual.code, wanted.code, message, file: file, line: line)
+}
+
 /// How an export puts each file into the folder chosen (FR31, `BookExportDelivery`):
 /// the iPhone's coordinated copy never replaces anything, copies a folder
 /// whole, numbers a taken name, and leaves no scratch folder behind, however
@@ -39,27 +52,171 @@ final class BookExportDeliveryTests: XCTestCase {
         try Data("Someone else's".utf8).write(to: target)
 
         XCTAssertThrowsError(try BookExportDelivery.coordinatedCopy.deliver(source, target, BookExportCancellation())) { error in
-            XCTAssertEqual((error as? CocoaError)?.code, .fileWriteFileExists)
+            XCTAssertExportFileError(error, CocoaError(.fileWriteFileExists))
         }
 
         XCTAssertEqual(try String(contentsOf: target, encoding: .utf8), "Someone else's")
     }
 
+    /// A successful write to an open file need not reach the name the
+    /// listener chose. An export must not claim another app's replacement
+    /// as its own, or let a move across disks discard the original.
+    func testACopyThatLosesItsNameBeforeItFinishesFails() throws {
+        let folder = try makeSandboxDirectory("Delivery Changed")
+        let file = folder.appendingPathComponent("source.txt")
+        let package = folder.appendingPathComponent("package.rtfd", isDirectory: true)
+        let manager = FileManager.default
+        try manager.createDirectory(at: package, withIntermediateDirectories: false)
+        try Data("new".utf8).write(to: file)
+        try Data("new".utf8).write(to: package.appendingPathComponent("TXT.rtf"))
+
+        for source in [file, package] {
+            let target = folder.appendingPathComponent("copy-" + source.lastPathComponent)
+            let moved = folder.appendingPathComponent("moved-" + source.lastPathComponent)
+            XCTAssertThrowsError(
+                try BookExportService.copyExclusively(source, to: target) { _, made, copy in
+                    try copy()
+                    try manager.moveItem(at: made, to: moved)
+                    try Data("Someone else's".utf8).write(to: made, options: .withoutOverwriting)
+                }
+            ) { error in
+                XCTAssertExportFileError(error, CocoaError(.fileWriteFileExists))
+            }
+            XCTAssertEqual(try String(contentsOf: target, encoding: .utf8), "Someone else's")
+            XCTAssertTrue(manager.fileExists(atPath: source.path))
+        }
+    }
+
+    /// One file in the root and one nested file make a failure on the
+    /// second write exercise both the file and folder cleanup.
+    private func makePackage(in folder: URL) throws -> URL {
+        let package = folder.appendingPathComponent("package.rtfd", isDirectory: true)
+        let images = package.appendingPathComponent("Images", isDirectory: true)
+        try FileManager.default.createDirectory(at: images, withIntermediateDirectories: true)
+        try Data("Export".utf8).write(to: package.appendingPathComponent("TXT.rtf"))
+        try Data("Cover".utf8).write(to: images.appendingPathComponent("cover.txt"))
+        return package
+    }
+
+    /// An app can save a file inside the new folder before we get to
+    /// that name. Refusing it must leave the file that caused the refusal.
+    func testAPackageCollisionKeepsTheOtherAppsFile() throws {
+        let folder = try makeSandboxDirectory("Delivery Collision")
+        let package = try makePackage(in: folder)
+        let target = folder.appendingPathComponent("copy.rtfd", isDirectory: true)
+        let taken = target.appendingPathComponent("TXT.rtf")
+
+        XCTAssertThrowsError(
+            try BookExportService.copyExclusively(package, to: target) { _, _, copy in
+                try Data("Another save".utf8).write(to: taken, options: .withoutOverwriting)
+                try copy()
+            }
+        ) { error in
+            XCTAssertExportFileError(error, CocoaError(.fileWriteFileExists))
+        }
+        XCTAssertEqual(try String(contentsOf: taken, encoding: .utf8), "Another save")
+    }
+
+    /// A replacement inside a folder can arrive after we close the file.
+    /// Refuse to report it as ours, and undo only our own writes even if
+    /// another error, such as a full volume, ends the copy first.
+    func testAPackageCopyProtectsAReplacementInsideIt() throws {
+        let folder = try makeSandboxDirectory("Delivery Nested Save")
+        let package = try makePackage(in: folder)
+        let manager = FileManager.default
+
+        for full in [true, false] {
+            let target = folder.appendingPathComponent(full ? "full.rtfd" : "changed.rtfd", isDirectory: true)
+            let cover = target.appendingPathComponent("Images/cover.txt")
+            let held = folder.appendingPathComponent(full ? "held1.txt" : "held2.txt")
+            XCTAssertThrowsError(
+                try BookExportService.copyExclusively(package, to: target) { _, _, copy in
+                    try copy()
+                    try manager.moveItem(at: cover, to: held)
+                    try Data("Another save".utf8).write(to: cover, options: .withoutOverwriting)
+                    if full { throw POSIXError(.ENOSPC) }
+                }
+            ) { error in
+                if full {
+                    XCTAssertExportFileError(error, POSIXError(.ENOSPC))
+                } else {
+                    XCTAssertExportFileError(error, CocoaError(.fileWriteFileExists))
+                }
+            }
+            XCTAssertEqual(try String(contentsOf: cover, encoding: .utf8), "Another save")
+            XCTAssertEqual(try String(contentsOf: held, encoding: .utf8), "Cover")
+            XCTAssertEqual(try manager.contentsOfDirectory(atPath: target.path), ["Images"])
+        }
+    }
+
+    /// An editor can also save into the file we just wrote, keeping its
+    /// file number. Neither a late failure nor success can claim the edit.
+    func testACopyLeavesAnEditMadeInPlaceAlone() throws {
+        let folder = try makeSandboxDirectory("Delivery Edit In Place")
+        let package = try makePackage(in: folder)
+        let other = Data("A longer edit".utf8)
+        for inPackage in [false, true] {
+            let source = inPackage ? package : package.appendingPathComponent("TXT.rtf")
+            for full in [false, true] {
+                let target = folder.appendingPathComponent(UUID().uuidString, isDirectory: inPackage)
+                let changed = inPackage ? target.appendingPathComponent("TXT.rtf") : target
+                XCTAssertThrowsError(
+                    try BookExportService.copyExclusively(source, to: target) { _, _, copy in
+                        try copy()
+                        let file = try FileHandle(forWritingTo: changed)
+                        try file.write(contentsOf: other)
+                        try file.close()
+                        if full { throw POSIXError(.ENOSPC) }
+                    }
+                ) { error in
+                    if full {
+                        XCTAssertExportFileError(error, POSIXError(.ENOSPC))
+                    } else {
+                        XCTAssertExportFileError(error, CocoaError(.fileWriteFileExists))
+                    }
+                }
+                XCTAssertEqual(try Data(contentsOf: changed), other)
+            }
+        }
+    }
+
+    /// A failed close in a subfolder must leave neither an incomplete
+    /// package nor an empty folder at the name a retry would choose.
+    func testAPackageCopyUndoesItsOwnFilesOnAFailedClose() throws {
+        let folder = try makeSandboxDirectory("Delivery Package Full")
+        let package = try makePackage(in: folder)
+        let target = folder.appendingPathComponent("copy.rtfd", isDirectory: true)
+        let manager = FileManager.default
+        var closes = 0
+        XCTAssertThrowsError(
+            try BookExportService.copyExclusively(package, to: target, closeFile: { descriptor in
+                let result = Darwin.close(descriptor)
+                closes += 1
+                guard closes == 2 else { return result }
+                errno = ENOSPC
+                return -1
+            })
+        ) { error in
+            XCTAssertExportFileError(error, POSIXError(.ENOSPC))
+        }
+        XCTAssertEqual(closes, 2)
+        XCTAssertFalse(manager.fileExists(atPath: target.path))
+    }
+
     /// A folder, such as an RTFD package or an audiobook's tracks, is copied
-    /// with everything in it, nested folders included.
+    /// with everything in it, including nested folders and relative links.
     func testTheCoordinatedCopyCopiesAFolderWhole() throws {
         let folder = try makeSandboxDirectory("Delivery Folder")
-        let package = folder.appendingPathComponent("package.rtfd", isDirectory: true)
-        let nested = package.appendingPathComponent("Images", isDirectory: true)
-        try FileManager.default.createDirectory(at: nested, withIntermediateDirectories: true)
-        try Data("inside".utf8).write(to: package.appendingPathComponent("TXT.rtf"))
-        try Data("deeper".utf8).write(to: nested.appendingPathComponent("cover.txt"))
+        let package = try makePackage(in: folder)
+        let manager = FileManager.default
+        try manager.createSymbolicLink(atPath: package.appendingPathComponent("link").path, withDestinationPath: "TXT.rtf")
         let copy = folder.appendingPathComponent("copy.rtfd", isDirectory: true)
 
         try BookExportDelivery.coordinatedCopy.deliver(package, copy, BookExportCancellation())
 
-        XCTAssertEqual(try String(contentsOf: copy.appendingPathComponent("TXT.rtf"), encoding: .utf8), "inside")
-        XCTAssertEqual(try String(contentsOf: copy.appendingPathComponent("Images/cover.txt"), encoding: .utf8), "deeper")
+        XCTAssertEqual(try String(contentsOf: copy.appendingPathComponent("TXT.rtf"), encoding: .utf8), "Export")
+        XCTAssertEqual(try String(contentsOf: copy.appendingPathComponent("Images/cover.txt"), encoding: .utf8), "Cover")
+        XCTAssertEqual(try manager.destinationOfSymbolicLink(atPath: copy.appendingPathComponent("link").path), "TXT.rtf")
     }
 
     /// The iPhone's scratch folder is inside the app's temporary folder, new
@@ -131,11 +288,12 @@ final class BookExportDeliveryTests: XCTestCase {
     // MARK: - The scratch folders an earlier run left
 
     /// The sweep removes the scratch folders last changed more than a day before now, and leaves a newer one, a folder
-    /// of another name, and a file of the name.
+    /// with a similar name, one of another name, and a file of the name.
     func testTheSweepRemovesOnlyTheStaleScratchFolders() throws {
         let temporary = try makeSandboxDirectory("Delivery Sweep")
         let prefix = BookExportDelivery.scratchFolderPrefix
         let now = Date()
+        /// Make the file or folder and date it as the abandoned export would be.
         func make(_ name: String, changed: Date, isFolder: Bool = true) throws -> URL {
             let url = temporary.appendingPathComponent(name, isDirectory: isFolder)
             if isFolder {
@@ -146,15 +304,17 @@ final class BookExportDeliveryTests: XCTestCase {
             try FileManager.default.setAttributes([.modificationDate: changed], ofItemAtPath: url.path)
             return url
         }
-        let stale = try make("\(prefix)stale", changed: now.addingTimeInterval(-2 * 24 * 60 * 60))
-        let fresh = try make("\(prefix)fresh", changed: now.addingTimeInterval(-60 * 60))
+        let stale = try make(prefix + UUID().uuidString, changed: now.addingTimeInterval(-2 * 24 * 60 * 60))
+        let fresh = try make(prefix + UUID().uuidString, changed: now.addingTimeInterval(-60 * 60))
+        let notes = try make(prefix + "Notes", changed: now.addingTimeInterval(-9 * 24 * 60 * 60))
         let other = try make("Another folder", changed: now.addingTimeInterval(-9 * 24 * 60 * 60))
-        let file = try make("\(prefix)file", changed: now.addingTimeInterval(-9 * 24 * 60 * 60), isFolder: false)
+        let file = try make(prefix + UUID().uuidString, changed: now.addingTimeInterval(-9 * 24 * 60 * 60), isFolder: false)
 
         BookExportDelivery.removeStaleScratchFolders(in: temporary, now: now)
 
         XCTAssertFalse(FileManager.default.fileExists(atPath: stale.path), "a stale scratch folder was left")
         XCTAssertTrue(FileManager.default.fileExists(atPath: fresh.path), "a scratch folder of the last hour was removed")
+        XCTAssertTrue(FileManager.default.fileExists(atPath: notes.path), "a folder with only the same prefix was removed")
         XCTAssertTrue(FileManager.default.fileExists(atPath: other.path), "a folder of another name was removed")
         XCTAssertTrue(FileManager.default.fileExists(atPath: file.path), "a file was removed")
     }
@@ -177,6 +337,171 @@ final class BookExportDeliveryTests: XCTestCase {
 
     // MARK: - An export through each delivery
 
+    /// A CUE sheet for tracks joined into one recording needs the actual
+    /// numbered name, with each chapter at its converted time. A file at
+    /// that name that the export did not deliver must never be linked.
+    func testTheSheetNamesOnlyTheJoinedRecordingThatLanded() throws {
+        let folder = try makeSandboxDirectory("Joined Recording")
+        let sheet = folder.appendingPathComponent("Minutes.cue")
+        let original = folder.appendingPathComponent("Minutes.m4b")
+        try Data("older".utf8).write(to: original)
+        // List two real paths so the conversion plans a joined recording.
+        // The listing reads names and sizes only, never the audio itself.
+        let tracks = folder.appendingPathComponent("Tracks", isDirectory: true)
+        try FileManager.default.createDirectory(at: tracks, withIntermediateDirectories: false)
+        try Data([1]).write(to: tracks.appendingPathComponent("Vote.wav"))
+        try Data([2]).write(to: tracks.appendingPathComponent("Result.wav"))
+        let book = Book(title: "Minutes", format: .audio, filePath: tracks.path, md5Hash: "")
+        let offer = BookExportService.offer(for: book)
+        XCTAssertEqual(offer.item(.audio)?.files.count, 2)
+        let plan = BookExportService.plan(
+            [offer], kinds: [.audio, .headings], conversions: [.audio: .audio(AudioExportConversion(format: .m4b))], in: folder
+        )
+        let joined = try XCTUnwrap(plan.files.first)
+        let entries = [ChapterListEntry(title: "Vote", file: "Minutes.m4b", start: 7.5)]
+        var audio = BookExportService.ChapterListAudio()
+        XCTAssertEqual(try audio.named(entries, beside: sheet), entries, "A sheet exported alone keeps the usual name")
+
+        audio.files = [:]
+        XCTAssertThrowsError(try audio.named(entries, beside: sheet)) { error in
+            XCTAssertEqual(error.localizedDescription, BookExportWording.missingCueAudio)
+        }
+        try Data("saved".utf8).write(to: joined.target, options: .withoutOverwriting)
+        audio.record(try XCTUnwrap(joined.audioReference), at: joined.target)
+        XCTAssertEqual(
+            try audio.named(entries, beside: sheet),
+            [ChapterListEntry(title: "Vote", file: "Minutes 2.m4b", start: 7.5)]
+        )
+        // Something else took the same name between delivery and the
+        // sheet, with the same byte count. Neither file belongs to it.
+        try FileManager.default.moveItem(at: joined.target, to: folder.appendingPathComponent("Moved.m4b"))
+        try Data("other".utf8).write(to: joined.target, options: .withoutOverwriting)
+        XCTAssertThrowsError(try audio.named(entries, beside: sheet)) { error in
+            XCTAssertEqual(error.localizedDescription, BookExportWording.missingCueAudio)
+        }
+        XCTAssertEqual(try Data(contentsOf: joined.target), Data("other".utf8))
+        XCTAssertEqual(try Data(contentsOf: original), Data("older".utf8))
+    }
+
+    /// A package can hold transcript.json before it has the Markdown made
+    /// from it. A text conversion must name the missing text even when a
+    /// second book succeeds. Copying the JSON itself still works.
+    func testATranscriptWithoutMarkdownSaysWhyItsTextIsMissing() throws {
+        let sandbox = try makeSandboxDirectory("Transcript Without Markdown")
+        let json = sandbox.appendingPathComponent(TextMouthPaths.transcriptFileName)
+        let bytes = Data("{}".utf8)
+        try bytes.write(to: json)
+        let book = Book(title: "Minutes", format: .audio, filePath: json.path, md5Hash: "")
+        let file = BookExportFile(source: .copy(json), path: "Minutes - Transcript.json", byteCount: Int64(bytes.count))
+        let item = BookExportItem(kind: .transcript, folderName: nil, files: [file], fileInCloud: nil)
+        let offer = BookExportOffer(book: book, items: [item], isPackageInCloud: false)
+        let destination = sandbox.appendingPathComponent("Chosen", isDirectory: true)
+        let other = try makeConvertedOffer(in: sandbox)
+
+        let written = BookExportService.export(
+            [offer, other], kinds: [.transcript, .markdown], conversions: [.transcript: .markdown], to: destination
+        )
+
+        XCTAssertEqual(written.exported.map(\.lastPathComponent), ["Harbour - Text.md"])
+        XCTAssertEqual(written.failures.map(\.name), ["Minutes - Transcript.md"])
+        XCTAssertTrue(BookExportWording.finished(written, folderName: "Chosen").contains("The transcript's Markdown text is unavailable."))
+        XCTAssertFalse(FileManager.default.fileExists(atPath: destination.appendingPathComponent("Minutes").path))
+        let copied = BookExportService.export([offer], kinds: [.transcript], to: destination)
+        XCTAssertEqual(copied.failures, [])
+        XCTAssertEqual(try Data(contentsOf: XCTUnwrap(copied.exported.first)), bytes)
+    }
+
+    /// The dialog refreshes the offer before exporting. Only the item that
+    /// disappeared needs a failure. A book now in the cloud has its own
+    /// notice, and a book that never had that item was never counted.
+    func testAnItemThatVanishesFromABatchIsNamed() throws {
+        let sandbox = try makeSandboxDirectory("Changed Listing")
+        let gone = try makeOffer(named: "Absent.txt", bytes: "gone", in: sandbox)
+        let away = try makeOffer(named: "Away.txt", bytes: "cloud", in: sandbox)
+        let here = try makeOffer(named: "Here.txt", bytes: "local", in: sandbox)
+        let other = try makeConvertedOffer(in: sandbox)
+        let current = [
+            BookExportOffer(book: gone.book, items: [], isPackageInCloud: false),
+            BookExportOffer(book: away.book, items: [], isPackageInCloud: true),
+            here, other,
+        ]
+
+        let outcome = BookExportService.export(
+            current, kinds: [.originalFile], to: sandbox.appendingPathComponent("Chosen"),
+            asOffered: [gone, away, here, other]
+        )
+
+        XCTAssertEqual(outcome.exported.map(\.lastPathComponent), ["Here.txt"])
+        XCTAssertEqual(outcome.failures, [BookExportFailure(name: "Absent.txt", reason: BookExportWording.noLongerAvailable)])
+        XCTAssertEqual(outcome.booksInCloud, [BookExportBookName(away.book)])
+    }
+
+    /// The default transcript choice promises both files when both were
+    /// listed. A refreshed item with one left is only a partial success.
+    /// A conversion that asked for just that file is still a full success.
+    func testRefreshReportsOnlyTheTranscriptFilesThatWereRequestedAndLost() throws {
+        let folder = try makeSandboxDirectory("Partial transcript")
+        let book = Book(title: "Minutes", format: .audio, filePath: folder.path, md5Hash: "")
+        let json = BookExportFile(
+            source: .copy(folder.appendingPathComponent("transcript.json")), path: "Minutes - Transcript.json", byteCount: 2
+        )
+        let markdown = BookExportFile(
+            source: .copy(folder.appendingPathComponent("content.md")), path: "Minutes - Transcript.md", byteCount: 7
+        )
+        try Data("{}".utf8).write(to: json.source.url)
+        try Data("Minutes".utf8).write(to: markdown.source.url)
+        /// The same dialog selection, refreshed from the files now available.
+        func offer(_ files: [BookExportFile], away: URL? = nil) -> BookExportOffer {
+            let item = BookExportItem(kind: .transcript, folderName: nil, files: files, fileInCloud: nil, transcriptInCloud: away)
+            return BookExportOffer(book: book, items: [item], isPackageInCloud: false)
+        }
+        let listed = [offer([json, markdown])]
+        let destination = folder.appendingPathComponent("Result")
+        for (available, lost) in [(json, markdown), (markdown, json)] {
+            let outcome = BookExportService.export([offer([available])], kinds: [.transcript], to: destination, asOffered: listed)
+            XCTAssertEqual(outcome.exported.map(\.lastPathComponent), [available.path])
+            XCTAssertEqual(outcome.failures, [BookExportFailure(name: lost.path, reason: BookExportWording.noLongerAvailable)])
+            XCTAssertTrue(BookExportWording.finished(outcome, folderName: nil).contains(lost.path))
+        }
+        let textOnly = BookExportService.export(
+            [offer([markdown])], kinds: [.transcript], conversions: [.transcript: .markdown],
+            to: folder.appendingPathComponent("Text"), asOffered: listed
+        )
+        XCTAssertEqual(textOnly.exported.count, 1)
+        XCTAssertEqual(textOnly.failures, [])
+        let cloud = BookExportService.export(
+            [offer([markdown], away: json.source.url)], kinds: [.transcript],
+            to: folder.appendingPathComponent("Local"), asOffered: listed
+        )
+        XCTAssertEqual(cloud.exported.count, 1)
+        XCTAssertEqual(cloud.booksInCloud, [BookExportBookName(book)])
+        XCTAssertEqual(cloud.failures, [])
+    }
+
+    /// Original files can share a leaf name. Compare the source paths,
+    /// and name the missing file by its place in the exported folder.
+    func testRefreshNamesAMissingOriginalEvenWithAnotherOfTheSameName() throws {
+        let folder = try makeSandboxDirectory("Missing original")
+        let book = Book(title: "Minutes", format: .audio, filePath: folder.path, md5Hash: "")
+        let kept = BookExportFile(source: .copy(folder.appendingPathComponent("B/1.wav")), path: "B/1.wav", byteCount: 3)
+        let lost = BookExportFile(source: .copy(folder.appendingPathComponent("A/1.wav")), path: "A/1.wav", byteCount: 3)
+        try FileManager.default.createDirectory(at: kept.source.url.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try Data("one".utf8).write(to: kept.source.url)
+        for kind in [BookExportKind.originalAudio, .originalFile] {
+            /// One original remains after the dialog has listed both.
+            func offer(_ files: [BookExportFile]) -> BookExportOffer {
+                let item = BookExportItem(kind: kind, folderName: "Originals", files: files, fileInCloud: nil)
+                return BookExportOffer(book: book, items: [item], isPackageInCloud: false)
+            }
+            let outcome = BookExportService.export(
+                [offer([kept])], kinds: [kind], to: folder.appendingPathComponent("Result"), asOffered: [offer([lost, kept])]
+            )
+            XCTAssertEqual(outcome.exported.count, 1)
+            XCTAssertEqual(try Data(contentsOf: XCTUnwrap(outcome.exported.first)), Data("one".utf8))
+            XCTAssertEqual(outcome.failures, [BookExportFailure(name: lost.path, reason: BookExportWording.noLongerAvailable)])
+        }
+    }
+
     /// An export through the coordinated copy writes the book's file under the
     /// name the plan chose: a name that is taken is followed by a number, and
     /// the file that was there is untouched.
@@ -195,6 +520,65 @@ final class BookExportDeliveryTests: XCTestCase {
         XCTAssertEqual(outcome.failures, [])
         XCTAssertEqual(try String(contentsOf: destination.appendingPathComponent("Harbour.txt"), encoding: .utf8), "Someone else's")
         XCTAssertEqual(try String(contentsOf: destination.appendingPathComponent("Harbour 2.txt"), encoding: .utf8), "the book")
+    }
+
+    /// A book's own file may already take the disk's whole name limit.
+    /// Only the new copy gives up the room its number needs.
+    func testANumberStillFitsAfterALongOriginalName() throws {
+        let sandbox = try makeSandboxDirectory("Numbered Original")
+        let stem = String(repeating: "x", count: 251)
+        let name = stem + ".txt"
+        let taken = sandbox.appendingPathComponent(name)
+        try Data("earlier".utf8).write(to: taken, options: .withoutOverwriting)
+        let offer = try makeOffer(named: name, bytes: "later", in: sandbox)
+
+        let outcome = BookExportService.export([offer], kinds: [.originalFile], to: sandbox)
+
+        XCTAssertEqual(outcome.failures, [])
+        let copy = try XCTUnwrap(outcome.exported.first)
+        XCTAssertEqual(copy.lastPathComponent, String(stem.dropLast(2)) + " 2.txt")
+        XCTAssertEqual(try Data(contentsOf: copy), Data("later".utf8))
+        XCTAssertEqual(try Data(contentsOf: taken), Data("earlier".utf8))
+
+        // These 83 letters take 249 UTF-16 units when decomposed. They
+        // still fit, but the two letters after them must go for the number.
+        let letters = String(repeating: "ǖ", count: 83)
+        let original = letters + "ab.txt"
+        var names = UniqueNames(fileExists: { $0.lastPathComponent == original })
+        XCTAssertEqual(names.claim(original, in: sandbox).lastPathComponent, letters + " 2.txt")
+    }
+
+    /// A scratch folder can disappear during a long conversion. A new
+    /// folder of that name belongs to someone else. Neither delivery nor
+    /// cleanup may take anything from it, however the writer finished.
+    func testReplacingTheScratchFolderLeavesTheNewOneAlone() throws {
+        let sandbox = try makeSandboxDirectory("Changed Scratch")
+        let manager = FileManager.default
+        for fails in [true, false] {
+            let name = fails ? "Interrupted" : "Finished"
+            let scratch = sandbox.appendingPathComponent(name, isDirectory: true)
+            let target = sandbox.appendingPathComponent(name + ".txt")
+            let other = scratch.appendingPathComponent(target.lastPathComponent)
+            let delivery = BookExportDelivery(
+                makeScratchFolder: { _ in
+                    try FileManager.default.createDirectory(at: scratch, withIntermediateDirectories: false)
+                    return scratch
+                },
+                deliver: BookExportDelivery.moving.deliver
+            )
+
+            XCTAssertThrowsError(try BookExportService.writeThroughScratchFile(
+                to: target, cancellation: BookExportCancellation(), delivery: delivery
+            ) { file in
+                try Data("new".utf8).write(to: file, options: .withoutOverwriting)
+                try manager.moveItem(at: scratch, to: sandbox.appendingPathComponent(name + " Moved"))
+                try manager.createDirectory(at: scratch, withIntermediateDirectories: false)
+                try Data("Someone else's".utf8).write(to: other, options: .withoutOverwriting)
+                if fails { throw POSIXError(.EIO) }
+            })
+            XCTAssertFalse(manager.fileExists(atPath: target.path))
+            XCTAssertEqual(try Data(contentsOf: other), Data("Someone else's".utf8))
+        }
     }
 
     /// Whatever way an export ends, no scratch folder is left: after it

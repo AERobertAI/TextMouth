@@ -379,6 +379,25 @@ def mac_class_names(root):
     return names
 
 
+class OneReadingTests(TreeCase):
+    """one_reading: a program whose tree stays as it is reads the test folders once, and only while it says so."""
+
+    def test_the_folders_are_read_once_within_it_and_again_after_it(self):
+        root = self.standard()
+        with ui.one_reading():
+            before = ui.bundle_counts(root)
+            (root / ui.UI_FOLDER / "Late.swift").write_text("final class LateUITests: TextMouthUITestCase {\n    func testA() {}\n}\n")
+            self.assertEqual(ui.bundle_counts(root), before, "answered from the first reading")
+            self.assertEqual(ui.bundles_of(["LateUITests"], root), {"LateUITests": ""})
+        self.assertIn("LateUITests", ui.ui_classes(root))
+
+    def test_a_failure_within_it_ends_it_too(self):
+        kept = [getattr(ui, name) for name in ui._READERS]
+        with self.assertRaises(ValueError), ui.one_reading():
+            raise ValueError
+        self.assertEqual([getattr(ui, name) for name in ui._READERS], kept)
+
+
 class TheNamesStayApartTests(TreeCase):
     """`split_classes` moves any name an iPhone folder holds out of a request's Mac classes, so a Mac test class with an
     iPhone class's name would quietly stop running when asked for."""

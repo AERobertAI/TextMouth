@@ -9,6 +9,44 @@ final class ODSReaderTests: XCTestCase {
 
     // MARK: - Tables
 
+    /// The table style selects just its own printed master. A package and
+    /// a flat document read alike, including a saved date and page number.
+    func testThePrintStyleOfAnOpenDocumentSheet() throws {
+        let tables = odsTable("April", odsRow(odsCell("Ink")), "table:style-name=\"stock\"")
+            + odsTable("May", odsRow(odsCell("Glue")), "table:style-name=\"stock\"")
+            + odsTable("June", odsRow(odsCell("Paper")))
+        let styles = """
+            <style:style style:name="stock" style:family="table" style:master-page-name="Printed"/>
+            """
+        let masters = """
+            <office:master-styles>
+              <style:master-page style:name="Unused"><style:header><text:p>Private</text:p></style:header></style:master-page>
+              <style:master-page style:name="Printed">
+                <style:header>
+                  <style:region-left><text:p>Stock</text:p></style:region-left>
+                  <style:region-right><text:p><text:date>4 March</text:date></text:p></style:region-right>
+                </style:header>
+                <style:footer><text:p><text:page-number>12</text:page-number></text:p></style:footer>
+              </style:master-page>
+            </office:master-styles>
+            """
+        let package = try makeSheetPackage(named: "Stock.ods", parts: [
+            "mimetype": Self.odsMediaType, "content.xml": odsContentXML(tables, styles: styles),
+            "styles.xml": "<office:document-styles \(Self.odsNamespaces)>\(masters)</office:document-styles>",
+        ])
+        let flat = try makeSheetFile(named: "Stock.fods", Data("""
+            <office:document \(Self.odsNamespaces) office:mimetype="\(Self.odsMediaType)">
+              <office:automatic-styles>\(styles)</office:automatic-styles>\(masters)
+              <office:body><office:spreadsheet>\(tables)</office:spreadsheet></office:body>
+            </office:document>
+            """.utf8))
+        for url in [package, flat] {
+            XCTAssertEqual(try sheetLines(of: url), ["# April", "Ink", "# May", "Glue", "# June", "Paper"])
+            let lines = try MarginReading.$current.withValue(.headersAndFooters) { try sheetLines(of: url) }
+            XCTAssertEqual(lines, ["# April", "Header: Stock, 4 March", "Page 12", "Ink", "# May", "Glue", "# June", "Paper"])
+        }
+    }
+
     /// Each table is a sheet under its name, in order, without the tables
     /// whose style hides them and the ones with no words.
     func testTablesInOrderWithoutHiddenAndEmptyOnes() throws {

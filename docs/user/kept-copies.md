@@ -48,6 +48,9 @@ After you delete the last copy, the button is gone, and TextMouth moves VoiceOve
   A transcript's timing file, book details, an index, or an earlier book file can only be exported (or shared) or deleted.
 - Delete… asks before deleting the copy for good, with no undo.
 
+While one of these commands works, the rows are dimmed.
+VoiceOver says what it did once the question or the folder window has closed.
+
 ## Where the files lie
 <!-- id: kept-copies-where-files-lie; keys: content.md.edited, storeCopy.edited, book package, com.textmouth.keptCopy, extended attribute, does not sync; src: TextMouth/Services/KeptCopyNote.swift, TextMouth/Phone/PhoneKeptCopy.swift, TextMouth/Parsers/PackageFileNames.swift -->
 

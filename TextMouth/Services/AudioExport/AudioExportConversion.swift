@@ -1,5 +1,8 @@
 import Foundation
 import TextMouthBase
+import TextMouthExport
+import TextMouthParsers
+import TextMouthSearch
 
 // MARK: - What Is Asked
 
@@ -13,9 +16,9 @@ struct AudioExportConversion: Equatable, Sendable {
     /// chapters; otherwise each track is converted into a file of its own. A
     /// book of one file is one either way.
     var joinsTracks = true
-    /// The one track a planned file is made of, by its path inside the book's
-    /// folder of tracks; nil for a file made of the whole book.
-    var track: String?
+    /// In a plan, the tracks and headings selected when the dialog opened.
+    /// Nil for the picker's choice or a book stored in one file.
+    var source: AudioExportSource?
 
     /// Whether `item`, a book's audio, becomes one file: every book but one
     /// whose tracks are converted each on its own.
@@ -57,8 +60,50 @@ struct AudioExportSource: Equatable, Sendable {
     struct Track: Equatable, Sendable {
         /// Its path inside `folder`.
         let path: String
-        /// Its size in bytes.
-        let byteCount: Int64
+        /// The name of the plain copy and the title for a converted track.
+        let name: String
+        let title: String
+        /// The item the listener was offered and the version of its contents.
+        private let identity: BookExportService.ItemIdentity?
+        // An in-place write can leave the size and modification date
+        // unchanged. The status-change time still records the edit.
+        private let stamp: ContentFileIdentity?
+
+        /// Collect metadata without reading or downloading any sound.
+        init(path: String, in folder: URL, name: String, title: String) {
+            self.path = path
+            self.name = name
+            self.title = title
+            let url = folder.appendingPathComponent(path)
+            (identity, stamp) = DatalessFiles.withoutDownloading {
+                (BookExportService.ItemIdentity(ofItemAt: url), ContentFileIdentity(of: url))
+            }
+        }
+
+        /// The same size for the dialog and the space check.
+        var byteCount: Int64 { stamp?.byteCount ?? 0 }
+
+        /// Refuse another recording at the old name, including a symlink
+        /// or a different track now reachable under the same capitals.
+        func check(at url: URL) throws {
+            guard let current = BookExportService.ItemIdentity(ofItemAt: url),
+                  let contents = ContentFileIdentity(of: url) else {
+                throw AudioExportError.missingTrack(url.lastPathComponent)
+            }
+            guard current == identity, contents == stamp else {
+                throw AudioExportError.changedSource(url.lastPathComponent)
+            }
+        }
+
+        /// A one-file import may have kept a symbolic link. A plain
+        /// copy of the link could be broken the moment it leaves the
+        /// book's folder. Copy the same recording we checked for reading.
+        func copy(at url: URL, to scratch: URL) throws {
+            try check(at: url)
+            let recording = url.resolvingSymlinksInPath()
+            try FileManager.default.copyItem(at: recording, to: scratch)
+            try check(at: url)
+        }
     }
 
     /// One heading: its title, the number of the track it begins in, counted
@@ -77,6 +122,10 @@ struct AudioExportSource: Equatable, Sendable {
     let headings: [Heading]
     /// The file's title: the book's, or its track's.
     let title: String
+    /// The details from the same record as the headings.
+    var details = NamedDetails()
+    /// Only a joined file needs every named track.
+    var missingTracks: [String] = []
     /// The size of what the export of this book still converts after this
     /// file, in bytes: its later tracks. The first track's check of the disk
     /// then answers for them all.
@@ -85,6 +134,46 @@ struct AudioExportSource: Equatable, Sendable {
     /// Where `track` is.
     func url(of track: Track) -> URL {
         folder.appendingPathComponent(track.path)
+    }
+
+    /// Only one track without more headings in the index uses the
+    /// file's embedded markers. A single later heading is a section.
+    var usesEmbeddedChapters: Bool {
+        tracks.count == 1 && headings.count < 2 && (headings.first?.start ?? 0) == 0
+    }
+
+    /// Each track by itself, with its own headings and the total size of
+    /// the files after it. One pass backwards counts those bytes for every
+    /// track without re-reading the book's folder and index for each file.
+    func separateTracks() -> [AudioExportSource] {
+        let byTrack = Dictionary(grouping: headings, by: \.track)
+        var following: Int64 = 0
+        var separate = tracks.enumerated().reversed().map { index, track in
+            let own = (byTrack[index] ?? []).map { Heading(title: $0.title, track: 0, start: $0.start) }
+            defer { following = following.clampedPlus(track.byteCount) }
+            return AudioExportSource(
+                folder: folder, tracks: [track], headings: own, title: track.title,
+                details: details, bytesToFollow: following
+            )
+        }
+        separate.reverse()
+        return separate
+    }
+
+    /// Verify the offered tracks before reading and again before delivery.
+    /// The file may have changed or gone to the cloud during conversion.
+    func check(access: MaintenanceFileAccess, cancellation: BookExportCancellation) throws {
+        try cancellation.checkCancelled()
+        guard !access.isInCloud(folder) else { throw AudioEditError.audioInCloud }
+        if let missing = missingTracks.first {
+            throw AudioExportError.missingTrack((missing as NSString).lastPathComponent)
+        }
+        for track in tracks {
+            try cancellation.checkCancelled()
+            let file = url(of: track)
+            guard !access.isInCloud(file) else { throw AudioEditError.audioInCloud }
+            try access.read(file) { try track.check(at: file) }
+        }
     }
 }
 
@@ -95,6 +184,8 @@ struct AudioExportSource: Equatable, Sendable {
 enum AudioExportError: LocalizedError, LogDescribing, Equatable {
     /// A track the book's record names is not in its folder: its file name.
     case missingTrack(String)
+    /// The file or book is no longer the one offered to the listener.
+    case changedSource(String)
     /// A file that can't be read as audio, or that TextMouth never decodes
     /// itself (Ogg): its file name.
     case unreadableTrack(String)
@@ -109,6 +200,8 @@ enum AudioExportError: LocalizedError, LogDescribing, Equatable {
         case .missingTrack(let name):
             // Translators: Why an audiobook's audio could not be converted by an export: a track of the book isn't in its folder. %@ is the track's file name.
             return InterfaceText.line("audioExportError.missingTrack", "The track “\(name)” is missing from the book.")
+        case .changedSource(let name):
+            return AudioExportWording.changed(name)
         case .unreadableTrack(let name):
             // Translators: Why an audiobook's audio could not be converted by an export: one of its files can't be read as audio. %@ is the file's name. "Unchanged" is the first choice of the Convert audio to picker.
             return InterfaceText.line("audioExportError.unreadableTrack", "“\(name)” can't be converted. Export the audio unchanged instead.")
@@ -125,6 +218,7 @@ enum AudioExportError: LocalizedError, LogDescribing, Equatable {
     var logDescription: String {
         switch self {
         case .missingTrack: return "a track is missing" // l10n: no (debug log, stays English)
+        case .changedSource: return "the offered audio changed" // l10n: no (debug log, stays English)
         case .unreadableTrack: return "a track can't be read as audio" // l10n: no (debug log, stays English)
         case .tooLarge(let format, let needed): return "too large for \(format.rawValue): \(needed) bytes" // l10n: no (debug log, stays English)
         case .notConverted(let reason): return "the audio couldn't be converted: \(reason)" // l10n: no (debug log, stays English)

@@ -114,7 +114,7 @@ A refresh.
 - How others observe it: a fetch sends the last ETag and Last-Modified date, and a 304, or a body whose digest matches the last, is unchanged, the feed's size kept as it was, unless:
   - the number of entries kept has changed since,
   - or the record does not know its feed's size (Feed.entryTotal nil), when FeedRefresher.fetchAndRead sends no validators and reads the feed whole once.
-  FeedParser reads RSS 0.9x and 2.0, RSS 1.0, and Atom, with Apple's podcast elements and Podcasting 2.0's, up to 25 MB and 2,000 items, with XMLParser, and reads a document that isn't well-formed again through XMLDocument's tidy mode (FEED_PARSE_REPAIRED).
+  FeedParser reads RSS 0.9x and 2.0, RSS 1.0, and Atom, with Apple's podcast elements and Podcasting 2.0's, up to 25 MB and 2,000 items, with XMLParser, and repairs one that isn't well-formed with [the portable XML tree](../platforms.md#the-portable-xml-tree) (FEED_PARSE_REPAIRED).
   A document whose first character is "{" is JSON Feed, 1.1 or 1.0, which JSONFeedParser reads, through FeedJSON, into the same ParsedFeed (format json), so it is merged, listed, and downloaded as any other; JSON that names no JSON Feed version is no feed.
   The readers share the rules for choosing an enclosure (FeedEnclosure.preferred(among:otherwise:)), an untitled item's stand-in title (ParsedItem.standInTitle(from:isHTML:)), and dropping content that only repeats the summary (ParsedItem.isRepeating(_:_:)).
   FeedDiscovery takes a page's application/feed+json alternate too, never plain application/json.
@@ -184,7 +184,7 @@ Downloads.
   The next launch asks for them again (resumeDownloadsSavedAtQuit, after sweepLeftovers), only where the engine works on its own.
   - A quit the person asks for (0.4.4) is cancelled while the downloads keep their place, says so, and is asked again, instead of being left pending.
     - TextMouth says "TextMouth is finishing up before it quits: keeping the place of your feed downloads for next time.
-      It will quit as soon as that is done." in a panel and through VoiceOver (QuitFinisher, QuitNotice).
+      It quits when that is done." in a panel and through VoiceOver (QuitFinisher, QuitNotice).
     - A second Command-Q or the Dock's Quit during those three seconds is cancelled too and says the same words again, so it no longer quits at once with the list of downloads half written.
     - Only the system ending the session (log out, restart, shut down) is still answered .terminateLater by FeedQuitHold.hold, since cancelling it would stop the log out.
   - Downloads stopped for a quit that is then cancelled stay stopped (0.4.4).

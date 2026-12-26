@@ -625,6 +625,6 @@ final class FeedBackgroundTransfers: FeedEpisodeTransport {
     private func saveResumeData(_ data: Data, for key: FeedTransferKey) {
         let file = resumeDataFile(for: key)
         try? FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
-        try? data.write(to: file, options: .atomic)
+        try? SavedFile.write(data, to: file)
     }
 }

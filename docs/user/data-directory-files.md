@@ -24,6 +24,7 @@ Open a shared library folder on one Mac at a time.
 If another Mac replaces `library.json` while you have the library open, the two lists of books, places and bookmarks can differ.
 TextMouth saves your next change here and keeps a copy of the other index.
 Your change is saved even where no copy can be kept, as on a full disk.
+What the other Mac writes in the same instant can still be lost.
 TextMouth does not combine the two lists.
 
 - `library.json.changed-first` holds the first readable copy up to 8 MiB.
@@ -100,8 +101,10 @@ If a feed says "Folder missing", choose its folder again in Feed Info so downloa
 ### Older TextMouths find the index unreadable
 <!-- id: older-textmouths-find-index-unreadable; keys: older version, downgrade, compatibility, new format names; src: TextMouth/Models/Library.swift, TextMouth/Services/LibraryPersistenceService.swift -->
 
-A TextMouth that does not know a format finds the index unreadable whenever it holds a book in that format: 0.1.1 does for all eight (braille, rich text, rich text with attachments, Word 97-2003, OpenDocument, Word 2003 XML, Safari web archives, and SSML).
+A TextMouth older than 0.2.1 finds the index unreadable whenever it holds a book in a format it does not know: 0.1.1 does for all eight (braille, rich text, rich text with attachments, Word 97-2003, OpenDocument, Word 2003 XML, Safari web archives, and SSML).
 The index names each book's format, and 0.1.1 does not know the names rtf, rtfd, doc, odt, wordml, webarchive, ssml, and braille.
+From 0.2.1 on, TextMouth opens the library without such a book and [keeps its row](#rows-this-textmouth-cannot-read).
+What follows is what the older ones do.
 It leaves library.json as it is, saves this copy beside it, and writes no index, but it still writes each book's package record, and those records lose the fields it does not know: the record of an edit of the book's text and of the page reader that wrote it.
 A newer TextMouth then reads a book whose text you edited from its file again, keeping your edit beside it as content.md.edited- followed by a date and time (see content.md.edited- in [A book's package](book-packages.md)).
 Nothing else is lost until someone chooses Rebuild Library Index there, which makes an index without the books in the formats it does not know, though their packages stay in the Library folder, and without the folders and the manual order that only the index held, which the preserved copy keeps.
@@ -210,7 +213,9 @@ TextMouth writes this Mac's when the library opens, refreshes it every minute, a
 ## memory-quit.json
 <!-- id: memory-quit-json; keys: memory guard, quit to protect, runaway memory; src: TextMouth/Services/PlaybackMemoryGuard.swift -->
 
-memory-quit.json: present only after TextMouth quit to protect your Mac; the next launch reads it, tells you, and removes it.
+An older version may have left memory-quit.json here when it quit to protect a Mac.
+The file doesn't say which Mac, so TextMouth leaves it alone.
+Each Mac now keeps its [own notice](this-macs-folders.md#memory-quitjson).
 
 ## RecentlyDeleted, the iPhone's removed books
 <!-- id: recentlydeleted-iphone-removed-books; keys: Recently Deleted, Recover, removed book, iPhone; src: TextMouth/Services/RecentlyDeleted.swift -->

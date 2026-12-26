@@ -337,7 +337,7 @@ final class PhoneLibraryRows: ObservableObject {
             // A sort-only edit lives in library.json, outside the definition.
             rebuild()
         }
-        return shown.fellBack ? LibraryViewPickerWording.deletedView(nowShowing: shown.view.name) : nil
+        return shown.fellBack ? LibraryViewPickerWording.deletedView(nowShowing: shown.view.name, isPhone: true) : nil
     }
 
     /// Take the location from the screen that actually opens Search

@@ -1,3 +1,4 @@
+import Combine
 import os
 import XCTest
 @testable import TextMouth
@@ -36,11 +37,15 @@ final class PhoneLibrarySearchTests: XCTestCase {
     @MainActor
     private final class Said {
         var words: [String] = []
+        /// When a listener would first hear the count.
+        var firstAnnouncement: ContinuousClock.Instant?
     }
 
     /// What an opener was asked to do, in order.
     @MainActor
     private final class Asked {
+        /// When the search first asked for books, before any file reads.
+        var firstRead: ContinuousClock.Instant?
         /// The books it was asked to open.
         var opened: [UUID] = []
         /// How many times it was asked to show the reader.
@@ -60,8 +65,10 @@ final class PhoneLibrarySearchTests: XCTestCase {
     }
 
     /// Writes the books as packages and makes the phone's model over the
-    /// real engine, with the test's own store, requests, and listeners.
-    private func makeWorld() throws -> World {
+    /// real engine, with the test's own store, requests, and listeners. Its
+    /// searches wait a moment for typing to pause; with `typingPause` nil,
+    /// the phone's second, as the app's do.
+    private func makeWorld(typingPause: Duration? = .milliseconds(10)) throws -> World {
         let folder = try makeSandboxDirectory("PhoneLibrarySearch")
         var books: [LibrarySearchBook] = []
         for (index, book) in Self.books.enumerated() {
@@ -86,21 +93,35 @@ final class PhoneLibrarySearchTests: XCTestCase {
             showReader: { asked.shownReader += 1 }
         )
         let listed = books
-        let model = PhoneLibrarySearch.makeModel(
-            source: LibrarySearchSource(shownPlace: { nil }, books: { _ in listed }),
-            opener: opener,
-            // The files are the test's own, so they are read plainly, and no
-            // background preparation is there to pause.
-            runner: { query, options, given, limits, isCancelled, report in
-                LibrarySearchEngine.search(
-                    query: query, options: options, in: given, store: store,
-                    fileAccess: MaintenanceFileAccess.live, limits: limits,
-                    isCancelled: isCancelled, report: report
-                )
-            },
-            sweep: LibrarySearchModel.storeSweep(store: store),
-            announce: { said.words.append($0) }
-        )
+        let source = LibrarySearchSource(shownPlace: { nil }, books: { _ in
+            if asked.firstRead == nil { asked.firstRead = .now }
+            return listed
+        })
+        // The files are the test's own, so they are read plainly, and no
+        // background preparation is there to pause.
+        let runner: LibrarySearchModel.Runner = { query, options, given, limits, isCancelled, report in
+            LibrarySearchEngine.search(
+                query: query, options: options, in: given, store: store,
+                fileAccess: MaintenanceFileAccess.live, limits: limits,
+                isCancelled: isCancelled, report: report
+            )
+        }
+        let sweep = LibrarySearchModel.storeSweep(store: store)
+        let announce: @MainActor (String) -> Void = { words in
+            if said.firstAnnouncement == nil { said.firstAnnouncement = .now }
+            said.words.append(words)
+        }
+        let model: LibrarySearchModel
+        if let typingPause {
+            model = PhoneLibrarySearch.makeModel(
+                source: source, opener: opener, runner: runner, sweep: sweep, typingPause: typingPause, announce: announce
+            )
+        } else {
+            // An explicit nil would mask a change to the default argument.
+            model = PhoneLibrarySearch.makeModel(
+                source: source, opener: opener, runner: runner, sweep: sweep, announce: announce
+            )
+        }
         return World(books: listed, model: model, said: said, asked: asked, requests: requests)
     }
 
@@ -213,20 +234,30 @@ final class PhoneLibrarySearchTests: XCTestCase {
         XCTAssertEqual(first.match.locationTitle, "Morning")
     }
 
-    /// Nothing is searched or said while typing has paused for less than a
-    /// second: after 0.6 seconds the model still waits, where the Mac's
-    /// third of a second would already have said the count.
+    /// Check the whole second at the time of each event. A sample after
+    /// 600 ms can miss an early search or wake after a timely one.
     func testNothingIsSaidUntilTypingHasPausedForASecond() async throws {
-        let world = try makeWorld()
+        let world = try makeWorld(typingPause: nil)
+        // A busy machine can disguise a shorter configured interval.
+        XCTAssertEqual(Mirror(reflecting: world.model).descendant("debounceInterval") as? Duration, .seconds(1))
+        let earliest = ContinuousClock.now.advanced(by: .seconds(1))
         world.model.query = "ferry"
-        try await Task.sleep(for: .milliseconds(600))
-
         XCTAssertTrue(world.model.status.isSearching, "The search ran before typing had paused for a second")
         XCTAssertEqual(world.model.groups.count, 0)
-        XCTAssertEqual(world.said.words, [], "A count was said before typing had paused for a second")
-
+        let status = world.model.$status.sink { value in
+            if !value.isSearching { XCTAssertGreaterThanOrEqual(ContinuousClock.now, earliest, "The search ended early") }
+        }
+        let groups = world.model.$groups.sink { rows in
+            if !rows.isEmpty { XCTAssertGreaterThanOrEqual(ContinuousClock.now, earliest, "Results appeared early") }
+        }
+        defer {
+            status.cancel()
+            groups.cancel()
+        }
         await world.model.searchTask?.value
+        XCTAssertGreaterThanOrEqual(try XCTUnwrap(world.asked.firstRead), earliest, "Books were read too early")
         XCTAssertEqual(world.said.words, ["4 matches in 2 books"])
+        XCTAssertGreaterThanOrEqual(try XCTUnwrap(world.said.firstAnnouncement), earliest, "The count was said early")
     }
 
     /// A word no book holds says "No matches" and lists nothing; a pattern
@@ -291,13 +322,15 @@ final class PhoneLibrarySearchTests: XCTestCase {
         let model = world.model
         model.screenOpened()
         model.query = "ferry"
-        XCTAssertNotNil(model.searchTask)
+        let waiting = try XCTUnwrap(model.searchTask)
 
         model.screenClosed()
         XCTAssertNil(model.searchTask, "Leaving left the search under way")
         XCTAssertTrue(model.searchWasCutOff)
-        // Past the typing pause: a search still alive would have ended.
-        try await Task.sleep(for: .milliseconds(1_400))
+        // Check before reopening, which would give a delayed callback a
+        // screen to speak on and make its words look like the new search's.
+        try await waitForCancelledPhoneSearch(waiting)
+        XCTAssertNil(world.asked.firstRead, "The search read books for a screen that had gone")
         XCTAssertEqual(model.groups.count, 0, "A search listed results for a screen that had gone")
         XCTAssertEqual(world.said.words, [], "A search spoke for a screen that had gone")
         XCTAssertEqual(model.query, "ferry", "Leaving lost what was typed")

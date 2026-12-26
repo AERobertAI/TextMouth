@@ -45,7 +45,7 @@ final class NextEpisodePredownloadTests: FeedItemIndexTestCase {
         XCTAssertEqual(setup.world.center.store.record(of: setup.feed.id)?.item("guid:ep-4")?.downloadOrigin, .listener)
 
         reader.predownloadNextEpisodeIfDue()
-        await settle()
+        try await settle()
 
         XCTAssertEqual(asked(of: setup), ["guid:ep-4"])
         XCTAssertEqual(setup.world.server.requests(to: "/audio/4.m4a").count, 1)
@@ -112,7 +112,7 @@ final class NextEpisodePredownloadTests: FeedItemIndexTestCase {
         let reader = try await playingReader(in: setup, leadTime: 30)
 
         reader.predownloadNextEpisodeIfDue()
-        await settle()
+        await waitForMainQueueTurnAsync()
 
         XCTAssertFalse(reader.hasAskedForPredownload, "The library was searched before the time came")
         XCTAssertEqual(asked(of: setup), [])
@@ -137,7 +137,7 @@ final class NextEpisodePredownloadTests: FeedItemIndexTestCase {
         reader.pause()
         XCTAssertFalse(reader.isPlaybackUnderWay)
         reader.predownloadNextEpisodeIfDue()
-        await settle()
+        await waitForMainQueueTurnAsync()
 
         XCTAssertFalse(reader.hasAskedForPredownload)
         XCTAssertEqual(asked(of: setup), [])
@@ -160,7 +160,7 @@ final class NextEpisodePredownloadTests: FeedItemIndexTestCase {
         let reader = try await playingReader(in: setup)
 
         reader.predownloadNextEpisodeIfDue()
-        await settle()
+        await waitForMainQueueTurnAsync()
 
         XCTAssertEqual(asked(of: setup), [])
     }
@@ -173,7 +173,9 @@ final class NextEpisodePredownloadTests: FeedItemIndexTestCase {
         let reader = try await playingReader(in: setup)
 
         reader.predownloadNextEpisodeIfDue()
-        await settle()
+        // A redundant fetch need not change a book already marked as
+        // downloaded. Give it time to reach the server on its loading thread.
+        try await settle()
 
         XCTAssertTrue(reader.hasAskedForPredownload)
         XCTAssertEqual(asked(of: setup), [])
@@ -223,7 +225,7 @@ final class NextEpisodePredownloadTests: FeedItemIndexTestCase {
         reader.book.feedLink = nil
 
         reader.predownloadNextEpisodeIfDue()
-        await settle()
+        await waitForMainQueueTurnAsync()
 
         XCTAssertFalse(reader.hasAskedForPredownload)
         XCTAssertEqual(asked(of: setup), [])
@@ -237,7 +239,7 @@ final class NextEpisodePredownloadTests: FeedItemIndexTestCase {
         reader.readingListPlace = ReadingListPlace(position: 1, count: 2)
 
         reader.predownloadNextEpisodeIfDue()
-        await settle()
+        await waitForMainQueueTurnAsync()
 
         XCTAssertFalse(reader.hasAskedForPredownload)
         XCTAssertEqual(asked(of: setup), [])
@@ -250,7 +252,7 @@ final class NextEpisodePredownloadTests: FeedItemIndexTestCase {
         let reader = try await playingReader(in: setup)
 
         reader.predownloadNextEpisodeIfDue()
-        await settle()
+        await waitForMainQueueTurnAsync()
 
         XCTAssertTrue(reader.hasAskedForPredownload)
         XCTAssertEqual(asked(of: setup), [])
@@ -416,6 +418,9 @@ final class NextEpisodePredownloadTests: FeedItemIndexTestCase {
     /// set at once, its origin as the file starts), or done as the
     /// listener's. Episodes put among the downloaded by a test do not
     /// count. In order of their IDs.
+    ///
+    /// Tests of this state can check after one main-queue turn. Tests of
+    /// requests reaching the server have a separate wait (`settle()`).
     private func asked(of setup: Setup) -> [FeedItem.ID] {
         let playingID = setup.playing.feedLink?.itemID
         let items = setup.world.center.store.record(of: setup.feed.id)?.items ?? []
@@ -432,15 +437,16 @@ final class NextEpisodePredownloadTests: FeedItemIndexTestCase {
         let reader = try await playingReader(in: setup)
 
         reader.predownloadNextEpisodeIfDue()
-        await settle()
+        await waitForMainQueueTurnAsync()
 
         XCTAssertFalse(reader.hasAskedForPredownload)
         XCTAssertEqual(asked(of: setup), [])
     }
 
-    /// Waits long enough for a request that was wrongly made to show.
-    private func settle() async {
-        try? await Task.sleep(for: .seconds(0.4))
+    /// URL loading reaches the stub on another thread, outside main-queue
+    /// ordering. Keep the original observation window, scaled for the runner.
+    private func settle() async throws {
+        try await Task.sleep(for: .seconds(TestMachine.allowed(0.4)))
     }
 
     /// The app's shared statistics, which readers count in, emptied for the

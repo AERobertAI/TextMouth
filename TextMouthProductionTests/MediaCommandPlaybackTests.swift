@@ -1202,9 +1202,10 @@ final class MediaCommandPlaybackTests: XCTestCase {
         finished.audioPlaybackService.stop()
         _ = recordingAnnouncements {
             finished.handleEndOfBook()
-            spinMainRunLoop(for: ReaderViewModel.continueToNextBookDelay * 2)
+            XCTAssertTrue(
+                eventually { world.autoplayRequests.hasRequest(for: nextBook.id) }, "The next book was not asked for"
+            )
         }
-        XCTAssertTrue(world.autoplayRequests.hasRequest(for: nextBook.id), "The next book was not asked for")
         let next = world.openReader(for: nextBook, nowPlaying: system.coordinator, sleepTimer: SleepTimerService())
         waitForReaderToLoad(next)
         let audio = next.audioPlaybackService
@@ -1394,7 +1395,7 @@ final class MediaCommandPlaybackTests: XCTestCase {
             XCTAssertEqual(asked, 1, "\(label) did not ask for the next book at once")
             XCTAssertTrue(world.autoplayRequests.hasRequest(for: nextBook.id), "\(label) left the next book no request")
             // Long enough for the hand-over's own request to have come.
-            spinMainRunLoop(for: ReaderViewModel.continueToNextBookDelay * 2)
+            waitOutAnotherAsk()
         }
         XCTAssertEqual(asked, 1, "\(label): the next book was asked for more than once")
         XCTAssertEqual(handingOver.announcements.map(\.message), ["Starting: Second Crossing"], label)
@@ -2434,15 +2435,16 @@ final class MediaCommandPlaybackTests: XCTestCase {
         // The book plays its last half second under an End of book timer,
         // which stops it at its end and keeps the next book from starting.
         reader.startSleepTimer(duration: .endOfBook)
-        let stopping = recordingAnnouncements {
+        let stopping = recordingAnnouncementsAsHeard { heard in
             reader.play()
             XCTAssertTrue(audio.isPlaying, "The book did not play")
+            // The end says what follows, or that nothing does, as it is
+            // decided, and any next book is asked for a moment after.
             XCTAssertTrue(
-                eventually(within: 10) { !reader.isCurrentlyPlaying && !audio.isPlaying },
+                eventually(within: 10) { !reader.isCurrentlyPlaying && !audio.isPlaying && !heard.recorded.isEmpty },
                 "The book never finished"
             )
-            // Long enough for a next book to have been asked for.
-            spinMainRunLoop(for: ReaderViewModel.continueToNextBookDelay * 2)
+            waitOutAnotherAsk()
         }
         XCTAssertEqual(
             stopping.announcements.map(\.message),

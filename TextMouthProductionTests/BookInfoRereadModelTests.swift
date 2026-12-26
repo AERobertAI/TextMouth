@@ -322,6 +322,338 @@ final class BookInfoRereadModelTests: XCTestCase {
         try Data(contentsOf: TextMouthPaths.bookInfoPath(in: book.tmbDirectory))
     }
 
+    // MARK: - Document Switches on Both Devices
+
+    /// A document as it can arrive by sync, with its original file but
+    /// no reading yet on this device.
+    private func documentSource() throws -> Book {
+        let name = "Minutes-\(UUID().uuidString).tmb"
+        let package = TextMouthPaths.tmbPath(folderPath: folderPath, tmbName: name)
+        try FileManager.default.createDirectory(at: package, withIntermediateDirectories: true)
+        let file = package.appendingPathComponent("Minutes.rtf")
+        let report = #"""
+        {\rtf1\ansi\sectd{\header\pard\plain February minutes\par}
+        \pard\plain The timetable on the station wall lists all the local trains.\par
+        \pard\plain The ticket office opens at six{\cs15{\*\atnid OB}{\*\atnauthor Oda Brandt}\chatn
+        {\*\annotation\pard\plain Ask about Saturdays.}}.\par}
+        """#
+        try Data(report.utf8).write(to: file)
+        return Book(
+            title: "Minutes", format: .rtf, filePath: file.path, md5Hash: UUID().uuidString, folderPath: folderPath,
+            tmbDirectoryName: name, cacheFormatVersion: nil
+        )
+    }
+
+    /// A document with a saved place, a bookmark with a note, a header
+    /// before both places and a comment that follows them when read.
+    private func markedDocument() throws -> Book {
+        var source = try documentSource()
+        source.cacheFormatVersion = MarkdownCacheService.currentCacheVersion
+        let book = try cache(source)
+        return try placing(
+            book, positionAt: place(of: "timetable", in: book), bookmarkAt: place(of: "ticket", in: book),
+            label: "Check the opening time before buying a return."
+        )
+    }
+
+    /// An older device supplied offsets without the words at them. A
+    /// synced header can't be put in front of them until we have read the
+    /// text those offsets were saved in. The pending update then works.
+    func testSyncedMarginsWaitForAnUnopenedBooksUnanchoredPlaces() async throws {
+        let original = try markedDocument()
+        var arrived = try documentSource()
+        arrived.readingPosition = original.readingPosition
+        arrived.bookmarks = original.bookmarks
+        try arrived.saveBookInfoThrowing()
+        XCTAssertTrue(arrived.recordsNoReadingHere)
+        XCTAssertEqual(arrived.placesWithoutAnchors, 2)
+        let library = makeLibrary(with: [arrived])
+        let record = try recordBytes(of: arrived)
+        let update = SyncSharedValueUpdate(bookID: arrived.id, name: "marginReading", value: .string("both"))
+        let pending = await library.syncApplySharedValue(update)
+        XCTAssertEqual(pending, .waits)
+        XCTAssertEqual(library.bookByID(arrived.id), arrived)
+        XCTAssertEqual(try recordBytes(of: arrived), record)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: MarkdownCacheService.cacheURL(for: arrived).path))
+
+        arrived.cacheFormatVersion = MarkdownCacheService.currentCacheVersion
+        let first = try cache(arrived)
+        let opened = makeLibrary(with: [first])
+        let taken = await opened.syncApplySharedValue(update)
+        XCTAssertEqual(taken, .landed)
+        try assertRecoveredDocument(first, in: opened)
+    }
+
+    /// Another device turned both switches off before its first sync.
+    /// A document that never had them on takes the explicit value with
+    /// no extraction.
+    func testSyncRecordsTheExistingReadingWithoutReadingTheFileAgain() async throws {
+        let book = try markedDocument()
+        XCTAssertNil(book.marginReading)
+        let library = makeLibrary(with: [book])
+        let before = MarkdownCacheService.extractionObserver
+        let cache = try contentMD(of: book)
+        let index = try indexBytes(of: book)
+        MarkdownCacheService.extractionObserver = { reading in
+            if reading.id == book.id { XCTFail("the book was already read as the other device asked") }
+        }
+        defer { MarkdownCacheService.extractionObserver = before }
+
+        let result = await library.syncApplySharedValue(
+            SyncSharedValueUpdate(bookID: book.id, name: "marginReading", value: .string("neither"))
+        )
+        XCTAssertEqual(result, .landed)
+        LibraryPersistenceService.writePendingBookInfoNow(bookID: book.id)
+        XCTAssertEqual(library.bookByID(book.id)?.marginReading, .neither)
+        XCTAssertEqual(try BookInfo.load(from: book.tmbDirectory).metadata.marginReading, .neither)
+        XCTAssertEqual(try contentMD(of: book), cache)
+        XCTAssertEqual(try indexBytes(of: book), index)
+        XCTAssertEqual(library.bookByID(book.id)?.readingPosition, book.readingPosition)
+        XCTAssertEqual(library.bookByID(book.id)?.bookmarks, book.bookmarks)
+    }
+
+    /// A missing choice in the row is different from a missing one in
+    /// both records. Here the text still includes the header and comment.
+    func testSyncChecksTheRecordBeforeSkippingADocumentReread() async throws {
+        let original = try markedDocument()
+        let first = makeLibrary(with: [original])
+        let on = await first.syncApplySharedValue(
+            SyncSharedValueUpdate(bookID: original.id, name: "marginReading", value: .string("both"))
+        )
+        XCTAssertEqual(on, .landed)
+        var lost = try XCTUnwrap(first.bookByID(original.id))
+        XCTAssertEqual(lost.marginReading, .both)
+        lost.marginReading = nil
+        let library = makeLibrary(with: [lost])
+        let off = await library.syncApplySharedValue(
+            SyncSharedValueUpdate(bookID: original.id, name: "marginReading", value: .string("neither"))
+        )
+        XCTAssertEqual(off, .landed)
+        let row = try XCTUnwrap(library.bookByID(original.id))
+        XCTAssertEqual(row.marginReading, .neither)
+        let text = try openedContent(of: row).allText
+        XCTAssertTrue(text.hasPrefix("The timetable"))
+        XCTAssertFalse(text.contains("Ask about Saturdays"))
+        try assertPlaces(
+            of: row, in: library, positionAt: "timetable", bookmarkAt: "ticket", label: XCTUnwrap(original.bookmarks.first?.label)
+        )
+    }
+
+    /// After a switch starts extracting a new text, the editor saves one
+    /// more line. Neither a local switch nor sync may put that save aside.
+    func testASaveDuringADocumentRereadStaysAtTheSavedPlaces() async throws {
+        let book = try markedDocument()
+        let library = makeLibrary(with: [book])
+        let record = try recordBytes(of: book)
+        let index = try indexBytes(of: book)
+        let edited = try contentMD(of: book) + Data("\nThe fare has changed.\n".utf8)
+        let before = MarkdownCacheService.extractionObserver
+        MarkdownCacheService.extractionObserver = { reading in
+            guard reading.id == book.id else { return }
+            try? edited.write(to: MarkdownCacheService.cacheURL(for: reading), options: .atomic)
+        }
+        defer { MarkdownCacheService.extractionObserver = before }
+
+        let store = makeSandboxedPreferences("document-save")
+        DocumentPreferences.readsHeadersAndFooters.write(true, to: store)
+        let said = await heard {
+            library.followDocumentSwitches(in: store)
+            await library.documentSwitchesPass?.value
+        }
+        XCTAssertEqual(try contentMD(of: book), edited, "the save must stay in content.md itself")
+        XCTAssertEqual(said, [try XCTUnwrap(DocumentWording.outcome(changed: 0, kept: 1, waiting: 0))])
+        XCTAssertTrue(DocumentPreferences.progress.read(from: store).waiting.isEmpty)
+        MarkdownCacheService.extractionObserver = before
+        let synced = await library.syncApplySharedValue(
+            SyncSharedValueUpdate(bookID: book.id, name: "marginReading", value: .string("both"))
+        )
+        XCTAssertEqual(synced, .left)
+        XCTAssertEqual(library.bookByID(book.id), book)
+        XCTAssertEqual(try recordBytes(of: book), record)
+        XCTAssertEqual(try indexBytes(of: book), index)
+        XCTAssertEqual(try contentMD(of: book), edited)
+        XCTAssertTrue(LibraryIndexQuarantine.existingCopies(
+            of: MarkdownCacheService.cacheURL(for: book), marker: TextMouthPaths.keptTextCopyMarker
+        ).isEmpty)
+    }
+
+    /// An edit taken by Edit Text can reach the record before the row.
+    /// A launch with a pending switch and a later sync both keep that edit,
+    /// including its note and both places, even with the row's marker lost.
+    func testADocumentEditRecordedOnlyInThePackageSurvivesLaunchAndSync() async throws {
+        let book = try markedDocument()
+        let baseline = try BookTextEditSessions.baseline(of: book, access: .live).get()
+        let edited = try contentMD(of: book) + Data("\nSaturday tickets are half price.\n".utf8)
+        try edited.write(to: MarkdownCacheService.cacheURL(for: book), options: .atomic)
+        let texts = ReadingTextCache(folder: book.tmbDirectory.appendingPathComponent("Test texts", isDirectory: true))
+        let checked = BookTextEditSessions.check(book, against: baseline, access: .live, readingTexts: texts)
+        guard case .adopted(let edit) = checked.found else { return XCTFail("Edit Text did not take the save") }
+        var lagging = edit.committed
+        lagging.editedText = nil
+        let library = makeLibrary(with: [lagging])
+        let record = try recordBytes(of: book)
+        let store = makeSandboxedPreferences("document-edited")
+        DocumentPreferences.readsComments.write(true, to: store)
+        library.followDocumentSwitches(in: store, atLaunch: true)
+        await library.documentSwitchesPass?.value
+        let synced = await library.syncApplySharedValue(
+            SyncSharedValueUpdate(bookID: book.id, name: "marginReading", value: .string("both"))
+        )
+        XCTAssertEqual(synced, .left)
+        XCTAssertEqual(try contentMD(of: book), edited)
+        XCTAssertEqual(try recordBytes(of: book), record)
+        XCTAssertEqual(library.bookByID(book.id)?.bookmarks.first?.id, book.bookmarks.first?.id)
+        try assertPlaces(
+            of: book, in: library, positionAt: "timetable", bookmarkAt: "ticket", label: XCTUnwrap(book.bookmarks.first?.label)
+        )
+    }
+
+    /// Both readings insert the header before the saved places. A check
+    /// that only kept the old numbers must fail even if the label survived.
+    private func assertRecoveredDocument(
+        _ book: Book, in library: LibraryViewModel, file: StaticString = #filePath, line: UInt = #line
+    ) throws {
+        let row = try XCTUnwrap(library.bookByID(book.id), file: file, line: line)
+        let record = try BookInfo.load(from: book.tmbDirectory)
+        let mark = try XCTUnwrap(book.bookmarks.first)
+        XCTAssertEqual(row.marginReading, .both, file: file, line: line)
+        XCTAssertEqual(record.metadata.marginReading, .both, file: file, line: line)
+        XCTAssertEqual(row.bookmarks.first?.id, mark.id, file: file, line: line)
+        XCTAssertEqual(record.bookmarks.first?.id, mark.id, file: file, line: line)
+        XCTAssertEqual(record.bookmarks.first?.label, mark.label, file: file, line: line)
+        XCTAssertNotEqual(row.readingPosition?.characterOffset, book.readingPosition?.characterOffset, file: file, line: line)
+        XCTAssertNotEqual(row.bookmarks.first?.characterOffset, mark.characterOffset, file: file, line: line)
+        let text = try openedContent(of: row).allText
+        XCTAssertTrue(text.hasPrefix("Header: February minutes"), file: file, line: line)
+        XCTAssertTrue(text.hasSuffix("Comment by Oda Brandt: Ask about Saturdays."), file: file, line: line)
+        try assertPlaces(of: row, in: library, positionAt: "timetable", bookmarkAt: "ticket", label: mark.label, file: file, line: line)
+        try assertTheRecordDescribesTheText(of: row, file: file, line: line)
+        XCTAssertEqual(journalCount(of: row), 0, file: file, line: line)
+    }
+
+    /// The row once had a reading but lost its analysis. Its package
+    /// still holds the text and the unanchored places point into it. A
+    /// local switch and sync must move both, not stamp a first reading.
+    func testTheRecordCanShowThatAnApparentlyNewBookHasPlacesToMove() async throws {
+        let first = try markedDocument()
+        let second = try markedDocument()
+        let rows = [first, second].map { book in
+            var row = book
+            row.textCacheFingerprint = nil
+            row.cacheFormatVersion = nil
+            return row
+        }
+        XCTAssertTrue(rows.allSatisfy(\.recordsNoReadingHere))
+        let library = makeLibrary(with: rows)
+        let result = await library.syncApplySharedValue(
+            SyncSharedValueUpdate(bookID: first.id, name: "marginReading", value: .string("both"))
+        )
+        XCTAssertEqual(result, .landed)
+        try assertRecoveredDocument(first, in: library)
+        let store = makeSandboxedPreferences("document-incomplete-row")
+        DocumentPreferences.readsHeadersAndFooters.write(true, to: store)
+        DocumentPreferences.readsComments.write(true, to: store)
+        library.followDocumentSwitches(in: store, atLaunch: true)
+        await library.documentSwitchesPass?.value
+        XCTAssertTrue(DocumentPreferences.progress.read(from: store).waiting.isEmpty)
+        try assertRecoveredDocument(second, in: library)
+    }
+
+    /// A quit before the record changes restores the old words and places.
+    /// The unfinished local pass then reads the document once at launch.
+    func testDocumentSwitchResumesAfterAStopBeforeTheRecord() async throws {
+        let book = try markedDocument()
+        let oldText = try contentMD(of: book)
+        let record = try recordBytes(of: book)
+        let store = makeSandboxedPreferences("document-restart")
+        DocumentPreferences.readsHeadersAndFooters.write(true, to: store)
+        DocumentPreferences.readsComments.write(true, to: store)
+        let library = makeLibrary(with: [book])
+        stopRereads(of: book, at: .textWritten)
+        _ = await heard {
+            library.followDocumentSwitches(in: store)
+            await library.documentSwitchesPass?.value
+        }
+        XCTAssertNotEqual(try contentMD(of: book), oldText)
+        XCTAssertEqual(try recordBytes(of: book), record)
+        XCTAssertEqual(DocumentPreferences.progress.read(from: store).waiting, [book.id])
+
+        relaunchAfterAStop()
+        let relaunched = makeLibrary(with: [book])
+        XCTAssertEqual(relaunched.settleStoppedRereads(), [.putBack])
+        XCTAssertEqual(try contentMD(of: book), oldText)
+        XCTAssertEqual(try recordBytes(of: book), record)
+        relaunched.followDocumentSwitches(in: store, atLaunch: true)
+        await relaunched.documentSwitchesPass?.value
+        XCTAssertEqual(DocumentPreferences.progress.read(from: store), ReadingProgress(reading: .both))
+        try assertRecoveredDocument(book, in: relaunched)
+    }
+
+    /// Without the text it used to keep, a book cannot move an old
+    /// bookmark by its words. A switch and a synced choice both wait.
+    /// Once the text returns the pending pass can move both places.
+    func testADocumentSwitchWaitsForTheTextThatHoldsThePlaces() async throws {
+        let book = try markedDocument()
+        let library = makeLibrary(with: [book])
+        let url = MarkdownCacheService.cacheURL(for: book)
+        let original = try contentMD(of: book)
+        let record = try recordBytes(of: book)
+        let index = try indexBytes(of: book)
+        try FileManager.default.removeItem(at: url)
+        let store = makeSandboxedPreferences("document-missing")
+        DocumentPreferences.readsHeadersAndFooters.write(true, to: store)
+        DocumentPreferences.readsComments.write(true, to: store)
+        let messages = await heard {
+            library.followDocumentSwitches(in: store)
+            await library.documentSwitchesPass?.value
+        }
+        XCTAssertEqual(messages, [try XCTUnwrap(DocumentWording.outcome(changed: 0, kept: 0, waiting: 1))])
+        XCTAssertEqual(DocumentPreferences.progress.read(from: store).waiting, [book.id])
+        let remote = await library.syncApplySharedValue(
+            SyncSharedValueUpdate(bookID: book.id, name: "marginReading", value: .string("both"))
+        )
+        XCTAssertEqual(remote, .failed)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: url.path))
+        XCTAssertEqual(library.bookByID(book.id), book)
+        XCTAssertEqual(try recordBytes(of: book), record)
+        XCTAssertEqual(try indexBytes(of: book), index)
+        XCTAssertEqual(journalCount(of: book), 0)
+
+        try original.write(to: url, options: .atomic)
+        library.followDocumentSwitches(in: store, atLaunch: true)
+        await library.documentSwitchesPass?.value
+        try assertRecoveredDocument(book, in: library)
+    }
+
+    /// A stop after a synced reading committed leaves an older library row.
+    /// Run the launch batch's own recovery with that row, then the local
+    /// switches, which have never been turned. The new reading must stand.
+    func testSyncedDocumentRecoversItsPlacesAfterAStopAfterTheRecord() async throws {
+        let book = try markedDocument()
+        let library = makeLibrary(with: [book])
+        stopRereads(of: book, at: .committed)
+        let result = await library.syncApplySharedValue(
+            SyncSharedValueUpdate(bookID: book.id, name: "marginReading", value: .string("both"))
+        )
+        XCTAssertNotEqual(result, .landed)
+        XCTAssertNil(library.bookByID(book.id)?.marginReading)
+        let record = try recordBytes(of: book)
+        XCTAssertEqual(try BookInfo.load(from: book.tmbDirectory).metadata.marginReading, .both)
+        relaunchAfterAStop()
+        let relaunched = makeLibrary(with: [book])
+        XCTAssertEqual(relaunched.settleStoppedRereads(), [.whole])
+        let selected = try XCTUnwrap(LibraryViewModel.booksNeedingCacheUpdate([book], access: .live).first)
+        let recovered = LibraryViewModel.updateTextCache(
+            of: selected, force: false, reading: .all, access: .live, skips: CloudSkips(.textCacheUpdate),
+            held: BookTally(), unread: BookTally(), isOpenInReader: { _ in false }
+        )
+        relaunched.applyTextCacheUpdate(recovered, atOnce: true)
+        relaunched.followDocumentSwitches(in: makeSandboxedPreferences("document-synced"), atLaunch: true)
+        await relaunched.documentSwitchesPass?.value
+        XCTAssertEqual(try recordBytes(of: book), record, "a committed document was read again")
+        try assertRecoveredDocument(book, in: relaunched)
+    }
+
     // MARK: - Which Books Have Which Rows
 
     /// A text book from the listener's own file, or one that records an

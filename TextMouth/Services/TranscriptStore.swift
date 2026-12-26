@@ -163,7 +163,7 @@ enum TranscriptStore {
     @discardableResult
     static func write(_ transcript: Transcript, into tmbDir: URL) throws -> Data {
         let bytes = try encoded(transcript)
-        try bytes.write(to: TextMouthPaths.transcriptPath(in: tmbDir), options: .atomic)
+        try SavedFile.write(bytes, to: TextMouthPaths.transcriptPath(in: tmbDir))
         return bytes
     }
 

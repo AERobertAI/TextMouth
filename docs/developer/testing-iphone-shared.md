@@ -24,8 +24,9 @@ A test that makes sound is never shared: the check in `test_run_ios_ui_tests.py`
   - The iPhone's own: `PhoneExportSheetTests` (the real sheet hosted over a book, no export run), `PhoneBrailleExportOptionsTests`, and `PhoneExportPeakMemoryTests`.
 - **The peak-memory test** exports a large fixture through each writer and logs a `PHONE_EXPORT_PEAK writer=… fixture=… text=… peak=… factor=… figure=…` line for each, and one `writer=engine fixed=…` line for the braille engine's tables.
   It runs only on GitHub's runner and fails past twice a writer's figure (see The memory check in [Exports on the iPhone](../architecture/state/exports-iphone.md)); read the lines in the run's log before raising a figure.
-- **`ExportUITests`** (4 tests, on GitHub): the sheet's order and audit, with the spoken audio rows read and audited; the Library row's Export…; Convert to, an export, and Share…; and the largest text size, with the braille choices opened while the Braille code row is scrolled away.
-  The system's folder picker can't be driven, so the one test that writes launches with `TEXTMOUTH_EXPORT_TO`, an absolute path the sheet uses as its folder.
+- **`ExportUITests`** (on GitHub): the sheet's order and audit, with the spoken audio rows read and audited; the Library row's Export…; Convert to, an export, and Share…; and the largest text size, with the braille choices opened while the Braille code row is scrolled away.
+  Two tests convert an audiobook's audio: to the format chosen, and its two tracks apart with joining off.
+  The system's folder picker can't be driven, so a test that writes launches with `TEXTMOUTH_EXPORT_TO`, an absolute path the sheet uses as its folder.
   The variable is read in Debug builds alone (`#if DEBUG`), as `TEXTMOUTH_UI_TEST` is.
 - **The FFmpeg classes** (the helper's protocol and hostile-file ones too), `InProcessEngineTests`, and `RunningClockTests` are shared, so each shows that the iPhone makes the Mac's streams, books, and sentences.
 - **The interface text:** `InterfaceTextShippedPackTests` is shared, so GitHub checks that the iPhone app's pack gives the catalog's text and that the app ships no table of Apple's ([what the apps ship](localization.md#what-the-apps-ship)).
@@ -53,7 +54,7 @@ A test that makes sound is never shared: the check in `test_run_ios_ui_tests.py`
   It makes its own packages and sets `RereadSettle.afterConfirmation` to nothing.
 - `BrailleSampleInAnotherCode.swift` holds `copyOfBrailleSample(_:writtenIn:)`, moved out of `BrailleFileCodeImportTests` so both bundles write a sample in another code one way.
 - `PhoneBookRereadTests` (3 tests, the iPhone's own): the row lists only the pack's tables; a Mac's value the pack has selects the pack's row; a Mac's own table is named, refused by the reader, and replaced by a chosen table.
-- `BookInfoRereadUITests` has two tests of the rows, each about two minutes (in `ScreenOrderUITests` they pushed its job past the runner's time limit): a text file sent to the app is read again as Windows-1252 through the row, its list, and the alert, and a BRF's two rows and lists are read.
+- `BookInfoRereadUITests` has two tests of the rows, since with them `ScreenOrderUITests` took its job past the runner's time limit: a text file sent to the app is read again as Windows-1252 through the row, its list, and the alert, and a BRF's two rows and lists are read.
   Neither runs the accessibility audit.
 
 ## The eBraille classes the iPhone shares
@@ -94,12 +95,12 @@ The two hosts share the model and import tests.
   - has the typed title, author, and text, and is the same book the Mac's path makes;
   - takes the Mac's names for a blank title and an untouched author; and
   - brings the Mac's duplicate question for text the library holds.
-- `NewFromTextUITests` (`TextMouthiOSUITests`): the sheet's choice and place, the screen's fields in the Mac's order with the audit, and typed text becoming a book in the Library.
+- `NewFromTextUITests` (`TextMouthiOSUITests`): the screen's fields in the Mac's order with the audit, and typed text becoming a book in the Library.
   A swipe down must keep typed text, and Cancel asks before it goes.
 - `TextDraftUITests` covers Continue, Not Now and the offer New from Text makes after it, waiting for index recovery and hearing the question.
 - `ProtectedImportTests` (the Mac's host) covers the order of password questions, and of a Library window's sheets, and `ProtectedImportUITests` covers Import Locked, password masking, wrong answers and VoiceOver staying inside the question.
   It also reaches every control at the largest text with the keyboard up, and hears where VoiceOver lands in a locked book's question and after a refused password.
-- `ScreenOrderUITests`'s audit of the Add to Library sheet accepts the findings the new row and its summary share with the other rows.
+- `ScreenOrderUITests` checks the row's place in the Add to Library sheet, and its audit accepts the findings the row and its summary share with the other rows.
 
 ## Recovery on each test host
 <!-- id: shared-book-recovery-tests; keys: Recently Deleted, Put Back; src: TextMouthProductionTests/PhoneLibraryEditTests.swift, TextMouthProductionTests/PhoneBookTextEditingTests.swift, TextMouthiOSUITests/ProtectedImportUITests.swift, TextMouthiOSUITests/TextDraftUITests.swift -->
@@ -110,7 +111,8 @@ On the Mac host, `PhoneBookTextEditingTests` checks that Put Back preserves curr
 ## Tests of the Text screen
 <!-- id: iphone-text-screen-tests; keys: DR32, PhoneTextRulesUITests, PhoneTextRulesVoiceOverUITests, text rules, Reset to Defaults; src: TextMouthiOSUITests/PhoneTextRulesUITests.swift, TextMouthiOSUITests/PhoneTextRulesVoiceOverUITests.swift -->
 
-- `PhoneTextRulesUITests` (5 tests, `TextMouthiOSUITests`): the screen's audit and the Mac's order, a rule's editor left by Cancel unchanged, Reset to Defaults' question and its Cancel, a rule turned off from its menu with the counts following, and a rule added by typing.
+- `PhoneTextRulesUITests` (`TextMouthiOSUITests`): the screen's audit and the Mac's order, a rule's editor left by Cancel unchanged, and Reset to Defaults' question and its Cancel.
+  A rule is turned off from its menu with the counts following, another is added by typing, and a pattern keeps the quotes and hyphens typed.
 - `PhoneTextRulesVoiceOverUITests` (1 test) turns VoiceOver on, so it follows the probe's rules (see [What works on a runner](testing-voiceover.md#what-works-on-a-runner)): after Reset to Defaults, VoiceOver is back on its button and the new count is heard.
 
 ## Tests of recording and the audio editor
@@ -133,12 +135,14 @@ Recording and editing audio on the iPhone (FR53, see [Recording and the audio ed
 It reads each language change in one accessibility snapshot and checks Arabic direction at Back and Times.
 `scrollToTheRun(from:through:in:)` scrolls a list until the rows from `first` through `last` are on the screen together, so that one snapshot (`elementsInOrder`) holds each row between them.
 A list makes its rows lazily, and one swipe that stops as soon as `first` can be touched can leave the rows under it unmade, since where a swipe's momentum ends moves with anything above that changes height.
-- It swipes up, at most twenty times, until `first` exists and is hittable, then drags a quarter of the screen at a time, at most ten times, from 70% of the height to 45% with a short press before it, so the list isn't flung on, until `last` can be touched too.
-- It waits for the screen to be still (`waitUntilStill`) after each move, and fails with the screen's tree when the run never shows whole, naming the two elements by their queries.
+- It swipes up (`swipeThroughTheList`) until `first` exists and is hittable or the list ends, then drags a quarter of the screen at a time, at most ten times, from 70% of the height to 45% with a short press before it, so the list isn't flung on, until `last` can be touched too.
+- It waits for the screen to be still (`waitUntilStill`) before it goes from swipes to drags, and after each drag, and fails with the screen's tree when the run never shows whole, naming the two elements by their queries.
 - Use it before reading an order across rows in a long list (`BrailleSettingsUITests`, `SyncSettingsUITests`); a bare swipe up there can miss the rows between.
 
-To reach one row, `swipeThroughTheList(of:towardTheEnd:until:)` swipes until its condition holds or a swipe moves nothing (the list's end), at most twenty times, waiting for a still screen after each; it returns the count.
-A swipe moves nothing only when no labeled element's label or frame changed (`waitUntilStill` returns the still screen's), so a list still settling never ends it early.
+To reach one row, `swipeThroughTheList(of:towardTheEnd:until:)` swipes until its condition holds or a swipe moves nothing (the list's end), at most twenty times; it returns the count.
+Both count only once the screen is still (`waitUntilStill`: no labeled element's label or frame changed), so a list still settling never ends it early.
+Between two swipes it looks once, since XCUITest waits for each swipe's momentum to end.
+`scrollThroughTheList(of:)` goes to the list's end so, and back up with a tap on the clock.
 Never swipe a fixed number of times to a row: the rows above it, the text size, and where momentum ends all move it, so the sleep timer switch's row at the largest text (`LargeTextUITests`) takes 10 swipes in some runs and 11 in others.
 
 XCUITest counts a row of `PhoneSliderRow` or `PhoneStepperRow` among the other elements, so ask for `app.otherElements[name]`.

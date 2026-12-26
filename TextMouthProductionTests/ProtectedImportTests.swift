@@ -317,7 +317,7 @@ final class ProtectedImportTests: XCTestCase {
         let archive = UUID()
         /// Checks that no reader opens once the question that ended has closed.
         @MainActor func expectNoReader(over question: String) {
-            waitForWordsAfterAnswers()
+            waitForWordsAfterAnswers(in: library)
             XCTAssertEqual(opened.ids, [], "a reader opened over \(question)")
         }
 
@@ -334,7 +334,7 @@ final class ProtectedImportTests: XCTestCase {
         library.importProtectedBooksLocked()
         expectNoReader(over: "the last selection's question")
         library.cancelImportSheet()
-        waitForWordsAfterAnswers()
+        waitForWordsAfterAnswers(in: library)
         XCTAssertEqual(opened.ids, books.map(\.id))
     }
 
@@ -357,7 +357,7 @@ final class ProtectedImportTests: XCTestCase {
 
         library.cancelImports()
         library.cancelImportSheet()
-        waitForWordsAfterAnswers()
+        waitForWordsAfterAnswers(in: library)
         XCTAssertNil(library.importPasswordRequest, "a question was asked after Cancel Import")
         XCTAssertEqual(opened.ids, [books[0].id])
         XCTAssertEqual(library.waitingReaders, [])
@@ -614,6 +614,8 @@ final class ProtectedImportTests: XCTestCase {
         let imported = try FileImportService.importFileWithReport(from: source)
         let book = imported.book
         XCTAssertEqual(book.title, "Sluice Notes")
+        // A row asks before isLocked has had a chance to inspect the published file.
+        XCTAssertTrue(book.isLockedForDisplay, "The new row must say Locked on its first appearance")
         XCTAssertTrue(book.isLocked)
         let package = book.tmbDirectory
         let names = try files(in: package)
@@ -675,6 +677,7 @@ final class ProtectedImportTests: XCTestCase {
     func testAnUnlockedBookStaysProtectedWhenItsFileIsReplaced() throws {
         try prepare()
         let book = try FileImportService.importFileWithReport(from: try zipLockedDocx()).book
+        XCTAssertEqual(ProtectionDetector.keptScheme(ofFileAt: book.bookFileURL), .zip)
         XCTAssertTrue(book.isLocked)
         try UnlockedSources.unlock(fileAt: book.bookFileURL, format: .docx, password: Secret("secret"))
         defer { UnlockedSources.release(book.bookFileURL) }

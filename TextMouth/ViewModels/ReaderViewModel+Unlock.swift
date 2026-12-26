@@ -61,7 +61,7 @@ extension ReaderViewModel {
             } catch UnlockFailure.wrongPassword, UnlockFailure.wrongPasswordOrDamaged {
                 continue
             } catch {
-                // Damaged, unsupported, or not protected: no password helps.
+                // Too large, damaged, unsupported or not protected: no password helps.
                 return false
             }
         }
@@ -220,6 +220,8 @@ extension UnlockFailure {
         case .wrongPassword: ProtectionWording.wrongPassword
         case .wrongPasswordOrDamaged: RARWording.wrongPasswordOrDamaged
         case .unsupported: ProtectionWording.unsupported
+        // The generic size refusal is shared by compressed formats.
+        case .tooLarge: TarWording.tooLarge
         case .damaged, .notProtected: ProtectionWording.damaged
         }
     }

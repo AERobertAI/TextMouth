@@ -106,7 +106,7 @@ struct BookExportChoice: Equatable, Identifiable {
             bookCount: bookCount,
             availableItemCount: available.count,
             fileCount: isJoined ? available.count : available.reduce(0) { $0 + $1.files.count },
-            byteCount: available.reduce(0) { $0 + $1.byteCount },
+            byteCount: available.reduce(0) { $0.clampedPlus($1.byteCount) },
             inCloudCount: inCloudCount,
             convertedTo: conversionName,
             transcriptAs: transcriptConversionName
@@ -119,7 +119,9 @@ struct BookExportChoice: Equatable, Identifiable {
     static func choices(for offers: [BookExportOffer]) -> [BookExportChoice] {
         BookExportKind.allCases.compactMap { kind in
             if kind == .spokenAudio && offers.count != 1 { return nil }
-            let items = offers.compactMap { $0.item(kind) }
+            // An empty folder of tracks contributes to the missing notice,
+            // never to a checkbox that promises a file.
+            let items = offers.compactMap { $0.item(kind) }.filter { !$0.hasOnlyMissingTracks }
             return items.isEmpty ? nil : BookExportChoice(kind: kind, items: items, bookCount: offers.count)
         }
     }
@@ -685,14 +687,16 @@ final class BookExportModel: ObservableObject, Identifiable {
     /// Why some of the books' items cannot be exported now, being only in
     /// the cloud (FR02), in the list's words; or, for one book without an
     /// Original file (FR115) or, being an audiobook, without Audio (B187) to
-    /// check, that its file isn't on this device. Nil when neither is so.
+    /// check, that its file isn't on this device; an audiobook that has lost
+    /// every track is without Audio, though its offer keeps their names for
+    /// `notice` (B301). Nil when neither is so.
     var cloudNotice: String? {
         let titles = offers
             .filter { offer in offer.isPackageInCloud || offer.items.contains(where: \.isInCloud) }
             .map(\.book.title)
         guard titles.isEmpty else { return LibraryCloudWording.notDownloaded(titles: titles) }
         guard offers.count == 1, let offer = offers.first,
-              offer.item(offer.book.format.isAudio ? .audio : .originalFile) == nil else { return nil }
+              offer.item(offer.book.format.isAudio ? .audio : .originalFile)?.hasOnlyMissingTracks ?? true else { return nil }
         return SavedTextWording.fileIsNotHere()
     }
 
@@ -857,9 +861,12 @@ final class BookExportModel: ObservableObject, Identifiable {
     }
 
     /// Whether the option of joining tracks shows: the audio is converted, and
-    /// a book here has several tracks.
+    /// a book here has several tracks. When only one remains, turning
+    /// joining off still lets the listener convert that track.
     var offersJoiningTracks: Bool {
-        convertsAudio && choices.contains { $0.kind == .audio && $0.availableItems.contains { $0.files.count > 1 } }
+        convertsAudio && choices.contains {
+            $0.kind == .audio && $0.availableItems.contains { $0.files.count > 1 || !$0.missingTracks.isEmpty }
+        }
     }
 
     /// The writer whose `id` is `id` among the picker's writers; nil for
@@ -1118,6 +1125,9 @@ final class BookExportModel: ObservableObject, Identifiable {
             books = currentBooks(self.books)
         }
         let kinds = checked
+        // Refresh library and cloud state below without substituting
+        // another recording under the name chosen in this dialog.
+        let listed = self.offers
         // The conversions are read here, on the main actor, with the options
         // as they are now; the export takes the copy off the main thread.
         let conversions = self.conversions
@@ -1234,7 +1244,8 @@ final class BookExportModel: ObservableObject, Identifiable {
                 speech: speech,
                 delivery: delivery,
                 memoryGuard: memoryGuard,
-                askAboutDeepChapters: askAboutDeepChapters
+                askAboutDeepChapters: askAboutDeepChapters,
+                asOffered: listed
             )
         }
         if let underWay {

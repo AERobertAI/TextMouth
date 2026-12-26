@@ -24,7 +24,7 @@ The picture's own text goes in the prompt as data.
 `PictureEvidenceCheck` holds the sentence to the facts: one short sentence, every number among the facts, every word a word of the facts or one of `plainWords`.
 A sentence that fails is thrown away and the template stands, so the model raises fluency and never accuracy.
 Only English can be checked, so in any other language no sentence is asked for or kept (`Failure.uncheckedLanguage`).
-`PictureSentenceWriter.caption(of:)`, for the 27 releases, is a seam and is not built; `PictureDescriptionTier` already names it.
+`PictureSentenceWriter.caption(ofPicture:for:)`, for the 27 releases, is a seam and is not built; `PictureDescriptionTier` already names it.
 The code is under `#if compiler(>=6.4)` where it needs the newer SDK.
 
 ## descriptions.json

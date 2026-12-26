@@ -57,7 +57,7 @@ final class TextDraftStore: Sendable {
                 try FileManager.default.createDirectory(
                     at: folder, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700]
                 )
-                try JSONEncoder().encode(draft).write(to: file(draft.id), options: .atomic)
+                try SavedFile.write(JSONEncoder().encode(draft), to: file(draft.id))
                 DispatchQueue.main.async { completed(nil) }
             } catch {
                 let message = error.localizedDescription

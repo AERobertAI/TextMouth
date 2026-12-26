@@ -25,7 +25,10 @@ class BrailleReadingTestCase: XCTestCase {
     }
 
     /// Each of `paragraphs` as `read` reads it, all in one run of the helper.
-    func readings(_ paragraphs: [String], _ table: String, liblouisAlone: Bool = false) throws -> [EmphasizedText] {
+    func readings(
+        _ paragraphs: [String], _ table: String, liblouisAlone: Bool = false,
+        file: StaticString = #filePath, line: UInt = #line
+    ) throws -> [EmphasizedText] {
         let reading = {
             try BrailleTranslator.translate(
                 paragraphs.map { EmphasizedText(self.brailleCells($0)) }, table: table, direction: .brailleToPrint, workingIn: self.work
@@ -34,15 +37,22 @@ class BrailleReadingTestCase: XCTestCase {
         #if os(iOS)
         // The iPhone's library reads by liblouis alone when a test asks; it
         // runs no helper for a stand-in tool to change (DR34).
-        return try BrailleTranslator.$readsByLiblouisAlone.withValue(liblouisAlone, operation: reading)
+        let result = try BrailleTranslator.$readsByLiblouisAlone.withValue(liblouisAlone, operation: reading)
         #else
         let helper = BrailleTranslator.Tool.helper
         var tool = helper
         tool.command = { mode, table, input, output in
             try helper.command(liblouisAlone && mode == "back" ? "back-liblouis" : mode, table, input, output)
         }
-        return try BrailleTranslator.$tool.withValue(tool, operation: reading)
+        let result = try BrailleTranslator.$tool.withValue(tool, operation: reading)
         #endif
+        // A short result can vanish in zip or compare equal to another
+        // short result. Check both translation paths at their common exit.
+        XCTAssertEqual(
+            result.count, paragraphs.count,
+            "\(table)\(liblouisAlone ? " by liblouis alone" : ""): \(paragraphs)", file: file, line: line
+        )
+        return result
     }
 
     /// Asserts that each braille sample reads as its print with the
@@ -50,12 +60,9 @@ class BrailleReadingTestCase: XCTestCase {
     func assertFixed(
         _ samples: [(braille: String, print: String)], file: StaticString = #filePath, line: UInt = #line
     ) throws {
-        for sample in samples {
-            XCTAssertEqual(try read(sample.braille, curedTable).text, sample.print, sample.braille, file: file, line: line)
-            XCTAssertNotEqual(
-                try read(sample.braille, curedTable, liblouisAlone: true).text, sample.print,
-                "liblouis alone: \(sample.braille)", file: file, line: line
-            )
+        try assertReads(samples, curedTable, file: file, line: line)
+        for (sample, reading) in zip(samples, try byLiblouis(samples, file: file, line: line)) {
+            XCTAssertNotEqual(reading, sample.print, "liblouis alone: \(sample.braille)", file: file, line: line)
         }
     }
 
@@ -64,13 +71,29 @@ class BrailleReadingTestCase: XCTestCase {
     func assertUnchanged(
         _ samples: [(braille: String, print: String)], file: StaticString = #filePath, line: UInt = #line
     ) throws {
-        for sample in samples {
-            XCTAssertEqual(try read(sample.braille, curedTable).text, sample.print, sample.braille, file: file, line: line)
-            XCTAssertEqual(
-                try read(sample.braille, curedTable, liblouisAlone: true).text, sample.print,
-                "liblouis alone: \(sample.braille)", file: file, line: line
-            )
+        try assertReads(samples, curedTable, file: file, line: line)
+        for (sample, reading) in zip(samples, try byLiblouis(samples, file: file, line: line)) {
+            XCTAssertEqual(reading, sample.print, "liblouis alone: \(sample.braille)", file: file, line: line)
         }
+    }
+
+    /// Asserts that each braille sample reads as its print with `table`. All
+    /// are read in one run, as a book's paragraphs are: a run compiles the
+    /// table anew, which takes far longer than the reading.
+    func assertReads(
+        _ samples: [(braille: String, print: String)], _ table: String, file: StaticString = #filePath, line: UInt = #line
+    ) throws {
+        let read = try readings(samples.map(\.braille), table, file: file, line: line).map(\.text)
+        for (sample, reading) in zip(samples, read) {
+            XCTAssertEqual(reading, sample.print, "\(table): \(sample.braille)", file: file, line: line)
+        }
+    }
+
+    /// What liblouis alone reads of each sample with the class's table.
+    private func byLiblouis(
+        _ samples: [(braille: String, print: String)], file: StaticString, line: UInt
+    ) throws -> [String] {
+        try readings(samples.map(\.braille), curedTable, liblouisAlone: true, file: file, line: line).map(\.text)
     }
 
     /// The braille ASCII liblouis writes for each of `prints` with `table`,

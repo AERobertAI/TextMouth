@@ -130,11 +130,10 @@ Part of [TextMouth's architecture](../../ARCHITECTURE.md).
   - `returnsFocusToPlay(errorAlertNow:)` is true only when no alert is showing once the alert has closed, so focus is never taken from a fresh alert.
   - `PhoneReaderErrorAlert` presents the alert from the session's snapshot (`snapshot.errorAlert`), which changes only when the alert comes or goes.
 - The Speech Stopped sheet is `PhoneSpeechRefusalSheet`, over the Mac's `SpeechRefusalReport` and `SpeechRefusalWording`.
-  Its words say iPhone where the Mac's say Mac.
-  - The summary reads "The iPhone's speech engine refused to speak the text here, twice, so speech stopped.
+  - The summary is the Mac's, and names no device: "The speech engine refused to speak the text here, twice, so speech stopped.
     Play tries again from the same place."
   - The report's device heading is "This iPhone", and its system line starts "iOS:".
-  - `SpeechRefusalWording.runsOnPhone` chooses the words, and each function takes an `onPhone` parameter, so the Mac's tests reach both.
+    `SpeechRefusalWording.deviceHeading(onPhone:)` and `systemLine(version:onPhone:)` choose between the devices, so the Mac's tests reach both.
   - The sheet has no Show Logs in Finder.
     VoiceOver's order is the heading with what happened, the Details text area, Copy Details, and Close in the toolbar.
   - `PhoneSpeechRefusalPresentation.shows` decides when it shows.
@@ -323,7 +322,8 @@ Export on the iPhone (FR31, phase 1) is the shared `BookExportModel` under a she
 <!-- id: iphone-import-refusals; keys: PhoneImportRefusal, undecodedSound, PhoneImportWording, tracksLeftOut, refuseConversion, copy protection; src: TextMouth/Phone/Parsers/PhoneImportRefusal.swift, TextMouth/Phone/PhoneImportRefusal+App.swift, TextMouth/Phone/PhoneImportWording.swift, TextMouth/Services/FileImportService+AudioConversion.swift -->
 
 - `PhoneImportRefusal` gives the iPhone's reason and the next step.
-  - `.missingTracks` and `.correctionFile` explain [which files to choose together](state/imports.md#files-chosen-together-on-the-iphone).
+  - `.missingTracks` explains [which files to choose together](state/imports.md#files-chosen-together-on-the-iphone).
+    A WavPack correction file chosen alone has an error of its own on both apps (`LoneWavPackCorrection`).
   - `.indexFile` names Import Folder… for [a book's index](state/imports-index-files.md#what-choosing-an-index-file-does).
   - No audio is refused for its format: the iPhone converts in the app what only FFmpeg reads (FMT54), what the Mac hands to afconvert (FMT55, see [The audio the Mac hands to afconvert](state/imports-audio-ffmpeg.md#the-audio-the-mac-hands-to-afconvert)), and what TextMouth's own readers decode.
     `refuseConversion` throws only `FFmpegAudioConverter.Failure.copyProtected`, the Mac's own sentence, for a copy-protected file, under the conversion's step, before any file is converted.
@@ -331,7 +331,7 @@ Export on the iPhone (FR31, phase 1) is the shared `BookExportModel` under a she
   - `.wordOlderThanSix` for the format that needs textutil.
   - `.macBrailleTable` for a braille book that needs one of a Mac's own tables that the iPhone's pack has no table of the same file name for, thrown by BrailleBookReader.markdown before anything is read.
     The iPhone reads other braille books itself, a Mac's `mac:<file>` with the pack's table of that name (see [The translator on the iPhone](state/imports-braille-tables.md#the-translator-on-the-iphone)).
-- A folder, ZIP, or playlist leaves out a file named like one only FFmpeg reads whose bytes are of none, with the Mac's notice (`FFmpegImportWording.tracksLeftOutNotice`), and refuses what is left that needs converting.
+- A folder, ZIP, or playlist leaves out a file named like one only FFmpeg reads whose bytes are of none, with the Mac's notice (`FFmpegImportWording.tracksLeftOutNotice`), and converts the rest.
   The iPhone's converter is never missing, so it leaves out no file for that.
 
 ## The index recovery sheet

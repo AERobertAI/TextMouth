@@ -405,11 +405,16 @@ package enum BookFormat: String, Codable, CaseIterable {
         switch self {
         case .docx, .rtf, .rtfd, .doc, .odt, .wordml, .iworkPages:
             return .both
-        // A slide's comments are not read: they stand on the slide's picture.
+        // All slide readers can omit the number from the heading. Only
+        // PowerPoint and OpenDocument also identify headers and footers.
         case .slides:
+            return .headersWithoutNumbers
+        case .iworkKeynote:
+            return .skipSlideNumbers
+        case .spreadsheet:
             return .headersAndFooters
         case .epub, .txt, .markdown, .html, .webarchive, .ssml, .braille, .daisy, .pdf, .audio, .mobi, .kfx,
-             .picture, .comic, .spreadsheet, .csv, .iworkKeynote, .iworkNumbers, .webVTT, .subRip, .lrc, .ttml,
+             .picture, .comic, .csv, .iworkNumbers, .webVTT, .subRip, .lrc, .ttml,
              .fictionBook, .email:
             return .neither
         }

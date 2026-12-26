@@ -334,6 +334,8 @@ SavedFile.preserveUnusable reaches it with dataless files left in the cloud.
 
 SavedFile (Services/SavedFile+App.swift): reads a small file that TextMouth reads whole and replaces whole, one another Mac writes too or one of this Mac's own, with dataless files left in the cloud.
 It tells a missing file, one only in the cloud, and one that can't be read apart, and preserves one that can't be used before anything replaces it.
+SavedFile.write(_:to:) (Base/SavedFile.swift) takes the place of Data's .atomic write for TextMouth's own files: the owner can read the new file even where they couldn't read the old one (B333).
+Only an export to a place the listener chose uses .atomic itself.
 SavedFile.renameReplacing(_:_:) (Base/SavedFile.swift) is the one rename(2) helper, which puts a file in place of another in one step: the log writer's rotation, the reading-text cache, and a filtered audio render's result use it.
 SavedFile.flushToDisk(_:) and flushAllToDisk(at:) put a file, or every file of a package, on the disk before it takes the place of the library's only copy (B174).
 SavedFile.OnDiskMemory is the one memory of what this process last read or wrote of some files in one data directory (holds(_:for:at:), remember(_:for:), write(_:for:using:), forget(_:), startOver(unlessIn:)), so a save writes a file only when its freshly encoded bytes differ.
@@ -399,12 +401,12 @@ Matcher.regexMatch(at:in:) is one attempt anchored at a place ([.anchored, .with
 BuildIdentity.cacheProducer (Base/BuildIdentity.swift) is the description of the build, version, build number, commit, and date, that ReadingTextCache and LibrarySearchTextStore both key on.
 
 ## Safe file and folder deletion
-<!-- id: safe-file-folder-deletion; keys: FolderContents.removeIfEmpty, rmdir, isGone, packageRemovalRefusal, shared package, ejected disk, B253; src: TextMouth/Base/FolderContents.swift, TextMouth/Services/MaintenanceFileAccess.swift, TextMouth/Phone/PhoneLibraryEdit.swift -->
+<!-- id: safe-file-folder-deletion; keys: FolderContents.removeIfEmpty, rmdir, isGone, removeWithFiles, shared package, ejected disk, B253; src: TextMouth/Base/FolderContents.swift, TextMouth/Services/MaintenanceFileAccess.swift, TextMouth/ViewModels/RecentlyDeletedBooks.swift -->
 
 - `FolderContents.removeIfEmpty(_:)` is the one way to remove a folder that should be empty: rmdir(2), which refuses any other.
   Never list a folder and then remove it with `FileManager.removeItem`: a listing that fails looks like an empty one, and a file may arrive in between (B253).
 - What can't be read is not missing: before deleting what goes with a missing file, ask `MaintenanceFileAccess.live.isGone(_:)`.
   Nothing inside the data directory is gone while that folder itself isn't there, as on a disk that was ejected.
-- Two rows can name one package: `LibraryViewModel.packageRemovalRefusal(_:shared:)` refuses to delete either, on both apps.
+- Two rows can name one package, so a book's files go only through `LibraryViewModel.removeWithFiles` ([Books that share a package](state/shared-packages.md)).
 
 XMLEscaping, MarkdownNesting, and AsyncBridge are in [Shared helpers: values and wording](shared-helpers-values.md#xmlescaping).

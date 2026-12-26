@@ -109,33 +109,108 @@ final class BookExportServiceTests: XCTestCase {
             ("Middle", "Disc 1/02.mp3", ["Disc 1/02.mp3", "Disc 2/10.mp3", "gone.mp3"]),
             ("", "Disc 1/01.mp3", []),
         ])
-        let listed = ["extra 10.mp3", "Disc 1/01.mp3", "extra 9.mp3", "Disc 1/02.mp3", "Disc 2/10.mp3"]
+        let listed = BookExportService.ListedTracks(["extra 10.mp3", "Disc 1/01.mp3", "extra 9.mp3", "Disc 1/02.mp3", "Disc 2/10.mp3"])
 
         let ordered = BookExportService.audioFileOrder(listed: listed, index: index)
 
         XCTAssertEqual(ordered.map(\.path), ["Disc 2/10.mp3", "Disc 1/02.mp3", "Disc 1/01.mp3", "extra 9.mp3", "extra 10.mp3"])
         XCTAssertEqual(ordered.map(\.title), ["Opening", "Middle", "", nil, nil])
         XCTAssertEqual(
-            BookExportService.audioFileOrder(listed: ["b.mp3", "a.mp3"], index: nil).map(\.path),
+            BookExportService.audioFileOrder(listed: .init(["b.mp3", "a.mp3"]), index: nil).map(\.path),
             ["a.mp3", "b.mp3"],
             "with no index, the files keep Finder's order"
         )
     }
 
-    /// A file the index names in another letter case or Unicode form is that
-    /// file, in its place and with its title, and isn't missing; one that is
-    /// gone is, once, however often the index names it (B301).
-    func testATrackNamedInAnotherLetterCaseIsNotMissing() {
+    /// Only a disk on which the two spellings reach the same file may supply
+    /// a track under another letter case. Unicode composition still matches,
+    /// and a missing clip is reported once even if named twice (B301).
+    func testATrackNamedInAnotherLetterCaseMustBeTheSameFile() {
         let index = Self.audioIndex(chapters: [
             ("Ebb", "Track02.MP3", []), ("Flood", "TRACK01.mp3", ["gone.mp3"]), ("Slack", "E\u{301}t\u{E9}.mp3", ["gone.mp3"]),
         ])
-        let listed = ["track01.mp3", "track02.mp3", "\u{C9}te\u{301}.mp3"]
+        let paths = ["track01.mp3", "track02.mp3", "\u{C9}te\u{301}.mp3"]
+        let listed = BookExportService.ListedTracks(paths) { _, _ in true }
 
         let ordered = BookExportService.audioFileOrder(listed: listed, index: index)
 
         XCTAssertEqual(ordered.map(\.path), ["track02.mp3", "track01.mp3", "\u{C9}te\u{301}.mp3"])
         XCTAssertEqual(ordered.map(\.title), ["Ebb", "Flood", "Slack"])
         XCTAssertEqual(BookExportService.missingTracks(listed: listed, index: index), ["gone.mp3"])
+
+        let separate = BookExportService.ListedTracks(paths) { _, _ in false }
+        XCTAssertEqual(BookExportService.missingTracks(listed: separate, index: index), ["Track02.MP3", "TRACK01.mp3", "gone.mp3"])
+        let remaining = BookExportService.audioFileOrder(listed: separate, index: index)
+        XCTAssertEqual(remaining.map(\.title), ["Slack", nil, nil])
+    }
+
+    /// An exact name wins in either order, and a third spelling cannot pick
+    /// one of two recordings by chance, even on a case-insensitive share.
+    func testTracksThatDifferOnlyInCapitalsNeverStandInForEachOther() {
+        let names = ["Disc/Track01.MP3", "Disc/track01.mp3"]
+        for paths in [names, Array(names.reversed())] {
+            let listed = BookExportService.ListedTracks(paths) { _, _ in true }
+            for path in names { XCTAssertEqual(listed.file(named: path), path) }
+            XCTAssertNil(listed.file(named: "disc/TRACK01.mp3"))
+        }
+    }
+
+    /// Test the live lookup too, on the test folder's actual filesystem.
+    /// A link inside the book isn't a track, even with a playable extension.
+    func testExportUsesOnlyTracksTheReaderCanFind() throws {
+        let folder = try makeSandboxDirectory("Export track spellings")
+        let file = folder.appendingPathComponent("track01.mp3")
+        try Data([1]).write(to: file)
+        try FileManager.default.createSymbolicLink(at: folder.appendingPathComponent("link.mp3"), withDestinationURL: file)
+        let listed = try BookExportService.audioFiles(in: folder)
+        XCTAssertEqual(listed.paths, ["track01.mp3"])
+        let alias = "Track01.MP3"
+        let reachesFile = FileManager.default.fileExists(atPath: folder.appendingPathComponent(alias).path)
+        XCTAssertEqual(listed.file(named: alias), reachesFile ? "track01.mp3" : nil)
+    }
+
+    /// The remaining track can still be exported by itself. Once all the
+    /// tracks are gone, keep their names in the notice and in another
+    /// book's export result, even if the folder itself is gone too (B301).
+    func testTheLastAvailableTrackAndAnEmptyAudioFolder() async throws {
+        let world = try makeIntegrationWorld("Export Empty Tracks")
+        let book = try world.makeSilentAudioBook(title: "Fare Tables", trackDurations: [1, 1])
+        let other = try world.makeSilentAudioBook(title: "Port Fees", trackDurations: [1, 1])
+        let folder = try makeSandboxDirectory("Export One Track")
+        let tracks = book.bookFileURL
+        try FileManager.default.removeItem(at: tracks.appendingPathComponent("02.wav"))
+        let model = BookExportModel(books: [book], destination: folder)
+        await model.load()
+        model.setChecked(true, for: .audio)
+        model.setConversionID(AudioExportFormat.wav.choiceID, for: .audio)
+        XCTAssertTrue(model.offersJoiningTracks)
+        model.joinsTracks = false
+        let ended = await model.export()
+        let outcome = try XCTUnwrap(ended)
+        XCTAssertEqual(outcome.exported.count, 1)
+        XCTAssertEqual(outcome.failures.map(\.name), ["02.wav"])
+
+        try FileManager.default.removeItem(at: tracks.appendingPathComponent("01.wav"))
+        let empty = BookExportModel(books: [book], destination: folder)
+        await empty.load()
+        let notice = try XCTUnwrap(empty.notice)
+        XCTAssertEqual(
+            notice, SentenceWording.joined([SavedTextWording.fileIsNotHere(), BookExportWording.tracksMissing(["01.wav", "02.wav"])])
+        )
+        XCTAssertFalse(empty.choices.contains { $0.kind == .audio || $0.kind == .headings })
+
+        try FileManager.default.removeItem(at: tracks)
+        let offers = [book, other].map { BookExportService.offer(for: $0) }
+        let expected = ["Fare Tables/01.wav", "Fare Tables/02.wav"]
+        let plain = BookExportService.export(offers, kinds: [.audio], to: try makeSandboxDirectory("Export Surviving Tracks"))
+        XCTAssertEqual(plain.exported.count, 2)
+        XCTAssertEqual(plain.failures.map(\.name), expected)
+        let joined = BookExportService.export(
+            offers, kinds: [.audio], conversions: [.audio: .audio(AudioExportConversion(format: .flac))],
+            to: try makeSandboxDirectory("Export Surviving Book")
+        )
+        XCTAssertEqual(joined.exported.count, 1)
+        XCTAssertEqual(joined.failures.map(\.name), expected)
     }
 
     /// A DAISY book kept as loose files offers every file of the book,
@@ -656,7 +731,7 @@ final class BookExportServiceTests: XCTestCase {
     /// cloud while sync can bring it back, and with it its headings and its
     /// bookmarks, which name its files (B187). With one of its two tracks
     /// still to come, it is not offered as if the other were all of it. With
-    /// sync off, the audio is just not here.
+    /// sync off, nothing can bring its tracks back: the audio only names them.
     func testAFreedAudiobookIsOfferedAsInTheCloud() throws {
         let world = try makeIntegrationWorld("Export Freed Audiobook")
         var book = try world.makeSilentAudioBook(title: "Tide Clock Recordings", trackDurations: [1, 1])
@@ -686,7 +761,10 @@ final class BookExportServiceTests: XCTestCase {
         XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: destination.path), [])
 
         SyncActivity.set(false)
-        XCTAssertEqual(BookExportService.offer(for: book).items, [])
+        let gone = BookExportService.offer(for: book)
+        XCTAssertEqual(gone.items.map(\.kind), [.audio])
+        XCTAssertEqual(gone.item(.audio)?.missingTracks, ["01.wav", "02.wav"])
+        XCTAssertEqual(gone.item(.audio)?.hasOnlyMissingTracks, true)
     }
 
     /// A package only in the cloud, as iCloud Drive keeps a book it has
@@ -746,6 +824,22 @@ final class BookExportServiceTests: XCTestCase {
         XCTAssertEqual(BookExportService.plainText(of: []), "")
     }
 
+    /// A chapter number or the first word of a sentence can happen to be
+    /// the title. Only a title on a line of its own counts as the heading.
+    func testPlainTextKeepsATitleThatOnlyStartsTheFirstLine() {
+        let chapters = [
+            Chapter(title: "1", text: "10 tickets remain."),
+            Chapter(title: "Terms", text: "Terms of payment apply."),
+            Chapter(title: "Notes", text: "Notes \t\r\nChanges agreed."),
+            Chapter(title: "Appendix", text: "Appendix"),
+        ]
+
+        XCTAssertEqual(
+            BookExportService.plainText(of: chapters),
+            "1\n\n10 tickets remain.\n\n\nTerms\n\nTerms of payment apply.\n\n\nNotes \t\r\nChanges agreed.\n\n\nAppendix\n"
+        )
+    }
+
     /// A title becomes a safe name: no slash or colon, no control
     /// character, no leading dot, no run of spaces, and no more bytes than a
     /// name has room for, cut between characters.
@@ -763,6 +857,15 @@ final class BookExportServiceTests: XCTestCase {
         let cut = BookExportService.safeFileName(long, fallback: "x")
         XCTAssertLessThanOrEqual(cut.utf8.count, BookExportService.maximumStemByteCount)
         XCTAssertEqual(cut, String(repeating: "é", count: BookExportService.maximumStemByteCount / 2))
+    }
+
+    /// Finder hides names whose first byte is a dot even when Swift reads
+    /// the dot and a following mark as a single character.
+    func testADotWithAMarkCannotHideAnExport() {
+        XCTAssertEqual(BookExportService.safeFileName(".\u{301}notes", fallback: "x"), "notes")
+        XCTAssertEqual(BookExportService.safeFileName(" .\u{FE0F}.draft", fallback: "x"), "draft")
+        XCTAssertEqual(BookExportService.safeFileName(".\u{301}", fallback: "x"), "x")
+        XCTAssertEqual(BookExportService.safeFileName("e\u{301}.draft", fallback: "x"), "e\u{301}.draft")
     }
 
     /// A stem whose UTF-8 bytes fit in 180 but whose decomposed UTF-16 units
@@ -958,7 +1061,7 @@ final class BookExportServiceTests: XCTestCase {
         try Data("Someone else's".utf8).write(to: target)
 
         XCTAssertThrowsError(try BookExportService.moveExclusively(source, to: target)) { error in
-            XCTAssertEqual((error as? CocoaError)?.code, .fileWriteFileExists)
+            XCTAssertExportFileError(error, CocoaError(.fileWriteFileExists))
         }
 
         XCTAssertEqual(try String(contentsOf: target, encoding: .utf8), "Someone else's")
@@ -1006,7 +1109,7 @@ final class BookExportServiceTests: XCTestCase {
         }
 
         XCTAssertThrowsError(try BookExportService.moveExclusively(source, to: taken, rename: otherVolume)) { error in
-            XCTAssertEqual((error as? CocoaError)?.code, .fileWriteFileExists)
+            XCTAssertExportFileError(error, CocoaError(.fileWriteFileExists))
         }
         XCTAssertEqual(try String(contentsOf: taken, encoding: .utf8), "Someone else's")
         XCTAssertEqual(try String(contentsOf: source, encoding: .utf8), "new")
@@ -1018,6 +1121,31 @@ final class BookExportServiceTests: XCTestCase {
         XCTAssertFalse(FileManager.default.fileExists(atPath: source.path), "the source was kept")
         XCTAssertEqual(try String(contentsOf: freePackage.appendingPathComponent("TXT.rtf"), encoding: .utf8), "inside")
         XCTAssertFalse(FileManager.default.fileExists(atPath: package.path), "the source folder was kept")
+    }
+
+    /// A different file can hold the source name by the time a failed
+    /// rename turns into a copy. Neither export that file nor delete it.
+    func testACrossVolumeMoveLeavesAReplacementSourceAlone() throws {
+        let folder = try makeSandboxDirectory("Export Source Changed")
+        let source = folder.appendingPathComponent("source.txt")
+        let moved = folder.appendingPathComponent("moved.txt")
+        let target = folder.appendingPathComponent("chosen.txt")
+        let original = Data("original".utf8)
+        let other = Data("someone else's".utf8)
+        try original.write(to: source)
+
+        XCTAssertThrowsError(try BookExportService.moveExclusively(source, to: target, rename: { from, _ in
+            do {
+                try FileManager.default.moveItem(at: from, to: moved)
+                try other.write(to: from, options: .withoutOverwriting)
+            } catch { XCTFail(error.localizedDescription) }
+            errno = EXDEV
+            return -1
+        })) { XCTAssertExportFileError($0, CocoaError(.fileWriteFileExists)) }
+
+        XCTAssertEqual(try Data(contentsOf: moved), original)
+        XCTAssertEqual(try Data(contentsOf: source), other)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: target.path))
     }
 
     /// Any other error of the rename is thrown as it is, and nothing moves.
@@ -1033,7 +1161,7 @@ final class BookExportServiceTests: XCTestCase {
                 return -1
             })
         ) { error in
-            XCTAssertEqual((error as? POSIXError)?.code, .EACCES)
+            XCTAssertExportFileError(error, POSIXError(.EACCES))
         }
         XCTAssertTrue(FileManager.default.fileExists(atPath: source.path))
         XCTAssertFalse(FileManager.default.fileExists(atPath: target.path))
@@ -1053,7 +1181,7 @@ final class BookExportServiceTests: XCTestCase {
         try Data("Another app's".utf8).write(to: taken)
 
         XCTAssertThrowsError(try BookExportService.moveExclusively(missing, to: taken, rename: Self.otherVolume)) { error in
-            XCTAssertEqual((error as? CocoaError)?.code, .fileWriteFileExists)
+            XCTAssertExportFileError(error, CocoaError(.fileWriteFileExists))
         }
 
         XCTAssertEqual(try String(contentsOf: taken, encoding: .utf8), "Another app's")
@@ -1075,7 +1203,7 @@ final class BookExportServiceTests: XCTestCase {
                     throw POSIXError(.EIO)
                 }
             ) { error in
-                XCTAssertEqual((error as? POSIXError)?.code, .EIO, name)
+                XCTAssertExportFileError(error, POSIXError(.EIO), name)
             }
             XCTAssertFalse(FileManager.default.fileExists(atPath: target.path), "\(name): what the copy made is left")
         }
@@ -1083,7 +1211,7 @@ final class BookExportServiceTests: XCTestCase {
         let missing = folder.appendingPathComponent("missing.txt")
         let target = folder.appendingPathComponent("from missing.txt")
         XCTAssertThrowsError(try BookExportService.moveExclusively(missing, to: target, rename: Self.otherVolume)) { error in
-            XCTAssertEqual((error as? POSIXError)?.code, .ENOENT)
+            XCTAssertExportFileError(error, POSIXError(.ENOENT))
         }
         XCTAssertFalse(FileManager.default.fileExists(atPath: target.path))
     }
@@ -1108,7 +1236,7 @@ final class BookExportServiceTests: XCTestCase {
                 return -1
             })
         ) { error in
-            XCTAssertEqual((error as? POSIXError)?.code, .EIO)
+            XCTAssertExportFileError(error, POSIXError(.EIO))
         }
         XCTAssertEqual(closes, 1)
         XCTAssertFalse(FileManager.default.fileExists(atPath: target.path), "a copy whose close failed was left")
@@ -1135,7 +1263,7 @@ final class BookExportServiceTests: XCTestCase {
                     throw POSIXError(.EIO)
                 }
             ) { error in
-                XCTAssertEqual((error as? POSIXError)?.code, .EIO, name)
+                XCTAssertExportFileError(error, POSIXError(.EIO), name)
             }
             XCTAssertEqual(try String(contentsOf: target, encoding: .utf8), "Another app's", name)
         }

@@ -733,7 +733,22 @@ extension LibraryViewModel: SyncLibraryHost {
     ///   another kind of book, leave the book its own reading.
     func syncApplySharedValue(_ update: SyncSharedValueUpdate) async -> SyncSharedValueOutcome {
         guard let shared = BookSharedValues.named(update.name), let book = bookByID(update.bookID), !book.isFeedItem else { return .left }
-        if book.recordsNoReadingHere {
+        var unopened = book.recordsNoReadingHere
+        if unopened, let choice = shared.reread(update.value), choice.leavesEditedText(of: book) {
+            guard choice.fits(book) else { return .left }
+            let state = await OffMainWork.run {
+                DatalessFiles.withoutDownloading { Self.firstSwitchReading(of: book, access: .live) }
+            }
+            // A first opening or edit may have begun during the file check.
+            guard bookByID(book.id) == book, isFreeForEditedText(book) else { return .waits }
+            switch state {
+            case .kept: return .left
+            case .waits: return .waits
+            case .reread: unopened = false
+            case .unopened: break
+            }
+        }
+        if unopened {
             var changed = book
             guard shared.set(update.value, &changed) else { return .left }
             guard let index = library.books.firstIndex(where: { $0.id == update.bookID }) else { return .left }
@@ -750,6 +765,15 @@ extension LibraryViewModel: SyncLibraryHost {
         guard fileIsHere else { return .waits }
         // Asked with the file here, since some kinds are told by it.
         guard choice.fits(book) else { return .left }
+        // A device may have turned both switches on and off again before
+        // the first sync. Record that explicit choice without replacing
+        // an identical reading or disturbing the listener's places.
+        if case .marginReading(let reading) = choice, book.marginReading == nil,
+           await OffMainWork.run({ DatalessFiles.withoutDownloading { Self.documentAlreadyRead(book, as: reading) } }) {
+            guard bookByID(book.id) == book, isFreeForEditedText(book) else { return .waits }
+            updateBook(id: book.id) { $0.marginReading = reading }
+            return .landed
+        }
         guard isFreeForEditedText(book) else { return .waits }
         var lasts = false
         switch await readTextAgain(bookID: book.id, choosing: choice, quietly: true, notingLastingRefusal: { lasts = true }) {

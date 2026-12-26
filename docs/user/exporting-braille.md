@@ -95,7 +95,7 @@ Braille characters already in a book's text are written as themselves with nearl
 A table that writes an ordinary character as an eight-dot cell fails that book's export, naming the character, as in "Couldn't export Moby-Dick - Text.brf: The braille table writes “@” as an eight-dot cell, but TextMouth's BRF and PEF files are six-dot only."
 When no one character is to blame, the sentence names the cell's dots.
 Some tables write @ in eight-dot computer braille, so a book holding an e-mail address fails to export with them; the other books export.
-Brackets, quotation marks, and dashes no longer do that with most tables: TextMouth writes them with the six-dot cells the same table has for them elsewhere.
+Brackets, quotation marks, and dashes fail no book with most tables: TextMouth writes them with the six-dot cells the same table has for them elsewhere.
 On the iPhone only the Persian, the Ethiopic, and three Chinese tables still have no six-dot cells for some of these marks.
 
 ## The braille layout
@@ -161,11 +161,12 @@ Most of this Mac's other tables write plain braille, since liblouis cannot read 
 TextMouth reads UEB and EBAE braille back with its emphasis, as italic and bold in the book's text, and a word before UEB's emphasis end sign comes back whole (see [What TextMouth reads](reads-daisy-and-braille.md)).
 
 ## A character the table lacks
-<!-- id: export-braille-missing-characters; keys: Chinese, Cyrillic, emoji, escape notation; src: TextMouth/Services/Export/BrailleExportWriters.swift -->
+<!-- id: export-braille-missing-characters; keys: Chinese, Cyrillic, emoji, escape notation, typeset hyphen, U+2010, B336; src: TextMouth/Services/Export/BrailleExportWriters.swift, TextMouthBraille/TextMouthBrailleLibrary.c -->
 
 A character the table lacks, such as Chinese, Cyrillic, or an emoji, is written in liblouis's escape notation, its code, as '\x2610' for a ballot box, and TextMouth reads it back as that notation.
 So is one that the Swedish, Sami, or Lithuanian table would write with its eight-dot sign for any character it lacks: an emoji fails no export.
 A few tables, such as the Danish, write a question mark instead.
+The hyphens, dashes and quotation marks of typeset books are written as the typed ones where a table lacks them, such as the hyphen of "well‐known" in American and German braille.
 
 ## A word longer than a line
 <!-- id: export-braille-long-words; keys: hyphen, slash, line break; src: TextMouth/Services/Export/BrailleExportWriters.swift -->
@@ -179,6 +180,8 @@ The cut adds no hyphen or continuation indicator yet.
 TextMouth reads its own braille back with fewer heading levels than it wrote: levels 1 and 2 are both centered, so they read back as level 1; level 3, at cell 5, as level 2; and levels 4 to 6, at cell 7, as level 3 (see [What TextMouth reads](reads-daisy-and-braille.md)).
 
 ## Stop during a braille translation
-<!-- id: export-braille-stop; keys: translation, Stop; src: TextMouth/Services/Export/BrailleExportWriters.swift, TextMouth/Services/BrailleTranslator.swift -->
+<!-- id: export-braille-stop; keys: translation, Stop; src: TextMouth/Services/Export/BrailleExportWriters.swift, TextMouth/Services/BrailleTranslator.swift, TextMouth/Services/InProcessEngine.swift -->
 
-Stop ends a translation at once, even a long book's, on the Mac and on the iPhone.
+On the Mac and the iPhone you can press Stop even while a book is being translated.
+The iPhone can take a few seconds to stop.
+TextMouth leaves out the unfinished file.

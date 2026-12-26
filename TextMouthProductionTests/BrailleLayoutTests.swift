@@ -182,6 +182,21 @@ final class BrailleLayoutTests: XCTestCase {
         XCTAssertEqual(rowAt(result, 0, 2), String(repeating: "A", count: 6))
     }
 
+    /// A cut can carry the same word across many pages. The next word
+    /// still begins at its own place when the saved end is passed.
+    func testUnbrokenWordsAcrossManyPagesKeepTheirNeighbours() {
+        let first = String(repeating: "X", count: 3_003)
+        let second = String(repeating: "Y", count: 2_005)
+        let result = pages([paragraph("START \(first) END \(second) NOW")], cells: 20, lines: 4)
+        let rows = result.flatMap { $0.dropLast() }.filter { !$0.isEmpty }
+        var expected = ["  START"]
+        expected += Array(repeating: String(repeating: "X", count: 20), count: 150)
+        expected.append("XXX END")
+        expected += Array(repeating: String(repeating: "Y", count: 20), count: 100)
+        expected.append("YYYYY NOW")
+        XCTAssertEqual(rows, expected)
+    }
+
     /// A word exactly as long as the line from its indent fits, uncut.
     func testAWordExactlyALineLongFits() throws {
         let sixteen = String(repeating: "B", count: 16)

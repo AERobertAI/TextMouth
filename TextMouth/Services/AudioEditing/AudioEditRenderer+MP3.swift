@@ -39,7 +39,7 @@ extension AudioEditRenderer {
         to destination: URL,
         metadata: AudioRenderMetadata,
         route: MP3Route?,
-        fillingUpTo shortfall: TimeInterval = fillableShortfall,
+        fillingUpTo shortfall: TimeInterval? = nil,
         progress: (@Sendable (Double) -> Void)?
     ) async throws -> Outcome {
         switch route {
@@ -86,7 +86,7 @@ extension AudioEditRenderer {
         sources: AudioEditComposition.Sources,
         to destination: URL,
         metadata: AudioRenderMetadata,
-        fillingUpTo shortfall: TimeInterval,
+        fillingUpTo shortfall: TimeInterval?,
         progress: (@Sendable (Double) -> Void)?
     ) async throws -> Outcome {
         let settings = AudioRenderSettings.make(.mp3, for: sources.base)
@@ -96,9 +96,7 @@ extension AudioEditRenderer {
             details: metadata.details,
             chapters: chapterList(of: timeline, leadingTitle: metadata.title)
         )
-        // Every source is opened before the file the render replaces is
-        // removed, as `render` does.
-        let pieces = try await AudioEditStretchSound.pieces(of: timeline, sources: sources)
+        let pieces = try await RenderInput(timeline, sources: sources, to: destination, bookLimit: shortfall)
         try? FileManager.default.removeItem(at: destination)
         let encoder: MP3Encoder
         do {

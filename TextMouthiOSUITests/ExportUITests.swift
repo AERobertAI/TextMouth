@@ -17,7 +17,7 @@ import XCTest
 /// the files go into a folder of the test's own, and spoken audio's Export is
 /// never pressed: it would speak (its rows are read, and audited, switched on).
 ///
-/// Five tests, since each interface test costs the planner 25 seconds, and a
+/// Six tests, since each interface test costs the planner 25 seconds, and a
 /// third iPhone job begins past 1,600 seconds of tests (`ios_ui_tests.py`).
 @MainActor
 final class ExportUITests: TextMouthUITestCase {
@@ -143,13 +143,15 @@ final class ExportUITests: TextMouthUITestCase {
     /// (its hint, which a test cannot read, is pinned by `PhoneExportOfferTests`
     /// and the model's); it opens the choices, the Markdown and then the
     /// iPhone's writers, in the Mac's order, Cancel first, the current one
-    /// selected. Choosing HTML puts HTML in the row. With a folder named at
-    /// launch, which makes the choice Save to a Folder, Export then writes the book's own file and its HTML into it,
-    /// the bar offers Close, and the sheet stays open saying what it did, in
-    /// the Mac's words, naming the folder.
+    /// selected. The two kinds of page numbers can be changed separately.
+    /// Word and HTML each name the format in the row and the switch.
+    /// With a folder named at launch, Export saves the book's own file
+    /// and its HTML there. The bar offers Close and the sheet stays open
+    /// saying what it did, in the Mac's words, naming the folder.
     func testConvertToListsTheIPhonesWritersAndExportWritesIntoTheFolder() throws {
         let folder = FileManager.default.temporaryDirectory
             .appendingPathComponent("ExportUITests-\(UUID().uuidString)", isDirectory: true)
+        addTeardownBlock { try? FileManager.default.removeItem(at: folder) }
         let app = try launchIntoTheReader(environment: ["TEXTMOUTH_EXPORT_TO": folder.path])
         let elements = try openTheSheet(in: app)
         assertOrder(["Export to: \(folder.lastPathComponent)"], in: elements)
@@ -211,18 +213,22 @@ final class ExportUITests: TextMouthUITestCase {
         )
         app.navigationBars["Braille file characters"].buttons["Cancel"].tap()
         XCTAssertTrue(app.buttons["Convert to"].appears(within: Self.patience), "The export sheet is not back")
-        // PEF has no line ends or braille file characters.
-        tap(app.buttons["Convert to"], until: app.navigationBars["Convert to"], in: app, what: "the Convert to row")
-        app.buttons["PEF"].tap()
-        XCTAssertTrue(app.navigationBars["Convert to"].waitForNonExistence(timeout: Self.patience), "The Convert to sheet stayed open after a choice")
+        // PEF has no line ends or braille file characters. Turning off print
+        // pages must leave the braille page numbers on.
+        chooseTextFormat("PEF", in: app)
         XCTAssertTrue(app.buttons["Braille code"].appears(within: Self.patience))
         XCTAssertFalse(app.buttons["Line ends"].exists, "A PEF has line ends")
         XCTAssertFalse(app.buttons["Braille file characters"].exists, "A PEF has braille file characters")
-        tap(app.buttons["Convert to"], until: app.navigationBars["Convert to"], in: app, what: "the Convert to row")
-        app.buttons["HTML"].tap()
-        XCTAssertTrue(app.navigationBars["Convert to"].waitForNonExistence(timeout: Self.patience), "The Convert to sheet stayed open after a choice")
-        XCTAssertTrue(kindSwitch("Text as HTML", in: app).appears(within: Self.patience), "The switch does not name HTML:\n\(app.debugDescription)")
-        XCTAssertEqual(app.buttons["Convert to"].value as? String, "HTML")
+        let printPages = kindSwitch("Print page numbers", in: app)
+        try scrollTo(printPages, in: app)
+        XCTAssertEqual(printPages.value as? String, "1")
+        press(switch: printPages, expecting: false, in: app)
+        XCTAssertEqual(kindSwitch("Braille page numbers", in: app).value as? String, "1")
+
+        // Word has no braille options. Leave HTML selected for the file check.
+        chooseTextFormat("Word (.docx)", in: app)
+        XCTAssertFalse(printPages.exists, "Word still offers print page numbers")
+        chooseTextFormat("HTML", in: app)
 
         app.buttons["Export"].tap()
 
@@ -250,6 +256,18 @@ final class ExportUITests: TextMouthUITestCase {
         XCTAssertEqual(XCTWaiter().wait(for: [back], timeout: Self.patience), .completed, "The share sheet stayed open:\n\(app.debugDescription)")
         XCTAssertTrue(app.navigationBars[Self.sheetTitle].exists, "The export sheet closed with the share sheet")
         keepScreenshot(of: app, named: "Export done")
+    }
+
+    /// Selects a writer and checks both places that tell VoiceOver what will be exported.
+    private func chooseTextFormat(_ name: String, in app: XCUIApplication) {
+        let row = app.buttons["Convert to"]
+        let sheet = app.navigationBars["Convert to"]
+        Self.repeatUntil(onScreen(row), atMost: 12) { app.swipeDown() }
+        tap(row, until: sheet, in: app, what: "the Convert to row")
+        app.buttons[name].tap()
+        XCTAssertTrue(sheet.waitForNonExistence(timeout: Self.patience), "The Convert to sheet stayed open after choosing \(name)")
+        XCTAssertTrue(kindSwitch("Text as \(name)", in: app).appears(within: Self.patience), "The switch does not name \(name):\n\(app.debugDescription)")
+        XCTAssertEqual(row.value as? String, name)
     }
 
     // MARK: - An Audiobook's Audio
@@ -293,6 +311,56 @@ final class ExportUITests: TextMouthUITestCase {
         XCTAssertTrue(done.waitForExistence(timeout: Self.patience), "The sheet never said what the export did:\n\(app.debugDescription)")
         XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: folder.path), ["\(Self.audiobookTitle).flac"])
         keepScreenshot(of: app, named: "Audio export done")
+        app.buttons["Close"].tap()
+        XCTAssertTrue(app.buttons["Book Actions"].appears(within: Self.patience))
+    }
+
+    /// A folder of recordings brings the Join switch just after the format.
+    /// Press it and verify both the count VoiceOver reads and the actual two
+    /// files. No playback or system folder picker is needed.
+    func testTurningOffJoinExportsBothTracksSeparately() throws {
+        let files = FileManager.default
+        let first = URL(fileURLWithPath: try writeSilentWAV(named: "01.wav", seconds: 2))
+        let second = URL(fileURLWithPath: try writeSilentWAV(named: "02.wav", seconds: 3))
+        // The fixture's parent and everything under it are removed at teardown.
+        let parent = first.deletingLastPathComponent()
+        let book = parent.appendingPathComponent(Self.audiobookTitle, isDirectory: true)
+        try files.createDirectory(at: book, withIntermediateDirectories: false)
+        for track in [first, second] {
+            try files.moveItem(at: track, to: book.appendingPathComponent(track.lastPathComponent))
+        }
+        let folder = parent.appendingPathComponent("Converted", isDirectory: true)
+        let app = try launchIntoTheReader(sendingBookAt: book.path, environment: ["TEXTMOUTH_EXPORT_TO": folder.path])
+        let title = "Export \(Self.audiobookTitle)"
+        _ = try openReaderSheet("Export this book", titled: title, waitingFor: "Cancel", in: app)
+        let row = app.buttons["Convert audio to"]
+        let join = "Join the tracks into one file"
+        XCTAssertTrue(row.appears(within: Self.patience))
+        XCTAssertEqual(row.value as? String, "Unchanged")
+        XCTAssertFalse(app.switches[join].exists)
+        let choices = app.navigationBars["Convert audio to"]
+        tap(row, until: choices, in: app, what: "the audio formats")
+        app.buttons["FLAC"].tap()
+        XCTAssertTrue(choices.waitForNonExistence(timeout: Self.patience))
+
+        let control = kindSwitch(join, in: app)
+        XCTAssertTrue(control.appears(within: Self.patience))
+        XCTAssertEqual(control.value as? String, "1")
+        XCTAssertEqual(row.value as? String, "FLAC")
+        assertOrder(["Audio as FLAC", "Convert audio to", join], in: try elementsOfSheet(titled: title, in: app))
+        press(switch: control, expecting: false, in: app)
+        XCTAssertTrue(kindSwitch("Audio as FLAC, 2 files", in: app).appears(within: Self.patience))
+
+        app.buttons["Export"].tap()
+        let done = app.staticTexts["Exported 2 items to Converted."]
+        XCTAssertTrue(done.waitForExistence(timeout: Self.patience), app.debugDescription)
+        let exported = folder.appendingPathComponent(Self.audiobookTitle)
+        let names = try files.contentsOfDirectory(atPath: exported.path).sorted()
+        XCTAssertEqual(names.count, 2)
+        XCTAssertTrue(names.allSatisfy { $0.hasSuffix(".flac") }, "\(names)")
+        app.buttons["Close"].tap()
+        XCTAssertTrue(app.buttons["Book Actions"].appears(within: Self.patience))
+        XCTAssertFalse(app.navigationBars[title].exists)
     }
 
     // MARK: - The Largest Text

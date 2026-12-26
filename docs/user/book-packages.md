@@ -29,12 +29,14 @@ A copy that replaced such an audiobook has the folder too (see [Duplicate books]
 Nothing in TextMouth opens these files; Export copies them out (see [Exporting books](exporting-books.md)).
 
 ## bookInfo.json, the book's record
-<!-- id: bookinfo-json-book-record; keys: book record, metadata, bookmarks, per-book settings, publisher, ISBN; src: TextMouth/Models/BookInfo.swift, TextMouth/Models/Book.swift, TextMouth/Services/LibraryPersistenceService.swift -->
+<!-- id: bookinfo-json-book-record; keys: book record, metadata, bookmarks, per-book settings, publisher, ISBN, marginReading; src: TextMouth/Models/BookInfo.swift, TextMouth/Models/Book.swift, TextMouth/Services/LibraryPersistenceService.swift, TextMouth/Parsers/MarginReading.swift -->
 
 bookInfo.json: the book's record, with its metadata (for an EPUB, its publisher, publication date, ISBN, language, identifier, and EPUB version, read at import or, for a book imported before TextMouth kept them, the first time a reader opens it;
 
 - for a braille book, the braille table it is read with, such as en-ueb-g2.ctb, or "mac:" and the file name of one of this Mac's tables, such as mac:fr-bfu-g2.ctb, with the liblouis version of this Mac's tables, such as 3.34.0, when it is one of them, all of which its row in library.json holds too),
 - how to read tables, `tableReading` set to "commas" for the new reading, or for a spreadsheet to "columnNames", also kept in the library row and removedFromLibrary.json, and kept by an older TextMouth that doesn't know it,
+- which [Documents settings](settings.md#documents) the book uses, in `marginReading`.
+  With no choice recorded, TextMouth skips headers, footers, and comments and includes slide numbers when it rebuilds the text.
 - which of its metadata fields you edited by hand, reading position, bookmarks, and per-book settings, written within half a second of each change, and every 30 seconds while the book plays.
 
 It can rebuild a book's library entry if library.json is lost.
@@ -45,7 +47,8 @@ A downloaded episode's or article's record also names its feed and item, as its 
 ### A text book's encoding
 <!-- id: text-book-encoding; keys: text encoding, charset, Text Encoding pop-up, textEncoding; src: TextMouth/Models/TextEncodingRecord.swift, TextMouth/ViewModels/LibraryViewModel+TextEncoding.swift -->
 
-A plain text, Markdown, or HTML book whose encoding TextMouth guessed when it was added, or whose encoding you chose in Book Information (see [What TextMouth reads](reads-text-files.md)), keeps it in its row and in its record, by name, such as windows-1251, koi8-r, macintosh, or utf-8.
+A plain text, Markdown, HTML, CSV, TSV, WebVTT, SubRip, or LRC book can have an encoding that TextMouth guessed when it was added, or that you chose in Book Information (see [What TextMouth reads](reads-text-files.md)).
+It keeps the encoding in its row and in its record, by name, such as windows-1251, koi8-r, macintosh, or utf-8.
 Every later reading of the book's text, a rebuild of content.md included, uses it.
 A choice is recorded as chosen, in a second key beside it, textEncodingSource, whose value is "chosen", or "automatic" when you chose Automatic.
 A chosen encoding is read whatever the file's bytes say of themselves, and a guessed one only where they name no encoding.
@@ -178,7 +181,7 @@ Every braille book is read again once more at the first launch with a newer brai
   - numbers in [English Braille, American Edition](reads-daisy-and-braille.md#english-braille-american-edition-words), and
   - [contracted British braille](reads-daisy-and-braille.md#contracted-british-braille);
 - 1.4.0 reads capitals over a hyphen or apostrophe, spelled and stammered words, contents pages as lists without their dots, mixed numbers, raised and lowered numbers in UEB, uncontracted British braille, and British times and web addresses;
-- 1.5.0 reads raised and lowered numbers, signs of arithmetic, and words beside a slash in British braille, and longer words that hold a short form, such as "aftermath" and "armchair".
+- 1.5.0 reads raised and lowered numbers, signs of arithmetic, and words beside a slash in British braille, and in contracted American and British braille longer words that hold a short form, such as "aftermath" and "armchair", and the hyphen before a name, as in "-John", which read as "com".
 
 Its places follow their words, and in a contracted British book last read before 1.3.0, where one word in five changes, a place may land a few words off.
 It keeps no copy of its old text, unless that text is from before version 0.2.2 and differs from the new.
@@ -230,9 +233,10 @@ It also lists a damaged or replaced record, index, or transcript, which TextMout
 ## .editedText.json, an edit on its way to your other devices
 <!-- id: editedtext-json-traveling-edit; keys: Edit Text, library sync, edited text, hidden file; src: TextMouth/Services/Sync/EditedTextTravel.swift -->
 
-.editedText.json: present only in a library that syncs, in a text book you changed with Edit Text.
-It holds the whole edited text and when TextMouth took it, and sync carries it to [your other devices](syncing-your-library.md#when-a-book-changes-later).
-Once Redo Text Extraction has replaced the edit, it says only that.
+Sync sends a text book's edits to [your other devices](syncing-your-library.md#when-a-book-changes-later) in .editedText.json.
+It holds the whole text you saved with Edit Text and the date and time TextMouth took it.
+Stopping sync leaves this file in the book's package.
+When you replace the edit with the book's own text, as with Redo Text Extraction, the file records when you did so instead.
 An audiobook's edit travels in transcript.json instead.
 
 ## transcript.json, an audiobook's transcript
@@ -249,6 +253,7 @@ transcript.json: an audiobook's transcript, present once the book has been trans
 - and, for each audio file, its fingerprint (its size, modification time, and digest) and every sentence heard in it, with each word's start and end in milliseconds and the recognizer's confidence.
 
 TextMouth writes the book's content.md from it, a heading for each chapter and a paragraph for every few sentences.
+Before each paragraph stands [a line with the time it starts at](editing-book-text.md#times-in-a-transcripts-text), which is never spoken.
 TextMouth writes content.md again from it when the book next opens if content.md is missing or holds text TextMouth didn't write or take, which it first keeps beside content.md as content.md.edited- followed by a date and time, or if a newer version of TextMouth writes it differently.
 The transcript itself changes only when the book is transcribed again, Edit Text takes an edit of its text, or a cleanup is applied or undone, and Delete Transcript deletes it.
 - One whose audio file has changed since it was made is kept, but its text is no longer shown;
@@ -325,7 +330,7 @@ When no copy can be kept, adding the book back stops with "Harbour Pilots was no
 ## .storeCopy.json, a book's pointer to the sync folder
 <!-- id: storecopy-json; keys: placeholder, pointer, In Cloud, library sync, sync folder; src: TextMouth/Services/SyncPlaceholder.swift, TextMouth/Models/Sync/SyncInterfaces.swift -->
 
-.storeCopy.json: present only in a library that syncs (see [Syncing your library between your devices](syncing-your-library.md)).
+.storeCopy.json is written by [sync](syncing-your-library.md) and stays in the package when you stop syncing.
 It names the book's copy in the sync folder and which of its files are on this device.
 A book another device added, and this one hasn't downloaded, is a package of only its record and this pointer, and shows In Cloud.
 So does a book whose package, or any of its files, someone deleted in Finder.

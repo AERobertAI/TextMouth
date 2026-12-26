@@ -2026,15 +2026,14 @@ final class AudioPlaybackService: NSObject, ObservableObject, @unchecked Sendabl
         }
         var artist = await text(.commonIdentifierArtist)
         if artist.isEmpty { artist = await text(.commonIdentifierCreator) }
-        var tags = OwnAudioTags(
+        let common = OwnAudioTags(
             title: await text(.commonIdentifierTitle),
             artist: artist,
             album: await text(.commonIdentifierAlbumName),
             genre: await text(.commonIdentifierType),
             date: await text(.commonIdentifierCreationDate)
-        ).filling(from: await AudiobookTags.vorbisComments(ofAsset: asset))
-        tags.details = await AudiobookTags.details(ofAsset: asset, author: tags.artist)
-        return tags
+        )
+        return await AudiobookTags.filling(common, from: asset)
     }
 
     /// The library's fields for `tags`, read from a file named with the

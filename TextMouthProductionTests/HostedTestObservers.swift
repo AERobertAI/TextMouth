@@ -15,6 +15,54 @@ final class TextMouthTestBundle: NSObject {
         XCTestObservationCenter.shared.addTestObserver(ReaderWindowLeakCheck.shared)
         XCTestObservationCenter.shared.addTestObserver(DataDirectoryLeakCheck.shared)
         XCTestObservationCenter.shared.addTestObserver(HostedSandboxCleanup.shared)
+        XCTestObservationCenter.shared.addTestObserver(MainLoopTicks.shared)
+    }
+}
+
+/// Keeps the main run loop turning while the hosted tests run, so that no
+/// wait of XCTest's sleeps on after what it waits for has come (TL93).
+///
+/// `wait(for:)` waits in slices, and so does whatever runs a test, a hook or
+/// a teardown block that is `async`. In a process with an `NSApplication`, a
+/// slice first takes the events that have come, which runs what is on the
+/// main queue too, and then sleeps until the run loop has handled something,
+/// at most a tenth of a second. What it waits for had often come by then,
+/// with nothing after it to end the sleep: a turn of the main queue took 102
+/// ms to wait for, and 5 ms with these ticks (measured with Xcode 27.2 on
+/// December 25, 2026, in a process with no window), and each `async` hook
+/// cost its test a tenth of a second on GitHub. An empty block on the main
+/// queue each 5 ms ends every such sleep.
+///
+/// No test sees the ticks: a wait still ends only with its expectation or at
+/// its limit, `eventually(within:_:)` turns the run loop each 10 ms anyway,
+/// and a tick that comes while the main thread works is never queued twice.
+/// The iPhone's tests, whose process has no `NSApplication`, need none.
+///
+/// `@unchecked Sendable`: the timer is thread-safe. XCTest calls the
+/// bundle hooks on the main thread, where the isolation test reads the interval.
+final class MainLoopTicks: NSObject, XCTestObservation, @unchecked Sendable {
+    /// The ticks the principal class registers.
+    static let shared = MainLoopTicks()
+
+    /// Sends the main queue its empty blocks.
+    private let timer = DispatchSource.makeTimerSource(queue: .main)
+
+    /// The interval this bundle requested, absent before registration or after cancellation.
+    private(set) var scheduledMilliseconds: Int?
+
+    /// Keep the run loop awake only while this bundle is running.
+    func testBundleWillStart(_ testBundle: Bundle) {
+        let interval = 5
+        timer.schedule(deadline: .now(), repeating: .milliseconds(interval), leeway: .milliseconds(1))
+        timer.setEventHandler {}
+        timer.activate()
+        scheduledMilliseconds = interval
+    }
+
+    /// End the ticks with the bundle.
+    func testBundleDidFinish(_ testBundle: Bundle) {
+        timer.cancel()
+        scheduledMilliseconds = nil
     }
 }
 

@@ -17,9 +17,9 @@ Page markers in content.md (PG01): `<!-- page: LABEL -->`, an inert HTML comment
   A marker's markdown writes each %, <, >, control, line separator, and paragraph separator as % and two uppercase hexadecimal digits, and the second of two hyphens too, since CommonMark ends or refuses a comment at "--".
   MarkdownPageMarker.decode accepts only that exact form and refuses a comment with a raw <, >, or -- in its label, so a comment the source itself carried stays invisible (research/PAGES-RESEARCH-2026-10-21.md, section 2.2).
   MarkdownPageMarker.isNoMoreThanLabel(_:label:) is the one rule for whether text found where a page begins is no more than that page's label, so that the marker stands in for it (ST02).
-  Text is no more than the label when it is empty, or at most maximumLabelLength Characters and, when there is a label, containing it or contained in it ignoring case.
-  It is also no more than the label when it is only a page number in another numbering (looksLikeAPageNumber: numbers, Roman numeral letters, white space, and punctuation, as "V" under the label "5").
-  Longer or other text is words, never dropped.
+  Text is no more than the label when it is empty, or at most maximumLabelLength Characters with no label to compare it with.
+  With one, it has to be the label itself, setting aside case, spaces, and a last period (`comparisonKey(_:)`), or the same number in the other numbering, as "V" under "5" (`areNumberingTwins(_:_:)`).
+  Any other text is words, never dropped.
   EPUB's page-break elements (HTMLToMarkdownConverter.readsOwnText(ofPageBreak:page:)) and DAISY 2.02's page fragments (DAISY202PageMarker.isNumber(in:)) both ask it, and an element with no aria-label or title is a page by its text only when the text could be a label.
   An aria-label or title that names no page is passed over for the next one (HTMLToMarkdownConverter.attributeLabel).
   An element whose attributes say only "Page" is a page by its text only when the text is a page number (MarkdownPageMarker.isPageNumber: ASCII digits or a canonical Roman numeral).
@@ -76,8 +76,8 @@ Page markers in content.md (PG01): `<!-- page: LABEL -->`, an inert HTML comment
   Page 1 stands at the book's start and the markers are labelled 1, 2, 3 on from it, a block of their own before the block a page begins and, inside a paragraph, at the end of the line before.
   A text whose form feeds begin no page, and a read without pages (includesPages: false; the direct parse reads no pages either), write what cache format 3.0.7 wrote.
   Every extraction takes includesPages: true for every cache the app writes (MarkdownCacheService.writeCache).
-  With includesPages: false it writes what cache format 3.0.7 wrote, which the tests that pin a parser's exact Markdown read with, and which PG09 compares a content.md with to find text changed by hand (MarkdownCacheService.readingTextsWithoutPages).
-  The user's editor may delete, rename, or add one (see [Edited text](text-caches-rereads-edits.md)).
+  With includesPages: false it writes what cache format 3.0.7 wrote, which the tests that pin a parser's exact Markdown read with, and which PG09 compares a content.md with to find text changed by hand (`MarkdownCacheService.extractedText(for:includesPages:kindleHalf:)`).
+  The user's editor may delete, rename, or add one (see [Edited text](edited-text.md)).
 
 ### How page markers are read
 <!-- id: page-markers-observed; keys: PageBreak, BookPages, exports, HTML block, splitChapters; src: TextMouth/Parsers/MarkdownParser.swift, TextMouth/Parsers/MarkdownStructure.swift, TextMouth/Parsers/DocumentContent.swift, TextMouth/Export/ExportDocumentWalker.swift, TextMouth/Services/MarkdownCacheService.swift -->
@@ -85,7 +85,7 @@ Page markers in content.md (PG01): `<!-- page: LABEL -->`, an inert HTML comment
 - How others observe it: MarkdownParser turns each marker into a PageBreak in Chapter.pages, at the first whole word it stands before or in (PageBreak.firstWordStart: white space moves it forward to the next word, the middle of a word back to its start).
   DocumentContent gathers the chapters' into BookPages (a book's pages, in [The reader](reader.md)).
   The exports leave markers out (ExportDocumentWalker, which every export writer reads, the Markdown writer included).
-  An HTML block that begins with one or more complete markers of ours and then holds words (CommonMark swallows the rest of such a line, and an Edit Text change can make one) is read as its markers followed by the Markdown of the rest (PlainTextExtractor.visitHTMLBlock, ST05).
+  An HTML block that begins with one or more complete markers of ours and then holds words (CommonMark swallows the rest of such a line, and an Edit Text change can make one) is read as its markers followed by the Markdown of the rest (PlainTextExtractor.readHTMLBlock, ST05).
   The rest's words, emphasis, and offsets are read in place.
   MarkdownParser.isReadingRestOfMarkerLine bounds it to one level, so a second marker-led block inside the rest reads as before.
   MarkdownCacheService.splitChapters does the same for a chapter line with words after it (chapterMarkerFollowedByWords, ST05b): the marker begins its chapter and the words are the chapter's first line.
@@ -101,7 +101,7 @@ The page reader's version (PG09): which page reader wrote a book's content.md.
   EPUB is at "1.0.5" and HTML at "1.0.7".
   HTML was split from EPUB at 1.0.4: the text decoder then began to read unmarked UTF-16 and UTF-32 in every script, and an HTML file that declares ISO-2022-JP, unless the book recorded its encoding (TextFileDecoder.unmarkedUnicode(in:latinOnly:) and Evidence).
   That changes the text of HTML books and of no EPUB.
-  DOCX and braille are at "1.5.0", DOC and WordML at "1.4.0", RTF and RTFD at "1.3.0", ODT at "1.2.0", pictures, comics, slide decks, Keynote, plain text, and PDF at "1.1.0", DAISY at "1.0.3", and KFX at "1.0.0".
+  DOCX and braille are at "1.5.0", RTFD, DOC and WordML at "1.4.0", RTF at "1.3.0", ODT at "1.2.0", pictures, comics, slide decks, Keynote, plain text, and PDF at "1.1.0", DAISY at "1.0.3", and KFX at "1.0.0".
   DOCX's newest version reads pictures by their descriptions (DR35) and table styles' symbol fonts (DR20), so every DOCX book is read again once.
   MOBI is at "1.1.4": a book from before "1.1.2" is read again (B73, B81), and a later one only with a page file in its package (B82) or tables read with commas, by the rules below; the others are stamped (`changeToldByText(of:)`).
   EPUB's "1.0.4", HTML's "1.0.6" and MOBI's "1.1.3" only keep a picture alone in its table cell (B171), so a book that records no table read with commas counts as current with the version before (`cellPictureReaders`).
@@ -136,7 +136,8 @@ The page reader's version (PG09): which page reader wrote a book's content.md.
 ### How the page reader's version is read
 <!-- id: page-reader-version-read; keys: isDueForPages, launch re-read, pageUpgradeCheck, PAGES_UPGRADE_SUMMARY, V05; src: TextMouth/Models/PageReaderVersions.swift, TextMouth/Services/RereadFailure.swift, TextMouth/Parsers/ReaderRefusal.swift, TextMouth/ViewModels/LibraryViewModel+Migration.swift, TextMouth/Services/BookContentAnalysisService.swift, TextMouth/Services/BookTextEditing.swift -->
 
-- How others observe it: PageReaderVersions.isDueForPages(_:) is true for a book whose version is behind its format's (PageReaderVersions.isOutdated, which reads a note apart from its version and takes "+failed-once" and "+pages-unread" as behind) while the launch re-read is on.
+- How others observe it: PageReaderVersions.isDueForPages(_:) is true for a book whose version is behind its format's (PageReaderVersions.isOutdated) while the launch re-read is on.
+  A note is read apart from the version: "+failed-once" and "+pages-unread" are behind, unless a newer page reader wrote them.
   It is on since PG16 (PageReaderVersions.launchRereadIsOn).
   Then booksNeedingCacheUpdate chooses the book, and BookContentAnalysisService.recoveredTextCache does not recover a record that predates its format's page reader.
   A book whose stamp notes success (PageReaderVersions.notesSuccess: an earlier page reader read its pages) and whose content.md is as its record describes it is read again without the compare below (V05).

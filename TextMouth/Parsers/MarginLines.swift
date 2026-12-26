@@ -8,28 +8,42 @@ import Foundation
 struct MarginLines {
     /// The lines that have ended, in order.
     private(set) var lines: [String] = []
-    /// The paragraphs open, outermost first.
-    private var open: [String] = []
+    /// The paragraphs open, outermost first. A hidden paragraph has no
+    /// text, even if its hiding field came after some words.
+    private var open: [String?] = []
+    /// Cap the input before normalizing and splitting paragraphs. A margin
+    /// keeps at most 10 KB of words. Allow room for spaces and markup.
+    static let inputLimit = 65_536
+    private var bytesLeft = Self.inputLimit
 
     /// A paragraph begins.
     mutating func beginParagraph() { open.append("") }
 
+    /// Discard the paragraph containing a hidden-paragraph field.
+    mutating func hideParagraph() {
+        if let last = open.indices.last { open[last] = nil }
+    }
+
     /// The paragraph begun last ends.
     mutating func endParagraph() {
-        if let line = open.popLast() { lines.append(line) }
+        if let finished = open.popLast(), let line = finished, !line.isEmpty { lines.append(line) }
     }
 
     /// Adds `text` as it stands to the paragraph open: a tab or a line break
     /// in it parts the words on either side. Outside a paragraph it is markup.
     mutating func add(_ text: String) {
-        guard let last = open.indices.last else { return }
-        open[last] += text
+        guard let last = open.indices.last, open[last] != nil, bytesLeft > 0 else { return }
+        guard text.utf8.count <= bytesLeft else { bytesLeft = 0; return }
+        bytesLeft -= text.utf8.count
+        open[last]? += text
     }
 
     /// Adds `text`, the file's own words, in which a line feed or a tab of the
     /// markup is a space.
     mutating func addWords(_ text: String) {
-        add(MarginText.cleaned(String(text.map { $0.isWhitespace ? " " : $0 })))
+        guard bytesLeft > 0, !open.isEmpty else { return }
+        let words = text.utf8.count <= bytesLeft ? text : String(decoding: text.utf8.prefix(bytesLeft), as: UTF8.self)
+        add(MarginText.cleaned(String(words.map { $0.isWhitespace ? " " : $0 })))
     }
 }
 
@@ -48,39 +62,63 @@ struct WordMarginFields {
     /// A field that is open: what it computes, and whether what it shows,
     /// rather than its own code, is being read.
     private struct Field {
-        var code = ""
+        private var name = ""
+        private var readName = false
         var isShowing = false
+        var isPageNumber = false
+        var isHeading = false
 
-        /// The field's own name, the first word of its code.
-        private var name: String {
-            code.split(whereSeparator: \.isWhitespace).first.map { $0.uppercased() } ?? ""
+        /// The only interesting part of an instruction is its first word.
+        /// It may span several runs. A ninth byte rules out either name.
+        mutating func addCode(_ text: String) {
+            guard !readName else { return }
+            for scalar in text.unicodeScalars {
+                if scalar.properties.isWhitespace || scalar == "\\" {
+                    if !name.isEmpty { readName = true; return }
+                } else {
+                    name.unicodeScalars.append(scalar)
+                    if name.utf8.count > 8 { readName = true; return }
+                }
+            }
         }
-        var isPageNumber: Bool { name == "PAGE" }
-        var isHeading: Bool { name == "STYLEREF" }
+
+        /// Classify it once, whatever the number of words it shows.
+        mutating func show() {
+            let field = name.uppercased()
+            isPageNumber = field == "PAGE"
+            isHeading = field == "STYLEREF"
+            isShowing = true
+        }
     }
 
     /// The fields open, outermost first.
     private var fields: [Field] = []
+    /// How many open instructions or repeated headings hide their contents.
+    /// Field controls in adjacent runs can nest far deeper than the XML.
+    private var hiding = 0
+    private var skippedDepth = 0
+    private static let maximumDepth = 256
 
     /// Whether the words being read are not shown on the page, or are a
     /// heading's.
-    var leavesWordsOut: Bool { fields.contains { !$0.isShowing || $0.isHeading } }
+    var leavesWordsOut: Bool { hiding > 0 || skippedDepth > 0 }
 
     /// Whether the code of the innermost field, and not what it shows, is
     /// being read.
-    var isInCode: Bool { fields.last.map { !$0.isShowing } ?? false }
+    var isInCode: Bool { skippedDepth == 0 && fields.last?.isShowing == false }
 
     /// Adds `text` to the innermost field's code (`w:instrText`).
     mutating func addCode(_ text: String) {
-        guard let last = fields.indices.last, !fields[last].isShowing else { return }
-        fields[last].code += text
+        guard isInCode, let last = fields.indices.last else { return }
+        fields[last].addCode(text)
     }
 
     /// A `w:fldSimple` whose code is `code` begins; `end()` ends it.
     /// - Returns: what to write where it stands.
     mutating func beginSimple(code: String?) -> String {
-        fields.append(Field(code: code ?? "", isShowing: true))
-        return mark(MarginText.pageNumberStart)
+        begin()
+        if let code { addCode(code) }
+        return show()
     }
 
     /// A `w:fldChar` of the type `type`.
@@ -101,14 +139,17 @@ struct WordMarginFields {
 
     /// A field begins, its code first.
     mutating func begin() {
+        guard fields.count < Self.maximumDepth else { skippedDepth += 1; return }
         fields.append(Field())
+        hiding += 1
     }
 
     /// The code of the innermost field ends, and what it shows begins.
     /// - Returns: what to write where it stands.
     mutating func show() -> String {
-        guard let last = fields.indices.last, !fields[last].isShowing else { return "" }
-        fields[last].isShowing = true
+        guard isInCode, let last = fields.indices.last else { return "" }
+        fields[last].show()
+        if !fields[last].isHeading { hiding -= 1 }
         return mark(MarginText.pageNumberStart)
     }
 
@@ -116,9 +157,11 @@ struct WordMarginFields {
     /// - Returns: what to write where it stands. The page has a number even
     ///   where the file never showed one.
     mutating func end() -> String {
+        guard skippedDepth == 0 else { skippedDepth -= 1; return "" }
         let start = isInCode ? show() : ""
-        defer { _ = fields.popLast() }
-        return start + mark(MarginText.pageNumberEnd)
+        let finish = mark(MarginText.pageNumberEnd)
+        if fields.popLast()?.isHeading == true { hiding -= 1 }
+        return start + finish
     }
 
     /// `mark` when the innermost field is the page's number and is shown.

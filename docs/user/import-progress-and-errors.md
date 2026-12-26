@@ -9,6 +9,9 @@ How books are added is in [Adding books](adding-books.md).
 <!-- id: import-overlay; keys: progress overlay, Importing Books, ImportProgress, VoiceOver reads; src: TextMouth/ViewModels/ImportProgress.swift, TextMouth/Models/ImportProgressWording.swift -->
 
 - While books import, the import overlay in the Library window shows how far the import has got, and VoiceOver reads all of it there.
+- An update of the books' text and a conversion of a book's audio can run beside an import.
+  Each has its own progress in the Library, whose bar says what it is of, as in "Importing Books" or "Converting Audio".
+  On the Mac, Escape presses the import's Cancel while an import runs, and otherwise the conversion's.
 
 ### What the overlay says
 <!-- id: what-overlay-says; keys: Extracting, items and bytes, books processed, step, checking the package; src: TextMouth/Models/ImportProgressWording.swift, TextMouth/ViewModels/ImportProgress.swift, TextMouth/Services/ImportFailure.swift -->
@@ -98,7 +101,7 @@ A file that reaches the iPhone by AirDrop or from another app stays there when i
   Try Again imports the file again, Remove deletes it from the iPhone, and Keep leaves it for later.
 - To find a file you kept, open Settings and go to Files Not Imported under [Storage](settings-storage.md).
   Each file is listed with its size.
-  Double tap one for the same three buttons.
+  Double tap one for the question "Files Not Imported", which has the same three buttons.
   The heading is there only while there are such files.
 - A ZIP archive stays too when a book in it failed or it held no book, and any file whose book came in without its sound, its transcript, or its Kindle page numbers.
 - Of a [RAR archive in several volumes](reads-text-files.md#rar-archives), all volumes stay when the import fails.
@@ -123,7 +126,7 @@ A file that reaches the iPhone by AirDrop or from another app stays there when i
   Cancel Import leaves recordings, books made with New from Text and their duplicate questions intact, since TextMouth has the only copy.
 - Which is said follows the file's name and its step.
   - Cancel stops, so "Cancelling now..." is said, for a ZIP archive, for audio TextMouth converts, and for a book read page by page.
-    It is said for the formats whose reading checks for it too: rich text, Word (.docx), Word 97-2003, OpenDocument text, Word 2003 XML, braille files and books, DAISY, PowerPoint, Excel, CSV, Pages, Keynote, Numbers, Kindle books, FictionBooks, TTML, and comic and picture books.
+    It is said for the formats whose reading checks for it too: rich text, Word (.docx), Word 97-2003, OpenDocument text, Word 2003 XML, braille files and books, DAISY, PowerPoint, Excel, CSV, Pages, Keynote, Numbers, Kindle books, FictionBooks, saved emails, TTML, and comic and picture books.
   - The others finish first: an EPUB, plain text, Markdown, HTML, a web archive, SSML, a PDF, WebVTT, SubRip, LRC, and an audio file TextMouth plays as it is.
 - Cancel stops unpacking a RAR, 7z or tar archive even when its name ends in .zip.
   It also stops unpacking a ZIP of audio tracks or checking a book added back after Remove from Library Only, preserving its place and bookmarks.
@@ -153,10 +156,11 @@ A file that reaches the iPhone by AirDrop or from another app stays there when i
 - These reasons have plain words of their own:
 
 ### A file with no text to read
-<!-- id: adding-books-file-no-text-read; keys: empty file, blank book, no text, silent book, whitespace only, Checking its format; src: TextMouth/Services/FileImportService.swift -->
+<!-- id: adding-books-file-no-text-read; keys: empty file, blank book, no text, silent book, whitespace only, Checking its format; src: TextMouth/Services/FileImportService.swift, TextMouth/Parsers/KFXBook.swift, TextMouth/Parsers/KFXError.swift -->
 
 - A file with no text in it is refused with "This file has no text to read."
-  That holds for plain text, Markdown, HTML, web archives, SSML, rich text, every kind of Word document, OpenDocument text, presentations, spreadsheets, CSV, Pages, Numbers, Kindle books, FictionBooks, braille files, and a DTBook on its own.
+  That holds for plain text, Markdown, HTML, web archives, SSML, rich text, every kind of Word document, OpenDocument text, presentations, spreadsheets, CSV, Pages, Numbers, MOBI and KF8 Kindle books, FictionBooks, braille files, and a DTBook on its own.
+  A [KFX Kindle book](import-errors-formats.md#kfx-kindle-books-that-cant-be-read) says it has no flowing text.
 - That covers a file of no bytes, a file of only white space or only a byte-order mark, an HTML file or a web archive of only markup, a document of only empty paragraphs, an SSML file of only markup, and a braille file of only blank lines or one that translates to nothing but white space.
   So no silent, empty book is added.
 - A Markdown file that is only a heading still imports.
@@ -286,7 +290,7 @@ So nothing is said of an EPUB that lost pictures and nothing else.
 - Every other kind of document, Word 6 and Word 95 among them, is read inside TextMouth, never by textutil, and is not stopped this way.
 
 ### Documents protected by a password
-<!-- id: documents-protected-password; keys: encrypted, password, locked PDF, Save a copy without the password, protected collection, FR65; src: TextMouth/Services/Import/CollectionArchive.swift, TextMouth/Parsers/TextutilSourceCheck.swift, TextMouth/Parsers/WordDocumentReader.swift, TextMouth/Parsers/PDFTextParser.swift, TextMouth/Archives/EncryptedArchive.swift, TextMouth/ViewModels/LibraryViewModel+ProtectedImport.swift -->
+<!-- id: documents-protected-password; keys: encrypted, password, locked PDF, Save a copy without the password, protected collection, FR65; src: TextMouth/Services/Import/CollectionArchive.swift, TextMouth/Parsers/TextutilSourceCheck.swift, TextMouth/Parsers/WordDocumentReader.swift, TextMouth/Parsers/PDFTextParser.swift, TextMouth/Archives/EncryptedArchive.swift, TextMouth/ViewModels/LibraryViewModel+ProtectedImport.swift, TextMouth/Archives/ZipDecryptor.swift, TextMouth/Parsers/UnlockedSources.swift, TextMouth/ViewModels/ReaderViewModel+Unlock.swift -->
 
 - A Word 97-2003 document (a Word 6 or Word 95 one too) or an OpenDocument document protected by a password is refused with "This document is protected by a password.
   Save a copy without the password, then import that copy."
@@ -304,6 +308,8 @@ So nothing is said of an EPUB that lost pictures and nothing else.
   On the Mac, books opened from Finder open their readers once the last password question has closed.
   On the iPhone, a shown password turns to dots when another app comes to the front.
   A locked book's row says "Locked".
+  TextMouth holds a protected ZIP-based book in memory to unlock it.
+  If the file or its unpacked contents exceed 512 MB, or a file inside exceeds its own limit, unlocking that book on its own says "The file is too large for TextMouth to open."
   Opening it asks for the password, unless a remembered one fits; Remember this password keeps it in this device's Keychain, and Remove the password from this book rewrites the book's own file without it.
   Remove Password…, in the Book menu on the Mac and in Book Info from the open book on the iPhone, does the same later, once the book is unlocked.
   It asks first, since anyone who has the book's file can then read it, and Return and Escape press Cancel.
@@ -315,7 +321,9 @@ So nothing is said of an EPUB that lost pictures and nothing else.
   Remember this password keeps it in the Keychain, so a later archive with the same password opens without asking, and remembered passwords are tried before you are asked.
   Once opened, the archive imports as an unprotected one does.
   Cancel ends the import and adds nothing.
-- A protected ZIP archive whose contents pass 4 GB, or that holds more than 10,000 files, is not opened yet; a protected RAR or 7z archive is not refused for its size (see [RAR archives](reads-text-files.md#rar-archives)).
+- A protected ZIP of several books or an audiobook's tracks is unpacked to disk.
+  The limits are about 4 GB unpacked and 10,000 entries.
+  A protected RAR or 7z archive is not refused for its size (see [RAR archives](reads-text-files.md#rar-archives)).
   A 7z archive with a password opens as a RAR archive does (see [7z archives](reads-text-files.md#7z-archives)).
   Protected audiobooks are not opened.
 

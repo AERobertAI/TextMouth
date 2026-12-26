@@ -18,7 +18,7 @@ import XCTest
 /// (`LSItemContentTypes`) and the declarations of those types
 /// (`UTImportedTypeDeclarations`, with the extensions they tag), not by
 /// `CFBundleTypeExtensions`, so most of these tests read those keys. The iOS
-/// types include the Mac's, plus corrections and two playlist types.
+/// types include the Mac's, plus the later volumes of an older-named RAR set.
 /// The braille files are offered since the iPhone translates
 /// braille itself (DR34), the formats only FFmpeg reads since it runs the
 /// FFmpeg session in the app (FMT54), the audio the Mac converts with
@@ -43,10 +43,20 @@ final class IOSInfoPlistTests: XCTestCase {
     private func macPlist() throws -> [String: Any] { try plist("TextMouth/Resources/Info.plist") }
     private func iosPlist() throws -> [String: Any] { try plist("TextMouth/Platform/iOS/Info.plist") }
 
+    /// A duplicate declaration should fail the test without aborting the host.
+    private func entries(in plist: [String: Any], under key: String, by field: String) throws -> [String: [String: Any]] {
+        let entries = try XCTUnwrap(plist[key] as? [[String: Any]], key)
+        var result: [String: [String: Any]] = [:]
+        for row in entries {
+            let name = try XCTUnwrap(row[field] as? String, field)
+            XCTAssertNil(result.updateValue(row, forKey: name), "Duplicate \(field) \(name)")
+        }
+        return result
+    }
+
     /// The document types of `plist`, by name.
     private func documentTypes(of plist: [String: Any]) throws -> [String: [String: Any]] {
-        let types = try XCTUnwrap(plist["CFBundleDocumentTypes"] as? [[String: Any]])
-        return Dictionary(uniqueKeysWithValues: try types.map { (try XCTUnwrap($0["CFBundleTypeName"] as? String), $0) })
+        try entries(in: plist, under: "CFBundleDocumentTypes", by: "CFBundleTypeName")
     }
 
     /// The types that `plist`'s document types name.
@@ -56,8 +66,7 @@ final class IOSInfoPlistTests: XCTestCase {
 
     /// The imported type declarations of `plist`, by identifier.
     private func imported(in plist: [String: Any]) throws -> [String: [String: Any]] {
-        let declarations = (plist["UTImportedTypeDeclarations"] as? [[String: Any]]) ?? []
-        return Dictionary(uniqueKeysWithValues: try declarations.map { (try XCTUnwrap($0["UTTypeIdentifier"] as? String), $0) })
+        try entries(in: plist, under: "UTImportedTypeDeclarations", by: "UTTypeIdentifier")
     }
 
     /// The identifiers `plist` declares, imported and exported.
@@ -108,11 +117,8 @@ final class IOSInfoPlistTests: XCTestCase {
         })
     }
 
-    /// Types the iPhone needs for its picker and Open In, keyed by name.
+    /// Types only the iPhone adds for its picker and Open In, keyed by name.
     private static let additions = [
-        "WavPack Correction": ("com.textmouth.wavpack-correction", ["wvc"]),
-        "PLS Playlist": ("com.textmouth.pls-playlist", ["pls"]),
-        "XSPF Playlist": ("com.textmouth.xspf-playlist", ["xspf"]),
         // Each as the reader names a volume, since without its type no other app can send it (B281).
         "RAR Archive Volume": ("com.textmouth.rar-volume", olderVolumeExtensions),
     ]
@@ -290,7 +296,7 @@ final class IOSInfoPlistTests: XCTestCase {
     /// document type, as the Mac declares it, its three types, their declarations,
     /// and the extensions those declarations tag (`.tta`, `.wv`, `.ape`), which
     /// the file picker and "Open in TextMouth" go by. The correction file `.wvc`
-    /// has a separate document type on iPhone.
+    /// has a separate document type on both platforms.
     func testTheOwnReadersFormatsAreOfferedAsOnTheMac() throws {
         let ios = try documentTypes(of: iosPlist())
         let mac = try documentTypes(of: macPlist())
@@ -308,6 +314,39 @@ final class IOSInfoPlistTests: XCTestCase {
         // Every extension the readers take, as the import's own list gives them, and no correction file's.
         XCTAssertEqual(tagged, ImportAudioConverter.ownReaderExtensions)
         XCTAssertEqual(tagged, ["tta", "wv", "ape"])
+    }
+
+    /// Finder and Open In need the same declared types as the file picker.
+    /// Treat a correction as data to accompany audio, never as playable audio.
+    func testBothAppsOfferPLSXSPFAndWavPackCorrections() throws {
+        let supported = Set(FileImportService.supportedTypes.map(\.identifier))
+        let formats = [
+            ("PLS Playlist", "com.textmouth.pls-playlist", "pls", "public.plain-text"),
+            ("XSPF Playlist", "com.textmouth.xspf-playlist", "xspf", "public.xml"),
+            ("WavPack Correction", "com.textmouth.wavpack-correction", "wvc", "public.data"),
+        ]
+        // importedAs is free to substitute another player's preferred type.
+        // A provider may present either identifier to the picker.
+        for (name, identifier, ext, _) in formats {
+            let preferred = try XCTUnwrap(UTType(filenameExtension: ext), ext)
+            XCTAssertTrue(supported.contains(preferred.identifier), name)
+            XCTAssertTrue(supported.contains(identifier), name)
+        }
+        for plist in try [macPlist(), iosPlist()] {
+            let documents = try documentTypes(of: plist)
+            let types = try imported(in: plist)
+            for (name, identifier, ext, parent) in formats {
+                let document = try XCTUnwrap(documents[name], name)
+                XCTAssertEqual(document["CFBundleTypeRole"] as? String, "Viewer", name)
+                XCTAssertEqual(document["LSHandlerRank"] as? String, "Alternate", name)
+                XCTAssertEqual(document["CFBundleTypeExtensions"] as? [String], [ext], name)
+                XCTAssertEqual(document["LSItemContentTypes"] as? [String], [identifier], name)
+                let declaration = try XCTUnwrap(types[identifier], identifier)
+                XCTAssertEqual(declaration["UTTypeConformsTo"] as? [String], [parent], name)
+                let tags = try XCTUnwrap(declaration["UTTypeTagSpecification"] as? [String: Any], name)
+                XCTAssertEqual(tags["public.filename-extension"] as? [String], [ext], name)
+            }
+        }
     }
 
     /// Every type iOS names comes from a Mac document or the list above.
@@ -342,7 +381,7 @@ final class IOSInfoPlistTests: XCTestCase {
     /// types, are the Mac's (the braille files' are there since DR34, the
     /// ffmpeg formats' since FMT54, TextMouth's own audio readers' since the
     /// iPhone's import lets them by, and the MOBI type's `.azw3` tag is the
-    /// Mac's own); and the exported ones are the Mac's. iOS also declares WebVTT and its companion types.
+    /// Mac's own); and the exported ones are the Mac's. iOS also declares WebVTT and later RAR volumes.
     func testTheDeclarationsAreTheMacs() throws {
         let mac = try imported(in: macPlist())
         let ios = try imported(in: iosPlist())
@@ -420,7 +459,7 @@ final class IOSInfoPlistTests: XCTestCase {
             named.subtracting(iOSDeclared), [], "Named by the import, and not declared for iOS"
         )
 
-        let importedAs = try matches(of: #"(?:UTType\(importedAs: |importedXMLTypes\()"([^"]+)""#, in: source)
+        let importedAs = try matches(of: #"(?:UTType\(importedAs: |imported(?:XML|File)Types\()"([^"]+)""#, in: source)
         XCTAssertFalse(importedAs.isEmpty, "Found no UTType(importedAs:) in the import's source")
         XCTAssertEqual(
             importedAs.subtracting(iOSDeclared), [], "UTType(importedAs:) with no declaration"

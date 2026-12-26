@@ -46,6 +46,18 @@ struct ReaderConversionStrip: View {
         onCancel(goingToPlay)
     }
 
+    /// Keep the iPhone's Command-Period with whichever screen is in front.
+    @ViewBuilder
+    private var cancelButton: some View {
+        let press = conversion.cancelAction(for: bookID, perform: cancel)
+        #if os(iOS)
+        PhoneReaderKeyButton(title: ReaderViewWording.cancelTitle, shortcut: .phoneCancelButton, action: press)
+        #else
+        Button(ReaderViewWording.cancelTitle, action: press)
+            .keyboardShortcut(.cancelAction)
+        #endif
+    }
+
     var body: some View {
         if conversion.isAskedFor(bookID) {
             HStack(spacing: 12) {
@@ -58,12 +70,7 @@ struct ReaderConversionStrip: View {
                 .accessibilityElement(children: .ignore)
                 .accessibilityLabel(OggConversionProgress.title)
                 .accessibilityValue(status)
-                Button(ReaderViewWording.cancelTitle, action: cancel)
-                    #if os(iOS)
-                    .keyboardShortcut(.phoneCancelButton)
-                    #else
-                    .keyboardShortcut(.cancelAction)
-                    #endif
+                cancelButton
                     .accessibilityHint(OggConversionWording.cancelHint)
             }
             .padding(.horizontal, 16)

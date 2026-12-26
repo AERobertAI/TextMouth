@@ -19,7 +19,7 @@ Outstanding failed writes.
   - and a package that a failed library transition's rollback could not put back (`.strandedPackage`, from `LibraryViewModel+BookOperations.moveBack`).
 - A Retry while an operation holds the storage work (a data-directory move, Rebuild Directory, a folder edit, Move to Library, a switch of libraries) does not wait on the main thread or write at once.
   The failure center keeps the retry across the held work and runs it when the hold ends, in the data directory then in use, for statistics, settings, substitution rules, feed records, and a stranded package (whose Retry then acts where the package is).
-  The failure's reason says when the changes are saved (FeedRecordWaitsForStorageWork, FeedWording.recordWaits(for:) for a feed), and PersistenceFailureCenter.announceOutcomeOfWaitingRetry(of:) tells VoiceOver how it went.
+  The failure's reason says when the changes are saved (`RetryWaitsForStorageWork`, worded by `StorageWorkWaitWording.sentence(_:waitingFor:)`), and PersistenceFailureCenter.announceOutcomeOfWaitingRetry(of:) tells VoiceOver how it went.
   Retry Saving stays enabled during a move.
 - A save of the statistics or the substitution rules made while a move copies the library is provisional (StorageBoundary.isProvisionalSave(of:rewrite:), [Holding storage work](data-directory.md)).
   It is written and a failure is recorded as any other, but its success settles no earlier failure.

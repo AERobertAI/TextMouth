@@ -122,10 +122,7 @@ final class PhoneRowWordingTests: XCTestCase {
         XCTAssertEqual(PhoneRowWording.settingsTitle, "Settings")
         XCTAssertEqual(PhoneRowWording.settingsHint, "Opens TextMouth's settings.")
         XCTAssertEqual(PhoneRowWording.sortHint, "Chooses the order of the books.")
-        XCTAssertEqual(
-            PhoneRowWording.addToLibraryHint,
-            "Opens options to open a book, import a folder, record audio, or add a feed."
-        )
+        XCTAssertEqual(PhoneRowWording.addToLibraryHint, AddToLibraryWording.buttonHint)
     }
 
     // MARK: - Titles and Arrival

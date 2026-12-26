@@ -808,6 +808,46 @@ final class EPUBPackageEditorTests: XCTestCase {
         XCTAssertEqual(book.mergingEditableEPUBMetadata(fromFile).seriesToWrite, EPUBSeries(name: "File Tales", number: "4"))
     }
 
+    // MARK: - Deep Packages (B300)
+
+    /// A package nested as deep as `PortableXMLDocument.maximumDepth`, in its
+    /// title or beside it, is read and saved by each writer; with one level
+    /// more it is neither. Foundation gives an element's text, and writes a
+    /// tree, by one call inside another for each level.
+    func testAPackageIsReadAndSavedAsDeepAsTheLimitAndNoDeeper() throws {
+        /// Each writer's save of `typed` into `source`.
+        func saves(of typed: EPUBMetadata, into source: String) -> [() throws -> Data] {
+            let keepingBytes = { try EPUBPackageEditor.edited(Data(source.utf8), file: "content.opf", taking: typed) }
+#if os(macOS)
+            return [keepingBytes, { Data(try EPUBParser.updateOPFMetadata(opfXML: source, file: "content.opf", metadata: typed).utf8) }]
+#else
+            return [keepingBytes]
+#endif
+        }
+        // Where the nested elements begin, and how many elements hold them.
+        for (place, levelsAround) in [("Mapmakers of Lund", 3), ("<dc:language>sv</dc:language>", 2)] {
+            /// The EPUB 3 package with elements nested to `depth` after `place`.
+            func nested(to depth: Int) -> String {
+                let levels = depth - levelsAround
+                let elements = String(repeating: "<x>", count: levels) + String(repeating: "</x>", count: levels)
+                return Self.epub3.replacingOccurrences(of: place, with: place + elements)
+            }
+            let deepest = nested(to: PortableXMLDocument.maximumDepth)
+            var typed = try metadata(of: deepest)
+            XCTAssertEqual(typed.title, "Mapmakers of Lund", place)
+            typed.publisher = "Harbour Press"
+            for save in saves(of: typed, into: deepest) {
+                XCTAssertEqual(try metadata(of: EPUBParser.decodedText(save())).publisher, "Harbour Press", place)
+            }
+
+            let deeper = nested(to: PortableXMLDocument.maximumDepth + 1)
+            XCTAssertThrowsError(try metadata(of: deeper), place) { XCTAssertEqual($0 as? PortableXMLError, .tooDeep, place) }
+            for save in saves(of: typed, into: deeper) {
+                XCTAssertThrowsError(try save(), place) { XCTAssertEqual($0 as? PortableXMLError, .tooDeep, place) }
+            }
+        }
+    }
+
     // MARK: - The Scanner
 
     /// The scanner lists the elements the tree reader lists, in its order,

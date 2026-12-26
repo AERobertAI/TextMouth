@@ -460,9 +460,7 @@ package final class PPTXSlideReader: PPTXXMLReader {
     package private(set) var items: [Item] = []
     /// The slide's header, and its footer, the date among its words; none
     /// unless they are read.
-    var margins: [MarginText] {
-        [MarginText(.header, lines: headerLines), MarginText(.footer, lines: footerLines)].filter(\.hasWords)
-    }
+    var margins: [MarginText] { marginBoxes.texts }
 
     private let mode: Mode
     private let budget: SlideReadingBudget
@@ -530,11 +528,17 @@ package final class PPTXSlideReader: PPTXXMLReader {
         "a:audioCd", "a:audioFile", "a:quickTimeFile", "a:videoFile", "a:wavAudioFile",
     ]
     /// The placeholders that repeat on every slide and are no text of it.
-    private static let furniturePlaceholders: Set<String> = ["dt", "ftr", "hdr", "sldNum"]
+    private static let marginParts: [String: SlideMargins.Part] = ["dt": .date, "ftr": .footer, "hdr": .header]
     /// Whether the words of those are read, and what they hold so far.
     private let readsMargins: Bool
-    private var headerLines: [String] = []
-    private var footerLines: [String] = []
+    private var marginBoxes = SlideMargins()
+
+    /// Only a margin can carry marks for a page number. Leave the text
+    /// and title alone, including any characters reserved by MarginText.
+    private var inMargin: Bool {
+        guard readsMargins, let placeholder = shapes.last?.placeholder else { return false }
+        return Self.marginParts[placeholder] != nil
+    }
     /// The placeholders that hold a slide's title.
     private static let titlePlaceholders: Set<String> = ["title", "ctrTitle"]
     /// How deep a chart's own title is: `c:chartSpace`, `c:chart`, `c:title`.
@@ -650,10 +654,9 @@ package final class PPTXSlideReader: PPTXXMLReader {
             // A line break within a paragraph keeps its words apart.
             addText(" ")
         case "a:fld":
-            // The number of the slide is the book's page, not its words; a
-            // footer says it as the page the footer is read on.
+            // A number inside a margin's own words names this slide.
             if (attributes["type"] ?? "").hasPrefix("slidenum") {
-                if readsMargins, shapes.last?.placeholder == "ftr" { addText(MarginText.pageNumber("")) }
+                if inMargin { addText(MarginText.pageNumber("")) }
                 skipSubtree()
             }
         case "a:t", "m:t":
@@ -705,7 +708,7 @@ package final class PPTXSlideReader: PPTXXMLReader {
     /// Text inside the element open now: read only inside a run's text.
     package override func characters(_ text: String) {
         guard inText else { return }
-        addText(readsMargins ? MarginText.cleaned(text) : text)
+        addText(inMargin ? MarginText.cleaned(text) : text)
     }
 
     // MARK: Paragraphs
@@ -787,8 +790,9 @@ package final class PPTXSlideReader: PPTXXMLReader {
             return picture + held
         }
         if let placeholder = shape.placeholder {
-            guard !Self.furniturePlaceholders.contains(placeholder) else {
-                noteMargin(shape)
+            if placeholder == "sldNum" { return [] }
+            if let part = Self.marginParts[placeholder] {
+                if readsMargins { marginBoxes.add(shape.words, to: part) }
                 return []
             }
             if Self.titlePlaceholders.contains(placeholder), title.isEmpty, !shape.words.isEmpty {
@@ -800,13 +804,6 @@ package final class PPTXSlideReader: PPTXXMLReader {
         let text = inheritedParagraphs(of: shape)
         // A shape with words is read by them; one without, by its description.
         return text.isEmpty ? picture : text
-    }
-
-    /// Keeps the words of `shape`, a placeholder that repeats on every slide,
-    /// for the slide's header or footer. The slide's number is neither.
-    private func noteMargin(_ shape: Shape) {
-        guard readsMargins, shape.placeholder != "sldNum" else { return }
-        if shape.placeholder == "hdr" { headerLines.append(shape.words) } else { footerLines.append(shape.words) }
     }
 
     /// The paragraphs of `shape` as blocks, each with the bullet it names, or

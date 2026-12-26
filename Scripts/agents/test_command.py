@@ -74,13 +74,13 @@ def area_names(areas):
     return ["all"] if "all" in areas else list(areas)
 
 
-def area_command(areas, classes, derived_data, log, jobs=2, slot=False, extra=()):
+def area_command(areas, classes, derived_data, log, jobs=2, slot=False, extra=(), beside=False):
     """The argv of one run-area.py run of `areas` and `classes` (a list, may be
     empty), built in `derived_data` and logged to `log`. A class named beside
     "all" is already part of it, so it is left out. `slot` False leaves out the
     build-slot wrapper, as the train and the runner both want; `jobs` is
-    xcodebuild's -jobs; `extra` is more xcodebuild arguments. A failing test is tried again
-    (RETRY_ARGUMENTS), as in the full suite."""
+    xcodebuild's -jobs; `extra` is more xcodebuild arguments; `beside` runs the host-free test bundle beside the hosted one
+    (bundles_beside.py). A failing test is tried again (RETRY_ARGUMENTS), as in the full suite."""
     names = area_names(areas)
     command = ["python3", "-I", "Scripts/test/run-area.py", *names]
     if classes and names != ["all"]:
@@ -88,6 +88,8 @@ def area_command(areas, classes, derived_data, log, jobs=2, slot=False, extra=()
     command += ["--jobs", str(jobs)]
     if not slot:
         command += ["--no-slot"]
+    if beside:
+        command += ["--bundles-beside"]
     command += ["--derived-data", str(derived_data), "--log", str(log)]
     # run-area.py takes each as --xcodebuild-arg=ARG (the equals sign, since ARG starts with a hyphen).
     command += [f"--xcodebuild-arg={argument}" for argument in [*retry_arguments(extra), *extra]]

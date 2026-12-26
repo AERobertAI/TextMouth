@@ -12,11 +12,12 @@ enum SyncStatusLine {
     /// - Parameters:
     ///   - status: What the center knows now.
     ///   - isPhone: Whether this device is an iPhone, for "this iPhone" and "this Mac".
+    ///   - outcome: For the answer to Sync Now, say what stopped it, even while the run is finishing.
     ///   - time: Writes a time of day ("9:41 AM"); a test gives its own, so that no time zone changes it.
-    static func text(for status: SyncStatus, isPhone: Bool, time: (Date) -> String = timeOfDay) -> String {
+    static func text(for status: SyncStatus, isPhone: Bool, outcome: Bool = false, time: (Date) -> String = timeOfDay) -> String {
         let device = SyncWording.thisDevice(isPhone: isPhone)
         guard status.isOn else { return SyncWording.statusOff }
-        if status.isSyncing { return SyncWording.statusSyncing }
+        if status.isSyncing && !outcome { return SyncWording.statusSyncing }
         switch status.problem {
         case .offline:
             return SyncWording.statusOffline(changes: status.pendingChanges, device: device)
@@ -38,12 +39,15 @@ enum SyncStatusLine {
         case .notDownloaded, .exists, .damaged, .folderBusy, nil:
             break
         }
-        // Removals held back as a mistake are said before anything is called up to date.
-        if status.heldRemovals > 0 || status.heldFeedRemovals > 0 {
-            return SyncWording.heldRemovals(books: status.heldRemovals, feeds: status.heldFeedRemovals, device: device)
+        // If this attempt failed, telling the listener to choose Sync Now again would hide why the
+        // confirmation didn't go through. The settings still show the count that needs an answer.
+        if !outcome || status.problem == nil {
+            if status.heldRemovals > 0 || status.heldFeedRemovals > 0 {
+                return SyncWording.heldRemovals(books: status.heldRemovals, feeds: status.heldFeedRemovals, device: device)
+            }
+            if status.isOffline { return SyncWording.statusOffline(changes: status.pendingChanges, device: device) }
+            if status.pendingChanges > 0 { return SyncWording.statusUploading(changes: status.pendingChanges) }
         }
-        if status.isOffline { return SyncWording.statusOffline(changes: status.pendingChanges, device: device) }
-        if status.pendingChanges > 0 { return SyncWording.statusUploading(changes: status.pendingChanges) }
         if case .notDownloaded? = status.problem { return SyncWording.statusNotDownloaded(isPhone: isPhone) }
         if status.problem == .folderBusy { return SyncWording.folderBusy }
         guard let last = status.lastSynced else { return SyncWording.statusSyncing }

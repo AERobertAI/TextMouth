@@ -157,23 +157,30 @@ final class SyncStampTests: XCTestCase {
             XCTAssertGreaterThan(changed.next(by: mover), changed)
             XCTAssertGreaterThan(changed.nextChoice(by: mover), changed.next(by: person))
         }
-        XCTAssertEqual(SyncStamp(wall: 5, counter: .max, device: "z").nextChoice(by: "a"), SyncStamp(wall: 6, counter: 0, device: "a"))
+        let carried = SyncStamp(wall: 5, counter: .max, device: "z").nextChoice(by: "a")
+        XCTAssertEqual(carried, SyncStamp(wall: 6, counter: SyncStamp.choiceGap - 1, device: "a"))
     }
 
     /// A book's removal comes after the moves of its bookmarks and of its place that other devices make meanwhile, after a
     /// title or narrator read anew from its file, and right after everything else (B285). It leaves a bookmark's new name
     /// the later one.
     func testARemovalComesAfterWhatOnlyMoves() {
-        let book = UUID(), made = SyncStamp(wall: 900_000, counter: 7, device: "b")
-        /// The entry after `count` moves of it on a device whose ID is the last of all.
-        func moved(_ count: Int) -> SyncStamp { (0..<count).reduce(made) { stamp, _ in stamp.next(by: "z") } }
+        let book = UUID()
         for key in [
             SyncKey.bookmark(book: book, id: UUID()), .book(book, .skippedHeadings), .book(book, .position), .book(book, .title),
             .bookValue(book, name: "narrator"),
         ] {
-            XCTAssertGreaterThan(made.nextRemoval(following: key, by: "a"), moved(3))
-            XCTAssertLessThan(made.nextRemoval(following: key, by: "z"), moved(5))
+            // The third move must lose even when it uses the first tick of the next millisecond.
+            for counter: UInt32 in [7, .max - 2, .max] {
+                let made = SyncStamp(wall: 900_000, counter: counter, device: "b")
+                /// The entry after `count` moves on the device whose ID is last.
+                func moved(_ count: Int) -> SyncStamp { (0..<count).reduce(made) { stamp, _ in stamp.next(by: "z") } }
+                XCTAssertGreaterThan(made.nextRemoval(following: key, by: "a"), moved(3))
+                XCTAssertLessThan(made.nextRemoval(following: key, by: "z"), moved(5))
+                XCTAssertGreaterThan(made.nextChoice(by: "a"), made.nextRemoval(following: key, by: "z"))
+            }
         }
+        let made = SyncStamp(wall: 900_000, counter: 7, device: "b")
         XCTAssertEqual(made.nextRemoval(following: .book(book, .lastOpened), by: "a"), made.next(by: "a"))
     }
 

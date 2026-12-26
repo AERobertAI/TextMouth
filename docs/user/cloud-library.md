@@ -12,7 +12,7 @@ TextMouth recognizes such a folder from its path, tells each book's state from f
 To put your library there, choose a folder in the drive with Change Location… and then Move Library Here;
 - on another Mac signed in to the same drive, choose that folder and Use This Library (see [Where TextMouth keeps your library](where-your-library-lives.md)).
 
-research/CLOUD-STORAGE-RESEARCH-2026-10-03.md and research/CLOUD-STORAGE-PLAN-2026-10-03.md, in the same folder as this file, explain the design.
+research/CLOUD-STORAGE-RESEARCH-2026-10-03.md and research/CLOUD-STORAGE-PLAN-2026-10-03.md, in TextMouth's source folder, explain the design.
 
 A library kept on this Mac and synced with an iPhone through a TextMouth Sync folder in iCloud Drive is a different thing: see [Syncing your library between your devices](syncing-your-library.md).
 The iPhone keeps its library inside the app, so this page is the Mac's alone (see [Where TextMouth keeps your library](where-your-library-lives.md)).

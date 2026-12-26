@@ -37,6 +37,30 @@ final class ScanQuestionAlertTests: ScanReadingTestCase {
         }
     }
 
+    /// What an answer in Storage settings came to, and what the redo did, which waited for it, is said only once the
+    /// question has closed. Said at once, VoiceOver's landing back in Settings cuts it off. Nothing opens on screen.
+    func testStorageSettingsSaysAnAnswerOnlyOnceTheQuestionHasClosed() async throws {
+        let saved = VoiceOverAnnouncer.poster
+        defer { VoiceOverAnnouncer.poster = saved }
+        var heard: [String] = []
+        let spoke = expectation(description: "The answer is said")
+        spoke.assertForOverFulfill = false
+        VoiceOverAnnouncer.poster = { line, _ in
+            heard.append(line.message)
+            spoke.fulfill()
+        }
+
+        StorageExtractionRows.sayAnswer("Nothing was changed.")
+        XCTAssertEqual(heard, [], "Said while the question was still closing")
+        await fulfillment(of: [spoke], timeout: 10)
+        XCTAssertEqual(heard, ["Nothing was changed."])
+
+        // The question's buttons hand their answer to nothing else.
+        let file = AppSourceFile.folder.appendingPathComponent("Views/Settings/StorageSettingsView.swift")
+        let source = try String(contentsOf: file, encoding: .utf8)
+        XCTAssertTrue(source.contains("extraction.answer(question, with: text, in: library) { Self.sayAnswer($0) }"))
+    }
+
     private static let lessTextButtons = ["Use Better Pages", "Use All New Text", "Change Nothing"]
 
     /// A scan some of whose pages came back with less text, which waits for an answer.

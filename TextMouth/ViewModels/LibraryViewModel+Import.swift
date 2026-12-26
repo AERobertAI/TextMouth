@@ -192,11 +192,12 @@ extension LibraryViewModel {
     /// that no audio among them can use.
     typealias ChosenSources = (books: [URL], laterVolumes: [URL: [URL]], unmatched: [URL])
 
-    /// `urls`, sorted. A file that is part of another's book, a transcript or
-    /// a page file, is left out.
+    /// An import takes its transcript, page file or WavPack correction
+    /// with the book. Never queue that same file again as a book.
     nonisolated static func bookSources(_ urls: [URL]) -> ChosenSources {
         let sources = TranscriptPairing.bookSources(urls)
-        let books = KindlePageFile.droppingPageFilesChosenWithTheirBooks(sources.books)
+        let withoutPages = KindlePageFile.droppingPageFilesChosenWithTheirBooks(sources.books)
+        let books = OwnAudioConverter.droppingCorrectionsChosenWithTheirAudio(withoutPages)
         let volumes = RARVolumeNames.laterVolumes(amongFiles: books)
         let later = Set(volumes.values.joined())
         return (books.filter { !later.contains($0) }, volumes, sources.unmatched)
@@ -211,9 +212,20 @@ extension LibraryViewModel {
     /// Word or OpenDocument file, FR79) as that book, whatever package
     /// files it has, a folder of audio tracks as one audiobook (FR17), and
     /// a folder holding none is refused, saying what it holds
-    /// (`FileImportService.importFileWithReport`) (TODO I02).
+    /// (`FileImportService.importFileWithReport`) (TODO I02). A folder that
+    /// Mail exported mailboxes into gives each mailbox, a folder itself
+    /// (`EmailMailbox.exportedMailboxes(in:)`, FMT45).
     nonisolated static func importSources(for url: URL) -> [URL] {
         let packageFiles = DAISYParser.packageEntryPoints(in: url)
+        // A folder that Mail exported mailboxes into gives each of them, a
+        // book of its own (FMT45), after the folder itself when it is an
+        // audiobook's tracks too. Any other folder with them would only be
+        // refused as holding no book. A mailbox chosen by itself is none of
+        // these, and is imported as itself, below.
+        if packageFiles.isEmpty {
+            let mailboxes = EmailMailbox.exportedMailboxes(in: url)
+            if !mailboxes.isEmpty { return (FileImportService.isFolderOfTracks(url) ? [url] : []) + mailboxes }
+        }
         // An unpacked book is one book, however many package files it has.
         // Its marker files are read only when there are several, since this
         // runs on the main thread, where a marker only in iCloud would be
@@ -1241,15 +1253,13 @@ extension LibraryViewModel {
         // files. Its transcript may be only in the package we couldn't
         // list (B284). Keep a sent archive just as we keep a chosen one.
         let lateDuplicates = result.books.count - acceptedBooks.count
-        // A skipped book may have gone since verification. Record one current
-        // copy per checksum for the iPhone's Inbox check after a restart.
+        // A skipped book may have gone since verification. The same row
+        // must still be there at insertion and at the iPhone's Inbox check.
         var missing = result.skippedLibraryHashes
         var wholeIDs = acceptedIDs
         for book in library.books where !book.isFeedItem {
             if missing.isEmpty { break }
-            // Keep Both can leave an identical track without the transcript. Require the verified row
-            // here and give its ID to the Inbox for the same check at cleanup (B312).
-            if let verified = result.skippedRecordingIDs[book.md5Hash], verified != book.id { continue }
+            if let verified = result.skippedBookIDs[book.md5Hash], verified != book.id { continue }
             if missing.remove(book.md5Hash) != nil { wholeIDs.insert(book.id) }
         }
         let unproven = result.skippedUnproven || lateDuplicates > 0 || !missing.isEmpty

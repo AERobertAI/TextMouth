@@ -101,6 +101,7 @@ A `voiceover` part's request names the versions of the app to measure, and they 
 - The iPhone's suite in pieces is `iphone-tests` with `{"ios_ui": true}`, in **four pieces** of 70 minutes (five on older versions whose runner holds a 1.25 margin for the interface tests ahead of the unit tests).
   Its runner gives the unit tests their recorded time with a margin before holding back the interface tests' 1.25 margin, keeps the late runs' recorded time and start-up, and stops any run at 40 minutes (`DEFAULT_LIMIT_MINUTES` in `run-ios-ui-tests.py`).
   `send` and `add` ask the version's runner whether each piece fits, refuse a part whose interface, total, or unit tests would be cut off, and say how many pieces fit (older versions without the limits pass with a warning).
+  They count the recorded times 1.1 times over (`ESTIMATE_MARGIN` in `dealt_classes.py`), since the 40 minutes hold the run's start too.
 
 ## How the jobs share a list
 <!-- id: shared-list-marks; keys: mark, artifact name, same name, claim, race, turn, done twice, 330 minutes; src: .github/actions/next-part/action.yml, Scripts/agents/shared_list.py, Scripts/agents/runner_list.py -->
@@ -143,7 +144,7 @@ A Mac takes an added part when it has ended the one it is at, so put it in front
 - A part can have a `version`, a commit of its own.
   The job puts that commit's files in place, all but `.github`, so only what differs is compiled, and takes the run's `Scripts` back afterwards.
 - `send` and `add` ask the VoiceOver bench of their own checkout about a `voiceover` part, and refuse one whose version has another bench.
-  Add that one with the copy of `mac-list.py` in a checkout of its version.
+  Add that one with the copy of `mac-list.py` in a checkout of its version; an older copy has no `--wait`.
 - Parts that come too late for the run are in the next ordinary one.
   If no sender is at work, `add` says so: send the same list again with the same folder.
 - A list may hold at most 20 unfinished parts at once: finished parts free their places for added ones, though each job still has 28 rounds in one run.
@@ -158,11 +159,15 @@ It is pushed without `--force`, so it can't replace another push.
 In the first trial, on Linux, a letter started no run and the list's run went on.
 Only the message of a push's last commit counts, though GitHub's announcement says "any": that run itself had started with such a commit behind its own.
 
-**What to put on a list, and in which order:**
+## What to put on a list, and in which order
+<!-- id: shared-list-order; keys: merged tree, branch's part, whole suite, pairs, full compile, twin part; src: Scripts/agents/github_run.py, Scripts/ios/typecheck.py -->
 
 - The merged tree comes before the branches: in the work on 0.6.13 it failed 11 tests after every branch had passed its own checks.
 - A branch's own part can fail in tests that another branch has cured since it was sent.
   Look at the merged tree before an agent hunts such a failure.
+- Compile the merged tree whole before its suite is sent, with `typecheck.py --tests` for both platforms.
+  A quick check sees only files that a branch changed, and a test that no branch touched can call something that one of them renamed.
+  Parts that can't be built end after 5 minutes and can't be taken back, so put their corrected twins in front of them.
 - A whole suite holds each branch's tests too, so a branch's part that still waits when the suite is sent is only worth its time for what the suite leaves out: VoiceOver, repeats, measurements.
 - A comparison goes in pairs, the new version and the known faulty one, next to each other.
   Without the second, a test that passes may be one that can't fail.
@@ -188,8 +193,10 @@ It downloads each part's results while the run goes on, about half a minute afte
 
 - A part that failed counts as done: a pass on a second try would hide the failure.
 - It stops after 12 runs, after two in a row that had a Mac and brought nothing, or when somebody cancelled a run.
+- When GitHub has no Mac free, it cancels the run's jobs after 15 minutes ("The job was not acquired by Runner of type hosted even after multiple attempts").
+  Nothing is wrong with the list then, and the sender asks again by itself.
 - Each run's results are in a folder of their own, `run-1` and so on.
-- Called again with the same folder, it goes on where it stopped, and collects a run that is still going.
+- Called again with the same folder, it goes on where it stopped, and collects a run that is still going, also after a restart of the Mac.
 - To go over to newer tools, send a new list with a new folder while the old run still works.
   Its sender waits in the line and has the next turn; the old one can be stopped once its run has ended and its last results are there.
 
@@ -220,11 +227,16 @@ Each with what it costs, and when it can go.
   An iPhone part after six VoiceOver parts, and a VoiceOver part after that, went well all the same.
 - **A Mac whose simulator cannot boot** ends its iPhone part as `NO SIMULATOR` and takes no more `iphone-tests` parts in that run.
   The sender puts a `NO SIMULATOR` part into the next run once, and keeps the verdict if it meets `NO SIMULATOR` a second time.
-- **A Mac wears out after four to five hours of mixed parts** (TL103).
-  In one run, two of three Macs could boot no simulator after 10 and 11 parts, because the sound's service gave it no route.
-  Then `xcodebuild` hung on both in plain Mac parts, without a line in `run.log`, until the parts' limits.
-  The cause isn't known; what is ended between parts since then may help or not.
-  So put what decides something into a run's first three hours, and count a late `NO SIMULATOR`, or a `STOPPED` with an empty `run.log`, as not run.
+- **A Mac boots no simulator after about ten parts** if the list's `Scripts` restart `coreaudiod` before every part (TL103).
+  Measured on a GitHub Mac, the simulator failed after seven restarts, and in none of eight boots without.
+  Newer `Scripts` restart it before a Mac's first part, and later only if it gives no output device.
+  On two of those Macs `xcodebuild` also hung in plain Mac parts, without a line in `run.log`; whether that had the same cause isn't known.
+  So a late `NO SIMULATOR`, or a `STOPPED` with an empty `run.log`, counts as not run.
+- **A large result can hold back the mail** (TL104).
+  The sender downloads before it mails, and gives each download 120 seconds.
+  On a slow connection the recording of a failed iPhone part (33 to 115 MB) never comes in that time, and no added part is sent.
+  The sign is a sender's log without news while GitHub has results and parts wait to be mailed.
+  Until it is cured, fetch that part's logs alone (`gh api -H "Range: bytes=…"` reads single files out of the artifact's zip) and put them into its folder while the sender downloads nothing.
 
 Not seen on a Mac yet, only in the tests or on Linux: a lost Mac's part taken over by another.
 

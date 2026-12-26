@@ -5,11 +5,11 @@ import XCTest
 @testable import TextMouthBase
 @testable import TextMouthParsers
 
-/// "Read headers and footers" (DR16) and "Read comments" (DR15), the switches
+/// "Read headers and footers", "Read slide numbers" (DR16) and "Read comments" (DR15), the switches
 /// under Documents in Settings: how they are kept and mirrored in
 /// config.json, how a document added after them is read, how the library's
-/// follow them, and what becomes of the places in those. With both off, no
-/// document is read again or reads otherwise than it did.
+/// follow them, and what becomes of the places in those. At their defaults
+/// no document is read again or reads otherwise than it did.
 ///
 /// The pass that reads the library's books again is the Spreadsheets
 /// switch's too, whose tests (`SpreadsheetSwitchTests`) try what stops it:
@@ -83,6 +83,7 @@ final class DocumentSwitchTests: CloudMaintenanceTestCase {
     private func turn(_ store: UserDefaults, to reading: MarginReading) {
         DocumentPreferences.readsHeadersAndFooters.write(reading.readsHeadersAndFooters, to: store)
         DocumentPreferences.readsComments.write(reading.readsComments, to: store)
+        DocumentPreferences.readsSlideNumbers.write(!reading.skipsSlideNumbers, to: store)
     }
 
     /// Has the library of `model` follow the switches in `store`, first
@@ -114,7 +115,7 @@ final class DocumentSwitchTests: CloudMaintenanceTestCase {
 
     // MARK: - The Settings
 
-    /// Both switches are off until they are turned on. Turning one on in
+    /// Only slide numbers start on. Turning a switch in
     /// Settings publishes the change and saves it to config.json; an edit of
     /// config.json that turns it off reaches the setting, and one that
     /// doesn't name it changes nothing.
@@ -132,28 +133,34 @@ final class DocumentSwitchTests: CloudMaintenanceTestCase {
         XCTAssertEqual(MarginReading.chosen(in: store), .neither, "a switch is on before anyone turned it on")
         XCTAssertFalse(settings.readsHeadersAndFooters)
         XCTAssertFalse(settings.readsDocumentComments)
+        XCTAssertTrue(settings.readsSlideNumbers)
 
         settings.readsHeadersAndFooters = true
         XCTAssertEqual(MarginReading.chosen(in: store), .headersAndFooters)
         XCTAssertGreaterThan(published, 0, "turning it on published nothing")
         settings.readsDocumentComments = true
         XCTAssertEqual(MarginReading.chosen(in: store), .both)
+        settings.readsSlideNumbers = false
+        XCTAssertEqual(MarginReading.chosen(in: store), .bothWithoutNumbers)
         service.flushScheduledSave()
         let saved = try JSONSerialization.jsonObject(with: Data(contentsOf: url)) as? [String: Any]
         XCTAssertEqual(saved?["readsHeadersAndFooters"] as? Bool, true)
         XCTAssertEqual(saved?["readsDocumentComments"] as? Bool, true)
+        XCTAssertEqual(saved?["readsSlideNumbers"] as? Bool, false)
 
         settings.applyConfigChanges(try JSONDecoder().decode(ConfigService.AppConfig.self, from: Data("{}".utf8)))
-        XCTAssertEqual(MarginReading.chosen(in: store), .both, "a config.json without them turned them off")
+        XCTAssertEqual(MarginReading.chosen(in: store), .bothWithoutNumbers, "a config.json without them changed the reading")
         var edit = service.config
         edit.readsHeadersAndFooters = false
+        edit.readsSlideNumbers = true
         settings.applyConfigChanges(edit)
         XCTAssertFalse(settings.readsHeadersAndFooters)
         XCTAssertTrue(settings.readsDocumentComments)
+        XCTAssertTrue(settings.readsSlideNumbers)
     }
 
-    /// The Playback settings hold a checkbox for each switch, unchecked at
-    /// first, with what it does as its hint, headers before comments, and a
+    /// The Playback settings hold a checkbox for each switch, with its
+    /// value and what it does as its hint, headers before comments, and a
     /// press turns on that switch alone. Hosted in a frame of its own fixed
     /// size, tall enough for every section.
     func testThePlaybackSettingsHaveACheckboxForEachSwitch() throws {
@@ -162,10 +169,12 @@ final class DocumentSwitchTests: CloudMaintenanceTestCase {
             notificationCenter: NotificationCenter(), initializeServices: false, userDefaults: store
         )
         let size = NSSize(width: 600, height: 3600)
-        let labels = [DocumentWording.readsHeadersAndFooters, DocumentWording.readsComments]
+        let labels = [DocumentWording.readsHeadersAndFooters, DocumentWording.readsComments, DocumentWording.readsSlideNumbers]
+        /// The Documents controls, in accessibility order.
         func checkboxes(in view: NSView) -> [AccessibleControl] {
             accessibleControls(in: view).filter { $0.role == .checkBox && labels.contains($0.label) }
         }
+        /// The states reported by the controls themselves.
         func areOn(in view: NSView) -> [Bool?] {
             checkboxes(in: view).map { ($0.element.accessibilityValue() as? NSNumber)?.boolValue }
         }
@@ -174,16 +183,27 @@ final class DocumentSwitchTests: CloudMaintenanceTestCase {
                 .environmentObject(SoundEffectService(preferences: makeSandboxedPreferences("document-tab-sounds"), player: SilentSoundEffectPlayer()))
                 .frame(width: size.width, height: size.height),
             size: size,
-            until: { checkboxes(in: $0).count == 2 }
+            until: { checkboxes(in: $0).count == labels.count }
         ) { hostingView in
             let found = checkboxes(in: hostingView)
-            XCTAssertEqual(found.map(\.label), ["Read headers and footers", "Read comments"])
-            XCTAssertEqual(found.map(\.hint), [DocumentWording.readsHeadersAndFootersHint, DocumentWording.readsCommentsHint])
-            XCTAssertEqual(areOn(in: hostingView), [false, false])
+            XCTAssertEqual(found.map(\.label), ["Read headers and footers", "Read comments", "Read slide numbers"])
+            XCTAssertEqual(found.map(\.hint), [
+                DocumentWording.readsHeadersAndFootersHint, DocumentWording.readsCommentsHint, DocumentWording.readsSlideNumbersHint
+            ])
+            XCTAssertEqual(areOn(in: hostingView), [false, false, true])
 
-            XCTAssertTrue(try XCTUnwrap(found.last).element.accessibilityPerformPress())
-            XCTAssertTrue(waitUntil { MarginReading.chosen(in: store) == .comments }, "the press turned on \(MarginReading.chosen(in: store))")
-            XCTAssertTrue(waitUntil { areOn(in: hostingView) == [false, true] }, "the checkboxes read \(areOn(in: hostingView))")
+            /// Look up the control afresh after each redraw.
+            @MainActor
+            func press(_ label: String, expecting reading: MarginReading) throws {
+                let control = try XCTUnwrap(checkboxes(in: hostingView).first { $0.label == label })
+                XCTAssertTrue(control.element.accessibilityPerformPress(), label)
+                XCTAssertTrue(waitUntil { MarginReading.chosen(in: store) == reading }, label)
+                let expected: [Bool?] = [reading.readsHeadersAndFooters, reading.readsComments, !reading.skipsSlideNumbers]
+                XCTAssertTrue(waitUntil { areOn(in: hostingView) == expected }, label)
+            }
+            try press(DocumentWording.readsComments, expecting: .comments)
+            try press(DocumentWording.readsHeadersAndFooters, expecting: .both)
+            try press(DocumentWording.readsSlideNumbers, expecting: .bothWithoutNumbers)
         }
     }
 
@@ -225,7 +245,7 @@ final class DocumentSwitchTests: CloudMaintenanceTestCase {
     /// nothing is recorded and the text is what it always was.
     func testADocumentIsAddedAsTheSwitchesSay() throws {
         let store = preservedPreferences()
-        for reading in MarginReading.allCases {
+        for reading in MarginReading.allCases where !reading.skipsSlideNumbers {
             turn(store, to: reading)
             let report = try importedForTest(makeSheetFile(named: "Report.rtf", Self.report)).book
             let notes = try importedForTest(makeSheetFile(named: "Report Notes.md", Data("Barges wait here.\n".utf8))).book
@@ -237,9 +257,8 @@ final class DocumentSwitchTests: CloudMaintenanceTestCase {
         }
     }
 
-    /// Slides have footers and no comments that are read, so only the first
-    /// switch concerns them; the formats whose headers can't be told from
-    /// the text, such as a PDF, and a book without pages follow neither.
+    /// Each book records only the choices its format supports. The switch
+    /// for slide numbers does not change a Word document.
     func testEachFormatFollowsTheSwitchesForWhatItHas() {
         let store = makeSandboxedPreferences("document-formats")
         turn(store, to: .both)
@@ -247,14 +266,38 @@ final class DocumentSwitchTests: CloudMaintenanceTestCase {
             XCTAssertEqual(DocumentPreferences.marginReading(ofNew: format, in: store), .both, format.rawValue)
         }
         XCTAssertEqual(DocumentPreferences.marginReading(ofNew: .slides, in: store), .headersAndFooters)
-        for format in [BookFormat.pdf, .epub, .html, .markdown, .txt, .spreadsheet, .iworkKeynote, .iworkNumbers, .picture, .braille] {
+        XCTAssertEqual(DocumentPreferences.marginReading(ofNew: .spreadsheet, in: store), .headersAndFooters)
+        for format in [BookFormat.pdf, .epub, .html, .markdown, .txt, .csv, .iworkKeynote, .iworkNumbers, .picture, .braille] {
             XCTAssertNil(DocumentPreferences.marginReading(ofNew: format, in: store), format.rawValue)
         }
         turn(store, to: .comments)
         XCTAssertNil(DocumentPreferences.marginReading(ofNew: .slides, in: store))
+        XCTAssertNil(DocumentPreferences.marginReading(ofNew: .spreadsheet, in: store))
+        turn(store, to: .bothWithoutNumbers)
+        XCTAssertEqual(DocumentPreferences.marginReading(ofNew: .slides, in: store), .headersWithoutNumbers)
+        XCTAssertEqual(DocumentPreferences.marginReading(ofNew: .iworkKeynote, in: store), .skipSlideNumbers)
+        XCTAssertEqual(DocumentPreferences.marginReading(ofNew: .docx, in: store), .both)
     }
 
     // MARK: - The Documents of the Library
+
+    /// A change to numbering alone rewrites only presentations. Restoring
+    /// the original setting restores every byte, page markers included.
+    func testOnlyTheDeckFollowsSlideNumberChanges() async throws {
+        let store = makeSandboxedPreferences("slide-numbers")
+        let report = try makeReport("Quays"), deck = try makeDeck()
+        let model = makeModel(with: [report, deck])
+        let file = MarkdownCacheService.cacheURL(for: deck)
+        let numbered = try Data(contentsOf: file)
+        _ = await follow(store, turnedTo: .skipSlideNumbers, in: model)
+        XCTAssertNotEqual(try Data(contentsOf: file), numbered)
+        XCTAssertEqual(model.bookByID(deck.id)?.marginReading, .skipSlideNumbers)
+        XCTAssertEqual(try BookInfo.load(from: deck.tmbDirectory).metadata.marginReading, .skipSlideNumbers)
+        _ = await follow(store, turnedTo: .neither, in: model)
+        XCTAssertEqual(try Data(contentsOf: file), numbered)
+        XCTAssertEqual(timesReadAgain(report), 0)
+        XCTAssertEqual(timesReadAgain(deck), 2)
+    }
 
     /// Turning a switch on reads the library's documents again with what it
     /// is for, and VoiceOver says so once, when all are done. A switch for
@@ -346,13 +389,19 @@ final class DocumentSwitchTests: CloudMaintenanceTestCase {
         XCTAssertEqual(DocumentPreferences.progress.read(from: store), ReadingProgress(reading: .both))
     }
 
+    /// The package has arrived but no device here has read it yet.
+    private func unopenedReport() throws -> Book {
+        var arrived = try makePackagedFile("Harbour", format: .rtf, fileExtension: "rtf") { try Self.report.write(to: $0) }
+        arrived.cacheFormatVersion = nil
+        try arrived.saveBookInfoThrowing()
+        return arrived
+    }
+
     /// A document that came by sync and was never opened here takes the
     /// reading for its first opening, with nothing read now.
     func testADocumentNeverReadHereIsReadSoWhenItIsOpened() async throws {
         let store = makeSandboxedPreferences("document-unread")
-        var arrived = try makePackagedFile("Harbour", format: .rtf, fileExtension: "rtf") { try Self.report.write(to: $0) }
-        arrived.cacheFormatVersion = nil
-        try arrived.saveBookInfoThrowing()
+        let arrived = try unopenedReport()
         let model = makeModel(with: [arrived])
 
         _ = await follow(store, turnedTo: .headersAndFooters, in: model)
@@ -361,6 +410,23 @@ final class DocumentSwitchTests: CloudMaintenanceTestCase {
         let row = try XCTUnwrap(model.bookByID(arrived.id))
         XCTAssertEqual(row.marginReading, .headersAndFooters)
         XCTAssertEqual(try openedContent(of: row).chapters.map(\.text), [Self.text(.headersAndFooters)])
+    }
+
+    /// An unopened document may have a password that we cannot detect
+    /// until its file is here. Do not change its record while it is away.
+    func testAnUnopenedDocumentWaitsForItsFileBeforeTakingTheSwitch() async throws {
+        let store = makeSandboxedPreferences("document-unread-away")
+        let book = try unopenedReport()
+        let model = makeModel(with: [book])
+        cloud.markDataless(book.bookFileURL)
+        _ = await follow(store, turnedTo: .both, in: model, access: cloud.access)
+        XCTAssertNil(model.bookByID(book.id)?.marginReading)
+        XCTAssertEqual(DocumentPreferences.progress.read(from: store).waiting, [book.id])
+        _ = await follow(store, in: model, atLaunch: true)
+        let ready = try XCTUnwrap(model.bookByID(book.id))
+        XCTAssertEqual(ready.marginReading, .both)
+        XCTAssertNil(contents(of: MarkdownCacheService.cacheURL(for: ready)))
+        XCTAssertEqual(try openedContent(of: ready).chapters.map(\.text), [Self.text(.both)])
     }
 
     /// A started library follows either switch wherever it is turned, at once.
@@ -418,7 +484,25 @@ final class DocumentSwitchTests: CloudMaintenanceTestCase {
             document: docxDocumentXML(docxParagraph(docxRun("Barges wait here.") + reference)),
             otherParts: [DOCXParser.Part.comments: docxNotesXML(root: "comments", comment)]
         )
-        return try makeLockedBook(of: plain, format: .docx)
+        // A protected import writes neither a cache nor its version. The
+        // packaged-file helper normally stands for a book already read.
+        var locked = try makeLockedBook(of: plain, format: .docx)
+        locked.cacheFormatVersion = nil
+        XCTAssertTrue(locked.recordsNoReadingHere)
+        return locked
+    }
+
+    /// A password-protected book has no cache, just like a book that arrived
+    /// by sync. Changing its reading in place would move unanchored places.
+    func testAnotherDeviceCannotChangeALockedDocumentsReading() async throws {
+        let locked = try makeLockedReport()
+        let model = makeModel(with: [locked])
+        let outcome = await model.syncApplySharedValue(
+            SyncSharedValueUpdate(bookID: locked.id, name: "marginReading", value: .string("both"))
+        )
+        XCTAssertEqual(outcome, .left)
+        XCTAssertEqual(model.bookByID(locked.id), locked)
+        XCTAssertNil(contents(of: MarkdownCacheService.cacheURL(for: locked)))
     }
 
     // MARK: - The Places in a Document
@@ -465,10 +549,13 @@ final class DocumentSwitchTests: CloudMaintenanceTestCase {
     /// Asserts that `book` has every place where the text read as `reading`
     /// says has its words, and skips the same section there.
     private func assertPlaces(
-        of book: Book, in reading: MarginReading, _ whose: String, file: StaticString = #filePath, line: UInt = #line
+        of book: Book, in reading: MarginReading, matching original: Book, _ whose: String,
+        file: StaticString = #filePath, line: UInt = #line
     ) throws {
         let found = [book.readingPosition?.characterOffset ?? -1] + book.bookmarks.map(\.characterOffset)
         XCTAssertEqual(found, try offsets(in: reading), whose, file: file, line: line)
+        XCTAssertEqual(book.bookmarks.map(\.id), original.bookmarks.map(\.id), whose, file: file, line: line)
+        XCTAssertEqual(book.bookmarks.map(\.label), original.bookmarks.map(\.label), whose, file: file, line: line)
         XCTAssertEqual(book.skippedHeadingIDs, [try skippedSection(reading).id], "\(whose): skipped section", file: file, line: line)
     }
 
@@ -489,9 +576,9 @@ final class DocumentSwitchTests: CloudMaintenanceTestCase {
             try assertReads(book, in: model, reading)
             XCTAssertEqual(reader.content?.chapters.map(\.text), [Self.text(reading)], "\(reading)")
             XCTAssertEqual(reader.currentCharacterOffset, try offsets(in: reading).first, "\(reading)")
-            try assertPlaces(of: XCTUnwrap(model.bookByID(book.id)), in: reading, "the row, \(reading)")
-            try assertPlaces(of: recordedBook(like: book), in: reading, "the record, \(reading)")
-            try assertPlaces(of: reader.book, in: reading, "the reader, \(reading)")
+            try assertPlaces(of: XCTUnwrap(model.bookByID(book.id)), in: reading, matching: book, "the row, \(reading)")
+            try assertPlaces(of: recordedBook(like: book), in: reading, matching: book, "the record, \(reading)")
+            try assertPlaces(of: reader.book, in: reading, matching: book, "the reader, \(reading)")
         }
     }
 
@@ -519,6 +606,81 @@ final class DocumentSwitchTests: CloudMaintenanceTestCase {
     }
 
     // MARK: - Two Devices
+
+    /// A reading sent for a different file must not change a book or
+    /// cause an extraction. Only the deck can take the choice to omit
+    /// slide numbers, and the row and record keep its new wording.
+    func testASyncedChoiceMustFitTheCurrentFormat() async throws {
+        let deck = try makeDeck(), report = try makeReport("Tolls")
+        let model = makeModel(with: [deck, report])
+        for (book, value) in [(deck, "comments"), (report, "skipSlideNumbers")] {
+            let result = await model.syncApplySharedValue(
+                SyncSharedValueUpdate(bookID: book.id, name: "marginReading", value: .string(value))
+            )
+            XCTAssertEqual(result, .left)
+            XCTAssertEqual(timesReadAgain(book), 0)
+            XCTAssertNil(model.bookByID(book.id)?.marginReading)
+            XCTAssertNil(try BookInfo.load(from: book.tmbDirectory).metadata.marginReading)
+        }
+        let result = await model.syncApplySharedValue(
+            SyncSharedValueUpdate(bookID: deck.id, name: "marginReading", value: .string("headersWithoutNumbers"))
+        )
+        XCTAssertEqual(result, .landed)
+        let saved = try XCTUnwrap(model.bookByID(deck.id))
+        XCTAssertEqual(saved.marginReading, .headersWithoutNumbers)
+        XCTAssertEqual(try BookInfo.load(from: deck.tmbDirectory).metadata.marginReading, .headersWithoutNumbers)
+        let words = try openedContent(of: saved).allText
+        XCTAssertTrue(words.contains("Harbour Pilot Briefing"))
+        XCTAssertFalse(words.contains("Slide 1: Harbour Pilot Briefing"))
+    }
+
+    /// A report from another device keeps its headers when the listener
+    /// changes slide numbers here, and when comments are added to the report.
+    /// Only turning the header switch changes that part of its reading.
+    func testOnlyTheSwitchThatChangedReplacesASyncedChoice() async throws {
+        let store = makeSandboxedPreferences("document-one-choice")
+        let report = try makeReport("Quays", reading: .headersAndFooters)
+        let model = makeModel(with: [report])
+
+        let heard = await follow(store, turnedTo: .skipSlideNumbers, in: model)
+        XCTAssertEqual(heard, [])
+        try assertReads(report, in: model, .headersAndFooters)
+        XCTAssertEqual(timesReadAgain(report), 0)
+
+        _ = await follow(store, turnedTo: .commentsWithoutNumbers, in: model)
+        try assertReads(report, in: model, .both)
+        _ = await follow(store, turnedTo: .bothWithoutNumbers, in: model)
+        XCTAssertEqual(timesReadAgain(report), 1, "a choice already in the book caused a second reading")
+        _ = await follow(store, turnedTo: .commentsWithoutNumbers, in: model)
+        try assertReads(report, in: model, .comments)
+    }
+
+    /// Two changes while a file is away both take effect when it returns.
+    /// Another copy takes a newer reading by sync before the launch retries
+    /// the old pass. The retry must leave that copy alone.
+    func testWaitingChangesSurviveASecondSwitchButYieldToLaterSync() async throws {
+        let store = makeSandboxedPreferences("document-pending")
+        let away = try makeReport("Quays"), synced = try makeReport("Locks")
+        let model = makeModel(with: [away, synced])
+        cloud.markDataless(away.bookFileURL)
+        cloud.markDataless(synced.bookFileURL)
+
+        _ = await follow(store, turnedTo: .headersAndFooters, in: model, access: cloud.access)
+        _ = await follow(store, turnedTo: .both, in: model, access: cloud.access)
+        let pending = DocumentPreferences.progress.read(from: store)
+        XCTAssertEqual(Set(pending.waiting), [away.id, synced.id])
+        XCTAssertEqual(pending.changes[away.id]?.from, .neither)
+        XCTAssertEqual(pending.changes[away.id]?.to, .both)
+
+        let result = await model.syncApplySharedValue(
+            SyncSharedValueUpdate(bookID: synced.id, name: "marginReading", value: .string("comments"))
+        )
+        XCTAssertEqual(result, .landed)
+        _ = await follow(store, in: model, atLaunch: true)
+        try assertReads(away, in: model, .both)
+        try assertReads(synced, in: model, .comments)
+        XCTAssertEqual(DocumentPreferences.progress.read(from: store), ReadingProgress(reading: .both))
+    }
 
     /// What is read of a document travels to the listener's other devices.
     /// Here it is read again as another device's switches had it, and stays so

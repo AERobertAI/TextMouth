@@ -1296,8 +1296,6 @@ final class SpeechService: NSObject, ObservableObject, @unchecked Sendable {
 
     var minimumWPM: Double { 50 }
     var maximumWPM: Double { 650 }
-    var minimumPitch: Double { 0.5 }
-    var maximumPitch: Double { 2.0 }
 
     // MARK: - Playback
 
@@ -1947,15 +1945,16 @@ final class SpeechService: NSObject, ObservableObject, @unchecked Sendable {
 
     // MARK: - Recovery after the system cancels the live utterance
 
-    /// What the listener hears when the Mac's speech engine refused the
+    /// What the listener hears when the speech engine refused the
     /// text twice, on a fresh synthesizer too, and speech ended where it
     /// was (`endDirectSpeechRefused(at:refusing:spanning:)`), when speech
     /// has no reader to tell (`onSpeechRefused`); a reader tells the
     /// listener itself (`SpeechRefusalWording.announcement`). Play speaks on
     /// from there.
     nonisolated static var engineRefusedAnnouncement: String {
+        if ThisDevice.isPhone { return SpeechRefusalWording.phoneAnnouncement }
         // Translators: Announcement when the Mac's speech engine refused a text twice and speech ended where it was, in a window with no report sheet to say so.
-        InterfaceText.line("speechService.engineRefusedAnnouncement", "Speech stopped: the Mac's speech engine refused this text.")
+        return InterfaceText.line("speechService.engineRefusedAnnouncement", "Speech stopped: the Mac's speech engine refused this text.")
     }
 
     /// Speak again after the system cancelled the live utterance on its own

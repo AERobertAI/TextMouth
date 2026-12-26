@@ -105,6 +105,92 @@ final class ChapterListExportTests: XCTestCase {
         XCTAssertEqual(try BookContentAnalysisService.load(book: again).content.chapters.map(\.title), index.chapters.map(\.title))
     }
 
+    /// A previous export can already own the folder. A second sheet must
+    /// point at the new tracks, and in a batch the tracks sit beside it.
+    func testACUESheetUsesTheFoldersActuallyChosenForItsTracks() throws {
+        let world = try makeIntegrationWorld("Headings And Taken Names")
+        let book = try world.makeSilentAudioBook(title: "Minutes", trackDurations: [1, 2])
+        let offer = BookExportService.offer(for: book)
+        let names = try XCTUnwrap(offer.item(.audio)).files.map(\.path)
+        let destination = try makeSandboxDirectory("Headings And Taken Names Destination")
+        let taken = destination.appendingPathComponent("Minutes", isDirectory: true)
+        try FileManager.default.createDirectory(at: taken, withIntermediateDirectories: false)
+        let older = taken.appendingPathComponent(try XCTUnwrap(names.first))
+        try Data("older".utf8).write(to: older)
+
+        let single = BookExportService.export([offer], kinds: [.audio, .headings], to: destination)
+        XCTAssertEqual(single.failures, [])
+        let first = try CueSheet.read(at: XCTUnwrap(single.exported.first { $0.pathExtension == "cue" }))
+        XCTAssertEqual(first.files, names.map { "Minutes 2/\($0)" })
+        XCTAssertEqual(try Data(contentsOf: older), Data("older".utf8))
+
+        let other = try world.makeSilentAudioBook(title: "Votes", trackDurations: [2, 1])
+        let batch = BookExportService.export(
+            [offer, BookExportService.offer(for: other)], kinds: [.audio, .headings], to: destination
+        )
+        XCTAssertEqual(batch.failures, [])
+        let sheets = batch.exported.filter { $0.pathExtension == "cue" }
+        XCTAssertEqual(sheets.count, 2)
+        for sheet in sheets {
+            let tracks = try CueSheet.read(at: sheet).files
+            XCTAssertEqual(tracks.count, 2)
+            for track in tracks {
+                XCTAssertTrue(batch.exported.contains(sheet.deletingLastPathComponent().appendingPathComponent(track)), track)
+            }
+        }
+    }
+
+    /// An earlier track can be replaced while the next one is copying.
+    /// The sheet has to fail by name, leaving the other recording alone.
+    func testTheSheetRefusesATrackReplacedAfterDelivery() throws {
+        let world = try makeIntegrationWorld("Replaced Track")
+        let book = try world.makeSilentAudioBook(title: "Minutes", trackDurations: [1, 2])
+        let offer = BookExportService.offer(for: book)
+        let destination = try makeSandboxDirectory("Replaced Track Destination")
+        let kinds: Set<BookExportKind> = [.audio, .headings]
+        let plan = BookExportService.plan([offer], kinds: kinds, in: destination)
+        let first = try XCTUnwrap(plan.files.first?.target)
+        let other = Data("another recording".utf8)
+
+        let outcome = BookExportService.export([offer], kinds: kinds, to: destination, progress: { done, _ in
+            if done == 1 { try? other.write(to: first, options: .atomic) }
+        })
+
+        XCTAssertEqual(try Data(contentsOf: first), other)
+        XCTAssertEqual(outcome.failures.map(\.name), ["Minutes.cue"])
+        XCTAssertEqual(outcome.failures.map(\.reason), [BookExportWording.missingCueAudio])
+        XCTAssertFalse(FileManager.default.fileExists(atPath: destination.appendingPathComponent("Minutes.cue").path))
+    }
+
+    /// The sheet cannot quote an embedded double quote, and the import
+    /// treats a backslash as a folder separator, even on a Mac.
+    func testCUEFilesCanNameAudioWithQuotesAndBackslashes() throws {
+        let world = try makeIntegrationWorld("CUE Punctuation")
+        let book = try world.makeSegmentedAudioBook(
+            title: #"Council "A" \ B"#, files: ["a.wav": 2, "b.wav": 1],
+            sections: [
+                AudioSegment(title: #"Say "yes" \ once"#, file: "a.wav", startTime: 0, endTime: 2),
+                AudioSegment(title: "Count", file: "b.wav", startTime: 0, endTime: 1),
+            ]
+        )
+        let offer = BookExportService.offer(for: book)
+        let destination = try makeSandboxDirectory("CUE Punctuation Destination")
+        let original = try XCTUnwrap(offer.item(.audio)?.files.first?.path)
+        let alone = BookExportService.plan([offer], kinds: [.audio], in: destination)
+        XCTAssertEqual(alone.files.first?.target.lastPathComponent, original)
+
+        let outcome = BookExportService.export([offer], kinds: [.audio, .headings], to: destination)
+        XCTAssertEqual(outcome.failures, [])
+        let sheet = try XCTUnwrap(outcome.exported.first { $0.pathExtension == "cue" })
+        let files = try CueSheet.read(at: sheet).files
+        XCTAssertEqual(files.count, 2)
+        for file in files {
+            XCTAssertFalse(file.contains("\\"))
+            XCTAssertFalse(file.contains("\""))
+            XCTAssertTrue(outcome.exported.contains(destination.appendingPathComponent(file)), file)
+        }
+    }
+
     /// A book of sections, as a DAISY audiobook is read, writes each section
     /// at its own start in the file it begins in.
     func testABookOfSectionsWritesEachSectionsStart() throws {
@@ -275,6 +361,46 @@ final class ChapterListExportTests: XCTestCase {
         // the first section, 15 a second and a half into the second, at 2.
         XCTAssertEqual(text, "0.500000\t0.500000\tPilot boat\n3.500000\t3.500000\tBookmark 2\n")
         XCTAssertEqual(BookExportWording.untitledBookmark(number: 2), "Bookmark 2")
+    }
+
+    /// A bookmark can disappear after the dialog opens. A list with no
+    /// place left must say why it failed and leave no empty label file.
+    func testBookmarksRemovedAfterTheOfferLeaveNoEmptyFile() async throws {
+        let world = try makeIntegrationWorld("Bookmarks Removed")
+        let book = try world.makeSilentAudioBook(title: "Minutes", trackDurations: [1, 1])
+        var record = try BookInfo.load(from: book.tmbDirectory)
+        record.bookmarks = [Bookmark(number: 1, chapterIndex: 0, characterOffset: 0)]
+        try record.save(to: book.tmbDirectory)
+        let destination = try makeSandboxDirectory("Bookmarks Removed Destination")
+        let model = BookExportModel(books: [book], destination: destination)
+        await model.load()
+        model.setChecked(false, for: .audio)
+        model.setChecked(true, for: .bookmarks)
+        let offer = try XCTUnwrap(model.offers.first)
+        let name = try XCTUnwrap(offer.item(.bookmarks)?.suggestedName)
+        record.bookmarks = []
+        try record.save(to: book.tmbDirectory)
+
+        // The dialog checks availability again just before the export.
+        let announcements = AnnouncementCapture()
+        defer { announcements.stop() }
+        let ended = await model.export()
+        let refreshed = try XCTUnwrap(ended)
+        XCTAssertEqual(refreshed.exported, [])
+        XCTAssertEqual(refreshed.failures, [BookExportFailure(name: name, reason: BookExportWording.noLongerAvailable)])
+        let summary = try XCTUnwrap(model.summary)
+        XCTAssertTrue(summary.contains(name))
+        XCTAssertTrue(summary.contains(BookExportWording.noLongerAvailable))
+        XCTAssertEqual(announcements.messages, [summary])
+
+        // They can also disappear after that check, just before writing.
+        let outcome = BookExportService.export([offer], kinds: [.bookmarks], to: destination)
+
+        XCTAssertEqual(outcome.exported, [])
+        XCTAssertEqual(outcome.failures, [BookExportFailure(
+            name: name, reason: "No entries in this list point to a position in the book's audio."
+        )])
+        XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: destination.path), [])
     }
 
     /// A bookmark of a book of one file lies where the index's chapter

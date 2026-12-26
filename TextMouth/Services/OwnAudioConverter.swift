@@ -18,9 +18,9 @@ import TextMouthParsers
 /// stereo here (`OwnAudioSamples.stereo`). The file's tags (APEv2, ID3v2,
 /// ID3v1) are written into the .m4a.
 ///
-/// Nothing here runs on the main thread: `ImportAudioConverter.convert`
-/// calls it from the import's own task, which the import's Stop cancels;
-/// the cancellation is seen between two blocks.
+/// Selection checks companion names on the main thread only when the
+/// listener chose a correction. `ImportAudioConverter.convert` runs the
+/// conversion in the import's own task and sees Stop between blocks.
 enum OwnAudioConverter {
     /// The most frames handed to the encoder in one buffer.
     static let framesPerAppend = 32_768
@@ -56,6 +56,15 @@ enum OwnAudioConverter {
         guard let format = OwnAudioFormat.allCases.first(where: { $0.fileExtensions.contains(ending) }),
               let companionEnding = format.companionExtension else { return nil }
         return CompanionFiles.file(beside: url, withExtension: companionEnding)
+    }
+
+    /// A selected correction becomes part of its recording. Keep a lone
+    /// correction for the importer to explain. Match the copy step's exact
+    /// rules for the folder, spelling, and availability of the companion.
+    static func droppingCorrectionsChosenWithTheirAudio(_ urls: [URL]) -> [URL] {
+        CompanionFiles.droppingCompanionsChosenWithTheirFiles(
+            urls, isCompanion: { $0.pathExtension.lowercased() == OwnAudioFormat.wavPack.companionExtension },
+            companionOf: companion(of:))
     }
 
     /// The tags of the file at `url`, read by the own readers' tag reader;

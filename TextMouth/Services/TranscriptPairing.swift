@@ -230,9 +230,8 @@ enum TranscriptPairing: Sendable, Equatable {
     /// (`FoundFile.name`), never by a path, and never quoting a transcript's
     /// words. It blocks while it reads, measures, and fingerprints the
     /// book's audio, as an import does on its own thread.
-    /// - Returns: what the listener is told of the files set aside, in the
-    ///   order the book plays their tracks (`notice(forSetAside:)`); nil
-    ///   when none was, and for a book that is not an audiobook.
+    /// - Returns: what the listener is told of files set aside or kept only
+    ///   in part. A notice also keeps an archive that holds their originals.
     static func attach(_ pairing: TranscriptPairing, to staged: Book, index: BookContentIndex) -> String? {
         guard staged.format.isAudio else { return nil }
         let found = distinctFiles(
@@ -240,7 +239,8 @@ enum TranscriptPairing: Sendable, Equatable {
                 .compactMap { pairing.foundFile(forTrack: $0.path) }
         )
         let unmatched = pairing.unmatchedNames(beside: found)
-        let setAside = found.isEmpty ? [] : attaching(found, to: staged, index: index).compactMap(\.asSetAside)
+        let outcomes = found.isEmpty ? [] : attaching(found, to: staged, index: index)
+        let setAside = outcomes.compactMap(\.asSetAside)
         for (file, refusal) in setAside {
             DiagnosticLog.event(
                 .import,
@@ -249,7 +249,26 @@ enum TranscriptPairing: Sendable, Equatable {
         }
         return FileImportService.joinedNotices(
             notice(forSetAside: setAside.map { (fileName: $0.file.name, reason: $0.refusal.reason) }),
+            partialTranscriptNotice(outcomes),
             unmatchedNotice(unmatched)
+        )
+    }
+
+    /// A usable part was attached. Count only what the finished write left
+    /// out, so a failed write gives just the refusal for each file.
+    private static func partialTranscriptNotice(_ outcomes: [Outcome]) -> String? {
+        var names: [String] = []
+        var skipped = 0, cut = 0
+        for case .kept(let file, _, let unreadable, let shortened) in outcomes {
+            guard unreadable > 0 || shortened > 0 else { continue }
+            names.append(file.name)
+            skipped += unreadable
+            cut += shortened
+        }
+        guard !names.isEmpty else { return nil }
+        return SentenceWording.labelled(
+            TranscriptionWording.transcriptFileList(names),
+            SentenceWording.joined(TranscriptionWording.omittedPassages(skipped: skipped, cut: cut))
         )
     }
 
@@ -337,9 +356,10 @@ enum TranscriptPairing: Sendable, Equatable {
     /// otherwise.
     private static func read(_ file: FoundFile, fitting track: TranscriptionPlan.File) -> Outcome {
         do {
-            let sentences = try TimedTextReader.read(fileAt: file.url, as: file.format).sentences
+            let document = try TimedTextReader.read(fileAt: file.url, as: file.format)
+            let sentences = document.sentences
             try OutsideTranscript.checkFits(sentences, durationMilliseconds: Transcript.milliseconds(track.duration))
-            return .kept(file, sentences: sentences)
+            return .kept(file, sentences: sentences, skipped: document.skippedCueCount, cut: document.cutCueCount)
         } catch {
             return .setAside(file, Refusal(error))
         }
@@ -367,14 +387,14 @@ enum TranscriptPairing: Sendable, Equatable {
     /// What became of one transcript file found beside a track.
     private enum Outcome {
         /// Read, and fitting its track: its sentences, timed from the
-        /// track's start.
-        case kept(FoundFile, sentences: [TranscriptSentence])
+        /// track's start, and what could not be read in full.
+        case kept(FoundFile, sentences: [TranscriptSentence], skipped: Int, cut: Int)
         /// Not attached, for the reason given.
         case setAside(FoundFile, Refusal)
 
         /// The file and its sentences, when it was kept.
         var asKept: (file: FoundFile, sentences: [TranscriptSentence])? {
-            guard case .kept(let file, let sentences) = self else { return nil }
+            guard case .kept(let file, let sentences, _, _) = self else { return nil }
             return (file, sentences)
         }
 
@@ -387,7 +407,7 @@ enum TranscriptPairing: Sendable, Equatable {
         /// This outcome with a file kept set aside for `refusal` instead, as
         /// when the transcript the kept files make cannot be written.
         func settingAsideIfKept(for refusal: Refusal) -> Outcome {
-            guard case .kept(let file, _) = self else { return self }
+            guard case .kept(let file, _, _, _) = self else { return self }
             return .setAside(file, refusal)
         }
     }
@@ -442,13 +462,18 @@ extension TranscriptionWording {
     /// transcript files were beside the audio but weren't attached:
     /// “03.vtt”, “07.vtt”, and “09.srt”. The debug log says why."
     static func transcriptsNotAttached(fileNames: [String]) -> String {
+        let list = transcriptFileList(fileNames)
+        // Translators: Notice after an import: several transcript files found beside the audio were not attached. %@ is their names as a list, such as "“03.vtt”, “07.vtt”, and “09.srt”".
+        return InterfaceText.line("transcription.transcriptsNotAttached", "These transcript files beside the audio weren't attached: \(list). The debug log says why.")
+    }
+
+    /// Name just the first few files, even for a book with hundreds of tracks.
+    static func transcriptFileList(_ fileNames: [String]) -> String {
         let named = fileNames.prefix(transcriptFilesNamedAtMost).map { "“\($0)”" }
         let rest = fileNames.count - named.count
         // Translators: The last item of a list of file names, standing for the files not named. %lld is how many more files there are.
         let more = InterfaceText.line("common.countMore", "\(number: rest) more")
-        let list = CountWording.list(rest > 0 ? named + [more] : named)
-        // Translators: Notice after an import: several transcript files found beside the audio were not attached. %@ is their names as a list, such as "“03.vtt”, “07.vtt”, and “09.srt”".
-        return InterfaceText.line("transcription.transcriptsNotAttached", "These transcript files beside the audio weren't attached: \(list). The debug log says why.")
+        return CountWording.list(rest > 0 ? named + [more] : named)
     }
 
     /// The most transcript files `transcriptsNotAttached(fileNames:)` names

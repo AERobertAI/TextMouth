@@ -10,6 +10,9 @@ import XCTest
 /// `ScreenOrderUITests` pushed its job past the runner's time limit and left
 /// the tests after them unrun (train 1213-0535).
 final class BookInfoRereadUITests: TextMouthUITestCase {
+    /// The braille lists only cancel. Keep the real dismissals for Text
+    /// Encoding, which asks again after the first question is cancelled.
+    override class var showsAnimations: Bool { false }
 
     /// Book Information of a text book added from a file (FR89): Text
     /// Encoding comes after the rows every book has, one element whose label
@@ -20,7 +23,10 @@ final class BookInfoRereadUITests: TextMouthUITestCase {
     /// plays, and nothing is typed.
     func testATextBooksBookInformationReadsItAgainInAnotherEncoding() throws {
         let words = "The ferry leaves the north pier at seven.\n\nTea and poppy-seed rolls are sold on board.\n"
-        let app = try launchIntoTheReader(sendingBookAt: writeFileToSend(named: "Harbour Notes.txt", data: Data(words.utf8)))
+        let app = try launchIntoTheReader(
+            sendingBookAt: writeFileToSend(named: "Harbour Notes.txt", data: Data(words.utf8)),
+            environment: Self.withAnimations
+        )
         _ = try openReaderSheet("Book Info", titled: "Book Information", waitingFor: "Cancel", in: app)
         let row = app.buttons["Text Encoding"]
         let list = app.navigationBars["Text Encoding"]
@@ -45,7 +51,7 @@ final class BookInfoRereadUITests: TextMouthUITestCase {
 
         // Read Again reads the book again, and the row says the choice.
         try chooseInBookInformation(other, from: row, listedUnder: list, selected: "UTF-8", in: app)
-        XCTAssertTrue(question.waitForExistence(timeout: Self.patience), "Nothing asked the second time:\n\(app.debugDescription)")
+        XCTAssertTrue(question.appears(within: Self.patience), "Nothing asked the second time:\n\(app.debugDescription)")
         question.buttons["Read Again"].tap()
         try waitForValue("\(other), chosen", of: row, in: app)
         let refusals = app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH %@", "Error:"))
@@ -89,7 +95,7 @@ final class BookInfoRereadUITests: TextMouthUITestCase {
         XCTAssertTrue(current.waitForExistence(timeout: Self.patience), "No row for the code in use:\n\(app.debugDescription)")
         XCTAssertTrue(current.isSelected, "The code in use is not marked selected")
         let english = app.staticTexts.matching(NSPredicate(format: "label == %@", "English")).firstMatch
-        XCTAssertTrue(english.waitForExistence(timeout: Self.patience), "No English heading:\n\(app.debugDescription)")
+        XCTAssertTrue(english.appears(within: Self.patience), "No English heading:\n\(app.debugDescription)")
         list.buttons["Cancel"].tap()
         XCTAssertTrue(list.waitForNonExistence(timeout: Self.patience), "Cancel left the list open")
         XCTAssertTrue((row.value as? String ?? "").hasPrefix(code), "Cancel changed the row")
@@ -102,7 +108,7 @@ final class BookInfoRereadUITests: TextMouthUITestCase {
         XCTAssertTrue(app.buttons["North American Braille ASCII"].isSelected, "The characters in use are not marked selected")
         XCTAssertTrue(app.buttons["Unicode braille patterns"].exists, "The list lacks Unicode braille patterns")
         charactersList.buttons["Cancel"].tap()
-        XCTAssertTrue(charactersList.waitForNonExistence(timeout: Self.patience), "Cancel left the list open")
+        XCTAssertTrue(charactersList.disappears(within: Self.patience), "Cancel left the list open")
     }
 }
 
@@ -111,7 +117,7 @@ extension TextMouthUITestCase {
     /// Waits until `row` of Book Information says `value`, and fails with
     /// what it says instead when it never does.
     func waitForValue(_ value: String, of row: XCUIElement, in app: XCUIApplication) throws {
-        XCTAssertTrue(row.waitForExistence(timeout: Self.patience), "No such row:\n\(app.debugDescription)")
+        XCTAssertTrue(row.appears(within: Self.patience), "No such row:\n\(app.debugDescription)")
         // Not the test case's own expectation, so nothing is left unwaited.
         let said = XCTNSPredicateExpectation(predicate: NSPredicate(format: "value == %@", value), object: row)
         XCTAssertEqual(
@@ -131,7 +137,7 @@ extension TextMouthUITestCase {
         XCTAssertTrue(marked.waitForExistence(timeout: Self.patience), "No row for \(selected):\n\(app.debugDescription)")
         XCTAssertTrue(marked.isSelected, "\(selected) is not marked selected")
         let wanted = app.buttons[choice]
-        XCTAssertTrue(wanted.waitForExistence(timeout: Self.patience), "No row for \(choice):\n\(app.debugDescription)")
+        XCTAssertTrue(wanted.appears(within: Self.patience), "No row for \(choice):\n\(app.debugDescription)")
         wanted.tap()
         XCTAssertTrue(list.waitForNonExistence(timeout: Self.patience), "The list stayed open after a choice")
     }

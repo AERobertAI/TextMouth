@@ -69,7 +69,7 @@ package enum OPMLReadError: Error, Equatable, Sendable, SelfDescribingCase {
 /// each address once, walking into the outlines that only group others,
 /// which are categories; external entities are never loaded. A file whose
 /// markup is not well-formed, as files exported with a bare "&" in a title
-/// often are, is read again after XMLDocument's tidying, as a damaged feed
+/// often are, is read again after the portable repair, as a damaged feed
 /// is. Writing gives each feed an outline with its type, text, title,
 /// address, and web site.
 package enum FeedOPML {
@@ -160,18 +160,13 @@ package enum FeedOPML {
         )
     }
 
-    /// The attributes of every outline of `data`, read after XMLDocument's
-    /// tidying, in document order; nil when even that reading finds no OPML
-    /// document.
+    /// The attributes of every outline after repair, in document order.
+    /// Returns nil when even that reading finds no OPML document.
     private static func tidiedOutlines(of data: Data) -> [[String: String]]? {
-        guard let document = try? XMLDocument(data: data, options: [.documentTidyXML, .nodeLoadExternalEntitiesNever])
-        else { return nil }
-        // A tidied tree may nest as deeply as the file does (B300).
-        defer { document.takeApart() }
-        guard let root = document.rootElement(),
+        guard let root = PortableXMLDocument(repairingFeed: data)?.rootElement(),
               root.name?.lowercased() == "opml" else { return nil }
         var outlines: [[String: String]] = []
-        var elements: [XMLElement] = [root]
+        var elements = [root]
         // Depth first, in document order: children before later siblings.
         while let element = elements.popLast() {
             if element.name?.lowercased() == "outline" {
@@ -183,7 +178,7 @@ package enum FeedOPML {
                 }
                 outlines.append(attributes)
             }
-            let children = (element.children ?? []).compactMap { $0 as? XMLElement }
+            let children = (element.children ?? []).compactMap { $0 as? PortableXMLElement }
             elements.append(contentsOf: children.reversed())
         }
         return outlines

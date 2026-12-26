@@ -4,7 +4,8 @@
 Part of [TextMouth's documentation](../../README.md).
 
 The iPhone app is tested in two places: on the Mac's test host, for everything that does not need iOS, and in the iOS simulator, for what only iOS compiles.
-See [The two apps and the platform folders](../architecture/platforms.md) for how the code is divided, and [Building TextMouth](building.md) for how the simulator is built.
+See [The two apps and the platform folders](../architecture/platforms.md) for how the code is divided, and [Building TextMouthiOS for the simulator](building-ios.md#building-textmouthios-for-the-simulator) for the builds.
+How the tests run on GitHub, in how many jobs, is in [The iPhone's test jobs on GitHub](testing-iphone-jobs.md).
 
 Tests that act as a person does find what tests of the parts miss.
 
@@ -74,7 +75,7 @@ Tests that act as a person does find what tests of the parts miss.
   - `BrailleLibraryTests` call the braille library in the iPhone app with the bundled tables, and `BrailleBatchLimitsTests` pin that the iPhone's batches read their limits, tables folder, and clock from `BrailleTranslator.tool`, as the Mac's do.
     `InProcessEngineTests` and the braille tests the iPhone shares with the Mac run on both platforms, fenced only where they differ; `BrailleDamagedInputTests` run on GitHub only.
   - `PhoneTranscriptCleanupSheetTests` checks that VoiceOver is sent to why a cleanup failed, and that the app says the reason itself only where VoiceOver never landed (FR96).
-  - `PhoneTextFieldScalingTests` (9 tests, A11Y-GOTO) checks that the fields in Go To, Search, Search Library, Sleep Timer and Book Information at least double at the largest text size, and a feed item's Book Information has no text input or switch.
+  - `PhoneTextFieldScalingTests` (A11Y-GOTO) checks that the fields in Go To, Search, Search Library, Sleep Timer and Book Information at least double at the largest text size, and a feed item's Book Information has no text input or switch.
     One test fails when SwiftUI turns on UIKit's `adjustsFontForContentSizeCategory`, when [the text fields' accepted finding](testing-iphone-audit.md#the-text-fields-accepted-finding) can go.
   - `PhoneValueRowTests` measures `PhoneValueRow` at the 12 Dynamic Type sizes: stacked at the 5 accessibility sizes, side by side at the 7 others (see PhoneTextStyle in [The two apps and the platform folders](../architecture/platforms-phone-interface.md)).
     A third test checks that SwiftUI still has 5 and 7.
@@ -86,7 +87,8 @@ Tests that act as a person does find what tests of the parts miss.
 
 - `TextMouthiOSUITests` is an XCUITest bundle that drives the app from outside, in the simulator.
   The tests that play, type, or move the audio editor's cursor need permission to make sound, and some classes have tests that turn VoiceOver on (see [VoiceOver tests on GitHub](testing-voiceover.md)).
-  - Each test launches the app with a library of its own and, usually, a public-domain book sent to it: Alice's Adventures in Wonderland, Project Gutenberg #11, from `TestData/alice.epub` (see PhoneLaunchRequest in [The two apps and the platform folders](../architecture/platforms.md)).
+  - Most tests launch the app with a library of their own and, usually, a public-domain book sent to it: Alice's Adventures in Wonderland, Project Gutenberg #11, from `TestData/alice.epub` (see PhoneLaunchRequest in [The two apps and the platform folders](../architecture/platforms.md)).
+    Some take the app over from the test before, and some run without animations ([launches](#launches-animations-and-waits)).
   - `ReaderUITests`: the reader's order, its first values, Book content as one element and the main area, Show text as's three ways (see [Tests of the formatted Book content](testing-formatted-text.md)), Book Actions' menu, 44-point controls, and its audit.
     A book whose file is gone says so in a line after the last control, and every control stays (FR115).
   - `LibraryUITests` covers order, audits, the card of a book being converted, and recovery from an unreadable index.
@@ -94,6 +96,8 @@ Tests that act as a person does find what tests of the parts miss.
   - `KeptCopiesUITests` (1 test, typed) puts a kept text back and deletes the copies, from a list that must stay open until Done.
   - `ScreenOpeningUITests` opens and leaves the screens no other test opens: Shortcuts with a command's own screen, Original audio, the menu of a view, "Search in", Export for checked books, and the list of shortcuts a hardware keyboard's Command-slash shows.
     Its other tests press Escape, which closes the front sheet alone and asks before it discards typed text, and the keys that the empty Bookmarks list and Add to Library name (B200).
+    The system keeps some keys to itself until the app has a command for them, as it did Command-Comma (FR123) and Command-Period (B332).
+    `testEveryDefaultKeyReachesTheApp` presses every other default key with Command or Control of the iPhone's screens, over the list of shortcuts, and names those that the app never hears of.
     A new screen needs a test here, or in a class of its own, before it is called done.
     A launch's first Command key goes through `typeCommandKey(_:in:)`: one that the system has too, such as Command-A, -B or -C, can otherwise go to the system instead of the app.
   - `CleanUpTranscriptUITests` (FR96) has Clean Up Transcript (Experimental)… over the reader: its order and audit, its rules, Escape from each, a typed rule applied and undone, and a cleanup that fails.
@@ -103,12 +107,34 @@ Tests that act as a person does find what tests of the parts miss.
   - `BrailleUITests` (1 test, DR34): a BRF sent to the app opens in the reader on its print, translated in the app, with nothing pressed or typed.
   - `ListeningFlowUITests` checks Folder Settings at standard and maximum text sizes, Reading List Options and the reader's moves.
     [Folder focus tests](testing-voiceover.md#folder-settings-and-feed-settings) check the return from Done under VoiceOver.
-  - `ImportEndUITests` (4 tests, B85): an archive of two books and a damaged one shows its alert and then its question; the other three turn VoiceOver on (see [How an import ends, under VoiceOver](testing-voiceover.md#how-an-import-ends-under-voiceover)).
+  - `ImportEndUITests` (B85, B274): an archive of two books and a damaged one shows its alert and then its question.
+    A sent file that failed is tried again, kept, and removed, and an import that a closing stopped is offered again.
+    Three more tests turn VoiceOver on (see [How an import ends, under VoiceOver](testing-voiceover.md#how-an-import-ends-under-voiceover)).
   - What iOS shows for a button in `.cancellationAction` is in `PhoneSheetButton.swift` and in [The two apps and the platform folders](../architecture/platforms-phone-interface.md).
   - They read what VoiceOver would be given: each element's label, value, and traits, in the order of the accessibility tree, as a depth-first walk of one snapshot.
   - No wait lasts longer than 60 seconds.
-- To run them, use the `TextMouthiOS` scheme with the build rules in [Building TextMouth](building.md): the iPhone 17 simulator, the one build folder, `Scripts/agents/run_locked.py`, and a new result-bundle name for each pass.
+- To run them, use the `TextMouthiOS` scheme with [the build rules](building-ios.md#running-under-the-lock-and-no-clean-builds): the iPhone 17 simulator, the one build folder, `Scripts/agents/run_locked.py`, and a new result-bundle name for each pass.
   A test run has the shape `xcodebuild test -project TextMouth.xcodeproj -scheme TextMouthiOS -destination 'platform=iOS Simulator,name=iPhone 17' -derivedDataPath build/DerivedData-ios.noindex`, and `-only-testing:TextMouthiOSTests` or `-only-testing:TextMouthiOSUITests` runs one bundle.
+
+### Launches, animations, and waits
+<!-- id: ios-ui-tests-launches; keys: appToRead, handBack, showsAnimations, withoutAnimations, appears(within:), disappears(within:), TL93, faster tests; src: TextMouthiOSUITests/TextMouthUITestCase.swift, TextMouth/Phone/PhoneLaunchRequest.swift -->
+
+These keep the interface tests short (TL93).
+
+- **One launch for several tests.**
+  A launch takes 11 to 16 seconds on GitHub's simulator, so a test that changes nothing the app keeps may take the app over from the test before it.
+  It begins with `appToRead(on:)`, closes what it opened, and ends with `handBack(_:on:)`.
+  Only a test of the same class that needs the same first screen gets that app.
+  After a test that failed, or one with a launch of its own, the next test launches again.
+- **No animations where a test looks only at settled screens.**
+  Its class overrides `showsAnimations` with false, or the test launches with `environment: Self.withoutAnimations`.
+  In such a class a test that needs them launches with `environment: Self.withAnimations`.
+  XCUITest waits for every animation to end, and in 57% of the launches whose first touch opened Book Actions it waited its whole minute before the next touch.
+  Tests of a change of screens, of Escape and Discard, of the keyboard's focus, of a scroll, and of VoiceOver keep the animations.
+- **Waits that look first.**
+  XCUITest's own waits sleep a second before they look.
+  Where a test touches something next or waits again, it asks with `appears(within:)` and `disappears(within:)`, which look at once.
+  What stood behind a sheet or an alert that is closing may not be back yet, and `disappears(within:)` would take it for gone: there a test uses XCUITest's own wait, best after a button of the screen underneath can be pressed again.
 
 ## Storage and timer controls
 <!-- id: phone-storage-timer-ui; keys: duplicate, presets, restart, focus; src: TextMouthiOSUITests/PhoneLibraryStorageUITests.swift, TextMouthiOSUITests/RestartGestureUITests.swift, TextMouthiOSUITests/FeedInfoUITests.swift -->
@@ -183,91 +209,6 @@ The rule:
   XCUITest's element queries stand in for it for labels, values, traits, and order, and the audit for missing labels, hit areas, and Dynamic Type.
   VoiceOver itself runs only in [the probes sent by hand on GitHub](testing-voiceover.md).
   What else sounds or needs VoiceOver is checked only on a phone, with the spec's hand-check list.
-
-## A new simulator's first minutes
-<!-- id: simulator-first-minutes; keys: SETTLE_MINUTES, SIMULATOR_BOOT, RUNNER_LOAD, TL51, HANDOFF, RESULT_BUNDLES, ios-unit-result, voice_classes; src: Scripts/agents/run-ios-ui-tests.py, Scripts/agents/ios_ui_tests.py, Scripts/agents/ios-class-times.json -->
-
-On the iOS 27.2 runtime a new simulator spends the minutes after its boot on iOS's own first-run work, which keeps the runner's three cores busy.
-Every interface test of the kept trains that stalled for the runner began 10.7 to 20.9 minutes after the boot (trains 1201-0330 and 1201-0515: the app's main thread waited on a stuck voice service, the keyboard drew 80 times slower, the app's accessibility never loaded).
-Left out are the tests a run's time limit cut off, and train 1130-2350's third job, whose app hung at every launch, from 11.9 to 34.8 minutes, before fbba55d94 bounded the first launch's wait for the voice service.
-So `Scripts/agents/run-ios-ui-tests.py` makes its `xcodebuild` runs on GitHub in this order: the unit tests, which need nothing of XCTest's accessibility, then, once the simulator is calm, the late runs: the unit tests that write with the system's voices and the interface tests.
-It is calm when the runner's one-minute load has stayed under 30 for a minute (`wait_until_calm`), no sooner than 5 minutes after the boot and at the latest after 23 (`SETTLE_MINUTES`).
-The load falls once and for good: in 68 jobs it never passed 30 again before the tests began, and the rule would have ended the wait 3.4 minutes sooner on average.
-Those are the classes of the files `SPEECH_WRITE_FILES` names (`ios_ui_tests.voice_classes`): their voice lookups wait on the same stuck service, and in a merge suite one began 9.6 minutes after the boot and waited 6.6 minutes, past its 5-minute allowance (TL38).
-When a job has both late kinds, the voice tests are a run of their own, and the interface run follows a handoff (TL51).
-xcodebuild leaves the voice tests' host app running, and the first interface test's launch has to end it.
-It once could not ("Failed to get background assertion for target app", train 1206-2321).
-`hand_off` sends `simctl terminate`, then waits up to 30 s (`HANDOFF_SECONDS`) until the simulator's process list (`launchctl list` inside it) holds no process of the app.
-It writes one `HANDOFF` line: how long the app took to end, or that it was not running, or that it was still there and the interface run began anyway.
-The wait has not been seen to find the app on a runner: in the first train that logged a handoff (1207-0156) the app was already gone.
-The wait never takes the time the late runs need (their classes' recorded times times 1.25, and 4 minutes for each run's start-up), so a job whose interface tests fill its step waits less.
-Each run has its own limit (`DEFAULT_LIMIT_MINUTES`, 40) within what the step leaves it, so a unit run slowed by the first minutes takes nothing from the late run's.
-A run with interface tests splits the iPhone's work as finely as a phone-only run (`plan_shards.asks_interface_tests`).
-With five iPhone jobs or more the Mac still takes every shard it asked for, since one machine can't run its whole suite in 80 minutes (train 1220-0559).
-The planner uses measured times from `ios-class-times.json` and estimates new classes until measured.
-Jobs past the 5 macOS jobs a free account runs at once wait for a free one and end last (TL70).
-The late run's start-up and closing take 2.1 minutes in the middle, and 3.5 at the most (30 jobs).
-`ios-ui.log` says when the boot began and ended (`SIMULATOR_BOOT`), how long the late run waited and why the wait ended (`SETTLE`), and the runner's one-minute load each minute after the boot (`RUNNER_LOAD`).
-The interface run writes `ios-ui-result.xcresult` and the unit runs `ios-unit-result.xcresult`, which a failed job uploads as `ios-ui-result-bundle` and `ios-unit-result-bundle` (3 days).
-With a run of its own for the voice tests, the early and voice runs write `ios-unit-early.xcresult` and `ios-unit-voice.xcresult`, which `xcresulttool merge` joins into `ios-unit-result.xcresult`.
-A `RESULT_BUNDLES` line says what the merge held, or why the first bundle stands alone (the two stay beside it, not uploaded).
-A test past its time allowance is failed in the summary even when it printed "passed" after, as is any test in xcodebuild's closing `Failing tests:` list.
-Each run's `-only-testing` names come from one reading of each bundle's sources (`ios_ui_tests.bundles_of`): read again for each class, a job's 70 to 75 classes took 5 to 6.4 minutes after the boot (train 1201-0330).
-
-## How many iPhone jobs
-<!-- id: iphone-job-count; keys: MAX_SHARDS_INTERFACE, CALM_BY_MINUTES, INTERFACE_TIME_MARGIN, ios_shards, slice_for, TL93; src: Scripts/agents/ios_ui_tests.py, Scripts/agents/plan_shards.py, Scripts/agents/tests/test_plan_shards.py, Scripts/agents/ios-class-times.json -->
-
-The planner splits interface work across five jobs at the most (`MAX_SHARDS_INTERFACE`), and a request may ask for up to eleven itself (`ios_shards`).
-Interface tests are dealt to the jobs by themselves, the unit tests after them, because only what waits for a calm simulator decides when a job ends (`slice_for`).
-Five jobs of the whole suite leave each simulator 11 minutes after its boot to become calm (`CALM_BY_MINUTES` in `test_plan_shards.py`), six leave 17, and seven 21.
-Without its idle services the simulator was calm after 7.7 to 10.8 minutes (four jobs of run 51537469925).
-A job that is not calm by then begins its interface tests anyway.
-That start is no worse than before: the load at minute 11 was 22 to 39 in those four jobs, and the ten jobs of run 51380092372, with every service on, passed with peaks of 92 to 301 during their interface tests.
-A job of five is stopped, and fails, when its interface tests take 1.25 to 1.3 times their recorded times; the slowest of 34 jobs took 1.15 times.
-Send the classes that a stopped job did not run again as a new request.
-Five jobs leave room for only about a minute of new interface tests.
-When new ones make that test fail, raise the number of jobs, or the step's limit, which takes a push of main (the workflow guard).
-A sixth job waits for one of the 5 machines, so the whole suite then takes two rounds.
-The whole suite's last run in ten jobs took 38 to 47 minutes a job (run 51380092372).
-Five jobs should take 37 to 45 each, an estimate until a whole run has measured it.
-
-## The simulator's services that are off
-<!-- id: simulator-idle-services; keys: ios_services, QUIET_SERVICES, BUSIEST, PosterBoard, launchd, disabled.plist, simslim; src: Scripts/agents/quiet_simulator.py, Scripts/agents/run-ios-ui-tests.py, Scripts/agents/tests/test_quiet_simulator.py -->
-
-The simulator on GitHub boots with 14 of iOS's services switched off, so that it is calm sooner: wallpapers, widgets, push messages, Siri's suggestions, photo analysis, and others that no test uses.
-`IDLE_SERVICES` in `Scripts/agents/quiet_simulator.py` lists them with what each does.
-An app that begins to use one of them (a widget, a Shortcuts action, the photo picker, Health, push) needs its service taken off the list; `test_quiet_simulator.py` fails when the app imports such a framework.
-
-- The services are written into the file from which the simulator's launchd reads what is off, before the boot.
-  Apple does not document that file, so a new iOS may stop reading it.
-- When the wait for a calm simulator is over, the script asks launchd which of them run, and changes nothing.
-  Right after the boot launchd gave no answer in 30 seconds.
-- The `QUIET_SERVICES` lines of `ios-ui.log` hold both steps.
-  The first says only what was asked for; the second is the check:
-  - `OFF`: launchd has loaded none of them.
-  - `NOT OFF`: the services it names run.
-  - `NOT PROVEN`: none runs, but the ones it names are loaded.
-  - `NOT CHECKED`: launchd gave no answer, or no test of the job waits for a calm simulator.
-- The check never fails the job: a service that still runs only makes the wait longer.
-- `BUSIEST` lines name the programs that kept the runner busy before the wait, and after one that ended without a calm simulator.
-- To learn whether a failure comes from a service that is off, send the same request with `"ios_services": "all"`.
-
-## SpringBoard's crash and the second try
-<!-- id: springboard-crash-second-try; keys: TL49, RETRIED, Critical process SpringBoard crashed, DiagnosticReports, RERUN_SPRINGBOARD, SPRINGBOARD_REPORT, ios-ui-rerun.xcresult, install progress; src: Scripts/agents/run-ios-ui-tests.py, Scripts/agents/merge_ios_shards.py, Scripts/agents/merge_shards.py, Scripts/agents/build-train.py, Scripts/agents/run_suite.py -->
-
-On GitHub the simulator's SpringBoard can crash in Apple's own code for an app install's progress, before TextMouth runs, and XCTest then fails the running test with "Critical process SpringBoard crashed" (TL49).
-No fix is published, so `Scripts/agents/run-ios-ui-tests.py` gives such a test one more run, by name, after all the runs, when all of these hold:
-- the crash is the test's first failure message, so a test that had failed on its own is not tried again;
-- every SpringBoard report the runner wrote in `~/Library/Logs/DiagnosticReports` since the job began shows that crash: the crashed thread on the queue `com.apple.launchservices.clientprogress`, inside `applicationInstallsDidStart:`;
-- there are at least as many reports as such tests (the script waits up to 3 minutes for them: TL49's report came 90 seconds after its crash);
-- no run was stopped at its time limit, and the request has no `test_iterations`, since a flaky hunt counts every failure; and
-- the step still has the time one test run needs.
-
-A pass is a `RETRIED Class.test (Bundle) passed on try 2 of 2: why` line in `ios-ui-summary.txt`, and the job passes when nothing else failed.
-Anything else fails the test as before: a second failure, a skip, or no result is one `FAILED` line that ends with what the first try was.
-The job's status clears only when every run that ended badly failed by tests that then passed, so an error of xcodebuild's own still fails it.
-`ios-ui.log` holds a `SPRINGBOARD_REPORT` line for each report, a `SECOND_TRY none:` line when there was no second try (the summary's `Reason:` says why too), and the second run's output after a `RERUN_SPRINGBOARD` line.
-The second run's result bundle, `ios-ui-rerun.xcresult`, is not uploaded: the workflow keeps only the first runs' bundles.
 
 ## Type-checks and tests
 <!-- id: type-checks-tests; keys: typecheck-tests, typecheck-ios, typecheck-mac, swiftc, SwiftPM, heavy-work lock, build train; src: Makefile, Scripts/ios/typecheck.py, Scripts/agents/run_locked.py, Scripts/agents/heavy_lock.py, project.yml, TextMouthProductionTests/PhoneSettingsVoicePreviewTests.swift, TextMouthProductionTests/PhoneVoiceModelTests.swift -->

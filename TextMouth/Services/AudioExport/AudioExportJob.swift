@@ -17,7 +17,7 @@ import TextMouthParsers
 /// stereo book mono.
 ///
 /// It blocks the thread it runs on, as every step of an export does, and
-/// follows the export's Stop within a fraction of a second. The caller gives it
+/// follows the export's Stop through the rendering task. The caller gives it
 /// a scratch file (`BookExportService`), so nothing it leaves unfinished is
 /// ever in the folder chosen, and the book's own files are only read.
 enum AudioExportJob {
@@ -34,8 +34,8 @@ enum AudioExportJob {
         var sameVolume: @Sendable (URL, URL) -> Bool = { ImportScratchSpace.areOnSameVolume($0, $1) }
     }
 
-    /// The most a track may decode short of its measured length, made up with
-    /// silence, and the most the written file may differ from the tracks
+    /// The most the tracks together may decode short of their measured
+    /// length, and the most the written file may differ from the tracks
     /// together: what a sound conversion can lack (B266), so that a chapter
     /// never stands more than this away from its words.
     static let lengthTolerance = ImportAudioConverter.soundLengthError
@@ -63,15 +63,12 @@ enum AudioExportJob {
         cancellation: BookExportCancellation,
         progress: @escaping @Sendable (Double) -> Void
     ) throws -> (kept: Int, total: Int)? {
-        try cancellation.checkCancelled()
         do {
-            return try AsyncBridge.waitForResult {
-                try await cancellation.stopping {
-                    try await convert(
-                        source, as: format, author: author, details: details, to: scratch, room: room,
-                        progress: wholePercents(of: progress)
-                    )
-                }
+            return try cancellation.waitForAudio {
+                try await convert(
+                    source, as: format, author: author, details: details, to: scratch, room: room,
+                    progress: wholePercents(of: progress)
+                )
             }
         } catch AudioEditError.renderFailed(let reason) {
             throw AudioExportError.notConverted(reason)
@@ -88,13 +85,12 @@ enum AudioExportJob {
         room: Room,
         progress: @escaping @Sendable (Double) -> Void
     ) async throws -> (kept: Int, total: Int)? {
-        let tracks = try await loadedTracks(of: source)
+        let tracks = try await loadedTracks(of: source, readingChapters: source.usesEmbeddedChapters)
         guard let base = richest(of: tracks) else { throw AudioExportError.notConverted("no tracks") } // l10n: no (for the debug log: AudioExportError.notConverted)
-        if tracks.count == 1, format.isFormat(of: base) {
-            let bytes = source.tracks[0].byteCount
-            try checkRoom(for: bytes, and: source.bytesToFollow, writing: scratch, in: room)
+        if tracks.count == 1, let track = source.tracks.first, format.isFormat(of: base) {
+            try checkRoom(for: track.byteCount, and: source.bytesToFollow, writing: scratch, in: room)
             do {
-                try DatalessFiles.withoutDownloading { try FileManager.default.copyItem(at: base.url, to: scratch) }
+                try DatalessFiles.withoutDownloading { try track.copy(at: base.url, to: scratch) }
             } catch where DatalessFiles.isDownloadRefusal(error) {
                 throw AudioEditError.audioInCloud
             }
@@ -102,13 +98,14 @@ enum AudioExportJob {
             return nil
         }
 
-        let timeline = timeline(of: source, tracks: tracks, base: base)
+        let timeline = try timeline(of: source, tracks: tracks, base: base)
         let settings = AudioRenderSettings.make(format.renderFormat, for: base)
-        let needed = SpeechExportSpace.bytes(forSeconds: timeline.duration, at: Int64(settings.estimatedBytesPerSecond))
+        let perSecond = Int64(exactly: settings.estimatedBytesPerSecond.rounded(.up)) ?? .max
+        let needed = SpeechExportSpace.bytes(forSeconds: timeline.duration, at: perSecond)
         try checkSize(needed, of: format)
         // The tracks still to come are taken to grow, or shrink, as this one does.
-        let growth = Double(needed) / Double(max(1, source.tracks.reduce(0) { $0 + $1.byteCount }))
-        let following = Int64(clamping: UInt64((Double(source.bytesToFollow) * growth).rounded()))
+        let bytes = source.tracks.reduce(Int64(0)) { $0.clampedPlus($1.byteCount) }
+        let following = estimatedBytes(for: source.bytesToFollow, growingFrom: bytes, to: needed)
         try checkRoom(for: needed, and: following, writing: scratch, in: room)
 
         let outcome = try await AudioEditRenderer.render(
@@ -132,13 +129,13 @@ enum AudioExportJob {
     /// Every track of `source`, measured.
     /// - Throws: `AudioExportError.missingTrack` or `.unreadableTrack`, naming
     ///   the file; `AudioEditError.audioInCloud`.
-    private static func loadedTracks(of source: AudioExportSource) async throws -> [AudioEditBase] {
+    private static func loadedTracks(of source: AudioExportSource, readingChapters: Bool = false) async throws -> [AudioEditBase] {
         var tracks: [AudioEditBase] = []
         for track in source.tracks {
             let name = (track.path as NSString).lastPathComponent
             do {
                 try Task.checkCancellation()
-                tracks.append(try await AudioEditBase.load(source.url(of: track), name: name))
+                tracks.append(try await AudioEditBase.load(source.url(of: track), name: name, readingChapters: readingChapters))
             } catch AudioEditError.missingAudio {
                 throw AudioExportError.missingTrack(name)
             } catch AudioEditError.unreadableAudio {
@@ -160,19 +157,42 @@ enum AudioExportJob {
         }
     }
 
+    /// Track boundaries on the chosen timeline. Round each boundary once.
+    /// Rounding each duration independently can add up to more than the
+    /// whole book's tolerance, and put the chapters after their words.
+    /// A positive track that cannot occupy even one frame must be refused.
+    static func spans(of tracks: [AudioEditBase], at rate: Double) throws -> [(start: Int64, length: Int64)] {
+        var position = 0.0
+        var start: Int64 = 0
+        return try tracks.map { track in
+            position += Double(track.frames) / track.sampleRate * rate
+            guard let end = Int64(exactly: position.rounded()), end > start else {
+                throw AudioExportError.unreadableTrack(track.url.lastPathComponent)
+            }
+            defer { start = end }
+            return (start, end - start)
+        }
+    }
+
     /// `source`'s tracks as the renderer takes them: one file as it is, or all
     /// of them played whole one after another at `base`'s rate, with the
-    /// headings where they begin. A file with one heading or none keeps the
-    /// chapters it has itself.
-    private static func timeline(of source: AudioExportSource, tracks: [AudioEditBase], base: AudioEditBase) -> AudioEditTimeline {
-        let lengths = tracks.map { Int64((Double($0.frames) / $0.sampleRate * base.sampleRate).rounded()) }
-        let starts = lengths.reduce(into: [Int64(0)]) { $0.append($0[$0.count - 1] + $1) }
-        if tracks.count == 1, source.headings.count < 2 { return base.timeline }
-        let chapters = source.headings.map { heading in
+    /// headings where they begin. A file with no heading after its start
+    /// keeps the chapters it has itself. Even one later section needs a
+    /// marker when its track is converted on its own (DR30).
+    private static func timeline(of source: AudioExportSource, tracks: [AudioEditBase], base: AudioEditBase) throws -> AudioEditTimeline {
+        if source.usesEmbeddedChapters {
+            return base.timeline
+        }
+        let spans = try spans(of: tracks, at: base.sampleRate)
+        let chapters = try source.headings.map { heading in
             // A heading past its track's end, of a track cut since, stays in it.
-            let place = Int64((max(0, heading.start) * base.sampleRate).rounded())
+            guard spans.indices.contains(heading.track), heading.start.isFinite,
+                  let place = try? AudioEditBase.frame(at: max(0, heading.start), rate: base.sampleRate) else {
+                throw AudioExportError.notConverted("invalid chapter position") // l10n: no (debug log)
+            }
+            let span = spans[heading.track]
             return AudioEditTimeline.Chapter(
-                frame: starts[heading.track] + min(place, max(0, lengths[heading.track] - 1)), title: heading.title
+                frame: span.start + min(place, span.length - 1), title: heading.title
             )
         }
         guard tracks.count > 1 else {
@@ -180,7 +200,7 @@ enum AudioExportJob {
         }
         return AudioEditTimeline(
             sampleRate: base.sampleRate,
-            takes: zip(source.tracks, lengths).map { (path: $0.path, frames: $1) },
+            takes: zip(source.tracks, spans).map { (path: $0.path, frames: $1.length) },
             chapters: chapters
         )
     }
@@ -190,16 +210,22 @@ enum AudioExportJob {
     /// adds to a place in a track.
     /// - Throws: as `run` does.
     static func starts(of source: AudioExportSource, cancellation: BookExportCancellation) throws -> [TimeInterval] {
-        try AsyncBridge.waitForResult {
-            try await cancellation.stopping {
-                try await loadedTracks(of: source).dropLast().reduce(into: [0]) { starts, track in
-                    starts.append(starts[starts.count - 1] + Double(track.frames) / track.sampleRate)
-                }
-            }
+        try cancellation.waitForAudio {
+            let tracks = try await loadedTracks(of: source)
+            guard let base = richest(of: tracks) else { return [] }
+            return try spans(of: tracks, at: base.sampleRate).map { Double($0.start) / base.sampleRate }
         }
     }
 
     // MARK: Checks
+
+    /// Estimate the rest of the tracks by the current file's change in
+    /// size. An estimate above the largest representable size should fail
+    /// the disk check, even if it would also overflow an unsigned integer.
+    static func estimatedBytes(for following: Int64, growingFrom original: Int64, to converted: Int64) -> Int64 {
+        let growth = Double(converted) / Double(max(1, original))
+        return Int64(exactly: (Double(following) * growth).rounded(.up)) ?? .max
+    }
 
     /// Checks that a file of `format` can be about `needed` bytes large.
     /// - Throws: `AudioExportError.tooLarge`.
@@ -225,7 +251,7 @@ enum AudioExportJob {
     /// as the tracks, `seconds`, within `lengthTolerance`.
     /// - Throws: `AudioExportError.notConverted`.
     private static func checkLength(of file: URL, against seconds: TimeInterval) async throws {
-        guard let written = try? await AudioEditBase.load(file, name: file.lastPathComponent) else {
+        guard let written = try? await AudioEditBase.load(file, name: file.lastPathComponent, readingChapters: false) else {
             throw AudioExportError.notConverted("the file written can't be read") // l10n: no (for the debug log: AudioExportError.notConverted)
         }
         let length = Double(written.frames) / written.sampleRate

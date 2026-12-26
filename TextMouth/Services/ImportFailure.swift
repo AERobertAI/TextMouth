@@ -148,19 +148,23 @@ struct ImportFailure: LocalizedError {
     /// The error that stopped that step.
     let underlying: any Error
 
-    /// What went wrong, without the file's name: "Reading its text failed:
-    /// …". A ZIP batch's summary lists it after the name of the file.
-    var reason: String {
-        #if os(iOS)
-        // A file the phone can't import yet is told as the spec words it,
-        // naming the file and the next step, never as a failed step.
-        if let refusal = underlying as? PhoneImportRefusal {
-            return refusal.sentence(naming: PhoneImportWording.displayName(ofFileNamed: fileName))
+    /// A refusal names the file and the next step in a single sentence.
+    /// The alert must not add a second introduction with the same name.
+    private var refusalSentence: String? {
+        if underlying is LoneWavPackCorrection {
+            return ImportProgressWording.correctionFile(fileName)
         }
-        return Self.failedSentence(step: step, because: Self.description(of: underlying))
-        #else
-        Self.failedSentence(step: step, because: Self.description(of: underlying))
+        #if os(iOS)
+        if let refusal = underlying as? PhoneImportRefusal {
+            return refusal.sentence(naming: ImportProgressWording.displayName(ofFileNamed: fileName))
+        }
         #endif
+        return nil
+    }
+
+    /// What stopped this step. A batch's summary lists it after the file name.
+    var reason: String {
+        refusalSentence ?? Self.failedSentence(step: step, because: Self.description(of: underlying))
     }
 
     /// "Reading its text failed: <why>": the step, then why it failed, as one
@@ -178,13 +182,7 @@ struct ImportFailure: LocalizedError {
 
     /// The whole sentence an alert reads: the file, then the reason.
     var errorDescription: String? {
-        #if os(iOS)
-        // The refusal's sentence names the file itself.
-        if underlying is PhoneImportRefusal { return reason }
-        return SentenceWording.joined([ImportProgressWording.failed(fileName), reason])
-        #else
-        SentenceWording.joined([ImportProgressWording.failed(fileName), reason])
-        #endif
+        refusalSentence ?? SentenceWording.joined([ImportProgressWording.failed(fileName), reason])
     }
 
     /// The single debug-log line recording this failure:

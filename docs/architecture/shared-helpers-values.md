@@ -45,11 +45,11 @@ The transcript cleanup's rules use it, and the audiobook manifest's check reads 
 ProgressObserver (Views/ContentView.swift): a view that observes one progress object alone and draws what its caller makes of it, so the window around it, and the library model, are never redrawn for the progress.
 The text cache's overlay and Storage rows, the import overlay, and the feed downloads section (FeedDownloadProgressObserver) use it.
 
-## FeedDownloadWait.networkWait
+## FeedDownloadWait.reason
 <!-- id: feeddownloadwait-networkwait; keys: cellular, low data mode, constrained network, waiting, download reason; src: TextMouth/Services/Feeds/FeedDownloadManager.swift -->
 
-FeedDownloadWait.networkWait (Services/Feeds/FeedDownloadManager.swift): the one wording of a wait for a network, "downloads once this Mac is on a network without data limits".
-An item's row says it as its reason, and a download refused on a network with data limits says it as its message (FR14, REV13 item 4).
+`FeedDownloadWait.reason` (Services/Feeds/FeedDownloadManager.swift) says on an item's row why its download waits: "it downloads once this Mac is on a network without data limits", or the room it needs.
+A download refused on a network with data limits says the same in its own message (`FeedFetchError`, FR14).
 
 ## Book.hasOwnSettings
 <!-- id: book-hasownsettings; keys: per-book settings, kept package, listener state, overrides; src: TextMouth/Services/Feeds/FeedItemPackage.swift, TextMouth/Views/Feeds/FeedWording.swift, TextMouth/Views/Feeds/FeedCommands.swift, TextMouth/Models/Book+OwnSettings.swift -->
@@ -170,7 +170,7 @@ TextEncodingChoiceTests pins the words.
 
 - DuplicateReplacement.holdsUnwrittenText(_:of:hasher:) (Services/DuplicateReplacement.swift): the rule for text TextMouth did not write, which is kept beside the text that replaces it (by Replace Existing and by a re-read in another encoding);
 - `KeptCopyWording.kept` and `KeptCopyWording.keeps` (Phone/PhoneKeptCopy.swift): the sentences that say where a replaced or refused text was saved, and beforehand that edited text will be saved under Kept Copies;
-- and PackageFileBeforeInstall (Services/TranscriptInstallation.swift): the helper that puts back a file a failed step replaced, its bytes and its dates (a transcript's install and a re-read).
+- and PackageFileBeforeInstall (Services/TranscriptInstallation.swift): the helper that puts back a file a failed step replaced, its bytes and its dates, while the file still holds what that step wrote (a transcript's install or edit, a re-read, and Replace Existing).
 
 ## Cloud, recording, editor, and settings wording
 <!-- id: cloud-recording-editor-settings-wording; keys: iCloud message, download wording, recording sheet, audio editor strings, book settings strings; src: TextMouth/Models/LibraryCloudWording.swift, TextMouth/Views/Library/DataDirectoryUnavailableView.swift, TextMouth/Views/Recording/RecordingWording.swift, TextMouth/Views/AudioEditor/AudioEditorWording.swift, TextMouth/Views/Reader/ReaderView.swift, TextMouth/ViewModels/ReaderViewModel+CloudDownload.swift -->
@@ -297,7 +297,7 @@ AsyncBridge (Base/AsyncBridge.swift): lets synchronous parsing and analysis wait
 The work runs at the waiter's priority or .medium, whichever is higher (waitPriority(for:)), so no thread waits on work of lower priority (#1581).
 waitForResult(timeLimit:cancelledBy:of:) ends the wait after a limit (ST07):
 - the detached task is cancelled, so work that follows cancellation ends, and work that ignores it finishes on its own and stores its late result where nobody reads it;
-- TimeLimitExceeded is thrown ("Reading the audio took longer than 5 minutes, so TextMouth stopped waiting for it.");
+- TimeLimitExceeded is thrown ("Reading the audio took longer than 5 minutes; TextMouth stopped waiting.");
 - and ASYNC_TIME_LIMIT is logged, naming no file or title.
 
 Reading an audio file's tags has AsyncBridge.audioTagsTimeLimit (30 seconds; the import's and the reader's try? fall back to empty tags, and Book Info's LibraryBookInfoReader falls back to the metadata the library keeps).

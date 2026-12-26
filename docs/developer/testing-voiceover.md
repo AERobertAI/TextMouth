@@ -102,9 +102,9 @@ The research page holds the runs and the times.
 ## The formatted text tests
 <!-- id: voiceover-tests-formatted-text; keys: FormattedTextVoiceOverUITests, formatted-hold, formatted-follow, Current location, B58, currentLocationWords, wordsWhereVoiceOverIs, requireSound; src: TextMouthiOSUITests/FormattedTextVoiceOverUITests.swift, TextMouthiOSUITests/VoiceOverProbeRecord.swift, TextMouthiOSUITests/TextMouthUITestCase.swift, Scripts/agents/runner_voiceover_probe.py; status: incomplete; issues: FU46 -->
 
-`FormattedTextVoiceOverUITests` has FR78 phase 2's two tests on the iPhone's formatted text, phase 3's test of its structure, phase 4's test of a web link, and B58's pause test.
+`FormattedTextVoiceOverUITests` has FR78 phase 2's two tests on the iPhone's formatted text, phase 3's test of its structure, phase 4's test of a web link, B58's pause test, and three tests of a long page's cost.
 They follow the probe's rules above, and the two of phase 2 and the pause test press Play, which sounds, so they also need the runner's leave to sound; a run asks for both by hand: `"classes": ["FormattedTextVoiceOverUITests"]` and `"voiceover_probe": true`, through `github_run.run_remotely`.
-Each test writes its calls as `VOPROBE formatted-hold`, `VOPROBE formatted-follow`, `VOPROBE formatted-pause`, `VOPROBE formatted-structure`, or `VOPROBE formatted-links` lines in `ios-ui.log`, which the result keeps whether the test passes, fails, or never ends.
+Each test writes its calls as `VOPROBE formatted-hold`, `VOPROBE formatted-follow`, `VOPROBE formatted-pause`, `VOPROBE formatted-structure`, `VOPROBE formatted-links`, or `VOPROBE formatted-size` lines in `ios-ui.log`, which the result keeps whether the test passes, fails, or never ends.
 The tests that play fail by name on any "Current location" VoiceOver says while the book plays (`currentLocationLines`).
 The page marks a paragraph only while the book rests, since a mark that went with the speech made VoiceOver say it once a paragraph ([Following the speech](../architecture/formatted-text.md#following-the-speech)).
 
@@ -132,6 +132,8 @@ The page marks a paragraph only while the book rests, since a mark that went wit
   It asserts that the question appeared with its title, that it closed, and that TextMouth stayed in front.
   Run 48279232577 (iPhone 17, iOS 27.2) passed, and what VoiceOver said is in [the page](../architecture/formatted-text-links.md#web-links).
   After Cancel VoiceOver was on the word before the link, and the test only records that (FU46).
+- `testVoiceOversTimeInAUsualChapter`, `testVoiceOversTimeInTheLongestPageShownToday`, and `testVoiceOversTimeInALongBooksPage` (the size tests) time how long a page takes to show and VoiceOver to move from paragraph to paragraph in it.
+  They assert only that VoiceOver got through the moves; the times are for a person to read.
 - `currentSpeech` gives only the last thing VoiceOver said, and after a pause that may be "Current location", which names no element.
   So a test finds VoiceOver's place by moving: a move answered by "Current location" alone is read again by a move back and a move forward (`wordsWhereVoiceOverIs`), twice at most.
 - The service moves VoiceOver and reads its words, and has no call for a double tap or the two-finger double tap, so a paragraph's press, a part button's press, and Play from VoiceOver's place stay hand checks; the links test uses the element's own double tap instead.

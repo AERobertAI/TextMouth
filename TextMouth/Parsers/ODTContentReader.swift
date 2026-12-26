@@ -335,8 +335,9 @@ package final class ODTContentReader: ODTXMLReader {
     /// The variable fields that `text:display="none"` hides.
     private static let variableFields: Set<String> = ["text:variable-set", "text:user-field-get", "text:variable-input"]
 
-    /// Whether the element `name` and everything in it is left unread.
-    private static func isSkipped(_ name: String, _ attributes: [String: String]) -> Bool {
+    /// Whether the element and everything in it is left unread, in a
+    /// document's body and on its printed master pages alike.
+    static func isSkipped(_ name: String, _ attributes: [String: String]) -> Bool {
         switch name {
         // Comments, the tracked changes (a deletion's text lives there),
         // a note's mark, and the number a heading or list item shows (the

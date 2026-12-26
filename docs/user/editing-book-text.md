@@ -11,9 +11,11 @@ What this page says of the text, of saving, and of a save TextMouth can't take h
 - Save in the editor is the save: TextMouth takes it at once, and the editor closes when the text is taken.
 - The explanation the Mac gives in an alert stands above the text, the first time.
 - A save that can't be taken leaves its reason above the text and the text in the editor, to mend and save again.
-  content.md goes back at once to the text TextMouth last took, so the book opens as it did; the copy kept beside content.md stays.
+  TextMouth tries at once to put the text it last took back in content.md, leaving a newer change alone.
+  VoiceOver says whether a copy of the refused edit was kept.
+- If TextMouth ends in the middle of a Save, the text from before it is still the book's, or is under [Kept Copies](kept-copies.md).
 - When the book is replaced by a new copy or removed while the editor is open, Save says what the Mac says as Edit Text stops, and takes nothing; the text stays in the editor, to copy.
-- Changes you have not saved are kept on the iPhone, so iOS ending TextMouth in the background loses none of them; the editor opens on them the next time.
+- If iOS ends TextMouth in the background, the editor opens on the [draft it could keep](reader-on-iphone.md#the-editor) the next time.
 - A text larger than the editor takes is not opened.
 - There is no Edit Text With…: the iPhone has one editor.
 
@@ -137,8 +139,19 @@ VoiceOver says which, as in "Text not updated: the edited transcript of Moby-Dic
 Put it back and save again; the book keeps its old text until then." and "Text not updated: the edited transcript of Moby-Dick adds words to a chapter with no speech, where they can't be kept.
 Remove them and save again; the book keeps its old text until then.", each followed by where the copy was kept.
 When the transcript changed too, as when the book was transcribed again on another Mac, the edit isn't taken either, and is kept the same way; the book's text is written from that transcript again the next time the book opens.
+A save made while TextMouth is still taking the one before it is never written over: TextMouth takes it next, or keeps it under [Kept Copies](kept-copies.md) and says so.
 An edit saved while TextMouth is closed, or outside Edit Text, is replaced the next time the book opens by the text written from the transcript, after TextMouth keeps it beside content.md.
 An audiobook without a transcript has no text to edit: transcribe it first.
+
+## Times in a transcript's text
+<!-- id: book-text-transcript-times; keys: <!-- time:, milliseconds, paragraph start, time comment, Text not updated; src: TextMouth/Parsers/TranscriptTextIndex.swift, TextMouth/Services/TranscriptTextBuilder.swift, TextMouth/Services/TranscriptEdit.swift, TextMouth/Models/BookTextEditWording.swift -->
+
+Before each paragraph of a transcript's text stands a line such as `<!-- time: 65000ms -->`, which says that the paragraph starts 65,000 milliseconds, or 65 seconds, into the audiobook.
+TextMouth never speaks these lines, and the reader doesn't show them; [an export with times](exporting-captions.md#markdown-or-plain-text-with-each-paragraphs-time) is made from them.
+Leave them as they are.
+When you save, TextMouth writes them anew and puts back one you deleted; if it can't match your paragraphs to the transcript, it leaves every line as you saved it.
+A line whose closing `-->` is missing would hide the words after it, so such a save isn't taken: "Text not updated: the edited transcript can't be laid over the audiobook's audio."
+An older transcript has no such lines until its text is next written, as when you save an edit, clean it up, or transcribe the book again.
 
 ## Backslashes in a transcript's text
 <!-- id: book-text-transcript-backslashes; keys: escape, curly quote, ellipsis, Markdown characters; src: TextMouth/Services/TranscriptTextBuilder.swift -->

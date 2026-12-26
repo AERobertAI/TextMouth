@@ -1,8 +1,29 @@
+import Combine
 import XCTest
 @testable import TextMouthBase
 @testable import TextMouth
 @testable import TextMouthSearch
 @testable import TextMouthParsers
+
+extension XCTestCase {
+    /// Search in Book and Search Library both cancel a pending task as
+    /// their screen closes. A separate delayed callback could still speak
+    /// after that task ended, so listen past the phone's full typing pause.
+    @MainActor
+    func waitForCancelledPhoneSearch(
+        _ task: Task<Void, Never>, file: StaticString = #filePath, line: UInt = #line
+    ) async throws {
+        XCTAssertTrue(task.isCancelled, "Leaving did not cancel the pending search", file: file, line: line)
+        let ended = expectation(description: "The cancelled search ended")
+        ended.assertForOverFulfill = false
+        Task {
+            await task.value
+            ended.fulfill()
+        }
+        await fulfillment(of: [ended], timeout: 10)
+        try await Task.sleep(for: .milliseconds(1_400))
+    }
+}
 
 /// The phone's Search in Book, in the parts the Mac's test host can run: its
 /// words, what each result's row says, and the model that runs its searches
@@ -188,13 +209,17 @@ final class PhoneBookSearchTests: XCTestCase {
 
     // MARK: - The Model
 
+    /// The pause in typing that the tests of what a search finds give their
+    /// models, in place of the phone's second.
+    private static let shortPause: Duration = .milliseconds(10)
+
     /// The model searches the book's chapters in reading order, lists what it
     /// found with the Mac's counts, and says the status once, when the search
     /// has run: after the typing pause, not at each letter.
     func testTheModelSearchesTheBookAndSaysTheCountOnce() async throws {
         var said: [String] = []
         let model = Self.source(chapters: ["The ferry left late.", "Nobody minded the ferry."])
-            .makeModel { said.append($0) }
+            .makeModel(typingPause: Self.shortPause) { said.append($0) }
 
         // Typed a letter at a time, faster than the pause.
         for typed in ["f", "fe", "fer", "ferry"] {
@@ -208,30 +233,39 @@ final class PhoneBookSearchTests: XCTestCase {
         XCTAssertEqual(said, ["2 matches"], "One count, for the final text")
     }
 
-    /// Nothing is searched or said while typing has paused for less than a
-    /// second: after 0.6 seconds the model is still waiting, and the Mac's
-    /// quarter second would already have said the count. Then the count comes.
+    /// Watch every result, count and change away from searching. A single
+    /// look at 600 ms misses a count at 700 ms and can itself run late.
     func testNothingIsSaidUntilTypingHasPausedForASecond() async throws {
-        var said: [String] = []
-        let model = Self.source(chapters: ["The ferry left late."]).makeModel { said.append($0) }
+        var said: [(words: String, time: ContinuousClock.Instant)] = []
+        let model = Self.source(chapters: ["The ferry left late."]).makeModel { said.append(($0, .now)) }
+        // A slow search could hide a shorter configured interval.
+        XCTAssertEqual(Mirror(reflecting: model).descendant("debounceInterval") as? Duration, .seconds(1))
 
+        let earliest = ContinuousClock.now.advanced(by: .seconds(1))
         model.query = "ferry"
-        try await Task.sleep(for: .milliseconds(600))
-
         XCTAssertEqual(model.status, .searching, "The search ran before typing had paused for a second")
         XCTAssertEqual(model.results, [])
-        XCTAssertEqual(said, [], "A count was said before typing had paused for a second")
-
+        let status = model.$status.sink { value in
+            if value != .searching { XCTAssertGreaterThanOrEqual(ContinuousClock.now, earliest, "The search ended early") }
+        }
+        let results = model.$results.sink { rows in
+            if !rows.isEmpty { XCTAssertGreaterThanOrEqual(ContinuousClock.now, earliest, "Results appeared early") }
+        }
+        defer {
+            status.cancel()
+            results.cancel()
+        }
         await model.searchTask?.value
         XCTAssertEqual(model.status, .found(count: 1))
-        XCTAssertEqual(said, ["1 match"])
+        XCTAssertEqual(said.map(\.words), ["1 match"])
+        XCTAssertGreaterThanOrEqual(try XCTUnwrap(said.first?.time), earliest, "The count was said early")
     }
 
     /// A word not in the book says "No matches", with no results, and a
     /// pattern that isn't a regular expression says why, with none.
     func testTheModelSaysNoMatchesAndInvalidPatterns() async throws {
         var said: [String] = []
-        let model = Self.source(chapters: ["The ferry left late."]).makeModel { said.append($0) }
+        let model = Self.source(chapters: ["The ferry left late."]).makeModel(typingPause: Self.shortPause) { said.append($0) }
 
         model.query = "harbor"
         await model.searchTask?.value
@@ -253,7 +287,7 @@ final class PhoneBookSearchTests: XCTestCase {
     func testMatchCaseSearchesAgainForTheTextsOwnLetters() async throws {
         var said: [String] = []
         let model = Self.source(chapters: ["Ferry lights. The ferry left late.", "FERRY, said the sign."])
-            .makeModel { said.append($0) }
+            .makeModel(typingPause: Self.shortPause) { said.append($0) }
         XCTAssertFalse(model.matchCase, "Match Case is on before anyone turned it on")
 
         model.query = "ferry"
@@ -286,9 +320,10 @@ final class PhoneBookSearchTests: XCTestCase {
         let model = Self.source(chapters: ["The ferry left late."]).makeModel { said.append($0) }
 
         model.query = "ferry"
-        let pending = model.searchTask
+        let pending = try XCTUnwrap(model.searchTask)
         model.cancelSearch()
-        await pending?.value
+        XCTAssertNil(model.searchTask, "Leaving left the search under way")
+        try await waitForCancelledPhoneSearch(pending)
 
         XCTAssertEqual(said, [])
         XCTAssertEqual(model.results, [])

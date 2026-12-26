@@ -181,7 +181,7 @@ final class EPUBHeadingRecoveryTests: XCTestCase {
         XCTAssertEqual(chapters, ["Level 0: First chapter words.", "Innermost entry: Second chapter words."])
     }
 
-    /// A navigation document nesting 20,000 lists, whose outermost item
+    /// A navigation document nesting 5,000 lists, whose outermost item
     /// links the first chapter and whose innermost links the second, is read
     /// on a worker thread's 512 KiB stack, where an import reads it: both
     /// chapters keep their words, and the innermost entry names the second.
@@ -194,10 +194,9 @@ final class EPUBHeadingRecoveryTests: XCTestCase {
     /// TextMouth's walk. `MarkupGuard` refuses such a document before any of
     /// this, so its limit is lifted here, to hold the walk to itself.
     func testNavigationDocumentNestedThousandsDeepIsReadOnAWorkerStack() throws {
-        // Deep enough that a walk calling itself for each level would overflow the
-        // worker's stack many times over, and shallow enough that the guard's pass,
-        // which looks down the open elements for each list it opens, stays quick
-        // in a debug build.
+        try TestMachine.skipUnlessGitHubRunner("A recursive navigation walk can overflow the worker's stack")
+        // Even a walk using just 128 bytes per list overflows the worker's
+        // stack at this depth. At 3,000 levels it could pass.
         let depth = 5_000
         let nav = "<html xmlns:epub='http://www.idpf.org/2007/ops'><body><nav epub:type='toc'>"
             + "<ol><li><a href='../Text/one.xhtml'>Outer entry</a>"

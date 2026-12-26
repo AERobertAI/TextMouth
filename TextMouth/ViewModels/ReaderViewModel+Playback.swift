@@ -3303,8 +3303,9 @@ extension ReaderViewModel {
 
     /// How long a finished book waits after announcing the next one before
     /// asking for it, so VoiceOver can begin "Starting: <title>" before the
-    /// next book's window takes focus.
-    static let continueToNextBookDelay: TimeInterval = 0.5
+    /// next book's window takes focus. Each reader keeps the delay it waits
+    /// (`nextBookDelay`).
+    nonisolated static let continueToNextBookDelay: TimeInterval = 0.5
 
     /// Hand listening over from this finished book to the book
     /// `nextBookID`, titled `title`, which `askForNextBook` then asks for:
@@ -3376,7 +3377,7 @@ extension ReaderViewModel {
             askingWith: askForNextBook
         )
         nextBookHandOver = handOver
-        DispatchQueue.main.asyncAfter(deadline: .now() + Self.continueToNextBookDelay) {
+        DispatchQueue.main.asyncAfter(deadline: .now() + nextBookDelay) {
             handOver.askForNextBookIfNotYetAsked()
         }
         #if os(iOS)

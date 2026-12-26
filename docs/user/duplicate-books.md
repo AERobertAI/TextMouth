@@ -15,12 +15,17 @@ How books are added is in [Adding books](adding-books.md).
 - It asks the same when a book was added from the very file you chose, though the file has changed since, or from the same web address.
 - A ZIP is kept, whatever After Importing a Book says, when a book in it was skipped and TextMouth couldn't make sure that your library has all of it.
   That holds when the copy in your library is in the cloud or can't be read, or when the ZIP holds a TextMouth package (.tmb), whose place, bookmarks and edits may differ.
+  It holds for a DAISY or BARD braille book too, since TextMouth compares most of its files by name and size only.
   The alert at the end says so.
 - After Keep Both or Replace Existing, VoiceOver waits for the last question to close before saying that the import finished.
   The same announcement includes any details about earlier text kept, a transcript left out or chapters named.
   You may hear a count for several books, as in "Imported 2 books."
   The question's Cancel discards the new copy without a finish announcement.
 - A feed's episode or article holding the same file doesn't count.
+
+### What the duplicate question says
+<!-- id: duplicate-question-words; keys: matches, Replacing keeps, Trash, hint, transcript file, recording, incomplete copy; src: TextMouth/Models/ImportDecision.swift, TextMouth/Views/Library/ImportDecisionSheet.swift -->
+
 - The question says which file matches which book, as in "“Moby-Dick.epub” matches “Moby-Dick”, already in your library.
   Replace the existing copy, or keep both as separate books?", and then, after a blank line, what Replace Existing keeps of the existing copy and where its files go:
   - For a text book: "Replacing keeps the existing copy's reading position and bookmarks, moved to their words in the new text where found, and its settings, folder, and place on the reading list.
@@ -34,8 +39,10 @@ How books are added is in [Adding books](adding-books.md).
     - Replaced: "Replacing keeps the existing copy's reading position, bookmarks, settings, folder, and place on the reading list.
       The transcript file found beside the new copy's audio replaces the existing copy's transcript.
       Edits of its audio or of its manifest are not kept."
-  - For a book read aloud from text whose new copy is an EPUB [imported as its narration](what-textmouth-reads.md#epub-books-with-a-recorded-narration), or a DAISY audio book with timed words: "The new copy plays the book's own recording instead of reading it aloud from text."
-    Replacing keeps the reading position and the bookmarks with their notes, moved to where the recording reads those words or the nearest ones, and the folder and place on the reading list, but not the settings.
+  - For a book read aloud from text whose new copy is an EPUB [imported as its narration](what-textmouth-reads.md#epub-books-with-a-recorded-narration), or a DAISY audio book with timed words: "The new copy plays the book's recording.
+    Replacing the text copy moves your reading position and bookmarks to matching words or estimated times.
+    You keep your bookmark notes, folder and place on the reading list.
+    Settings for this book don't carry over."
   - When otherwise one copy is played from a recording and the other is read aloud from its text, as a DAISY book without timed words is.
     "One copy is played from a recording and the other is read aloud from text, so replacing keeps only the existing copy's folder and place on the reading list, not its reading position, bookmarks and their notes, or settings."
   - Look for replaced edits in [Kept Copies](kept-copies.md).
@@ -44,7 +51,7 @@ How books are added is in [Adding books](adding-books.md).
   - An incomplete copy adds "The copy just imported is incomplete." and what it lacks.
 - The Replace Existing button's hint says "Puts the new copy in place of the one already in the library, keeping the existing copy's reading position, bookmarks, and settings."
   And, for a recording and a text, "Puts the new copy in place of the one already in the library, keeping only the existing copy's folder and place on the reading list."
-  For a narrated EPUB in place of a text, it ends "keeping the existing copy's reading position and bookmarks."
+  For a recording in place of its text, "Moves your reading position and bookmarks into the recording, estimating times if needed."
 
 ## What Replace Existing keeps
 <!-- id: what-replace-existing-keeps; keys: same ID, carried over, new copy, replaced book; src: TextMouth/Services/DuplicateReplacement.swift -->
@@ -95,14 +102,18 @@ Replace Existing makes the new copy the same book as the existing one, under the
   - Any other audiobook keeps each place at the same time on the recording, never cut short at the old chapter's end, and keeps its skipped headings aside, skipping nothing (see [When a book ends, and your saved places](reader-book-end.md)).
 
 ### Places moved from a text into its recording
-<!-- id: replace-keeps-places-narration; keys: narrated EPUB, nearest words, bookmarks near, position near; src: TextMouth/Services/NarratedPlaces.swift, TextMouth/Services/DuplicateReplacement.swift -->
+<!-- id: replace-keeps-places-narration; keys: narrated EPUB, estimated times, bookmarks moved, approximate position; src: TextMouth/Services/NarratedPlaces.swift, TextMouth/Services/DuplicateReplacement.swift -->
 
-- When a narrated EPUB, or a DAISY audio book with timed words, replaces the same book read from its text, each place goes to the start of the sentence that reads its words, and one whose words the recording leaves out goes to the nearest words it reads.
+- When a narrated EPUB, or a DAISY audio book with timed words, replaces the same book read from its text, each place goes to the start of the sentence that reads its words.
+  One whose words the recording leaves out goes to the nearest words it reads.
+  Where the recording reads none of the text, as in some picture books, each place goes as far into the recording as it was into the text.
   A skipped heading stays skipped where the recording has a heading of the same words.
-- VoiceOver names the places that could only be put near, as in "2 bookmarks are at the nearest words the recording reads, because it doesn't read their own: Bookmark 2 and Bookmark 5."
-  For your place it says "Your reading position is at the nearest words the recording reads, because it doesn't read the ones where you were."
-  A heading you chose to skip that the recording doesn't have is named: "Can't be skipped in the recording, because it has no such heading: …."
-- When TextMouth can't work out where the places are, it replaces nothing: "TextMouth couldn't work out where the new copy's recording reads the places saved in your library's copy, so it left both copies as they are."
+- VoiceOver names the bookmarks whose words weren't found, as in "2 bookmarks moved to estimated times in the recording.
+  Bookmark 2 and Bookmark 5."
+  For your place it says "Your reading position in the recording is approximate."
+  A heading you chose to skip that it can't find is named too, as in "TextMouth couldn't find where to skip “Notes” in the recording."
+- When TextMouth can't work out where the places are, it replaces nothing and says "TextMouth couldn't find your saved places in the recording.
+  Both copies are unchanged."
 - The other way round, a text that replaces a recording keeps neither your place nor your bookmarks, and the question says so.
 
 ### Copies of edited text
@@ -160,6 +171,7 @@ Replace Existing makes the new copy the same book as the existing one, under the
 
 - The existing copy's files are removed only once the library holds the new copy, so a stop at any moment leaves the old book whole, or the new copy with everything carried over.
   - An old copy left beside the new one, or put back from the Trash with Finder, is never added to the library as a second book: its package names the book the new copy now is, and the debug log records an ORPHAN_ID_LISTED line for it at the launch that finds it.
+- When [another book uses the same files](removing-books.md#two-books-that-use-the-same-files), they stay for it, though the question says that they go.
 
 ## While Replace Existing works
 <!-- id: while-replace-existing-works; keys: spinner, Replacing, off the main thread, still carrying out your last answer, changed while being replaced; src: TextMouth/ViewModels/LibraryViewModel+Duplicates.swift, TextMouth/Models/ImportDecision.swift -->
@@ -255,16 +267,19 @@ Replace Existing makes the new copy the same book as the existing one, under the
 - A question that appears while you are working in another window, such as a reader, waits in its Library window without taking focus or speaking.
 
 ### A duplicate's new copy waits in the library
-<!-- id: duplicate-new-copy-waits-library; keys: .awaitingDuplicateAnswer, Duplicate Copies Moved to the Trash, Put Back, unanswered; src: TextMouth/Services/DuplicateReplacement.swift, TextMouth/Models/ImportDecision.swift -->
+<!-- id: duplicate-new-copy-waits-library; keys: .awaitingDuplicateAnswer, Duplicate Copies Moved to the Trash, Put Back, unanswered, Recently Deleted, Recover; src: TextMouth/Services/DuplicateReplacement.swift, TextMouth/Models/ImportDecision.swift, TextMouth/ViewModels/LibraryViewModel+Duplicates.swift, TextMouth/Phone/RecentlyDeletedWording.swift -->
 
 - A duplicate's new copy waits in the library, in a package marked with a hidden file, .awaitingDuplicateAnswer, until you answer.
-- When TextMouth closes with the question unanswered, the first launch more than a day after the question moves the copy to the Trash, whatever Settings says about the Trash, and says so in an alert titled "Duplicate Copies Moved to the Trash".
+- If TextMouth closes before you answer, the copy stays out of the library's lists for at least a day, since another Mac sharing the library may be asking the question.
+- On the iPhone, the first launch more than a day after the question moves the new copy to [Recently Deleted](settings-storage.md#recently-deleted-on-the-iphone).
+  Choose Recover there to add it to your library.
+  The copy stays until you recover it or delete it yourself, whatever Keep Removed Books For says.
+- On the Mac, that launch moves the copy to the Trash, whatever Settings says about the Trash, and says so in an alert titled "Duplicate Copies Moved to the Trash".
   As in "TextMouth moved the new copy of “Moby-Dick” to the Trash, because the question whether to keep it as a duplicate was never answered before TextMouth closed.
   To get it back, open the Trash and choose Put Back."
 - For two or three copies it says, with the titles listed as “A” and “B” for two and “A”, “B”, and “C” for three, "TextMouth moved the new copies of “A”, “B”, and “C” to the Trash, because the questions whether to keep them as duplicates were never answered before TextMouth closed.
   To get them back, open the Trash and choose Put Back.", and for more, "TextMouth moved 4 new copies of duplicate books to the Trash, because the questions whether to keep them as duplicates were never answered before TextMouth closed.
   To get them back, open the Trash and choose Put Back."
-- Until then the copy stays, out of the library's lists, since another Mac sharing the library may be asking the question.
 - The file the copy came from is never deleted.
 
 ### When Keep Both and Replace Existing keep the question

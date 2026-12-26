@@ -178,7 +178,7 @@ class SendTests(MacListCase):
         # send --dry-run refuses 2 pieces (proposing 4), accepts 4 pieces, and accepts a few classes.
         status, said = self.do("send", self.results, "--dry-run", entries=too_big)
         self.assertEqual(status, 1, said)
-        self.assertEqual(said, "mac-list: phone-1 would be cut off: its interface tests are estimated at 47.5 minutes "
+        self.assertEqual(said, "mac-list: phone-1 would be cut off: its interface tests are estimated at 55.0 minutes "
                                "(limit 40), so use at least 4 pieces.\n")
         for ok in (fits, few):
             status, said = self.do("send", self.results, "--dry-run", entries=ok)
@@ -257,6 +257,8 @@ class StatusTests(MacListCase):
         folder = self.results / "run-1" / name / f"part-{name}.1.1.1.1"
         folder.mkdir(parents=True)
         (folder / "part.json").write_text(json.dumps({"name": name, "verdict": verdict, "minutes": 14, "job": 1, "after": []}))
+        # The Finder leaves such a file in a folder it has shown, and it holds no logs.
+        (folder.parent / ".DS_Store").touch()
         return folder
 
     def test_each_mac_and_each_part_has_a_sentence(self):

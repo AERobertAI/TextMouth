@@ -55,7 +55,8 @@ What each format keeps and leaves out is in [Exporting books](../../user/exporti
 
 TextMouth writes both formats itself (FMT29), on both platforms, since Apple's writers make a heading only larger bold text.
 
-- DOCXExportWriter and ODTExportWriter write the package's parts and the styles; DOCXBody and ODTBody make the text, a block at a time.
+- DOCXExportWriter and ODTExportWriter write the package's parts and the styles; DOCXBody and ODTBody make the text, one piece at a time.
+  WordProcessorBlocks hands out the pieces: a block, one item of a list, one row of a table, or at most 4,096 characters of a longer code block or plain paragraph.
   Both bodies are iterators and structs, so ExportZIPFile can go through the text twice, and they collect what the other parts must declare: links and numberings in a .docx, automatic styles in an .odt.
 - WordProcessorLook holds the sizes and indents that RTF shares with them, so a book looks alike in all three.
 - Headings: styles named "heading 1" to "heading 6" with `w:outlineLvl` in a .docx, and `text:h` with `text:outline-level` in an .odt.
@@ -75,8 +76,10 @@ TextMouth writes both formats itself (FMT29), on both platforms, since Apple's w
 
 EPUB, Word, and OpenDocument exports are written through ExportZIPFile.write(to:date:wording:cancellation:afterEachFile:addFiles:).
 
-- It refuses a file already there, writes the parts, and opens the ZIP again in verify(_:holds:cancellation:), which checks the entries, their order, and each one's checksum: ZIPFoundation's extract returns it and leaves its caller to compare.
-  Any failure, or Stop, removes the file.
+- It refuses a name that is taken, and writes the parts to a file beside it, named by a new UUID.
+- It opens that ZIP again in verify(_:holds:cancellation:), which checks the entries, their order, and each one's checksum: ZIPFoundation's extract returns it and leaves its caller to compare.
+- Then the file takes its name, by an exclusive rename, or by an exclusive copy on a volume that has no such rename, so a file that came there meanwhile stays.
+  Any failure, or Stop, removes only the file it wrote itself.
 - Archive.ArchiveError and Data.DataError become a sentence of the writer's FailureWording: not written whole, a full disk, or the system's own words for a read-only volume or a missing permission.
 - add(_:opening:pieces:closing:) writes a long part without holding it whole.
   A ZIP names a part's size ahead of its bytes, so the pieces are made twice, once to be counted.
@@ -207,7 +210,7 @@ Liblouis misreads EBAE's italic and bold, so the helper writes them itself after
 - A paragraph that a print page cuts in two (PG15) is two records, so one part can fall back while the other keeps its signs.
 
 ### American and British braille, mended
-<!-- id: braille-mended-cells; keys: mend_cells, mend_addresses, print_rules, letter sign, pound sign, EBAE export, British export, B169; src: TextMouthBraille/TextMouthBrailleLibrary.c, TextMouthProductionTests/BrailleExportSignsTests.swift -->
+<!-- id: braille-mended-cells; keys: mend_cells, mend_addresses, mend_stammers, print_rules, letter sign, EBAE export, British export, B169; src: TextMouthBraille/TextMouthBrailleLibrary.c, TextMouthProductionTests/BrailleExportSignsTests.swift -->
 
 liblouis breaks some rules of American (EBAE) and British braille, so the helper puts its cells right after it has written them (`mend_cells`, B169).
 `print_rules` tells the two codes' tables by what they write for a short text.
@@ -216,6 +219,8 @@ UEB's have cures of their own for "ing" and the closing single quotation mark (`
 - The letter sign, after which the word is spelled out: letters right after a number have it, since "5a" came out as "51".
   An ending such as "4th" has none (`is_ending`), nor in British braille the s of "1930s" or a capital.
   After a hyphen or a slash each code's own rules say which letters have it, as in "300-cab" but not in "40-acre"; the file's comments cite them.
+- Stammered words, "w-will", and words spelled aloud, "s-t-o-p" (`mend_stammers`, B219): liblouis gives their letters letter signs and their words whole-word signs, "w-w", and the rules have neither (EBAE's Rule II.13, British 8.13).
+  A word drawn out, "so-o-o", is written in its letters too (B324).
 - The pound sign in American braille: liblouis writes the number sign for it.
 - The marks . , ; : ! ? inside a word in American braille: each has its own cell, as in "a.m." and "p.12", where liblouis writes those of computer braille or a decimal point.
   A mark that begins a word, after a dash, a hyphen or a slash too, stays as liblouis writes it: its own cell would read as "dis" there.
@@ -232,7 +237,11 @@ UEB's have cures of their own for "ing" and the closing single quotation mark (`
   - Every table: a braille cell in the print is written as itself (B283).
   - Contracted British: the 33 shortforms keep their cells inside longer words, "greatest" and "afterwards", but where rule 8.7.3 or the rule book's own list of words (Appendix III, "acrosses") spells them (B282).
     The two platforms' tables differed there.
+    And "sheart" begins with the cells of its own letters, "d-disheartened": the table has an f there, a typing error that liblouis 3.40.0 has too (B324).
   - Contracted American: "hafnium", and "Ch 5" without a period (B277).
+  - Contracted Korean: "com" of an English word after a dash or a nonbreaking hyphen, spelled out (B324).
+  - Tables that write some marks of print with eight dots, or Bashkir's own capitals: the six-dot cells that the same table, or liblouis 3.39's, has for them elsewhere (B316).
+- A table whose sign for an unknown character has eight dots, as the Swedish, Sami, and Lithuanian ones have, gets the character's code instead (`spell_unknown_characters`, B316).
 
 ### Braille layout and options
 <!-- id: braille-layout-options; keys: BrailleLayout, BraillePageFormat, BraillePrintPageNumber, showsPrintPages, BrailleLineEnd, BrailleFileCode, replacedTable, BrailleTablePicker; src: TextMouth/Services/BrailleLayout.swift, TextMouth/Services/BraillePrintPageNumber.swift, TextMouth/Services/BrailleDocumentWriter.swift, TextMouth/Views/Export/BrailleExportOptionsView.swift, TextMouth/ViewModels/BookExportModel.swift, TextMouth/Views/Export/BookExportSheet.swift -->

@@ -293,7 +293,7 @@ final class OnDiskContractTests: XCTestCase {
             "feedRefreshAlert", "feedNotifications", "logLocation", "transcriptionLocale",
             "offerTranscriptionAfterImport", "brailleTable", "brailleFileCode",
             "leadingArticles", "pictureReading", "pictureDescriptionInstructions", "namesSpreadsheetColumns",
-            "showsNarratorInLibraryRows", "readsHeadersAndFooters", "readsDocumentComments",
+            "showsNarratorInLibraryRows", "readsHeadersAndFooters", "readsDocumentComments", "readsSlideNumbers",
         ]
         XCTAssertEqual(
             Set(object.keys),
@@ -358,10 +358,9 @@ final class OnDiskContractTests: XCTestCase {
             // key, read leniently; an older TextMouth keeps it among a row's unknown keys (V04), and
             // reads the book's tables with spaces whenever it reads the book's file again.
             "tableReading",
-            // DR15 and DR16: what is read of a document's margins ("headersAndFooters", "comments", "both", or
-            // "neither"), written only for a document read with a switch on, or read again since. An optional
-            // key, read leniently; an older TextMouth keeps it among a row's unknown keys (V04), and reads the
-            // text alone whenever it reads the book's file again.
+            // DR15 and DR16. The book's choices of headers and footers, comments and slide numbers.
+            // A book that never left the original reading still omits this key. An older TextMouth
+            // keeps it among a row's unknown keys (V04) and uses its own reading for a rebuild.
             "marginReading",
             // FR110 and FR114: the book's series, its number there, and its narrator, with the names of those
             // the person typed, written only for a book that has one. An optional key, read leniently; an
@@ -950,6 +949,7 @@ final class OnDiskContractTests: XCTestCase {
         config.namesSpreadsheetColumns = true
         config.readsHeadersAndFooters = true
         config.readsDocumentComments = true
+        config.readsSlideNumbers = false
         config.showsNarratorInLibraryRows = true
         config.libraryViews = LibraryViewDefinitionList.shipped.fileEntries
         return config

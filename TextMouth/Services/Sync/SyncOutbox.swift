@@ -1,4 +1,5 @@
 import Foundation
+import TextMouthBase
 
 // MARK: - The Outbox (FR43, section 4)
 
@@ -78,7 +79,7 @@ struct SyncOutbox: Sendable {
             incarnation: device.incarnation, seq: seq, kind: kind, count: entries.count, entries: entries
         )
         try local.prepare()
-        try SyncFormats.encode(file).write(to: fileURL(seq, kind), options: .atomic)
+        try SavedFile.write(SyncFormats.encode(file), to: fileURL(seq, kind))
         device.lastSeq = seq
         index.items.append(.init(seq: seq, kind: kind, count: entries.count, state: .written, confirmed: false, copiedAt: nil))
         try local.saveDevice(device)
@@ -219,12 +220,13 @@ struct SyncOutbox: Sendable {
     }
 
     /// Reads the upload state of each copied file, marking those uploaded.
-    /// Where the drive reports nothing the copy counts as sent (section 4,
+    /// Where the drive reports nothing a copy still in the folder counts as sent (section 4,
     /// step 7). A failed upload stays copied, counted as waiting; the first
     /// failure is returned so the status can say why.
     @discardableResult
     mutating func refreshUploads(in deviceFolder: URL, using access: any SyncFolderAccess) throws -> SyncProblem? {
         var problem: SyncProblem?
+        var present: Set<String>?
         for position in index.items.indices where index.items[position].state == .copied {
             let item = index.items[position]
             let name = SyncNames.changeFile(seq: item.seq, kind: item.kind)
@@ -233,7 +235,15 @@ struct SyncOutbox: Sendable {
                 index.items[position].state = .uploaded
                 index.items[position].confirmed = true
             case .notReported:
-                index.items[position].state = .uploaded
+                // A copy that disappeared after the move has no upload flags either. Check the folder once
+                // for all such files, including cloud stand-ins, and let quit retry any missing copy (B299).
+                if present == nil { present = Set(try access.list(deviceFolder).map(\.name)) }
+                if present?.contains(name) == true {
+                    index.items[position].state = .uploaded
+                } else {
+                    index.items[position].state = .written
+                    index.items[position].copiedAt = nil
+                }
             case .uploading:
                 break
             case .failed(let reason):

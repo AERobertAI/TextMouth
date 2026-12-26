@@ -378,6 +378,9 @@ enum BrailleLayout {
         private let runIndent: Int
         /// Where in `cells` the next line begins.
         private var next = 0
+        /// End of the word being fitted. A long unbroken string may
+        /// span many pages. Search for its following blank only once.
+        private var wordEnd = 0
 
         init(cells: Row, width: Int, firstIndent: Int, runIndent: Int) {
             self.cells = cells
@@ -399,15 +402,17 @@ enum BrailleLayout {
             // Whether the line holds a word yet (an indent alone is not one).
             var hasWord = false
             while !isAtEnd {
-                let end = cells[next...].firstIndex(of: BrailleCells.blank) ?? cells.count
-                let word = cells[next..<end]
+                if next >= wordEnd {
+                    wordEnd = cells[next...].firstIndex(of: BrailleCells.blank) ?? cells.count
+                }
+                let word = cells[next..<wordEnd]
                 // The word follows on the line, with a blank cell before it
                 // when the line already has a word.
                 guard line.count + (hasWord ? 1 : 0) + word.count > room else {
                     if hasWord { line.append(BrailleCells.blank) }
                     line.append(contentsOf: word)
                     hasWord = true
-                    next = end + 1
+                    next = wordEnd + 1
                     continue
                 }
                 if hasWord { break }
@@ -539,20 +544,6 @@ enum BrailleLayout {
         }
     }
 
-    /// The letter that `page` braille pages after the one a print page began
-    /// on stand before its number (§1.11.7): "an unspaced a for the first
-    /// continued page, b for the second, etc.", and "double letters, aa, bb,
-    /// etc., when the continuation page number goes beyond z". Nil past zz,
-    /// the last the rule names: no page of print fills 53 braille pages, so
-    /// the book's file gives only some of its pages, and the number of the
-    /// last one it gave would not be true.
-    private static func continuationLetters(forPage page: Int) -> Row? {
-        let (rounds, letter) = (page - 1).quotientAndRemainder(dividingBy: 26)
-        guard rounds < 2 else { return nil }
-        let cell = BrailleCells.cell(forASCII: UInt8(ascii: "A") + UInt8(letter)) ?? BrailleCells.blank
-        return Row(repeating: cell, count: rounds + 1)
-    }
-
     // MARK: Placing blocks on pages
 
     /// Places laid-out blocks on pages, one row at a time.
@@ -611,8 +602,18 @@ enum BrailleLayout {
                    linesNeeded(fromBlockAt: index) > usableLines - current.count {
                     finishPage()
                 }
-                if let start = block.pageStart { beginPrintPage(start, before: block) }
-                if block.blankBefore { addBlank() }
+                // On a four-line sheet with a footer, an unnumbered
+                // indicator, a blank and two lines of text cannot all fit.
+                // Where BF §§1.11.3c and 1.11.4 conflict, keep the text
+                // with the indicator and give up only the necessary blanks.
+                var tightStart = false
+                if let start = block.pageStart {
+                    if current.isEmpty, case .unnumbered = start, block.blankBefore {
+                        tightStart = linesNeeded(fromBlockAt: index) > usableLines
+                    }
+                    beginPrintPage(start, before: block)
+                }
+                if block.blankBefore && !tightStart { addBlank() }
                 // A list item that runs over begins on a page with room for
                 // its first two lines (FMT20, E6). Alone at a page's foot, its
                 // first line would leave its runover at the next page's top,
@@ -622,7 +623,7 @@ enum BrailleLayout {
                 // only a line, as before.
                 if !current.isEmpty, block.linesKeptTogether(width: width) > usableLines - current.count { finishPage() }
                 addText(of: block)
-                if block.blankAfter { addBlank() }
+                if block.blankAfter, !tightStart || !block.isHeading || current.count + 1 < usableLines { addBlank() }
             }
             if !current.isEmpty { finishPage() }
             return pages
@@ -638,9 +639,9 @@ enum BrailleLayout {
         /// can be learned from it.
         private func linesNeeded(fromBlockAt index: Int) -> Int {
             var needed = 0
-            // A blank line is added only below text, so one is already
-            // present at a page's top (an empty page counts as blank).
-            var aboveIsBlank = current.last?.isEmpty ?? true
+            // Only an actual blank line can move below an indicator.
+            // An indicator at the top of an empty sheet needs its own row.
+            var aboveIsBlank = current.last?.isEmpty == true
             for block in blocks[index...] {
                 if block.pageStart != nil {
                     // The blank line above moves below the indicator, for a
@@ -697,7 +698,7 @@ enum BrailleLayout {
                 return shown
             }
             continuations += 1
-            return BrailleLayout.continuationLetters(forPage: continuations).map { $0 + continued } ?? []
+            return BraillePageNumbers.continuationLetters(forPage: continuations).map { Row($0.unicodeScalars) + continued } ?? []
         }
 
         // MARK: Rows

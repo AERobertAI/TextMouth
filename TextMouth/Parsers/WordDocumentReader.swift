@@ -274,10 +274,13 @@ package enum WordDocumentReader {
         // letter or a digit. `margins` are the headers and footers of each
         // section of the main story.
         typealias Segment = (range: Range<Int>, isMain: Bool, commentLead: String?)
-        func write(_ segments: [Segment], includesPages: Bool, margins: [[MarginText]] = []) throws -> (body: String, hasWords: Bool) {
+        func write(
+            _ segments: [Segment], includesPages: Bool, margins: [[MarginText]] = [], previousSize: Int = 0
+        ) throws -> (body: String, hasWords: Bool) {
             var writer = WordHTMLWriter(
                 styles: styles, sections: sections, includesPages: includesPages,
-                outputLimit: Int(DocumentByteLimit.current) * 2, paragraphs: paragraphs, characters: characters,
+                outputLimit: Int(DocumentByteLimit.scaled(by: 2)), previousSize: previousSize,
+                paragraphs: paragraphs, characters: characters,
                 lists: lists, numbersAreWords: speaksListNumbers, fonts: fonts, pictures: pictures, margins: margins
             )
             var charactersWritten = 0
@@ -340,8 +343,8 @@ package enum WordDocumentReader {
             comments = WordComments.shown(
                 of: stories.comments, references: try? fib.range(of: .commentReferences, in: table),
                 texts: try? fib.range(of: .commentText, in: table), authors: try? fib.range(of: .commentAuthors, in: table),
-                in: table, isNotShown: isNotShown
-            ).map { comment -> Segment in (comment.range, false, MarginWording.comment(by: comment.author)) }
+                in: table, leadForAuthor: MarginWording.comment(by:), isNotShown: isNotShown
+            ).map { comment -> Segment in (comment.range, false, comment.lead) }
         }
         var written = try write(segments, includesPages: includesPages, margins: margins)
         if !written.hasWords, pieces.characterCount > textEnd {
@@ -353,8 +356,10 @@ package enum WordDocumentReader {
             written = try write([(main, true, nil)] + everyStory.map { story -> Segment in (story, false, nil) }, includesPages: includesPages)
         } else if !comments.isEmpty {
             // They lie before the endnotes and the text boxes in the file,
-            // and the writer goes forward only: they have a writer of their own.
-            written.body += try write(comments, includesPages: false).body
+            // and the writer goes forward only. The new writer must count
+            // the main text against the same document limit.
+            let previousSize = written.body.utf8.count
+            written.body += try write(comments, includesPages: false, previousSize: previousSize).body
         }
         let body = written.body
 

@@ -35,9 +35,12 @@ enum AudioExportWording {
         case .mp3:
             // Translators: The hint of the MP3 choice of the Convert audio to picker in the Export dialog. %@ is the most chapters an MP3 file can have, 255.
             return InterfaceText.line("audioExport.hint.mp3", "Small files for any player, with at most \(MP3Tag.maximumChapters.interfaceFormatted()) chapters each.")
-        case .appleLossless, .flac:
-            // Translators: The hint of the Apple Lossless and FLAC choices of the Convert audio to picker in the Export dialog: the sound loses nothing.
+        case .appleLossless:
+            // Translators: The hint of the Apple Lossless choice of the Convert audio to picker in the Export dialog.
             return InterfaceText.line("audioExport.hint.lossless", "Large files with all of the sound and with chapters.")
+        case .flac:
+            // Translators: The hint of the FLAC choice of the Convert audio to picker in the Export dialog. %@ is the maximum number of chapters TextMouth writes to a FLAC file, 999.
+            return InterfaceText.line("audioExport.hint.flac", "Large files with at most \(FLACTag.maximumChapters.interfaceFormatted()) chapters each.")
         case .wav, .aiff, .caf:
             // Translators: The hint of the WAV, AIFF, and CAF choices of the Convert audio to picker in the Export dialog. Markers are places marked in a sound file; TextMouth reads them as chapters.
             return InterfaceText.line("audioExport.hint.pcm", "Very large files. Chapters are written as markers, which most players don't show.")
@@ -59,6 +62,33 @@ enum AudioExportWording {
     }
 
     // MARK: Progress
+
+    /// An audio file or its chapter list changed since the dialog opened.
+    /// Reopening the dialog lists the book again.
+    static func changed(_ name: String) -> String {
+        // Translators: Export refused to write audio or a chapter list after a change. %@ is the file's name or the book's title.
+        InterfaceText.line("audioExport.changed", "“\(name)” changed. Close this dialog and try again.")
+    }
+
+    /// A failure is spoken after its output name. When that name
+    /// already identifies the track, avoid reading it twice. A joined
+    /// book or a renamed file still needs the source name in the reason.
+    static func reason(for error: AudioExportError, after name: String) -> String {
+        let file = (name as NSString).lastPathComponent
+        switch error {
+        case .missingTrack(let track) where track == file:
+            // Translators: After the name of an audio track Export could not write because it is missing.
+            return InterfaceText.line("audioExport.named.missing", "The track is missing from the book.")
+        case .changedSource(let source) where source == file:
+            // Translators: After the name of an audio file or book that changed while the Export dialog was open.
+            return InterfaceText.line("audioExport.named.changed", "The audio changed. Close this dialog and try again.")
+        case .unreadableTrack(let track) where track == file:
+            // Translators: After the name of an audio file. Unchanged is the first option of Convert audio to.
+            return InterfaceText.line("audioExport.named.unreadable", "This file can't be converted. Export the audio unchanged instead.")
+        default:
+            return error.localizedDescription
+        }
+    }
 
     /// The progress of an export while its one audio file is converted.
     static var converting: String {

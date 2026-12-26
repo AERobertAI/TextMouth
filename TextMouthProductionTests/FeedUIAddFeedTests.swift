@@ -923,7 +923,7 @@ final class FeedTestWorldTeardownTests: XCTestCase {
     /// line where it begins. One after `//` on its line is in a comment and
     /// is passed over.
     private static func engineMakings(in text: String) throws -> [Int] {
-        guard text.contains("FeedCenter") else { return [] }
+        guard text.holds("FeedCenter") else { return [] }
         let making = try NSRegularExpression(pattern: #"\bFeedCenter\s*(?:\.init)?\s*\(\s*environment\s*:"#)
         let whole = text as NSString
         return making.matches(in: text, range: NSRange(location: 0, length: whole.length)).compactMap { match in

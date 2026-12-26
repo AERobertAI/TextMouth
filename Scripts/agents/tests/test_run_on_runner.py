@@ -66,7 +66,7 @@ class RunnerTestCase(unittest.TestCase):
                    f"sys.stdout.write({printed!r}); sys.stdout.flush()\n"
                    f"time.sleep({sleep})\n"
                    f"sys.exit({status})\n")
-        return lambda areas, classes, derived, log, jobs=3, extra=(): [sys.executable, "-I", "-B", "-c", program, str(log)]
+        return lambda areas, classes, derived, log, jobs=3, extra=(), beside=False: [sys.executable, "-I", "-B", "-c", program, str(log)]
 
     @staticmethod
     def bundle_in(extra):
@@ -186,14 +186,15 @@ class AreaRunTests(RunnerTestCase):
     def test_the_command_gets_the_requests_areas_classes_and_the_runners_jobs(self):
         seen = {}
 
-        def spy(areas, classes, derived, log, jobs=3, extra=()):
-            seen.update(areas=areas, classes=classes, derived=derived, log=log, jobs=jobs, extra=extra)
+        def spy(areas, classes, derived, log, jobs=3, extra=(), beside=False):
+            seen.update(areas=areas, classes=classes, derived=derived, log=log, jobs=jobs, extra=extra, beside=beside)
             return self.child(SUMMARY_PASSED, LOG_PASSED)(areas, classes, derived, log)
 
         with mock.patch.object(test_command, "area_command", spy):
             self.run_main()
         self.assertEqual((seen["areas"], seen["classes"], seen["jobs"]), (["stats"], ["FooTests"], runner.RUNNER_JOBS))
         self.assertEqual(Path(seen["log"]).resolve(), (self.out / "run.log").resolve())
+        self.assertTrue(seen["beside"], "the host-free bundle runs beside the hosted one (TL93)")
 
 
 class GateRulesTests(RunnerTestCase):
@@ -217,6 +218,13 @@ class GateRulesTests(RunnerTestCase):
         name = "TEST_RUNNER_TEXTMOUTH_TYPE_SELECT_PROBE"
         self.assertEqual(runner.runner_environment({"type_select_probe": True})[name], "1")
         for request in ({}, {"type_select_probe": False}):
+            with self.subTest(request=request):
+                self.assertNotIn(name, runner.runner_environment(request))
+
+    def test_the_speech_stop_probes_run_only_when_the_request_asks_for_them(self):
+        name = "TEST_RUNNER_TEXTMOUTH_SPEECH_STOP_PROBES"
+        self.assertEqual(runner.runner_environment({"speech_stop_probes": True})[name], "1")
+        for request in ({}, {"speech_stop_probes": False}):
             with self.subTest(request=request):
                 self.assertNotIn(name, runner.runner_environment(request))
 
@@ -322,6 +330,13 @@ class GateRulesTests(RunnerTestCase):
         self.assertIn("FAILED: no test failed, but xcodebuild never printed ** TEST SUCCEEDED ** in the log",
                       (self.out / "run-summary.txt").read_text())
 
+    def test_one_of_two_runs_side_by_side_that_failed_without_a_test_is_the_reason(self):
+        log = "** TEST EXECUTE FAILED **\nTest Suite 'Selected tests' passed at x\n** TEST EXECUTE SUCCEEDED **\n"
+        with mock.patch.object(test_command, "area_command", self.child("Executed 3 tests, with 0 failures\nFAILED in 5 seconds\n", log)):
+            self.run_main()
+        self.assertIn("FAILED: no test failed, but xcodebuild printed ** TEST EXECUTE FAILED ** in the log",
+                      (self.out / "run-summary.txt").read_text())
+
     def test_a_failed_test_keeps_the_plain_reason_since_the_summary_names_it(self):
         with mock.patch.object(test_command, "area_command", self.child(SUMMARY_FAILED, LOG_PASSED, status=1)):
             self.run_main()
@@ -387,7 +402,7 @@ class StaleCacheTests(RunnerTestCase):
                    f"sys.stdout.write({second_printed!r} if again else {SUMMARY_FAILED!r})\n"
                    "sys.exit(0 if again else 1)\n")
 
-        return lambda areas, classes, derived, log, jobs=3, extra=(): [
+        return lambda areas, classes, derived, log, jobs=3, extra=(), beside=False: [
             sys.executable, "-I", "-B", "-c", program, str(log), self.bundle_in(extra)]
 
     def run_count(self):
@@ -545,7 +560,7 @@ class TimeLimitTests(RunnerTestCase):
     def test_both_commands_get_the_limit(self):
         seen = {}
 
-        def spy_area(areas, classes, derived, log, jobs=3, extra=()):
+        def spy_area(areas, classes, derived, log, jobs=3, extra=(), beside=False):
             seen["area"] = list(extra)
             return self.child(SUMMARY_PASSED, LOG_PASSED)(areas, classes, derived, log)
 
@@ -566,7 +581,7 @@ class TimeLimitTests(RunnerTestCase):
     def test_an_area_run_keeps_its_result_bundle_where_the_workflow_uploads_it_from(self):
         seen = {}
 
-        def spy(areas, classes, derived, log, jobs=3, extra=()):
+        def spy(areas, classes, derived, log, jobs=3, extra=(), beside=False):
             seen["extra"] = list(extra)
             return self.child(SUMMARY_PASSED, LOG_PASSED)(areas, classes, derived, log)
 
@@ -786,7 +801,7 @@ class VoiceOverProbeHookTests(RunnerTestCase):
         self.write_request(request)
         happened = []
 
-        def tests(areas, classes, derived, log, jobs=3, extra=()):
+        def tests(areas, classes, derived, log, jobs=3, extra=(), beside=False):
             happened.append("tests")
             return self.child(SUMMARY_PASSED, LOG_PASSED)(areas, classes, derived, log)
 
@@ -828,7 +843,7 @@ class SizeTrialHookTests(RunnerTestCase):
         self.write_request(request)
         happened = []
 
-        def tests(areas, classes, derived, log, jobs=3, extra=()):
+        def tests(areas, classes, derived, log, jobs=3, extra=(), beside=False):
             happened.append("tests")
             return self.child(SUMMARY_PASSED, LOG_PASSED)(areas, classes, derived, log)
 
@@ -876,6 +891,22 @@ class ShardTests(RunnerTestCase):
         self.assertEqual(sorted(slices[0] + slices[1]), sorted(every))
         self.assertEqual(slices, gates)
 
+    def test_the_hosted_and_the_host_free_classes_are_each_dealt_evenly(self):
+        # A job runs the two beside each other, so it lasts as long as its hosted classes. One deal by the sum would give the
+        # job without LongModuleTests all the hosted classes but one.
+        folders = {**dict.fromkeys(["OneTests", "TwoTests", "ThreeTests", "FourTests"], "TextMouthProductionTests"),
+                   "LongModuleTests": "TextMouthModuleTests", "ShortModuleTests": "TextMouthModuleTests"}
+        known = {name: runner.testkit.HostedClass(name, f"{folder}/{name}.swift", 1, 1) for name, folder in folders.items()}
+        times = {**dict.fromkeys(["OneTests", "TwoTests", "ThreeTests", "FourTests"], 100.0), "LongModuleTests": 200.0}
+        with mock.patch.object(runner.testkit, "mac_test_classes", return_value=known), \
+                mock.patch.object(runner.shard, "load_times", return_value=times):
+            slices = runner.dealt(list(folders), 2)
+            pair = runner.dealt(["OneTests", "ShortModuleTests"], 2)
+        self.assertEqual(sorted(sum(slices, [])), sorted(folders), "every class once")
+        self.assertEqual([len([name for name in one if "Module" not in name]) for one in slices], [2, 2])
+        self.assertEqual([len([name for name in one if "Module" in name]) for one in slices], [1, 1])
+        self.assertEqual(pair, [["OneTests"], ["ShortModuleTests"]], "no job is left without a class")
+
     def test_one_shard_leaves_the_request_alone(self):
         request = {"areas": ["stats"], "classes": [], "full": True}
         self.assertIs(runner.sliced(request, 1, 1), request)
@@ -896,7 +927,7 @@ class ShardTests(RunnerTestCase):
         self.write_request({"areas": ["stats"], "classes": []})
         seen = []
 
-        def spy(areas, classes, derived, log, jobs=3, extra=()):
+        def spy(areas, classes, derived, log, jobs=3, extra=(), beside=False):
             seen.append((areas, classes))
             return self.child(SUMMARY_PASSED, LOG_PASSED)(areas, classes, derived, log)
 

@@ -329,22 +329,26 @@ final class ReaderModeWorkTests: XCTestCase {
     /// grows as the page does: four times the links, about four times the
     /// time, where SwiftSoup's own took sixteen (it copied the index for
     /// every link). Timed, so on GitHub's runner only, the best of three,
-    /// and held to nine times.
+    /// and held to nine times: the first of the long ones within that is
+    /// enough, since the best is then too.
     func testTheIndexByAttributeValueGrowsAsThePageDoes() throws {
         try TestMachine.skipUnlessGitHubRunner("This test compares times")
 
-        /// The seconds the first `[href=...]` selector takes on a page of `count` links to different addresses, the best of three.
-        func seconds(links count: Int) throws -> TimeInterval {
+        /// The seconds the first `[href=...]` selector takes on a page of `count` links to different addresses: the best of
+        /// three, or the first within `bound`.
+        func seconds(links count: Int, within bound: TimeInterval = 0) throws -> TimeInterval {
             let page = "<html><body>" + (1...count).map { "<a href='page\($0)'>\($0)</a> " }.joined() + "</body></html>"
-            return try (1...3).map { _ in
+            var best = TimeInterval.infinity
+            for _ in 1...3 where best >= bound {
                 let document = try MarkupGuard.parse(page)
                 let started = Date()
                 XCTAssertEqual(try document.select("a[href=page1]").size(), 1)
-                return Date().timeIntervalSince(started)
-            }.min() ?? 0
+                best = min(best, Date().timeIntervalSince(started))
+            }
+            return best
         }
         let few = try seconds(links: 6_000)
-        let many = try seconds(links: 24_000)
+        let many = try seconds(links: 24_000, within: 9 * few)
         print("READERSPEED index by attribute value: 6,000 links \(few) s, 24,000 links \(many) s")
         XCTAssertLessThan(many, 9 * few, "four times the links took \(many / few) times as long")
     }
@@ -380,44 +384,59 @@ final class ReaderModeBigPageTests: XCTestCase {
         XCTAssertLessThan(seconds, 300, "a page within the limits took \(seconds) seconds in the test build")
     }
 
-    /// The probe, built as the app's Release build is, measures every layout
-    /// at about 2, 1, 4 and 8 million characters of HTML (`run.py big`), as
-    /// far as 80 seconds go: xcodebuild holds a train's test to 120, so the
-    /// probe is stopped at 95, and the pages it measured by then, those of 2
-    /// million first, are the record. Each page within reader mode's limits
-    /// is held to a wide margin over what the limits promise, and within the
-    /// limits of a search the listener asked for to a wider one. The
-    /// characters counted are the HTML's, more than the text the limits
-    /// count, so a page is held to them early. When the probe measures
-    /// nothing, the test is skipped with its reason, not failed.
-    func testBigPagesInAReleaseBuild() throws {
-        try TestMachine.skipUnlessGitHubRunner("This test builds the probe and searches pages of up to eight million characters")
+    /// Only a successful run can lend the deep pages its executable. A
+    /// failed build may have left a file, even one with execute permission.
+    private static let releaseWork = FileManager.default.temporaryDirectory
+        .appendingPathComponent("TextMouthReaderSpeed-\(UUID().uuidString)", isDirectory: true)
+    private static let measuredProbe = LockedValue<URL?>(nil)
 
-        let work = FileManager.default.temporaryDirectory.appendingPathComponent("TextMouthReaderSpeed-\(ProcessInfo.processInfo.processIdentifier)")
+    /// Discard the class's executable even if a measurement failed.
+    override class func tearDown() {
+        measuredProbe.value = nil
+        try? FileManager.default.removeItem(at: releaseWork)
+        super.tearDown()
+    }
+
+    /// Build the probe, optionally measuring the layouts reader mode admits.
+    private func releaseProbe(_ mode: String, in work: URL) -> CommandResult {
         let script = ReaderModeTestKit.repository.appendingPathComponent("Scripts/test/reader-speed/run.py").path
         // The probe is built and run by the Xcode the tests run under. Without
         // DEVELOPER_DIR, /usr/bin/python3 and xcrun reached the runner's default
         // Xcode (27.1), which failed to load its frameworks there, and the
         // probe never ran (trains 1130-2022 and 1201-0419, status 72).
-        // Train 1201-0438 found the Xcode, and the whole run outran the
-        // 120-second allowance; it now stops itself at 80 and is stopped at 95.
         let developer = ReaderModeTestKit.runningDeveloperFolder()
-        var command = ["/usr/bin/python3", "-I", script, "big", "--work", work.path, "--seconds", "80"]
+        var command = ["/usr/bin/python3", "-I", script, mode, "--work", work.path, "--seconds", "80"]
         if let developer {
             command.insert("DEVELOPER_DIR=\(developer)", at: 0)
         }
-        let result = CommandRunner.run("/usr/bin/env", command, timeout: 95)
+        // The sweep stops at 80 seconds. Its caller stops it at 95, well
+        // inside the 120-second allowance that train 1201-0438 exhausted.
+        return CommandRunner.run("/usr/bin/env", command, timeout: 95)
+    }
+
+    /// The number after `name=` on a probe's line.
+    private func number(_ name: String, in line: Substring) -> Double? {
+        line.split(separator: " ").first { $0.hasPrefix(name + "=") }.flatMap { Double($0.dropFirst(name.count + 1)) }
+    }
+
+    /// The Release probe measures the layouts reader mode admits just under
+    /// two million characters and the news page at four million. Its times
+    /// and memory are held to wide margins.
+    func testBigPagesInAReleaseBuild() throws {
+        try TestMachine.skipUnlessGitHubRunner("This test builds the probe and searches pages of up to four million characters")
+
+        let result = releaseProbe("limits", in: Self.releaseWork)
         print(result.output)
         let lines = result.output.split(separator: "\n").filter { $0.hasPrefix("READERSPEED ") }
         guard !lines.isEmpty else {
+            let developer = ReaderModeTestKit.runningDeveloperFolder()
             let xctest = Bundle(for: XCTestCase.self).bundlePath
             throw XCTSkip("The probe measured nothing here (status \(result.status), timed out: \(result.timedOut), Xcode \(developer ?? "by default"), XCTest at \(xctest)): \(result.output.suffix(600))")
         }
-
-        /// The number after `name=` on a probe's line.
-        func number(_ name: String, in line: Substring) -> Double? {
-            line.split(separator: " ").first { $0.hasPrefix(name + "=") }.flatMap { Double($0.dropFirst(name.count + 1)) }
+        if result.succeeded {
+            Self.measuredProbe.value = Self.releaseWork.appendingPathComponent("reader-speed")
         }
+
         /// Whether a page of `characters` and `elements` is within the limits of a search of pages of up to `longest` characters.
         func within(_ longest: Int, _ characters: Double, _ elements: Double) -> Bool {
             characters <= Double(longest) && elements <= Double(HTMLReaderMode.mostElements * longest / HTMLReaderMode.longestPageCharacters)
@@ -429,15 +448,60 @@ final class ReaderModeBigPageTests: XCTestCase {
                 continue
             }
             // The margins are wide: the limits promise a few seconds and a few hundred MB on the pages they let through,
-            // and a search the listener asked for some ten seconds and under 400 MB. Pages past the limits (the deep
-            // layouts, and the largest sizes) are recorded, and held only to the timeout.
-            guard !line.contains(" nested/"), !line.contains(" deepcjk/") else { continue }
+            // and a search the listener asked for some ten seconds and under 400 MB.
             if within(HTMLReaderMode.longestPageCharacters, characters, elements) {
                 XCTAssertLessThan(milliseconds, 20_000, String(line))
                 XCTAssertLessThan(megabytes, 1_000, String(line))
             } else if within(HTMLReaderMode.longestChosenPageCharacters, characters, elements) {
                 XCTAssertLessThan(milliseconds, 60_000, String(line))
                 XCTAssertLessThan(megabytes, 1_500, String(line))
+            } else {
+                XCTFail("a page past every limit, which holds it to nothing: \(line)")
+            }
+        }
+    }
+
+    /// The old sweep required measurements even for the two layouts reader
+    /// mode refuses. Give them their own time allowance. Together they took
+    /// 22 seconds, more than a full 80-second sweep could safely leave them.
+    func testDeepPagesInAReleaseBuild() throws {
+        try TestMachine.skipUnlessGitHubRunner("This test searches deeply nested pages of two million characters")
+
+        // Reserve 15 seconds for CommandRunner to stop a child and drain its
+        // output, plus five for XCTest, within the train's 120-second limit.
+        let deadline = ProcessInfo.processInfo.systemUptime + 100
+        let probe: String
+        if let measured = Self.measuredProbe.value {
+            probe = measured.path
+        } else {
+            // This test also runs alone, first, or after a failed build.
+            let work = try makeSandboxDirectory("ReaderSpeedDeep")
+            let build = releaseProbe("build", in: work)
+            guard build.succeeded else {
+                XCTFail("Could not build the deep page probe (status \(build.status)): \(build.output.suffix(600))")
+                return
+            }
+            probe = work.appendingPathComponent("reader-speed").path
+        }
+        for (layout, units) in [("nested", 221 * 20), ("deepcjk", 340 * 20)] {
+            let page = "\(layout)/\(units)"
+            let remaining = deadline - ProcessInfo.processInfo.systemUptime
+            guard remaining >= 1 else {
+                XCTFail("No time left to measure \(page)")
+                return
+            }
+            let measurement = CommandRunner.run(probe, ["measure", layout, String(units)], timeout: remaining)
+            print(measurement.output)
+            if measurement.timedOut {
+                XCTFail("Ran out of time measuring \(page)")
+                return
+            }
+            guard measurement.succeeded,
+                  let line = measurement.output.split(separator: "\n").first(where: { $0.hasPrefix("READERSPEED \(page) ") }),
+                  number("characters", in: line) != nil, number("elements", in: line) != nil,
+                  number("extract_ms", in: line) != nil else {
+                XCTFail("No measurement for \(page) (status \(measurement.status)): \(measurement.output.suffix(600))")
+                continue
             }
         }
     }

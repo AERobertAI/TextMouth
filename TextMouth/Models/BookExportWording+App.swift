@@ -210,6 +210,24 @@ extension BookExportWording {
         InterfaceText.line("bookExport.noTimedTranscriptReason", "The book has no timed transcript to write as captions.")
     }
 
+    /// A text writer needs the transcript's Markdown even if its JSON is here.
+    static var noTranscriptTextReason: String {
+        // Translators: Why the transcript could not be exported as text. Markdown is the name of the source format.
+        InterfaceText.line("bookExport.noTranscriptTextReason", "The transcript's Markdown text is unavailable.")
+    }
+
+    /// The selection was still on the screen when the book lost this item.
+    static var noLongerAvailable: String {
+        // Translators: The Export dialog has just named the file or list. It was available when the dialog opened.
+        InterfaceText.line("bookExport.noLongerAvailable", "This item is no longer available to export.")
+    }
+
+    /// A sheet must never refer to another recording after a failed export.
+    static var missingCueAudio: String {
+        // Translators: Why an audiobook's list of chapters could not be exported. CUE is the file format.
+        InterfaceText.line("bookExport.missingCueAudio", "An audio file this CUE sheet needs wasn't exported.")
+    }
+
     /// What the picker's hint says while `format` is chosen: what reads the
     /// format, and how its captions are laid out.
     static func transcriptChoiceHint(for format: TranscriptExportFormat) -> String {
@@ -724,11 +742,13 @@ extension BookExportWording {
         return [InterfaceText.line("audioExport.chaptersLeftOut.all", "Couldn't write the chapters of \(shortList(without)).")] + short
     }
 
-    /// The sentences on the `tracks` missing from an audiobook (B301), before its export: one for each, or, past
-    /// three, one that names the first three and counts the rest.
+    /// The notice before export (B301) names up to three missing tracks
+    /// and counts the rest. Only a single name goes inside quotes.
     static func tracksMissing(_ tracks: [String]) -> String {
-        let named = tracks.count > namesGiven ? [shortList(tracks)] : tracks
-        return SentenceWording.joined(named.map { AudioExportError.missingTrack($0).localizedDescription })
+        guard let first = tracks.first else { return "" }
+        if tracks.count == 1 { return AudioExportError.missingTrack(first).localizedDescription }
+        // Translators: A notice in the Export dialog. %@ lists two or more missing audio track filenames, possibly shortened to the first three and a count of the rest.
+        return InterfaceText.line("audioExport.missingTracks", "The tracks \(shortList(tracks)) are missing from the book.")
     }
 
     /// `names` as a sentence lists them, "A, B, and C"; past three, the first three and how many more there are.

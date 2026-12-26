@@ -35,9 +35,9 @@ enum TextRereadChoice: Hashable, Sendable {
     /// where that switch was turned, or where Redo Text Extraction read its
     /// tables with commas (B26). No choice of Book Information's.
     case tableReading(TableReading)
-    /// A document's file read with this of its margins, its headers and
-    /// footers, its comments, both, or neither (`MarginReading`, DR15, DR16):
-    /// as the Documents switches now say
+    /// A document's file read with its own choices of headers and footers,
+    /// comments and slide numbers (`MarginReading`, DR15, DR16), as the
+    /// Documents switches now say
     /// (`LibraryViewModel.followDocumentSwitches`), or as they did on another
     /// of the listener's devices. No choice of Book Information's.
     case marginReading(MarginReading)
@@ -66,7 +66,12 @@ enum TextRereadChoice: Hashable, Sendable {
         // Any book with a text cache may hold a table. A protected book keeps no text to rewrite (FR41):
         // its re-read refuses, as every re-read of one does, without a look at its file here.
         if case .tableReading = self { return !book.format.isAudio && !book.isFeedItem }
-        if case .marginReading = self { return book.format.margins != .neither && !book.isFeedItem }
+        // Sync can deliver a reading for a previous copy of this book.
+        // Never save an option the current format cannot apply.
+        if case .marginReading(let reading) = self {
+            let supported = book.format.margins
+            return !book.isFeedItem && supported != .neither && reading.intersection(supported) == reading
+        }
         return isOffered(to: book)
     }
 
@@ -447,6 +452,8 @@ extension LibraryViewModel {
                 } }
             } catch where DatalessFiles.isDownloadRefusal(error) {
                 return notDownloaded
+            } catch let kept as EditedTextKept {
+                return .refused(kept.localizedDescription, lasts: true)
             } catch is UnwrittenTextNotKept {
                 return .refused(TextEncodingWording.editNotKeptRefusal(bookTitle: book.title))
             } catch is CommitDropped {
@@ -540,18 +547,19 @@ extension LibraryViewModel {
         // 2. Text TextMouth did not write: left alone where the choice was
         // not made for this book, or kept beside the new text, the copies
         // already there noted first.
-        if choice.leavesEditedText(of: book), try unwrittenText(of: book, access: access) != nil {
+        let leavesEditedText = choice.leavesEditedText(of: book)
+        if leavesEditedText, try hasEditedText(book, access: access) {
             return .refused(BookTextEditWording.keptOnReRead(bookTitle: book.title), lasts: true)
         }
         let copiesBefore = Set(keptTextCopies(of: book))
-        let keptCopy = try keptUnwrittenText(of: book, access: access)
+        let keptCopy = leavesEditedText ? nil : try keptUnwrittenText(of: book, access: access)
         // A reload's copy takes the place of the book's file now, the old
         // file kept aside until the commit, and put back when anything below
         // fails or refuses, so the book is then as it was (FR69).
         let reloaded = try choice.reloadedFile.map { try ReloadedBookFile.install($0, inPlaceOf: book.bookFileURL) }
         // 3. Like a batch, keep both files and the intended digest just before
         // the atomic write. A test's stop leaves the journal for the next launch.
-        let write = MarkdownCacheService.BatchWrite(access: access, requiresJournal: true)
+        let write = MarkdownCacheService.BatchWrite(access: access, requiresJournal: true, leavesEditedText: leavesEditedText)
         var journalStays = false
         var saved = false
         defer {
@@ -560,7 +568,7 @@ extension LibraryViewModel {
         let generated: MarkdownCacheService.GeneratedCache
         do {
             guard let made = try MarkdownCacheService.generateReportedCacheAnalyzeAndStamp(
-                for: &updated, replacingEditedText: true, decidingEncoding: true,
+                for: &updated, replacingEditedText: !leavesEditedText, decidingEncoding: true,
                 adoptingTableCommas: choice.reloadedFile != nil, batch: write
             ) else {
                 reloaded?.putBack()
@@ -751,6 +759,13 @@ extension LibraryViewModel {
             }
         }
         return nil
+    }
+
+    /// A switch leaves both a recorded edit and an editor's unacknowledged
+    /// save alone. After a stop the package record can be ahead of the row.
+    nonisolated static func hasEditedText(_ book: Book, access: MaintenanceFileAccess) throws -> Bool {
+        if BookTextEditSessions.recordedEdit(of: book, access: access) != nil { return true }
+        return try unwrittenText(of: book, access: access) != nil
     }
 
     /// Keeps the text `book`'s content.md holds beside it before the re-read

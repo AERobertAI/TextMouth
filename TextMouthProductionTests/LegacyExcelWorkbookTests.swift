@@ -585,13 +585,12 @@ final class LegacyExcelWorkbookTests: XCTestCase {
 
     func testAStreamWithAnyByteChangedEndsWithAWorkbookOrARefusal() {
         let stream = everyRecordStream()
-        // Each byte in turn becomes 0xFF, then 0x00, then is flipped: lengths
-        // grow past the stream, counts claim what is not there, offsets move.
-        for position in stream.indices {
-            for change in 0..<3 {
+        assertSurvives(BIFFWorkbookBuilder.file(holding: stream, named: "Workbook"), "undamaged")
+        for (position, byte) in stream.enumerated() {
+            for value in LegacyOfficeBytes.damagedValues(of: byte) {
                 var damaged = stream
-                damaged[position] = change == 0 ? 0xFF : change == 1 ? 0x00 : ~damaged[position]
-                assertSurvives(BIFFWorkbookBuilder.file(holding: damaged, named: "Workbook"), "byte \(position), change \(change)")
+                damaged[position] = value
+                assertSurvives(BIFFWorkbookBuilder.file(holding: damaged, named: "Workbook"), "byte \(position) made \(value)")
             }
         }
     }

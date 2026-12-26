@@ -177,7 +177,7 @@ enum PhoneSettingsRow: Hashable, Identifiable {
         case .endOfBook: return Words.endOfBookHint.title
         case .addGestureStep: return MiscellaneousSettingsWording.addStepHint
         case .shareLogs: return PhoneSettingsWording.shareLogsHint
-        case .interfaceLanguage: return InterfaceLanguagePickerWording.hint
+        case .interfaceLanguage: return InterfaceLanguagePickerWording.phoneHint
         case .brailleTable: return PhoneSettingsWording.brailleCodeHint
         case .brailleFileCode: return BrailleSettingsWording.fileCodeHint
         case .exportInterfaceText: return InterfaceTextOverridesWording.exportHint
@@ -559,6 +559,15 @@ struct PhoneSettingsSwitch: Sendable {
         PhoneSettingsSwitch(
             title: DocumentWording.readsComments,
             hint: DocumentWording.readsCommentsHint,
+            showsHintAsCaption: true
+        )
+    }
+
+    /// The choice for slide headings under Documents (DR16).
+    static var readSlideNumbers: PhoneSettingsSwitch {
+        PhoneSettingsSwitch(
+            title: DocumentWording.readsSlideNumbers,
+            hint: DocumentWording.readsSlideNumbersHint,
             showsHintAsCaption: true
         )
     }

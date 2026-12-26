@@ -303,6 +303,8 @@ final class VoiceOverLanding: NSObject {
     static let longestHiding: TimeInterval = 1.5
     /// The text of each window that was hidden last. It may have been shown since.
     private var hiddenTexts: [ObjectIdentifier: HiddenText] = [:]
+    /// Whether a window's wait is just being told of a landing: if the wait ends now, VoiceOver is on a control.
+    private var hearsOfLanding = false
     /// The element VoiceOver stood on when each window's sheet began.
     private var returnPoints: [ObjectIdentifier: WeakElement] = [:]
     /// The sheets whose closing sees VoiceOver back to where it stood, held without keeping them.
@@ -568,15 +570,13 @@ final class VoiceOverLanding: NSObject {
                 }
                 self.move(to: found, in: window)
             },
-            finish: { [weak self, weak window] _ in
+            finish: { [weak self, weak window] isOnTarget in
                 guard let self, let window else { return }
                 self.endCourse(in: window)
                 self.keyboardComes(to: window, after: Self.keyboardDelay)
-                // SwiftUI tells VoiceOver that a text is back, which could break off the name of the control it has just come to: Play, or
-                // another one that the listener has gone on to.
-                if let text = self.hiddenTexts[ObjectIdentifier(window)] {
-                    DispatchQueue.main.asyncAfter(deadline: .now() + Self.keyboardDelay) { text.show() }
-                }
+                // Only where VoiceOver is known to be: on the target, or on another control that a landing has just named. A wait that ends
+                // with a request which VoiceOver hasn't followed yet leaves the text hidden for the landing to come, or for its own time (B303).
+                if isOnTarget || self.hearsOfLanding { self.showHiddenTextSoon(in: window) }
             },
             stillHere: { [weak window] in
                 guard let window else { return false }
@@ -637,6 +637,14 @@ final class VoiceOverLanding: NSObject {
             guard self.courses[key]?.wait === wait || window.firstResponder === window else { return }
             Self.keyboardMover(target, window)
         }
+    }
+
+    /// Lets VoiceOver see the hidden text of `window` again `keyboardDelay` from now, if it has one: VoiceOver has landed on a control. SwiftUI tells
+    /// VoiceOver that a text is back, which sooner could break off the name of the control it has just come to: Play, or another one that the
+    /// listener has gone on to.
+    private func showHiddenTextSoon(in window: NSWindow) {
+        guard let text = hiddenTexts[ObjectIdentifier(window)], text.isHidden else { return }
+        DispatchQueue.main.asyncAfter(deadline: .now() + Self.keyboardDelay) { text.show() }
     }
 
     /// The second request for what `targetElement` finds in `window` is about to be made: the debug log is told that the first wasn't followed, and,
@@ -704,6 +712,8 @@ final class VoiceOverLanding: NSObject {
         // The fallback has no target yet. Any intervening landing takes precedence.
         if delayed.removeValue(forKey: key) != nil { watchListener() }
         guard let course = courses[key] else {
+            // The landing that a request brought after its wait was over.
+            showHiddenTextSoon(in: window)
             // The listener has moved on before the keyboard came: it would take VoiceOver back.
             if Self.voiceOverRuns(), keyboards[key] != nil, let marked = Self.markedElement(in: window), !Self.isSame(element, marked) {
                 keyboards[key] = nil
@@ -712,7 +722,9 @@ final class VoiceOverLanding: NSObject {
         }
         guard let target = course.target(window) else { return end(window) }
         let position = Self.position(element, target: target, in: window)
+        hearsOfLanding = true
         course.wait.landed(position)
+        hearsOfLanding = false
         if courses[key] == nil, position != .target { keyboards[key] = nil }
     }
 

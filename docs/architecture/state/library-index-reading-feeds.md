@@ -54,7 +54,7 @@ The reading list (FR09): books from any folder, in an order the user arranges, a
   And, in edit mode, EditModeBar shows ReadingListCommand.editBarCommands(for:inList:atReadingList:) beside Move.
   It shows those a selection's row would offer, or, with nothing selected, the one the view suggests, acting on no book and so dimmed (Remove at the Reading List, Add elsewhere).
   The commands are worded by ReadingListWording.editBarTitle, editBarLabel(_:count:), which counts the books as Move's label does, and editBarHint, and run through LibraryView's performReadingListCommand.
-  A book row also says, outside the Reading List, "In reading list" (ReadingListWording.inReadingListNote) in its accessibility label, right after the title and author (BookRow.rowAccessibilityLabel), so it is in the same place on every row.
+  A book row also says, outside the Reading List, "In reading list" (ReadingListWording.inReadingListNote) in its accessibility label, right after the title, author, and narrator (BookRow.rowAccessibilityLabel), so it is in the same place on every row.
   The row has no accessibility value.
   At the Reading List, ReadingListOptionsBar shows the options, the Sort menu's one item is ReadingListWording.orderName, checked, the window is titled "Library: Reading List", and an empty list shows ReadingListWording.emptyList as a row.
   Speak Info says a book's place in the list in every view, the brief summary and the full alike (BookInfoFacts.readingListPlace, a ReadingListPlace, which LibraryInfoWording.briefParts(of:) says through readingListNote(_:) after the place note, "In reading list, 3 of 12").

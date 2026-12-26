@@ -7,19 +7,9 @@ import XCTest
 /// and the narrator of an MP3 and an MPEG-4 file (FR110, FR114), and
 /// everything a FLAC file's comments say (B302).
 final class AudiobookTagsAssetTests: XCTestCase {
-    /// The folder of this test's files.
-    private var folder = URL(fileURLWithPath: "/")
-
-    override func setUpWithError() throws {
-        folder = try AudioTestFixtures.makeTemporaryDirectory()
-    }
-
-    override func tearDownWithError() throws {
-        try? FileManager.default.removeItem(at: folder)
-    }
-
     /// An audiobook's own tags, and the customary ones without them.
     func testAnMPEG4FileNamesThem() async throws {
+        let folder = try makeSandboxDirectory("MPEG4 tags")
         let own = folder.appendingPathComponent("Own.m4a")
         try TaggedAudioFixtures.writeMPEG4(to: own, tags: [
             ("©nam", "Tide Tables"), ("©ART", "Odile Banerjee"), ("©wrt", "Somebody Else"),
@@ -42,6 +32,7 @@ final class AudiobookTagsAssetTests: XCTestCase {
     /// own program wrote, and in a copy whose comments have their names in
     /// small letters, as some programs write them (B302).
     func testAFLACFileNamesItsTitleAndAuthor() async throws {
+        let folder = try makeSandboxDirectory("FLAC tags")
         let sample = try Data(contentsOf: FLACCueSheetReaderTests.sample)
         var small = sample
         for name in ["TITLE=", "ARTIST="] {
@@ -57,9 +48,41 @@ final class AudiobookTagsAssetTests: XCTestCase {
         }
     }
 
+    /// Only after reading ARTIST does the reader know the performer is
+    /// the author again. The composer then supplies the narrator. Replace
+    /// comments in the fixture without changing a block's byte count.
+    func testFLACUsesTheAuthorWhenItChoosesTheNarrator() async throws {
+        let folder = try makeSandboxDirectory("FLAC details")
+        let file = folder.appendingPathComponent("Spoken.flac")
+        var bytes = try Data(contentsOf: FLACCueSheetReaderTests.sample)
+        for (old, replacement) in [
+            ("CHAPTER001=00:00:00.000", "GENRE=Audiobook"),
+            ("CHAPTER002=00:00:01.500", "ALBUM=Port Fees"),
+            ("CHAPTER003=00:00:03.000", "DATE=1999"),
+            ("CHAPTER002NAME=Tone 660 Hz - second", "PERFORMER=TextMouth Test"),
+            ("CHAPTER001NAME=Tone 440 Hz", "COMPOSER=Ruth Matos"),
+            ("CHAPTER003NAME=Tone 880 Hz (café)", "SERIES=Harbour Notices"),
+        ] {
+            let range = try XCTUnwrap(bytes.range(of: Data(old.utf8)), old)
+            let padded = replacement.padding(toLength: range.count, withPad: " ", startingAt: 0)
+            guard padded.utf8.count == range.count, padded.hasPrefix(replacement) else {
+                return XCTFail("The comment doesn't fit the fixture")
+            }
+            bytes.replaceSubrange(range, with: padded.utf8)
+        }
+        try bytes.write(to: file)
+        let tags = await AudioPlaybackService.extractFullMetadata(from: file)
+        XCTAssertEqual(tags.artist, "TextMouth Test")
+        XCTAssertEqual(tags.album, "Port Fees")
+        XCTAssertEqual(tags.genre, "Audiobook")
+        XCTAssertEqual(tags.year, "1999")
+        XCTAssertEqual(tags.details, NamedDetails(series: "Harbour Notices", narrators: ["Ruth Matos"]))
+    }
+
     /// An MP3's texts, and its movement, whose frames AVFoundation gives as
     /// bytes alone.
     func testAnMP3NamesThem() async throws {
+        let folder = try makeSandboxDirectory("MP3 tags")
         let own = folder.appendingPathComponent("Own.mp3")
         try TaggedAudioFixtures.writeMP3(to: own, tags: [
             ("TPE1", "Odile Banerjee"), ("TCOM", "Somebody Else"),

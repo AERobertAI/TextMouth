@@ -32,11 +32,6 @@ struct BraillePrintPageNumber: Equatable, Sendable {
         one.lead == other.lead && one.system == other.system && one.first == other.first && one.last == other.last
     }
 
-    /// The most cells a number may take. A line has 18 cells or more, so
-    /// there is always room for a number, two continuation letters, and the
-    /// three blank cells before them.
-    private static let maximumCells = 12
-
     /// The number's cells: the shared part, the first page, and after a
     /// hyphen the last, when it names several (§1.13.1c, Example 1-12:
     /// "IV49-51" is ⠠⠠⠊⠧⠼⠙⠊⠤⠼⠑⠁).
@@ -60,7 +55,7 @@ struct BraillePrintPageNumber: Equatable, Sendable {
             guard let page, page.lead == lead, page.system == system, page.last.value < result.first.value else { break }
             var longer = result
             longer.first = page.first
-            guard longer.cells.unicodeScalars.count <= Self.maximumCells else { break }
+            guard longer.cells.unicodeScalars.count <= BraillePageNumbers.maximumPrintCells else { break }
             result = longer
         }
         return result
@@ -83,7 +78,7 @@ struct BraillePrintPageNumber: Equatable, Sendable {
             guard let label = parts[index] else { return nil }
             let neighbours = [index - 1, index + 1].compactMap { parts.indices.contains($0) ? parts[$0] : nil }
             let number = BraillePrintPageNumber(label, neighbours: neighbours, code: code)
-            return number.flatMap { $0.cells.unicodeScalars.count <= maximumCells ? $0 : nil }
+            return number.flatMap { $0.cells.unicodeScalars.count <= BraillePageNumbers.maximumPrintCells ? $0 : nil }
         }
     }
 

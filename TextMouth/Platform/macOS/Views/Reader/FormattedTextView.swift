@@ -80,11 +80,91 @@ enum ReaderControlsFocus {
 /// which WebKit gives it as VoiceOver comes back into the page from a control
 /// that had it: 28 of 28 on GitHub's Mac. The page told of no focus then, and
 /// in 16 of the 28 AppKit of no landing (B287).
+///
+/// It also keeps VoiceOver's question where the focus is from its page until
+/// the page can answer (B290). AppKit tells VoiceOver of the keyboard as the
+/// view becomes first responder. WebKit tells the page later, after the run
+/// loop's turn (`WebPageProxy::scheduleActivityStateUpdate`), and its web
+/// process answers the question only for a page that knows it is focused
+/// (`WebProcess::accessibilityFocusedUIElement`). A question that came first
+/// left VoiceOver on the page as a whole, "Book content, web content", in
+/// 185 of 279 ways in on GitHub's Mac, and nothing told it of the paragraph
+/// afterwards. So for a keyboard that the app hands over (`takeKeyboard()`)
+/// the view names what had the keyboard before, where VoiceOver knows it to
+/// be, until the page says that it has it (`pageHasKeyboard()`), and then
+/// tells VoiceOver of the keyboard itself.
 final class FormattedTextWebView: WKWebView {
+    /// How long the view waits for the page's word at most, in seconds, before
+    /// it lets VoiceOver's question through: for a page that never tells, as
+    /// one whose script didn't load. A guess with room, not a measured need:
+    /// the page's word that it lost the keyboard was back in the app within
+    /// 0.055 seconds in 225 of 225 ways out.
+    static let longestWaitForPage: TimeInterval = 0.25
+
+    /// What had the keyboard before the app handed it to this view, while the
+    /// page hasn't said that it has it: the view's answer to the question
+    /// where the focus is.
+    private var keyboardsOldPlace: Any?
+    /// Counts the times the keyboard was handed over, so that a wait which
+    /// has run out ends only its own.
+    private var handovers = 0
+
     override func becomeFirstResponder() -> Bool {
         guard super.becomeFirstResponder() else { return false }
         VoiceOverLanding.shared.pageTookFocus(self)
         return true
+    }
+
+    /// The view gives the keyboard away: whoever gets it answers from now on.
+    override func resignFirstResponder() -> Bool {
+        guard super.resignFirstResponder() else { return false }
+        keyboardsOldPlace = nil
+        return true
+    }
+
+    /// Where the keyboard is: its old place until the page has it, then what
+    /// WebKit names, the page's own element. AppKit asks on the main thread,
+    /// but doesn't declare it.
+    nonisolated override var accessibilityFocusedUIElement: Any? {
+        MainActor.assumeIsolated { MainThreadBound(value: keyboardsOldPlace ?? super.accessibilityFocusedUIElement) }.value
+    }
+
+    /// Takes the keyboard in the view's window, for a command of the
+    /// listener's. In the front window, coming from an element outside the
+    /// view, it names that element as the keyboard's place until the page has
+    /// the keyboard, or `longestWaitForPage` is over. A view that has the
+    /// keyboard already has a page that knows, or waits for its word, and a
+    /// window behind another gets no question.
+    func takeKeyboard() {
+        guard let window else { return }
+        guard !FormattedTextView.holdsFocus(self) else {
+            // From a view of WebKit's inside this one, as before.
+            if window.firstResponder !== self { window.makeFirstResponder(self) }
+            return
+        }
+        let oldPlace = VoiceOverLanding.isFront(window) ? window.accessibilityFocusedUIElement : nil
+        handovers += 1
+        // Set before the keyboard moves: nothing may be asked in between.
+        keyboardsOldPlace = oldPlace
+        guard window.makeFirstResponder(self), oldPlace != nil else {
+            keyboardsOldPlace = nil
+            return
+        }
+        let handover = handovers
+        DispatchQueue.main.asyncAfter(deadline: .now() + Self.longestWaitForPage) { [weak self] in
+            if let self, handover == self.handovers { self.pageHasKeyboard() }
+        }
+    }
+
+    /// The page says that it has the keyboard: from here on its web process
+    /// answers VoiceOver. If the view answered in its place until now, it
+    /// tells VoiceOver of the keyboard, as AppKit did too early. Any other
+    /// time this changes nothing, such as when the window comes back to the
+    /// front.
+    func pageHasKeyboard() {
+        guard keyboardsOldPlace != nil else { return }
+        keyboardsOldPlace = nil
+        VoiceOverLanding.keyboardTeller(self)
     }
 }
 
@@ -102,9 +182,14 @@ struct FormattedTextView: NSViewRepresentable {
         coordinator.focusIsInView = { [weak webView] in Self.holdsFocus(webView) }
         coordinator.takeKeyboardFocus = { [weak webView] in
             guard let webView else { return }
-            webView.window?.makeFirstResponder(webView)
+            if let page = webView as? FormattedTextWebView {
+                page.takeKeyboard()
+            } else {
+                webView.window?.makeFirstResponder(webView)
+            }
             VoiceOverLanding.shared.voiceOverComes(into: webView)
         }
+        coordinator.pageHasKeyboard = { [weak webView] in (webView as? FormattedTextWebView)?.pageHasKeyboard() }
         coordinator.pageTookFocus = { [weak webView] in
             if let webView { VoiceOverLanding.shared.pageTookFocus(webView) }
         }

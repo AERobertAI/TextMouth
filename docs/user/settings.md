@@ -13,7 +13,7 @@ Every tab but Text and Library scrolls when it is taller than the window, its gr
 A slider is labelled by its setting alone, as "Default speed" or "Bluetooth disconnect delay", since VoiceOver names the kind of control itself, and the value shown beside a slider is read once, as the slider's value, with its unit.
 
 On the iPhone, Settings is one list of sections, each under a heading that VoiceOver's Headings rotor moves by.
-They are Voice, Navigation, Rewind on Resume, Punctuation Pauses, Text, End of Book, Audiobooks, Sleep Timer, Reading, Braille, Times, Pages, Spreadsheets, Pictures, Transcription, Feeds, Removal Behavior, Storage, Library, Titles, Statistics, Interface Language, About, and Sync.
+They are Voice, Navigation, Rewind on Resume, Punctuation Pauses, Text, End of Book, Audiobooks, Sleep Timer, Reading, Braille, Times, Pages, Documents, Spreadsheets, Pictures, Transcription, Feeds, Removal Behavior, Storage, Library, Titles, Statistics, Interface Language, About, and Sync.
 Shortcuts is a row under Navigation, Views a button under Library, and Titles holds the leading articles and narrator choices (see [Settings: the Library tab](settings-library.md#on-the-iphone) and [Settings: the Shortcuts tab](settings-shortcuts.md#on-the-iphone)).
 Its Feeds section is in [Settings for feeds](feeds-on-iphone.md#settings-for-feeds).
 A row that offers several choices opens them as a list, with the present one selected, and VoiceOver starts on it.
@@ -32,36 +32,40 @@ Four tabs have pages of their own, and this page holds the rest:
 
 The Voice tab, and the iPhone's Voice section, choose the voice, speed, and pitch for books read aloud.
 Voice language shortens the list of voices to one language, or offers them all.
-Preview Voice speaks a sample.
+Preview Voice, which VoiceOver calls "Preview selected voice", speaks a sample.
 Default speed goes from 50 to 650 words per minute, and starts at 200; Default pitch goes from 0.5 to 2, and 1 is the voice's own.
 A book, a feed, a folder, and the Reading List can each have [their own](own-voice-and-speed.md).
 
 ## Skipping, rewinding, and pauses
-<!-- id: skip-rewind-pauses; keys: Skip Controls, Shift+Skip, Rewind on Resume, Rewind to, Smart mode, Minimum pause, Punctuation Pauses, Auto-play after navigation; src: TextMouth/Views/Settings/SettingsView.swift, TextMouth/Models/SettingsPolicy.swift, TextMouth/ViewModels/ReaderViewModel+Playback.swift -->
+<!-- id: skip-rewind-pauses; keys: Skip Controls, Shift+Skip, Rewind on Resume, Rewind to, Smart mode, Minimum pause, Punctuation Pauses, Auto-play after navigation; src: TextMouth/Views/Settings/SettingsView.swift, TextMouth/Models/SettingsPolicy.swift, TextMouth/ViewModels/ReaderViewModel+Playback.swift, TextMouth/ViewModels/ReaderViewModel+Navigation.swift, TextMouth/Phone/PhoneSettingsModel.swift -->
 
 The Playback tab begins with these groups:
 
 - Skip Controls sets how far Skip Forward and Skip Backward go: 10, 15, 30, or 60 seconds, or a sentence, paragraph, page, heading, subheading, or bookmark.
   Each starts at 15 seconds.
-- Shift+Skip sets what they do while you hold Shift, 30 seconds until you choose.
+- Shift+Skip (Secondary) sets what they do while you hold Shift, 30 seconds until you choose.
+  In an audiobook a choice of Sentence or Paragraph gives you 15 seconds, or 30 with Shift.
 - Rewind on Resume takes a book read aloud back to the start of its sentence, paragraph, or heading when you play it again after a pause.
   It starts at None, and an audiobook always goes on where it paused.
-  With Smart mode on, only a pause as long as the Minimum pause rewinds, 70 seconds until you choose from 5 to 600.
+  With Smart rewind mode on, a pause must last at least as long as the Minimum pause threshold, 70 seconds until you choose from 5 to 600.
 - Punctuation Pauses makes the voice wait longer: Subtle after sentences, Moderate after commas too, and Heavy at paragraph breaks as well.
   It starts at Off.
 - Auto-play after navigation, off until you check it, plays the book when you choose a heading, a bookmark, or a search result.
 
-On the iPhone, Rewind on Resume and Punctuation Pauses are sections of their own, and the rest is under Navigation.
-There [text books and audiobooks have skip steps of their own](reader-on-iphone.md#what-voiceover-passes-in-order): a sentence for text and 15 seconds for audio, until you choose.
+On the iPhone, Rewind on Resume and Punctuation Pauses are sections of their own.
+Under Navigation, [text books and audiobooks have skip steps of their own](reader-on-iphone.md#what-voiceover-passes-in-order), a sentence for text and 15 seconds for audio, with Second skip at 30 seconds for both.
+Auto-play after navigation follows them.
 
 ## Playback controls and the sleep timer
-<!-- id: playback-controls-sleep-timer; keys: Fade out duration, Close sheet after setting timer, Navigation unit controls, Show bookmark button, Show speed controls, playback bar; src: TextMouth/Views/Settings/SettingsView.swift, TextMouth/ViewModels/SettingsViewModel.swift -->
+<!-- id: playback-controls-sleep-timer; keys: Fade out duration, Close sheet after setting timer, Navigation unit controls, Show bookmark button, Show speed controls, playback bar; src: TextMouth/Views/Settings/SettingsView.swift, TextMouth/ViewModels/SettingsViewModel.swift, TextMouth/Platform/iOS/Views/Settings/PhoneSettingsView.swift -->
 
-The Playback tab's Sleep Timer group, which the iPhone has too, sets two things:
+The Playback tab's Sleep Timer group has two settings the iPhone has too:
 
 - Fade out duration, from 0 to 10 seconds, is how long playback [fades out](reader-media-and-sleep-timer.md#fade-out) when the timer ends; it starts at 0, which pauses at once.
-- Close sheet after setting timer, on by default, closes the Sleep Timer sheet once you set a timer.
+- "Close sleep timer sheet after setting a timer" is on by default.
   When it is off, the sheet stays open with the time left and a reset button.
+
+The iPhone's Sleep Timer section also has [Shake to restart the timer](reader-on-iphone.md#the-sleep-timer-on-the-iphone) and the [restart gesture](reader-media-and-sleep-timer.md#showing-setting-and-restarting-the-timer).
 
 The Mac's Playback Controls group chooses what the bar in a reader window holds:
 
@@ -95,7 +99,10 @@ A line that has no translation in a language shows English.
 
 On the Mac, the Interface Language group is at the top of the Miscellaneous tab in Settings.
 On the iPhone, it is a section of Settings called Interface Language, with one row that shows the current choice and opens a list of choices.
-VoiceOver reads the Mac's pop-up, and the iPhone's row, as "Interface Language", with the current choice as its value and the hint "Chooses the language of TextMouth's menus, windows, and messages.
+VoiceOver reads the Mac's pop-up and the iPhone's row as "Interface Language", with the current choice as its value.
+On the Mac, the hint is "Chooses the language of TextMouth's menus, windows, and messages.
+The change applies at once."
+On the iPhone, it is "Chooses the language of TextMouth’s controls and messages.
 The change applies at once."
 
 The list holds System first, then the 25 languages in the order of their own names.
@@ -211,7 +218,7 @@ Play from VoiceOver's place asks where the keyboard is, which is where VoiceOver
 With it off, Play / Pause may play from a paragraph VoiceOver has left, or from where the speech stopped.
 Move VoiceOver to the spoken paragraph has the same limit: with VoiceOver away from the keyboard, it may pull VoiceOver back into the text.
 
-The iPhone's Settings has the same five switches under Reading (see [The reader on the iPhone](reader-on-iphone.md#settings-for-the-reader)).
+The iPhone's Settings has the same five switches under Reading (see [The reader's settings on the iPhone](reader-settings-on-iphone.md)).
 config.json holds four of them:
 - Highlight each word as highlightsEachWord.
 - Play from VoiceOver's place as playsFromVoiceOverPlace.
@@ -247,20 +254,29 @@ The iPhone's Transcription section chooses the language and downloads its speech
 Its last row is the same offer to transcribe each audiobook it imports.
 
 ## Documents
-<!-- id: settings-documents; keys: Read headers and footers, Read comments, readsHeadersAndFooters, readsDocumentComments, Word, Pages, date, DR16; src: TextMouth/Models/DocumentReading.swift, TextMouth/ViewModels/LibraryViewModel+FollowedReadings.swift, TextMouth/Views/Settings/SettingsView.swift, TextMouth/Platform/iOS/Views/Settings/PhoneSettingsView.swift, TextMouthProductionTests/DocumentSwitchTests.swift -->
+<!-- id: settings-documents; keys: Read headers and footers, Read comments, Read slide numbers, readsHeadersAndFooters, readsDocumentComments, readsSlideNumbers, DR15, DR16; src: TextMouth/Models/DocumentReading.swift, TextMouth/ViewModels/LibraryViewModel+FollowedReadings.swift, TextMouth/Views/Settings/SettingsView.swift, TextMouth/Platform/iOS/Views/Settings/PhoneSettingsView.swift, TextMouthProductionTests/DocumentSwitchTests.swift -->
 
-The Documents group has two switches, off until you turn them on.
-It is in the Playback tab, after Transcription, and on the iPhone's Settings page.
-"Read headers and footers" reads each header and footer of a document's pages or slides once, where it begins or changes, with the dates in it.
-"Read comments" reads the comments on a document after its text, each with the name of who wrote it.
-Which formats have them, and how they are read, is in [Headers, footers, and comments](what-textmouth-reads.md#headers-footers-and-comments).
-Page and slide numbers have no switch here: a slide's number is in its heading, and [Pages](#pages-in-the-reader-and-where-am-i) sets what is said of pages.
+Find Documents after Transcription in the Playback tab on the Mac, or after Pages in Settings on the iPhone.
 
-Changing either reads the documents in your library that can have them again, one after another, and keeps your position and bookmarks at their words.
-A bookmark in a header or a comment that is no longer read moves to the text beside it.
-Once all are done, VoiceOver says how many, as in "TextMouth has read 3 documents again."
+- "Read headers and footers" starts off.
+  Turn it on to hear each header and footer where it begins or changes, including dates and page numbers.
+- "Read comments" starts off.
+  Turn it on to hear comments after the text, with the author's name when given.
+- "Read slide numbers" starts on.
+  Turn it off to leave the number out of each slide heading.
+  You can still go to a slide by number.
+
+See [Headers, footers, and comments](what-textmouth-reads.md#headers-footers-and-comments) for the formats each switch works with.
+[Pages](#pages-in-the-reader-and-where-am-i) controls the page shown in the reader and what Where Am I? says.
+
+When you change a switch, TextMouth reads the books it applies to again, one by one.
+An open reader gets the new text.
+TextMouth keeps your place, bookmarks, and bookmark notes.
+A bookmark in a header or comment you turn off moves to the text beside it.
+When the work finishes, VoiceOver says how many changed, as in "TextMouth has read 3 documents again."
 A document whose text you edited, or that has a password, stays as it was.
-One that can't be read now, as when its file is only in the cloud or you are editing its text, is tried again the next time TextMouth opens.
+If you quit partway through, TextMouth resumes the work when it next opens.
+It also tries again then if the file was only in the cloud or you were editing the text.
 
 ## Spreadsheets
 <!-- id: settings-spreadsheets; keys: Say column names before cells, namesSpreadsheetColumns, Excel, CSV, Numbers, column headers, FR58; src: TextMouth/Models/SpreadsheetReading.swift, TextMouth/ViewModels/LibraryViewModel+FollowedReadings.swift, TextMouth/Views/Settings/SettingsView.swift, TextMouth/Platform/iOS/Views/Settings/PhoneSettingsView.swift -->

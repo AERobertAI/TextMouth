@@ -298,7 +298,7 @@ struct ImportDecisionChoiceWording: Equatable {
             // Translators: Title and VoiceOver label of the button of the duplicate-book question that replaces the copy in the library. Title case.
             title: InterfaceText.line("importDecisionChoice.replace", "Replace Existing"),
             // Translators: VoiceOver hint of the Replace Existing button of the duplicate-book question, when the copy in the library is read aloud from text and the new one is an audiobook of the same words. "The existing copy" is the copy in the library.
-            hint: InterfaceText.line("importDecisionChoice.replaceWithRecording", "Puts the new copy in place of the one already in the library, keeping the existing copy's reading position and bookmarks.")
+            hint: InterfaceText.line("importDecisionChoice.replaceWithRecording", "Moves your reading position and bookmarks into the recording, estimating times if needed.")
         )
     }
 

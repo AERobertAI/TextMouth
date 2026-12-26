@@ -130,7 +130,7 @@ Import progress (FR10): what the import overlay shows, and what VoiceOver hears 
 - A refused package is deleted only if it is the very directory this import made (`ImportedBook.packageIsOwnCopy`, checking captured directory identity, links, and library ownership).
 
 ## Files chosen together on the iPhone
-<!-- id: phone-import-companions; keys: PhoneImportCopyPlan, Open in, Files, playlist, CUE, WavPack, scratch; src: TextMouth/Phone/PhoneImportCopy.swift, TextMouth/Platform/iOS/Services/PhoneImportCopier.swift, TextMouth/Phone/PhoneImportWording.swift, TextMouth/Phone/PhoneImportRefusal+App.swift, TextMouth/Services/FileImportService.swift, TextMouth/Services/FileImportService+CueSheets.swift, TextMouthProductionTests/PhoneImportCopyTests.swift -->
+<!-- id: phone-import-companions; keys: PhoneImportCopyPlan, Open in, Files, playlist, CUE, WavPack, scratch; src: TextMouth/Phone/PhoneImportCopy.swift, TextMouth/Platform/iOS/Services/PhoneImportCopier.swift, TextMouth/Phone/PhoneImportWording.swift, TextMouth/Phone/PhoneImportRefusal+App.swift, TextMouth/Services/FileImportService.swift, TextMouth/Services/FileImportService+CueSheets.swift, TextMouth/Services/FileImportService+IndexFiles.swift, TextMouth/Services/ImportFailure.swift, TextMouthProductionTests/PhoneImportCopyTests.swift -->
 
 Each selection in Files or delivery from another app gets one `PhoneImportCopyRun`.
 For a multiple selection with a playlist, CUE sheet or correction, `PhoneImportWording.starting` counts files because the number of books depends on their contents.
@@ -143,7 +143,8 @@ For a multiple selection with a playlist, CUE sheet or correction, `PhoneImportW
 - After all downloads and copies finish, `bookCopies` resolves lists on the work queue with `M3UPlaylist` and `CueSheetArrangement`, without measuring audio.
   Tracks the lists use stay beside them with their captions and corrections.
   Other tracks keep their places in the import queue.
-  A correction left on its own reaches `importChosenFile` and fails with `PhoneImportRefusal.correctionFile`.
+  A correction left on its own reaches `importChosenFile` and fails with `LoneWavPackCorrection` on either platform.
+  `ImportFailure` names it once and asks for the matching .wv file.
 - The importer calls `PhoneImportRefusal.requireTracks` before staging a playlist or measuring a selected sheet.
   A missing or outside entry after resolution stops that book and the refusal gives the count and first name.
   This check does not apply to a sheet found inside a folder or ZIP.
@@ -206,7 +207,7 @@ Packages and originals: FileImportService.isBookPackage(_:) is the one test of t
 ## Limits of what a file claims
 <!-- id: limits-what-file-claims; keys: encryption.xml, XXE, entity expansion, hostile file, untrusted input, stack overflow, integer overflow, malformed header; src: TextMouth/Parsers/EPUBParser.swift, TextMouth/Parsers/EPUBParser+Navigation.swift, TextMouth/Parsers/DAISYParser+NCXParser.swift, TextMouth/Parsers/PDFTextParser.swift, TextMouth/Parsers/AudioMediaProbe.swift, TextMouth/Services/ImportAudioConverter.swift, TextMouth/Services/AudioPlaybackService.swift, TextMouth/Parsers/AudioContentSniffer.swift, TextMouth/Parsers/ExtractionReport.swift -->
 
-EPUBParser.readingXML(_:file:_:) uses .nodeLoadExternalEntitiesNever, as the feed and OPML readers do, so an entity naming a local file reads as nothing.
+EPUBParser.readingXML(_:file:_:) uses .nodeLoadExternalEntitiesNever, so an entity naming a local file reads as nothing, and the feed and OPML readers load none either.
 After the package document, `EPUBParser.encryptedMembers(of:)` reads META-INF/encryption.xml through the package XML guard.
 It keeps files the archive holds, even for a missing method, except for IDPF and Adobe font obfuscation.
 An unreadable list declares nothing.
