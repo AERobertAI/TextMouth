@@ -180,6 +180,18 @@ final class ODSReaderTests: XCTestCase {
         XCTAssertEqual(Array(lines.suffix(3)), ["TextMouth read only the first 10,000 rows of this sheet.", "# After", wideRow])
     }
 
+    /// A row that claims a thousand million repeats costs nothing either when its only words are in a hidden column: none of them
+    /// ever reached the row limit, so the reader went round for a minute and a half.
+    func testARepeatedRowOfHiddenWordsCostsNothing() throws {
+        let hidden = odsRow(odsCell("unseen"), "table:number-rows-repeated=\"1000000000\"")
+        let started = Date()
+        XCTAssertEqual(
+            try odsLines(odsTable("Hidden", hidden + odsRow(odsCell("x") + odsCell("seen")), columns: "<table:table-column table:visibility=\"collapse\"/>")),
+            ["# Hidden", "seen"]
+        )
+        XCTAssertLessThan(Date().timeIntervalSince(started), 20, "the hidden rows were counted one by one")
+    }
+
     // MARK: - Hidden and merged
 
     /// Hidden and filtered rows and columns are not read, whether one or a

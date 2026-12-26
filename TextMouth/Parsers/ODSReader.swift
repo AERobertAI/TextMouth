@@ -300,7 +300,8 @@ package final class ODSContentReader: ODTXMLReader {
     }
 
     /// A cell ends: its words, when it has any, are kept for each column it
-    /// stands for, up to the column limit.
+    /// stands for that isn't hidden, up to the column limit. With none kept, a
+    /// row that stands for a thousand million has nothing to repeat.
     private func endCell() {
         guard let attributes = cellAttributes else { return }
         cellAttributes = nil
@@ -308,7 +309,7 @@ package final class ODSContentReader: ODTXMLReader {
         let count = Self.repeatCount(attributes["table:number-columns-repeated"])
         let words = text(ofCellWith: attributes)
         if !words.isEmpty, columnIndex < limits.columnsPerRow {
-            for column in columnIndex..<min(columnIndex + count, limits.columnsPerRow) {
+            for column in columnIndex..<min(columnIndex + count, limits.columnsPerRow) where !hiddenColumns.contains(column) {
                 cells.append((column, words))
             }
         }
