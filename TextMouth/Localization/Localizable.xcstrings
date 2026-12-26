@@ -275629,6 +275629,510 @@
         }
       }
     },
+    "feed.newerItemsKept" : {
+      "comment" : "A sentence of the confirmation before Delete Feed, when the feed has items that a newer version of TextMouth added, which this version can't read and doesn't delete. %lld is how many, a count.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : {
+          "variations" : {
+            "plural" : {
+              "few" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "يحتوي الموجز أيضًا على %lld عناصر أضافها إصدار أحدث من TextMouth، وسيتم الاحتفاظ بها."
+                }
+              },
+              "many" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "يحتوي الموجز أيضًا على %lld عنصرًا أضافها إصدار أحدث من TextMouth، وسيتم الاحتفاظ بها."
+                }
+              },
+              "one" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "يحتوي الموجز أيضًا على %lld عنصر أضافه إصدار أحدث من TextMouth، وسيتم الاحتفاظ به."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "يحتوي الموجز أيضًا على %lld عنصر أضافها إصدار أحدث من TextMouth، وسيتم الاحتفاظ بها."
+                }
+              },
+              "two" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "يحتوي الموجز أيضًا على %lld عنصرين أضافهما إصدار أحدث من TextMouth، وسيتم الاحتفاظ بهما."
+                }
+              },
+              "zero" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "يحتوي الموجز أيضًا على %lld عناصر أضافها إصدار أحدث من TextMouth، وسيتم الاحتفاظ بها."
+                }
+              }
+            }
+          }
+        },
+        "bn" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "ফিডটিতে এমন %lldটি আইটেমও আছে, যা TextMouth-এর একটি নতুন সংস্করণ যোগ করেছে। সেটি রাখা হবে।"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "ফিডটিতে এমন %lldটি আইটেমও আছে, যেগুলো TextMouth-এর একটি নতুন সংস্করণ যোগ করেছে। সেগুলো রাখা হবে।"
+                }
+              }
+            }
+          }
+        },
+        "de" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "Der Feed enthält außerdem %lld Eintrag, den ein neueres TextMouth hinzugefügt hat; er bleibt erhalten."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "Der Feed enthält außerdem %lld Einträge, die ein neueres TextMouth hinzugefügt hat; sie bleiben erhalten."
+                }
+              }
+            }
+          }
+        },
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "The feed also has %lld item a newer TextMouth added, which is kept."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "The feed also has %lld items a newer TextMouth added, which are kept."
+                }
+              }
+            }
+          }
+        },
+        "es" : {
+          "variations" : {
+            "plural" : {
+              "many" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "El canal también tiene %lld de elementos que agregó una versión más reciente de TextMouth, y se conservan."
+                }
+              },
+              "one" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "El canal también tiene %lld elemento que agregó una versión más reciente de TextMouth, y se conserva."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "El canal también tiene %lld elementos que agregó una versión más reciente de TextMouth, y se conservan."
+                }
+              }
+            }
+          }
+        },
+        "fa" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "فید همچنین %lld مورد دارد که نسخه‌ای جدیدتر از TextMouth افزوده است و نگه داشته می‌شود."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "فید همچنین %lld مورد دارد که نسخه‌ای جدیدتر از TextMouth افزوده است و نگه داشته می‌شوند."
+                }
+              }
+            }
+          }
+        },
+        "fr" : {
+          "variations" : {
+            "plural" : {
+              "many" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "Le flux contient aussi %lld d’éléments ajoutés par une version plus récente de TextMouth, qui sont conservés."
+                }
+              },
+              "one" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "Le flux contient aussi %lld élément ajouté par une version plus récente de TextMouth, qui est conservé."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "Le flux contient aussi %lld éléments ajoutés par une version plus récente de TextMouth, qui sont conservés."
+                }
+              }
+            }
+          }
+        },
+        "he" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "הערוץ כולל גם פריט אחד שנוסף על ידי גרסה חדשה יותר של TextMouth, והוא יישמר."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "הערוץ כולל גם %lld פריטים שנוספו על ידי גרסה חדשה יותר של TextMouth, והם יישמרו."
+                }
+              },
+              "two" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "הערוץ כולל גם %lld פריטים שנוספו על ידי גרסה חדשה יותר של TextMouth, והם יישמרו."
+                }
+              }
+            }
+          }
+        },
+        "hi" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "फ़ीड में TextMouth के नए वर्ज़न द्वारा जोड़ा गया %lld आइटम भी है, जिसे रखा जाता है।"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "फ़ीड में TextMouth के नए वर्ज़न द्वारा जोड़े गए %lld आइटम भी हैं, जिन्हें रखा जाता है।"
+                }
+              }
+            }
+          }
+        },
+        "id" : {
+          "variations" : {
+            "plural" : {
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "Feed ini juga berisi %lld item yang ditambahkan oleh TextMouth yang lebih baru, dan item itu dipertahankan."
+                }
+              }
+            }
+          }
+        },
+        "it" : {
+          "variations" : {
+            "plural" : {
+              "many" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "Il feed contiene anche %lld di elementi aggiunti da una versione più recente di TextMouth, che vengono conservati."
+                }
+              },
+              "one" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "Il feed contiene anche %lld elemento aggiunto da una versione più recente di TextMouth, che viene conservato."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "Il feed contiene anche %lld elementi aggiunti da una versione più recente di TextMouth, che vengono conservati."
+                }
+              }
+            }
+          }
+        },
+        "ja" : {
+          "variations" : {
+            "plural" : {
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "このフィードには、新しいバージョンの TextMouth で追加された%lld件の項目も含まれていて、そのまま残されます。"
+                }
+              }
+            }
+          }
+        },
+        "ko" : {
+          "variations" : {
+            "plural" : {
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "피드에는 더 새로운 버전의 TextMouth가 추가한 항목 %lld개도 있으며, 그대로 유지됩니다."
+                }
+              }
+            }
+          }
+        },
+        "nl" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "De feed bevat ook %lld onderdeel dat een nieuwere TextMouth heeft toegevoegd. Dat blijft bewaard."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "De feed bevat ook %lld onderdelen die een nieuwere TextMouth heeft toegevoegd. Die blijven bewaard."
+                }
+              }
+            }
+          }
+        },
+        "pl" : {
+          "variations" : {
+            "plural" : {
+              "few" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "Kanał zawiera też %lld pozycje dodane przez nowszą wersję TextMouth, które zostaną zachowane."
+                }
+              },
+              "many" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "Kanał zawiera też %lld pozycji dodanych przez nowszą wersję TextMouth, które zostaną zachowane."
+                }
+              },
+              "one" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "Kanał zawiera też %lld pozycję dodaną przez nowszą wersję TextMouth, która zostanie zachowana."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "Kanał zawiera też %lld pozycji dodanych przez nowszą wersję TextMouth, które zostaną zachowane."
+                }
+              }
+            }
+          }
+        },
+        "pt-BR" : {
+          "variations" : {
+            "plural" : {
+              "many" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "O feed também tem %lld de itens adicionados por uma versão mais recente do TextMouth, e eles são mantidos."
+                }
+              },
+              "one" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "O feed também tem %lld item adicionado por uma versão mais recente do TextMouth, e ele é mantido."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "O feed também tem %lld itens adicionados por uma versão mais recente do TextMouth, e eles são mantidos."
+                }
+              }
+            }
+          }
+        },
+        "ru" : {
+          "variations" : {
+            "plural" : {
+              "few" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "Также в ленте есть %lld элемента, добавленные более новой версией TextMouth; они сохранятся."
+                }
+              },
+              "many" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "Также в ленте есть %lld элементов, добавленных более новой версией TextMouth; они сохранятся."
+                }
+              },
+              "one" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "Также в ленте есть %lld элемент, добавленный более новой версией TextMouth; он сохранится."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "Также в ленте есть %lld элемента, добавленные более новой версией TextMouth; они сохранятся."
+                }
+              }
+            }
+          }
+        },
+        "sv" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "Flödet innehåller också %lld objekt som en nyare version av TextMouth har lagt till, och det behålls."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "Flödet innehåller också %lld objekt som en nyare version av TextMouth har lagt till, och de behålls."
+                }
+              }
+            }
+          }
+        },
+        "th" : {
+          "variations" : {
+            "plural" : {
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "ฟีดยังมีอีก %lld รายการที่ TextMouth เวอร์ชันใหม่กว่าเพิ่มไว้ ซึ่งจะถูกเก็บไว้"
+                }
+              }
+            }
+          }
+        },
+        "tr" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "Besleme ayrıca daha yeni bir TextMouth'un eklediği %lld öğe içeriyor; bu öğe olduğu gibi saklanır."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "Besleme ayrıca daha yeni bir TextMouth'un eklediği %lld öğe içeriyor; bunlar olduğu gibi saklanır."
+                }
+              }
+            }
+          }
+        },
+        "uk" : {
+          "variations" : {
+            "plural" : {
+              "few" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "Стрічка також містить %lld елементи, додані новішою версією TextMouth; їх буде збережено."
+                }
+              },
+              "many" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "Стрічка також містить %lld елементів, доданих новішою версією TextMouth; їх буде збережено."
+                }
+              },
+              "one" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "Стрічка також містить %lld елемент, доданий новішою версією TextMouth; його буде збережено."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "Стрічка також містить %lld елемента, додані новішою версією TextMouth; їх буде збережено."
+                }
+              }
+            }
+          }
+        },
+        "ur" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "فیڈ میں %lld آئٹم مزید ہے جسے TextMouth کے نئے ورژن نے شامل کیا تھا؛ اسے برقرار رکھا جاتا ہے۔"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "فیڈ میں %lld آئٹم مزید ہیں جنہیں TextMouth کے نئے ورژن نے شامل کیا تھا؛ انہیں برقرار رکھا جاتا ہے۔"
+                }
+              }
+            }
+          }
+        },
+        "vi" : {
+          "variations" : {
+            "plural" : {
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "Nguồn cấp cũng có %lld mục do phiên bản TextMouth mới hơn thêm vào, và chúng được giữ nguyên."
+                }
+              }
+            }
+          }
+        },
+        "zh-Hans" : {
+          "variations" : {
+            "plural" : {
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "该订阅源还包含 %lld 个由较新版 TextMouth 添加的项目，这些项目会保留。"
+                }
+              }
+            }
+          }
+        },
+        "zh-Hant" : {
+          "variations" : {
+            "plural" : {
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "此訂閱源還包含較新版 TextMouth 加入的 %lld 個項目，這些項目會保留。"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "feed.newestCountHint.article" : {
       "comment" : "VoiceOver hint of the number of the newest items, for a feed of articles. The range is the limits of the number.",
       "extractionState" : "manual",

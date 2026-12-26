@@ -63,7 +63,7 @@ A synced deletion waits for the same work as the [sweep](#played-downloads-and-t
    A failed index write leaves the packages alone.
    A failed package removal keeps the feed with what remains.
    An item moved to the library has no feed link and stays.
-2. Forget the feed's index and try to remove `Feeds/<feed ID>/`.
+2. `removeFeedFolder` removes `Feeds/<feed ID>/` with its index, unless an unreadable row (V03) or a package is left in it.
    Removing the record first could let the next launch return the downloads as books.
 3. `FeedStore.remove` takes the row off screen and queues deletion of the record.
    `Change.perform` uses `unlink` so a directory in the record's place survives.

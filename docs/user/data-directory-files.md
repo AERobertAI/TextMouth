@@ -68,7 +68,7 @@ The package such a row names is left alone by the library's repairs:
 
 - no sweep for packages that no row lists adopts it as a second book, repairs it, or deletes it,
 - Delete Folder… leaves it where it is, with the folders that hold it,
-- though Delete Feed… still removes the packages of a feed's kept books.
+- and Delete Feed… leaves it in the feed's own folder, with its row in the feed's index.
 
 A sort that a later TextMouth saved by a field this one does not know reads as the default sort and is written back as it was until you choose another.
 Entries and options of the Reading List, a book's bookmarks and settings, and a feed's own choices that this TextMouth can't read are kept the same way, and the standard option applies meanwhile.
@@ -268,7 +268,8 @@ An index only in the cloud, as when it went back to the cloud after the launch w
 <!-- id: unsubscribing-delete-feed-move-library; keys: unsubscribe, remove feed, move episode to the library; src: TextMouth/Services/Feeds/FeedLifecycle.swift, TextMouth/ViewModels/LibraryViewModel+MoveToLibrary.swift, TextMouth/Services/Feeds/FeedStore.swift -->
 
 Unsubscribing keeps this folder and its downloads, deleting only the packages kept for downloads you removed.
-Delete Feed… deletes the feed's packages, then this folder, then the feed's file, so no launch finds the folder without the file while a package is in it.
+Delete Feed… deletes the feed's packages, then this folder, then the feed's file, so no download it deletes comes back as a book.
+The folder stays while it holds something this TextMouth can't read or never listed, as an item that a newer TextMouth added.
 Move to Library… moves an item's package out of it in one rename, and its row from this index into the library's.
 A launch that finds this folder while the feed's record is gone returns its downloads to the library, then deletes the kept packages and, once nothing else is in it, the folder.
 

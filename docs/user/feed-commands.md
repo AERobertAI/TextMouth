@@ -60,6 +60,9 @@ The feed's downloads stop first, and what they had downloaded goes.
 - then its record, with its list and what you played, so subscribing to it again starts afresh;
 - and last its library folder, when nothing else is in it, another feed's episodes included.
 
+An episode or article that a newer TextMouth added, and this one can't read, stays, and the question counts it.
+The newer TextMouth then lists it as a book of your library.
+
 The feed leaves the list before TextMouth finishes deleting its record.
 TextMouth waits for that record to be gone before it reports success or tells your other devices to delete the feed.
 If the record can't be deleted, an alert says the changes to the feed could not be saved and gives the reason.

@@ -210,6 +210,8 @@ extension LibraryFeedsPresenter {
     /// what goes: the feed, its downloads, and what it kept for removed
     /// ones, naming what those hold, to the Trash or for good as the removal
     /// setting says, and its library folder when nothing else is in it,
+    /// counting the items a newer TextMouth added, which stay
+    /// (`FeedLibraryHost.removeFeedFolder(of:root:besides:remove:)`),
     /// pointing to Move to Library… for a download to keep, and saying that
     /// an episode of it that plays stops; nil once its record is gone.
     func deleteFeedConfirmation(for feedID: UUID, in context: FeedCommandContext) -> FeedConfirmation? {
@@ -221,6 +223,7 @@ extension LibraryFeedsPresenter {
             downloads: rows.downloaded.count,
             kept: rows.kept.count,
             keptParts: keptParts(ofFeed: feedID, in: context),
+            newer: context.library.library.feedShelf.unreadableRows[feedID]?.count ?? 0,
             noun: .of(center.listedItems(of: feedID)),
             folderPath: center.folderPath(of: feed),
             mode: terms.mode,

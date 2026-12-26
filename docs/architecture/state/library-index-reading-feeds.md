@@ -143,7 +143,7 @@ A feed whose record is truly gone, lost outside TextMouth or deleted by an Unsub
 It runs through returnDownloadsOfFeedsWithoutRecords(knownFeeds:absence:removingWith:) and returnDownloads(ofFeed:toFolderID:removingWith:), holding the storage work as the move does:
 - each package moves to the library's top level in one rename (moveIntoTheLibrary(_:folderPath:root:));
 - library.json is written and waited for while the feed's index, which still lists them, is left alone (FeedShelf.leaveIndexAlone(of:));
-- only then do the packages kept for removed downloads go, through FeedEnvironment.removeItem, and, once no download stayed, the feed's folder with its index (forgetIndex(of:); FEED_DOWNLOADS_RETURNED, FEED_DOWNLOAD_RETURN_FAILED).
+- only then do the packages kept for removed downloads go, through FeedEnvironment.removeItem, and, once no download stayed, the feed's folder with its index (removeFeedFolder(of:root:besides:remove:); FEED_DOWNLOADS_RETURNED, FEED_DOWNLOAD_RETURN_FAILED).
 
 LibraryViewModel.feedsTakenForGone(knownFeeds:absence:) chooses those feeds, never one the listener unsubscribed from, which keeps its record.
 They are each feed whose folder was read while no record of it is loaded, only in the cloud, or in the Feeds folder, a sync service's placeholder of one counting as one (feedsWithoutRecords(knownFeeds:), FeedRecordAbsence.placeholderName(of:)).
