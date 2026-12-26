@@ -8680,9 +8680,28 @@ static const char *const SQUARE_BRACKETS[] = {
 	"noback always ] 2356-3",
 };
 
-/* Cantonese, p. 171, notes 1 and 2. Leave a blank before an opening
-   bracket and after a closing bracket. Two adjacent brackets share one. */
-static const char *const CANTONESE_SPACING[] = {
+/* Ethiopic's letters that the table lacks, ኈ to ጕ (the same, p. 40). Its numerals (p. 41) are rare and stay codes. */
+static const char *const ETHIOPIC_LETTERS[] = {
+	"noback always \\x1288 156-2456-26",
+	"noback always \\x128A 156-2456-24",
+	"noback always \\x128B 156-1346",
+	"noback always \\x128C 156-2456-15",
+	"noback always \\x128D 156-2456-136",
+	"noback always \\x12B0 13-2456-26",
+	"noback always \\x12B2 13-2456-24",
+	"noback always \\x12B4 13-2456-15",
+	"noback always \\x12B5 13-2456-136",
+	"noback always \\x1310 1245-2456-26",
+	"noback always \\x1314 1245-2456-15",
+	"noback always \\x1315 1245-2456-136",
+};
+
+/* Cantonese's (the same, p. 171): "！" with a blank after it, as the table has "？", and "·" and "・" as it has "‧". There is
+   a blank before an opening bracket and after a closing one (notes 1 and 2), and two brackets that meet share one. */
+static const char *const CANTONESE_MARKS[] = {
+	"noback always \\xFF01 2346-0",
+	"noback always \\x00B7 56-23",
+	"noback always \\x30FB 56-23",
 	"noback correct \"][\" \"]\\s[\"",
 	"noback correct _!$s[\"[\"] \"\\s[\"",
 	"noback correct [\"]\"]!$s \"]\\s\"",
@@ -8855,10 +8874,11 @@ add_rules(const char *table, int is_read) {
 			{"he-IL.utb", RULES(SQUARE_BRACKETS)},
 			{"yi.utb", RULES(SQUARE_BRACKETS)},
 			{"gez.tbl", RULES(SQUARE_BRACKETS)},
+			{"gez.tbl", RULES(ETHIOPIC_LETTERS)},
 			{"zh-hk.ctb", RULES(SQUARE_BRACKETS)},
 			{"zh_HK.tbl", RULES(SQUARE_BRACKETS)},
-			{"zh-hk.ctb", RULES(CANTONESE_SPACING)},
-			{"zh_HK.tbl", RULES(CANTONESE_SPACING)},
+			{"zh-hk.ctb", RULES(CANTONESE_MARKS)},
+			{"zh_HK.tbl", RULES(CANTONESE_MARKS)},
 			{"zh-tw.ctb", RULES(TAIWAN_MARKS)},
 			{"zh_TW.tbl", RULES(TAIWAN_MARKS)},
 			{"fa-ir-g1.utb", RULES(PERSIAN_MARKS)},

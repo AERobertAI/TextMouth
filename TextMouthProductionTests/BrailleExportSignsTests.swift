@@ -343,9 +343,21 @@ final class BrailleExportSignsTests: XCTestCase {
         try assertCells([marks, ("你@好", "⠝⠡⠈" + at + "⠗⠩⠈")], tableOfThisDevice("zh-tw.ctb"))
     }
 
-    /// World Braille Usage, third edition, Ethiopia, p. 41.
-    func testEthiopicSquareBracketsHaveTheirSigns() throws {
-        XCTAssertEqual(try written(["[መላ]", "[abc]"], tableOfThisDevice("gez.tbl")), [",7M5LA7'", ",7ABC7'"])
+    /// World Braille Usage, third edition, Ethiopia, pp. 40 and 41. The table has no rule for letters such as these, and
+    /// wrote each as a code of eight cells.
+    func testEthiopicBracketsAndLettersHaveTheirSigns() throws {
+        XCTAssertEqual(
+            try written(["[መላ]", "[abc]", "ኋላ", "ጐጕ", "ኰኵ"], tableOfThisDevice("gez.tbl")),
+            [",7M5LA7'", ",7ABC7'", ":XLA", "GW5GWU", "KW5KWU"]
+        )
+    }
+
+    /// World Braille Usage, third edition, p. 171. The table has "？" and "‧", but wrote the code of "！", of "·" and of "・".
+    func testCantoneseExclamationAndSeparationMarks() throws {
+        XCTAssertEqual(
+            try written(["你好！我", "你好？我", "你·好", "你・好", "你‧好"], tableOfThisDevice("zh-hk.ctb")),
+            ["NH,HVA! GO,", "NH,HVA8 GO,", "NH,;2HVA", "NH,;2HVA", "NH,;2HVA"]
+        )
     }
 
     /// Single capitals, a run and the terminator before lower case (UEB 8.3, 8.4, 8.6).
