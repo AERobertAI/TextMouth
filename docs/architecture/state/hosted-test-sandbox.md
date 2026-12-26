@@ -106,7 +106,7 @@ A hosted view whose width outgrows the width it is offered.
 A delayed closure that outlives its test's teardown.
 
 - Owner: the test.
-  A move asks for its book half a second after saying so, and holds its reader, with the test's settings, until then; a settings save waits a quarter of a second.
+  A move asks for its book half a second after saying so (0.05 seconds in most tests' readers, `NextBookAsk.delay`), and holds its reader, with the test's settings, until then; a settings save waits a quarter of a second.
   A test that ended sooner left a save that ran after its sandbox was removed, and its failure sentence landed in the next test, which records every announcement.
   A fixture that removes a folder at teardown writes any waiting save first, in a teardown block added after the folder's (teardown blocks run last-added first).
 
@@ -179,6 +179,7 @@ A hosted test must silence speech before it hands over any text.
   Their callers supply the Where Am I? recorder (FU70).
   `trap-lint.py`'s `real-speech` rule fails a line that makes one otherwise (see [Check the lines a branch adds](../../developer/testing-tools.md#check-the-lines-a-branch-adds)).
 - GitHub alone measures real speech in `SpeechStopSameTurnProbeTests` (SPEECHSTOP lines) and `StoppableSynthesizerSpeechTests` (STOPPABLE lines).
+  The first class's probes of the synthesizer alone run only for a request with `"speech_stop_probes": true`.
 - Sound effects: every `SoundEffectService` a test makes is given `SilentSoundEffectPlayer()` (`SoundEffectTestSupport.swift`), or `HeldSoundEffectPlayer` where the test checks the sounds asked for.
   `real-sound-effects` fails one that is not, and a bare `PhoneAppModel()`, whose speech `real-speech` fails too.
 - The alert sound: AppKit plays it for a key no view takes, at the window where the key's path ends, and for a close a window with no close button cannot make (SwiftUI's `dismiss()` in a titled window with no close button).

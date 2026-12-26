@@ -35,7 +35,7 @@ The readers are described in [Imports: tar archives and compressed files](../arc
   It also holds a stream of known size (`decodedSize`): it needs no larger window and may not pass its size, and it ends with the frame of its last byte (`hasReachedKnownEnd`).
 - `ZstdSampleTests` decodes every sample in pieces of 1 byte up to the whole file and checks the size and SHA-256 that `streams.tsv` records, or the refusal it names.
   It includes zstd's golden decompression files and requires zstd's golden error files to be refused.
-  `testDecodingSpeedOn100MBOfMixedText` reports a speed and checks nothing, since the hosted tests are built without optimization.
+  `testDecodingSpeedOnMixedText` decodes 100 MB as one stream and only reports the speed, since the hosted tests are built without optimization.
 - The samples are zstd's own test files (BSD) or are made by `Scripts/make-zstd-samples.py` with Python 3.14's `compression.zstd`.
   Run it as `python3.14 -I -B Scripts/make-zstd-samples.py ZSTD_TESTS`, with a folder holding the three golden folders of zstd 1.5.7's tests.
 - The tar folder has four Zstandard samples: `books.tar.zst`, `two-frames.tar.zst`, `tracks.tzst`, and `story.txt.zst`.

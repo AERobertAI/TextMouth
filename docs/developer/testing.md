@@ -118,7 +118,9 @@ A failure that begins with SETTINGS_STORE_LOST_WRITE is the store's and not the 
   `Scripts/agents/run-on-runner.py` hands that flag to the test host as `TEST_RUNNER_TEXTMOUTH_TYPE_SELECT_PROBE=1` (a Python test pins it, and a request without the flag, or with it false, sets nothing), and each finding is a line beginning `TYPE-SELECT-PROBE:` in the run's `run.log`.
   The probe asserts only what must hold for it to mean anything (a list was drawn, its table took the keyboard), never a finding, so a finding cannot fail a run.
   Its timing test writes `InitialKeyRepeat` and `com.apple.mouse.doubleClickThreshold` into the app's own defaults domain, which is safe only on a fresh runner.
-- `LibraryTypeSelectBehaviorTests` holds the probe's findings that can be asserted, and runs in every run (about 17 seconds, in real time, since AppKit reads the clock).
+- The probes of `SpeechStopSameTurnProbeTests` and the raw texts that `SpeechMarkupGuardTests` renders print what macOS's own speech does and judge nothing.
+  They run only for a request sent by hand with `"speech_stop_probes": true`.
+- `LibraryTypeSelectBehaviorTests` holds the type-select probe's findings that can be asserted, and runs in every run (about 17 seconds, in real time, since AppKit reads the clock).
   In the first choice of the Leading articles setting, which the tests rely on and do not write (they skip while another is in force), AppKit's type select starts a new search at the row after the selected one and wraps.
   Letters typed 0.2 seconds apart add up, and a letter typed after the longer of 2.5 seconds and four times this Mac's Delay Until Repeat starts afresh.
   AppKit's own interval was 1.2 to 1.3 seconds on the runner and under 1 second on the development Mac, so the tests keep far from the edge.
@@ -131,7 +133,10 @@ A failure that begins with SETTINGS_STORE_LOST_WRITE is the store's and not the 
 <!-- id: reader-speed-probe; keys: ReaderModeBigPageTests, ReaderModeWorkTests, ReaderModeGoldenTests, reader-speed, TestData/reader-mode, FU23; src: Scripts/test/reader-speed/run.py, Scripts/test/reader-speed/main.swift, TextMouthProductionTests/ReaderModeSpeedTests.swift, TestData/reader-mode/README.md -->
 
 `python3 -I Scripts/test/reader-speed/run.py` builds a probe of the vendored SwiftSoup and SwiftReadability, and times the article finder on each layout of page.
-- `sweep` is a light run at small sizes; `big` runs 2, 1, 4, and 8 million characters, the sizes `HTMLReaderMode`'s limits rest on, and belongs on GitHub's runner (`ReaderModeBigPageTests`) or behind the heavy-work lock.
+- `sweep` is a light run at small sizes.
+- `limits` measures the layouts that `HTMLReaderMode`'s limits let through.
+  `ReaderModeBigPageTests` runs it on GitHub's runner, and then two deep layouts that the limits refuse.
+- `big` runs 2, 1, 4, and 8 million characters, the sizes the limits rest on, for whoever sets them; on this Mac it belongs behind the heavy-work lock.
 - `--seconds N` stops after N seconds, naming each page left on a `READERSPEED-STOPPED` line.
 - `record` writes each page of `TestData/reader-mode` again as its `.article` (read that README first).
   `ReaderModeGoldenTests` holds each page to its article, `ReaderModeWorkTests` the work counts.
@@ -170,7 +175,9 @@ A failure that begins with SETTINGS_STORE_LOST_WRITE is the store's and not the 
 
 - The benchmarks of the performance work time what each change made faster and print their figures in the test log.
   They are opt-in, since they take minutes or need a run of their own, and each group runs when its variable is 1; xcodebuild hands a variable whose name starts with TEST_RUNNER_ to the test host without that prefix:
-  - TEST_RUNNER_TEXTMOUTH_LARGE_BENCHMARKS: the speech-preparation benchmarks at the sizes too slow to time in every run, and those that time the system synthesizer, muted; on GitHub a request by hand with `"large_benchmarks": true` sets it, and the first speech engine.
+  - TEST_RUNNER_TEXTMOUTH_LARGE_BENCHMARKS: the speech-preparation benchmarks at the sizes too slow to time in every run, those that time the system synthesizer, muted, and the first speech engine.
+    On GitHub a request by hand with `"large_benchmarks": true` sets it, for the iPhone's tests too.
+    `PhoneFileEditorMemoryTests` then also logs what other text sizes and the other text system take; every run on GitHub holds the largest text the editor opens to its budget.
     Three of those four mean something only when each runs alone, named with -only-testing, in a process of its own.
   - TEST_RUNNER_TEXTMOUTH_VIEW_BENCHMARKS:
     - ViewsAndWindowsBenchmarks, which measure what a change of the library costs the list, what a playing reader costs its sheets, what a closed reader still holds, and how many test sandboxes the temporary folder holds, and
