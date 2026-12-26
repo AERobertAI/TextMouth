@@ -1013,7 +1013,8 @@ final class DAISYPackageImportTests: XCTestCase {
 
     // MARK: - Choosing a Book in the Open Panel
 
-    // On the Mac alone (FU39): the panel and importDAISYFolders are the Mac's. PhoneImportCopyTests has the iPhone's way in.
+    // On the Mac alone (FU39): the panel is the Mac's, and only the Mac's window calls importDAISYFolders.
+    // PhoneImportCopyTests has the iPhone's way in.
 
     /// The standard Open Book... panel offers files only, as it always did,
     /// so Return on a folder there keeps opening the folder, as keyboard

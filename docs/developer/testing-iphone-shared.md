@@ -76,11 +76,11 @@ A test that makes sound is never shared: the check in `test_run_ios_ui_tests.py`
 ## The folder classes the iPhone shares
 <!-- id: folder-classes-iphone-shares; keys: Import Folder, unpacked book, PublicationFolderFixtures, scratch copy, makeLibraryForImports; src: project.yml, TextMouthProductionTests/PublicationFolderTests.swift, TextMouthProductionTests/PublicationFolderImportTests.swift, TextMouthProductionTests/PublicationFolderFixtures.swift, TextMouthProductionTests/PhoneImportCopyTests.swift, TextMouthProductionTests/DAISYPackageImportTests.swift, TextMouthProductionTests/ImportDecisionTestSupport.swift -->
 
-- `PublicationFolderTests` and `PublicationFolderImportTests` are shared, so GitHub shows that the iPhone tells and imports an unpacked book as the Mac does.
-  Neither is fenced.
+- `PublicationFolderTests` and `PublicationFolderImportTests` are shared whole, with no fence: they check that the iPhone recognizes and imports an unpacked book as the Mac does.
 - `PhoneImportCopyTests` covers the iPhone's way in on both hosts, up to the copy of the chosen folder.
   `testAChosenFolderIsImportedFromItsCopyAlone`, on iOS alone, removes the folder after the copying and imports the copy.
-- `DAISYPackageImportTests` stays on the Mac: it chooses through the Mac's open panel and menu, and makes its sound files with `AudioTestFixtures`.
+- `DAISYPackageImportTests` is on the Mac alone: it tests the Mac's open panel and menu item, and makes its sound files with `AudioTestFixtures`, which names AVFoundation.
+  Its tests of books without sound need neither, and aren't shared.
 
 ## Type-checking and planning shared files
 <!-- id: shared-tests-type-checks-planner; keys: census, typecheck-ios-tests, typecheck-tests-census, planner, SECONDS_PER_TEST; src: Makefile, Scripts/ios/typecheck.py, Scripts/agents/ios_ui_tests.py -->
