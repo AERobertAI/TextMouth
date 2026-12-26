@@ -416,6 +416,28 @@ final class AudioTrackListTests: XCTestCase {
         XCTAssertTrue(moved.waitingSkippedHeadings.isEmpty)
     }
 
+    /// Two groups with the same label are still different places. A new
+    /// track title must not send the second group's skip back to the first.
+    func testRetitlingKeepsTheSkipOnTheSameOccurrenceOfAGroup() throws {
+        /// Only the title of the last recording changes.
+        func index(endingWith title: String) throws -> BookContentIndex {
+            let list = "File,Title,Chapter\n01.wav,One,Notes\n02.wav,Two,Talk\n03.wav,\(title),Notes"
+            let (imported, _) = try importTracks(beside: [
+                "Sessions/Index.csv": Data(list.utf8),
+                "Sessions/03.wav": ToneWriting.wave([.silence(1)], sampleRate: 8_000)
+            ])
+            return try XCTUnwrap(BookInfo.load(from: imported.book.tmbDirectory).contentIndex)
+        }
+        let old = try index(endingWith: "Three")
+        let new = try index(endingWith: "Answers")
+        let group = SkippedHeading(level: 1, label: "Notes", chapterIndex: 2, characterOffset: 0)
+        let track = SkippedHeading(level: 2, label: "Three", chapterIndex: 2, characterOffset: 0)
+        let places = PlaceRelocator.Places(skippedHeadings: [group, track])
+        let moved = DuplicateReplacement.movedAudioPlaces(places, from: old, to: new)
+        XCTAssertEqual(moved.skippedHeadings, [group, SkippedHeading(level: 2, label: "Answers", chapterIndex: 2, characterOffset: 0)])
+        XCTAssertTrue(moved.waitingSkippedHeadings.isEmpty)
+    }
+
     /// The recorded book opens in list order with its own heading levels.
     /// Name the list once as used, the other book once as left behind.
     func testCSVArrangesTheSavedBookAndAccountsForTheOtherFiles() throws {

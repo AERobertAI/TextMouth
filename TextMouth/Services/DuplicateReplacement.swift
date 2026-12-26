@@ -401,20 +401,19 @@ enum DuplicateReplacement {
         to new: BookContentIndex
     ) -> PlaceRelocator.Places {
         let old = old.renamingAudioFiles(rightPaths(of: Set(new.chapters.compactMap(\.audioFilePath))))
-        let sameLayout = chapterLayout(of: old) == chapterLayout(of: new)
         // An old track's heading ID can now name a whole group (FR59).
         // Follow the track even when the files still play in the same order.
-        if sameLayout,
-           places.skippedHeadings.isEmpty || old.chapters.elementsEqual(new.chapters, by: { $0.headings == $1.headings }) {
-            return places
+        if chapterLayout(of: old) == chapterLayout(of: new) {
+            guard !places.skippedHeadings.isEmpty,
+                  !old.chapters.elementsEqual(new.chapters, by: { $0.headings == $1.headings }),
+                  playsOneTrackPerChapter(old), playsOneTrackPerChapter(new) else { return places }
+            return TrackPlaces.updatingSkips(in: places, from: old, to: new)
         }
         let oldTracks = old.chapters.compactMap(\.audioFilePath)
         if playsOneTrackPerChapter(old), playsOneTrackPerChapter(new),
            Set(oldTracks).isSubset(of: Set(new.chapters.compactMap(\.audioFilePath))) {
             return TrackPlaces.moved(places, from: old, to: new)
         }
-        // A change of wording alone never moves places through recording time.
-        guard !sameLayout else { return places }
         let oldClock = PlaceClock.recording(of: old)
         let newClock = PlaceClock.recording(of: new)
         /// The place on the new chapters at the time `chapter` and `offset`
