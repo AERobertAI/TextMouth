@@ -1606,6 +1606,7 @@ targets:
       - TextMouthProductionTests/AudioPitchTapReading.swift
       - TextMouthProductionTests/AudioPitchTapTests.swift
       - TextMouthProductionTests/AudioSeekAndObserverTests.swift
+      - TextMouthProductionTests/AudioTrackListTests.swift
       - TextMouthProductionTests/AudioZIPClassificationTests.swift
       - TextMouthProductionTests/BardBrailleTests.swift
       - TextMouthProductionTests/BookAuthorPlaceholderTests.swift

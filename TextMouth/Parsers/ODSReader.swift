@@ -96,8 +96,6 @@ package final class ODSContentReader: ODTXMLReader {
     /// Writes a stored value as a listener hears it. OpenDocument's dates
     /// are ISO 8601 text, so the epoch is never used.
     private let formatter = SheetCellFormatter()
-    /// The limits in force.
-    private let limits = SheetLimits.current
 
     /// The most a repeat count is taken as: far more than any sheet has, and
     /// small enough that sums of counts never overflow.
@@ -230,10 +228,17 @@ package final class ODSContentReader: ODTXMLReader {
         case "text:p", "text:h":
             if cellAttributes != nil, paragraph == nil { paragraph = "" }
         case "text:s":
-            // A run of spaces, written as a count.
-            paragraph? += String(repeating: " ", count: min(Self.repeatCount(attributes["text:c"]), 64))
+            // A run of spaces is bounded even when the file gives a huge
+            // count. A clipped run cannot be used to match a file name.
+            guard paragraph != nil else { return }
+            let count = Self.repeatCount(attributes["text:c"])
+            let kept = min(count, 64)
+            if kept < count, writer?.requiresCompleteRows == true { return fail(unreadable) }
+            paragraph? += String(repeating: " ", count: kept)
         case "text:tab", "text:line-break":
-            paragraph? += " "
+            // A book's singleLine folds both to a space. A list must
+            // distinguish them from a space in the name of another track.
+            paragraph? += name == "text:tab" ? "\t" : "\n"
         case "office:annotation", "draw:frame", "draw:custom-shape", "table:shapes", "office:forms",
              "table:tracked-changes", "text:tracked-changes", "text:ruby-text", "text:note":
             // A comment, a drawing, a record of changes, a phonetic guide,
@@ -338,9 +343,11 @@ package final class ODSContentReader: ODTXMLReader {
         paragraph = nil
         let count = Self.repeatCount(attributes["table:number-columns-repeated"])
         let words = text(ofCellWith: attributes)
-        if !words.isEmpty, columnIndex < limits.columnsPerRow {
-            for column in columnIndex..<min(columnIndex + count, limits.columnsPerRow) where !hiddenColumns.contains(column) {
-                cells.append((column, words))
+        if !words.isEmpty, let writer {
+            for column in columnIndex..<(columnIndex + count) {
+                // Stop the repeat at the limit, including for hidden cells.
+                guard writer.takesColumn(column) else { break }
+                if !hiddenColumns.contains(column) { cells.append((column, words)) }
             }
         }
         columnIndex += count
@@ -368,7 +375,13 @@ package final class ODSContentReader: ODTXMLReader {
     /// What a listener hears of the cell with `attributes` and the
     /// paragraphs read: see `ODSReader`.
     private func text(ofCellWith attributes: [String: String]) -> String {
-        let shown = paragraphs.map(SheetBookWriter.singleLine).filter { !$0.isEmpty }.joined(separator: " ")
+        // Preserve the spelling of a path across paragraphs. A book
+        // still reads one space between words, even within a paragraph.
+        let shown = if writer?.requiresCompleteRows == true {
+            paragraphs.joined(separator: "\n").nonBlank ?? ""
+        } else {
+            paragraphs.map(SheetBookWriter.singleLine).filter { !$0.isEmpty }.joined(separator: " ")
+        }
         switch attributes["office:value-type"] {
         case "date":
             // The stored date, in the listener's language; the text shown
@@ -395,7 +408,9 @@ package final class ODSContentReader: ODTXMLReader {
         case "time":
             return attributes["office:time-value"].flatMap(Self.clockText(ofDuration:)) ?? ""
         default:
-            return attributes["office:string-value"] ?? ""
+            // Treat a stored blank just like a blank paragraph, before
+            // expanding a run of repeated rows. Keep spaces in real names.
+            return attributes["office:string-value"]?.nonBlank ?? ""
         }
     }
 

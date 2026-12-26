@@ -601,9 +601,39 @@ final class PhoneSentFilesTests: XCTestCase {
         XCTAssertFalse(TranscriptStore.hasTranscript(of: existing))
     }
 
+    /// A track list can hold notes which never went into the audiobook.
+    /// Even when the import preference does not apply, the sent archive
+    /// must stay in the Inbox and the alert must say which sheet was used.
+    func testASentArchiveStaysWhenItsOnlyOtherFileIsTheTrackList() throws {
+        let model = try makeLibrary()
+        model.offersTranscription = { _ in false }
+        let archive = try makeSheetPackage(named: "Recording.zip", bytes: [
+            "01.wav": ToneWriting.wave([.silence(1)], sampleRate: 8_000),
+            "Index.csv": Data("File,Title,Notes\n01.wav,Welcome,Check page five".utf8)
+        ])
+        let imported = try FileImportService.importAudioZipWithReport(from: archive)
+        try verifyArchiveStays(archive, in: model) {
+            model.completeSingleImportedBook(
+                imported, originalURL: archive, request: ImportRequest(appliesAfterImportingBehavior: false)
+            )
+        }
+        XCTAssertEqual(model.library.books.map(\.id), [imported.book.id])
+        XCTAssertEqual(imported.archiveLeftovers?.trackList, "Index.csv")
+        XCTAssertEqual(model.errorMessage?.components(separatedBy: "Index.csv").count, 2)
+    }
+
+    /// Complete a sent archive of several books through the batch importer.
+    private func verifyArchiveStays(_ archive: URL, after result: ZipImportResult, in model: LibraryViewModel) throws {
+        try verifyArchiveStays(archive, in: model) {
+            model.completeZIPImport(
+                result, originalURL: archive, folderPath: "", request: ImportRequest(appliesAfterImportingBehavior: false)
+            )
+        }
+    }
+
     /// Run the same handover and settlement as the iPhone copier. The alert
     /// must offer the archive and the cleanup list must leave it alone.
-    private func verifyArchiveStays(_ archive: URL, after result: ZipImportResult, in model: LibraryViewModel) throws {
+    private func verifyArchiveStays(_ archive: URL, in model: LibraryViewModel, completing: () -> Void) throws {
         let files = try receive(archive.lastPathComponent)
         let original = try XCTUnwrap(files.first)
         try Data(contentsOf: archive).write(to: original)
@@ -613,9 +643,7 @@ final class PhoneSentFilesTests: XCTestCase {
             let originals = sources.compactMap { sent.ended($0, wholeIn: books) }
             return books == nil ? originals : []
         }
-        model.completeZIPImport(
-            result, originalURL: archive, folderPath: "", request: ImportRequest(appliesAfterImportingBehavior: false)
-        )
+        completing()
         XCTAssertEqual(gone(&sent), [])
         XCTAssertTrue(eventually { model.showError })
         XCTAssertEqual(model.errorFiles, files)

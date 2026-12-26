@@ -50,13 +50,19 @@ package enum SpreadsheetReader {
     ///   cannot be read, and `ImportCancelled` when the import was cancelled.
     package static func extractMarkdown(from url: URL) throws -> String {
         let writer = SheetBookWriter()
+        try write(url, into: writer)
+        return try writer.finish()
+    }
+
+    /// Send the visible rows of any supported workbook to a book or a
+    /// track list, with the same format, password and size checks for both.
+    static func write(_ url: URL, into writer: SheetBookWriter) throws {
         switch try source(of: url) {
         case .excel(let package): try XLSXReader.write(package, into: writer)
         case .openDocument(let package): try ODSReader.write(package, into: writer)
         case .flatOpenDocument(let data): try ODSReader.write(flat: data, into: writer)
         case .excel97(let data): try LegacyExcelSheets.write(data, into: writer)
         }
-        return try writer.finish()
     }
 
     /// The spreadsheet at `url` as a book's content, read from the same
