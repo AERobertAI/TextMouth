@@ -191,7 +191,7 @@ extension LibraryViewModel {
         do {
             try access.requireOnThisMac(book, reading: .content)
             guard access.presence(of: file) == .present, !ReadingNotes.closedTextMouth(book) else { return nil }
-            let reading = try access.read(file) { try ReadingNotes.whileReading(book) {
+            let reading = try access.read(file) { ReadingNotes.whileReading(book) {
                 var isFolder: ObjCBool = false
                 guard FileManager.default.fileExists(atPath: file.path, isDirectory: &isFolder) else {
                     return MetadataReading(bookID: book.id)
