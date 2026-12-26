@@ -19,9 +19,9 @@ A list's Macs build from nothing once and keep what they built.
 2. **Order it.**
    What decides something comes first.
    Long work that can wait comes last: it keeps the Macs busy until more parts are added, since a Mac with nothing to do ends.
-   Parts of 25 to 60 minutes bring results early; a Mac's first part also builds the app, about 10 minutes that its `minutes` must have room for.
+   Parts of 25 to 60 minutes bring results early.
+   Give a small one 25 too: building takes about 10, and the tests are stopped 5 before the end, to save their results.
    A VoiceOver part of 30 to 40 windows took 22 to 30 minutes with its build, 37 with three versions of the app, and an hour with five.
-   With versions that the Mac had already built, 10 minutes were enough.
    To learn whether a change made something worse, let one part try the published version and the new one by turns.
 3. **Check and send it.**
    The second command runs for hours, so give it to a background task.
@@ -76,7 +76,7 @@ A part of the kind `speed` measures the Mac it gets.
 - `kind` says what runs:
   - `speed` measures how fast the Mac is, in about two minutes;
   - `voiceover` is one place of the VoiceOver bench, asked for by `voiceover_focus`, and needs a commit that has the bench;
-  - `mac-tests` is what `run-on-runner.py` does with a request, and its first comment names the keys;
+  - `mac-tests` is what `run-on-runner.py` does with a request (its first comment names the keys); naming classes and no area, it compiles [only the test files they need](testing-tools.md#run-only-some-tests), unless it says `"every_test_file": true`;
   - `iphone-tests` builds the iPhone app and runs its tests, all with `{"ios_ui": true}`, or those that `ios_ui_classes` names;
   - `sound-restarts` measures whether repeated restarts of `coreaudiod` stop an iPhone simulator from booting (`runner_sound_restarts.py`, TL103);
   - `practice` only waits, and a list of nothing else runs on Linux, to try the list itself.
@@ -169,7 +169,8 @@ Only the message of a push's last commit counts, though GitHub's announcement sa
   Look at the merged tree before an agent hunts such a failure.
 - Compile the merged tree whole before its suite is sent, with `typecheck.py --tests` for both platforms.
   A quick check sees only files that a branch changed, and a test that no branch touched can call something that one of them renamed.
-  Parts that can't be built end after 5 minutes and can't be taken back, so put their corrected twins in front of them.
+  Let the quick check of a version end before you add its part: a part keeps its version, and can't be taken back.
+  One that can't be built ends after 5 minutes, so put its corrected twin in front of it.
 - A whole suite holds each branch's tests too, so a branch's part that still waits when the suite is sent is only worth its time for what the suite leaves out: VoiceOver, repeats, measurements.
 - A comparison goes in pairs, the new version and the known faulty one, next to each other.
   Without the second, a test that passes may be one that can't fail.
