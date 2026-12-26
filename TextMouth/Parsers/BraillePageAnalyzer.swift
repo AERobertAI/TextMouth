@@ -117,6 +117,9 @@ package enum BraillePageAnalyzer {
     package static let widthRange = 18...80
     /// The most cells a number word (such as ⠼⠁ or ⠏⠼⠁) holds.
     private static let maxNumberWordLength = 8
+    /// The most cells of a number word that names several pages, two numbers
+    /// with a hyphen between them (such as ⠼⠉⠃⠙⠤⠼⠉⠃⠑).
+    private static let maxCombinedNumberLength = 13
     /// The fewest blank cells that stand before a page number at the right
     /// of a row, and on each side of a centered heading.
     private static let minGap = 3
@@ -163,6 +166,9 @@ package enum BraillePageAnalyzer {
     private static let capitalSign: UInt8 = 0x20
     /// The cells of the Roman numeral letters i, v, x, l, c, d, and m.
     private static let romanLetters: Set<UInt8> = [0x0A, 0x27, 0x2D, 0x07, 0x09, 0x19, 0x0D]
+    /// The cells of the letters a to e, which a front matter page's number is
+    /// read after where the page goes on (`Book.isUnifiedFrontMatterNumeral`).
+    private static let continuationLetters: Set<UInt8> = [0x01, 0x03, 0x09, 0x19, 0x11]
     /// Dot 5 (U+2810), alone or twice at a row's end the sign that its text
     /// goes on in the next row (`CellText.continuation`).
     private static let dot5: UInt8 = 0x10
@@ -749,12 +755,16 @@ package enum BraillePageAnalyzer {
 
         /// Whether `word` is a number word: at most 8 cells, none blank, with the
         /// number sign directly followed by a digit cell. It may have letters
-        /// before or after (⠏⠼⠁ is page p1, ⠁⠼⠁ page a1).
+        /// before or after (⠏⠼⠁ is page p1, ⠁⠼⠁ page a1). One that names several
+        /// pages (⠼⠙⠙⠤⠼⠙⠑, Braille Formats 2016, §1.11.8 and §1.12.1) may
+        /// have 13.
         private func isNumberWord(_ word: Span) -> Bool {
-            guard !word.isEmpty, word.count <= maxNumberWordLength else { return false }
+            guard !word.isEmpty, word.count <= maxCombinedNumberLength else { return false }
             let slice = cells[word.range]
             guard !slice.contains(blank) else { return false }
-            return zip(slice, slice.dropFirst()).contains { $0 == numberSign && digits.contains($1) }
+            let isCombined = zip(slice, slice.dropFirst()).contains { $0 == hyphen && $1 == numberSign }
+            return (isCombined || word.count <= maxNumberWordLength)
+                && zip(slice, slice.dropFirst()).contains { $0 == numberSign && digits.contains($1) }
         }
 
         /// Whether `word` is a Roman numeral word: a letter sign, or one or
@@ -783,6 +793,34 @@ package enum BraillePageAnalyzer {
             return count.value < BraillePageAnalyzer.frontMatterNumeralLimit
         }
 
+        /// Whether `word` is a front matter page's Roman numeral as Unified
+        /// English Braille writes it, where most need no sign (Braille
+        /// Formats 2016, Sample 2-12, ends line 1 with ⠧⠊⠊): the letters of a
+        /// numeral in its canonical form under `frontMatterNumeralLimit`,
+        /// after the grade 1 indicator and capital signs it may have. A
+        /// letter alone but i is a word without the indicator. A page that
+        /// goes on has its letter first, "transcribed without the grade 1
+        /// indicator" (§1.11.7b): ⠁⠧ is the first page that goes on with v. Its
+        /// letter is read up to e, as "fix" and "six" are words, and few
+        /// pages of front matter take six braille pages more.
+        private func isUnifiedFrontMatterNumeral(_ word: Span) -> Bool {
+            guard !word.isEmpty, word.count <= maxNumberWordLength else { return false }
+            /// Whether `numeral` is one, after a page's letter when it `isContinued`.
+            func isNumeral(_ numeral: ArraySlice<UInt8>, isContinued: Bool) -> Bool {
+                var letters = numeral
+                let hasIndicator = letters.first == letterSign
+                if hasIndicator { letters = letters.dropFirst() }
+                for _ in 0..<2 where letters.first == capitalSign { letters = letters.dropFirst() }
+                guard !letters.isEmpty, letters.allSatisfy(romanLetters.contains) else { return false }
+                let print = String(decoding: letters.map { BrailleCells.asciiByDots[Int($0)] }, as: UTF8.self)
+                guard let value = MarkdownPageMarker.romanNumeralValue(print), value < frontMatterNumeralLimit else { return false }
+                return letters.count > 1 || hasIndicator || value == 1 || (isContinued && value <= 10)
+            }
+            let all = cells[word.range]
+            return isNumeral(all, isContinued: false)
+                || (continuationLetters.contains(all[all.startIndex]) && isNumeral(all.dropFirst(), isContinued: true))
+        }
+
         /// The place the page number `word` has among page numbers
         /// (`BraillePageCount`); nil for a word that does not read as one.
         private func pageCount(of word: Span) -> BraillePageCount? {
@@ -792,7 +830,7 @@ package enum BraillePageAnalyzer {
 
         /// Whether `row` is a print page change line: its leading blanks, then at
         /// least 3 cells of dots 3-6, then directly a number word (a Roman
-        /// numeral word for a front matter page), and nothing else.
+        /// numeral for a front matter page), and nothing else.
         /// Returns the number word, or nil.
         private func changeLineNumber(of row: Span) -> Span? {
             var lead = row.range.lowerBound
@@ -801,7 +839,7 @@ package enum BraillePageAnalyzer {
             while dashEnd < row.range.upperBound, cells[dashEnd] == changeDash { dashEnd += 1 }
             guard dashEnd - lead >= minChangeDashes else { return nil }
             let word = Span(dashEnd..<row.range.upperBound)
-            return isNumberWord(word) || isRomanNumeralWord(word) ? word : nil
+            return isNumberWord(word) || isRomanNumeralWord(word) || isUnifiedFrontMatterNumeral(word) ? word : nil
         }
 
         /// Splits a number word off the right of `row`: the word and what is left
@@ -815,13 +853,14 @@ package enum BraillePageAnalyzer {
 
         /// The page number that ends the first row `row` of a page, and the
         /// row before it: a number word (`numberAtRight(of:width:)`), or a
-        /// front matter page's Roman numeral (`isFrontMatterNumeral`). It is
+        /// front matter page's Roman numeral (`isFrontMatterNumeral`,
+        /// `isUnifiedFrontMatterNumeral`). It is
         /// the print page number where the book shows print pages (Braille
         /// Formats 2016, §1.11.2) and the braille page number where it shows
         /// none (NLS manual 2009, 17.7a): which, `TopLineTally` says.
         private func pageNumberAtRight(ofFirstRow row: Span, width: Int) -> (word: Span, rest: Span)? {
             guard row.count == width else { return nil }
-            return wordAtRight(of: row) { isNumberWord($0) || isFrontMatterNumeral($0) }
+            return wordAtRight(of: row) { isNumberWord($0) || isFrontMatterNumeral($0) || isUnifiedFrontMatterNumeral($0) }
         }
 
         /// `numberAtRight(of:width:)` for a row of any length: the number word
@@ -839,7 +878,7 @@ package enum BraillePageAnalyzer {
             // its start stops one cell past that.
             let rowStart = row.range.lowerBound
             var start = row.range.upperBound
-            while start > rowStart, cells[start - 1] != blank, row.range.upperBound - start <= maxNumberWordLength {
+            while start > rowStart, cells[start - 1] != blank, row.range.upperBound - start <= maxCombinedNumberLength {
                 start -= 1
             }
             let word = Span(start..<row.range.upperBound)

@@ -82,6 +82,8 @@ A book is in one of two layouts, and the analyzer reads both numbers where that 
 - `Book.pageNumberAtRight(ofFirstRow:width:)` is the one reading of line 1 for both layouts and for the running heads.
   The word it takes is filed as the braille page number in a book that numbers its pages on line 1, and as the print page number in any other.
   A canonical Roman numeral under 400, after a letter sign or one or two capital signs, is a page number there (as EBAE Rule III §16 numbers preliminary pages), and leaves the text.
+  So is one with no sign, as UEB writes it (BF 2016, Sample 2-12), alone or after a continuation letter up to e; past e, words such as "fix" would be taken (`isUnifiedFrontMatterNumeral`).
+  A number of two pages, "44-45", may have 13 cells, where any other has 8 at most.
 - BRF, PEF, and a BARD package's volumes all go through that reading; a BARD book's volumes are laid out at one width and tallied together, so a short last volume does not decide for itself.
 - `BraillePageNumbers.fillImpliedLabels(in:)` gives a page whose number was left off (BF 2016 §1.15.1f, Appendix E §E.3.4, §E.3.5; BF 2011 §1.14.2) its number in three cases only.
   - A page between two numbers of one kind that differ by exactly the pages between them.
