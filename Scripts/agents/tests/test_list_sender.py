@@ -308,6 +308,25 @@ class ListSenderTests(remote_case.RemoteTestCase):
         self.assertEqual((self.asked, outcome["done"]["a"]["verdict"]), ([["a"]], "PASSED"))
         self.assertEqual(set(self.reads()), {"view", 2, 4})
 
+    def test_repeated_interruptions_cannot_spend_a_lists_last_chance_to_collect_a_failure(self):
+        """A train can push again after three lost collections. A list with a verdict for each name can only collect."""
+        request = {**self.LIST, "list": self.LIST["list"][:1]}
+        folder = self.folder / self.results
+        earlier = folder / "run-1" / "a" / "part-a.1.2.1.1"
+        earlier.mkdir(parents=True)
+        (earlier / "part.json").write_text('{"name":"a","verdict":"PASSED"}')
+        key = github_run.request_key(self.repo, self.head, request)
+        github_run.write_list(folder, key)
+        pending = folder / github_run.PENDING_FILE
+        github_run.write_record(pending, {**key, "commit": self.head, "run_id": 7001, "url": URL.format(7001),
+                                          "tries": github_run.MAX_COLLECT_TRIES})
+        self.gh_state({"view": [{"status": "completed", "conclusion": "failure", "headSha": self.head}],
+                       "artifacts": {"7001": part("a", "FAILED")}})
+
+        self.assertEqual(self.send(request)["done"]["a"]["verdict"], "FAILED")
+        self.assertEqual(self.asked, [])
+        self.assertIsNone(github_run.read_record(pending))
+
     def test_a_send_that_was_cut_off_goes_on_in_the_same_folder_and_collects_its_run(self):
         # The connection is lost for good at the second run's results: before the first of them, or after it.
         for lost in "bc":

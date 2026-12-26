@@ -145,8 +145,7 @@ NO_SUCH_RUN_WORDS = ("404", "not found", "could not find")
 # The parts of a request that do not say what is tested, and so are left out when a recorded run is matched with a new
 # request: the train's own name, which is new at every train.
 REQUEST_KEYS_NOT_TESTED = ("train",)
-# How many times in all a record may be used to collect a run before it is ignored: a record whose run keeps failing to
-# be collected must not keep a train from ever pushing.
+# How many times an automatic train may collect a recorded run before it pushes again.
 MAX_COLLECT_TRIES = 3
 # What GitHub's annotation on a job says when no runner took it ("The job was not acquired by Runner of type hosted even
 # after multiple attempts", run 45667831635 and 45639853419, November 25, 2026, when macOS runners were scarce): a job lost
@@ -1052,7 +1051,7 @@ def record_run(path, key, run, commit):
 
 def recorded_run(path, key, progress=None):
     """The run to collect instead of pushing again, or None. The file `path` must hold a record whose tree and request
-    equal `key` exactly, that has been used fewer than MAX_COLLECT_TRIES times, and whose run GitHub still has, built
+    equal `key` exactly, that a train has used fewer than MAX_COLLECT_TRIES times, and whose run GitHub still has, built
     from the recorded commit, and not ended without a verdict (a cancelled run has no results). The run comes back as
     find_run's does, with its current status, conclusion, and attempt, and the record's commit. The attempt keeps a run
     that the earlier send already re-ran (rerun_lost_jobs) from being re-run again: a run that has ended is not polled
@@ -1063,8 +1062,11 @@ def recorded_run(path, key, progress=None):
     waits its turn, rather than pushing a run that would only repeat the first). A run that is not there
     (NO_SUCH_RUN_WORDS) is ignored."""
     record = read_record(path)
-    if record is None or record.get("tree") != key["tree"] or record.get("request") != key["request"] \
-            or record.get("tries", 0) >= MAX_COLLECT_TRIES:
+    if record is None or record.get("tree") != key["tree"] or record.get("request") != key["request"]:
+        return None
+    # A shared list resumes by hand. A new run would drop any late failure of a part already marked done,
+    # and when all parts have results the sender cannot start another run at all.
+    if shared_list.LIST_KEY not in key["request"] and record.get("tries", 0) >= MAX_COLLECT_TRIES:
         return None
     try:
         state = gh_json("run", "view", str(record["run_id"]), "-R", REPO, "--json", "status,conclusion,url,headSha,attempt")

@@ -236,6 +236,7 @@ Both commands check that the tree and list match the folder, allowing for parts 
 The second collects any pending run and can start a new run for missing parts.
 It uses the same run folder once GitHub confirms the commit.
 If two jobs did the same part, it still looks for the other result because a failure on either job counts.
+You can repeat the command after each interruption while GitHub still has the results.
 When every part has a result and the sender cannot verify the pending run, it stops without sending another request.
 
 ## Known limits
