@@ -320,7 +320,8 @@ extension TranscriptStore {
     /// the complete file for the earlier text and check what we displaced.
     /// A save during the exchange goes right back for the next check.
     /// Stamp the staged bytes so a later save can never acquire their digest.
-    /// Returns nil when the earlier text changed or cannot be exchanged.
+    /// Returns nil when the earlier text changed. A failure to write or
+    /// exchange the files throws the underlying error.
     static func installText(
         _ marked: Data, replacing previous: (bytes: Data, stamp: FileStamp)?, for book: Book,
         at destination: URL? = nil,
@@ -372,7 +373,13 @@ extension TranscriptStore {
             moved = true
             return written
         }
-        guard regularStamp(url) == previous.stamp, swap(staged, url) == nil else { return nil }
+        guard regularStamp(url) == previous.stamp else { return nil }
+        if let code = swap(staged, url) {
+            // The old file can disappear just before the exchange. A
+            // full disk or locked file needs its own explanation.
+            if code == ENOENT { return nil }
+            throw POSIXError(POSIXErrorCode(rawValue: code) ?? .EIO)
+        }
         if regularStamp(staged) == nil || (try? SavedFile.readWithoutDownloading(staged)) != previous.bytes {
             guard regularStamp(url) == written, swap(staged, url) == nil else { return written }
             return nil

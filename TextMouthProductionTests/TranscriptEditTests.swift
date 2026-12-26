@@ -263,6 +263,29 @@ final class TranscriptEditTests: XCTestCase {
         XCTAssertTrue(LibraryIndexQuarantine.existingCopies(of: cache, marker: TextMouthPaths.keptTextCopyMarker).isEmpty)
     }
 
+    /// The final exchange can fail after a successful flush. Report the
+    /// disk error, and let only a vanished name count as a competing save.
+    func testTranscriptExchangeReportsTheDiskError() throws {
+        let world = try makeIntegrationWorld("Transcript Exchange Error")
+        let book = try world.makeSilentAudioBook(title: "Tickets", trackDurations: [3, 2])
+        let cache = MarkdownCacheService.cacheURL(for: book)
+        let edit = Data("Edited words".utf8)
+        let marked = Data("With times".utf8)
+        try edit.write(to: cache)
+        let stamp = try XCTUnwrap(FileStamp(of: cache))
+
+        for code in [ENOSPC, EPERM, ENOTSUP] {
+            XCTAssertThrowsError(try TranscriptStore.installText(
+                marked, replacing: (edit, stamp), for: book, swap: { _, _ in code }
+            )) { error in
+                XCTAssertEqual((error as? POSIXError)?.code.rawValue, code)
+            }
+        }
+        XCTAssertNil(try TranscriptStore.installText(marked, replacing: (edit, stamp), for: book, swap: { _, _ in ENOENT }))
+        XCTAssertEqual(try Data(contentsOf: cache), edit)
+        XCTAssertTrue(LibraryIndexQuarantine.existingCopies(of: cache, marker: TextMouthPaths.keptTextCopyMarker).isEmpty)
+    }
+
     /// If an editor filled an empty spot while TextMouth was preparing
     /// the first transcript, the new file is the editor's to keep.
     func testFirstTranscriptWriteRefusesAFileThatAppearsDuringTheFlush() throws {
