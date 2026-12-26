@@ -160,7 +160,18 @@ final class InterfaceTextPackFixtureTests: XCTestCase {
     /// read by that blob's decode alone, and one of the header or the directory may be read by any.
     func testCorruptCopiesOfARealPackGiveEnglishAndNeverTrap() throws {
         let whole = try Data(contentsOf: try fixture("lines.pack"))
-        let spanish = 4
+        // A byte in a stream is tested by just one decoder. Check which
+        // stream each record names before relying on the fixture's order.
+        let languages = ["en", "ar", "es", "ja", "ru"]
+        let names = ["ids", "notes"] + languages
+        let directoryEnd = position(blob: names.count, field: 0)
+        guard whole.count >= directoryEnd else { return XCTFail("Truncated lines.pack directory") }
+        for (blob, name) in names.enumerated() {
+            let at = position(blob: blob, field: 0)
+            let key = whole[at..<at + 12].prefix { $0 != 0 }
+            guard key.elementsEqual(name.utf8) else { return XCTFail("Expected \(name) at blob \(blob) of lines.pack") }
+        }
+        let spanish = try XCTUnwrap(names.firstIndex(of: "es"))
         var badMagic = whole; badMagic[0] = UInt8(ascii: "X")
         var badVersion = whole; badVersion[4] = 3
         let formerVersion = patchedByte(whole, at: 4, to: 1)
@@ -177,6 +188,9 @@ final class InterfaceTextPackFixtureTests: XCTestCase {
 
         let rawSize = u32(whole, at: position(blob: spanish, field: 20))
         let compressedSize = u32(whole, at: position(blob: spanish, field: 16))
+        let offset = Int(u32(whole, at: position(blob: spanish, field: 12)))
+        guard rawSize > 0, rawSize < UInt32.max, compressedSize >= 4,
+              offset + Int(compressedSize) <= whole.count else { return XCTFail("Invalid Spanish stream in lines.pack") }
         let damaged = [
             ("a raw size one too large", patched(whole, at: position(blob: spanish, field: 20), to: rawSize + 1)),
             ("a raw size one too small", patched(whole, at: position(blob: spanish, field: 20), to: rawSize - 1)),
@@ -196,14 +210,14 @@ final class InterfaceTextPackFixtureTests: XCTestCase {
 
         // The blobs in the directory's order, each with its decode and the place of its stream.
         var decodes: [(InterfaceTextPack) throws -> Void] = [{ _ = try $0.idList() }, { _ = try $0.notes() }]
-        for language in ["en", "ar", "es", "ja", "ru"] { decodes.append { _ = try $0.entries(language: language) } }
+        for language in languages { decodes.append { _ = try $0.entries(language: language) } }
         let streams = decodes.indices.map { blob in
             let start = Int(u32(whole, at: position(blob: blob, field: 12)))
             return start..<start + Int(u32(whole, at: position(blob: blob, field: 16)))
         }
         for index in 0..<whole.count {
             let reached = streams.firstIndex { $0.contains(index) }.map { [$0] } ?? Array(decodes.indices)
-            XCTAssertEqual(reached.count == 1, index >= position(blob: decodes.count, field: 0), "byte \(index)")
+            XCTAssertEqual(reached.count == 1, index >= directoryEnd, "byte \(index)")
             for value in [UInt8(0), 0x01, 0x7F, 0x80, 0xFF, whole[index] ^ 0x10] where value != whole[index] {
                 guard let pack = try? InterfaceTextPack(data: patchedByte(whole, at: index, to: value)) else { continue }
                 for blob in reached { try? decodes[blob](pack) }
