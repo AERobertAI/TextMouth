@@ -350,9 +350,10 @@ final class RefusedRereadTests: XCTestCase {
 
         let details = LibraryViewModel(initializeServices: false)
         details.library = Library(books: [fatal, good])
-        await withCheckedContinuation { read in
-            details.refreshOutdatedMetadata { read.resume() }
-        }
+        let refreshed = expectation(description: "Launch checked both books for outdated details")
+        refreshed.assertForOverFulfill = false
+        details.refreshOutdatedMetadata { refreshed.fulfill() }
+        await fulfillment(of: [refreshed], timeout: 60)
         XCTAssertNil(details.bookByID(fatal.id)?.metadataReaderVersion, "its details were read")
         XCTAssertNotNil(details.bookByID(good.id)?.metadataReaderVersion, "the good book's details were not read")
 
