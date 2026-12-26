@@ -1252,11 +1252,12 @@ final class BrailleExportSignsTests: XCTestCase {
     }
 
     /// A word drawn out at its end, "so-o-o", has no whole-word sign, as a stammered one has none (Rule II.13.a; British 8.13.3): its
-    /// single letters have no letter sign (Rule II.13.b), and with them the sign for "so" came back as "s-o-o" (B324).
+    /// single letters have no letter sign (Rule II.13.b), and with them the sign for "so" came back as "s-o-o" (B324). After a
+    /// contraction they were read as words, "you-us-us" and "most-that-that" (B338).
     func testAWordDrawnOutHasNoWordSign() throws {
         let samples = [
             ("so-o-o", "SO-O-O"), ("“Let me go-o-o-o!”", "8,LET ME GO-O-O-O60"), ("that-t-t", "?AT-T-T"), ("s-so-o-o", "S-SO-O-O"), ("So-o-o big", ",SO-O-O BIG"),
-            ("no-o-o", "NO-O-O"),
+            ("no-o-o", "NO-O-O"), ("you-u-u", "Y\\-U-U"), ("most-t-t", "MO/-T-T"), ("the-e-e", "!-E-E"), ("seen-n-n", "SE5-N-N"), ("now-w-w", "N[-W-W"),
         ]
         // One letter alone may mean a letter.
         try assertWrites(samples + [("SO-O-O", ",,SO-O-O"), ("so-o", "S-;O")], contracted)

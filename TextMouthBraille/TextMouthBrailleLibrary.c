@@ -3605,11 +3605,13 @@ is_spelled_word(const widechar *cells, int start, int stop) {
 			(parts > LONGEST_PHRASE || !spells_one_of(letters, 0, parts, phrases, sizeof phrases / sizeof phrases[0]));
 }
 
-/* The letter that a part ends with whose last cell is `cell`: h for "sh", and r for "er" ⠻. */
+/* The letter that a part ends with whose last cell is `cell`: itself, or the last one of a contraction, r for "er" ⠻. */
 static widechar
 last_letter(widechar cell) {
-	if (is_one_of(cell, "*%?:")) return letter_cell('h');
-	return is_one_of(cell, "]>") ? letter_cell('r') : cell;
+	static const char last[][3] = {"*h", "%h", "?h", ":h", "<h", ")h", "]r", ">r", "=r", "5n", "9n", "\\u", "$d", "&d", "/t", "+g", "[w", "(f", "!e", "#e"};
+	for (size_t k = 0; k < sizeof last / sizeof last[0]; k++)
+		if (cell == letter_cell(last[k][0])) return letter_cell(last[k][1]);
+	return cell;
 }
 
 /*

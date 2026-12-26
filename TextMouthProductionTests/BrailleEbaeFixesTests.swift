@@ -460,7 +460,7 @@ final class BrailleEbaeFixesTests: BrailleReadingTestCase {
         ])
         // Letters drawn out have no sign of their own (Rule II.13.b), nor have capitals after a hyphen. ⠰ begins "-tion" too.
         try assertUnchanged([
-            ("WE-;L-L", "we-l-l"), ("SU-;U-*", "su-u-ch"), (";,V-,X", "V-X"), (";,X--;Y", "X -- y"), ("M5;N--AT", "mention -- at"),
+            ("WE-;L-L", "we-l-l"), ("SU-;U-*", "su-u-ch"), ("FR5-;N-*", "fren-n-ch"), (";,V-,X", "V-X"), (";,X--;Y", "X -- y"), ("M5;N--AT", "mention -- at"),
         ])
     }
 
