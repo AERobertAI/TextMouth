@@ -260,7 +260,7 @@ The Bookmarks menu holds Toggle Bookmark, Show Bookmarks, and Next Bookmark and 
 Next Bookmark and Previous Bookmark go in the order the bookmarks lie in the book, by chapter and then by place in the chapter, not in the order you made them, so with bookmark 1 in chapter 10 and bookmark 2 in chapter 3, Next Bookmark from chapter 1 lands on bookmark 2 first.
 Each still says its own number, as in "Bookmark 2", and a press with nothing beyond the cursor neither moves nor speaks.
 Add Bookmark and Toggle Bookmark say the number of the bookmark they made, as in "Bookmark 4 added", the number its row in Show Bookmarks has, and not how many bookmarks the book holds.
-When the book has left the library, as when it was removed while its reader stayed open, nothing is added or removed.
+When the book has left the library while its reader stayed open, nothing is added or removed.
 And VoiceOver says, once focus has settled, "Could not add the bookmark: “Moby-Dick” is no longer in the library." or "Could not remove the bookmark: “Moby-Dick” is no longer in the library."
 
 ## The reader's panels

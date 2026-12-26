@@ -213,7 +213,7 @@ A reader at rest writes nothing, so a Mac that sits idle beside another on a sha
 <!-- id: reader-words-kept-around-your-places; keys: text anchors, place snapshots, reading position, bookmark words, skipped heading; src: TextMouth/ViewModels/LibraryViewModel+TextAnchors.swift, TextMouth/ViewModels/LibraryViewModel+PlaceSnapshots.swift -->
 
 TextMouth keeps the words around each place it saves for you (your reading position, each bookmark, and each heading you skip), so they can be found again when a book's text is read anew.
-Places saved before this version take their words from each book as it reads now: when the book next opens, and for the others once at launch, before any text is rebuilt.
+Places saved before TextMouth kept their words take them from each book as it reads now: when the book next opens, and for the others once at launch, before any text is rebuilt.
 Nothing is spoken or shown; an audiobook's places count time and need none.
 
 ## Places follow their words
