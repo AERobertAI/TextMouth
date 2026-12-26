@@ -61,8 +61,8 @@ final class BookExportDeliveryTests: XCTestCase {
             let target = folder.appendingPathComponent("copy-" + source.lastPathComponent)
             let moved = folder.appendingPathComponent("moved-" + source.lastPathComponent)
             XCTAssertThrowsError(
-                try BookExportService.copyExclusively(source, to: target) { from, made, descriptor in
-                    try BookExportService.copyIntoCreatedItem(from, made, descriptor)
+                try BookExportService.copyExclusively(source, to: target) { _, made, copy in
+                    try copy()
                     try manager.moveItem(at: made, to: moved)
                     try Data("Someone else's".utf8).write(to: made, options: .withoutOverwriting)
                 }
@@ -76,21 +76,105 @@ final class BookExportDeliveryTests: XCTestCase {
         }
     }
 
+    /// One file in the root and one nested file make a failure on the
+    /// second write exercise both the file and folder cleanup.
+    private func makePackage(in folder: URL) throws -> URL {
+        let package = folder.appendingPathComponent("package.rtfd", isDirectory: true)
+        let images = package.appendingPathComponent("Images", isDirectory: true)
+        try FileManager.default.createDirectory(at: images, withIntermediateDirectories: true)
+        try Data("Export".utf8).write(to: package.appendingPathComponent("TXT.rtf"))
+        try Data("Cover".utf8).write(to: images.appendingPathComponent("cover.txt"))
+        return package
+    }
+
+    /// An app can save a file inside the new folder before we get to
+    /// that name. Refusing it must leave the file that caused the refusal.
+    func testAPackageCollisionKeepsTheOtherAppsFile() throws {
+        let folder = try makeSandboxDirectory("Delivery Collision")
+        let package = try makePackage(in: folder)
+        let target = folder.appendingPathComponent("copy.rtfd", isDirectory: true)
+        let taken = target.appendingPathComponent("TXT.rtf")
+
+        XCTAssertThrowsError(
+            try BookExportService.copyExclusively(package, to: target) { _, _, copy in
+                try Data("Another save".utf8).write(to: taken, options: .withoutOverwriting)
+                try copy()
+            }
+        ) { error in
+            XCTAssertEqual((error as? CocoaError)?.code, .fileWriteFileExists)
+        }
+        XCTAssertEqual(try String(contentsOf: taken, encoding: .utf8), "Another save")
+    }
+
+    /// A replacement inside a folder can arrive after we close the file.
+    /// Refuse to report it as ours, and undo only our own writes even if
+    /// another error, such as a full volume, ends the copy first.
+    func testAPackageCopyProtectsAReplacementInsideIt() throws {
+        let folder = try makeSandboxDirectory("Delivery Nested Save")
+        let package = try makePackage(in: folder)
+        let manager = FileManager.default
+
+        for full in [true, false] {
+            let target = folder.appendingPathComponent(full ? "full.rtfd" : "changed.rtfd", isDirectory: true)
+            let cover = target.appendingPathComponent("Images/cover.txt")
+            let held = folder.appendingPathComponent(full ? "held1.txt" : "held2.txt")
+            XCTAssertThrowsError(
+                try BookExportService.copyExclusively(package, to: target) { _, _, copy in
+                    try copy()
+                    try manager.moveItem(at: cover, to: held)
+                    try Data("Another save".utf8).write(to: cover, options: .withoutOverwriting)
+                    if full { throw POSIXError(.ENOSPC) }
+                }
+            ) { error in
+                if full {
+                    XCTAssertEqual((error as? POSIXError)?.code, .ENOSPC)
+                } else {
+                    XCTAssertEqual((error as? CocoaError)?.code, .fileWriteFileExists)
+                }
+            }
+            XCTAssertEqual(try String(contentsOf: cover, encoding: .utf8), "Another save")
+            XCTAssertEqual(try String(contentsOf: held, encoding: .utf8), "Cover")
+            XCTAssertEqual(try manager.contentsOfDirectory(atPath: target.path), ["Images"])
+        }
+    }
+
+    /// A failed close in a subfolder must leave neither an incomplete
+    /// package nor an empty folder at the name a retry would choose.
+    func testAPackageCopyUndoesItsOwnFilesOnAFailedClose() throws {
+        let folder = try makeSandboxDirectory("Delivery Package Full")
+        let package = try makePackage(in: folder)
+        let target = folder.appendingPathComponent("copy.rtfd", isDirectory: true)
+        let manager = FileManager.default
+        var closes = 0
+        XCTAssertThrowsError(
+            try BookExportService.copyExclusively(package, to: target, closeFile: { descriptor in
+                let result = Darwin.close(descriptor)
+                closes += 1
+                guard closes == 2 else { return result }
+                errno = ENOSPC
+                return -1
+            })
+        ) { error in
+            XCTAssertEqual((error as? POSIXError)?.code, .ENOSPC)
+        }
+        XCTAssertEqual(closes, 2)
+        XCTAssertFalse(manager.fileExists(atPath: target.path))
+    }
+
     /// A folder, such as an RTFD package or an audiobook's tracks, is copied
-    /// with everything in it, nested folders included.
+    /// with everything in it, including nested folders and relative links.
     func testTheCoordinatedCopyCopiesAFolderWhole() throws {
         let folder = try makeSandboxDirectory("Delivery Folder")
-        let package = folder.appendingPathComponent("package.rtfd", isDirectory: true)
-        let nested = package.appendingPathComponent("Images", isDirectory: true)
-        try FileManager.default.createDirectory(at: nested, withIntermediateDirectories: true)
-        try Data("inside".utf8).write(to: package.appendingPathComponent("TXT.rtf"))
-        try Data("deeper".utf8).write(to: nested.appendingPathComponent("cover.txt"))
+        let package = try makePackage(in: folder)
+        let manager = FileManager.default
+        try manager.createSymbolicLink(atPath: package.appendingPathComponent("link").path, withDestinationPath: "TXT.rtf")
         let copy = folder.appendingPathComponent("copy.rtfd", isDirectory: true)
 
         try BookExportDelivery.coordinatedCopy.deliver(package, copy, BookExportCancellation())
 
-        XCTAssertEqual(try String(contentsOf: copy.appendingPathComponent("TXT.rtf"), encoding: .utf8), "inside")
-        XCTAssertEqual(try String(contentsOf: copy.appendingPathComponent("Images/cover.txt"), encoding: .utf8), "deeper")
+        XCTAssertEqual(try String(contentsOf: copy.appendingPathComponent("TXT.rtf"), encoding: .utf8), "Export")
+        XCTAssertEqual(try String(contentsOf: copy.appendingPathComponent("Images/cover.txt"), encoding: .utf8), "Cover")
+        XCTAssertEqual(try manager.destinationOfSymbolicLink(atPath: copy.appendingPathComponent("link").path), "TXT.rtf")
     }
 
     /// The iPhone's scratch folder is inside the app's temporary folder, new

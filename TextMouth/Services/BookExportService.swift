@@ -1829,9 +1829,9 @@ enum BookExportService {
             // A file that takes the source name during the rename or
             // the copy belongs to someone else. Check inside the copy
             // so its own cleanup also runs if that happens.
-            try copyExclusively(source, to: target) { from, to, descriptor in
+            try copyExclusively(source, to: target) { from, _, copy in
                 try verifyIdentity(at: from, made: original)
-                try copyIntoCreatedItem(from, to, descriptor)
+                try copy()
                 try verifyIdentity(at: from, made: original)
             }
             if let original, ItemIdentity(ofItemAt: source) == original {
@@ -1868,39 +1868,67 @@ enum BookExportService {
     /// team's follow-up of October 19, a data-loss item in the October 30
     /// triage.)
     ///
-    /// `copyContents` copies the source into the item made at its second
-    /// argument (`copyIntoCreatedItem`): a file's bytes and attributes into
-    /// the descriptor given, or a folder's items into it, given no
-    /// descriptor. It exists only so a test can make a copy fail
-    /// after `target` is made, and replace `target` with a file of its own
-    /// first. `closeFile` stands for `close(2)`, which can report a write the
-    /// file system deferred and then failed, so a test can make it fail too.
+    /// `copyContents` surrounds the actual copy so a move can check its
+    /// source on both sides of it, and a test can take a name or fail the
+    /// copy after `target` is made. `closeFile` stands for `close(2)`, which
+    /// can report a write the file system deferred and then failed.
     static func copyExclusively(
         _ source: URL,
         to target: URL,
-        copyContents: (_ source: URL, _ target: URL, _ targetDescriptor: Int32?) throws -> Void = copyIntoCreatedItem,
-        closeFile: (_ descriptor: Int32) -> Int32 = { close($0) }
+        copyContents: (_ source: URL, _ target: URL, _ copy: () throws -> Void) throws -> Void = { _, _, copy in try copy() },
+        closeFile: @escaping (_ descriptor: Int32) -> Int32 = { close($0) }
     ) throws {
-        if isFolder(source) {
-            guard mkdir(target.path, S_IRWXU) == 0 else { throw creationError(errno, target: target) }
-            // Noted at once: what is at `target` from here on may not stay ours.
-            let made = ItemIdentity(ofItemAt: target)
-            do {
-                try copyContents(source, target, nil)
-            } catch {
-                removeItem(at: target, ifStill: made)
-                throw error
+        guard isFolder(source) else {
+            _ = try makeFileCopy(at: target, closeFile: closeFile) { descriptor in
+                try copyContents(source, target) {
+                    try copyFileContents(source, into: descriptor)
+                }
             }
-            try verifyIdentity(at: target, made: made)
             return
         }
+        // Owning a folder does not mean we own everything that arrives
+        // inside it. Record each creation and undo it children first.
+        var made = [try makeFolderCopy(source, at: target)]
+        do {
+            try copyContents(source, target) {
+                try copyFolderContents(&made, closeFile: closeFile)
+            }
+            for item in made {
+                try verifyIdentity(at: item.target, made: item.identity)
+            }
+            // Apply permissions and dates only after filling and checking
+            // the whole package, deepest folders first.
+            let flags = copyfile_flags_t(COPYFILE_METADATA | COPYFILE_NOFOLLOW)
+            for folder in made.reversed() where folder.identity.kind == S_IFDIR {
+                try verifyIdentity(at: folder.target, made: folder.identity)
+                guard copyfile(folder.source.path, folder.target.path, nil, flags) == 0 else { throw posixError(errno) }
+            }
+        } catch {
+            for item in made.reversed() where ItemIdentity(ofItemAt: item.target) == item.identity {
+                if item.identity.kind == S_IFDIR {
+                    FolderContents.removeIfEmpty(item.target)
+                } else {
+                    unlink(item.target.path)
+                }
+            }
+            throw error
+        }
+    }
+
+    /// Make an exclusive file, returning the open file's identity for
+    /// cleanup if a later part of the same package fails.
+    private static func makeFileCopy(
+        at target: URL,
+        closeFile: (_ descriptor: Int32) -> Int32,
+        write: (_ descriptor: Int32) throws -> Void
+    ) throws -> ItemIdentity {
         let descriptor = open(target.path, O_RDWR | O_CREAT | O_EXCL | O_CLOEXEC, S_IRUSR | S_IWUSR)
         guard descriptor >= 0 else { throw creationError(errno, target: target) }
         // The descriptor names the file this copy created, whatever later
         // happens to the name `target`.
         let made = ItemIdentity(ofDescriptor: descriptor)
         do {
-            try copyContents(source, target, descriptor)
+            try write(descriptor)
         } catch {
             _ = closeFile(descriptor)
             removeItem(at: target, ifStill: made)
@@ -1913,26 +1941,17 @@ enum BookExportService {
             removeItem(at: target, ifStill: made)
             throw posixError(code)
         }
-        try verifyIdentity(at: target, made: made)
+        return try verifyIdentity(at: target, made: made)
     }
 
     /// Writing to a descriptor can succeed even after another program moves
     /// the file away or takes its name. The same can happen to a folder.
-    private static func verifyIdentity(at target: URL, made: ItemIdentity?) throws {
+    @discardableResult
+    private static func verifyIdentity(at target: URL, made: ItemIdentity?) throws -> ItemIdentity {
         guard let found = ItemIdentity(ofItemAt: target) else { throw posixError(errno) }
         guard let made else { throw POSIXError(.EIO) }
         guard found == made else { throw targetExistsError(target) }
-    }
-
-    /// The copy `copyExclusively` makes into the item it created at
-    /// `target`: a file's contents into `targetDescriptor`, or a folder's
-    /// items into the folder at `target` when there is no descriptor.
-    static func copyIntoCreatedItem(_ source: URL, _ target: URL, _ targetDescriptor: Int32?) throws {
-        if let targetDescriptor {
-            try copyFileContents(source, into: targetDescriptor)
-        } else {
-            try copyFolderContents(source, into: target)
-        }
+        return made
     }
 
     /// Copies the file at `source`, its bytes and its attributes (extended
@@ -1948,21 +1967,50 @@ enum BookExportService {
         }
     }
 
-    /// Copies every item of the folder at `source`, hidden ones included,
-    /// each with all it holds and its attributes, into the new, empty folder
-    /// at `target`, and gives that folder the source's permissions. Each item
-    /// is created exclusively, so nothing in `target` is replaced.
-    /// - Throws: the system's error, as a `POSIXError`, or the file
-    ///   manager's.
-    private static func copyFolderContents(_ source: URL, into target: URL) throws {
-        let flags = copyfile_flags_t(COPYFILE_ALL | COPYFILE_RECURSIVE | COPYFILE_EXCL)
-        for name in try FileManager.default.contentsOfDirectory(atPath: source.path) {
-            let from = source.appendingPathComponent(name)
-            let to = target.appendingPathComponent(name)
-            guard copyfile(from.path, to.path, nil, flags) == 0 else { throw posixError(errno) }
-        }
-        if let permissions = try FileManager.default.attributesOfItem(atPath: source.path)[.posixPermissions] {
-            try FileManager.default.setAttributes([.posixPermissions: permissions], ofItemAtPath: target.path)
+    /// One item created in a package, including the package folder itself.
+    private typealias CopiedItem = (source: URL, target: URL, identity: ItemIdentity)
+
+    /// A new folder only this copy may fill. Keep it writable until every
+    /// file inside has reached disk.
+    private static func makeFolderCopy(_ source: URL, at target: URL) throws -> CopiedItem {
+        guard mkdir(target.path, S_IRWXU) == 0 else { throw creationError(errno, target: target) }
+        guard let made = ItemIdentity(ofItemAt: target) else { throw posixError(errno) }
+        guard made.kind == S_IFDIR else { throw targetExistsError(target) }
+        return (source, target, made)
+    }
+
+    /// Walk the folders we create, including hidden items. A recursive
+    /// copyfile cannot tell us which children it made before it failed.
+    /// Copy links as links, without following one outside the package.
+    private static func copyFolderContents(_ made: inout [CopiedItem], closeFile: (Int32) -> Int32) throws {
+        let manager = FileManager.default
+        var next = 0
+        while next < made.count {
+            let folder = made[next]
+            next += 1
+            guard folder.identity.kind == S_IFDIR else { continue }
+            try verifyIdentity(at: folder.target, made: folder.identity)
+            for name in try manager.contentsOfDirectory(atPath: folder.source.path) {
+                let from = folder.source.appendingPathComponent(name)
+                let to = folder.target.appendingPathComponent(name)
+                guard let original = ItemIdentity(ofItemAt: from) else { throw posixError(errno) }
+                switch original.kind {
+                case S_IFDIR:
+                    made.append(try makeFolderCopy(from, at: to))
+                case S_IFREG:
+                    let id = try makeFileCopy(at: to, closeFile: closeFile) { descriptor in
+                        try copyFileContents(from, into: descriptor)
+                    }
+                    made.append((from, to, id))
+                case S_IFLNK:
+                    let link = try manager.destinationOfSymbolicLink(atPath: from.path)
+                    try manager.createSymbolicLink(atPath: to.path, withDestinationPath: link)
+                    guard let id = ItemIdentity(ofItemAt: to) else { throw posixError(errno) }
+                    made.append((from, to, id))
+                default:
+                    throw POSIXError(.ENOTSUP)
+                }
+            }
         }
     }
 
@@ -1974,6 +2022,9 @@ enum BookExportService {
         let device: dev_t
         /// The file number on that volume (`st_ino`).
         let fileNumber: ino_t
+        /// The item itself, so cleanup never follows a link or removes a
+        /// nonempty folder.
+        let kind: mode_t
 
         /// The identity of what is at `url` now, itself, not what a symbolic
         /// link there points to (`lstat`); nil when nothing is there.
@@ -1982,6 +2033,7 @@ enum BookExportService {
             guard lstat(url.path, &info) == 0 else { return nil }
             device = info.st_dev
             fileNumber = info.st_ino
+            kind = info.st_mode & S_IFMT
         }
 
         /// The identity of the open file `descriptor`; nil when the system
@@ -1991,6 +2043,7 @@ enum BookExportService {
             guard fstat(descriptor, &info) == 0 else { return nil }
             device = info.st_dev
             fileNumber = info.st_ino
+            kind = info.st_mode & S_IFMT
         }
     }
 
