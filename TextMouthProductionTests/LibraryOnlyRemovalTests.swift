@@ -286,11 +286,37 @@ final class LibraryOnlyRemovalTests: XCTestCase {
             return nil
         }
 
-        model.confirmLibraryOnlyRemoval(of: [book, episode])
+        model.confirmRemoval(of: [book, episode], mode: .keepFiles, syncWhenAsked: false, syncIsOn: { false }) { _ in
+            XCTFail("Reported a deleted download")
+        }
 
         XCTAssertEqual(model.library.books.map(\.id), [episode.id])
         XCTAssertTrue(model.oggConversion.holds(episode.id))
         XCTAssertTrue(model.errorMessage?.contains(episode.title) == true)
+    }
+
+    /// An answer that keeps a package locally must not delete it elsewhere
+    /// when sync starts during the review of unsaved edits.
+    @MainActor
+    func testLibraryOnlyRemovalChecksSyncAfterReview() async throws {
+        let book = try makePackage(title: "Dispatch")
+        let model = LibraryViewModel(initializeServices: false)
+        model.library = Library(books: [book])
+        let before = try packageSnapshot(of: book)
+        var sync = false
+        model.unsavedEditsReview = { _ in
+            { sync = true; return true }
+        }
+        model.confirmRemoval(of: [book], mode: .keepFiles, syncWhenAsked: false, syncIsOn: { sync }) { _ in
+            XCTFail("Reported a deleted download")
+        }
+
+        let finished = await eventually(timeout: 10) { model.showError || model.library.books.isEmpty }
+        XCTAssertTrue(finished)
+        XCTAssertTrue(sync)
+        XCTAssertEqual(model.errorMessage, RemovalText.libraryChanged)
+        XCTAssertEqual(model.library.books, [book])
+        XCTAssertEqual(try packageSnapshot(of: book), before)
     }
 
     /// Move to Library keeps the ID. An earlier mixed selection did not

@@ -27,9 +27,9 @@ extension LibraryViewModel {
             pendingRemoveBooks = books
             showRemoveBookDialog = true
         } else {
-            // Default: remove from library and delete .tmb
-            whenReadyForRemoval(of: books) { [self] in
-                if let report = performRemoveBooks(books, deleteTMB: true) { VoiceOverAnnouncer.announce(report) }
+            // Even without a question, a conversion can delay the command.
+            confirmRemoval(of: books, mode: removalPreferences.deletionMode, syncWhenAsked: SyncCenter.shared.status.isOn) {
+                VoiceOverAnnouncer.announce($0)
             }
         }
     }
@@ -43,11 +43,27 @@ extension LibraryViewModel {
         return "\(book.title): \(StorageBusyError(reason: .movingBooksBetweenFolders).localizedDescription)"
     }
 
-    /// Remove from Library Only never takes a feed download. Leave its conversion
-    /// alone, but keep it in the request so the refusal still names it.
-    func confirmLibraryOnlyRemoval(of books: [Book]) {
-        whenReadyForRemoval(of: books.filter { !$0.isFeedItem }) { [self] in
-            removeBooksFromLibraryOnly(books)
+    /// Carry out the choice the Mac's command offered. While an editor asks
+    /// about saving or a conversion finishes, sync can start or the Trash
+    /// preference can change. Neither may widen what the listener agreed to.
+    func confirmRemoval(
+        of books: [Book], mode: RemovalMode, syncWhenAsked: Bool,
+        syncIsOn: @escaping @MainActor () -> Bool = { SyncCenter.shared.status.isOn },
+        announce: @escaping @MainActor (String) -> Void
+    ) {
+        // Remove from Library Only leaves downloads alone. Keep them in the
+        // request so the refusal names them, without stopping their work.
+        let preparing = mode == .keepFiles ? books.filter { !$0.isFeedItem } : books
+        let localOnly = books.allSatisfy(\.isFeedItem)
+        whenReadyForRemoval(of: preparing, checking: { [self] in
+            guard localOnly || syncWhenAsked == syncIsOn(), mode == .keepFiles || mode == removalPreferences.deletionMode else {
+                presentAlert(RemovalText.libraryChanged)
+                return false
+            }
+            return true
+        }) { [self] in
+            if mode == .keepFiles { removeBooksFromLibraryOnly(books) }
+            else if let report = removeBooksAndDelete(books) { announce(report) }
         }
     }
 

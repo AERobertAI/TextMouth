@@ -127,6 +127,22 @@ final class RemovalOutcomeTests: XCTestCase {
 
     // MARK: - Remove & Delete
 
+    /// A question offering the Trash cannot authorize permanent deletion
+    /// once the preference changes. No package is needed for this refusal.
+    func testTrashAnswerCannotDeletePermanently() {
+        withRemovalPreferences(confirmsFirst: true, movesToTrash: false) {
+            let book = unpackagedBook("Edition")
+            let model = LibraryViewModel(initializeServices: false)
+            model.library = Library(books: [book])
+            model.readerCloser = { _ in XCTFail("Closed the book before checking the Trash preference") }
+            model.confirmRemoval(of: [book], mode: .moveToTrash, syncWhenAsked: false, syncIsOn: { false }) { _ in
+                XCTFail("Reported a deleted download")
+            }
+            XCTAssertEqual(model.errorMessage, RemovalText.libraryChanged)
+            XCTAssertEqual(model.library.books, [book])
+        }
+    }
+
     /// Replace Existing carries the ID and date added and can even have
     /// the same checksum. No answer about the old package applies to it.
     func testEarlierRemovalCannotTakeAReplacementPackage() async {
