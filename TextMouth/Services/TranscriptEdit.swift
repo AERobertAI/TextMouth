@@ -306,6 +306,7 @@ extension TranscriptStore {
     /// Stamp the staged bytes so a later save can never acquire their digest.
     static func installTimeLines(
         _ marked: Data, over edit: Data, stamped stamp: FileStamp, for book: Book,
+        flush: (URL) throws -> Void = SavedFile.flushToDisk,
         swap: (URL, URL) -> Int32? = SavedFile.swapItems
     ) throws -> FileStamp? {
         let url = MarkdownCacheService.cacheURL(for: book)
@@ -333,6 +334,9 @@ extension TranscriptStore {
                 }
             }
         }
+        // Surface delayed write errors before replacing the editor's only
+        // copy. A stop after the swap must leave the whole file on disk.
+        try flush(staged)
         guard let written = FileStamp(of: staged), FileStamp(of: url) == stamp, swap(staged, url) == nil else { return nil }
         if !isRegularFile(staged) || (try? SavedFile.readWithoutDownloading(staged)) != edit {
             guard FileStamp(of: url) == written, swap(staged, url) == nil else { return written }

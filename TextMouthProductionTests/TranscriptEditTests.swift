@@ -243,6 +243,26 @@ final class TranscriptEditTests: XCTestCase {
         XCTAssertEqual(try Data(contentsOf: cache), later)
     }
 
+    /// A disk may report the write failure only at the flush. The editor's
+    /// save must still be in place and the temporary bytes must go.
+    func testTimeRefreshChecksTheStagedWriteBeforeExchangingFiles() throws {
+        let world = try makeIntegrationWorld("Time refresh out of space")
+        let book = try world.makeSilentAudioBook(title: "Tickets", trackDurations: [3, 2])
+        let cache = MarkdownCacheService.cacheURL(for: book)
+        let edit = Data("First save".utf8)
+        let marked = Data("Marked".utf8)
+        try edit.write(to: cache)
+        let stamp = try XCTUnwrap(FileStamp(of: cache))
+        XCTAssertThrowsError(try TranscriptStore.installTimeLines(marked, over: edit, stamped: stamp, for: book, flush: { staged in
+            XCTAssertEqual(try Data(contentsOf: staged), marked)
+            throw POSIXError(.ENOSPC)
+        })) { error in
+            XCTAssertEqual((error as? POSIXError)?.code, .ENOSPC)
+        }
+        XCTAssertEqual(try Data(contentsOf: cache), edit)
+        XCTAssertTrue(LibraryIndexQuarantine.existingCopies(of: cache, marker: TextMouthPaths.keptTextCopyMarker).isEmpty)
+    }
+
     /// Even a save racing the rename itself wins. No temporary copy
     /// remains and no marker fingerprint is returned for the newer words.
     func testNewerSaveWinsDuringTimeLineExchange() throws {
@@ -254,13 +274,13 @@ final class TranscriptEditTests: XCTestCase {
         try first.write(to: cache)
         let stamp = try XCTUnwrap(FileStamp(of: cache))
         var swaps = 0
-        let installed = try TranscriptStore.installTimeLines(Data("Marked".utf8), over: first, stamped: stamp, for: book) { staged, url in
+        let installed = try TranscriptStore.installTimeLines(Data("Marked".utf8), over: first, stamped: stamp, for: book, swap: { staged, url in
             if swaps == 0 {
                 do { try later.write(to: url, options: .atomic) } catch { XCTFail(error.localizedDescription) }
             }
             swaps += 1
             return SavedFile.swapItems(staged, url)
-        }
+        })
         XCTAssertEqual(swaps, 2)
         XCTAssertNil(installed)
         XCTAssertEqual(try Data(contentsOf: cache), later)
