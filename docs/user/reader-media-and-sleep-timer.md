@@ -115,7 +115,7 @@ The iPhone has one timer, which goes with the book you play (see [Moving to anot
 
 Each window's Sleep Timer sheet shows, sets, restarts, and cancels that window's timer, and the sheets of two windows can be open at once.
 Show Sleep Timer and Restart Sleep Timer from the menu or the keyboard act in the window in front.
-On the Mac with VoiceOver, [Space presses the button you are on](settings-shortcuts.md#keys-while-a-sheet-is-open) in the sheet: on "10 minutes" it sets that timer and plays the book, as a click does.
+On the Mac with VoiceOver, [Space presses the button you are on](settings-shortcuts.md#keys-while-a-sheet-is-open) in the sheet: on "Set timer for 10 minutes" it sets that timer and plays the book, as a click does.
 On the iPhone, Restart Sleep Timer's key acts on the book on the screen.
 Restart Sleep Timer from the AirPods or the media gesture acts on the book you are hearing: the window of the book that is playing or, while none plays, of the book whose window you used last.
 A restart in a window with no timer running starts a timer there, with the duration last started in any window, and VoiceOver says "Timer restarted: 10 minutes."; with a timer running it says "Timer reset.", and on the iPhone the time left too.
@@ -133,6 +133,7 @@ If your headphones take three presses for Previous track, that is nine presses.
 The earlier commands work as usual.
 The command that finishes the pattern only restarts the timer.
 If you have never set one, you hear "No previous sleep timer to restart."
+On the iPhone with TextMouth in front, VoiceOver says that the timer started again before the book plays.
 With the iPhone locked, or another app in front, VoiceOver says nothing for TextMouth: the book's voice says "Timer restarted: 30 minutes." between the sounds of Where Am I?, and then the book plays.
 
 ### The custom timer's minutes
@@ -147,4 +148,4 @@ Its hint, "Plays the book.", says that it also starts the book.
 Stop, and Release Media Controls, which stops the book, end the wait of a chapter downloading from the cloud, and Play then waits for the chapter again.
 A sleep timer of minutes stops counting down at every stop, as it does at a pause, and counts on only when playback does.
 A voice that reports a word past the end of its text is ignored, with the cursor staying where it was.
-The iPhone has no Release Media Controls yet.
+The iPhone has no button for Release Media Controls: give it a key in Shortcuts, which works on a hardware keyboard while the book on the screen holds the media controls.
