@@ -92,9 +92,11 @@ The export then writes with the table the pop-ups show once the check has passed
 <!-- id: export-eight-dot-braille; keys: eight-dot cell, six-dot, @ sign, email address; src: TextMouth/Services/Export/BrailleExportWriters.swift -->
 
 Braille characters already in a book's text are written as themselves with nearly every table, and eight-dot ones as their six-dot part.
-A table that writes an ordinary character as an eight-dot cell fails that book's export, naming the character, as in "Couldn't export Moby-Dick - Text.brf: The braille table writes “«” as an eight-dot cell, but TextMouth's BRF and PEF files are six-dot only."
+A table that writes an ordinary character as an eight-dot cell fails that book's export, naming the character, as in "Couldn't export Moby-Dick - Text.brf: The braille table writes “@” as an eight-dot cell, but TextMouth's BRF and PEF files are six-dot only."
 When no one character is to blame, the sentence names the cell's dots.
 Some tables write @ in eight-dot computer braille, so a book holding an e-mail address fails to export with them; the other books export.
+Brackets, quotation marks, and dashes no longer do that with most tables: TextMouth writes them with the six-dot cells the same table has for them elsewhere.
+On the iPhone only the Persian, the Ethiopic, and three Chinese tables still have no six-dot cells for some of these marks.
 
 ## The braille layout
 <!-- id: export-braille-layout; keys: heading cells, paragraph indent, list indent, page number, blank lines; src: TextMouth/Services/Export/BrailleExportWriters.swift -->
@@ -138,18 +140,32 @@ The address of a link is not written, only its text.
 Italic and bold are written as emphasis, as the next section says, except in a table's cells, a code block, a numbered item's number, and the book's title, which are plain.
 
 ## Italic and bold in braille
-<!-- id: export-braille-emphasis; keys: emphasis signs, UEB, EBAE, sample test, byte for byte; src: TextMouth/Services/Export/BrailleExportWriters.swift; status: incomplete; issues: DR11 -->
+<!-- id: export-braille-emphasis; keys: emphasis signs, UEB, EBAE, passage, sample test, plain paragraph, byte for byte; src: TextMouth/Services/Export/BrailleExportWriters.swift -->
 
 Italic and bold in the book's text are written as the braille code's emphasis signs, where the table carries them.
 TextMouth's braille helper tests each table it uses, by writing a sample with each kind of emphasis and reading it back, and a table whose signs do not read back exactly as written writes plain braille.
 Unified English Braille, contracted or not, carries them.
-English Braille, American Edition, and most of this Mac's tables do not, since liblouis cannot read their emphasis back, so they write plain braille, and the export of a book with emphasis is then the export of the same book without it, byte for byte.
-TextMouth reads UEB braille back with its emphasis, as italic and bold in the book's text, and a word before an emphasis end sign comes back whole (see [What TextMouth reads](reads-daisy-and-braille.md), which also says how EBAE braille is read).
+English Braille, American Edition (EBAE), contracted or not, carries them too, by signs that TextMouth writes itself, as BANA's rules say:
+
+- A sign stands before each emphasized word.
+  Four words or more have a double sign before the first and a single one before the last, over several short paragraphs too.
+- TextMouth reads each paragraph back before it keeps the signs.
+  If any word would come back changed, the whole paragraph is written plain: the italic sign before "cat" would read as a period, as in ".cat".
+  That happens with an italic word that starts with a small a to k, and in uncontracted braille with m.
+  In a run of four italic words or more it happens only when the last word starts with k, with the contraction "in", or in uncontracted braille with m.
+  Bold words have no such letters.
+- Emphasis on a part of a word is not written, nor on a single letter that has a letter sign.
+- Neither is emphasis that sets nothing apart: a centered heading, a list of single words, or a whole quotation, all in one style.
+
+Most of this Mac's other tables write plain braille, since liblouis cannot read their emphasis back, and the export of a book with emphasis is then the export of the same book without it, byte for byte.
+TextMouth reads UEB and EBAE braille back with its emphasis, as italic and bold in the book's text, and a word before UEB's emphasis end sign comes back whole (see [What TextMouth reads](reads-daisy-and-braille.md)).
 
 ## A character the table lacks
 <!-- id: export-braille-missing-characters; keys: Chinese, Cyrillic, emoji, escape notation; src: TextMouth/Services/Export/BrailleExportWriters.swift -->
 
-A character the table lacks, such as Chinese, Cyrillic, or an emoji, is written in liblouis's escape notation, and TextMouth reads it back as that notation.
+A character the table lacks, such as Chinese, Cyrillic, or an emoji, is written in liblouis's escape notation, its code, as '\x2610' for a ballot box, and TextMouth reads it back as that notation.
+So is one that the Swedish, Sami, or Lithuanian table would write with its eight-dot sign for any character it lacks: an emoji fails no export.
+A few tables, such as the Danish, write a question mark instead.
 
 ## A word longer than a line
 <!-- id: export-braille-long-words; keys: hyphen, slash, line break; src: TextMouth/Services/Export/BrailleExportWriters.swift -->

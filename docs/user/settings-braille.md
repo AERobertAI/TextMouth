@@ -151,7 +151,7 @@ This Mac's braille tables, in the Braille tab and in Export's braille options, a
   The test log line that begins BRAILLE_COUNTS says how many tables and languages this Mac offers for reading and for export.
 - Left out: a VoiceOver table that does nothing but include files its folder lacks, since it could never load.
   Apple left out some of the files that a few tables include, so on macOS 26.3 Icelandic (is.tbl), Portuguese (pt.tbl), and Serbian (sr.tbl) are not listed.
-- Listed, but refused when chosen: on macOS 26.3 the tables of Greek, Hungarian, and Cantonese.
+- Listed, but refused when chosen: on macOS 26.3 the tables of Greek and Cantonese.
 - The check: TextMouth checks a Mac table the first time it is chosen in a session, off the main thread, so nothing waits; the pop-ups show the table chosen until the check ends.
   TextMouth's braille helper loads the table, translates a sample of letters, digits, and typographic punctuation to braille and back, and measures its memory and speed.
   A table is refused when it does not load, when it needs more than 64 MB of memory, or when it translates more slowly than 50 KB a second (20 seconds for each MB), and a table that does not state that it is six-dot is refused when its braille for the sample holds eight-dot cells.

@@ -181,7 +181,7 @@ A walk with `keepsPictures` gives each picture that its `ExportPictureFinder` ha
     A BrailleTranslator.Failure becomes a TextExportError with its sentence.
     BrailleDocumentWriter translates the blocks' text, with its emphasis, to braille (BrailleTranslator, print to braille, with the options' table).
     Liblouis writes the table's emphasis indicators for the classes the helper finds liblouis reads back exactly (the helper, in [Imports](imports-braille-tables.md)), UEB's.
-    EBAE's italic and bold, which liblouis misreads, and most of this Mac's tables write plain braille, byte for byte as without emphasis, although the helper reads EBAE's signs in a braille book.
+    EBAE's are the helper's own ([below](#american-emphasis-in-braille)), and most of this Mac's other tables write plain braille, byte for byte as without emphasis.
     BrailleDocumentWriter lays the cells out with BrailleLayout.pages(of:format:).
     It frames the pages with BrailleFileWriter: brf(pages:lineEnd:code:).
     Each row's cells are written in the options' braille file code (BrailleFileCode: a byte of North American Braille ASCII or of Eurobraille, which are ASCII only, or Unicode braille patterns in UTF-8 with no byte order mark and the blank cell as U+2800).
@@ -193,6 +193,18 @@ A walk with `keepsPictures` gives each picture that its `ExportPictureFinder` ha
     No table writes an emphasis indicator in eight dots (all 328 of macOS 26's were measured), so emphasis adds no such failure.
     Before translating, BrailleDocumentWriter.printForBraille(_:) writes an eight-dot braille pattern already in the print as its six-dot part and removes Unicode's noncharacters.
     The PEF escapes its head's text with an escaped(_:) of its own (see [Known duplication](../known-duplication.md)).
+
+### American emphasis in braille
+<!-- id: braille-american-emphasis; keys: DR11, EBAE, try_ebae_emphasis, mark_ebae_words, omitAmericanLayoutEmphasis, passage; src: TextMouthBraille/TextMouthBrailleLibrary.c, TextMouth/Services/BrailleTranslator.swift, TextMouth/Services/BrailleDocumentWriter.swift, TextMouthProductionTests/BrailleEmphasisRoundTripTests.swift -->
+
+Liblouis misreads EBAE's italic and bold, so the helper writes them itself after liblouis's plain cells (DR11, `try_ebae_emphasis`).
+
+- `mark_ebae_words` puts the signs on whole words.
+  They stay only if the record then reads back as its print, and as the plain cells do; otherwise the record is plain.
+- `BrailleTranslator` joins adjacent paragraphs that are wholly in one style into one passage, checked by another reading.
+  It drops the signs of every piece of a long paragraph when one piece fell back.
+- `BrailleDocumentWriter.omitAmericanLayoutEmphasis` leaves out what sets nothing apart: a centered heading in one style, judged over all its parts when a print page cuts it, and a list of single words in one style.
+- A paragraph that a print page cuts in two (PG15) is two records, so one part can fall back while the other keeps its signs.
 
 ### American and British braille, mended
 <!-- id: braille-mended-cells; keys: mend_cells, mend_addresses, print_rules, letter sign, pound sign, EBAE export, British export, B169; src: TextMouthBraille/TextMouthBrailleLibrary.c, TextMouthProductionTests/BrailleExportSignsTests.swift -->

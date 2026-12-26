@@ -165,7 +165,7 @@ These are read in a BRF, a PEF, and a BARD book; an eBraille book says itself wh
 - A contents page is a list, without the row of dots between each title and its page number.
 
 ### Braille emphasis
-<!-- id: braille-emphasis; keys: typeform, italic, bold, UEB, EBAE, emphasis end sign, TextMouthBraille; src: TextMouth/Parsers/BrailleEmphasis.swift, TextMouth/Services/BrailleTranslator.swift, TextMouthBraille/main.c; status: incomplete; issues: DR10 -->
+<!-- id: braille-emphasis; keys: typeform, italic, bold, UEB, EBAE, emphasis end sign, TextMouthBraille; src: TextMouth/Parsers/BrailleEmphasis.swift, TextMouth/Services/BrailleTranslator.swift, TextMouthBraille/TextMouthBrailleLibrary.c; status: incomplete; issues: DR10 -->
 
 - Reading Unified English Braille (UEB) keeps what its emphasis signs say, and reading English Braille, American Edition (EBAE) keeps what its signs say where they are certain.
 - In UEB, italic and bold come into the book's text as italic and bold, and both together as both.
@@ -174,10 +174,12 @@ These are read in a BRF, a PEF, and a BARD book; an eBraille book says itself wh
 - Contracted (Grade 2) UEB reads a whole-word contraction just before an emphasis end sign as the word it is: "people" comes back as "people", not "p", and "his" as "his", not a double quotation mark.
 - In EBAE, italic and bold are read where the sign is certain: words that start with l or with n to z, capitals, numbers, and most contractions.
 - In EBAE, a passage of several words ends where its last sign says.
-- The signs liblouis writes for bold italic, which BANA's EBAE has not got, are not read as bold italic.
+  In a passage of four words or more that sign is certain before the letters a to j too, so its last word has no stray period.
+- Bold italic is read from the sign Braille Formats gives for the two together, italic's before bold's.
+  The signs liblouis writes for it, bold's first, are not read as bold italic.
 - Emphasis changes no word of an EBAE book; the fixes in the next section do.
 - Where a sign cannot be told from print, it is left as it was:
-  - An emphasized word that starts with a to j still reads with a stray period, as in ".cat" for an italic "cat".
+  - An italic word that starts with a to j still reads with a stray period, as in ".cat" for an italic "cat", unless it ends a passage of four words or more.
   - One that starts with k reads with an equals sign, as in "=ite" for "kite".
   - One that starts with m reads with µ, as in "µe" for "me", in uncontracted EBAE.
     In contracted EBAE an italic word that begins with m is read as italic, so "mama" is italic "mama" (see English Braille, American Edition words, below).
@@ -187,7 +189,7 @@ These are read in a BRF, a PEF, and a BARD book; an eBraille book says itself wh
 - The EBAE reading applies to a table of this Mac's that writes EBAE's signs and reads the sign alone as punctuation, as its English EBAE tables do.
 - TextMouth's braille helper tests each table for this when the table is used, so none is picked out by name.
 - Redo Text Extraction reads a book again at any time.
-- Export writes a book's emphasis into braille in UEB, and writes none in EBAE (see [Exporting braille files](exporting-braille.md)).
+- Export writes a book's emphasis into braille in UEB, and in EBAE where the words read back unchanged (see [Exporting braille files](exporting-braille.md)).
 
 ### English Braille, American Edition words
 <!-- id: english-braille-american-edition-words; keys: EBAE fixes, en_US table, numbers, decimals, initials, St., before, web addresses; src: TextMouth/Services/BrailleTranslator.swift, TextMouthBraille/TextMouthBrailleLibrary.c -->
