@@ -237,6 +237,7 @@ While sync is on, the Sync section has two settings of this Mac alone; they neve
   It is Off on the Mac at first, and shows only under Books you open or keep.
   A download goes once its book has gone unopened that long, counting from its last opening on any device, its last play here, the day its files arrived, or the day you turned this on, whichever is latest.
   Choosing Books you open or keep removes nothing at once.
+  A text that [Search Library](search-library.md#books-in-the-cloud) downloaded goes after the same number of days, counted from its arrival; it is no download of the book and isn't counted in the summary.
   One sweep after a sync takes at most 25 books, and VoiceOver hears one summary: "Removed downloads of 3 books not opened in 7 days.
   All stay in iCloud Drive."
 

@@ -290,12 +290,15 @@ So nothing is said of an EPUB that lost pictures and nothing else.
 - A Word 97-2003 document (a Word 6 or Word 95 one too) or an OpenDocument document protected by a password is refused with "This document is protected by a password.
   Save a copy without the password, then import that copy."
 - A PDF, a Word (.docx) document, or a ZIP-based book (EPUB, DAISY, comic archive, KFX) that a password protects is added locked.
-  One question first asks for the password of every protected book in the list, with Show password, Remember this password, Cancel, Import Locked and Unlock.
+  When you add one such book by itself, a question asks for its password first, with Show password, Remember this password, Cancel, Import Locked and Unlock.
   A wrong password keeps it open, and VoiceOver says "Wrong password.
   Try again."
-  When a password opens only some of the books, it says "Some books did not open with this password.
-  Try another, or choose Import Locked."
-  When only one book is protected, the question's heading names it, as in "Add “Harbour Pilots”".
+  Its heading names the book, as in "Add “Harbour Pilots”".
+  When you add several files, a folder or an archive, the books come in locked, and one question at the end asks for their password.
+  It says how many there are and names up to three.
+  One password is tried on all of them.
+  If it opens only some, the question says how many, as in "Books unlocked: 3 of 5", and you can type another, or choose Import Locked, which Escape does too.
+  With Remember this password off, the password opens each book once.
   A second list added while it waits gets its own question afterwards.
   On the Mac, books opened from Finder open their readers once the last password question has closed.
   On the iPhone, a shown password turns to dots when another app comes to the front.

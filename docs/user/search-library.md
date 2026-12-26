@@ -30,6 +30,7 @@ Part of [TextMouth's documentation](../../README.md).
   - Close, which Escape presses.
     Its hint is "Closes Search Library; results stay for next time".
   - While a search runs, a progress bar, "Search progress", and a Stop button (Command-Period, hint "Stops the search, keeping the matches found so far").
+    After a search that left out books in the cloud, the button that searches them too stands there.
   - The results, a list labelled "Results".
 - Searching begins when you stop typing for a moment (about a third of a second), and begins again when you change an option.
   A newer search stops an older one.
@@ -57,11 +58,30 @@ Part of [TextMouth's documentation](../../README.md).
 - It searches the books of the library, in the order of their titles.
   A feed's downloaded articles and episodes are searched only when Include feeds is on.
   An audiobook is searched only when it has text, such as a transcript.
-- A book whose text is only in the cloud is not searched, and never downloaded for the search.
+- A book whose text is only in the cloud is not searched until you ask for it (see [Books in the cloud](#books-in-the-cloud)).
   The status says how many were left out.
 - A book whose text cannot be read is left out too, and the status says so.
 - A book with a password is not searched, even while it is unlocked, since TextMouth keeps no copy of its text.
-  The status does not count it.
+  The status says how many were left out for that.
+
+## Books in the cloud
+<!-- id: library-search-cloud; keys: Check Text Sizes, Download Text and Search, cloud text, Cancel, 32 MB, three at a time, FR44; src: TextMouth/ViewModels/LibrarySearchModel.swift, TextMouth/Services/LibrarySearchBook+Book.swift, TextMouth/Models/LibrarySearchWording.swift -->
+
+- When a search ends and books in the cloud were left out, a button offers them: "Download Text and Search, 12 books, 8.4 MB".
+  The status line ends with the same words, so you hear the offer without looking for it.
+- If TextMouth doesn't know the sizes yet, the button is "Check Text Sizes, 12 books".
+  It downloads no text; the button that names the size follows it.
+- Only the books' text is downloaded.
+  Their audio and original files stay in the cloud, and the books still say In Cloud.
+- Three texts come at a time, and their matches join the list as they arrive, in the order of the titles.
+  VoiceOver says how far it is at most every ten seconds, and the result once at the end.
+- Cancel (Command-Period) ends it and keeps every match found so far.
+  So does closing the window, or leaving the iPhone's screen.
+  The button then offers the books still missing, and a text that has arrived is not downloaded again.
+- A text of more than 32 MB is not downloaded.
+  Some books have no text of their own in the cloud, such as a book with a password or a web page not read yet.
+  The status line says so, and why a download stopped, as with no connection or a full disk.
+- On a device set to remove unopened downloads, a text fetched for a search goes after the same number of days, counted from its arrival.
 
 ## Where to search
 <!-- id: library-search-scope; keys: Search in, Whole library, Include feeds, folder search, view search, scope, DR02, DR03; src: TextMouth/ViewModels/LibrarySearchScope.swift, TextMouth/ViewModels/LibrarySearchModel.swift, TextMouth/Models/LibrarySearchWording.swift, TextMouth/Platform/macOS/Views/LibrarySearch/LibrarySearchWindowView.swift, TextMouth/Platform/iOS/Views/Library/PhoneLibrarySearchView.swift -->
@@ -94,7 +114,7 @@ Part of [TextMouth's documentation](../../README.md).
   When a book has to be prepared on the way, as described below, "Preparing 120 of 737 books…".
 - When it ends, it says what it found: "No matches", "1 match in 1 book", or "212 matches in 31 books".
   A book that holds more than 1,000 matches makes the count "More than 41,000 matches in 750 books".
-- Notes follow after semicolons: what the list leaves out ("showing up to 20 in each book, and 1,000 in all"), "3 books in the cloud weren't searched", and "1 book couldn't be read".
+- Notes follow after semicolons: what the list leaves out ("showing up to 20 in each book, and 1,000 in all"), "3 books in the cloud weren't searched", "2 books with a password weren't searched", and "1 book couldn't be read".
 - A search you stop says "Stopped after 120 of 750 books:" and then what it had found.
 - When the library has no book with text, it says "No book in the library has text to search."
 
@@ -133,7 +153,7 @@ Part of [TextMouth's documentation](../../README.md).
   The store is the folder Search Text in ~/Library/Caches/com.textmouth.TextMouth (see [Folders of this Mac's own](this-macs-folders.md)).
   The store holds about as much as the library's text: on the library it was measured on, 676 MB of text made 650 MB.
 - TextMouth makes the store in the background after the first launch of a new installation, once the launch's other work has ended, at the lowest priority, two books at a time.
-  It never downloads a book, it is not done in Low Power Mode, and it stops while the data directory moves or the disk has no room.
+  This pass never downloads a book, it is not done in Low Power Mode, and it stops while the data directory moves or the disk has no room.
   Opening the Search Library window starts a pass if none is running, and a search pauses it while it runs.
 - Each time you launch TextMouth afterwards, the pass looks at each book and makes the text of the books that have none or whose text has changed.
   Edit Text, a book read again, Redo Text Extraction, and a sync all change a book's text, so its search text is made again.
@@ -160,7 +180,7 @@ Part of [TextMouth's documentation](../../README.md).
   - The switches Match Case and Regular Expression.
   - The row "Search in", which opens its sheet of choices, and the switch Include feeds.
     When the sheet closes, VoiceOver returns to the row.
-  - While a search runs, "Search progress" and Stop (Command-Period on a hardware keyboard).
+  - While a search runs, "Search progress" and Stop (Command-Period on a hardware keyboard, Cancel while texts download), or, after it, the button for books in the cloud.
   - Each book's heading, which the Headings rotor reaches, then its matches, each a button, then "Show all 212 matches in The Long Road" when the list shows fewer.
 - Searching begins when you stop typing for a second, as in the iPhone's Search in Book, so a count is never said between letters.
   VoiceOver says the status once when a search ends, after whatever it is saying, and nothing while results come in.
@@ -174,12 +194,12 @@ Part of [TextMouth's documentation](../../README.md).
 - Leaving the screen, by Back, for a book, or for another app or the Lock Screen, stops a search and a Show All under way; the search runs again when the screen shows, keeping its rows until it reaches each book.
   The text typed, the switches, and the results stay until TextMouth quits.
 - The iPhone makes its search texts only while this screen is open and in front, never after a launch, so the first search after an update says "Preparing 120 of 737 books…" for longer than on the Mac.
-  A book whose text is only in iCloud is not searched and not downloaded, and the status counts it, as on the Mac.
+  A book whose text is only in iCloud is searched when you ask for it, as on the Mac.
 
 ## What Search Library does not do
-<!-- id: library-search-limits; keys: not searched, cloud books, transcribed audiobook, audio time, limitations; src: TextMouth/ViewModels/LibrarySearchModel.swift, TextMouth/ViewModels/ReaderViewModel+LibrarySearch.swift, TextMouth/Services/LibrarySearchAudioPlaces.swift, TextMouth/Search/LibrarySearchText.swift; status: incomplete; issues: DR06 -->
+<!-- id: library-search-limits; keys: transcribed audiobook, audio time, limitations; src: TextMouth/ViewModels/LibrarySearchModel.swift, TextMouth/ViewModels/ReaderViewModel+LibrarySearch.swift, TextMouth/Services/LibrarySearchAudioPlaces.swift, TextMouth/Search/LibrarySearchText.swift -->
 
-- It does not search the text of a book in the cloud that is not on this Mac or iPhone.
+- It does not search the text of a book in the cloud until you choose Download Text and Search.
 - A match in a transcribed audiobook names its audio chapter and gives its time, as Search in Book does: "at 1 hour, 3 minutes, 45 seconds".
   The row shows the place and the clock time, and opening it moves the audio to that time.
 - It gives the chapter's title and no time when the transcript or its text has changed, or an audio file's size or date has changed, since the book's index was made, and for a book whose index is of an older format.

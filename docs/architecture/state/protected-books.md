@@ -44,6 +44,9 @@ A book whose own file has a password opens through the person's password, from m
   On the Mac the login keychain ignores "this device only"; the item stays this Mac's because it is not synced.
   The data-protection keychain needs a signed build with an access group and is not used.
   Hosted tests always get an in-memory store (`CredentialStores`), and no test calls the Keychain.
+- The Keychain is written on one queue, `CredentialStores.writes`, in the order asked, never on the main thread.
+  A quit waits for it, two seconds at most (`waitForWrites(until:)`).
+- A password typed as a book was added with Remember off, or one the Keychain refused, is kept in memory until the book is first opened (`keepUntilOpened(_:forBook:)`).
 - A RAR or 7z archive is `ProtectionScheme.ownArchive`, found by `ProtectionDetector` from its headers (see [Imports: 7z archives](imports-7z.md)).
   Its stored value is still "rar", the one the files already on disk (`ProtectionLooks.json`) hold, though the scheme now stands for every archive of TextMouth's own reader; a tar archive keeps no password, so none has this scheme.
   `UnlockedSources` holds its stand-in ZIP in memory, as it holds a protected ZIP's plain form, and tries the password as typed and then in each Unicode form (`ArchiveStandIn.plainArchive`).
@@ -55,13 +58,17 @@ A book whose own file has a password opens through the person's password, from m
 ## Adding a protected book
 <!-- id: protected-books-import; keys: Import Locked, import question, publishLockedBook, waitingProtectedImports, waitingReaders; src: TextMouth/Services/FileImportService+Protected.swift, TextMouth/ViewModels/LibraryViewModel+ProtectedImport.swift -->
 
-- On both apps, one panel asks for the password of every protected file in the chosen list, with Unlock and Import Locked.
+- A protected book chosen by itself is asked about before it is added (`ImportPasswordRequest.Moment.beforeAdding`), in a panel with Unlock and Import Locked.
+  Of several files, a folder or an archive, the protected books come in locked, and one question about all of them follows when no import and no other import question is left (`askAboutLockedArrivals()`).
+  It names up to three, counts the books its passwords opened, and leaves out a book deleted meanwhile.
+  It has no Cancel, since the books are in already: Escape is Import Locked.
   A password is tried against each book still waiting, remembered under the checksum the import will know the book by, and a password that fits only some says so.
   With only one protected file, `ImportPasswordRequest.heading` names the book, by its file's name.
   A later selection waits in `waitingProtectedImports` until the question on screen ends.
   The iPhone's sheet then closes and another opens.
-  The Mac's sheet turns to the next question, and VoiceOver hears how the last one ended and what the next one asks in one announcement (`tellQuestionEnded(unlocked:)`).
-- On the Mac, a reader that an import opens waits until no password is asked for (`openReader(afterImportOf:)`), since its window would cover the question.
+  The Mac's sheet turns to the next question, and VoiceOver hears how the last one ended and what the next one asks in one announcement (`tellQuestionEnded(saying:)`).
+- A reader that an import opens waits for the question about its own book (`openWaitingReaders()`), since its window would cover the question, and Cancel Import takes both back.
+  On the Mac the question after an import is said only to a listener in the Library, once VoiceOver has landed (`tellQuestionOnceLanded(after:)`).
   A wrong password leaves the form open, and leaving the foreground masks a visible password.
 - Either way the book is added by `publishLockedBook`: nothing is read, its record holds an empty index, and its title is its file's name until it is unlocked and refreshed.
 
