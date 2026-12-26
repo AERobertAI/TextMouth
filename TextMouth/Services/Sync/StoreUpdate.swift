@@ -802,6 +802,11 @@ extension StoreFetch {
             }
             return plan
         }
+        /// Puts the update off when the file at `path` was saved again since its bytes were read for the plan (B263): by an
+        /// editor that opened after `mayReplace` was asked, or on the Mac by any program. The next update finds the save.
+        func requireUnchanged(_ path: String) throws {
+            if let date = seen[path], date != Self.modified(package.appendingPathComponent(path)) { throw UpdateDeferred() }
+        }
         let plan = try currentPlan()
         if !plan.fetch.isEmpty || !plan.keepIncoming.isEmpty, !mayFetch(plan.bytesToFetch) { throw UpdateDeferred() }
 
@@ -844,6 +849,8 @@ extension StoreFetch {
         }
 
         for (old, new) in plan.respelled { try Self.respell(old, as: new, in: package) }
+        // All of them before the first one changes: reading the others, and keeping copies, can have taken a while.
+        for path in arriving.map(\.file.path) + plan.remove { try requireUnchanged(path) }
 
         // The files move in one at a time, the pointer following each: a stop between two leaves a pointer that
         // says what every file holds, so a file that came in is never taken for this device's own change by the
@@ -860,6 +867,7 @@ extension StoreFetch {
         var here = plan.present.map { $0.pointerEntry(here: true, modified: seen[$0.path] ?? 0) }
         for item in arriving {
             let destination = package.appendingPathComponent(item.file.path)
+            try requireUnchanged(item.file.path)
             try Self.moveIn(item.url, to: item.file.path, in: package)
             let entry = item.file.pointerEntry(here: true, modified: Self.modified(destination))
             here.append(entry)
@@ -872,6 +880,7 @@ extension StoreFetch {
         // Keep the old manifest on failure so a leftover file cannot
         // look like a new local addition on the next backup.
         for path in plan.remove {
+            try requireUnchanged(path)
             try FileManager.default.removeItem(at: package.appendingPathComponent(path))
         }
         try Self.removeIndex(damaged: damaged, in: package)
