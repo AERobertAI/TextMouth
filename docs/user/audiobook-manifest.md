@@ -12,9 +12,12 @@ This document is the complete reference.
 It is written so you can also hand it to an assistant, with your list of file names, and ask it to write the manifest for you.
 
 ## What works in which version
-<!-- id: manifest-versions; keys: older build, 0.2.0, Ogg import, compatibility; src: TextMouth/Parsers/AudioManifest.swift -->
+<!-- id: manifest-versions; keys: older build, 0.2.0, 0.6.14, narrator, series, Ogg import, compatibility; src: TextMouth/Parsers/AudioManifest.swift, TextMouth/Parsers/AudioManifestCheck.swift -->
 
-- **In version 0.2.0 or later:** everything this document describes, including editing an imported audiobook's manifest where it is, and importing a plain folder of tracks.
+- **In version 0.6.14 or later:** everything this document describes.
+- **From version 0.2.0 to 0.6.13:** the same without the keys series, seriesNumber, and narrator.
+  These versions don't know the three keys, and refuse to import a manifest that holds one.
+  They can edit an imported audiobook's manifest where it is, and import a plain folder of tracks.
 - **In an older build:** TextMouth reads only title, author, order, and chapters.
   It takes a manifest's title and author, passes over tracks and the pauses, so the book imports in name order, and doesn't look inside the ZIP's one folder.
   The oldest builds don't import Ogg tracks at all.
