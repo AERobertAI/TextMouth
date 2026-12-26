@@ -1,6 +1,6 @@
 #!/bin/bash
 #
-# check-selftest.sh: tests Scripts/check.sh in a few seconds, without building.
+# check-selftest.sh: tests Scripts/check.sh, without building.
 #
 # Every case copies check.sh and the committed Package.resolved into a fresh
 # sandbox folder, with a stub of Scripts/ios/app-size.py (the iPhone app's size

@@ -211,13 +211,15 @@ extension LibraryViewModel {
     /// manifest taken (`commitManifestEdit`) changes only the row
     /// (`setRowTitleAndAuthor`), since the manifest holds them already, and
     /// a write of them would land on any save the user made since (Q16).
-    /// The launch's metadata refresh reads no tags from a folder of tracks,
-    /// so it changes neither. A book that is no audiobook of tracks has only
-    /// its row changed.
+    /// The launch's metadata refresh doesn't write here: it leaves the title
+    /// and the author of a folder of tracks, and gives its row only a series
+    /// or a narrator that the row lacks, which the manifest may leave out
+    /// (`AudioManifest.details(over:)`). A book that is no audiobook of
+    /// tracks has only its row changed.
     ///
-    /// A title or author the manifest cannot take now (it is only in the
+    /// A value the manifest cannot take now (it is only in the
     /// cloud, or is midway through an edit) is kept as owed to it, on this
-    /// Mac, and written before the next look compares (`ManifestOwedFields`,
+    /// device, and written before the next look compares (`ManifestOwedFields`,
     /// `BookManifestEditSessions.settleOwedFields(of:adding:isDataless:)`),
     /// so the manifest's old value never replaces the user's edit.
     /// - Parameters:
