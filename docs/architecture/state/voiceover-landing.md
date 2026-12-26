@@ -138,7 +138,7 @@ Where it was in the book's own window, such as "Heading 15 of 24", VoiceOver cou
 So `VoiceOverLanding` judges a landing by when it comes (`VoiceOverPageLandings`).
 It is in the page, and VoiceOver counts as there from the start:
 
-- up to 0.5 seconds after the app has given the page the keyboard for one of its paragraphs (`voiceOverComes(into:)`), and so is a second one up to 0.1 seconds later;
+- up to 0.5 seconds after the app has given the page the keyboard for one of its paragraphs (`voiceOverComes(into:)`), and so are others up to 0.2 seconds after it;
 - once, up to 0.25 seconds after the page's `focusin`, since VoiceOver's own keys take the page's focus along (`pageTookFocus`); the message may come after the landing too;
 - in the same way after the page got the keyboard, which WebKit gives it as VoiceOver comes back from a control that had it (`FormattedTextWebView`);
 - as in the first case, when the window comes back to the front and VoiceOver was in the page as it went (`leftInPage`).

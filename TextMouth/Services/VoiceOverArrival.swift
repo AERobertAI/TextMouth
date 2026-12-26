@@ -202,8 +202,8 @@ final class VoiceOverWait {
 struct VoiceOverPageLandings: Equatable, Sendable {
     /// How long after VoiceOver was brought into the page its landing may come: it took up to 0.2 seconds, and 0.29 once a sheet had closed.
     static let patience: TimeInterval = 0.5
-    /// How long after that landing a second one belongs to it. They came up to 0.06 seconds apart.
-    static let echo: TimeInterval = 0.1
+    /// How long after that landing others belong to it. Once a sheet had closed there were up to three, the last up to 0.13 seconds after the first.
+    static let echo: TimeInterval = 0.2
     /// How long after a move of its own VoiceOver may land: it took up to 0.03 seconds, and 0.19 to a link that Tab went to.
     static let ownMove: TimeInterval = 0.25
 

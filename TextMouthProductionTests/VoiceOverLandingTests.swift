@@ -847,12 +847,12 @@ final class VoiceOverLandingTests: XCTestCase {
     }
 
     /// A skip, a heading or Go to Page brings VoiceOver to its paragraph: it counts as in the page at once, since AppKit may tell of no landing, and
-    /// after one or two that name a control. The page's own word of the focus gives the landing its full time once more. The landing after these is
+    /// after one to three that name a control. The page's own word of the focus gives the landing its full time once more. The landing after these is
     /// where AppKit says (B287).
     func testVoiceOverIsInThePageThatTheAppBroughtItInto() throws {
         let (place, page) = try placeBesideAPage()
         defer { place.window.close() }
-        for (pageTells, landings) in [(false, 0), (false, 1), (false, 2), (true, 1), (true, 2)] {
+        for (pageTells, landings) in [(false, 0), (false, 1), (false, 3), (true, 1), (true, 3)] {
             let what = "The page tells: \(pageTells), landings: \(landings)"
             VoiceOverLanding.shared.voiceOverComes(into: page)
             if pageTells {
@@ -860,7 +860,7 @@ final class VoiceOverLandingTests: XCTestCase {
                 VoiceOverLanding.shared.pageTookFocus(page)
             }
             time += 0.2
-            for control in [place.other, place.another].prefix(landings) {
+            for control in [place.other, place.another, place.other].prefix(landings) {
                 VoiceOverLanding.shared.voiceOverLanded(on: control)
                 time += 0.06
             }
