@@ -212,10 +212,17 @@ A recording's origin record (FR04): origin.json, only in the package of a book r
   FileImportService.isPackageContentName keeps both files out of the candidates for the book's own file.
 
 ## Book of tracks manifest
-<!-- id: book-tracks-manifest; keys: manifest.json, audio tracks, edit session, track folder; src: TextMouth/Services/BookManifestEditing.swift, TextMouth/Models/TrackPlaces.swift, TextMouth/ViewModels/LibraryViewModel+ManifestEdits.swift -->
+<!-- id: book-tracks-manifest; keys: manifest.json, audio tracks, edit session, track folder; src: TextMouth/Services/BookManifestEditing.swift, TextMouth/Models/TrackPlaces.swift, TextMouth/ViewModels/LibraryViewModel+ManifestEdits.swift, TextMouth/Phone/PhoneBookManifestEditing.swift, TextMouth/Platform/macOS/Services/BookManifestEditor.swift, TextMouth/ViewModels/LibraryViewModel+Sync.swift -->
 
 A book of tracks' manifest (FR17): BookManifestEditSessions checks each edited manifest on one serial queue as storage work, and a taken edit's index, with the transcript layer, and its moved places (TrackPlaces) are committed by saveContentAnalysis.
-BookManifestFile.write is TextMouth's one write of a manifest, and tells an open session.
+When TextMouth writes a manifest itself, `BookManifestFile.write` tells the open session.
+On iPhone, `PhoneBookManifestEditing` holds the book for sync from before it reads the manifest until the editor closes, including while the app is in the background.
+Save checks that the manifest still holds what the editor read or wrote.
+A refused edit stays on screen, and only that edit’s own bytes can be replaced by the previous manifest.
+After Cancel or Save closes the editor, the next sync can try again.
+If both devices changed the file, sync keeps the two versions separately.
+On the Mac, an external editor writes the file and TextMouth watches for changes.
+The watch can outlive the editor, so it does not hold up sync.
 LibraryViewModel.setTitleAndAuthor(ofManifestBook:title:author:) is the one write of a book of tracks' title and author into the row and the manifest together, for a metadata editor's save.
 A taken edit (commitManifestEdit) gives only the row the manifest's title and author (setRowTitleAndAuthor) and writes nothing back, since a write queued after the take would land on a save made meanwhile and erase it (Q16).
 

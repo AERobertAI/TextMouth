@@ -38,6 +38,28 @@ final class ConflictCopyTests: XCTestCase {
 
     // MARK: - Finding Them
 
+    /// TextMouth's own index copies are reported by name even when the
+    /// drive has no recognized provider. Ignore other people's backups.
+    func testTextMouthsIndexCopiesReachTheLaunchReport() throws {
+        let library = try makeLibrary(withConflictFiles: false)
+        let file = library.root.appendingPathComponent("library.json")
+        let copies = LibraryPersistenceService.changedIndexCopies(of: file)
+        let data = try LibraryPersistenceService.encodedIndex(Library())
+        for copy in [copies.first, copies.latest, library.root.appendingPathComponent("library.json.changed-mine")] {
+            try data.write(to: copy)
+        }
+
+        let finder = ConflictCopyFinder(itemStatus: LocalItemStatusProvider())
+        let findings = finder.findAll(in: library.root)
+        XCTAssertEqual(findings.map(\.subject), [.libraryIndex, .libraryIndex])
+        for (finding, copy) in zip(findings, [copies.first, copies.latest]) {
+            XCTAssertTrue(finding.sentence.hasPrefix("TextMouth set aside a conflicting copy"))
+            XCTAssertTrue(finding.sentence.contains(copy.lastPathComponent))
+            XCTAssertEqual(finding.folderPath, library.root.path)
+        }
+        XCTAssertEqual(ConflictCopyFinder(itemStatus: FakeDrive()).findAll(in: library.root).count, 2)
+    }
+
     /// A library in a cloud drive's folder with a conflict copy of its index,
     /// a feed's record, and a book's record has each reported, with what it
     /// holds, where it is, and that nothing was merged or removed.

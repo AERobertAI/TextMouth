@@ -929,6 +929,49 @@ final class StoreUpdateTests: XCTestCase {
         }
     }
 
+    /// A save that comes after its file was read for the last time, here while the next file is read, is neither written
+    /// over nor deleted (B263). The update stops with the package as it was, and the next one keeps the save. An editor
+    /// that opened once sync had its last answer can save so late, and on the Mac any program can.
+    func testASaveAfterTheLastReadingOutlivesTheUpdate() async throws {
+        let saved = "Corrected here at the last moment"
+        for dropped in [false, true] {
+            let world = try await makeWorld()
+            let next = try nextVersion(world) { package in
+                if dropped {
+                    // Both go: a plan reads the files that stay first, and the descriptions must come after the book's file.
+                    try FileManager.default.moveItem(
+                        at: package.appendingPathComponent(Name.book), to: package.appendingPathComponent("edition.txt")
+                    )
+                    try FileManager.default.removeItem(at: package.appendingPathComponent(Name.descriptions))
+                } else {
+                    try self.write("Their edition", as: Name.book, in: package)
+                    try self.write("New descriptions", as: Name.descriptions, in: package)
+                }
+            }
+            // The descriptions are read after the book's file, and are the same before and after, with the pipe's date.
+            let book = world.second.appendingPathComponent(Name.book)
+            let descriptions = world.second.appendingPathComponent(Name.descriptions)
+            let old = try XCTUnwrap(text(of: Name.descriptions, in: world.second))
+            let same = try makeSandboxDirectory("the-same").appendingPathComponent(Name.descriptions)
+            try Data(old.utf8).write(to: same)
+            try FileManager.default.setAttributes([.modificationDate: Self.pipeDate], ofItemAtPath: same.path)
+            do {
+                _ = try await world.fetch.update(package: world.second, to: next.manifestName, takesDerivedText: false, mayReplace: {
+                    StoreUpdateTests.replace(descriptions, by: same, whileItIsReadAs: old) {
+                        try? Data(saved.utf8).write(to: book, options: .atomic)
+                    }
+                })
+                XCTFail("The update went on over a save, dropped: \(dropped)")
+            } catch is StoreFetch.UpdateDeferred {}
+            XCTAssertEqual(text(of: Name.book, in: world.second), saved, "dropped: \(dropped)")
+            XCTAssertEqual(text(of: Name.descriptions, in: world.second), old, "nothing moved in, dropped: \(dropped)")
+            XCTAssertEqual(StoreFetch.pointer(in: world.second)?.manifest, world.manifest)
+            let retry = try await world.fetch.update(package: world.second, to: next.manifestName, takesDerivedText: false)
+            XCTAssertTrue(retry.keptLocalChanges)
+            XCTAssertEqual(text(of: Name.book, in: world.second), saved, "dropped: \(dropped)")
+        }
+    }
+
     /// Another program saves over a file while TextMouth reads it and finds the bytes it looks for. The pointer never
     /// takes the save for those bytes, by a date read after them: the next backup finds it, and it goes up.
     func testASaveWhileAFileIsReadIsFoundByTheNextBackup() async throws {
@@ -962,16 +1005,22 @@ final class StoreUpdateTests: XCTestCase {
         }
     }
 
+    /// The date of the pipe that stands for a file while it is read.
+    private static let pipeDate = Date(timeIntervalSince1970: 1_000_000)
+
     /// Puts a pipe in the place of `file` that gives its reader `bytes`, with the file `save` moved over it before the
-    /// reading ends. False when the pipe can't be made.
-    private static func replace(_ file: URL, by save: URL, whileItIsReadAs bytes: String) -> Bool {
+    /// reading ends, after `meanwhile`. False when the pipe can't be made.
+    private static func replace(
+        _ file: URL, by save: URL, whileItIsReadAs bytes: String, meanwhile: @escaping @Sendable () -> Void = {}
+    ) -> Bool {
         try? FileManager.default.removeItem(at: file)
         guard mkfifo(file.path, 0o600) == 0 else { return false }
         // A date of its own, so that it can't be the save's by chance.
-        try? FileManager.default.setAttributes([.modificationDate: Date(timeIntervalSince1970: 1_000_000)], ofItemAtPath: file.path)
+        try? FileManager.default.setAttributes([.modificationDate: pipeDate], ofItemAtPath: file.path)
         Thread.detachNewThread {
             // Opening the pipe waits for its reader, which then waits for the bytes.
             guard let pipe = try? FileHandle(forWritingTo: file) else { return }
+            meanwhile()
             _ = rename(save.path, file.path)
             try? pipe.write(contentsOf: Data(bytes.utf8))
             try? pipe.close()

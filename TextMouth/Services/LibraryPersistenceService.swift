@@ -1,6 +1,7 @@
 import Foundation
 import TextMouthBase
 import TextMouthParsers
+import TextMouthSearch
 
 /// Handles saving and loading the library index from disk.
 /// The library index now lives at ~/.TextMouth/library.json.
@@ -102,12 +103,26 @@ enum LibraryPersistenceService {
     /// changed. Confined to saveQueue, where every index is read and written.
     nonisolated(unsafe) private static var feedIndexesOnDisk = SavedFile.OnDiskMemory<UUID>()
 
+    /// What library.json holds, and which file it is, as this process last
+    /// read or wrote it in one data directory. The identity survives a
+    /// failed write, so Retry looks for another writer's file too.
+    private struct IndexMemory {
+        var bytes = SavedFile.OnDiskMemory<String>()
+        var identity: ContentFileIdentity?
+
+        /// Discard both parts when a different directory becomes current.
+        mutating func startOver(unlessIn root: URL) {
+            if bytes.rootPath != root.path { identity = nil }
+            bytes.startOver(unlessIn: root)
+        }
+    }
+
     /// What library.json holds on disk as this process last read or wrote it,
     /// so a save writes it only when its bytes changed: reading an episode
     /// checkpoints every half minute, and most checkpoints change nothing of
     /// the library's own books. The same memory the feed indexes use, with
     /// one file to remember. Confined to saveQueue.
-    nonisolated(unsafe) private static var libraryIndexOnDisk = SavedFile.OnDiskMemory<String>()
+    nonisolated(unsafe) private static var libraryIndexOnDisk = IndexMemory()
     /// The key library.json is remembered by in `libraryIndexOnDisk`.
     private static let libraryIndexMemoryKey = "library.json"
 
@@ -501,17 +516,101 @@ enum LibraryPersistenceService {
     /// remembered, since the file's state is then unknown, so the retry, and
     /// any later save whatever it holds, writes again. Must run on saveQueue.
     private static func writeLibraryFileIfChanged(_ library: Library) throws {
-        try TextMouthPaths.ensureDirectoryStructure()
         let data = try encodedIndex(library)
         let file = libraryFileURL
         libraryIndexOnDisk.startOver(unlessIn: TextMouthPaths.root)
-        if libraryIndexOnDisk.holds(data, for: libraryIndexMemoryKey, at: file) {
+        // Also where another Mac has replaced the file since: this library has nothing new to put over that Mac's changes.
+        if libraryIndexOnDisk.bytes.holds(data, for: libraryIndexMemoryKey, at: file) {
             // A trace line, never an event: checkpoints are frequent.
             DiagnosticLog.trace(.storage, "library.json is unchanged; not written again")
             return
         }
-        try libraryIndexOnDisk.write(data, for: libraryIndexMemoryKey) {
+        let isShared = checksForOtherWriters
+        // Rebuild is the only write while suspended, and has kept the file it replaces under a name of its own.
+        let replaced = isShared && !indexWritesSuspended ? otherWritersIndex(at: file, before: data) : nil
+        try libraryIndexOnDisk.bytes.write(data, for: libraryIndexMemoryKey) {
             try data.write(to: file, options: .atomic)
+        }
+        // A file of another size is another writer's, quicker than this look: the next save looks into it.
+        let written = isShared ? ContentFileIdentity(of: file) : nil
+        libraryIndexOnDisk.identity = written?.byteCount == Int64(data.count) ? written : nil
+        // Last, so that the copy never takes the room on a full disk that the save needs.
+        if let replaced { keepReplacement(replaced, of: file) }
+    }
+
+    /// Only a Mac's custom data directory can be shared.
+    private static var checksForOtherWriters: Bool {
+        #if os(macOS)
+        !TextMouthPaths.isDefaultLocation(TextMouthPaths.root)
+        #else
+        false
+        #endif
+    }
+
+    /// The index at `file`, which `data` is about to replace, where another writer put it there since this process last
+    /// read or wrote it (B264); nil where nothing is to be kept. Sync services and backups change a file's times alone,
+    /// so its bytes decide, and are read only when its identity changed. The devices' clocks say nothing.
+    ///
+    /// Neither this nor `keepReplacement` can stop the save: the listener's newest library is written as it was before
+    /// there were copies. An index that can't be read here without a download, or is too large to, is kept by a link, and
+    /// where that fails too it goes without a copy, and the log says so. What another writer puts there between this look
+    /// and the write is lost, as it always was.
+    private static func otherWritersIndex(at file: URL, before data: Data) -> Data? {
+        guard let current = ContentFileIdentity(of: file), current != libraryIndexOnDisk.identity else { return nil }
+        guard current.byteCount <= indexInspectionLimit, let bytes = try? SavedFile.readWithoutDownloading(file) else {
+            keep(changedIndexCopies(of: file).latest) { try linkReplacement(at: file, as: $0) }
+            return nil
+        }
+        return bytes == data || libraryIndexOnDisk.bytes.holds(bytes, for: libraryIndexMemoryKey, at: file) ? nil : bytes
+    }
+
+    /// A damaged replacement may be arbitrarily large. Never allocate
+    /// its claimed size on save or in the launch report.
+    static let indexInspectionLimit = 64 * 1024 * 1024
+
+    /// A recovery copy of another writer's index, distinct from an index
+    /// preserved by Rebuild Library Index because it could not be read.
+    static let changedIndexMarker = ".changed-" // l10n: no (file name)
+
+    /// Reserve two names for other versions so two Macs taking turns cannot fill the disk.
+    /// The first conflict stays until the listener moves it. Only an index
+    /// up to 8 MiB can take that place. The other holds one full index,
+    /// however large, so size alone never costs a listener a save.
+    static func changedIndexCopies(of file: URL) -> (first: URL, latest: URL) {
+        let folder = file.deletingLastPathComponent()
+        return (folder.appendingPathComponent("library.json" + changedIndexMarker + "first"), folder.appendingPathComponent(latestChangedIndexName))
+    }
+
+    /// The name of the copy that each new one takes the place of. A move of the data directory leaves out the link staged
+    /// for it (`SaveTemporaryNames.stagedTargets`).
+    static let latestChangedIndexName = "library.json" + changedIndexMarker + "latest"
+
+    /// Keeps `bytes`, another writer's index, beside `file`, even when they are incomplete.
+    private static func keepReplacement(_ bytes: Data, of file: URL) {
+        let copies = changedIndexCopies(of: file)
+        keep(bytes.count <= 8 * 1024 * 1024 && isMissing(copies.first) ? copies.first : copies.latest) {
+            try bytes.write(to: $0, options: .atomic)
+        }
+    }
+
+    /// Keeps the index at `file` as `copy` by linking to it, as Rebuild does (`LibraryIndexQuarantine`): the save puts a
+    /// new file in its place, and the link keeps the old one. The last copy gives way in one step, and only to a link
+    /// that was made.
+    private static func linkReplacement(at file: URL, as copy: URL) throws {
+        let link = file.deletingLastPathComponent().appendingPathComponent(SaveTemporaryNames.stagedName(for: latestChangedIndexName))
+        // Renaming one link to a file over another does nothing, and leaves both.
+        defer { unlink(link.path) }
+        try FileManager.default.linkItem(at: file, to: link)
+        try SavedFile.renameReplacing(link, copy)
+    }
+
+    /// Makes `copy`, another writer's index, with `make`, and logs whether it could be made.
+    private static func keep(_ copy: URL, by make: (URL) throws -> Void) {
+        do {
+            try make(copy)
+            logIndexEvent("index changed outside TextMouth, kept \(copy.lastPathComponent)")
+        } catch {
+            logIndexEvent("index changed outside TextMouth, and no copy could be kept: \(ErrorLogDescription.logDescription(of: error))")
         }
     }
 
@@ -1544,15 +1643,18 @@ enum LibraryPersistenceService {
             // exactly the bytes that failed to decode.
             var bytes: Data?
             do {
+                // Sample before reading so a replacement during decoding
+                // cannot pass for the version whose bytes we read.
+                let identity = checksForOtherWriters ? ContentFileIdentity(of: url) : nil
                 let data = try Data(contentsOf: url)
                 bytes = data
                 let library = try decodeLibrary(from: data)
-                rememberLibraryIndex(data, readFrom: url)
+                rememberLibraryIndex(data, readFrom: url, identity: identity)
                 return .loaded(library)
             } catch {
                 // What the file holds is not a library this process knows,
                 // so whatever it remembered of it must not stand in for it.
-                if url == libraryFileURL { libraryIndexOnDisk.forget(libraryIndexMemoryKey) }
+                if url == libraryFileURL { libraryIndexOnDisk = IndexMemory() }
                 let failure = LibraryIndexReadFailure(
                     indexURL: url,
                     quarantineURL: LibraryIndexQuarantine.preserve(url, bytes: bytes),
@@ -1570,10 +1672,11 @@ enum LibraryPersistenceService {
     /// `loadFeedShelf` does for the feed indexes. Only library.json itself is
     /// noted: a legacy index is migrated by writing the current one. Must run
     /// on saveQueue.
-    private static func rememberLibraryIndex(_ data: Data, readFrom url: URL) {
+    static func rememberLibraryIndex(_ data: Data, readFrom url: URL, identity: ContentFileIdentity?) {
         guard url == libraryFileURL else { return }
         libraryIndexOnDisk.startOver(unlessIn: TextMouthPaths.root)
-        libraryIndexOnDisk.remember(data, for: libraryIndexMemoryKey)
+        libraryIndexOnDisk.bytes.remember(data, for: libraryIndexMemoryKey)
+        libraryIndexOnDisk.identity = identity
     }
 
     /// Decode an index the way every index read does. An index that holds

@@ -70,7 +70,7 @@ Its location, and moving it.
   Three forms are left out, each by its exact shape, and a folder is never left out, whatever its name, since a library folder may begin with a dot:
   - Foundation's atomic write's, ".dat.nosync", the writing process's number in hexadecimal, a dot, and six letters or digits (macOS 26.3.1);
   - the other form it makes, the target's name, ".sb-", eight hexadecimal digits, a dash, and six letters or digits (the hosted runner's macOS);
-  - and TextMouth's own, ".<target>.<UUID>", in upper case, for the targets named in stagedTargets only (transcript-cleanup.json), which TranscriptCleanupRuleFile stages through stagedName(for:).
+  - and TextMouth's own, ".<target>.<UUID>", in upper case, for the targets named in stagedTargets only (transcript-cleanup.json, and the copy of another Mac's index), staged through stagedName(for:).
   A stale one a crash left stays in the old library, uncopied, and a real file that vanishes during the copy still stops the move, naming it.
   The copy order is no guarantee that a target is copied after its rename (".sb-" sorts after its target); a target copied before a save ended is stale as a save made after its copy is, and the rewrites after the move cover the writers outside the storage work.
   DataDirectoryCopyTests holds a canary that writes 16 MB atomically in its sandbox, lists the folder meanwhile, and fails on a hidden name this does not know, so a macOS whose names differ shows itself.
