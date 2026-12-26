@@ -30,8 +30,8 @@ sys.dont_write_bytecode = True
 READERS = ("unit_counts", "test_counts", "shared_classes", "voice_classes", "load_times")
 # What a part's recorded times are multiplied by. They are real ones: the interface tests of a whole suite on December 26, 2026 took
 # 7,853 seconds, recorded 7,828. But the 40 minutes a run may take hold its start as well, 3.5 minutes at the most
-# (ios_ui_tests.LATE_RUN_START_MINUTES), so 36.4 recorded minutes are as many as fit. Four pieces of the suite pass (29 minutes of
-# interface tests at the most, TL93), and two (57) and three (38) are refused.
+# (ios_ui_tests.LATE_RUN_START_MINUTES), so 36.4 recorded minutes are as many as fit. Four pieces of the suite pass (30 minutes of
+# interface tests at the most, TL93), and two (60) and three (40) are refused.
 ESTIMATE_MARGIN = 1.1
 # The attributes ios_ui_tests must hold for the iPhone time-limit check.
 IPHONE_FIT_TOOLS = ("wanted", "slice_for", "estimated_seconds", "ui_classes")
