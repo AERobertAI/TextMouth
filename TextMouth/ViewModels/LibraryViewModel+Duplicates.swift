@@ -1397,9 +1397,9 @@ extension LibraryViewModel {
     ///
     /// The volumes of an archive in several go together or not at all
     /// (FU122): every file is looked at before any goes, and a set with one
-    /// that changed, that may not be deleted or that the system won't let go
-    /// stays whole. Each is looked at again as it goes. A deletion that fails
-    /// then, as the system allows none to be taken back, is reported, and its
+    /// that changed, that may not be deleted or that was renamed or moved
+    /// away stays whole, which the report says. Each is looked at again as it
+    /// goes. When one is refused only then, those before it are gone, and the
     /// retry removes the rest.
     ///
     /// - Parameters:
@@ -1419,9 +1419,13 @@ extension LibraryViewModel {
         }
     ) {
         let originals: [ImportedOriginal] = [(url, imported)] + later
+        /// What hasn't gone yet, which a retry removes.
+        var left = originals
         var failing = url
         do {
-            if !later.isEmpty {
+            let files = MaintenanceFileAccess.live
+            // A set that is gone altogether is removed, as one file is.
+            if !later.isEmpty, !originals.allSatisfy({ files.isGone($0.url) }) {
                 for original in originals {
                     failing = original.url
                     // A folder or a file of TextMouth's is never deleted, so then neither is any of its set.
@@ -1429,23 +1433,27 @@ extension LibraryViewModel {
                         DiagnosticLog.event(.import, "ORIGINAL_KEPT: \(original.url.lastPathComponent): \(reason), so every volume of its set stays")
                         return
                     }
+                    guard !files.isGone(original.url) else { throw OriginalFileMissing() }
                     try Self.checkOriginal(original)
                     try Self.checkMayDelete(original.url)
                 }
             }
-            for original in originals {
+            while let original = left.first {
                 failing = original.url
                 try Self.checkOriginal(original)
                 try delete(original.url)
+                left.removeFirst()
                 failureCenter.recordSuccess(.originalFile(original.url.path))
             }
         } catch {
             let subject = PersistenceFailure.Subject.originalFile(path: failing.path, movesToTrash: removalPreferences.movesToTrash)
+            let isWholeSet = !later.isEmpty && left.count == originals.count
+            let reason: any Error = isWholeSet ? OriginalSetKept(reason: error) : error
             if error is OriginalFileChanged {
-                failureCenter.recordFailure(subject, path: failing.path, error: error)
+                failureCenter.recordFailure(subject, path: failing.path, error: reason)
             } else {
-                failureCenter.recordFailure(subject, path: failing.path, error: error) { [weak self] _ in
-                    self?.deleteOriginalFile(at: url, unchangedSince: imported, and: later, using: delete)
+                failureCenter.recordFailure(subject, path: failing.path, error: reason) { [weak self, left] _ in
+                    self?.deleteOriginalFile(at: left[0].url, unchangedSince: left[0].stamp, and: Array(left.dropFirst()), using: delete)
                 }
             }
         }
@@ -1458,10 +1466,9 @@ extension LibraryViewModel {
 
     /// Checks that the system would let the file at `url` go, as far as it
     /// says beforehand: a locked file or a folder that can't be written
-    /// refuses. A file that is gone passes.
+    /// refuses.
     /// - Throws: `CocoaError(.fileWriteNoPermission)`, naming the file.
     private static func checkMayDelete(_ url: URL) throws {
-        guard !MaintenanceFileAccess.live.isGone(url) else { return }
         // A new URL each time: a URL keeps the values it was asked for.
         let isLocked = (try? URL(fileURLWithPath: url.path).resourceValues(forKeys: [.isUserImmutableKey]))?.isUserImmutable
         guard isLocked != true, FileManager.default.isDeletableFile(atPath: url.path) else {

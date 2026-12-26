@@ -167,3 +167,28 @@ struct OriginalFileChanged: LocalizedError {
         InterfaceText.line("originalFileDeletion.changedSinceImport", "It changed after TextMouth began to import it.")
     }
 }
+
+/// Why an original file could not go: nothing lies at its path any more, but
+/// other volumes of its set still lie at theirs, so it was renamed or moved
+/// (FU122).
+struct OriginalFileMissing: LocalizedError {
+    /// The reason in `OriginalFileDeletionWording.failureSentence(reason:)`.
+    var errorDescription: String? {
+        // Translators: Why one of several original files of an imported book was not deleted or moved to the Trash: someone renamed, moved or removed it since. The sentence follows one such as "The original file “a.part2.rar” could not be deleted:". "It" is that file.
+        InterfaceText.line("originalFileDeletion.missingSinceImport", "It is no longer where it was when TextMouth imported it.")
+    }
+}
+
+/// Why none of a book's several original files went (FU122): one of them
+/// couldn't, which the failure names.
+struct OriginalSetKept: LocalizedError {
+    /// Why that one couldn't.
+    let reason: any Error
+
+    /// That reason, and what becomes of the others.
+    var errorDescription: String? {
+        // Translators: Said after the reason why one of several original files of an imported book was not deleted or moved to the Trash: the others were left where they are too.
+        let othersStay = InterfaceText.line("originalFileDeletion.othersStay", "The book's other original files stay too.")
+        return SentenceWording.joined([reason.localizedDescription, othersStay])
+    }
+}

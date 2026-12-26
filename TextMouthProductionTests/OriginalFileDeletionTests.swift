@@ -245,6 +245,66 @@ final class OriginalFileDeletionTests: XCTestCase {
         XCTAssertNil(center.outstandingFailures().first?.retry)
     }
 
+    /// A volume renamed or moved between the question and the answer keeps the
+    /// others where they are: without it they are no archive any more (FU122).
+    /// The report says that they stay, and Retry removes the set once the
+    /// volume is back. A set that is gone altogether leaves nothing to report.
+    func testAVolumeRenamedSinceTheImportKeepsTheOthers() throws {
+        let center = cleanSharedFailureCenter()
+        let folder = try makeSandboxDirectory("RenamedVolume")
+        let volumes = try ["Set.part1.rar", "Set.part2.rar", "Set.part3.rar"].map { try writeOriginal(named: $0, in: folder) }
+        let later = try volumes.dropFirst().map { (url: $0, stamp: Optional(try XCTUnwrap(FileStamp(of: $0)))) }
+        let model = LibraryViewModel(initializeServices: false)
+        let renamed = folder.appendingPathComponent("Kept.part2.rar")
+        try FileManager.default.moveItem(at: volumes[1], to: renamed)
+
+        withTrashPreference(movesToTrash: false) {
+            model.deleteOriginalFile(at: volumes[0], unchangedSince: FileStamp(of: volumes[0]), and: later)
+        }
+        XCTAssertEqual(try names(in: folder), ["Kept.part2.rar", "Set.part1.rar", "Set.part3.rar"])
+        XCTAssertEqual(center.outstandingFailures().map(\.sentence), ["""
+            The original file “Set.part2.rar” could not be deleted: It is no longer where it was when TextMouth imported it. \
+            The book's other original files stay too.
+            """])
+
+        try FileManager.default.moveItem(at: renamed, to: volumes[1])
+        withTrashPreference(movesToTrash: false) { center.retry(.originalFileCleanup) }
+        XCTAssertEqual(try names(in: folder), [])
+        XCTAssertTrue(center.outstandingFailures().isEmpty)
+
+        withTrashPreference(movesToTrash: false) {
+            model.deleteOriginalFile(at: volumes[0], unchangedSince: nil, and: later)
+        }
+        XCTAssertTrue(center.outstandingFailures().isEmpty, "nothing is left to remove")
+    }
+
+    /// A volume that is refused only once those before it have gone is
+    /// reported alone, and Retry goes on from there: the ones TextMouth itself
+    /// removed aren't taken for ones the user moved away.
+    func testARetryGoesOnAfterAVolumeRefusedMidway() throws {
+        let center = cleanSharedFailureCenter()
+        let folder = try makeSandboxDirectory("RefusedMidway")
+        let volumes = try ["Set.part1.rar", "Set.part2.rar", "Set.part3.rar"].map { try writeOriginal(named: $0, in: folder) }
+        let model = LibraryViewModel(initializeServices: false)
+        let asked = CallLog<String>()
+
+        model.deleteOriginalFile(at: volumes[0], and: volumes.dropFirst().map { ($0, nil) }) { volume in
+            asked.record(volume.lastPathComponent)
+            // The system refuses the second volume the first time only.
+            if asked.calls == ["Set.part1.rar", "Set.part2.rar"] { throw WriteRefused() }
+            try FileManager.default.removeItem(at: volume)
+        }
+        XCTAssertEqual(try names(in: folder), ["Set.part2.rar", "Set.part3.rar"])
+        let failure = try XCTUnwrap(center.outstandingFailures().first)
+        XCTAssertEqual(failure.path, volumes[1].path)
+        XCTAssertTrue(failure.sentence.hasSuffix("The volume is read-only."), "the first is gone: \(failure.sentence)")
+
+        center.retry(.originalFileCleanup)
+        XCTAssertEqual(asked.calls, ["Set.part1.rar", "Set.part2.rar", "Set.part2.rar", "Set.part3.rar"])
+        XCTAssertEqual(try names(in: folder), [])
+        XCTAssertTrue(center.outstandingFailures().isEmpty)
+    }
+
     /// The question about a set names every file it would remove.
     func testTheQuestionAboutASetNamesEveryVolume() {
         let wording = OriginalFileDeletionWording(
@@ -533,6 +593,11 @@ final class OriginalFileDeletionTests: XCTestCase {
         let file = folder.appendingPathComponent(name)
         try Data("original".utf8).write(to: file)
         return file
+    }
+
+    /// The names of what lies in `folder`, in order.
+    private func names(in folder: URL) throws -> [String] {
+        try FileManager.default.contentsOfDirectory(atPath: folder.path).sorted()
     }
 
     /// Asserts that the debug log holds exactly one line keeping `original`,

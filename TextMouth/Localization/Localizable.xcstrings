@@ -557749,6 +557749,318 @@
         }
       }
     },
+    "originalFileDeletion.missingSinceImport" : {
+      "comment" : "Why one of several original files of an imported book was not deleted or moved to the Trash: someone renamed, moved or removed it since. The sentence follows one such as \"The original file “a.part2.rar” could not be deleted:\". \"It\" is that file.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "لم يعد الملف في المكان الذي استورده منه TextMouth."
+          }
+        },
+        "bn" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth যেখান থেকে ফাইলটি আমদানি করেছিল, সেটি আর সেখানে নেই।"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Sie liegt nicht mehr dort, von wo TextMouth sie importiert hat."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "It is no longer where it was when TextMouth imported it."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Ya no está donde estaba cuando TextMouth lo importó."
+          }
+        },
+        "fa" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "این فایل دیگر در جایی نیست که TextMouth آن را از آنجا وارد کرد."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Il n’est plus là où il était quand TextMouth l’a importé."
+          }
+        },
+        "he" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "הקובץ כבר לא נמצא במקום שממנו TextMouth ייבא אותו."
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "फ़ाइल अब वहाँ नहीं है जहाँ से TextMouth ने उसे आयात किया था।"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "File ini tidak lagi berada di tempat asalnya saat TextMouth mengimpornya."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Non è più dove si trovava quando TextMouth lo ha importato."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth が読み込んだときの場所に、ファイルがもうありません。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "파일이 TextMouth가 가져왔을 때의 위치에 더 이상 없습니다."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Het staat niet meer waar het stond toen TextMouth het importeerde."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Nie ma go już tam, gdzie był, gdy TextMouth go importował."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Ele não está mais onde estava quando o TextMouth o importou."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Его больше нет там, где он был, когда TextMouth его импортировал."
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Den finns inte längre där den var när TextMouth importerade den."
+          }
+        },
+        "th" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "ไฟล์นี้ไม่ได้อยู่ในตำแหน่งเดิมตอนที่ TextMouth นำเข้าแล้ว"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Dosya artık TextMouth onu içe aktardığında bulunduğu yerde değil."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Його вже немає там, де він був, коли TextMouth його імпортував."
+          }
+        },
+        "ur" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "فائل اب وہاں نہیں ہے جہاں سے TextMouth نے اسے درآمد کیا تھا۔"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Tệp không còn ở vị trí khi TextMouth nhập tệp."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "该文件已不在 TextMouth 导入它时的位置。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "該檔案已不在 TextMouth 輸入它時的位置。"
+          }
+        }
+      }
+    },
+    "originalFileDeletion.othersStay" : {
+      "comment" : "Said after the reason why one of several original files of an imported book was not deleted or moved to the Trash: the others were left where they are too.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "وتبقى ملفات الكتاب الأصلية الأخرى في مكانها أيضًا."
+          }
+        },
+        "bn" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "বইয়ের অন্য মূল ফাইলগুলোও থেকে যাচ্ছে।"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Auch die anderen Originaldateien des Buchs bleiben, wo sie sind."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The book's other original files stay too."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Los demás archivos originales del libro también se quedan donde están."
+          }
+        },
+        "fa" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "فایل‌های اصلی دیگر کتاب هم سر جایشان می‌مانند."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Les autres fichiers d’origine du livre restent aussi en place."
+          }
+        },
+        "he" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "גם שאר קובצי המקור של הספר נשארים במקומם."
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "पुस्तक की बाकी मूल फ़ाइलें भी अपनी जगह पर रहेंगी।"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "File asli lain dari buku ini juga tetap di tempatnya."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Anche gli altri file originali del libro restano dove sono."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "このブックのほかの元のファイルもそのまま残ります。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "이 책의 다른 원본 파일들도 그대로 유지됩니다."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "De andere originele bestanden van het boek blijven ook staan."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Pozostałe oryginalne pliki książki też zostają na miejscu."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Os outros arquivos originais do livro também ficam onde estão."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Остальные исходные файлы книги тоже остаются на месте."
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Bokens andra originalfiler blir också kvar."
+          }
+        },
+        "th" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "ไฟล์ต้นฉบับอื่นๆ ของหนังสือจะยังคงอยู่ที่เดิมเช่นกัน"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Kitabın diğer orijinal dosyaları da yerinde kalıyor."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Інші оригінальні файли книги теж залишаються на місці."
+          }
+        },
+        "ur" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "کتاب کی باقی اصل فائلیں بھی اپنی جگہ پر رہیں گی۔"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Các tệp gốc khác của sách cũng vẫn ở nguyên chỗ."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "这本书的其他原始文件也会留在原处。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "這本書的其他原始檔案也會留在原處。"
+          }
+        }
+      }
+    },
     "originalFileDeletion.question.deleteFiles" : {
       "comment" : "Question of the confirmation about the original files of a book just imported, which came in several files. %@ is the list of their names, each in quotation marks, such as “a.part1.rar” and “a.part2.rar”.",
       "extractionState" : "manual",
