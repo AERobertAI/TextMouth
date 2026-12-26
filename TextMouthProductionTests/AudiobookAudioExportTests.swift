@@ -116,8 +116,12 @@ final class AudiobookAudioExportTests: XCTestCase {
             XCTAssertEqual(export(book, as: format, to: destination).failures, [], format.title)
             let file = destination.appendingPathComponent("Tide Clock Recordings.\(format.fileExtension)")
             let tags = await AudioPlaybackService.extractFullMetadata(from: file)
-            XCTAssertEqual(tags.title, "Tide Clock Recordings", format.title)
-            XCTAssertEqual(tags.artist, "Ada Okafor", format.title)
+            // A FLAC file's title and author have no common names, so they are read as its comments.
+            let isFLAC = format == .flac
+            let title = isFLAC ? try await FLACEncoderTests.comment("TITLE", in: file) : tags.title
+            let artist = isFLAC ? try await FLACEncoderTests.comment("ARTIST", in: file) : tags.artist
+            XCTAssertEqual(title, "Tide Clock Recordings", format.title)
+            XCTAssertEqual(artist, "Ada Okafor", format.title)
             XCTAssertEqual(tags.details, NamedDetails(series: "Harbour Notices", number: "2", narrators: ["Bram Oduya"]), format.title)
         }
     }
