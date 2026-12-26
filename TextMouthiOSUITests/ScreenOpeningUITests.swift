@@ -389,13 +389,20 @@ final class ScreenOpeningUITests: TextMouthUITestCase {
     func testCommandCommaOpensSettingsAndCommandPeriodStopsASearch() throws {
         try requireSound("Typing a search")
         let book = try writeFileToSend(named: "Three Ferries.md", data: Data(PhoneHeadingsVoiceOverUITests.text.utf8))
-        let app = try launchIntoTheReader(sendingBookAt: book, environment: ["TEXTMOUTH_UI_HELD_SEARCH": "1"])
+        let notes = try noteFolder()
+        var read = Set<URL>()
+        let app = try launchIntoTheReader(sendingBookAt: book, environment: [
+            "TEXTMOUTH_UI_HELD_SEARCH": "1", "TEXTMOUTH_UI_KEYS": notes.path
+        ])
         let library = app.navigationBars["Library"], settings = app.navigationBars["Settings"]
         let shortcuts = app.navigationBars["Shortcuts"]
         /// Presses `key` with Command once the screen is still: a screen that comes or goes takes no key.
         func press(_ key: String) throws {
             try waitUntilStill(app)
             typeCommandKey(key, in: app)
+            let met = try newNotes(in: notes, since: &read)
+            print("FR123 Command-\(key) met \(met)")
+            XCTAssertEqual(app.state, .runningForeground, "Command-\(key) left TextMouth. The app noted \(met)")
         }
         app.navigationBars.buttons.element(boundBy: 0).tap()
         XCTAssertTrue(library.appears(within: Self.patience), "Back didn't reach the Library:\n\(app.debugDescription)")
@@ -409,8 +416,12 @@ final class ScreenOpeningUITests: TextMouthUITestCase {
         }
         try press(",")
         assertStaysOpen(shortcuts, in: app)
-        shortcuts.buttons["Close"].tap()
-        XCTAssertTrue(shortcuts.waitForNonExistence(timeout: Self.patience), "Close left the list open")
+        // A background app still has a Shortcuts bar, but Close has no hit point.
+        XCTAssertEqual(app.state, .runningForeground, "Command-Comma left TextMouth with Shortcuts open")
+        let close = shortcuts.buttons["Close"]
+        XCTAssertTrue(close.isHittable, "Close cannot be pressed:\n\(app.debugDescription)")
+        close.tap()
+        XCTAssertTrue(shortcuts.waitForNonExistence(timeout: Self.patience), "Close left the list open:\n\(app.debugDescription)")
         XCTAssertTrue(library.exists, "Command-Comma opened Settings behind a sheet:\n\(app.debugDescription)")
 
         try press(",")

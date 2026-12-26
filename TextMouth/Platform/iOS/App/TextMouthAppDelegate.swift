@@ -45,6 +45,24 @@ final class TextMouthAppDelegate: UIResponder, UIApplicationDelegate {
                               NSStringFromClass(PhoneApplication.self), NSStringFromClass(TextMouthAppDelegate.self))
     }
 
+    /// UIKit's Preferences command otherwise takes Command-Comma before the
+    /// Library can answer, even over a sheet, and opens Settings outside the
+    /// app (FR123). Keep the menu action. Give the key to the ordinary press
+    /// route, with its checks for VoiceOver, typing and the front screen.
+    override func buildMenu(with builder: UIMenuBuilder) {
+        super.buildMenu(with: builder)
+        guard builder.system === UIMenuSystem.main else { return }
+        builder.replaceChildren(ofMenu: .preferences) { children in
+            children.map { item in
+                guard let key = item as? UIKeyCommand, key.input == PhoneShortcuts.settings.key,
+                      key.modifierFlags == .command, let action = key.action else { return item }
+                return UICommand(title: key.title, image: key.image, action: action, propertyList: key.propertyList,
+                                 alternates: key.alternates, discoverabilityTitle: key.discoverabilityTitle,
+                                 attributes: key.attributes, state: key.state)
+            }
+        }
+    }
+
     /// The app's one model, made at its first use and kept for the process.
     /// It belongs to the process, not to a scene delegate: Apple's documentation
     /// says UIKit "may also disconnect a scene in order to reclaim memory", and
