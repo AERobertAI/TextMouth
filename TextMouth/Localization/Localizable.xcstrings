@@ -184657,6 +184657,162 @@
         }
       }
     },
+    "daisyArchive.originalKept.timedText" : {
+      "comment" : "TextMouth saved the words timed to the recording of a DAISY book. The archive may also contain passages without audio. %1$@ is the book's title and %2$@ the archive's file name.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "استورد TextMouth صوت «%1$@» مع النص المتزامن معه واحتفظ بالأرشيف «%2$@» لأنه قد يحتوي على نص إضافي."
+          }
+        },
+        "bn" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth “%1$@”-এর অডিও ও তার সঙ্গে সময় মিলিয়ে রাখা টেক্সট আমদানি করেছে এবং “%2$@” আর্কাইভে আরও টেক্সট থাকতে পারে বলে সেটি রেখে দিয়েছে।"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth hat die Aufnahme von „%1$@“ mit dem synchronisierten Text importiert und das Archiv „%2$@“ behalten, da es weiteren Text enthalten könnte."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "TextMouth imported the audio of “%@” with its timed text and kept the archive “%@” in case it holds more text."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth importó el audio de “%1$@” con el texto sincronizado y conservó el archivo comprimido “%2$@” por si contiene más texto."
+          }
+        },
+        "fa" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth صدای «%1$@» را همراه با متن هماهنگ با آن وارد کرد و آرشیو «%2$@» را نگه داشت، چون ممکن است متن بیشتری در آن باشد."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth a importé l’audio de « %1$@ » avec le texte synchronisé et a conservé l’archive « %2$@ » au cas où elle contiendrait d’autres passages."
+          }
+        },
+        "he" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth ייבא את השמע של “%1$@” עם הטקסט המסונכרן איתו ושמר את הארכיון “%2$@” למקרה שיש בו טקסט נוסף."
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth ने “%1$@” का ऑडियो और उसके साथ सिंक किया गया टेक्स्ट आयात किया और आर्काइव “%2$@” को रख लिया, क्योंकि उसमें और भी टेक्स्ट हो सकता है।"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth mengimpor audio “%1$@” beserta teks yang diselaraskan dengan audio dan menyimpan arsip “%2$@” karena mungkin masih ada teks lain di dalamnya."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth ha importato l’audio di “%1$@” con il testo sincronizzato e ha conservato l’archivio “%2$@” perché potrebbe contenere altro testo."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth は「%1$@」のオーディオとそれに同期したテキストを読み込み、ほかにもテキストが含まれている可能性があるため、アーカイブ「%2$@」を保持しました。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth가 “%1$@”의 오디오와 동기화된 텍스트를 가져오고, 다른 텍스트도 있을 수 있어 압축 파일 “%2$@”을 보관했습니다."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth heeft de audio van ‘%1$@’ met de gesynchroniseerde tekst geïmporteerd en het archief ‘%2$@’ bewaard voor het geval er meer tekst in staat."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth zaimportował nagranie „%1$@” wraz z zsynchronizowanym tekstem i zachował archiwum „%2$@”, ponieważ może ono zawierać więcej tekstu."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "O TextMouth importou o áudio de “%1$@” com o texto sincronizado e manteve o arquivo compactado “%2$@” caso ele contenha mais texto."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth импортировал аудиозапись «%1$@» с синхронизированным текстом и сохранил архив «%2$@» на случай, если в нём есть и другой текст."
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth importerade ljudet i ”%1$@” med den synkroniserade texten och behöll arkivet ”%2$@” ifall det innehåller mer text."
+          }
+        },
+        "th" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth นำเข้าเสียงของ “%1$@” พร้อมข้อความที่ตรงกับจังหวะเสียง และเก็บไฟล์เก็บถาวร “%2$@” ไว้เผื่อมีข้อความอื่นอยู่ด้วย"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth, “%1$@” adlı kitabın ses kaydını eşzamanlı metniyle birlikte içe aktardı ve başka metinler de içerebileceği için “%2$@” arşivini sakladı."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth імпортував аудіозапис «%1$@» із синхронізованим текстом і зберіг архів «%2$@» на випадок, якщо в ньому є й інший текст."
+          }
+        },
+        "ur" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth نے “%1$@” کا آڈیو اس سے ہم آہنگ متن کے ساتھ درآمد کیا اور آرکائیو “%2$@” کو محفوظ رکھا کیونکہ اس میں مزید متن ہو سکتا ہے۔"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth đã nhập âm thanh của “%1$@” cùng văn bản được đồng bộ với âm thanh và giữ lại tệp lưu trữ “%2$@” phòng khi còn văn bản khác."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth 导入了“%1$@”的音频和与之同步的文本，并保留了归档“%2$@”，因为其中可能还有其他文本。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth 輸入了「%1$@」的音訊和與其同步的文字，並保留了封存檔「%2$@」，因為其中可能還有其他文字。"
+          }
+        }
+      }
+    },
     "daisyArchive.originalKept.tracks" : {
       "comment" : "Notice after the audio tracks in an archive were imported as one audiobook, so the original file was kept: the archive also holds another book, or a transcript that wasn't attached to the audiobook. %1$@ is the audiobook's title and %2$@ the archive's file name. A sentence about the other books or the transcript follows.",
       "extractionState" : "manual",

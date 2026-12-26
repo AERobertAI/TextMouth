@@ -281,6 +281,11 @@ final class DAISYPackageImportTests: XCTestCase {
         let archive = try makeArchive(entries)
         let imported = try FileImportService.importDAISYAudioZipWithReport(from: archive, toFolder: folderPath)
         XCTAssertFalse(imported.mayDeleteOriginal)
+        XCTAssertEqual(
+            imported.originalKeptNotice,
+            "TextMouth imported the audio of “Ferry Timetables of the Outer Sound” with its timed text "
+                + "and kept the archive “\(archive.lastPathComponent)” in case it holds more text."
+        )
         guard case .found(let transcript) = TranscriptStore.read(from: imported.book.tmbDirectory) else {
             return XCTFail("Missing the DAISY transcript")
         }
@@ -320,6 +325,11 @@ final class DAISYPackageImportTests: XCTestCase {
         XCTAssertEqual(sentences.map(\.text), ["Board at six."])
         XCTAssertEqual(sentences.map(\.startMilliseconds), [1000])
         XCTAssertTrue(TranscriptBookInfoModel.offersNarration(for: imported.book, lookup: .found(transcript)))
+        XCTAssertEqual(
+            imported.originalKeptNotice,
+            "TextMouth imported the audio of “\(imported.book.title)” with its timed text "
+                + "and kept the archive “\(archive.lastPathComponent)” in case it holds more text."
+        )
     }
 
     /// An archive holding a DAISY book with audio imports as an audiobook.
@@ -346,6 +356,8 @@ final class DAISYPackageImportTests: XCTestCase {
             model.offersTranscription = { _ in false }
 
             let imported = try FileImportService.importDAISYAudioZipWithReport(from: archive, toFolder: folderPath)
+            // The DTBook has text but no elements with the IDs the recording names.
+            XCTAssertEqual(TranscriptStore.read(from: imported.book.tmbDirectory), .missing, label)
             XCTAssertTrue(imported.tookOnlyPartOfOriginal, label)
             XCTAssertFalse(imported.mayDeleteOriginal, label)
             XCTAssertEqual(imported.originalKeptNotice, Self.talkingBookKeptNotice(archive: archive), label)

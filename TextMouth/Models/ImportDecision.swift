@@ -709,19 +709,15 @@ enum DuplicateCopyWording {
 /// book, a DAISY book or an audiobook, while the archive keeps something the
 /// book lacks. The lines' IDs are from when only a DAISY archive did (B268).
 enum ArchiveLeftoversWording {
-    /// Said when "After Importing a Book" would have deleted the archive, or
-    /// asked, and the archive was kept: "The original file was kept:
-    /// TextMouth imported the audio of “Harbour Pilots” from the archive
-    /// “pilots.zip”, and the archive is the only copy of its text. Not
-    /// imported from the archive: “tides.epub”. To import the rest, unpack
-    /// the archive." The last two sentences are for an archive with other
-    /// books, and a talking book with no text, in an archive of other books, says
-    /// "TextMouth imported only the DAISY book “Harbour Pilots” from the
-    /// archive “pilots.zip”" in the first. An audiobook made of the archive's
-    /// tracks says "TextMouth imported only the audiobook" there.
+    /// Say why the archive stayed when the preference would have deleted
+    /// it or asked. A DAISY transcript may cover only part of the text.
+    /// Name any other books separately, whichever sentence came first.
     static func originalKept(bookTitle: String, leftovers: ArchiveLeftovers) -> String {
         let name = leftovers.archiveName
-        let lead = if leftovers.holdsText {
+        let lead = if leftovers.importedTimedText {
+            // Translators: TextMouth saved the words timed to the recording of a DAISY book. The archive may also contain passages without audio. %1$@ is the book's title and %2$@ the archive's file name.
+            InterfaceText.line("daisyArchive.originalKept.timedText", "TextMouth imported the audio of “\(bookTitle)” with its timed text and kept the archive “\(name)” in case it holds more text.")
+        } else if leftovers.holdsText {
             // Translators: Notice after the audio of a DAISY book was imported from an archive that keeps its text, so the original file was kept. %1$@ is the book's title and %2$@ the archive's file name.
             InterfaceText.line("daisyArchive.originalKept.audio", "The original file was kept: TextMouth imported the audio of “\(bookTitle)” from the archive “\(name)”, and the archive is the only copy of its text.")
         } else if leftovers.isOfDAISYBook {

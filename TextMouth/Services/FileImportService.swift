@@ -75,8 +75,8 @@ struct ImportedBook {
     var isFromFolder = false
     /// Whether the import took only part of its original into the library,
     /// so the original is the only copy of the rest: a DAISY audio ZIP,
-    /// whose audio becomes the book while its text (the DTBook a braille
-    /// reader uses), its images, and anything else the archive holds stay
+    /// whose audio and timed words become the book while its full text
+    /// (the DTBook a braille reader uses), its images and other files stay
     /// in the archive; a DAISY ZIP with other books beside the one imported
     /// (B261); an archive of an audiobook's tracks with a comic or another
     /// book beside them, or a transcript that wasn't attached (B268); or a
@@ -220,8 +220,10 @@ struct ArchiveLeftovers: Equatable {
     var archiveName: String
     /// Whether the book imported is a DAISY book, not an audiobook made of the archive's tracks.
     var isOfDAISYBook = true
-    /// Whether the DAISY book has text the audio book lacks.
+    /// Whether the DAISY book may have text beyond its navigation.
     var holdsText = false
+    /// Whether the import saved any of that text alongside the recording.
+    var importedTimedText = false
     /// The names of the files and DAISY folders beside the book that TextMouth
     /// could import, and didn't.
     var otherBooks: [String]
@@ -3641,10 +3643,9 @@ enum FileImportService {
     /// Import a DAISY audio ZIP as a multi-chapter audio book, staged like
     /// every import: the audio is converted into a hidden package and read
     /// as the reader will, and the package is published only once its
-    /// bookInfo.json is on disk. The book is its audio alone, so what this
-    /// returns says the import took only part of its original
-    /// (`ImportedBook.tookOnlyPartOfOriginal`): the archive, the only copy
-    /// of the book's text, is never deleted after the import.
+    /// bookInfo.json is on disk. The recording can bring its timed words
+    /// with it. Keep the archive for any other text or books it holds
+    /// (`ImportedBook.tookOnlyPartOfOriginal`).
     ///
     /// The archive is admitted to a budget (`ArchiveLimits`, TODO I05) before
     /// any audio is converted, and every file the converter reads is held to
@@ -3738,14 +3739,14 @@ enum FileImportService {
                 staging: staging,
                 source: shown
             )
+            var importedTimedText = false
             var imported = try finishingImport(afterNaming: chapterNaming) {
                 try publishReadableBook(staged, from: staging, run: &run, attachingTranscript: { book, index in
                     // A damaged optional transcript must not cost the listener
                     // an otherwise playable audio book. Cancel still wins.
-                    try ImportCancellation.attempt {
+                    importedTimedText = try ImportCancellation.attempt {
                         try NarrationTranscript.attach(conversion, to: book, index: index)
-                        return true
-                    }
+                    } ?? false
                 })
             }
             // The transcript only holds words timed by the publisher. Text the package
@@ -3753,7 +3754,8 @@ enum FileImportService {
             // archive, which is then their only copy, so it is never
             // deleted. An audio-only talking book in an archive of its own
             // leaves nothing behind, so the preference stands.
-            let leftovers = daisyArchiveLeftovers(of: source, archiveName: shown.lastPathComponent)
+            var leftovers = daisyArchiveLeftovers(of: source, archiveName: shown.lastPathComponent)
+            leftovers.importedTimedText = importedTimedText
             imported.tookOnlyPartOfOriginal = !leftovers.isEmpty
             imported.archiveLeftovers = leftovers
             imported.chapterNaming = chapterNaming
