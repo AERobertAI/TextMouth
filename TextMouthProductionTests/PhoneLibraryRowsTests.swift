@@ -1,4 +1,5 @@
 import Combine
+import PDFKit
 import XCTest
 @testable import TextMouth
 @testable import TextMouthBase
@@ -114,6 +115,24 @@ final class PhoneLibraryRowsTests: XCTestCase {
         model.library.books[0].details[.narrator] = "Ute Halvorsen"
         let followed = await eventually(timeout: 2) { rows.row(.book(audio.id))?.label.contains("Narrated by Ute Halvorsen") == true }
         XCTAssertTrue(followed, "A changed narrator did not reach the row")
+    }
+
+    /// A protected book's row shows "Locked", which its label already says (FU10).
+    func testAProtectedBookShowsItIsLocked() throws {
+        let open = try PDFFixtures.makePDF(for: self) { context, _ in
+            PDFFixtures.drawText("Sealed words", size: 14, at: CGPoint(x: 72, y: 700), in: context)
+        }
+        let file = try makeSandboxDirectory("LockedRow").appendingPathComponent("Sealed.pdf")
+        let document = try XCTUnwrap(PDFDocument(url: open))
+        XCTAssertTrue(document.write(to: file, withOptions: [.userPasswordOption: "secret", .ownerPasswordOption: "owner"]))
+        let book = Book(title: "Sealed", format: .pdf, filePath: file.path, md5Hash: "sealed")
+        // The launch's look, which the list's words come from.
+        XCTAssertNotNil(book.protectionScheme)
+        let rows = PhoneLibraryFixture.rows(of: PhoneLibraryFixture.model(books: [book]))
+
+        let row = try XCTUnwrap(rows.row(.book(book.id)))
+        XCTAssertEqual(row.detail?.contains(ProtectionWording.lockedState), true, row.detail ?? "")
+        XCTAssertTrue(row.label.contains(ProtectionWording.lockedState), row.label)
     }
 
     /// A folder renamed while its screen is open, as a sync renames one,
