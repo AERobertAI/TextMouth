@@ -99,18 +99,32 @@ package struct ExportZIPFile {
     ) throws {
         // A book already stopped writes nothing, even one with no blocks.
         try cancellation.checkCancelled()
-        guard !FileManager.default.fileExists(atPath: url.path) else {
-            throw CocoaError(.fileWriteFileExists, userInfo: [NSFilePathErrorKey: url.path, NSURLErrorKey: url])
-        }
+        let taken = CocoaError(.fileWriteFileExists, userInfo: [NSFilePathErrorKey: url.path, NSURLErrorKey: url])
+        guard !FileManager.default.fileExists(atPath: url.path) else { throw taken }
+
+        // A second writer can take the name after that check. Make and
+        // verify a sibling, so even on failure we never remove that file.
+        let temporary = url.deletingLastPathComponent().appendingPathComponent(UUID().uuidString)
         do {
             let paths = try writtenPaths(
-                at: url, date: date, wording: wording, cancellation: cancellation,
+                at: temporary, date: date, wording: wording, cancellation: cancellation,
                 afterEachFile: afterEachFile, addFiles: addFiles
             )
-            try verify(url, holds: paths, cancellation: cancellation)
+            try verify(temporary, holds: paths, cancellation: cancellation)
+            try cancellation.checkCancelled()
+            guard renamex_np(temporary.path, url.path, UInt32(RENAME_EXCL)) != 0 else { return }
+            var code = errno
+            // A volume without exclusive rename can still copy exclusively.
+            // On the Mac the scratch folder may be on an external drive.
+            if code == ENOTSUP || code == EINVAL {
+                let flags = copyfile_flags_t(COPYFILE_DATA | COPYFILE_EXCL | COPYFILE_NOFOLLOW | COPYFILE_MOVE)
+                guard copyfile(temporary.path, url.path, nil, flags) != 0 else { return }
+                code = errno
+            }
+            if code == EEXIST { throw taken }
+            throw POSIXError(POSIXErrorCode(rawValue: code) ?? .EIO)
         } catch {
-            // Whatever began the file is not an export: remove it, and say why.
-            try? FileManager.default.removeItem(at: url)
+            unlink(temporary.path)
             if error is Archive.ArchiveError || error is Data.DataError {
                 throw TextExportError(wording.couldNotBeWritten)
             }

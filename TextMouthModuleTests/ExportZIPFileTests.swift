@@ -93,6 +93,40 @@ final class ExportZIPFileTests: XCTestCase {
         XCTAssertEqual(try Data(contentsOf: url), Data("the user's own".utf8))
     }
 
+    /// A file that takes the name while a ZIP is being made must survive both
+    /// the final move and cleanup after a failed write.
+    func testAFileThatAppearsDuringTheWriteIsLeftAlone() throws {
+        struct Failure: Error {}
+        let other = Data("another file".utf8)
+        for fail in [true, false] {
+            let url = newURL()
+            XCTAssertThrowsError(try write(to: url, afterEachFile: { _ in
+                try other.write(to: url, options: .atomic)
+                if fail { throw Failure() }
+            }) { try $0.add("first.txt", "first") }) { error in
+                if fail {
+                    XCTAssertTrue(error is Failure, "\(error)")
+                } else {
+                    XCTAssertEqual((error as? CocoaError)?.code, .fileWriteFileExists)
+                }
+            }
+            XCTAssertEqual(try Data(contentsOf: url), other)
+        }
+    }
+
+    /// A dangling link has a name even though fileExists(atPath:) follows
+    /// the link and sees nothing. The writer may neither use nor remove it.
+    func testADanglingLinkIsLeftAlone() throws {
+        let url = newURL()
+        let missing = newURL()
+        try FileManager.default.createSymbolicLink(at: url, withDestinationURL: missing)
+        XCTAssertThrowsError(try write(to: url) { try $0.add("first.txt", "first") }) {
+            XCTAssertEqual(($0 as? CocoaError)?.code, .fileWriteFileExists)
+        }
+        XCTAssertEqual(try FileManager.default.destinationOfSymbolicLink(atPath: url.path), missing.path)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: missing.path))
+    }
+
     /// The sentences of a document that could not be written.
     func testFailureSentences() {
         let wording = ExportZIPFile.FailureWording.document
