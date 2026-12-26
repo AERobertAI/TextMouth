@@ -558062,7 +558062,7 @@
       }
     },
     "originalFileDeletion.question.deleteFiles" : {
-      "comment" : "Question of the confirmation about the original files of a book just imported, which came in several files. %@ is the list of their names, each in quotation marks, such as “a.part1.rar” and “a.part2.rar”.",
+      "comment" : "Question of the confirmation about the original files of a book just imported, which came in several files. %@ is the list of their names, each in quotation marks, such as “a.part1.rar” and “a.part2.rar”; a long one ends with how many more there are.",
       "extractionState" : "manual",
       "localizations" : {
         "ar" : {
@@ -558530,7 +558530,7 @@
       }
     },
     "originalFileDeletion.question.moveFiles" : {
-      "comment" : "Question of the confirmation about the original files of a book just imported, which came in several files. %@ is the list of their names, each in quotation marks, such as “a.part1.rar” and “a.part2.rar”.",
+      "comment" : "Question of the confirmation about the original files of a book just imported, which came in several files. %@ is the list of their names, each in quotation marks, such as “a.part1.rar” and “a.part2.rar”; a long one ends with how many more there are.",
       "extractionState" : "manual",
       "localizations" : {
         "ar" : {

@@ -27,11 +27,12 @@ struct OriginalFileDeletionWording: Equatable {
         self.otherFileNames = otherFileNames
     }
 
-    /// Every volume's name in curly quotes, listed in full, so that no file
-    /// goes unnamed: "“a.part1.rar” and “a.part2.rar”". Nil for one file.
+    /// The volumes' names, the first five and how many more there are, since
+    /// a set can hold dozens and VoiceOver reads the whole question:
+    /// "“a.part1.rar” and “a.part2.rar”". Nil for one file.
     private var fileList: String? {
         guard let fileName, !otherFileNames.isEmpty else { return nil }
-        return CountWording.list(([fileName] + otherFileNames).map { "“\($0)”" })
+        return CountWording.quotedNames([fileName] + otherFileNames)
     }
 
     // MARK: The Confirmation
@@ -75,9 +76,9 @@ struct OriginalFileDeletionWording: Equatable {
     private var question: String {
         if let fileList {
             return mode == .moveToTrash
-                // Translators: Question of the confirmation about the original files of a book just imported, which came in several files. %@ is the list of their names, each in quotation marks, such as “a.part1.rar” and “a.part2.rar”.
+                // Translators: Question of the confirmation about the original files of a book just imported, which came in several files. %@ is the list of their names, each in quotation marks, such as “a.part1.rar” and “a.part2.rar”; a long one ends with how many more there are.
                 ? InterfaceText.line("originalFileDeletion.question.moveFiles", "Move the original files \(fileList) to the Trash?")
-                // Translators: Question of the confirmation about the original files of a book just imported, which came in several files. %@ is the list of their names, each in quotation marks, such as “a.part1.rar” and “a.part2.rar”.
+                // Translators: Question of the confirmation about the original files of a book just imported, which came in several files. %@ is the list of their names, each in quotation marks, such as “a.part1.rar” and “a.part2.rar”; a long one ends with how many more there are.
                 : InterfaceText.line("originalFileDeletion.question.deleteFiles", "Delete the original files \(fileList) permanently?")
         }
         switch (mode == .moveToTrash, fileName) {

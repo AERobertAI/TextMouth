@@ -305,15 +305,23 @@ final class OriginalFileDeletionTests: XCTestCase {
         XCTAssertTrue(center.outstandingFailures().isEmpty)
     }
 
-    /// The question about a set names every file it would remove.
-    func testTheQuestionAboutASetNamesEveryVolume() {
-        let wording = OriginalFileDeletionWording(
-            movesToTrash: false, fileName: "Set.part1.rar", otherFileNames: ["Set.part2.rar", "Set.part3.rar"]
-        )
-        XCTAssertEqual(wording.confirmationTitle, "Delete Original Files Permanently?")
-        XCTAssertEqual(wording.confirmationMessage, """
+    /// The question about a set names every file it would remove. A long set
+    /// names the first five and counts the others: VoiceOver would read
+    /// dozens of names before the listener learned what happens to them.
+    func testTheQuestionAboutASetNamesItsVolumes() {
+        /// The question about a set of `count` volumes.
+        func question(volumes count: Int) -> OriginalFileDeletionWording {
+            let names = (1...count).map { "Set.part\($0).rar" }
+            return OriginalFileDeletionWording(movesToTrash: false, fileName: names[0], otherFileNames: Array(names.dropFirst()))
+        }
+        XCTAssertEqual(question(volumes: 3).confirmationTitle, "Delete Original Files Permanently?")
+        XCTAssertEqual(question(volumes: 3).confirmationMessage, """
             The book was imported. Delete the original files “Set.part1.rar”, “Set.part2.rar”, and “Set.part3.rar” \
             permanently? They cannot be recovered.
+            """)
+        XCTAssertEqual(question(volumes: 60).confirmationMessage, """
+            The book was imported. Delete the original files “Set.part1.rar”, “Set.part2.rar”, “Set.part3.rar”, \
+            “Set.part4.rar”, “Set.part5.rar”, and 55 more permanently? They cannot be recovered.
             """)
     }
 
