@@ -323,8 +323,7 @@ final class DOCXMarginTests: XCTestCase {
 /// The rules every reader shares: what a header's line is, and when one is new.
 final class MarginTrackerTests: XCTestCase {
 
-    /// The two settings make the four readings, and a format that has only
-    /// one of the two reads that one.
+    /// Each book records only the switches that can affect its own text.
     func testTheReadings() {
         for headers in [false, true] {
             for comments in [false, true] {
@@ -334,6 +333,11 @@ final class MarginTrackerTests: XCTestCase {
                 XCTAssertEqual(MarginReading(rawValue: reading.rawValue), reading)
                 XCTAssertEqual(reading.intersection(.headersAndFooters), headers ? .headersAndFooters : .neither)
                 XCTAssertEqual(reading.intersection(.both), reading)
+                let unnumbered = MarginReading(headersAndFooters: headers, comments: comments, skipSlideNumbers: true)
+                XCTAssertEqual(MarginReading(rawValue: unnumbered.rawValue), unnumbered)
+                XCTAssertEqual(unnumbered.intersection(.both), reading)
+                XCTAssertEqual(unnumbered.intersection(.headersWithoutNumbers), headers ? .headersWithoutNumbers : .skipSlideNumbers)
+                XCTAssertEqual(unnumbered.intersection(.skipSlideNumbers), .skipSlideNumbers)
             }
         }
         XCTAssertEqual(MarginReading.current, .neither)

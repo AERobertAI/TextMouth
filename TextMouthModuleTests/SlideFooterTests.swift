@@ -4,7 +4,7 @@ import XCTest
 /// The header, the footer, and the date of a presentation's slides (DR16), as
 /// each of the three slide readers finds them: read only when they are asked
 /// for, after the text of the slide where they first apply or have changed,
-/// and never the slide's number, which its heading says.
+/// and the choice of hearing slide numbers in the headings.
 final class SlideFooterTests: XCTestCase {
 
     // MARK: - Fixtures
@@ -32,6 +32,44 @@ final class SlideFooterTests: XCTestCase {
     }
 
     // MARK: - PowerPoint
+
+    /// Omitting automatic numbers leaves both the page labels and every
+    /// author's word, even a number typed at the start of a title.
+    func testSlideNumbersAreIndependentOfTitlesAndPageLabels() {
+        let deck = SlideDeck(slides: [
+            Slide(number: 4, title: "4 Ways to Moor"), Slide(number: 5, isHidden: true), Slide(number: 6)
+        ])
+        let numbered = SlideBookWriter.html(of: deck, includesPages: true)
+        let plain = MarginReading.$current.withValue(.skipSlideNumbers) {
+            SlideBookWriter.html(of: deck, includesPages: true)
+        }
+        XCTAssertTrue(numbered.contains("Slide 4: 4 Ways to Moor"))
+        XCTAssertTrue(numbered.contains("Slide 6"))
+        XCTAssertEqual(
+            plain, numbered.replacingOccurrences(of: "Slide 4: ", with: "").replacingOccurrences(of: "Slide 6", with: "Untitled slide")
+        )
+        XCTAssertTrue(plain.contains("aria-label=\"4\""))
+        XCTAssertTrue(plain.contains("aria-label=\"6\""))
+        XCTAssertFalse(plain.contains("aria-label=\"5\""))
+    }
+
+    /// Keynote writes the same headings through the same writer, from a
+    /// package or a single file. Slide 3 of this deck is hidden.
+    func testKeynoteCanSkipSlideNumbers() throws {
+        for path in ["keynote/tide-table-talk.key", "keynote/tide-table-talk-package.key"] {
+            let url = try copyOfFormatSample(path)
+            let numbered = try IWorkDocumentReader.extract(from: url, format: .iworkKeynote).markdown
+            let plain = try MarginReading.$current.withValue(.skipSlideNumbers) {
+                try IWorkDocumentReader.extract(from: url, format: .iworkKeynote).markdown
+            }
+            XCTAssertTrue(numbered.contains("Slide 1: Reading a Tide Table"), path)
+            XCTAssertTrue(numbered.contains("Slide 4: Questions"), path)
+            XCTAssertTrue(plain.contains("Untitled slide"), path)
+            XCTAssertEqual(plain, numbered.replacingOccurrences(of: "Slide 1: ", with: "")
+                .replacingOccurrences(of: "Slide 2", with: "Untitled slide")
+                .replacingOccurrences(of: "Slide 4: ", with: ""), path)
+        }
+    }
 
     /// A date, a footer, and a number placeholder, as PowerPoint puts them on
     /// a slide.
@@ -71,7 +109,11 @@ final class SlideFooterTests: XCTestCase {
                 placeholder: "type=\"ftr\""
             ))
         }
-        try assertReads(try makePPTXPackage(slides: slides), ["<h1>Slide 1</h1>", "<p>Footer: Tides, slide 1</p>", "<h1>Slide 2</h1>"])
+        let url = try makePPTXPackage(slides: slides)
+        try assertReads(url, ["<h1>Slide 1</h1>", "<p>Footer: Tides, slide 1</p>", "<h1>Slide 2</h1>"])
+        XCTAssertEqual(try lines(of: url, as: .headersWithoutNumbers), [
+            "<h1>Untitled slide</h1>", "<p>Footer: Tides, slide</p>", "<h1>Untitled slide</h1>"
+        ])
     }
 
     // MARK: - OpenDocument
@@ -82,9 +124,11 @@ final class SlideFooterTests: XCTestCase {
             + odpFrame("<text:p>Report, slide <text:page-number>&lt;number&gt;</text:page-number></text:p>", class: "footer")
             + odpFrame("<text:p>7</text:p>", class: "page-number")
         let pages = odpPage(odpFrame("<text:p>Tides</text:p>", class: "title") + frames) + odpPage(odpFrame("<text:p>Depths</text:p>") + frames)
-        try assertReads(try makeODPPackage(content: odpContentXML(pages)), [
+        let url = try makeODPPackage(content: odpContentXML(pages))
+        try assertReads(url, [
             "<h1>Slide 1: Tides</h1>", "<p>Header: Port</p>", "<p>Footer: 3 May 2026, Report, slide 1</p>", "<h1>Slide 2</h1>", "<p>Depths</p>",
         ])
+        XCTAssertEqual(try lines(of: url, as: .skipSlideNumbers), ["<h1>Tides</h1>", "<h1>Untitled slide</h1>", "<p>Depths</p>"])
     }
 
     /// The footer and the date a slide takes from the presentation's
@@ -128,6 +172,8 @@ final class SlideFooterTests: XCTestCase {
         ]
         let url = try makeSandboxDirectory("SlideFooter").appendingPathComponent("Harbour.ppt")
         try builder.file().write(to: url)
+        let unnumbered = try lines(of: url, as: .skipSlideNumbers)
+        XCTAssertEqual(unnumbered, ["One", "Two", "Three", "Four"].flatMap { ["<h1>Untitled slide</h1>", "<p>\($0)</p>"] })
         try assertReads(url, [
             "<h1>Slide 1</h1>", "<p>One</p>", "<p>Footer: 3 May 2026, Harbour Report</p>", "<h1>Slide 2</h1>", "<p>Two</p>",
             "<h1>Slide 3</h1>", "<p>Three</p>", "<h1>Slide 4</h1>", "<p>Four</p>", "<p>Footer: Moorings</p>",

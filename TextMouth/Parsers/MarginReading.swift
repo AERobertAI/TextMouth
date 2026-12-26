@@ -5,7 +5,8 @@ import TextMouthBase
 
 /// Which of the words beside a document's text are read with it: the headers
 /// and footers of its pages or slides (DR16), and the comments on it (DR15).
-/// Neither is read unless the listener asks, as no reader read them before.
+/// Neither is read unless the listener asks. Slide headings, on the other
+/// hand, have always had numbers, so it is their omission that is recorded.
 ///
 /// A book records the reading its text was made with (`Book.marginReading`),
 /// so that every later reading of its file makes the same text, one that
@@ -14,32 +15,48 @@ import TextMouthBase
 /// The readers ask `current` as they begin, on the thread that called them,
 /// and never again: one book is read one way from its first word to its last.
 package enum MarginReading: String, Codable, Hashable, Sendable, CaseIterable {
-    /// The text alone.
+    /// The original reading, including the numbers of slide headings.
     case neither
     case headersAndFooters
     case comments
     case both
+    /// The four readings above with automatic slide numbers turned off.
+    /// Only the preferences need all four combinations. Each book keeps
+    /// just the choices its format understands.
+    case skipSlideNumbers
+    case headersWithoutNumbers
+    case commentsWithoutNumbers
+    case bothWithoutNumbers
 
     /// How the document being read now is to be read.
     @TaskLocal package static var current: MarginReading = .neither
 
-    package init(headersAndFooters: Bool, comments: Bool) {
+    /// The three switches as one value that can travel with a reading.
+    package init(headersAndFooters: Bool, comments: Bool, skipSlideNumbers: Bool = false) {
         switch (headersAndFooters, comments) {
-        case (false, false): self = .neither
-        case (true, false): self = .headersAndFooters
-        case (false, true): self = .comments
-        case (true, true): self = .both
+        case (false, false): self = skipSlideNumbers ? .skipSlideNumbers : .neither
+        case (true, false): self = skipSlideNumbers ? .headersWithoutNumbers : .headersAndFooters
+        case (false, true): self = skipSlideNumbers ? .commentsWithoutNumbers : .comments
+        case (true, true): self = skipSlideNumbers ? .bothWithoutNumbers : .both
         }
     }
 
-    package var readsHeadersAndFooters: Bool { self == .headersAndFooters || self == .both }
-    package var readsComments: Bool { self == .comments || self == .both }
+    package var readsHeadersAndFooters: Bool {
+        self == .headersAndFooters || self == .both || self == .headersWithoutNumbers || self == .bothWithoutNumbers
+    }
+    package var readsComments: Bool {
+        self == .comments || self == .both || self == .commentsWithoutNumbers || self == .bothWithoutNumbers
+    }
+    package var skipsSlideNumbers: Bool {
+        self == .skipSlideNumbers || self == .headersWithoutNumbers || self == .commentsWithoutNumbers || self == .bothWithoutNumbers
+    }
 
     /// What the two readings have in common: `self` held to what a format has.
     package func intersection(_ other: MarginReading) -> MarginReading {
         MarginReading(
             headersAndFooters: readsHeadersAndFooters && other.readsHeadersAndFooters,
-            comments: readsComments && other.readsComments
+            comments: readsComments && other.readsComments,
+            skipSlideNumbers: skipsSlideNumbers && other.skipsSlideNumbers
         )
     }
 }
@@ -166,7 +183,7 @@ package struct MarginText: Equatable, Sendable {
     /// The line it is read as, "Header: Harbour Report, page 3", on the page
     /// named `page`; nil for a book without pages.
     package func line(page: String?) -> String {
-        let words = Self.words(of: parts, pageNumber: page)
+        let words = Self.words(of: parts, pageNumber: page).trimmingCharacters(in: .whitespaces)
         switch kind {
         case .header: return MarginWording.header(words)
         case .footer: return MarginWording.footer(words)

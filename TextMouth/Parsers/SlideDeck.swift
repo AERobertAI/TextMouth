@@ -328,6 +328,12 @@ package enum SlideWording {
         InterfaceText.line("slideWording.slideNumber", "Slide \(String(number))")
     }
 
+    /// A heading for a slide with no title when its number is not read.
+    package static var untitled: String {
+        // Translators: A heading in the reading text of a presentation. The slide has no title, and the listener turned off slide numbers.
+        InterfaceText.line("slideWording.untitled", "Untitled slide")
+    }
+
     /// The line read between a slide's own text and its speaker's notes.
     package static var speakerNotes: String {
         // Translators: A line read aloud in a presentation's book, after a slide's own text and before the notes the presenter wrote for that slide.

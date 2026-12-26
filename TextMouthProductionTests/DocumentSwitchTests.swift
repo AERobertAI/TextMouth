@@ -225,7 +225,7 @@ final class DocumentSwitchTests: CloudMaintenanceTestCase {
     /// nothing is recorded and the text is what it always was.
     func testADocumentIsAddedAsTheSwitchesSay() throws {
         let store = preservedPreferences()
-        for reading in MarginReading.allCases {
+        for reading in MarginReading.allCases where !reading.skipsSlideNumbers {
             turn(store, to: reading)
             let report = try importedForTest(makeSheetFile(named: "Report.rtf", Self.report)).book
             let notes = try importedForTest(makeSheetFile(named: "Report Notes.md", Data("Barges wait here.\n".utf8))).book
