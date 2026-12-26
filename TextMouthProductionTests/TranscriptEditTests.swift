@@ -308,6 +308,52 @@ final class TranscriptEditTests: XCTestCase {
         XCTAssertTrue(LibraryIndexQuarantine.existingCopies(of: cache, marker: TextMouthPaths.keptTextCopyMarker).isEmpty)
     }
 
+    /// Parsing the Markdown and checking the audio both take time. A
+    /// transcript arriving in either gap must survive, and the listener
+    /// must get the usual refusal and a copy of their own edit.
+    func testAChangedTranscriptWinsWhileTakingAnEdit() throws {
+        let world = try makeIntegrationWorld("Transcript changed during edit")
+        let texts = ReadingTextCache(folder: try makeSandboxDirectory("Transcript edit cache"))
+        for duringAudioCheck in [false, true] {
+            let book = try world.makeSilentAudioBook(title: duringAudioCheck ? "Vote" : "Attendance", trackDurations: [3, 2])
+            var transcript = try TranscriptFixtures.transcript(of: book, sentences: TranscriptionUIScripts.twoTracks)
+            transcript.editedAt = TranscriptFixtures.date
+            try TranscriptStore.install(transcript, for: book)
+            let url = TextMouthPaths.transcriptPath(in: book.tmbDirectory)
+            let cache = MarkdownCacheService.cacheURL(for: book)
+            let date = [FileAttributeKey.modificationDate: TranscriptFixtures.date]
+            try FileManager.default.setAttributes(date, ofItemAtPath: url.path)
+            let baseline = try BookTextEditSessions.baseline(of: book, access: .live).get()
+            let original = try String(contentsOf: cache, encoding: .utf8)
+            let edited = Data(replacing("The ferry bell", with: "The small brass bell", in: original).utf8)
+            try edited.write(to: cache, options: .atomic)
+            transcript.editedAt = TranscriptFixtures.date.addingTimeInterval(86_400)
+            let later = try TranscriptStore.encoded(transcript)
+            if !duringAudioCheck {
+                // The first stamp check can still report unchanged when
+                // a sync service preserves the size and date of a save.
+                try later.write(to: url, options: .atomic)
+                try FileManager.default.setAttributes(date, ofItemAtPath: url.path)
+                XCTAssertEqual(FileStamp(of: url), try XCTUnwrap(baseline.source).stamp)
+            }
+            let access = MaintenanceFileAccess(isDataless: { file in
+                if duringAudioCheck, file.lastPathComponent == "01.wav" {
+                    do { try later.write(to: url, options: .atomic) } catch { XCTFail(error.localizedDescription) }
+                }
+                return false
+            })
+
+            let checked = BookTextEditSessions.check(book, against: baseline, access: access, readingTexts: texts)
+
+            XCTAssertEqual(try Data(contentsOf: url), later)
+            XCTAssertEqual(try Data(contentsOf: cache), edited)
+            guard case .refused(.transcriptChanged, _, let copy) = checked.found else {
+                return XCTFail("A competing save must be reported as a changed transcript")
+            }
+            XCTAssertEqual(try Data(contentsOf: XCTUnwrap(copy)), edited)
+        }
+    }
+
     /// The record goes away after transcript.json was written. A save from
     /// another editor in that gap must survive the failed commit (B124).
     func testRefusedTranscriptEditKeepsALaterSave() async throws {

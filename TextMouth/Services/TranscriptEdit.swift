@@ -8,6 +8,9 @@ enum TranscriptEditError: Error, Equatable {
     /// transcript.json cannot be read now: it is gone, only in the cloud,
     /// unusable, or of a layout this TextMouth does not read.
     case transcriptUnavailable
+    /// Another device or editor saved transcript.json while the edit
+    /// was being parsed or aligned to the recording.
+    case transcriptChanged
     /// The edited text holds `found` chapters, where the audiobook has
     /// `expected`: a transcript's text keeps one chapter for each of the
     /// audio's.
@@ -202,7 +205,8 @@ extension TranscriptStore {
     /// the record cannot take the index, undo only our own writes.
     ///
     /// Runs inside the storage work of the edit's check, and blocks while it
-    /// reads and writes.
+    /// reads and writes. `expectedSource` identifies the transcript the
+    /// editor started from, when its fingerprint was available.
     /// - Returns: What was taken; nil when the book's record could not take
     ///   the index now (it is only in the cloud, or the book moved).
     /// - Throws: `TranscriptEditError`, or why a file or the record could
@@ -212,6 +216,7 @@ extension TranscriptStore {
         markdown: String,
         cache: FileFingerprint,
         of book: Book,
+        expectedSource: FileFingerprint? = nil,
         now: Date = Date(),
         isDataless: (URL) -> Bool = DatalessFiles.isDataless,
         hasher: FingerprintHasher = .md5
@@ -221,7 +226,15 @@ extension TranscriptStore {
         guard !MarkdownTranscriptTime.hasUnclosedMarker(in: markdown) else {
             throw TranscriptEditError.unindexable("unclosed time comment")  // l10n: no (debug log)
         }
-        guard case .found(let transcript) = read(from: book.tmbDirectory) else {
+        // Use one snapshot for decoding, the exchange and any rollback.
+        // A save can keep the original stamp or arrive during parsing.
+        let transcriptURL = TextMouthPaths.transcriptPath(in: book.tmbDirectory)
+        let before = PackageFileBeforeInstall(transcriptURL)
+        guard let earlier = before.keptFile else { throw TranscriptEditError.transcriptUnavailable }
+        if let expectedSource, hasher.digestOfData(earlier.bytes) != expectedSource.digest {
+            throw TranscriptEditError.transcriptChanged
+        }
+        guard case .found(let transcript) = read(from: book.tmbDirectory, using: { _ in earlier.bytes }) else {
             throw TranscriptEditError.transcriptUnavailable
         }
         var audioIndex = try BookContentAnalysisService.load(book: book).index
@@ -245,10 +258,12 @@ extension TranscriptStore {
             editedAt: editedAt
         )
 
-        let transcriptURL = TextMouthPaths.transcriptPath(in: book.tmbDirectory)
-        let before = PackageFileBeforeInstall(transcriptURL)
-        guard before.keptBytes != nil else { throw TranscriptEditError.transcriptUnavailable }
-        let written = try write(edit.transcript, into: book.tmbDirectory)
+        // An edit arriving while the audio was checked or the sentences
+        // were aligned must not be overwritten by this older transcript.
+        let written = try encoded(edit.transcript)
+        guard let stamp = try installText(written, replacing: earlier, for: book, at: transcriptURL) else {
+            throw TranscriptEditError.transcriptChanged
+        }
         // The record can refuse this edit even after validation. Another
         // writer's transcript must survive either failure.
         var saved = false
@@ -260,9 +275,6 @@ extension TranscriptStore {
                 }
                 before.putBack(overDigest: FingerprintHasher.md5.digestOfData(written), of: book, logTag: logTag)
             }
-        }
-        guard let stamp = FileStamp(of: transcriptURL) else {
-            throw TranscriptTextError.notFingerprinted
         }
         let source = FileFingerprint(stamp: stamp, digest: hasher.digestOfData(written))
         var fingerprint = cache
