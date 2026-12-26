@@ -13,8 +13,9 @@ Every format TextMouth reads, with how well each is tested, is in [the list of f
 - If TextMouth can't unpack a text, SMIL or audio file of the book, or an audio file doesn't match the ZIP's checksum, it refuses the book.
   It names the file, as in "The file “text.html” in this book is damaged or incomplete: its compressed data could not be decoded.
   Get a fresh copy of the book, then import it again."
+- A talking book in a ZIP can have [printed pages](reads-pages-and-limits.md#pages-in-daisy-books) even without a text file.
 - A missing file or a link that leads to no file is skipped, with two exceptions:
-  - Without a DAISY 3 book's text file, the book is refused.
+  - Without a DAISY 3 text book's text file, the book is refused.
   - Without an audio file that a section plays, a talking book is refused and the file named, as in "The file “audio/03.mp3” in this book is damaged or incomplete: the book's package lists it, but it is not there.
     Get a fresh copy of the book, then import it again."
     A file of that name in another folder of the book is used instead, if there is one.
