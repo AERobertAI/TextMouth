@@ -116,6 +116,19 @@ final class ZipDecryptorTests: XCTestCase {
         }
     }
 
+    /// Of so many wrong passwords about eight pass the check in an entry's header, which one in 256 does by chance: the
+    /// checksum of what they decrypt still turns each away (FU10).
+    func testTheChecksumTurnsAwayWhatPassesTheHeader() throws {
+        let url = try zipCryptoArchive(password: "secret")
+        let archive = try Data(contentsOf: url)
+        let records = try XCTUnwrap(ZipCentralDirectory.records(ofFileAt: url))
+        for number in 1...2_000 {
+            XCTAssertThrowsError(try ZipDecryptor.decrypt(archive: archive, records: records, password: Secret("guess \(number)"))) {
+                XCTAssertEqual($0 as? ZipDecryptor.Failure, .wrongPassword, "guess \(number)")
+            }
+        }
+    }
+
     /// An accent typed decomposed opens a file whose writer composed it, and the reverse.
     func testAnAccentedPasswordOpensInEitherForm() throws {
         let composed = "p\u{E4}ssw\u{F6}rd"
