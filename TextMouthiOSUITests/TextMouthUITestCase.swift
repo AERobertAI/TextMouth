@@ -654,7 +654,8 @@ class TextMouthUITestCase: XCTestCase {
         /// down, and a section's header is wider than the window.
         func showingWhole(_ element: XCUIElement) -> Bool {
             guard showing(element) else { return false }
-            return element.frame.minY >= top() && element.frame.maxY <= app.windows.firstMatch.frame.maxY
+            let frame = element.frame
+            return frame.minY >= top() && frame.maxY <= app.windows.firstMatch.frame.maxY
         }
         try swipeThroughTheList(of: app, towardTheEnd: true) { showing(first) }
         // From 70% of the screen's height to 45%, which brings up the rows below; the other way when `last` stands
@@ -662,14 +663,14 @@ class TextMouthUITestCase: XCTestCase {
         // flinging the list on.
         let lower = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.70))
         let higher = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.45))
-        try Self.repeatUntil(showingWhole(last), atMost: 10) {
+        let showsLast = try Self.repeatUntil(showingWhole(last), atMost: 10) {
             let above = last.exists && last.frame.minY < top()
             let (from, to) = above ? (higher, lower) : (lower, higher)
             from.press(forDuration: 0.1, thenDragTo: to)
             try waitUntilStill(app)
         }
         XCTAssertTrue(
-            showing(first) && showingWhole(last),
+            showsLast && showing(first),
             "The rows from \(first) through \(last) never showed together:\n\(app.debugDescription)"
         )
     }
