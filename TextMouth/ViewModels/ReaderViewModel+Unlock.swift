@@ -47,11 +47,13 @@ extension ReaderViewModel {
         }
     }
 
-    /// Opens `book` with a remembered password, if one fits: its own first,
+    /// Opens `book` with a password given before, if one fits: the one typed
+    /// as it was added, which serves this once, then its own remembered one,
     /// then every other. Nothing is asked and nothing is said.
     /// - Returns: Whether the book is now unlocked for this reader, holding it once.
     nonisolated static func openWithRememberedPassword(_ book: Book) -> Bool {
-        for var candidate in CredentialStores.current.candidates(forBook: book.md5Hash) {
+        let typed = CredentialStores.takeTyped(forBook: book.md5Hash).map { [$0] } ?? []
+        for var candidate in typed + CredentialStores.current.candidates(forBook: book.md5Hash) {
             defer { candidate.wipe() }
             do {
                 try UnlockedSources.unlock(fileAt: book.bookFileURL, format: book.format, password: candidate)

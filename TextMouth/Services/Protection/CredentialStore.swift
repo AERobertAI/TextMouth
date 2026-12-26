@@ -79,10 +79,30 @@ enum CredentialStores {
     /// remember before it (FU10).
     static let writes = DispatchQueue(label: "TextMouth.CredentialStores", qos: .userInitiated) // l10n: no (a queue's name)
 
+    /// Passwords typed as books were added with Remember off, by the books'
+    /// keys: in memory alone, each until its book is first opened (FU10).
+    private static let typed = OSAllocatedUnfairLock<[String: Secret]>(initialState: [:])
+
+    /// Keeps `secret` in memory until the book with `key` is opened, so that
+    /// what was just typed isn't asked for again.
+    static func keepUntilOpened(_ secret: Secret, forBook key: String) {
+        typed.withLock { $0[key] = secret }
+    }
+
+    /// The password kept until the book with `key` is opened, which it now
+    /// is: nothing keeps it any longer.
+    static func takeTyped(forBook key: String) -> Secret? {
+        typed.withLock { $0.removeValue(forKey: key) }
+    }
+
     /// Forgets the password of the book with `key`, off the main thread.
     static func forgetLater(forBook key: String) {
         let store = current
-        writes.async { store.forget(forBook: key) }
+        writes.async {
+            var unused = takeTyped(forBook: key)
+            unused?.wipe()
+            store.forget(forBook: key)
+        }
     }
 
     /// Waits for the writes asked for so far: as TextMouth quits, since a

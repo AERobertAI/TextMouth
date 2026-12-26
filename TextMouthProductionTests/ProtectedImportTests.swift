@@ -511,6 +511,23 @@ final class ProtectedImportTests: XCTestCase {
         XCTAssertFalse(heard.calls.contains(ProtectionWording.unlocked), "\(heard.calls)")
     }
 
+    /// A password typed as a book is added, with Remember off, opens the book the first time and is nowhere afterwards. It
+    /// had to be typed again at once, though VoiceOver had said "Unlocked." (FU10).
+    func testAPasswordNotRememberedOpensTheAddedBookOnce() throws {
+        try prepare()
+        let locked = try lockedPDF()
+        let library = LibraryViewModel(initializeServices: false)
+        let book = Book(title: "Sluice Notes", format: .pdf, filePath: locked.path, md5Hash: try FileImportService.importHash(of: locked))
+        XCTAssertTrue(library.askForPasswordsBeforeImporting([locked]) { library.library = Library(books: [book]) })
+        library.submitImportPassword(UnlockChoice(password: Secret("secret"), remember: false, removePassword: false))
+        wait(for: library, "the answer") { $0.importPasswordRequest == nil }
+        XCTAssertTrue(CredentialStores.current.rememberedPasswords().isEmpty, "it was remembered")
+
+        XCTAssertTrue(ReaderViewModel.openWithRememberedPassword(book), "it had to be typed again")
+        UnlockedSources.release(locked)
+        XCTAssertFalse(ReaderViewModel.openWithRememberedPassword(book), "it opened the book a second time")
+    }
+
     /// No password stays for a book that was deleted while it was tried: its deletion forgot one that was only saved
     /// afterwards (FU10).
     func testABookDeletedDuringTheCheckKeepsNoPassword() throws {

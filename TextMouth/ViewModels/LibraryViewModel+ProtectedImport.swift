@@ -22,8 +22,9 @@ enum ImportPasswordAsking {
 /// Import Locked to leave them locked. It is asked before a protected book
 /// chosen by itself is added, and after an import that added others locked.
 /// The import itself reads nothing of a protected book either way
-/// (`FileImportService.publishLockedBook`); what a password typed here does
-/// is remember it, so each book opens without asking.
+/// (`FileImportService.publishLockedBook`); a password typed here is only
+/// remembered, so that each book opens without asking, or, with Remember
+/// off, kept in memory until the book is first opened.
 struct ImportPasswordRequest: Identifiable {
     /// One protected book waiting for a password.
     struct File: Equatable {
@@ -264,8 +265,10 @@ extension LibraryViewModel {
         let store = CredentialStores.current
         CredentialStores.writes.async { [weak self, attempt] in
             var choice = choice
-            if choice.remember {
-                for key in attempt.opened.compactMap(\.key) { store.remember(choice.password, forBook: key) }
+            for key in attempt.opened.compactMap(\.key) {
+                let isKept = choice.remember && store.remember(choice.password, forBook: key)
+                // Nor is one the Keychain refuses asked for again at once.
+                if !isKept { CredentialStores.keepUntilOpened(choice.password, forBook: key) }
             }
             choice.password.wipe()
             DispatchQueue.main.async { self?.finishImportPassword(id: id, attempt: attempt) }
