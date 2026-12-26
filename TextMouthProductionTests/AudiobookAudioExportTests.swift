@@ -703,8 +703,8 @@ final class AudiobookAudioExportTests: XCTestCase {
     }
 
     /// The disk can also fill after a successful render. Let the regular
-    /// exclusive copy create the final name and write a prefix, then fail.
-    /// Its partial file and the scratch copy must both disappear.
+    /// exclusive copy create the final name and write into it, then fail.
+    /// What it wrote and the scratch copy must both disappear.
     func testADiskThatFillsDuringDeliveryKeepsOnlyTheEarlierFile() throws {
         let world = try makeIntegrationWorld("Audio Delivery Full")
         let book = try world.makeSilentAudioBook(title: "Port Fees", trackDurations: [1, 1])
@@ -713,19 +713,16 @@ final class AudiobookAudioExportTests: XCTestCase {
         let old = Data("earlier export".utf8)
         try old.write(to: destination.appendingPathComponent("Port Fees.flac"))
         let staging = try makeSandboxDirectory("Audio Delivery Staging")
-        let wrotePrefix = OSAllocatedUnfairLock(initialState: false)
+        let bytesWritten = OSAllocatedUnfairLock(initialState: 0)
         let delivery = BookExportDelivery(copies: true, makeScratchFolder: { _ in
             let folder = staging.appendingPathComponent("partial", isDirectory: true)
             try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: false)
             return folder
         }, deliver: { scratch, target, _ in
-            try BookExportService.copyExclusively(scratch, to: target, copyContents: { source, _, descriptor in
-                guard let descriptor else { throw CocoaError(.fileWriteUnknown) }
-                let bytes = try Data(contentsOf: source)
-                guard bytes.count > 32 else { throw CocoaError(.fileReadCorruptFile) }
-                let handle = FileHandle(fileDescriptor: descriptor, closeOnDealloc: false)
-                try handle.write(contentsOf: bytes.prefix(32))
-                wrotePrefix.withLock { $0 = true }
+            try BookExportService.copyExclusively(scratch, to: target, copyContents: { _, target, copy in
+                try copy()
+                let size = try target.resourceValues(forKeys: [.fileSizeKey]).fileSize ?? 0
+                bytesWritten.withLock { $0 = size }
                 throw CocoaError(.fileWriteOutOfSpace)
             })
         })
@@ -735,7 +732,7 @@ final class AudiobookAudioExportTests: XCTestCase {
             delivery: delivery
         )
 
-        XCTAssertTrue(wrotePrefix.withLock { $0 })
+        XCTAssertGreaterThan(bytesWritten.withLock { $0 }, 0)
         XCTAssertEqual(outcome.failures.map(\.reason), [CocoaError(.fileWriteOutOfSpace).localizedDescription])
         XCTAssertEqual(outcome.exported, [])
         XCTAssertEqual(try names(in: staging), [])

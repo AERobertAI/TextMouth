@@ -304,12 +304,7 @@ package struct MarkdownExportWriter: TextExportFileWriter {
                 line.removeLast()
                 line += "\\!"
             }
-            // Inside `<…>` only a backslash and the angle brackets need escapes.
-            let escapedAddress = address.reduce(into: "") { result, character in
-                if character == "\\" || character == "<" || character == ">" { result.append("\\") }
-                result.append(character)
-            }
-            line += "[\(inner)](<\(escapedAddress)>)"
+            line += "[\(inner)](\(MarkdownLiteral.exactDestination(address)))"
         }
         return line
     }

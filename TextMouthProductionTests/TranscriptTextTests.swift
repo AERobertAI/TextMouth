@@ -514,7 +514,7 @@ final class TranscriptTextTests: XCTestCase {
         XCTAssertThrowsError(try TranscriptStore.install(cleanedUp(transcript), for: book, saveIndex: { _, _ in
             textWhenSaved = try? String(contentsOf: cache, encoding: .utf8)
             throw CocoaError(.fileWriteOutOfSpace)
-        })) { XCTAssertEqual(($0 as? CocoaError)?.code, .fileWriteOutOfSpace) }
+        })) { XCTAssertExportFileError($0, CocoaError(.fileWriteOutOfSpace)) }
 
         XCTAssertEqual(textWhenSaved?.contains("slipway"), true, "the install had not written the cleaned text")
         XCTAssertEqual(PackageFiles(of: book), before)
@@ -543,6 +543,54 @@ final class TranscriptTextTests: XCTestCase {
         XCTAssertEqual(TranscriptStore.read(from: book.tmbDirectory), .missing)
     }
 
+    /// A feed checks for the listener's own transcript before looking at
+    /// the audio. If one arrives during that work it belongs to the listener
+    /// just as much as one present at the first check.
+    func testAFeedCannotReplaceATranscriptSavedDuringTheInstall() throws {
+        let world = try makeIntegrationWorld("Transcript Arrives During Install")
+        let book = try world.makeSilentAudioBook(title: uniqueTitle("Meeting"), trackDurations: [9, 6])
+        let download = try TranscriptFixtures.transcript(of: book, sentences: Self.sentences)
+        let edit = try TranscriptStore.encoded(cleanedUp(download))
+        let url = TextMouthPaths.transcriptPath(in: book.tmbDirectory)
+        let before = PackageFiles(of: book)
+        XCTAssertNil(before.transcript)
+        var saved = false
+
+        XCTAssertThrowsError(try TranscriptStore.install(
+            download, for: book, keepingExisting: true, givingWayToAnUntouchedPodcastTranscript: true,
+            isDataless: { file in
+                if !saved, file.lastPathComponent == TextMouthPaths.contentMarkdownFileName {
+                    do {
+                        try edit.write(to: url, options: .withoutOverwriting)
+                        saved = true
+                    } catch { XCTFail(error.localizedDescription) }
+                }
+                return false
+            }
+        )) { error in
+            XCTAssertEqual(error as? OutsideTranscriptError, .alreadyTranscribed)
+        }
+
+        XCTAssertTrue(saved)
+        XCTAssertEqual(try Data(contentsOf: url), edit)
+        XCTAssertEqual(PackageFiles(of: book).text, before.text)
+    }
+
+    /// A link awaiting its target is an occupied name, even if a read
+    /// reports that transcript.json is missing.
+    func testAnInstallLeavesABrokenTranscriptLinkInPlace() throws {
+        let world = try makeIntegrationWorld("Incoming Transcript")
+        let book = try world.makeSilentAudioBook(title: uniqueTitle("Meeting"), trackDurations: [9, 6])
+        let url = TextMouthPaths.transcriptPath(in: book.tmbDirectory)
+        let transcript = try TranscriptFixtures.transcript(of: book, sentences: Self.sentences)
+        try FileManager.default.createSymbolicLink(atPath: url.path, withDestinationPath: "incoming.json")
+
+        XCTAssertThrowsError(try TranscriptStore.install(transcript, for: book)) { error in
+            XCTAssertExportFileError(error, CocoaError(.fileWriteFileExists))
+        }
+        XCTAssertEqual(try FileManager.default.destinationOfSymbolicLink(atPath: url.path), "incoming.json")
+    }
+
     /// A content.md saved by someone else while the install ran, as the
     /// user's editor can, is never written over by putting files back: only
     /// transcript.json, which still holds the install's write, goes back.
@@ -559,6 +607,108 @@ final class TranscriptTextTests: XCTestCase {
 
         XCTAssertEqual(try Data(contentsOf: cache), saved)
         XCTAssertEqual(TranscriptStore.read(from: book.tmbDirectory), .found(transcript))
+    }
+
+    /// A sync service can preserve both the length and the modification
+    /// date of a newer save. Rollback must neither delete it on a first
+    /// install nor replace it on a later one. Keep the old versions too.
+    func testFailedInstallKeepsLaterSavesWithTheSameStamps() throws {
+        let world = try makeIntegrationWorld("Transcript rollback with matching dates")
+        for first in [true, false] {
+            let book = try world.makeSilentAudioBook(title: uniqueTitle("Council"), trackDurations: [9, 6])
+            let transcript = try TranscriptFixtures.transcript(of: book, sentences: Self.sentences)
+            if !first { try TranscriptStore.install(transcript, for: book) }
+            let files = [TextMouthPaths.transcriptPath(in: book.tmbDirectory), MarkdownCacheService.cacheURL(for: book)]
+            let earlier = files.map { try? Data(contentsOf: $0) }
+            var later: [URL: Data] = [:]
+
+            XCTAssertThrowsError(try TranscriptStore.install(cleanedUp(transcript), for: book, saveIndex: { _, _ in
+                for url in files {
+                    let stamp = try XCTUnwrap(FileStamp(of: url))
+                    try self.rewriteKeepingSizeAndDate(url)
+                    XCTAssertEqual(FileStamp(of: url), stamp)
+                    later[url] = try Data(contentsOf: url)
+                }
+                throw CocoaError(.fileWriteOutOfSpace)
+            })) { XCTAssertExportFileError($0, CocoaError(.fileWriteOutOfSpace)) }
+
+            for (url, initial) in zip(files, earlier) {
+                XCTAssertEqual(try Data(contentsOf: url), try XCTUnwrap(later[url]))
+                if let initial {
+                    let copies = LibraryIndexQuarantine.existingCopies(of: url, marker: TextMouthPaths.keptTextCopyMarker)
+                    XCTAssertEqual(try Data(contentsOf: XCTUnwrap(copies.first)), initial)
+                }
+            }
+        }
+    }
+
+    /// Rollback can spend time reading a long transcript. A newer save
+    /// with the same size and date can arrive while it checks the digest.
+    func testRollbackKeepsAnEditThatArrivesDuringTheDigest() throws {
+        let folder = try makeSandboxDirectory("Save During Rollback")
+        let cache = folder.appendingPathComponent("content.md")
+        let incoming = folder.appendingPathComponent("incoming")
+        let book = Book(title: "Minutes", format: .audio, filePath: folder.path, md5Hash: "")
+        let before = PackageFileBeforeInstall(cache)
+        let written = Data("ours".utf8)
+        let later = Data("edit".utf8)
+        try written.write(to: cache)
+        try later.write(to: incoming)
+        var info = stat()
+        XCTAssertEqual(stat(cache.path, &info), 0)
+        var times = [info.st_atimespec, info.st_mtimespec]
+        XCTAssertEqual(utimensat(AT_FDCWD, incoming.path, &times, 0), 0)
+        XCTAssertEqual(FileStamp(of: cache), FileStamp(of: incoming))
+        let hasher = FingerprintHasher(digestOfFile: FingerprintHasher.md5.digestOfFile, digestOfData: { bytes in
+            try? SavedFile.renameReplacing(incoming, cache)
+            return FingerprintHasher.md5.digestOfData(bytes)
+        })
+
+        before.putBack(
+            overDigest: FingerprintHasher.md5.digestOfData(written), of: book, logTag: TranscriptStore.logTag, hasher: hasher
+        )
+
+        XCTAssertFalse(FileManager.default.fileExists(atPath: incoming.path))
+        XCTAssertEqual(try Data(contentsOf: cache), later)
+    }
+
+    /// A link to the very same bytes still belongs to the person who
+    /// made the link. Undoing a first install must leave both names.
+    func testAnInstallCannotRollBackThroughALink() throws {
+        let world = try makeIntegrationWorld("Transcript Link On Rollback")
+        let book = try world.makeSilentAudioBook(title: uniqueTitle("Council"), trackDurations: [9, 6])
+        let transcript = try TranscriptFixtures.transcript(of: book, sentences: Self.sentences)
+        let cache = MarkdownCacheService.cacheURL(for: book)
+        let saved = cache.appendingPathExtension("saved")
+        let manager = FileManager.default
+
+        XCTAssertThrowsError(try TranscriptStore.install(transcript, for: book, saveIndex: { _, _ in
+            try manager.moveItem(at: cache, to: saved)
+            try manager.createSymbolicLink(atPath: cache.path, withDestinationPath: saved.lastPathComponent)
+            throw CocoaError(.fileWriteOutOfSpace)
+        })) { XCTAssertExportFileError($0, CocoaError(.fileWriteOutOfSpace)) }
+
+        XCTAssertEqual(try manager.destinationOfSymbolicLink(atPath: cache.path), saved.lastPathComponent)
+        XCTAssertEqual(try Data(contentsOf: cache), try Data(contentsOf: saved))
+    }
+
+    /// Conversely, an actual write can leave the same stamp as the file
+    /// it replaced. A failed install still owes the listener the old words.
+    func testRollbackRestoresDifferentWordsEvenIfTheStampDidNotMove() throws {
+        let world = try makeIntegrationWorld("Transcript Coarse File Clock")
+        let (book, _) = try makeEditedTranscribedBook(in: world)
+        let cache = MarkdownCacheService.cacheURL(for: book)
+        let before = PackageFileBeforeInstall(cache)
+        let initial = try XCTUnwrap(before.keptFile)
+        try rewriteKeepingSizeAndDate(cache)
+        let written = try Data(contentsOf: cache)
+        XCTAssertNotEqual(written, initial.bytes)
+        XCTAssertEqual(FileStamp(of: cache), initial.stamp)
+
+        before.putBack(overDigest: FingerprintHasher.md5.digestOfData(written), of: book, logTag: TranscriptStore.logTag)
+
+        XCTAssertEqual(try Data(contentsOf: cache), initial.bytes)
+        XCTAssertEqual(FileStamp(of: cache), initial.stamp)
     }
 
     // MARK: - Reading the Text as the Book Opens
@@ -652,6 +802,36 @@ final class TranscriptTextTests: XCTestCase {
         XCTAssertEqual(FileStamp(of: cache), stamp, "content.md already held the text")
         XCTAssertEqual(debugLogLines(containing: "TRANSCRIPT_TEXT_REBUILT: \(title): content.md and its index were written "
             + "again from transcript.json: the book's index holds no transcript text").count, 1)
+    }
+
+    /// A second device can send a newer transcript while the reader
+    /// checks the audio. The old text must not pass as the newer one's,
+    /// even when the cache needs no rewrite.
+    func testRebuildingUsesTheTranscriptItDecoded() throws {
+        let world = try makeIntegrationWorld("Transcript Changes During Rebuild")
+        let (book, transcript) = try makeEditedTranscribedBook(in: world)
+        let source = TextMouthPaths.transcriptPath(in: book.tmbDirectory)
+        let later = try TranscriptStore.encoded(cleanedUp(transcript))
+        var audio = try savedIndex(of: book)
+        audio.transcript = nil
+        var changed = false
+
+        let load = TranscriptTextLoader.load(for: book, audioIndex: audio, isDataless: { url in
+            if !changed, url.pathExtension == "wav" {
+                do {
+                    try later.write(to: source, options: .atomic)
+                    changed = true
+                } catch { XCTFail(error.localizedDescription) }
+            }
+            return false
+        })
+
+        XCTAssertTrue(changed)
+        XCTAssertNil(load.text)
+        XCTAssertNil(load.index.transcript)
+        XCTAssertFalse(load.indexChanged)
+        let next = TranscriptTextLoader.load(for: book, audioIndex: load.index)
+        XCTAssertEqual(next.text?.chapterText(0)?.contains("slipway"), true)
     }
 
     /// A book whose text was written before the text escaped only what the
@@ -1031,7 +1211,8 @@ final class TranscriptTextTests: XCTestCase {
         audio.transcript = nil
 
         XCTAssertThrowsError(try TranscriptTextLoader.writeText(
-            of: transcript, for: book, over: audio, hasher: .md5, isDataless: inCloud
+            of: transcript, sourceDigest: try transcriptDigest(for: book), for: book, over: audio,
+            hasher: .md5, isDataless: inCloud
         )) { XCTAssertEqual($0 as? TranscriptTextError, .textOnlyInCloud) }
         let another = try TranscriptFixtures.transcript(of: book, sentences: [
             "01.wav": [TranscriptFixtures.sentence("Quillwort grows by the ferry slipway.", from: 0, to: 2_400)],
@@ -1043,6 +1224,131 @@ final class TranscriptTextTests: XCTestCase {
         XCTAssertEqual(try Data(contentsOf: cache), before)
         XCTAssertEqual(TranscriptStore.read(from: book.tmbDirectory), .found(transcript), "transcript.json was written")
         XCTAssertEqual(keptCopies(of: book), [])
+    }
+
+    /// Either file can go to the cloud during a long transcription. The
+    /// final check of transcript.json must protect the original and its
+    /// text just as the check of content.md does.
+    func testAnInstallLeavesATranscriptNowOnlyInTheCloudAlone() throws {
+        let world = try makeIntegrationWorld("Transcript Moved To Cloud")
+        let (book, transcript) = try makeEditedTranscribedBook(in: world)
+        let original = PackageFiles(of: book)
+        let changed = cleanedUp(transcript)
+        XCTAssertNotEqual(changed, transcript)
+
+        XCTAssertThrowsError(try TranscriptStore.install(changed, for: book, isDataless: {
+            $0.lastPathComponent == TextMouthPaths.transcriptFileName
+        })) { error in
+            XCTAssertEqual(error.localizedDescription, TranscriptionWording.transcriptInCloud)
+        }
+
+        XCTAssertEqual(PackageFiles(of: book), original)
+        XCTAssertEqual(keptCopies(of: book), [])
+    }
+
+    /// An existing content.md can be unreadable in a writable folder.
+    /// Rebuilding a transcript must leave a hand edit there for the listener.
+    func testRebuildingCannotReplaceUnreadableText() throws {
+        let world = try makeIntegrationWorld("Unreadable Transcript Text")
+        let (book, transcript) = try makeEditedTranscribedBook(in: world)
+        var audio = try savedIndex(of: book)
+        audio.transcript = nil
+        let cache = MarkdownCacheService.cacheURL(for: book)
+        let edit = Data("A correction made outside the app.".utf8)
+        try edit.write(to: cache)
+        try FileManager.default.setAttributes([.posixPermissions: 0o000], ofItemAtPath: cache.path)
+
+        XCTAssertThrowsError(try TranscriptTextLoader.writeText(
+            of: transcript, sourceDigest: try transcriptDigest(for: book), for: book, over: audio, hasher: .md5
+        )) { XCTAssertEqual($0 as? TranscriptTextError, .textNotKept) }
+
+        try FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: cache.path)
+        XCTAssertEqual(try Data(contentsOf: cache), edit)
+    }
+
+    /// A missing destination does not mean the name is free. Even a link
+    /// to a file still waiting for sync belongs to the listener.
+    func testRebuildingCannotReplaceALinkToMissingText() throws {
+        let world = try makeIntegrationWorld("Linked Transcript Text")
+        let (book, transcript) = try makeEditedTranscribedBook(in: world)
+        var audio = try savedIndex(of: book)
+        audio.transcript = nil
+        let cache = MarkdownCacheService.cacheURL(for: book)
+        let manager = FileManager.default
+        try manager.moveItem(at: cache, to: book.tmbDirectory.appendingPathComponent("saved.md"))
+        try manager.createSymbolicLink(atPath: cache.path, withDestinationPath: "coming.md")
+
+        XCTAssertThrowsError(try TranscriptTextLoader.writeText(
+            of: transcript, sourceDigest: try transcriptDigest(for: book), for: book, over: audio, hasher: .md5
+        )) { XCTAssertEqual($0 as? TranscriptTextError, .textNotKept) }
+
+        XCTAssertEqual(try manager.destinationOfSymbolicLink(atPath: cache.path), "coming.md")
+    }
+
+    /// An editor may save again while the rebuild keeps an earlier edit.
+    /// The copy must hold the earlier words and the file the later words.
+    func testARebuildKeepsTheEditSavedWhileItPreservesTheFirstOne() throws {
+        let world = try makeIntegrationWorld("Two Transcript Saves")
+        let (book, transcript) = try makeEditedTranscribedBook(in: world)
+        var audio = try savedIndex(of: book)
+        audio.transcript = nil
+        let cache = MarkdownCacheService.cacheURL(for: book)
+        let first = Data("First correction".utf8)
+        let later = Data("Later correction".utf8)
+        try first.write(to: cache)
+
+        XCTAssertThrowsError(try TranscriptTextLoader.writeText(
+            of: transcript, sourceDigest: try transcriptDigest(for: book), for: book, over: audio, hasher: .md5,
+            keepCopy: { url, bytes in
+                let copy = BookTextEditSessions.keepCopy(of: url, bytes: bytes)
+                do { try later.write(to: url, options: .atomic) } catch { XCTFail(error.localizedDescription) }
+                return copy
+            }
+        )) { XCTAssertEqual($0 as? TranscriptTextError, .textNotKept) }
+
+        XCTAssertEqual(try Data(contentsOf: cache), later)
+        let copy = try XCTUnwrap(keptCopies(of: book).first)
+        XCTAssertEqual(try Data(contentsOf: copy), first)
+    }
+
+    /// An install cannot return its rollback snapshot when the final
+    /// transcript check fails. The editor's text must still be in place
+    /// when the source disappears or changes during the kept copy.
+    func testAnInstallChecksItsSourceBeforeReplacingAnEdit() throws {
+        let world = try makeIntegrationWorld("Transcript Changes During Install")
+        for missing in [true, false] {
+            let (book, transcript) = try makeEditedTranscribedBook(in: world)
+            let source = TextMouthPaths.transcriptPath(in: book.tmbDirectory)
+            let cache = MarkdownCacheService.cacheURL(for: book)
+            let handEdit = Data("Corrections still being written".utf8)
+            try handEdit.write(to: cache)
+            let later = try TranscriptStore.encoded(transcript)
+            var savedIndex = false
+
+            XCTAssertThrowsError(try TranscriptStore.install(cleanedUp(transcript), for: book, keepCopy: { url, bytes in
+                let kept = BookTextEditSessions.keepCopy(of: url, bytes: bytes)
+                do {
+                    if missing {
+                        try FileManager.default.moveItem(at: source, to: source.appendingPathExtension("moved"))
+                    } else {
+                        try later.write(to: source, options: .atomic)
+                    }
+                } catch { XCTFail(error.localizedDescription) }
+                return kept
+            }, saveIndex: { _, _ in
+                savedIndex = true
+                return nil
+            })) { error in
+                XCTAssertEqual(error as? TranscriptTextError, missing ? .notFingerprinted : .sourceChanged(book.title))
+            }
+            XCTAssertFalse(savedIndex)
+            XCTAssertEqual(try Data(contentsOf: cache), handEdit)
+            if missing {
+                XCTAssertFalse(FileManager.default.fileExists(atPath: source.path))
+            } else {
+                XCTAssertEqual(try Data(contentsOf: source), later)
+            }
+        }
     }
 
     /// A copy that cannot be kept stops the text being written: content.md
@@ -1058,7 +1364,7 @@ final class TranscriptTextTests: XCTestCase {
         var asked: [Data?] = []
 
         XCTAssertThrowsError(try TranscriptTextLoader.writeText(
-            of: transcript, for: book, over: audio, hasher: .md5,
+            of: transcript, sourceDigest: try transcriptDigest(for: book), for: book, over: audio, hasher: .md5,
             keepCopy: { _, bytes in
                 asked.append(bytes)
                 return nil
@@ -1502,6 +1808,11 @@ final class TranscriptTextTests: XCTestCase {
             ]
         )
         return TranscriptText(chapters: chapters, index: index)
+    }
+
+    /// The actual source given to the writer in a direct rebuild test.
+    private func transcriptDigest(for book: Book) throws -> String {
+        try FingerprintHasher.md5.digestOfFile(TextMouthPaths.transcriptPath(in: book.tmbDirectory))
     }
 
     /// A silent two-track book of `world` whose transcript, marked edited by
