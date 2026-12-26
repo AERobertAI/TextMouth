@@ -71,7 +71,7 @@ Run these from the repository root:
 - `make lint-l10n` checks that no Swift file has more interface text outside an `InterfaceText.line` call than `Scripts/l10n/scan-baseline.json` records for it, and the `make l10n-*` targets run the catalog's tools (see [Localizing TextMouth's code](localization.md)).
 - `make lint-docs` checks that no doc page has more violations of the rules in docs/agents/writing-docs.md than `.claude/skills/doc-library/lint-baseline.json` records for it, without building; `.claude/skills/doc-library/SKILL.md` describes the tool.
 - `make check` runs the reproducibility gate, which also reports the Release app's size.
-  `make check-selftest` tests the gate and the scripts around it in seconds, without building; The make check gate, below, lists what it covers.
+  `make check-selftest` tests the gate and the scripts around it in a few minutes, without building; The make check gate, below, lists what it covers.
 - `make release-goldens` runs the golden tests against a Release build (see [The Release golden tests](building-release.md#the-release-golden-tests)), once before a release.
 - `make perf-baselines` records new performance baselines after a deliberate change, as [The performance baselines](testing.md) describes.
 
@@ -286,8 +286,8 @@ One machine could not finish the whole suite in the old job's 60-minute limit (r
 ### The gate's self-test
 <!-- id: make-check-selftest; keys: check-selftest, dry run, CHECK_ARGS, gate tests, stand-ins; src: Scripts/check-selftest.sh, Scripts/check.sh, Scripts/make-signing-identity.sh, Makefile -->
 
-`make check-selftest` and `make check CHECK_ARGS=--dry-run` test the gate itself in seconds.
-`make check-selftest` also tests:
+`make check CHECK_ARGS=--dry-run` tests the gate itself in seconds.
+`make check-selftest` does too, in a few minutes, since it also tests:
 - the baseline-recording script;
 - the storage drill script's verdicts (see [Reusable test tools](testing-tools.md));
 - the version script (see Versions, above);
