@@ -57,7 +57,7 @@ struct BookExportSheet: View {
 
             choices
 
-            if let notice = model.cloudNotice {
+            if let notice = model.notice {
                 Text(notice)
                     .foregroundColor(.secondary)
                     .fixedSize(horizontal: false, vertical: true)

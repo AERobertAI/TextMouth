@@ -237,7 +237,7 @@ struct PhoneExportSheet: View {
                         .progressViewStyle(.linear)
                 case .nothingToExport:
                     Text(BookExportWording.nothingToExport)
-                    cloudNotice
+                    notice
                 case .kinds:
                     modeSection
                     kindsSection
@@ -445,7 +445,7 @@ struct PhoneExportSheet: View {
                 }
                 optionRows(for: choice.kind)
             }
-            cloudNotice
+            notice
         } header: {
             Text(BookExportWording.choicesLabel)
                 .phoneSecondaryText()
@@ -453,11 +453,11 @@ struct PhoneExportSheet: View {
         }
     }
 
-    /// Why something can't be exported now, or why nothing can, in the words
-    /// of the Mac's dialog.
+    /// Why something can't be exported now, or why nothing can, and the tracks
+    /// an audiobook lacks, in the words of the Mac's dialog.
     @ViewBuilder
-    private var cloudNotice: some View {
-        if let notice = model.cloudNotice {
+    private var notice: some View {
+        if let notice = model.notice {
             Text(notice)
                 .phoneSecondaryText()
                 .phoneWholeWords()

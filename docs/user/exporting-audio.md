@@ -58,7 +58,8 @@ The book in your library is only read, never changed.
 - TextMouth estimates the file's size first, and refuses to begin when the disk hasn't room for it.
 - A WAV file holds at most 4 GB, and an AIFF file 2 GB.
   A longer book is refused before it begins: choose another format, or convert each track.
-- When a track is missing, a joined file is refused, and the message names the track; track by track, the others are written.
+- When a track is missing from the book, the dialog names it before you export.
+  Unchanged or track by track, the others are written, and the end names the missing one again; a joined file is refused.
 - A track that can't be read, or Ogg audio that TextMouth hasn't converted yet, is refused by name.
   Its message is "“02.ogg” can't be converted.
   Export the audio unchanged instead."

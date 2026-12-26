@@ -189,8 +189,9 @@ final class AudiobookAudioExportTests: XCTestCase {
     }
 
     /// A track that is gone refuses the joined file, which would lack a part
-    /// of the book; converted each on its own, the others are written and the
-    /// end names the one that isn't. The sentence names the track's file.
+    /// of the book; converted each on its own, or copied (B301), the others
+    /// are written and the end names the one that isn't. The sentence names
+    /// the track's file.
     func testAMissingTrackIsNamed() throws {
         let world = try makeIntegrationWorld("Audio Missing")
         let book = try world.makeSilentAudioBook(title: "Tide Clock Recordings", trackDurations: [1, 1, 1])
@@ -201,11 +202,60 @@ final class AudiobookAudioExportTests: XCTestCase {
 
         let refused = export(book, as: .m4b, to: joined)
         let partly = export(book, as: .m4b, joined: false, to: apart)
+        let copied = BookExportService.export(
+            [BookExportService.offer(for: book)], kinds: [.audio], to: try makeSandboxDirectory("Audio Missing Copied")
+        )
 
         XCTAssertEqual(refused.failures.map(\.reason), [sentence])
         XCTAssertEqual(try names(in: joined), [])
-        XCTAssertEqual(partly.failures.map(\.reason), [sentence])
-        XCTAssertEqual(partly.exported.count, 2)
+        for (outcome, how) in [(partly, "converted"), (copied, "copied")] {
+            XCTAssertEqual(outcome.failures.map(\.reason), [sentence], how)
+            XCTAssertEqual(outcome.exported.count, 2, how)
+        }
+    }
+
+    /// The dialog, the Mac's and the iPhone's, names a missing track before
+    /// anything is exported, and the end of a plain export says that it wasn't
+    /// whole, so the dialog stays open (B301). With several books each track
+    /// is named with its book, and past three the rest are counted. A whole
+    /// book, and an export without its audio, are told nothing.
+    func testTheDialogNamesMissingTracksBeforeAndAfterAPlainExport() async throws {
+        let world = try makeIntegrationWorld("Audio Missing Dialog")
+        let book = try world.makeSilentAudioBook(title: "Tide Clock Recordings", trackDurations: [1, 1, 1])
+        try FileManager.default.removeItem(at: book.bookFileURL.appendingPathComponent("02.wav"))
+        let whole = try world.makeSilentAudioBook(title: "Weir Talks", trackDurations: [1, 1])
+        let folder = try makeSandboxDirectory("Audio Missing Dialog Folder")
+        let sentence = "The track “02.wav” is missing from the book."
+
+        let model = BookExportModel(books: [book], destination: folder)
+        await model.load()
+        XCTAssertEqual(model.notice, sentence)
+        XCTAssertEqual(try names(in: folder), [])
+        model.setChecked(true, for: .audio)
+        let ended = await model.export()
+        let outcome = try XCTUnwrap(ended)
+        XCTAssertFalse(BookExportModel.didEverything(outcome))
+        XCTAssertEqual(
+            model.summary,
+            "Exported 2 items to \(BookExportWording.folderName(of: folder)). Couldn't export 02.wav: The track “02.wav” is missing from the book."
+        )
+
+        let both = BookExportModel(books: [book, whole], destination: folder)
+        await both.load()
+        XCTAssertEqual(both.notice, "Tide Clock Recordings: \(sentence)")
+        let offers = [book, whole].map { BookExportService.offer(for: $0) }
+        XCTAssertEqual(
+            BookExportService.missingTracks(offers, kinds: [.audio], conversions: [:]).map(\.name), ["Tide Clock Recordings/02.wav"]
+        )
+        XCTAssertEqual(BookExportService.missingTracks(offers, kinds: [.headings], conversions: [:]).count, 0)
+
+        let alone = BookExportModel(books: [whole], destination: folder)
+        await alone.load()
+        XCTAssertNil(alone.notice)
+        XCTAssertEqual(
+            BookExportWording.tracksMissing(["1.mp3", "2.mp3", "3.mp3", "4.mp3", "5.mp3"]),
+            "The track “1.mp3, 2.mp3, 3.mp3, and 2 more” is missing from the book."
+        )
     }
 
     /// A track that isn't audio, and an Ogg one, which TextMouth never hands

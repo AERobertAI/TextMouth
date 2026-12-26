@@ -706,6 +706,13 @@ extension BookExportWording {
         return [InterfaceText.line("audioExport.chaptersLeftOut.all", "Couldn't write the chapters of \(shortList(without)).")] + short
     }
 
+    /// The sentences on the `tracks` missing from an audiobook (B301), before its export: one for each, or, past
+    /// three, one that names the first three and counts the rest.
+    static func tracksMissing(_ tracks: [String]) -> String {
+        let named = tracks.count > namesGiven ? [shortList(tracks)] : tracks
+        return SentenceWording.joined(named.map { AudioExportError.missingTrack($0).localizedDescription })
+    }
+
     /// `names` as a sentence lists them, "A, B, and C"; past three, the first three and how many more there are.
     private static func shortList(_ names: [String]) -> String {
         guard names.count > namesGiven else { return CountWording.list(names) }

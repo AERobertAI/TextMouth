@@ -106,7 +106,8 @@ An audiobook's audio converted (FMT30): joined into one file, or track by track.
   - BookExportService.audioSource reads the tracks and headings from the saved index and the folder; a track no heading names gets one, its file's name.
   - The tracks are the takes of an AudioEditTimeline whose base is the richest one, which gives the rate, the channels, and the bit rate.
   - One file already in the format is copied byte for byte.
-  - A missing track is AudioExportError.missingTrack for a joined file, and a failure beside the other files otherwise.
+  - A missing track is AudioExportError.missingTrack for a joined file, and a failure beside the other files otherwise, copied ones too (B301).
+    BookExportModel.notice names it before the export.
 - Checks: the size is estimated first, against the format's own limit (largestFile) and the disk's room (SpeechExportSpace.check).
   The file is opened afterwards, and its length may differ from the tracks' by ImportAudioConverter.soundLengthError at most (B266).
 - A chapter list exported with it names the converted files (BookExportService.entries(_:in:…)).

@@ -34,19 +34,32 @@ extension BookExportService {
         }
     }
 
-    /// The tracks of the chosen books of `offers` that are missing, each a
-    /// failure the listener hears with the export's end, when the tracks are
-    /// converted each on its own: a joined file is refused instead as it is
-    /// made (`audioSource(at:conversion:title:access:)`). A copy of the audio
-    /// leaves a missing track out, as it always has.
+    /// The books of `offers` whose audio can be exported but lacks tracks,
+    /// each with the names of the files that are missing (B301).
+    static func booksMissingTracks(_ offers: [BookExportOffer]) -> [(book: Book, tracks: [String])] {
+        offers.compactMap { offer in
+            guard let audio = offer.item(.audio), !audio.isInCloud, !audio.missingTracks.isEmpty else { return nil }
+            return (offer.book, audio.missingTracks.map { ($0 as NSString).lastPathComponent })
+        }
+    }
+
+    /// The tracks that an export of the audio of `offers` is without, each a
+    /// failure the listener hears with the export's end, whether the tracks
+    /// are copied (B301) or converted each on its own: a joined file is
+    /// refused instead as it is made
+    /// (`audioSource(at:conversion:title:access:)`). With several books, each
+    /// is named with its book.
     static func missingTracks(
         _ offers: [BookExportOffer], kinds: Set<BookExportKind>, conversions: [BookExportKind: BookExportConversion]
     ) -> [BookExportFailure] {
-        guard kinds.contains(.audio), case .audio(let conversion)? = conversions[.audio], !conversion.joinsTracks else { return [] }
-        return offers.compactMap { $0.item(.audio) }.filter { !$0.isInCloud }.flatMap(\.missingTracks).map { path in
-            let name = (path as NSString).lastPathComponent
-            let error = AudioExportError.missingTrack(name)
-            return BookExportFailure(name: name, reason: error.localizedDescription, logReason: error.logDescription)
+        guard kinds.contains(.audio) else { return [] }
+        if case .audio(let conversion)? = conversions[.audio], conversion.joinsTracks { return [] }
+        return booksMissingTracks(offers).flatMap { book, tracks in
+            tracks.map { track in
+                let error = AudioExportError.missingTrack(track)
+                let name = offers.count > 1 ? "\(fileNameStem(for: book.title))/\(track)" : track
+                return BookExportFailure(name: name, reason: error.localizedDescription, logReason: error.logDescription)
+            }
         }
     }
 

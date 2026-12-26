@@ -132,8 +132,8 @@ struct BookExportItem: Equatable, Sendable {
     /// (`BookExportService.plan`). Nil for every other item.
     var transcriptInCloud: URL? = nil
     /// The audio files an audiobook's record names that are not in its folder
-    /// of tracks, by their paths inside it. A copy leaves them out; a
-    /// conversion says so (FMT30).
+    /// of tracks, by their paths inside it: the dialog names them, and so
+    /// does the end of an export without them (B301).
     var missingTracks: [String] = []
 
     /// The item's size in bytes: its files' sizes together.

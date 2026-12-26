@@ -669,6 +669,19 @@ final class BookExportModel: ObservableObject, Identifiable {
         }
     }
 
+    /// What the dialog says under the checkboxes before an export:
+    /// `cloudNotice`, then the tracks missing from an audiobook, which an
+    /// export of its audio is without (B301), after the book's title when
+    /// there are several books.
+    var notice: String? {
+        let missing = BookExportService.booksMissingTracks(offers).map { book, tracks in
+            let words = BookExportWording.tracksMissing(tracks)
+            return offers.count > 1 ? SentenceWording.labelled(book.title, words) : words
+        }
+        let sentences = [cloudNotice].compactMap { $0 } + missing
+        return sentences.isEmpty ? nil : SentenceWording.joined(sentences)
+    }
+
     /// Why some of the books' items cannot be exported now, being only in
     /// the cloud (FR02), in the list's words; or, for one book without an
     /// Original file (FR115) or, being an audiobook, without Audio (B187) to
