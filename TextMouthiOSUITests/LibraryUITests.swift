@@ -24,7 +24,7 @@ final class LibraryUITests: TextMouthUITestCase {
     /// bottom comes after it: Settings, then Sort, then Add to Library, the
     /// screen's last element.
     func testTheEmptyLibrarySaysWhatToDo() throws {
-        let app = try launch(sendingTheBook: false)
+        let app = try appToRead(on: .emptyLibrary)
         XCTAssertTrue(app.navigationBars["Library"].appears(within: Self.patience), "No Library:\n\(app.debugDescription)")
         let empty = "Your library is empty. Add to Library adds a book."
         XCTAssertTrue(app.staticTexts[empty].waitForExistence(timeout: Self.patience), "No empty note:\n\(app.debugDescription)")
@@ -39,13 +39,15 @@ final class LibraryUITests: TextMouthUITestCase {
         // An empty library has no Library view row and no Continue row.
         XCTAssertFalse(elements.contains { $0.label == "Library view" }, "Library view is shown with nothing to list")
         keepScreenshot(of: app, named: "Library, empty")
+        handBack(app, on: .emptyLibrary)
     }
 
     /// The empty Library passes Apple's audit.
     func testTheEmptyLibraryPassesTheAudit() throws {
-        let app = try launch(sendingTheBook: false)
+        let app = try appToRead(on: .emptyLibrary)
         XCTAssertTrue(app.navigationBars["Library"].waitForExistence(timeout: Self.patience))
         try audit(app, screen: "empty Library", accepting: Self.systemParts)
+        handBack(app, on: .emptyLibrary)
     }
 
     /// The Library's finding on a part iOS draws: the search field. The bar

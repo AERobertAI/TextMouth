@@ -66,7 +66,7 @@ final class ScreenOrderUITests: TextMouthUITestCase {
     /// after them (the note on what only the Mac had went with DR27), and passes the audit.
     /// Cancel leaves the Library with its button marked, so that VoiceOver can return to it (FR109).
     func testTheAddToLibrarySheetHasTheSpecsOrder() throws {
-        let app = try launch(sendingTheBook: false)
+        let app = try appToRead(on: .emptyLibrary)
         XCTAssertTrue(app.buttons["Add to Library"].appears(within: Self.patience), "No Add to Library:\n\(app.debugDescription)")
         app.buttons["Add to Library"].tap()
         XCTAssertTrue(app.buttons["Open Book…"].waitForExistence(timeout: Self.patience), "The sheet never opened:\n\(app.debugDescription)")
@@ -88,6 +88,7 @@ final class ScreenOrderUITests: TextMouthUITestCase {
         let button = app.buttons["library-bar-addToLibrary"]
         XCTAssertTrue(button.appears(within: Self.patience) && button.isHittable, "No marked button:\n\(app.debugDescription)")
         XCTAssertEqual(button.label, "Add to Library")
+        handBack(app, on: .emptyLibrary)
     }
 
     // MARK: - Transcribe Audio
@@ -155,6 +156,12 @@ final class ScreenOrderUITests: TextMouthUITestCase {
 
     // MARK: - Settings
 
+    /// Goes back from Settings to the Library and leaves the app there for the next test. Settings opens at its top each time.
+    private func leaveSettings(in app: XCUIApplication) {
+        app.navigationBars["Settings"].buttons.element(boundBy: 0).tap()
+        handBack(app, on: .emptyLibrary)
+    }
+
     /// Settings, pushed from the Library, reads its rows in the spec's order
     /// (under "Settings", "VoiceOver's order"). The list is longer than the
     /// screen, so the screen is read, scrolled a page, and read again until
@@ -162,7 +169,7 @@ final class ScreenOrderUITests: TextMouthUITestCase {
     /// Only the rows whose words the spec and the code agree on are listed;
     /// the sections' headings and the captions are not.
     func testSettingsHasTheSpecsOrder() throws {
-        let app = try launch(sendingTheBook: false)
+        let app = try appToRead(on: .emptyLibrary)
         XCTAssertTrue(app.buttons["Settings"].appears(within: Self.patience), "No Settings button:\n\(app.debugDescription)")
         app.buttons["Settings"].tap()
         XCTAssertTrue(app.navigationBars["Settings"].waitForExistence(timeout: Self.patience), "Settings never opened:\n\(app.debugDescription)")
@@ -218,6 +225,7 @@ final class ScreenOrderUITests: TextMouthUITestCase {
             let stepper = elements.first { $0.label == label }
             XCTAssertEqual(stepper?.value, value, "\(label) does not say its value: \(Self.describe(elements))")
         }
+        leaveSettings(in: app)
     }
 
     /// Open the actual sheet without selecting a cue or pressing Preview.
@@ -226,7 +234,7 @@ final class ScreenOrderUITests: TextMouthUITestCase {
     /// choice is opened and cancelled: a list with the sound in force marked,
     /// not a pop-up menu, which would lose VoiceOver's place as it closes.
     func testSoundsOffersEachChoiceAndPreviewInReadingOrder() throws {
-        let app = try launch(sendingTheBook: false)
+        let app = try appToRead(on: .emptyLibrary)
         tap(app.buttons["Settings"], until: app.navigationBars["Settings"], in: app, what: "Settings")
         let row = app.buttons["Sounds"]
         try scrollToTheRun(from: row, through: row, in: app)
@@ -274,11 +282,12 @@ final class ScreenOrderUITests: TextMouthUITestCase {
 
         sheet.buttons["Done"].tap()
         XCTAssertTrue(sheet.disappears(within: Self.patience), "Done left Sounds open")
+        leaveSettings(in: app)
     }
 
     /// Settings passes Apple's audit, as it first appears, scrolled to the top.
     func testSettingsPassesTheAudit() throws {
-        let app = try launch(sendingTheBook: false)
+        let app = try appToRead(on: .emptyLibrary)
         XCTAssertTrue(app.buttons["Settings"].appears(within: Self.patience), "No Settings button")
         app.buttons["Settings"].tap()
         XCTAssertTrue(app.navigationBars["Settings"].waitForExistence(timeout: Self.patience), "Settings never opened")
@@ -289,6 +298,7 @@ final class ScreenOrderUITests: TextMouthUITestCase {
         // `audit`). The first header, "Voice", is accepted for contrast: a
         // false positive (`Accepted.firstHeader`).
         try audit(app, screen: "Settings", informing: .dynamicType, accepting: [.navigationTitle("Settings"), .firstHeader("Voice")])
+        leaveSettings(in: app)
     }
 
     // MARK: - Settings, Feeds (FR53, phases F2 and F3)
@@ -300,7 +310,7 @@ final class ScreenOrderUITests: TextMouthUITestCase {
     /// is a switch that is off until the listener turns it on. Nothing is
     /// changed, and nothing here reaches the network or makes a sound.
     func testTheFeedsSectionHasItsChoiceSheetAndItsCellularSwitch() throws {
-        let app = try launch(sendingTheBook: false)
+        let app = try appToRead(on: .emptyLibrary)
         tap(app.buttons["Settings"], until: app.navigationBars["Settings"], in: app, what: "Settings")
         let row = app.buttons["List and download"]
         try swipe(to: row, towardTheEnd: true, in: app)
@@ -335,6 +345,7 @@ final class ScreenOrderUITests: TextMouthUITestCase {
         try swipe(to: cellular, towardTheEnd: true, in: app)
         XCTAssertEqual(cellular.value as? String, "0", "Download on cellular is on before the listener turned it on")
         keepScreenshot(of: app, named: "Settings, Feeds")
+        leaveSettings(in: app)
     }
 
     // MARK: - The reader's sheets
@@ -344,10 +355,12 @@ final class ScreenOrderUITests: TextMouthUITestCase {
     /// Bookmarks sheet"). Nothing is added: Add Bookmark would open a sheet
     /// with a field.
     func testTheBookmarksSheetHasTheSpecsOrder() throws {
-        let app = try launchIntoTheReader()
+        let app = try appToRead(on: .reader)
         let elements = try openReaderSheet("Bookmarks", titled: "Bookmarks", waitingFor: "Done", in: app)
         assertOrder(["Bookmarks", "Done", "Add Bookmark", "No bookmarks yet.…"], in: elements)
         try audit(app, screen: "Bookmarks sheet", accepting: [.navigationTitle("Bookmarks"), .barItem("Done")])
+        closeSheet(titled: "Bookmarks", with: "Done", in: app)
+        handBack(app, on: .reader)
     }
 
     /// Headings: the title, Back to Book, Current Heading, the Display row
@@ -355,7 +368,7 @@ final class ScreenOrderUITests: TextMouthUITestCase {
     /// list (the spec, under "The Headings sheet"). Choosing no heading, so
     /// the book doesn't move. Current Heading leaves the sheet open.
     func testTheHeadingsSheetHasTheSpecsOrder() throws {
-        let app = try launchIntoTheReader()
+        let app = try appToRead(on: .reader)
         let elements = try openReaderSheet("Headings", titled: "Headings", waitingFor: "Back to Book", in: app)
         assertOrder(["Headings", "Back to Book", "Current Heading", "Heading info display mode"], in: elements)
         // Show levels, when the book has several levels, comes before Display.
@@ -369,6 +382,8 @@ final class ScreenOrderUITests: TextMouthUITestCase {
         try audit(app, screen: "Headings sheet", accepting: bar, attempts: 3)
         app.navigationBars["Headings"].buttons["Current Heading"].tap()
         assertStaysOpen(app.navigationBars["Headings"], in: app)
+        closeSheet(titled: "Headings", with: "Back to Book", in: app)
+        handBack(app, on: .reader)
     }
 
     /// Go To: the title, Cancel, then each field and its Jump, in the spec's
@@ -383,7 +398,7 @@ final class ScreenOrderUITests: TextMouthUITestCase {
     /// to show that, then once (Q10), and is gone: this test's launch and
     /// audit are the same.
     func testTheGoToSheetHasTheSpecsOrder() throws {
-        let app = try launchIntoTheReader()
+        let app = try appToRead(on: .reader)
         let elements = try openReaderSheet("Go To", titled: "Go To", waitingFor: "Cancel", in: app)
         assertOrder([
             "Go To", "Cancel",
@@ -396,6 +411,8 @@ final class ScreenOrderUITests: TextMouthUITestCase {
             XCTAssertLessThan(page, percent, "Page is after Percent through the book")
         }
         try auditTheGoToSheet(app, screen: "Go To sheet")
+        closeSheet(titled: "Go To", with: "Cancel", in: app)
+        handBack(app, on: .reader)
     }
 
     /// Audits the Go To sheet showing in `app`. The fields' Dynamic Type finding is accepted
@@ -412,7 +429,7 @@ final class ScreenOrderUITests: TextMouthUITestCase {
     /// Sleep Timer sheet"). No preset is pressed, since one would start the
     /// book playing.
     func testTheSleepTimerSheetHasTheSpecsOrder() throws {
-        let app = try launchIntoTheReader()
+        let app = try appToRead(on: .reader)
         let elements = try openReaderSheet("Sleep Timer", titled: "Sleep Timer", waitingFor: "Close", in: app)
         assertOrder([
             "Sleep Timer", "Close", "New Timer",
@@ -434,6 +451,8 @@ final class ScreenOrderUITests: TextMouthUITestCase {
         // "New Timer", is accepted for contrast: a false positive
         // (`Accepted.firstHeader`).
         try audit(app, screen: "Sleep Timer sheet", informing: .dynamicType, accepting: [.navigationTitle("Sleep Timer"), .barItem("Close"), .firstHeader("New Timer"), .sleepTimerField])
+        closeSheet(titled: "Sleep Timer", with: "Close", in: app)
+        handBack(app, on: .reader)
     }
 
     /// Voice & Speed for a text book: the title, Close, Language, Voice,
@@ -442,7 +461,7 @@ final class ScreenOrderUITests: TextMouthUITestCase {
     /// Speed sheet"). Where the simulator has no voices, the three voice rows
     /// give way to the sentence that says so. Preview Voice is never pressed.
     func testTheVoiceSheetHasTheSpecsOrder() throws {
-        let app = try launchIntoTheReader()
+        let app = try appToRead(on: .reader)
         let elements = try openReaderSheet("Voice", titled: "Voice & Speed for This Book", waitingFor: "Close", in: app)
         // Voices load a moment after the sheet opens: Speed is always there.
         if !app.sliders["Speed"].waitForExistence(timeout: Self.patience) {
@@ -467,6 +486,8 @@ final class ScreenOrderUITests: TextMouthUITestCase {
             in: settled.isEmpty ? elements : settled
         )
         try audit(app, screen: "Voice & Speed sheet", accepting: [.navigationTitle("Voice & Speed for This Book"), .barItem("Close")])
+        closeSheet(titled: "Voice & Speed for This Book", with: "Close", in: app)
+        handBack(app, on: .reader)
     }
 
     /// An EPUB's Book Information ends with the Mac's choice to write the
@@ -511,7 +532,7 @@ final class ScreenOrderUITests: TextMouthUITestCase {
     /// uses the Mac's metadata editor's words: its author field is "Author",
     /// where a book with no more than a title and author has "Book author".
     func testTheBookInformationSheetHasTheSpecsOrder() throws {
-        let app = try launchIntoTheReader()
+        let app = try appToRead(on: .reader)
         let elements = try openReaderSheet("Book Info", titled: "Book Information", waitingFor: "Cancel", in: app)
         assertOrder(
             ["Book Information", "Cancel", "Save", "Book title", "Author", "Series", "Number in Series", "Publisher", "Publication date",
@@ -524,13 +545,15 @@ final class ScreenOrderUITests: TextMouthUITestCase {
         // whose end cuts a row of the ISBN's section.
         let accepted: [Accepted] = [.navigationTitle("Book Information"), .barItem("Cancel"), .barItem("Save")] + Accepted.bookInformationFields
         try audit(app, screen: "Book Information sheet", informing: .dynamicType, accepting: accepted, acceptingTextCutByTheScroll: true)
+        closeSheet(titled: "Book Information", with: "Cancel", in: app)
+        handBack(app, on: .reader)
     }
 
     /// Navigation unit's choice: the title, Cancel, then the Mac's units in
     /// its order, the current one (Sentence) selected (the spec, under
     /// "Navigation unit"). Nothing is chosen, so the unit stays.
     func testTheNavigationUnitChoiceHasTheSpecsOrder() throws {
-        let app = try launchIntoTheReader()
+        let app = try appToRead(on: .reader)
         let elements = try openReaderSheet("Navigation unit", titled: "Navigation unit", waitingFor: "Cancel", in: app)
         assertOrder([
             "Navigation unit", "Cancel",
@@ -539,5 +562,7 @@ final class ScreenOrderUITests: TextMouthUITestCase {
         ], in: elements)
         XCTAssertTrue(app.buttons["Sentence"].isSelected, "Sentence, the current unit, isn't marked selected")
         try audit(app, screen: "Navigation unit choice", accepting: [.navigationTitle("Navigation unit"), .barItem("Cancel")])
+        closeSheet(titled: "Navigation unit", with: "Cancel", in: app)
+        handBack(app, on: .reader)
     }
 }

@@ -97,6 +97,8 @@ class TextMouthUITestCase: XCTestCase {
         environment: [String: String] = [:]
     ) throws -> XCUIApplication {
         continueAfterFailure = false
+        // This launch ends the app that a test before it handed back.
+        Self.handedBack = nil
         let app = XCUIApplication()
         app.launchEnvironment["TEXTMOUTH_UI_TEST"] = "1"
         app.launchEnvironment[Self.stillVariable] = Self.showsAnimations ? "0" : "1"
@@ -184,6 +186,61 @@ class TextMouthUITestCase: XCTestCase {
         )
         XCTAssertEqual(XCTWaiter().wait(for: [loaded], timeout: Self.patience), .completed, "The book never finished loading")
         return app
+    }
+
+    // MARK: - One Launch for Tests That Only Read (TL93)
+
+    /// What a plain launch shows first, and where a test that only read leaves the app for the next.
+    enum FirstScreen {
+        /// The reader with Alice open, as `launchIntoTheReader()` reaches it.
+        case reader
+        /// The Library with no book, as `launch(sendingTheBook: false)` shows it.
+        case emptyLibrary
+    }
+
+    /// The app a test handed back, with the class and the screen it is good for.
+    private static var handedBack: (testClass: ObjectIdentifier, screen: FirstScreen, app: XCUIApplication)?
+
+    /// The app on `screen`, for a test that only reads: the one that the test before it handed back, or a new launch, which
+    /// takes 11 to 16 seconds on GitHub's simulator.
+    ///
+    /// Only a test may use this that changes nothing the app keeps (no setting, no bookmark, no place in the book, no book)
+    /// and that doesn't need a fresh launch to mean what it says. It ends by closing what it opened and calling
+    /// `handBack(_:on:)`. A test that fails never gets there, and every other launch ends the app, so the next test then
+    /// starts an app of its own: no failure passes from one test to another.
+    func appToRead(on screen: FirstScreen) throws -> XCUIApplication {
+        // Taken, not borrowed: this test has to hand it back itself.
+        let waiting = Self.handedBack
+        Self.handedBack = nil
+        guard let waiting, waiting.testClass == ObjectIdentifier(type(of: self)), waiting.screen == screen else {
+            switch screen {
+            case .reader: return try launchIntoTheReader()
+            case .emptyLibrary: return try launch(sendingTheBook: false)
+            }
+        }
+        continueAfterFailure = false
+        // An app that ended by itself is a fault to report, not a reason for a quiet new launch.
+        XCTAssertEqual(waiting.app.state, .runningForeground, "The app ended after the test before this one had left it on its first screen")
+        return waiting.app
+    }
+
+    /// The last line of a test that only read: checks that `app` shows `screen` again, free to touch, and keeps it for the
+    /// next test of the class (`appToRead(on:)`).
+    func handBack(_ app: XCUIApplication, on screen: FirstScreen) {
+        let first = screen == .reader ? readersOwnButton(in: app) : app.buttons["Add to Library"]
+        let isFree = XCTNSPredicateExpectation(predicate: NSPredicate(format: "exists == true AND isHittable == true"), object: first)
+        XCTAssertTrue(
+            (first.exists && first.isHittable) || XCTWaiter().wait(for: [isFree], timeout: Self.patience) == .completed,
+            "The app is not back on its first screen:\n\(app.debugDescription)"
+        )
+        Self.handedBack = (ObjectIdentifier(type(of: self)), screen, app)
+    }
+
+    /// Closes the sheet titled `title` with `button`, one of its bar's, and waits until it is gone.
+    func closeSheet(titled title: String, with button: String, in app: XCUIApplication) {
+        let bar = app.navigationBars[title]
+        bar.buttons[button].tap()
+        XCTAssertTrue(bar.disappears(within: Self.patience), "\(button) left \(title) open:\n\(app.debugDescription)")
     }
 
     /// Launches into the reader of a silent audiobook that must be converted before it plays, as one does that was added
@@ -851,11 +908,16 @@ class TextMouthUITestCase: XCTestCase {
             try requireSound("Typing a search")
         }
         let app = try launchIntoTheReader(textSize: textSize, environment: environment)
+        try openSearchSheet(typing: text, in: app)
+        return app
+    }
+
+    /// Opens the Search in Book sheet over the reader that `app` shows, and types `text` into its field when it is given.
+    func openSearchSheet(typing text: String?, in app: XCUIApplication) throws {
         _ = try openReaderSheet("Search in Book", titled: "Search in Book", waitingFor: "Back to Book", in: app)
         if let text {
             try type(text, intoFieldLabeled: Self.searchFieldLabel, in: app)
         }
-        return app
     }
 
     /// Waits, for at most `patience`, until a static text of the sheet reads

@@ -19,6 +19,23 @@ final class SearchUITests: TextMouthUITestCase {
     /// book's 500-result limit.
     static let word = "Cheshire"
 
+    /// The sheet over the reader, with `text` typed when it is given, in an app that tests which only read take over from
+    /// each other. The sheet starts anew each time it opens: no word, switch or result outlives it. End with `leaveTheSheet(in:)`.
+    private func searchSheetToRead(typing text: String?) throws -> XCUIApplication {
+        if text != nil {
+            try requireSound("Typing a search")
+        }
+        let app = try appToRead(on: .reader)
+        try openSearchSheet(typing: text, in: app)
+        return app
+    }
+
+    /// Closes the sheet and leaves the app on the reader for the next test.
+    private func leaveTheSheet(in app: XCUIApplication) {
+        closeSheet(titled: "Search in Book", with: "Back to Book", in: app)
+        handBack(app, on: .reader)
+    }
+
     // MARK: - What it reads
 
     /// With a search, the sheet reads its title, Back to Book, the field, the
@@ -26,7 +43,7 @@ final class SearchUITests: TextMouthUITestCase {
     /// switch that is off), the "Search results" heading, then the results,
     /// each ending with its place in the book.
     func testTheSearchSheetReadsItsFieldStatusSwitchAndResultsInOrder() throws {
-        let app = try openSearchSheet(typing: Self.word)
+        let app = try searchSheetToRead(typing: Self.word)
         let elements = try waitForResults(in: app)
 
         assertOrder([
@@ -51,6 +68,7 @@ final class SearchUITests: TextMouthUITestCase {
         XCTAssertTrue(first.label.hasSuffix(" percent of book"), "The first result doesn't end with its place: \(first.label)")
         XCTAssertEqual(first.type, .button, "A result isn't a button")
         keepScreenshot(of: app, named: "Search in Book with results")
+        leaveTheSheet(in: app)
     }
 
     /// Reformat the same match in place. The chosen value and the result
@@ -85,7 +103,7 @@ final class SearchUITests: TextMouthUITestCase {
     /// With nothing searched for, the status line says to enter a term, and
     /// there are no results or heading for them.
     func testWithNothingSearchedTheSheetSaysSo() throws {
-        let app = try openSearchSheet(typing: nil)
+        let app = try searchSheetToRead(typing: nil)
         let elements = try elementsOfSheet(titled: "Search in Book", in: app)
 
         assertOrder(
@@ -93,21 +111,23 @@ final class SearchUITests: TextMouthUITestCase {
             in: elements
         )
         XCTAssertFalse(elements.contains { $0.label == "Search results" }, "A results heading with no results: \(Self.describe(elements))")
+        leaveTheSheet(in: app)
     }
 
     /// A word the book doesn't hold gives "No matches" and no results.
     func testAWordNotInTheBookGivesNoMatches() throws {
-        let app = try openSearchSheet(typing: "Xyzzyplugh")
+        let app = try searchSheetToRead(typing: "Xyzzyplugh")
         let elements = try waitForStatus(ending: ["No matches"], in: app)
 
         XCTAssertFalse(elements.contains { $0.label == "Search results" }, "A results heading with no results: \(Self.describe(elements))")
+        leaveTheSheet(in: app)
     }
 
     /// Match Case (DR01): the word typed in small letters finds the book's
     /// "Cheshire" until the switch is on; then nothing matches, the switch
     /// reads on, and turning it off brings the results back.
     func testMatchCaseKeepsOnlyTheMatchesWrittenAsTyped() throws {
-        let app = try openSearchSheet(typing: Self.word.lowercased())
+        let app = try searchSheetToRead(typing: Self.word.lowercased())
         _ = try waitForResults(in: app)
 
         let matchCase = app.switches["Match Case"].firstMatch
@@ -118,6 +138,7 @@ final class SearchUITests: TextMouthUITestCase {
 
         press(switch: matchCase, expecting: false, in: app)
         _ = try waitForResults(in: app)
+        leaveTheSheet(in: app)
     }
 
     // MARK: - Typing
@@ -126,7 +147,7 @@ final class SearchUITests: TextMouthUITestCase {
     /// no matches, and once the letter is deleted the search is for the word,
     /// whose results come, with the field holding just the word.
     func testACorrectionMadeWhileTypingIsSearchedFor() throws {
-        let app = try openSearchSheet(typing: Self.word + "x")
+        let app = try searchSheetToRead(typing: Self.word + "x")
         _ = try waitForStatus(ending: ["No matches"], in: app)
         try type(XCUIKeyboardKey.delete.rawValue, intoFieldLabeled: Self.searchFieldLabel, in: app)
         XCTAssertTrue(
@@ -139,17 +160,19 @@ final class SearchUITests: TextMouthUITestCase {
         let results = elements.drop { $0.label != "Search results" }.dropFirst()
         let first = try XCTUnwrap(results.first, "No result after the heading in: \(Self.describe(elements))")
         XCTAssertTrue(first.label.localizedCaseInsensitiveContains(Self.word), "The first result doesn't hold the word: \(first.label)")
+        leaveTheSheet(in: app)
     }
 
     /// Deleting what was typed puts the sheet back to its first words: the
     /// status asks for a term, and the results and their heading are gone.
     func testEmptyingTheFieldReturnsTheSheetToItsPrompt() throws {
-        let app = try openSearchSheet(typing: Self.word)
+        let app = try searchSheetToRead(typing: Self.word)
         _ = try waitForResults(in: app)
         try type(String(repeating: XCUIKeyboardKey.delete.rawValue, count: Self.word.count), intoFieldLabeled: Self.searchFieldLabel, in: app)
         let prompt = app.staticTexts["Enter a search term above."]
         XCTAssertTrue(prompt.waitForExistence(timeout: Self.patience), "The prompt never came back:\n\(app.debugDescription)")
         XCTAssertFalse(app.staticTexts["Search results"].exists, "The results' heading stayed after the field was emptied")
+        leaveTheSheet(in: app)
     }
 
     // MARK: - What a result does
@@ -197,7 +220,7 @@ final class SearchUITests: TextMouthUITestCase {
     /// The sheet with results passes Apple's audit. Findings of the system's
     /// own title and the sheet's bar button are accepted as on every sheet.
     func testTheSearchSheetPassesTheAudit() throws {
-        let app = try openSearchSheet(typing: Self.word)
+        let app = try searchSheetToRead(typing: Self.word)
         _ = try waitForResults(in: app)
         // The field holds the keyboard, as the spec has it, and the audit
         // reads the keyboard's own cells too (pass 1, November 9, 2026: three
@@ -249,5 +272,6 @@ final class SearchUITests: TextMouthUITestCase {
             app, screen: "Search in Book sheet", informing: .dynamicType,
             accepting: [.navigationTitle("Search in Book"), .barItem("Back to Book"), .scrolledPastTheEdge, underTheBar, .searchTextField]
         )
+        leaveTheSheet(in: app)
     }
 }
