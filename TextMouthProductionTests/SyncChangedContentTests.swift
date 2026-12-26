@@ -1818,15 +1818,15 @@ final class SyncChangedContentTests: XCTestCase {
 
     // MARK: - Two books in one package
 
-    /// Gives the Mac's package in `world` a second book, which names the same file, as an older import could leave two
-    /// (B328). The iPhone downloads it into a package of its own. The Mac's package then has the pointer of that second
+    /// Gives the Mac's package in `world` another book, which names the same file, as an older import could leave two
+    /// (B328). The iPhone downloads it into a package of its own. The Mac's package then has the pointer of that other
     /// book, whose ID this returns, since it went up last.
-    private func addSharingBook(to world: World) async throws -> UUID {
+    private func addSharingBook(to world: World, addedAt seconds: TimeInterval = 1_600_000_050) async throws -> UUID {
         let id = UUID()
         world.mac.host.library.books.append(Book(
             id: id, title: "The Same Files", author: "Test Fixture", format: .txt,
             filePath: world.macPackage.appendingPathComponent(Name.book).path, md5Hash: "sync-content-\(id.uuidString)",
-            folderPath: "", dateAdded: Date(timeIntervalSince1970: 1_600_000_050), tmbDirectoryName: world.macPackage.lastPathComponent
+            folderPath: "", dateAdded: Date(timeIntervalSince1970: seconds), tmbDirectoryName: world.macPackage.lastPathComponent
         ))
         await sync(world.mac)
         await sync(world.phone)
@@ -1837,11 +1837,20 @@ final class SyncChangedContentTests: XCTestCase {
         return id
     }
 
+    /// Has the row of the book `id` on the Mac name the package at `package`.
+    private func put(_ id: UUID, into package: URL, in world: World) throws {
+        let index = try XCTUnwrap(world.mac.host.library.books.firstIndex { $0.id == id })
+        world.mac.host.library.books[index].tmbDirectoryName = package.lastPathComponent
+        world.mac.host.library.books[index].filePath = package.appendingPathComponent(Name.book).path
+    }
+
     /// The book that the package's pointer names leaves the Mac's library alone, and the text of the one that stays is
-    /// changed. That change has to reach the iPhone, and the Mac has to get the next one that is made there (B328).
+    /// changed. That change has to reach the iPhone, and the Mac has to get the next one that is made there (B328). The
+    /// sync folder keeps every file, and the removed book is back, In Cloud, in a package of its own.
     func testTheBookThatStaysInASharedPackageGoesOnSyncing() async throws {
         let world = try await makeWorld()
         let other = try await addSharingBook(to: world)
+        let stored = try FileManager.default.subpathsOfDirectory(atPath: world.folder.appendingPathComponent("Books").path)
         world.mac.host.library.removeBook(id: other)
         try write("The book, corrected on the Mac.", as: Name.book, in: world.macPackage)
         await sync(world.mac)
@@ -1852,6 +1861,163 @@ final class SyncChangedContentTests: XCTestCase {
         await sync(world.phone)
         await sync(world.mac)
         XCTAssertEqual(text(of: Name.book, in: world.macPackage), "The book, corrected again on the iPhone.")
+
+        let left = try FileManager.default.subpathsOfDirectory(atPath: world.folder.appendingPathComponent("Books").path)
+        XCTAssertTrue(Set(left).isSuperset(of: stored))
+        let back = try package(of: other, on: world.mac)
+        XCTAssertNotEqual(back.lastPathComponent, world.macPackage.lastPathComponent)
+        XCTAssertTrue(StoreFetch.isMissingFiles(back))
+        XCTAssertEqual(try text(of: Name.book, in: package(of: other, on: world.phone)), "The book, as it was first imported.")
+    }
+
+    /// While both books are in the library, the package stays with the one that its pointer names, and a change goes up as
+    /// that one's alone. Once that one has left, the other sends it too.
+    func testASharedPackageStaysWithTheBookThatItsPointerNames() async throws {
+        let world = try await makeWorld()
+        let other = try await addSharingBook(to: world), edition = "The book, corrected while both use it."
+        try write(edition, as: Name.book, in: world.macPackage)
+        await sync(world.mac)
+        await sync(world.phone)
+        XCTAssertEqual(StoreFetch.pointer(in: world.macPackage)?.bookID, other)
+        XCTAssertEqual(try text(of: Name.book, in: package(of: other, on: world.phone)), edition)
+        XCTAssertEqual(text(of: Name.book, in: world.phonePackage), "The book, as it was first imported.")
+
+        world.mac.host.library.removeBook(id: other)
+        await sync(world.mac)
+        await sync(world.phone)
+        XCTAssertEqual(StoreFetch.pointer(in: world.macPackage)?.bookID, world.bookID)
+        XCTAssertEqual(text(of: Name.book, in: world.phonePackage), edition)
+    }
+
+    /// Of several books that stay, the one added first takes the package over, wherever its row is, unless its files stay
+    /// out of the sync folder, since each device fetches them from the web.
+    func testTheBookAddedFirstTakesThePackageOver() async throws {
+        for isFromTheWeb in [false, true] {
+            let world = try await makeWorld()
+            let first = try await addSharingBook(to: world, addedAt: 1_500_000_000), named = try await addSharingBook(to: world)
+            if isFromTheWeb {
+                var source = WebSource(address: WebTestPages.address)
+                source.reloadHours = 24
+                let index = try XCTUnwrap(world.mac.host.library.books.firstIndex { $0.id == first })
+                world.mac.host.library.books[index].webSource = source
+            }
+            world.mac.host.library.removeBook(id: named)
+            await sync(world.mac)
+            XCTAssertEqual(StoreFetch.pointer(in: world.macPackage)?.bookID, isFromTheWeb ? world.bookID : first)
+        }
+    }
+
+    /// The iPhone removes the book that the pointer names from all devices while the Mac is off, with a change there that
+    /// hasn't gone up. The Mac's next sync takes the removal, and the change goes up as the other book's.
+    func testAnotherDeviceRemovesTheBookThatThePointerNames() async throws {
+        let world = try await makeWorld()
+        let other = try await addSharingBook(to: world)
+        try write("The book, corrected on the Mac.", as: Name.book, in: world.macPackage)
+        try world.phone.center.removing(other, from: world.phone.host) { world.phone.host.library.removeBook(id: other) }
+        world.phone.center.libraryDidChange()
+        await sync(world.phone)
+        await sync(world.mac)
+        XCTAssertEqual(StoreFetch.pointer(in: world.macPackage)?.bookID, world.bookID)
+        await sync(world.phone)
+        XCTAssertEqual(text(of: Name.book, in: world.phonePackage), "The book, corrected on the Mac.")
+        for device in [world.mac, world.phone] { XCTAssertEqual(device.host.library.books.map(\.id), [world.bookID]) }
+    }
+
+    /// A shared package often has the name of the book that was removed. When the sync brings that one back, its placeholder
+    /// would have the same name, and take the place of the other book's record and pointer. It gets a package beside it.
+    func testARemovedBookComesBackBesideThePackageNamedAfterIt() async throws {
+        let world = try await makeWorld()
+        let other = try await addSharingBook(to: world), row = try XCTUnwrap(world.mac.host.bookByID(other))
+        let name = TextMouthPaths.tmbName(title: row.title, author: row.author, dateAdded: row.dateAdded, bookID: other)
+        let shared = world.macPackage.deletingLastPathComponent().appendingPathComponent(name, isDirectory: true)
+        try FileManager.default.moveItem(at: world.macPackage, to: shared)
+        for id in [world.bookID, other] { try put(id, into: shared, in: world) }
+        // As the removal leaves it: the record is the other book's.
+        try XCTUnwrap(world.mac.host.bookByID(world.bookID)).saveBookInfoThrowing(inPackageAt: shared)
+        world.mac.host.library.removeBook(id: other)
+        await sync(world.mac)
+
+        let back = try package(of: other, on: world.mac)
+        XCTAssertNotEqual(back.lastPathComponent, name)
+        XCTAssertTrue(StoreFetch.isMissingFiles(back))
+        XCTAssertEqual(StoreFetch.pointer(in: shared)?.bookID, world.bookID)
+        XCTAssertFalse(StoreFetch.isMissingFiles(shared))
+        XCTAssertEqual(try BookInfo.load(from: shared).metadata.bookID, world.bookID)
+    }
+
+    /// The launch separates two books that share a package by copying it with its pointer, which names one of them. The
+    /// copy of the other is that book's from the next sync on, though the named one is in the library still.
+    func testEachOfTwoSeparatedPackagesSyncsAsItsOwnBook() async throws {
+        let world = try await makeWorld()
+        let other = try await addSharingBook(to: world)
+        let copy = world.macPackage.deletingLastPathComponent().appendingPathComponent("A Copy.tmb", isDirectory: true)
+        try FileManager.default.copyItem(at: world.macPackage, to: copy)
+        try put(world.bookID, into: copy, in: world)
+        try write("The book, corrected on the Mac.", as: Name.book, in: copy)
+        await sync(world.mac)
+        await sync(world.phone)
+        XCTAssertEqual(StoreFetch.pointer(in: copy)?.bookID, world.bookID)
+        XCTAssertEqual(StoreFetch.pointer(in: world.macPackage)?.bookID, other)
+        XCTAssertEqual(text(of: Name.book, in: world.phonePackage), "The book, corrected on the Mac.")
+        XCTAssertEqual(try text(of: Name.book, in: package(of: other, on: world.phone)), "The book, as it was first imported.")
+    }
+
+    /// The list of the other book's files has yet to arrive when the package is that book's to have. Until it does, nothing
+    /// changes and nothing goes up. A library that TextMouth 0.6.13 left so goes on in the same way.
+    func testAPackageWaitsForTheListOfItsNextBooksFiles() async throws {
+        let world = try await makeWorld()
+        let other = try await addSharingBook(to: world)
+        world.mac.host.library.removeBook(id: other)
+        try write("The book, corrected on the Mac.", as: Name.book, in: world.macPackage)
+        let (mac, folder) = try restartMac(of: world), list = try XCTUnwrap(manifests(world).first)
+        for isAway in [true, false] {
+            folder.setNotDownloaded(list, isAway)
+            await sync(mac)
+            XCTAssertEqual(StoreFetch.pointer(in: world.macPackage)?.bookID, isAway ? other : world.bookID)
+            XCTAssertEqual(manifests(world).count, isAway ? 1 : 2)
+        }
+        await sync(world.phone)
+        XCTAssertEqual(text(of: Name.book, in: world.phonePackage), "The book, corrected on the Mac.")
+    }
+
+    /// The iPhone changed the book that stays, before the Mac's package was that book's. The Mac takes the iPhone's
+    /// version. Where the Mac had changed the file too, one of the two is in use on both devices, and the other is kept.
+    func testAPackageTakesTheNewerVersionOfItsNextBook() async throws {
+        let ours = "The book, corrected on the Mac.", theirs = "The book, corrected on the iPhone."
+        for isChangedHere in [false, true] {
+            let world = try await makeWorld()
+            let other = try await addSharingBook(to: world)
+            try write(theirs, as: Name.book, in: world.phonePackage)
+            await sync(world.phone)
+            if isChangedHere { try write(ours, as: Name.book, in: world.macPackage) }
+            world.mac.host.library.removeBook(id: other)
+            for _ in 0..<2 {
+                await sync(world.mac)
+                await sync(world.phone)
+            }
+            let book = try XCTUnwrap(text(of: Name.book, in: world.macPackage))
+            XCTAssertEqual(text(of: Name.book, in: world.phonePackage), book)
+            let kept = try [world.macPackage, world.phonePackage].flatMap(keptFiles(in:))
+            XCTAssertEqual(Set(kept + [book]), isChangedHere ? [ours, theirs] : [theirs])
+        }
+    }
+
+    /// The iPhone gave the other book another edition, which came into the package that the two share on the Mac. The book
+    /// that stays has it there too, so it goes up as that one's. The iPhone keeps its own file beside it, and says so.
+    func testAnEditionOfTheRemovedBookIsKeptBesideTheOtherBooksOwn() async throws {
+        let world = try await makeWorld(), edition = "Another edition of the other book."
+        let other = try await addSharingBook(to: world)
+        try write(edition, as: Name.book, in: package(of: other, on: world.phone))
+        await sync(world.phone)
+        await sync(world.mac)
+        XCTAssertEqual(text(of: Name.book, in: world.macPackage), edition)
+
+        world.mac.host.library.removeBook(id: other)
+        await sync(world.mac)
+        await sync(world.phone)
+        XCTAssertEqual(text(of: Name.book, in: world.phonePackage), edition)
+        XCTAssertEqual(try keptFiles(in: world.phonePackage), ["The book, as it was first imported."])
+        XCTAssertEqual(world.phone.host.updates.map(\.keptBothFiles), [true])
     }
 
     // MARK: - What the merge lists

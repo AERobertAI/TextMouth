@@ -1801,4 +1801,166 @@ final class StoreUpdateTests: XCTestCase {
         }
         XCTAssertEqual(text(of: Name.book, in: world.second), "The book, as it was first imported.")
     }
+
+    // MARK: - The other book of a shared package (B328)
+
+    /// A book that uses the first device's package beside the one of these tests, and its version in the store.
+    private typealias Heir = (id: UUID, version: String)
+
+    /// Has another book use the first device's package. The pointer names the book of these tests, which went up last.
+    private func addSharingBook(to world: World) throws -> Heir {
+        let id = UUID(), version = try world.backup.back(up: world.first, bookID: id).manifestName
+        _ = try world.backup.back(up: world.first, bookID: bookID)
+        XCTAssertEqual(StoreFetch.pointer(in: world.first)?.bookID, bookID)
+        return (id, version)
+    }
+
+    /// Hands the first device's package to `heir`, whose version this device holds.
+    private func handOver(to heir: Heir, in world: World, mayFetch: Bool = true) async throws {
+        try await world.fetch.handOver(
+            world.first, to: heir.id, holding: heir.version, newest: heir.version, mayFetch: { _ in mayFetch }
+        )
+    }
+
+    /// What the backup's scan finds of the first device's package for `heir`, whose version this device holds.
+    private func look(for heir: Heir, in world: World) -> StoreBackupLook {
+        StoreBackup.look(at: world.first, bookID: heir.id, storeID: world.storeID, recorded: heir.version, held: heir.version)
+    }
+
+    /// The book that the pointer named has left the package, which then becomes the other one's. What differs from that
+    /// one's version counts as a change made here, also where it went up as the former book's. Nothing goes from the sync
+    /// folder.
+    func testThePointerIsHandedToTheBookThatStays() async throws {
+        for (isChanged, wentUp) in [(false, false), (true, false), (true, true)] {
+            let world = try await makeWorld(), heir = try addSharingBook(to: world)
+            XCTAssertEqual(look(for: heir, in: world), .namesAnotherBook(bookID))
+            if isChanged { try write("The book, corrected while both used it.", as: Name.book, in: world.first) }
+            if wentUp { _ = try nextVersion(world) { _ in } }
+            let stored = try FileManager.default.subpathsOfDirectory(atPath: world.drive.root.path)
+
+            try await handOver(to: heir, in: world)
+            let pointer = try XCTUnwrap(StoreFetch.pointer(in: world.first))
+            XCTAssertEqual(pointer.bookID, heir.id)
+            XCTAssertEqual(pointer.manifest, heir.version)
+            XCTAssertNil(pointer.madeWithout, "a change made here, over the version that every device has")
+            XCTAssertEqual(look(for: heir, in: world), isChanged ? .changed : .unchanged)
+            let next = try world.backup.back(up: world.first, bookID: heir.id)
+            XCTAssertEqual(next.manifestName != heir.version, isChanged)
+            let digest = try FileDigest.sha256(of: world.first.appendingPathComponent(Name.book))
+            XCTAssertEqual(next.manifest.files.first { $0.path == Name.book }?.sha256, digest)
+            XCTAssertTrue(Set(try FileManager.default.subpathsOfDirectory(atPath: world.drive.root.path)).isSuperset(of: stored))
+        }
+    }
+
+    /// A file that has gone from the package counts as away for the book that stays, whose other devices have it still, and
+    /// a download brings it back. A track whose place an edit took doesn't, since an edit is for every book of the package.
+    func testOnlyAReplacedTrackIsGoneForTheBookThatStays() async throws {
+        for isTrack in [false, true] {
+            let world = try await makeWorld()
+            try write("Track 1.", as: "01.mp3", in: world.first)
+            let heir = try addSharingBook(to: world)
+            // The former book's next version lacks the file.
+            _ = try nextVersion(world) { package in
+                if isTrack { try self.write("Track 1, shortened.", as: "01.m4a", in: package) }
+                try FileManager.default.removeItem(at: package.appendingPathComponent(isTrack ? "01.mp3" : Name.descriptions))
+            }
+            try await handOver(to: heir, in: world)
+            XCTAssertEqual(StoreFetch.isMissingFiles(world.first), !isTrack)
+            XCTAssertEqual(look(for: heir, in: world), isTrack ? .changed : .unchanged)
+            if isTrack {
+                let next = try world.backup.back(up: world.first, bookID: heir.id)
+                XCTAssertEqual(next.manifest.files.map(\.path).filter { $0.hasPrefix("01") }, ["01.m4a"])
+            } else {
+                try await world.fetch.fetch(package: world.first)
+                XCTAssertEqual(text(of: Name.descriptions, in: world.first), "{\"pictures\":1}")
+            }
+        }
+    }
+
+    /// Remove Download took the book's file away. The book that stays has the same one in the sync folder, and a download
+    /// brings that. One that only the former book had there comes first, by the pointer as it was. Remove Download refused
+    /// the book that stays, and doesn't any more.
+    func testABookTakesOverAPackageWhoseFileIsAway() async throws {
+        let edition = "The book, another edition."
+        for isNewer in [false, true] {
+            let world = try await makeWorld(), heir = try addSharingBook(to: world)
+            if isNewer { _ = try nextVersion(world) { try self.write(edition, as: Name.book, in: $0) } }
+            let removal = StoreRemoval(folder: world.fetch.folder, storeID: world.storeID, staging: world.fetch.staging)
+            do {
+                _ = try await removal.removeDownload(of: world.first, bookID: heir.id, mayDownload: true)
+                XCTFail("the pointer names another book")
+            } catch { XCTAssertEqual(error as? SyncRemovalRefusal, .notBackedUp) }
+            _ = try await removal.removeDownload(of: world.first, bookID: bookID, mayDownload: true)
+            world.drive.setArrivesWhenRead(true)
+
+            if isNewer {
+                let before = StoreFetch.storedPointer(in: world.first)
+                do {
+                    try await handOver(to: heir, in: world)
+                    XCTFail("nothing could bring that file back")
+                } catch is StoreFetch.UpdateDeferred {}
+                XCTAssertEqual(StoreFetch.storedPointer(in: world.first), before)
+                try await world.fetch.fetch(package: world.first)
+            }
+            try await handOver(to: heir, in: world)
+            XCTAssertEqual(StoreFetch.isMissingFiles(world.first), !isNewer)
+            XCTAssertEqual(look(for: heir, in: world), isNewer ? .changed : .unchanged)
+            if isNewer {
+                XCTAssertEqual(text(of: Name.book, in: world.first), edition)
+            } else {
+                // It comes from the other book's own folder.
+                try FileManager.default.removeItem(at: world.fetch.folder.bookFolder(bookID))
+                try await world.fetch.fetch(package: world.first)
+                XCTAssertEqual(text(of: Name.book, in: world.first), "The book, as it was first imported.")
+                _ = try await removal.removeDownload(of: world.first, bookID: heir.id, mayDownload: true)
+                XCTAssertNil(text(of: Name.book, in: world.first))
+            }
+        }
+    }
+
+    /// After Stop Syncing, or in a library put back from a backup, nothing tells which version of the book that stays this
+    /// device holds, so it takes the newest. The file here can be an older one, which must not go up over that. A change
+    /// made here goes up, and the other devices keep theirs beside it.
+    func testABookWhoseVersionIsUnknownTakesTheNewest() async throws {
+        let newest = "The book, from another device."
+        for isChanged in [false, true] {
+            let world = try await makeWorld(), heir = try addSharingBook(to: world)
+            // Another device downloads the book that stays, and changes it.
+            let elsewhere = try makeSandboxDirectory("store-update-elsewhere")
+            let first = try await world.fetch.storedManifest(named: heir.version, of: heir.id)
+            try StoreFetch.write(StoreFetch.placeholderPointer(storeID: world.storeID, manifestName: heir.version, manifest: first), in: elsewhere)
+            try await world.fetch.fetch(package: elsewhere)
+            try write(newest, as: Name.book, in: elsewhere)
+            let version = try world.secondBackup.back(up: elsewhere, bookID: heir.id).manifestName
+
+            if isChanged { try write("The book, corrected here.", as: Name.book, in: world.first) }
+            try await world.fetch.handOver(world.first, to: heir.id, holding: nil, newest: version)
+            XCTAssertEqual(StoreFetch.pointer(in: world.first)?.manifest, version)
+            XCTAssertEqual(look(for: (heir.id, version), in: world), isChanged ? .changed : .unchanged)
+            if isChanged {
+                XCTAssertEqual(try world.backup.back(up: world.first, bookID: heir.id).manifest.madeWithout, [version])
+            } else {
+                try await world.fetch.fetch(package: world.first)
+                XCTAssertEqual(text(of: Name.book, in: world.first), newest)
+                XCTAssertEqual(try keptFiles(in: world.first), ["The book, as it was first imported."])
+            }
+        }
+    }
+
+    /// A power cut left half of a file that only the former book's version has. It is whole again before the package is the
+    /// other book's, for which half a file would be a change. While its copy may not be fetched, the pointer stays.
+    func testAFileCutShortIsWholeBeforeThePointerIsHandedOn() async throws {
+        let world = try await makeWorld(), heir = try addSharingBook(to: world)
+        let file = world.first.appendingPathComponent(Name.book)
+        _ = try nextVersion(world) { try PowerCut.whole.write(to: $0.appendingPathComponent(Name.book)) }
+        try PowerCut.cutShort.strike(file)
+        do {
+            try await handOver(to: heir, in: world, mayFetch: false)
+            XCTFail("half a file would go up")
+        } catch is StoreFetch.UpdateDeferred {}
+        XCTAssertEqual(StoreFetch.pointer(in: world.first)?.bookID, bookID)
+        try await handOver(to: heir, in: world)
+        XCTAssertEqual(try Data(contentsOf: file), PowerCut.whole)
+        XCTAssertEqual(StoreFetch.pointer(in: world.first)?.bookID, heir.id)
+    }
 }
