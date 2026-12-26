@@ -11,6 +11,9 @@ import XCTest
 /// played, and a result's jump is silent, since Auto-play after navigation is
 /// off in the sandbox the launch gets.
 final class SearchUITests: TextMouthUITestCase {
+    /// Only settled screens are looked at (`TextMouthUITestCase.showsAnimations`), but for the test of what a result does.
+    override class var showsAnimations: Bool { false }
+
     /// The word every search here is for: in Alice's Adventures in Wonderland
     /// it names one character, in several chapters, far fewer times than the
     /// book's 500-result limit.
@@ -155,7 +158,7 @@ final class SearchUITests: TextMouthUITestCase {
     /// text now holds the word, the sheet is gone, the control that opened
     /// the sheet is back, and nothing plays.
     func testAResultTakesTheReaderToItsPlace() throws {
-        let app = try openSearchSheet(typing: Self.word)
+        let app = try openSearchSheet(typing: Self.word, environment: Self.withAnimations)
         let elements = try waitForResults(in: app)
         let results = elements.drop { $0.label != "Search results" }.dropFirst()
         let first = try XCTUnwrap(results.first, "No result in: \(Self.describe(elements))")

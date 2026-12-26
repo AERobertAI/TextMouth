@@ -58,6 +58,21 @@ class TextMouthUITestCase: XCTestCase {
     /// The largest text size iOS offers, Accessibility Extra Extra Extra Large.
     static let largestText = "UICTContentSizeCategoryAccessibilityXXXL"
 
+    /// Whether the app moves in this class's launches as it does for a person: a sheet slides up, a menu grows and fades.
+    ///
+    /// XCUITest waits for every animation to end, before each touch and after it. That was a large part of these tests'
+    /// time, and in most launches whose first touch opened a menu iOS's count of running animations never came back to
+    /// none while the menu was open, so that the next touch waited the whole minute XCUITest allows (TL93). A class whose
+    /// tests look only at screens that have settled (what they hold, in what order, the audit, what was saved) overrides
+    /// this with false. Leave it true for anything about a change of the screen itself: one screen that opens as another
+    /// closes, Escape, the keyboard's focus, VoiceOver.
+    class var showsAnimations: Bool { true }
+
+    /// For the `environment` of a launch that needs the animations in a class that goes without them.
+    static let withAnimations = [stillVariable: "0"]
+    /// The app's variable for a screen without animations (`PhoneLaunchRequest.stillVariable`).
+    private static let stillVariable = "TEXTMOUTH_UI_STILL"
+
     /// Launches the app with an empty library of its own (TEXTMOUTH_UI_TEST),
     /// sending it the book when `sendingTheBook`, as another app would at a
     /// cold launch (TEXTMOUTH_OPEN_AT_LAUNCH). With no book playing, the app
@@ -84,6 +99,7 @@ class TextMouthUITestCase: XCTestCase {
         continueAfterFailure = false
         let app = XCUIApplication()
         app.launchEnvironment["TEXTMOUTH_UI_TEST"] = "1"
+        app.launchEnvironment[Self.stillVariable] = Self.showsAnimations ? "0" : "1"
         app.launchEnvironment.merge(environment) { _, new in new }
         if let textSize {
             app.launchArguments += ["-UIPreferredContentSizeCategoryName", textSize]
@@ -829,12 +845,12 @@ class TextMouthUITestCase: XCTestCase {
     /// into its field when it is given, returning the app. A test that types
     /// skips, before it launches anything, where sound isn't allowed. Shared
     /// by `SearchUITests` and by `LargeTextUITests`, which looks at the same
-    /// sheet at the largest text size.
-    func openSearchSheet(typing text: String?, textSize: String? = nil) throws -> XCUIApplication {
+    /// sheet at the largest text size. `environment` is added to the launch's.
+    func openSearchSheet(typing text: String?, textSize: String? = nil, environment: [String: String] = [:]) throws -> XCUIApplication {
         if text != nil {
             try requireSound("Typing a search")
         }
-        let app = try launchIntoTheReader(textSize: textSize)
+        let app = try launchIntoTheReader(textSize: textSize, environment: environment)
         _ = try openReaderSheet("Search in Book", titled: "Search in Book", waitingFor: "Back to Book", in: app)
         if let text {
             try type(text, intoFieldLabeled: Self.searchFieldLabel, in: app)

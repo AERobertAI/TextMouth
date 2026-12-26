@@ -20,6 +20,8 @@ import XCTest
 /// Dynamic Type findings, which the sheet's own audit (`SearchUITests`) reports
 /// without failing.
 final class LargeTextUITests: TextMouthUITestCase {
+    /// Only settled screens are looked at (`TextMouthUITestCase.showsAnimations`).
+    override class var showsAnimations: Bool { false }
 
     /// The kinds of finding that text size can cause.
     private static let sizeFindings: XCUIAccessibilityAuditType = [.dynamicType, .textClipped]

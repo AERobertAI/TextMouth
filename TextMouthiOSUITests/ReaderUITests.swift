@@ -8,6 +8,8 @@ import XCTest
 /// Where Am I? speaks, so no test presses it. Book Actions and Show text as,
 /// which are silent, are pressed.
 final class ReaderUITests: TextMouthUITestCase {
+    /// Only settled screens are looked at (`TextMouthUITestCase.showsAnimations`).
+    override class var showsAnimations: Bool { false }
 
     /// The reader's elements after Back and the title, in the spec's order:
     /// Book content, then Skip backward, Play, and Skip forward (FR54), then

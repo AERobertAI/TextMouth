@@ -15,6 +15,9 @@ import XCTest
 /// only where sound is allowed (`TextMouthUITestCase.requireSound`).
 /// A failed order prints the whole order found.
 final class ScreenOrderUITests: TextMouthUITestCase {
+    /// Only settled screens are looked at (`TextMouthUITestCase.showsAnimations`), but for the test of one sheet's lists after each other.
+    override class var showsAnimations: Bool { false }
+
     /// Apple's short description of its Dynamic Type finding on plain words that do grow, for a cause not known (FU61).
     private static let partlyUnsupported = "Dynamic Type font sizes are partially unsupported"
 
@@ -22,7 +25,7 @@ final class ScreenOrderUITests: TextMouthUITestCase {
     /// must keep its other unsaved edits and read the updated test as a whole.
     /// Each list starts VoiceOver on the choice in force (FR109).
     func testViewEditorKeepsTheDraftAcrossChoiceSheets() throws {
-        let app = try launch(sendingTheBook: false)
+        let app = try launch(sendingBookAt: nil, environment: Self.withAnimations)
         openSettings(in: app)
         try pressInSettings("Views", until: app.buttons["New View…"], in: app)
         let editor = app.navigationBars["New View"]

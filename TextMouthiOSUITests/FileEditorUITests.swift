@@ -18,6 +18,9 @@ import XCTest
 /// VoiceOver's speech, is the model's tests' (`PhoneFileEditorModelTests`).
 @MainActor
 final class FileEditorUITests: TextMouthUITestCase {
+    /// Only settled screens are looked at (`TextMouthUITestCase.showsAnimations`), but for the test of Escape.
+    override class var showsAnimations: Bool { false }
+
     /// The command's name in Book Actions, in English.
     fileprivate static let editText = "Edit Text…"
     /// The beginning of the editor's title over a book's text.
@@ -97,7 +100,7 @@ final class FileEditorUITests: TextMouthUITestCase {
     /// question leaves the edits intact. Discard returns to the reader.
     func testCancelWithChangesAsksBeforeItDiscardsThem() throws {
         try requireSound("Typing")
-        let app = try launchIntoTheReader()
+        let app = try launchIntoTheReader(environment: Self.withAnimations)
         openTheTextEditor(in: app)
         let area = textView(in: app)
         try type(Self.typed, into: area, named: "editor's text view", in: app)
