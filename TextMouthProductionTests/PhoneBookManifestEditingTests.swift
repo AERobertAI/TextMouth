@@ -72,6 +72,18 @@ final class PhoneBookManifestEditingTests: XCTestCase {
     /// The sheet alone holds the package, even with no reader. Once it
     /// closes the next sync can deliver the waiting track order (B263).
     func testSyncWaitsOnlyUntilTheManifestCloses() async throws {
+        try await checkWaitingManifest(saving: nil)
+    }
+
+    /// The other device's order and the order saved in the editor must
+    /// both survive, with the conflict reported to the listener.
+    func testWaitingManifestIsKeptSeparatelyWhenTheListenerAlsoEdits() async throws {
+        try await checkWaitingManifest(saving: #"{"tracks":["02.wav","03.wav","01.wav"]}"#)
+    }
+
+    /// Deliver once with the sheet open and again on its next sync,
+    /// after either Cancel or a real local change followed by Save.
+    private func checkWaitingManifest(saving local: String?) async throws {
         let fixture = try makeFixture("Phone Manifest Sync")
         let book = fixture.book
         let library = fixture.world.library
@@ -99,20 +111,33 @@ final class PhoneBookManifestEditingTests: XCTestCase {
         let fetch = StoreFetch(folder: folder, storeID: storeID, staging: sandbox.appendingPathComponent("Download"))
 
         /// Ask the library again after staging, just as SyncCenter does.
-        func deliver() async throws {
-            _ = try await fetch.update(package: package, to: next.manifestName, takesDerivedText: true, mayReplace: {
+        func deliver() async throws -> StoreUpdateOutcome {
+            try await fetch.update(package: package, to: next.manifestName, takesDerivedText: true, mayReplace: {
                 await MainActor.run { !library.isBookBusyForSync(book.id) }
             })
         }
         do {
-            try await deliver()
+            _ = try await deliver()
             XCTFail("Sync replaced the manifest under the editor")
         } catch is StoreFetch.UpdateDeferred {}
         XCTAssertEqual(try manifestText(of: book), document.text)
-        await document.close()
+        let model = PhoneFileEditorModel(document: document, announce: { _ in }, finished: { _, _ in })
+        if let local {
+            await model.save(local)
+        } else {
+            await model.cancel(text: document.text)
+        }
+        XCTAssertTrue(model.isClosed)
         XCTAssertFalse(library.isBookBusyForSync(book.id))
-        try await deliver()
-        XCTAssertEqual(try manifestText(of: book), incoming)
+        let outcome = try await deliver()
+        if let local {
+            XCTAssertTrue(outcome.keptBothFiles)
+            XCTAssertTrue(outcome.usesOwnFile)
+            XCTAssertEqual(try manifestText(of: book), local)
+            XCTAssertEqual(try keptFiles(in: package), [incoming])
+        } else {
+            XCTAssertEqual(try manifestText(of: book), incoming)
+        }
     }
 
     /// A download already past its last busy check can still land. Neither
