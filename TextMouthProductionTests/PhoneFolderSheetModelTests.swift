@@ -151,10 +151,11 @@ final class PhoneFolderSheetModelTests: XCTestCase {
         let oldLibrary = Self.library(folders: [])
         oldLibrary.library.folders = [oldFolder]
         let oldModel = PhoneFolderSheetModel(task: .renameFolder(oldFolder), library: oldLibrary)
+        XCTAssertFalse(oldModel.canConfirm, "button stays off when the sheet opens on an old decomposed name before anything is typed")
         oldModel.name = composed
         XCTAssertTrue(oldModel.canConfirm, "re-spelling a decomposed folder name as composed must enable Rename")
         oldModel.name = decomposed
-        XCTAssertTrue(oldModel.canConfirm, "normalizedName composes the typed form, which differs from the stored decomposed scalars")
+        XCTAssertFalse(oldModel.canConfirm, "typing back the exact present decomposed name disables Rename again")
 
         let currentFolder = BookFolder(name: composed)
         let currentLibrary = Self.library(folders: [])

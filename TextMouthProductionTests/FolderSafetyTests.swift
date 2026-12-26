@@ -270,6 +270,27 @@ final class FolderSafetyTests: XCTestCase {
         XCTAssertTrue(Optional(composed).hasSameSpelling(as: composed))
     }
 
+    /// `BookFolder.canRename(to:from:)` is the one rule for Mac and iPhone
+    /// Rename Folder: untouched names (even an older decomposed one) stay
+    /// disabled, typing the composed form enables Rename, typing a decomposed
+    /// accent over an already-composed name stays disabled because
+    /// `normalizedName` saves NFC, and spaces or invalid names stay disabled
+    /// (B339).
+    func testCanRenameAcceptsNewSpellingAndKeepsUnchangedDisabled() {
+        let composed = "Caf\u{00E9}"
+        let decomposed = "Cafe\u{0301}"
+
+        XCTAssertFalse(BookFolder.canRename(to: decomposed, from: decomposed), "opening on an old decomposed name has nothing typed yet")
+        XCTAssertTrue(BookFolder.canRename(to: composed, from: decomposed), "typing the composed form re-spells the old folder")
+        XCTAssertFalse(BookFolder.canRename(to: composed, from: composed))
+        XCTAssertFalse(BookFolder.canRename(to: decomposed, from: composed), "normalizedName saves NFC, matching the stored name")
+        XCTAssertFalse(BookFolder.canRename(to: "Fiction  ", from: "Fiction"))
+        XCTAssertTrue(BookFolder.canRename(to: "fiction", from: "Fiction"))
+        XCTAssertFalse(BookFolder.canRename(to: "", from: "Fiction"))
+        XCTAssertFalse(BookFolder.canRename(to: "Notes.tmb", from: "Fiction"))
+        XCTAssertFalse(BookFolder.canRename(to: "All Books", from: "Fiction"))
+    }
+
     /// Moving beside an equivalent name is refused only where the volume
     /// ignores case, and a refused move changes nothing.
     func testMoveRejectsEquivalentNamesAtTheDestinationOnlyWhereCaseIsIgnored() throws {
