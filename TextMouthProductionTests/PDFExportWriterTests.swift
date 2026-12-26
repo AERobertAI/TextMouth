@@ -362,18 +362,23 @@ final class PDFExportWriterTests: XCTestCase {
         let hebrew = "\u{5E9}\u{5DC}\u{5D5}\u{5DD} \u{5E2}\u{5D5}\u{5DC}\u{5DD} abc 123 \u{5D8}\u{5D5}\u{5D1}"
         let arabic = "\u{645}\u{631}\u{62D}\u{628}\u{627} \u{628}\u{627}\u{644}\u{639}\u{627}\u{644}\u{645}"
         let long = String(repeating: hebrew + ". ", count: 40)
+        let latin = "Left to right, and on to its end."
+        let opening = "TextMouth \u{5D4}\u{5D5}\u{5D0} \u{5D8}\u{5D5}\u{5D1}."
+        let quoting = "Left to right, then \u{5E2}\u{5D5}\u{5DC}\u{5DD}, then left again."
         let blocks: [ExportBlock] = [
             .heading(ExportHeading(level: 1, runs: [ExportRun("\u{5E9}\u{5DC}\u{5D5}\u{5DD}")], id: "heading")),
             .paragraph([ExportRun(hebrew)]),
             .paragraph([ExportRun(arabic)]),
             .paragraph([ExportRun(long)]),
-            .paragraph([ExportRun("Left to right, then \u{5E2}\u{5D5}\u{5DC}\u{5DD}, then left again.")]),
+            .paragraph([ExportRun(latin)]),
+            .paragraph([ExportRun(opening)]),
+            .paragraph([ExportRun(quoting)]),
         ]
         let (url, pdf) = try export(ExportDocument(book: ExportBookDetails(title: "\u{5E9}\u{5DC}\u{5D5}\u{5DD}", language: "he"), blocks: blocks))
 
         XCTAssertEqual(pdf.problems, [])
         XCTAssertEqual(pdf.language, "he")
-        XCTAssertEqual(pdf.document.children.map(\.role), ["H1", "P", "P", "P", "P"])
+        XCTAssertEqual(pdf.document.children.map(\.role), ["H1", "P", "P", "P", "P", "P", "P"])
         XCTAssertEqual(pdf.document.children.map { words($0.text) }, blocks.map { words($0.plainText) })
         XCTAssertEqual(pdf.document.children.first?.text, "\u{5E9}\u{5DC}\u{5D5}\u{5DD}")
         XCTAssertEqual(pdf.outline.map(\.title), ["\u{5E9}\u{5DC}\u{5D5}\u{5DD}"])
@@ -381,9 +386,39 @@ final class PDFExportWriterTests: XCTestCase {
         XCTAssertEqual(pdf.document.children.dropFirst().first?.children.first?.actualText, hebrew)
         // Apple's engine asks the glyphs all the same: drawn from left to right, a line is a line to it, and not one for each word.
         let copied = try XCTUnwrap(PDFDocument(url: url)?.string)
-        for phrase in ["\u{5E9}\u{5DC}\u{5D5}\u{5DD} \u{5E2}\u{5D5}\u{5DC}\u{5DD}", arabic, "Left to right, then \u{5E2}\u{5D5}\u{5DC}\u{5DD}, then left again."] {
+        for phrase in ["\u{5E9}\u{5DC}\u{5D5}\u{5DD} \u{5E2}\u{5D5}\u{5DC}\u{5DD}", arabic, latin, opening, quoting] {
             XCTAssertTrue(copied.contains(phrase), "PDFKit copies \(phrase) out of: \(copied)")
         }
+    }
+
+    /// A book in a language written from right to left is set from the right: a
+    /// paragraph in English too, a list's mark to the right of its item, and a
+    /// table's first column the right one. A book in English is set from the left.
+    func testABookWrittenFromTheRightIsSetFromTheRight() throws {
+        let list = ExportList(isOrdered: true, start: 7, depth: 0, items: [ExportListItem(blocks: [.paragraph([ExportRun("item")])])])
+        let blocks: [ExportBlock] = [
+            .paragraph([ExportRun("opening")]), .list(list), .table(ExportTable(rows: [["first", "second"]], hasHeaderRow: false)),
+        ]
+        /// How far from the page's left edge each word stands in the PDF of a book in `language`.
+        func places(language: String) throws -> (opening: CGFloat, mark: CGFloat, item: CGFloat, first: CGFloat, second: CGFloat) {
+            let document = ExportDocument(book: ExportBookDetails(title: "Sides", language: language), blocks: blocks)
+            let (url, pdf) = try export(document, named: language)
+            XCTAssertEqual(pdf.problems, [])
+            let drawn = try XCTUnwrap(PDFDocument(url: url))
+            func place(of word: String) throws -> CGFloat {
+                let found = try XCTUnwrap(drawn.findString(word, withOptions: []).first, word)
+                return found.bounds(for: try XCTUnwrap(found.pages.first)).minX
+            }
+            return try (place(of: "opening"), place(of: "7"), place(of: "item"), place(of: "first"), place(of: "second"))
+        }
+        let english = try places(language: "en")
+        XCTAssertEqual(english.opening, 72, accuracy: 2)
+        XCTAssertLessThan(english.mark, english.item)
+        XCTAssertLessThan(english.first, english.second)
+        let hebrew = try places(language: "he")
+        XCTAssertGreaterThan(hebrew.opening, 480)
+        XCTAssertGreaterThan(hebrew.mark, hebrew.item)
+        XCTAssertGreaterThan(hebrew.first, hebrew.second)
     }
 
     /// The characters copy out right: a ligature's glyph as its letters,

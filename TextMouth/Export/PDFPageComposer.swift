@@ -103,6 +103,10 @@ final class PDFPageComposer {
     private let context: CGContext
     /// Checked between blocks, rows, and pages.
     private let cancellation: BookExportCancellation
+    /// Whether the book's language is written from right to left, which sets its
+    /// pages from the right: its paragraphs' edge, its lists' marks, and its
+    /// tables' first columns.
+    private let isRightToLeft: Bool
     /// The structure of what has been drawn.
     private var structure = PDFStructure()
     /// The headings drawn so far.
@@ -145,8 +149,8 @@ final class PDFPageComposer {
         var text: String
         /// The label's element.
         var element: Int
-        /// Where its left edge is.
-        var x: CGFloat
+        /// Where its outer edge is: its left one, or its right one in a book set from the right.
+        var edge: CGFloat
     }
 
     /// What tells one font from another.
@@ -235,7 +239,10 @@ final class PDFPageComposer {
         guard let context = CGContext(url as CFURL, mediaBox: &box, information as CFDictionary) else {
             throw PDFExportError(detail: "Core Graphics made no PDF context") // l10n: no (log text)
         }
-        let composer = PDFPageComposer(context: context, cancellation: cancellation)
+        let composer = PDFPageComposer(
+            context: context, cancellation: cancellation,
+            isRightToLeft: document.book.knownLanguage.map(ExportTextDirection.isRightToLeft) ?? false
+        )
         // The file is ended however the drawing ends, so nothing is left open.
         defer {
             composer.endPage()
@@ -250,9 +257,10 @@ final class PDFPageComposer {
     }
 
     /// A composer that draws into `context`.
-    private init(context: CGContext, cancellation: BookExportCancellation) {
+    private init(context: CGContext, cancellation: BookExportCancellation, isRightToLeft: Bool) {
         self.context = context
         self.cancellation = cancellation
+        self.isRightToLeft = isRightToLeft
     }
 
     /// Draws the title heading and every block of `document`. A document
@@ -359,7 +367,7 @@ final class PDFPageComposer {
     // MARK: Blocks
 
     /// Draws `blocks`, one under another, as kids of `parent`, set `indent`
-    /// points in from the left margin.
+    /// points in from the margin where their lines begin.
     private func draw(_ blocks: [ExportBlock], in parent: Int, indent: CGFloat) throws {
         for block in blocks {
             try cancellation.checkCancelled()
@@ -373,7 +381,7 @@ final class PDFPageComposer {
     /// Draws one block as a kid of `parent`.
     private func draw(_ block: ExportBlock, in parent: Int, indent: CGFloat) throws {
         let width = PDFPageLook.textWidth - indent
-        let left = PDFPageLook.margin + indent
+        let left = PDFPageLook.margin + (isRightToLeft ? 0 : indent)
         switch block {
         case .heading(let heading):
             let level = WordProcessorLook.headingLevel(heading.level)
@@ -412,7 +420,9 @@ final class PDFPageComposer {
                 let itemElement = structure.addElement(.listItem, in: listElement)
                 let label = structure.addElement(.label, in: itemElement)
                 let body = structure.addElement(.listBody, in: itemElement)
-                pendingLabel = PendingLabel(text: WordProcessorLook.mark(of: number, in: list), element: label, x: left)
+                pendingLabel = PendingLabel(
+                    text: WordProcessorLook.mark(of: number, in: list), element: label, edge: isRightToLeft ? left + width : left
+                )
                 try draw(item.blocks, in: body, indent: indent + PDFPageLook.listStep)
                 // An item with nothing to read still shows its mark.
                 try drawPendingLabel()
@@ -511,6 +521,10 @@ final class PDFPageComposer {
                 )[...]
             }
         }
+        /// The left edge of the column `column`.
+        func edge(of column: Int) -> CGFloat {
+            left + CGFloat(isRightToLeft ? columnCount - 1 - column : column) * columnWidth
+        }
         /// The height of a row of `cells`: its tallest cell's, or a line's when they are all empty.
         func rowHeight(of cells: [ArraySlice<Item>]) -> CGFloat {
             let tallest = cells.map { $0.reduce(0) { $0 + $1.height } }.max() ?? 0
@@ -524,7 +538,7 @@ final class PDFPageComposer {
                 let cell = structure.addElement(isHeader ? .headerCell : .dataCell, in: row, attribute: isHeader ? .columnHeader : nil)
                 var top = y - padding
                 for item in items {
-                    draw(item, owner: cell, left: left + CGFloat(column) * columnWidth + padding, top: top)
+                    draw(item, owner: cell, left: edge(of: column) + padding, top: top)
                     top -= item.height
                 }
             }
@@ -532,7 +546,7 @@ final class PDFPageComposer {
             openArtifact()
             context.setLineWidth(0.5)
             for column in cells.indices {
-                context.stroke(CGRect(x: left + CGFloat(column) * columnWidth, y: y - height, width: columnWidth, height: height))
+                context.stroke(CGRect(x: edge(of: column), y: y - height, width: columnWidth, height: height))
             }
             closeMark()
             y -= height
@@ -709,12 +723,13 @@ final class PDFPageComposer {
     /// content of its label element.
     private func draw(_ label: PendingLabel, baseline: CGFloat) {
         let line = CTLineCreateWithAttributedString(NSAttributedString(
-            string: label.text, attributes: attributes(font: font(TextStyle()), segment: 0)
+            string: label.text, attributes: attributes(font: font(TextStyle()), segment: 0, isFromTheRight: isRightToLeft)
         ))
         openContent(of: label.element)
         openMark?.text += label.text
         context.setFillColor(Self.textColor)
-        context.textPosition = CGPoint(x: label.x, y: baseline)
+        let width = isRightToLeft ? CTLineGetTypographicBounds(line, nil, nil, nil) : 0
+        context.textPosition = CGPoint(x: label.edge - CGFloat(width), y: baseline)
         CTLineDraw(line, context)
         closeMark()
     }
@@ -742,13 +757,16 @@ final class PDFPageComposer {
     /// of text, and each picture, no taller than `tallest`, between them. A
     /// picture whose file cannot be read any more is its words.
     private func inlineItems(of runs: [ExportRun], style: TextStyle, width: CGFloat, tallest: CGFloat) -> [Item] {
+        let isFromTheRight = isWrittenFromTheRight(runs.plainText)
         var items: [Item] = []
         let text = NSMutableAttributedString()
         var segments: [LinkSegment?] = []
         /// Lays out the text gathered so far, and begins anew.
         func flushText() {
             // A copy: the lines keep their text after the gathering begins anew.
-            items += lines(of: NSAttributedString(attributedString: text), segments: segments, width: width)
+            items += lines(
+                of: NSAttributedString(attributedString: text), segments: segments, width: width, isFromTheRight: isFromTheRight
+            )
             text.setAttributedString(NSAttributedString())
         }
         for group in runs.linkGroups {
@@ -774,7 +792,7 @@ final class PDFPageComposer {
                 )
                 text.append(NSAttributedString(
                     string: run.text.replacingOccurrences(of: "\n", with: Self.lineSeparator),
-                    attributes: attributes(font: font(key), segment: segments.count - 1)
+                    attributes: attributes(font: font(key), segment: segments.count - 1, isFromTheRight: isFromTheRight)
                 ))
             }
         }
@@ -782,12 +800,11 @@ final class PDFPageComposer {
         return items
     }
 
-    /// The lines `text` breaks into in `width`. Text that opens with a letter
-    /// written from the right is set against the right edge.
-    private func lines(of text: NSAttributedString, segments: [LinkSegment?], width: CGFloat) -> [Item] {
+    /// The lines `text` breaks into in `width`, set against the right edge
+    /// when it, or the book, is written from there.
+    private func lines(of text: NSAttributedString, segments: [LinkSegment?], width: CGFloat, isFromTheRight: Bool) -> [Item] {
         guard text.length > 0 else { return [] }
         let piece = TextPiece(string: NSString(string: text.string), segments: segments)
-        let isFromTheRight = ExportTextDirection.opensFromTheRight(text.string)
         let typesetter = CTTypesetterCreateWithAttributedString(text)
         var items: [Item] = []
         var start = 0
@@ -796,7 +813,7 @@ final class PDFPageComposer {
             let line = CTTypesetterCreateLine(typesetter, CFRange(location: start, length: count))
             var (ascent, descent, leading): (CGFloat, CGFloat, CGFloat) = (0, 0, 0)
             _ = CTLineGetTypographicBounds(line, &ascent, &descent, &leading)
-            let offset = isFromTheRight ? CGFloat(CTLineGetPenOffsetForFlush(line, 1, Double(width))) : 0
+            let offset = isFromTheRight || isRightToLeft ? CGFloat(CTLineGetPenOffsetForFlush(line, 1, Double(width))) : 0
             items.append(Item(
                 content: .line(line, piece: piece, ascent: ascent, descent: descent, offset: offset),
                 height: ((ascent + descent + leading) * 1.2).rounded(.up)
@@ -807,13 +824,38 @@ final class PDFPageComposer {
     }
 
     /// The attributes of text in `font` that is the segment `segment` of its
-    /// piece. Its colour is the context's, which the drawing sets.
-    private func attributes(font: CTFont, segment: Int) -> [NSAttributedString.Key: Any] {
+    /// piece, in a paragraph that goes from right to left or from left to
+    /// right. Its colour is the context's, which the drawing sets.
+    private func attributes(font: CTFont, segment: Int, isFromTheRight: Bool = false) -> [NSAttributedString.Key: Any] {
         [
             NSAttributedString.Key(kCTFontAttributeName as String): font,
             NSAttributedString.Key(kCTForegroundColorFromContextAttributeName as String): true,
+            NSAttributedString.Key(kCTParagraphStyleAttributeName as String): isFromTheRight ? rightToLeftStyle : leftToRightStyle,
             Self.segmentAttribute: segment,
         ]
+    }
+
+    /// Whether `text` goes from right to left: by its first letter, but in a
+    /// book written from there when a third of its letters are, or when it has
+    /// none: a sentence there may begin with a name in Latin letters, and one in
+    /// English quote a word. Set the other way, its words are read in another order.
+    private func isWrittenFromTheRight(_ text: String) -> Bool {
+        guard isRightToLeft else { return ExportTextDirection.opensFromTheRight(text) }
+        let letters = text.unicodeScalars.lazy.filter(\.properties.isAlphabetic)
+        return letters.filter(\.isWrittenFromTheRight).count * 3 >= letters.count
+    }
+
+    /// The paragraph styles of the two directions.
+    private let leftToRightStyle = PDFPageComposer.paragraphStyle(.leftToRight)
+    private let rightToLeftStyle = PDFPageComposer.paragraphStyle(.rightToLeft)
+
+    /// The style of a paragraph that goes in `direction`, whichever way its first letter is written.
+    private static func paragraphStyle(_ direction: CTWritingDirection) -> CTParagraphStyle {
+        withUnsafeBytes(of: direction) { value in
+            guard let address = value.baseAddress else { return CTParagraphStyleCreate(nil, 0) }
+            var setting = CTParagraphStyleSetting(spec: .baseWritingDirection, valueSize: value.count, value: address)
+            return CTParagraphStyleCreate(&setting, 1)
+        }
     }
 
     /// The room a line of `font` takes.
