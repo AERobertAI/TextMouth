@@ -497,14 +497,14 @@ final class BrailleExportSignsTests: XCTestCase {
             ("t-square", ";T-SQU>E"), ("Triple-A", ",TRIPLE-;,A"), ("A-team", ";,A-T1M"), ("X-ray", ";,X-RAY"), ("A-Z", ";,A-;,Z"), ("O-rings", ";,O-R+S"),
             // Words.
             ("three-a-day", "?REE-A-\"D"), ("A-hunting", ",A-HUNT+"), ("I-told-you-so", ",I-TOLD-Y-S"),
-            // ⠙ after a letter sign is a "d".
-            ("Much A-do", ",M* ,A-D"),
+            // ⠙ after a letter sign is a "d", and ⠡ is "ch". "A-LIKE" was "A-L" (B324).
+            ("Much A-do", ",M* ,A-D"), ("A-child", ",A-*"),
         ]
-        try assertWrites(joined + [("the letters a-j", "! LRS ;A-;J"), ("b-1", ";B-#A"), ("a-1", ";A-#A")], contracted)
+        try assertWrites(joined + [("the letters a-j", "! LRS ;A-;J"), ("b-1", ";B-#A"), ("a-1", ";A-#A"), ("A-LIKE", ",,A-L")], contracted)
         try assertWrites([("c/o", "C_/O"), ("Mr/s", ",MR_/S"), ("s/he", "S_/HE"), ("I/O", ",I_/,O"), ("item (a)", "ITEM 7A7")], contracted)
         try skipWithoutBritishTables()
         // The rule's own example (5.6.7): macOS's table and liblouis 3.39's differ over "letters", ⠇⠗⠎ (8.7.2) and spelled out.
-        try assertWrites(joined + [("Folio 60 b-d", ",FOLIO #FJ ;B-;D"), ("a/c", ";A_/;C"), ("I/O", ";,I_/;,O"), ("(a)", "7;A7"), ("(I)", "7;,I7")], british)
+        try assertWrites(joined + [("Folio 60 b-d", ",FOLIO #FJ ;B-;D"), ("a/c", ";A_/;C"), ("I/O", ";,I_/;,O"), ("(a)", "7;A7"), ("(I)", "7;,I7"), ("A-LIKE", ",A-,,L")], british)
     }
 
     // MARK: - Ellipses and Fractions

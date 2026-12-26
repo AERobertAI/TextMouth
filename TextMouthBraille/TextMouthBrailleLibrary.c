@@ -5487,13 +5487,14 @@ is_letter_with_s(const widechar *print, print_piece word, const capital_range *c
 			(print[word.i + 2] | 0x20) == 's' && before != '/' && (begins_word(before) || before == '"');
 }
 
-/* Whether the word that a hyphen joins to `word` has one cell, a letter's, in the contracted braille `t`, "A-do" ⠠⠁⠤⠙:
-   after a letter sign it would be that letter. */
+/* Whether the word that a hyphen joins to `word` has one cell, a letter's or "ch" and the like, in the contracted braille `t`,
+   "A-do" ⠠⠁⠤⠙ and "A-LIKE" ⠠⠠⠁⠤⠇: after a letter sign it would be that letter, or those two. */
 static int
 is_joined_to_word_sign(const widechar *print, int count, const translation *t, print_piece word) {
 	int sign = word.end + 1;
-	if (word.next + 2 >= count || !is_print_letter(print[word.next + 2]) || sign >= t->length || t->chars[word.end] != CELL_36 ||
-			!is_letter_cell(t->chars[sign])) return 0;
+	if (word.next + 2 >= count || !is_print_letter(print[word.next + 2]) || word.end >= t->length || t->chars[word.end] != CELL_36) return 0;
+	while (sign < t->length && t->chars[sign] == CELL_6) sign++;
+	if (sign >= t->length || !(is_letter_cell(t->chars[sign]) || digraph_letters(t->chars[sign]) != NULL)) return 0;
 	/* Only marks after it, and no "ea" and "m" as in "A-team" ⠠⠁⠤⠞⠂⠍. */
 	for (sign++; sign < t->length && t->chars[sign] != CELL_BLANK && t->chars[sign] != CELL_36; sign++)
 		if (is_upper_sign(t->chars[sign])) return 0;
