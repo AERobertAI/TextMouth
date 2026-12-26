@@ -4278,11 +4278,21 @@ enum FileImportService {
         }
         // A BARD index alone gets the same folder advice as an EPUB index.
         types.append(UTType(importedAs: "com.textmouth.bopf-package", conformingTo: .xml))
-        // Offer corrections alongside WavPack, and explicitly declare both
-        // playlist types for providers that cannot infer them by extension.
-        types.append(UTType(importedAs: "com.textmouth.wavpack-correction", conformingTo: .data))
-        types.append(UTType(importedAs: "com.textmouth.pls-playlist", conformingTo: .plainText))
-        types.append(UTType(importedAs: "com.textmouth.xspf-playlist", conformingTo: .xml))
+        // importedAs may substitute another player's preferred type (B305).
+        // A provider can still send our declared type. Offer both, including
+        // the type identified by extension before registration has finished.
+        let companions: [(String, String, UTType)] = [
+            ("com.textmouth.wavpack-correction", "wvc", .data),
+            ("com.textmouth.pls-playlist", "pls", .plainText),
+            ("com.textmouth.xspf-playlist", "xspf", .xml),
+        ]
+        for (identifier, ext, parent) in companions {
+            let candidates: [UTType?] = [
+                UTType(importedAs: identifier, conformingTo: parent),
+                UTType(identifier), UTType(filenameExtension: ext),
+            ]
+            for case let type? in candidates where !types.contains(type) { types.append(type) }
+        }
         #if os(iOS)
         // A later volume of an older-named RAR set, sent by another app (B281).
         types.append(UTType(importedAs: "com.textmouth.rar-volume", conformingTo: .data))
@@ -4328,8 +4338,6 @@ enum FileImportService {
         if let playlist = UTType("public.m3u-playlist") {
             types.append(playlist)
         }
-        // PLS and XSPF playlists, read the same way (FMT12).
-        types.append(contentsOf: ["pls", "xspf"].compactMap { UTType(filenameExtension: $0) })
         // Cue sheets, imported as an audiobook of the files they name with
         // a heading per track (FMT24). macOS declares no type for .cue; the
         // app imports one in Info.plist, and `importedAs` returns it whether

@@ -325,6 +325,13 @@ final class IOSInfoPlistTests: XCTestCase {
             ("XSPF Playlist", "com.textmouth.xspf-playlist", "xspf", "public.xml"),
             ("WavPack Correction", "com.textmouth.wavpack-correction", "wvc", "public.data"),
         ]
+        // importedAs is free to substitute another player's preferred type.
+        // A provider may present either identifier to the picker.
+        for (name, identifier, ext, _) in formats {
+            let preferred = try XCTUnwrap(UTType(filenameExtension: ext), ext)
+            XCTAssertTrue(supported.contains(preferred.identifier), name)
+            XCTAssertTrue(supported.contains(identifier), name)
+        }
         for plist in try [macPlist(), iosPlist()] {
             let documents = try documentTypes(of: plist)
             let types = try imported(in: plist)
@@ -338,7 +345,6 @@ final class IOSInfoPlistTests: XCTestCase {
                 XCTAssertEqual(declaration["UTTypeConformsTo"] as? [String], [parent], name)
                 let tags = try XCTUnwrap(declaration["UTTypeTagSpecification"] as? [String: Any], name)
                 XCTAssertEqual(tags["public.filename-extension"] as? [String], [ext], name)
-                XCTAssertTrue(supported.contains(identifier), name)
             }
         }
     }
