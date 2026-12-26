@@ -22,6 +22,7 @@ struct EmailPart {
     let body: Data
     let type: Field
     let disposition: Field
+    private let transferEncoding: String
 
     /// Unfold continuation lines before decoding any encoded words. Retain
     /// the first occurrence only. The limit includes ignored headers too.
@@ -54,7 +55,8 @@ struct EmailPart {
         self.fields = fields
         self.body = rest
         self.type = Field(fields["content-type"] ?? defaultType)
-        self.disposition = Field(fields["content-disposition"] ?? "")
+        self.disposition = Field(fields["content-disposition"] ?? "", ignoringComments: false)
+        self.transferEncoding = Field(fields["content-transfer-encoding"] ?? "").token
     }
 
     /// Consume one CRLF or LF line without copying the remainder. Limit the
@@ -131,14 +133,13 @@ struct EmailPart {
 
     /// Only these transfer encodings allocate a decoded enclosure.
     var hasTransferEncoding: Bool {
-        let kind = fields["content-transfer-encoding"]?.lowercased()
-        return kind == "base64" || kind == "quoted-printable"
+        transferEncoding == "base64" || transferEncoding == "quoted-printable"
     }
 
     /// Do not read a cut-off base64 message as though it were complete.
     /// An attachment never gets this far, whatever its transfer encoding.
     func decodedBody() throws -> Data {
-        switch fields["content-transfer-encoding"]?.lowercased() {
+        switch transferEncoding {
         case "base64":
             let compact = body.filter { $0 != 32 && $0 != 9 && $0 != 10 && $0 != 13 }
             guard compact.count.isMultiple(of: 4), let decoded = Data(base64Encoded: compact) else {
@@ -183,29 +184,38 @@ struct EmailPart {
         let token: String
         private var parameters: [String: String] = [:]
 
-        /// Split only outside quotes, taking quoted pairs literally.
-        init(_ value: String) {
+        /// Split outside quotes and nested comments. RFC 2045 allows
+        /// comments in type and transfer headers, except inside quotes.
+        init(_ value: String, ignoringComments: Bool = true) {
             var pieces: [String] = []
             var piece = ""
             var quoted = false
             var escaped = false
-            for character in value {
+            var commentDepth = 0
+            for character in value.unicodeScalars {
                 if escaped {
-                    piece.append(character)
+                    if commentDepth == 0 { piece.unicodeScalars.append(character) }
                     escaped = false
-                } else if quoted && character == "\\" {
+                } else if (quoted || commentDepth > 0) && character == "\\" {
                     escaped = true
+                } else if ignoringComments && !quoted && character == "(" {
+                    commentDepth += 1
+                } else if commentDepth > 0 {
+                    if character == ")" { commentDepth -= 1 }
                 } else if character == "\"" {
                     quoted.toggle()
                 } else if !quoted && character == ";" {
                     pieces.append(piece)
                     piece = ""
+                } else if !quoted && pieces.isEmpty && (character == " " || character == "\t") {
+                    // Folding and comments may separate the type, slash and subtype.
+                    continue
                 } else {
-                    piece.append(character)
+                    piece.unicodeScalars.append(character)
                 }
             }
             pieces.append(piece)
-            token = pieces[0].trimmingCharacters(in: .whitespaces).lowercased()
+            token = pieces[0].lowercased()
             for piece in pieces.dropFirst() {
                 guard let equals = piece.firstIndex(of: "=") else { continue }
                 let key = piece[..<equals].trimmingCharacters(in: .whitespaces).lowercased()

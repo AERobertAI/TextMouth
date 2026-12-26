@@ -7,6 +7,25 @@ import XCTest
 
 /// All messages are written here. No mail account or external file is used.
 final class EmailParserTests: XCTestCase {
+    /// A comment is neither a boundary suffix nor a transfer encoding.
+    /// Parentheses in the quoted boundary itself remain literal.
+    func testCommentsInMIMEHeaders() throws {
+        let source = """
+        Subject: Arrival
+        Content-Type: multipart/mixed; boundary="x(y)" (outer (mail); boundary=z)
+
+        --x(y)
+        Content-Type: text (words) / plain
+        Content-Transfer-Encoding: base64 (wrapped)
+
+        SGVsbG8=
+        --x(y)--
+        """
+        let text = allText(of: try EmailParser.parse(url: file(source)))
+        XCTAssertTrue(text.contains("Hello"), text)
+        XCTAssertFalse(text.contains("SGVsbG8="), text)
+    }
+
     /// Routing headers are ignored, including folded lines. A sender may
     /// use a seven-bit Japanese character set that also looks like UTF-8.
     func testRoutingHeadersAndSevenBitText() throws {
