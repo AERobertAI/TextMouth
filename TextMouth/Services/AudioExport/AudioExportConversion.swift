@@ -57,8 +57,33 @@ struct AudioExportSource: Equatable, Sendable {
     struct Track: Equatable, Sendable {
         /// Its path inside `folder`.
         let path: String
-        /// Its size in bytes.
-        let byteCount: Int64
+        /// The item the listener was offered and the version of its contents.
+        private let identity: BookExportService.ItemIdentity?
+        private let stamp: FileStamp?
+
+        /// Collect metadata without reading or downloading any sound.
+        init(path: String, in folder: URL) {
+            self.path = path
+            let url = folder.appendingPathComponent(path)
+            (identity, stamp) = DatalessFiles.withoutDownloading {
+                (BookExportService.ItemIdentity(ofItemAt: url), FileStamp(of: url))
+            }
+        }
+
+        /// The same size for the dialog and the space check.
+        var byteCount: Int64 { stamp?.byteCount ?? 0 }
+
+        /// Refuse another recording at the old name, including a symlink
+        /// or a different track now reachable under the same capitals.
+        func check(at url: URL) throws {
+            guard let current = BookExportService.ItemIdentity(ofItemAt: url),
+                  let contents = FileStamp(of: url) else {
+                throw AudioExportError.missingTrack(url.lastPathComponent)
+            }
+            guard current == identity, contents == stamp else {
+                throw AudioExportError.changedSource(url.lastPathComponent)
+            }
+        }
     }
 
     /// One heading: its title, the number of the track it begins in, counted

@@ -231,6 +231,32 @@ final class AudiobookAudioExportTests: XCTestCase {
 
     // MARK: - What Is Refused
 
+    /// The file in the panel can be replaced before Export is pressed.
+    /// A new file of the same size is still a different recording. Neither
+    /// that file nor another track that vanished may be copied as offered.
+    func testAPlainCopyChecksWhatStillOccupiesEachOfferedPath() throws {
+        let world = try makeIntegrationWorld("Audio Replaced")
+        let book = try world.makeSilentAudioBook(title: "Port Fees", trackDurations: [1, 1])
+        let offer = BookExportService.offer(for: book)
+        let first = book.bookFileURL.appendingPathComponent("01.wav")
+        var bytes = try Data(contentsOf: first)
+        guard let last = bytes.indices.last else { return XCTFail("The sample was empty") }
+        bytes[last] ^= 1
+        try bytes.write(to: first, options: .atomic)
+        try FileManager.default.removeItem(at: book.bookFileURL.appendingPathComponent("02.wav"))
+        let folder = try makeSandboxDirectory("Audio Replaced Result")
+
+        let outcome = BookExportService.export([offer], kinds: [.audio], to: folder)
+
+        XCTAssertEqual(outcome.failures.map(\.reason), [
+            AudioExportError.changedSource("01.wav").localizedDescription,
+            AudioExportError.missingTrack("02.wav").localizedDescription,
+        ])
+        XCTAssertTrue(outcome.exported.isEmpty)
+        XCTAssertTrue(try names(in: folder).isEmpty)
+        XCTAssertEqual(try Data(contentsOf: first), bytes)
+    }
+
     /// Two tracks that each decode less than 0.2 seconds short can add
     /// up to more than the book may lose. Their padding used to hide the
     /// loss from the length check. Even a very short track must decode.

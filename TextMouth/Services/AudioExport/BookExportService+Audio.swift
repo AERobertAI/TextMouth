@@ -128,7 +128,7 @@ extension BookExportService {
             let starts = try index.map { try headingStarts(of: $0, audio: audio, access: access) } ?? []
             return AudioExportSource(
                 folder: package,
-                tracks: [AudioExportSource.Track(path: audio.lastPathComponent, byteCount: byteCount(of: audio))],
+                tracks: [AudioExportSource.Track(path: audio.lastPathComponent, in: package)],
                 headings: zip(index?.chapters ?? [], starts).map { AudioExportSource.Heading(title: $0.title, track: 0, start: $1) },
                 title: title
             )
@@ -139,7 +139,7 @@ extension BookExportService {
         if conversion.track == nil, let missing = missingTracks(listed: listed, index: index).first {
             throw AudioExportError.missingTrack((missing as NSString).lastPathComponent)
         }
-        let all = ordered.map { AudioExportSource.Track(path: $0.path, byteCount: byteCount(of: audio.appendingPathComponent($0.path))) }
+        let all = ordered.map { AudioExportSource.Track(path: $0.path, in: audio) }
         // The place of the file's first track among the book's: the one asked for, or the book's first.
         let first = try conversion.track.map { path in
             guard let place = ordered.firstIndex(where: { $0.path == path }) else {

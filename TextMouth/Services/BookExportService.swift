@@ -109,6 +109,8 @@ struct BookExportFile: Equatable, Sendable {
     /// it is made from, which the text comes close to; for spoken audio, 0,
     /// as its size is not known before it is spoken.
     let byteCount: Int64
+    /// For a plain audio copy, what occupied this path when Export opened.
+    var audioTrack: AudioExportSource.Track?
 }
 
 /// One kind of thing one book can export, with the files it is made of.
@@ -595,7 +597,8 @@ enum BookExportService {
         at file: URL, of book: Book, stem: String, isHere: Bool, access: MaintenanceFileAccess
     ) -> BookExportItem? {
         if isHere, !isFolder(file) {
-            return standaloneItem(.audio, files: [copy(file, as: file.lastPathComponent)], access: access)
+            let audio = audioCopy(file.lastPathComponent, in: file.deletingLastPathComponent(), as: file.lastPathComponent)
+            return standaloneItem(.audio, files: [audio], access: access)
         }
         let listed: ListedTracks
         if isHere {
@@ -613,13 +616,23 @@ enum BookExportService {
         let named = exportedTrackNames(listed: listed, index: index)
         let missing = missingTracks(listed: listed, index: index)
         guard !named.isEmpty || !missing.isEmpty else { return nil }
-        let files = named.map { copy(file.appendingPathComponent($0.path), as: $0.name) }
+        let files = named.map { audioCopy($0.path, in: file, as: $0.name) }
         return BookExportItem(
             kind: .audio,
             folderName: stem,
             files: files,
             fileInCloud: files.lazy.compactMap { access.itemInCloud($0.source.url) }.first,
             missingTracks: missing
+        )
+    }
+
+    /// A track for a plain export. The offered file must remain the same
+    /// through the copy even if a sync or edit replaces it in the meantime.
+    private static func audioCopy(_ path: String, in folder: URL, as name: String) -> BookExportFile {
+        let track = AudioExportSource.Track(path: path, in: folder)
+        return BookExportFile(
+            source: .copy(folder.appendingPathComponent(path)), path: name,
+            byteCount: track.byteCount, audioTrack: track
         )
     }
 
@@ -1457,7 +1470,11 @@ enum BookExportService {
             case .copy(let url):
                 // A file, or a folder such as an RTFD package.
                 try writeThroughScratchFile(to: planned.target, cancellation: cancellation, delivery: delivery) { scratch in
-                    try access.read(url) { try FileManager.default.copyItem(at: url, to: scratch) }
+                    try access.read(url) {
+                        try planned.file.audioTrack?.check(at: url)
+                        try FileManager.default.copyItem(at: url, to: scratch)
+                        try planned.file.audioTrack?.check(at: url)
+                    }
                 }
             case .readingText(let markdown, let tables):
                 // The plain text is made of the whole of content.md in memory, as a conversion's walk is.
