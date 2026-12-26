@@ -440,11 +440,12 @@ package enum DAISYAudioConverter {
 
     /// Converts a DAISY book as `convertToAudioBook(from:version:toDirectory:)`
     /// does, and also reports the language its package gives, which the
-    /// import needs to name chapters from the audio (FMT63).
+    /// import needs to name chapters from the audio (FMT63). A nil folder
+    /// asks for just the sections of a book with printed pages (PG14).
     package static func convert(
         from provider: DAISYFileProvider,
         version: DAISYVersion,
-        toDirectory audioDir: URL
+        toDirectory audioDir: URL?
     ) throws -> DAISYAudioConversion {
         switch version {
         case .daisy3:
@@ -452,6 +453,24 @@ package enum DAISYAudioConverter {
         case .daisy202:
             return try convertDAISY202Audio(from: provider, toDirectory: audioDir)
         }
+    }
+
+    /// Reread a converted book's page map, without extracting its tracks
+    /// or opening a single one. Use the import's limits on the listing and
+    /// declared sizes, but require no free space for a second copy (PG14).
+    package static func pageSections(in source: URL) throws -> [AudioSegment] {
+        // Making a ZIP stand-in would unpack the whole recording.
+        guard OwnArchives.kind(ofFileAt: source) == nil else { return [] }
+        try UnlockedSources.refuseIfLocked(at: source)
+        let archive = try UnlockedSources.openArchive(at: source)
+        let limits = ArchiveLimits.current
+        try PackageGuard.admit(archive, limits: PackageLimits(
+            maximumEntries: limits.maximumEntries, maximumInflatedBytes: limits.audioArchiveExpansion
+        ))
+        let provider = try ArchiveFileProvider(wholeArchive: archive, holdingToDeclaredSizes: true)
+        let hasNCC = provider.listFiles().contains { DAISYParser.isNCCFileName(($0 as NSString).lastPathComponent) }
+        let result = try convert(from: provider, version: hasNCC ? .daisy202 : .daisy3, toDirectory: nil)
+        return result.manifest.segments ?? []
     }
 
     /// Detect whether a DAISY package has audio content
@@ -467,7 +486,7 @@ package enum DAISYAudioConverter {
 
     private static func convertDAISY3Audio(
         from provider: DAISYFileProvider,
-        toDirectory audioDir: URL
+        toDirectory audioDir: URL?
     ) throws -> DAISYAudioConversion {
         let allFiles = provider.listFiles()
 
@@ -521,7 +540,7 @@ package enum DAISYAudioConverter {
 
     private static func convertDAISY202Audio(
         from provider: DAISYFileProvider,
-        toDirectory audioDir: URL
+        toDirectory audioDir: URL?
     ) throws -> DAISYAudioConversion {
         let allFiles = provider.listFiles()
 
@@ -587,8 +606,11 @@ package enum DAISYAudioConverter {
         navigationFile: String,
         readingOrder: [String],
         provider: DAISYFileProvider,
-        toDirectory audioDir: URL
+        toDirectory audioDir: URL?
     ) throws -> ([AudioSegment], [EPUBNarration.Phrase]) {
+        // A rereading of the navigation alone is finished if the book
+        // lists no pages. The first import always needs the sections.
+        guard audioDir != nil || !pages.isEmpty else { return ([], []) }
         // Parse each SMIL file a heading starts in, once.
         var parsedFiles: [String: DAISYAudioSMILParser] = [:]
         var playable: [DAISYNavigationReference] = []
@@ -711,6 +733,8 @@ package enum DAISYAudioConverter {
             }
         }
 
+        // A rereading uses the tracks already in the book's package.
+        guard let audioDir else { return (segments, []) }
         // A track that isn't where the book says may still be found here by its
         // name, so only now is it known which the book lacks. The first of them
         // in the order of their paths is named, the same at every import.
@@ -859,7 +883,7 @@ package enum DAISYAudioConverter {
     private static func copyAudioFile(
         from sourcePath: String,
         provider: DAISYFileProvider,
-        toDirectory audioDir: URL,
+        toDirectory audioDir: URL?,
         fileNamesBySourcePath: inout [String: String],
         usedFileNames: inout Set<String>,
         fileManager fm: FileManager
@@ -875,7 +899,11 @@ package enum DAISYAudioConverter {
         usedFileNames.insert(fileName.lowercased())
         fileNamesBySourcePath[sourcePath] = fileName
 
-        try copyIfNeeded(sourcePath, from: provider, to: audioDir.appendingPathComponent(fileName), fileManager: fm)
+        // Even when rereading just the pages, give each track the same
+        // unique name as on import so we can check all the clips against it.
+        if let audioDir {
+            try copyIfNeeded(sourcePath, from: provider, to: audioDir.appendingPathComponent(fileName), fileManager: fm)
+        }
         return fileName
     }
 
