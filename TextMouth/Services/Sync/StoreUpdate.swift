@@ -829,6 +829,9 @@ extension StoreFetch {
     ///   - takesDerivedText: true for an audiobook, whose index comes with its files; false for a text
     ///     book, which this device reads again from its own old text.
     ///   - changesKind: whether the version is of the other kind, text or audio, than the book's row (B250).
+    ///   - openedByOthers: the names in the package of the files, or folders of tracks, that its other books open. One that
+    ///     this version has nothing at stays, for the version tells only of its own book (B342). While it is away the update
+    ///     waits, since only the pointer as it is can bring it back.
     ///   - mayFetch: asked with the bytes to fetch, when there are any, and before with those of each doubtful file
     ///     (`restoreRemnants`); false defers the update.
     ///   - mayReplace: asked last, once every blob is here and before anything in the package changes, since a
@@ -842,7 +845,7 @@ extension StoreFetch {
     ///   track), `.anotherStore`, `.offline`, `.notDownloaded`, `.folderBusy`, `.damaged`, `.laterVersion`, or `UpdateDeferred`.
     func update(
         package: URL, to manifestName: String, takesDerivedText: Bool, changesKind: Bool = false,
-        source: String? = nil,
+        source: String? = nil, openedByOthers: [String] = [],
         mayFetch: @Sendable (_ bytes: Int64) -> Bool = { _ in true },
         mayReplace: @Sendable () async -> Bool = { true }
     ) async throws -> StoreUpdateOutcome {
@@ -894,6 +897,14 @@ extension StoreFetch {
             outcome.changedContent = true
             return outcome
         }
+
+        let names = Set(manifest.files.map { PackageFileNames.topLevelName($0.path) })
+        let left = openedByOthers.filter { other in !names.contains { PackageFileNames.isSource($0, of: other) } }
+        /// Whether the file at `path` is one that another book of the package opens and that this version has nothing for.
+        func isLeft(_ path: String) -> Bool {
+            left.contains { PackageFileNames.isSource(PackageFileNames.topLevelName(path), of: $0) }
+        }
+        guard !pointer.files.contains(where: { !$0.onThisDevice && isLeft($0.path) }) else { throw UpdateDeferred() }
 
         let fork = try await beforeFork(to: manifest, named: manifestName, from: pointer)
         let setAside = try await filesBeforeSetAside(by: manifest, from: pointer)
@@ -948,6 +959,7 @@ extension StoreFetch {
                 return found
             }
             plan.keepIncoming += incoming.conflicts
+            plan.remove.removeAll(where: isLeft)
             // Of a file to keep that a power cut emptied (B174), the store still has the bytes.
             if shared != nil {
                 for known in pointer.files where plan.keepLocal[known.path] == known.sha256

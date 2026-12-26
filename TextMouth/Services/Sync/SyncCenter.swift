@@ -1658,6 +1658,11 @@ struct SyncCenterEnvironment {
                 lacksRoom.withLock { $0 = !fits }
                 return fits
             }
+            // What the other books of its package open. Not that of one that takes the new file along with this book, as
+            // `syncDidUpdateContent` has it do (B342).
+            let opened = host.library.booksInPackage(of: id).dropFirst().filter { other in
+                update.content.format != book.format || other.format != book.format || other.fileInPackage != book.fileInPackage
+            }.map(\.fileInPackage)
             // Asked again once the files are here: the book may have been opened meanwhile.
             let mayReplace: @Sendable () async -> Bool = { [weak self] in
                 await self?.mayReplaceFiles(of: id, with: engine) ?? false
@@ -1681,7 +1686,7 @@ struct SyncCenterEnvironment {
                     return try await fetch.update(
                         package: package.url, to: update.content.manifest, takesDerivedText: takesDerivedText,
                         changesKind: takesDerivedText != book.format.isAudio,
-                        source: book.bookFileURL.lastPathComponent, mayFetch: mayFetch, mayReplace: mayReplace
+                        source: book.bookFileURL.lastPathComponent, openedByOthers: opened, mayFetch: mayFetch, mayReplace: mayReplace
                     )
                 }
                 // Asked once more: Replace Existing can have put another package in its place as the files moved in. The
@@ -1805,10 +1810,10 @@ struct SyncCenterEnvironment {
     }
 
     /// Whether sync is on, the library may sync, and the book `id` is not in use (open, edited, exported,
-    /// transcribed, downloading).
+    /// transcribed, downloading), nor any other book with the same package, whose files are the same (B342).
     private func isFree(_ id: UUID) -> Bool {
-        guard status.isOn, let host, host.maySyncNow else { return false }
-        return !host.isBookBusyForSync(id)
+        guard status.isOn, let host, host.maySyncNow, !host.isBookBusyForSync(id) else { return false }
+        return !host.library.booksInPackage(of: id).dropFirst().contains { host.isBookBusyForSync($0.id) }
     }
 
     // MARK: Fetching a book
