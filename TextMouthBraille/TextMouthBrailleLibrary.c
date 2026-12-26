@@ -8433,6 +8433,35 @@ add_rules(const char *table) {
 	return 1;
 }
 
+/*
+ * Hungarian Braille Committee, Magyar nagy rövid írás szabálykönyv, "16 egyjegyű rövidítés"
+ * (https://liblouis.io/braille-specs/hungarian/). The list of exceptions combines two
+ * one-cell words, e.g. cs (csak) and i (is) for csakis. The table reads those two cells as
+ * the whole word even inside "kicsi", "csiga" and "kacsint". Correct only such expansions,
+ * after the table has read its longer forms (e.g. csakilyen) and separated the article.
+ * In "dehogyis" and "dehogynem" the first two cells really do mean "dehogy" (B317).
+ */
+static int
+add_reading_rules(const char *table) {
+	static const char *const hungarian[] = {
+		/* In a correct rule _$l looks back one letter, $l after the brackets looks ahead one. */
+#define AFTER_LETTER(word, letters) "nofor correct _$l[\"" word "\"] \"" letters "\""
+#define WITHIN_WORD(word, letters) AFTER_LETTER(word, letters), "nofor correct [\"" word "\"]$l \"" letters "\""
+		WITHIN_WORD("csakis", "csi"), WITHIN_WORD("CSAKIS", "CSI"),
+		WITHIN_WORD("csak\\x00EDgy", "cs\\x00ED"), WITHIN_WORD("CSAK\\x00CDGY", "CS\\x00CD"),
+		WITHIN_WORD("csak\\x00FAgy", "cs\\x00FA"), WITHIN_WORD("CSAK\\x00DAGY", "CS\\x00DA"),
+		AFTER_LETTER("nemcsak", "ncs"), AFTER_LETTER("NEMCSAK", "NCS"),
+		AFTER_LETTER("nemde", "nd"), AFTER_LETTER("NEMDE", "ND"),
+		AFTER_LETTER("dehogy", "dh"), AFTER_LETTER("DEHOGY", "DH"),
+#undef WITHIN_WORD
+#undef AFTER_LETTER
+	};
+	if (strcmp(table_name(table), "hu-hu-g2.ctb") != 0) return 1;
+	for (size_t i = 0; i < sizeof hungarian / sizeof hungarian[0]; i++)
+		if (!lou_compileString(table, hungarian[i])) return 0;
+	return 1;
+}
+
 /* MARK: - The interface (include/TextMouthBrailleLibrary.h) */
 
 /*
@@ -8440,10 +8469,13 @@ add_rules(const char *table) {
  */
 int
 tmb_load_table(const char *table, tmb_mode mode) {
-	int is_read = mode == TMB_MODE_BACK || mode == TMB_MODE_BACK_LIBLOUIS;
 	/* liblouis's warnings would only slow a long book down; errors stay. */
 	lou_setLogLevel(LOU_LOG_ERROR);
-	return (is_read || add_rules(table)) && lou_checkTable(table) != 0;
+	/* The comparison mode reads with liblouis's own table, without either set of changes. */
+	if (mode == TMB_MODE_BACK) {
+		if (!add_reading_rules(table)) return 0;
+	} else if (mode != TMB_MODE_BACK_LIBLOUIS && !add_rules(table)) return 0;
+	return lou_checkTable(table) != 0;
 }
 
 /* Frees every table liblouis loaded, as the header says. */

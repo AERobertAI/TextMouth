@@ -264,6 +264,23 @@ final class BrailleExportSignsTests: XCTestCase {
         XCTAssertEqual(try BrailleTranslator.translate(braille, table: welsh, direction: .brailleToPrint, workingIn: work), print)
     }
 
+    /// The two cells for "csakis" also spell "csi" in a longer word. The same happens with
+    /// other pairs of one-cell words in the Hungarian shorthand rules (B317). Read the actual
+    /// export, including the real short forms and the article which joins the word after it.
+    func testHungarianShortFormsInsideWordsReadAsLetters() throws {
+        let table = try tableOfThisDevice("hu-hu-g2.ctb")
+        let words = [
+            "kicsi", "kocsiban", "csiga", "kacsint", "bácsi", "csicsi", "KICSI", "a kocsi is kicsi",
+            "csík", "csúcs", "nincs", "kincs", "kíváncsi", "mondta", "rend", "adhat", "NINCS",
+            "csak", "is", "csakis", "csakis.", "(csakis)", "CSAKIS", "csakilyen", "csakígy", "csakúgy",
+            "nemcsak", "nemde", "dehogy", "dehogyis", "dehogynem", "csakis a kicsi",
+        ]
+        let cells = try BrailleTranslator.translate(words, table: table, direction: .printToBraille, workingIn: work)
+        XCTAssertEqual(cells.first, "⠅⠊⠩⠊")
+        XCTAssertEqual(zip(words, cells).first { $0.0 == "csakis" }?.1, "⠩⠊")
+        XCTAssertEqual(try BrailleTranslator.translate(cells, table: table, direction: .brailleToPrint, workingIn: work), words)
+    }
+
     // MARK: - Eight Dots
 
     /// Asserts that `table` writes each sample's print as its cells.

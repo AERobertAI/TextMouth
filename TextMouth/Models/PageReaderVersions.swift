@@ -291,8 +291,10 @@ enum PageReaderVersions {
             // braille the hyphen of "-John" isn't "com" (B324).
             // 1.4.0 shipped in 0.6.13, so every braille book is read
             // again once more; one with none of these reads byte for byte
-            // as before.
-            return "1.5.0"
+            // as before. At "1.5.1" a contracted Hungarian book reads
+            // "kicsi" instead of "kicsakis" and "nincs" instead of
+            // "ninemcsak" (B317).
+            return "1.5.1"
         case .txt:
             // Plain text's form feeds begin pages (PG13), and its own case
             // reads again only plain text books (V07). Most hold no form
