@@ -96,7 +96,7 @@ package struct DOCXBody: IteratorProtocol {
         case .blockQuote(let quoted):
             return quoted.reduce(into: "") { $0 += markup(of: $1, indent: indent.inQuote) }
         case .codeBlock(let code):
-            return paragraph(Paragraph(style: "HTMLPreformatted", indent: indent.total), [ExportRun(code)])
+            return paragraph(Paragraph(style: "HTMLPreformatted", indent: indent.total), [ExportRun(code)]) // l10n: no (a style's name in the file)
         case .thematicBreak:
             // A paragraph with a line under it.
             return paragraph(Paragraph(hasLineUnder: true), [])
@@ -111,13 +111,13 @@ package struct DOCXBody: IteratorProtocol {
 
     /// The identifier of the style of `heading`'s level.
     private static func style(of heading: ExportHeading) -> String {
-        "Heading\(Look.headingLevel(heading.level))"
+        "Heading\(Look.headingLevel(heading.level))" // l10n: no (a style's name in the file)
     }
 
     /// The style of an ordinary paragraph set `indent` in: a quote's inside a
     /// block quote, a list's inside an item, and none outside both.
     private func bodyStyle(at indent: Look.Indent) -> String? {
-        if indent.quotes > 0 { return "Quote" }
+        if indent.quotes > 0 { return "Quote" } // l10n: no (a style's name in the file)
         return indent.list > 0 ? "ListParagraph" : nil
     }
 

@@ -95,10 +95,10 @@ package struct DOCXExportWriter: TextExportFileWriter {
             ("/word/numbering.xml", "\(word).numbering+xml"),
             ("/docProps/core.xml", "application/vnd.openxmlformats-package.core-properties+xml"),
         ]
-        return declaration + "<Types xmlns=\"\(packageSchema)/content-types\">\n"
-            + "<Default Extension=\"rels\" ContentType=\"application/vnd.openxmlformats-package.relationships+xml\"/>\n"
-            + "<Default Extension=\"xml\" ContentType=\"application/xml\"/>\n"
-            + parts.map { "<Override PartName=\"\($0)\" ContentType=\"\($1)\"/>\n" }.joined()
+        return declaration + "<Types xmlns=\"\(packageSchema)/content-types\">\n" // l10n: no (XML)
+            + "<Default Extension=\"rels\" ContentType=\"application/vnd.openxmlformats-package.relationships+xml\"/>\n" // l10n: no (XML)
+            + "<Default Extension=\"xml\" ContentType=\"application/xml\"/>\n" // l10n: no (XML)
+            + parts.map { "<Override PartName=\"\($0)\" ContentType=\"\($1)\"/>\n" }.joined() // l10n: no (XML)
             + "</Types>\n"
     }
 
@@ -113,14 +113,14 @@ package struct DOCXExportWriter: TextExportFileWriter {
             "<Relationship Id=\"\(DOCXBody.linkIdentifier(place))\" Type=\"\(officeRelationship)/hyperlink\""
                 + " Target=\"\(XMLEscaping.attribute(address))\" TargetMode=\"External\"/>\n"
         }
-        return declaration + "<Relationships xmlns=\"\(packageSchema)/relationships\">\n" + lines.joined() + "</Relationships>\n"
+        return declaration + "<Relationships xmlns=\"\(packageSchema)/relationships\">\n" + lines.joined() + "</Relationships>\n" // l10n: no (XML)
     }
 
     /// The document's properties: the title, author, and language of `book`,
     /// each when it has one, and the date.
     private static func properties(of book: ExportBookDetails, date: Date) -> String {
         let time = EPUBExportWriter.timestamp(date)
-        return declaration + "<cp:coreProperties xmlns:cp=\"\(packageSchema)/metadata/core-properties\""
+        return declaration + "<cp:coreProperties xmlns:cp=\"\(packageSchema)/metadata/core-properties\"" // l10n: no (XML)
             + " xmlns:dc=\"http://purl.org/dc/elements/1.1/\" xmlns:dcterms=\"http://purl.org/dc/terms/\"" // l10n: no (XML)
             + " xmlns:xsi=\"http://www.w3.org/2001/XMLSchema-instance\">\n" // l10n: no (XML)
             + Look.property("dc:title", book.title) + Look.property("dc:creator", book.author)
@@ -148,24 +148,24 @@ package struct DOCXExportWriter: TextExportFileWriter {
         var lines = [
             "<w:docDefaults><w:rPrDefault><w:rPr>\(DOCXBody.fonts(Look.textFont))\(size(Look.bodySize))\(languages(language))</w:rPr></w:rPrDefault>"
                 + "<w:pPrDefault><w:pPr><w:spacing w:after=\"\(Look.paragraphSpace)\"/></w:pPr></w:pPrDefault></w:docDefaults>",
-            style("Normal", "Normal", basedOn: nil, isDefault: true),
+            style("Normal", "Normal", basedOn: nil, isDefault: true), // l10n: no (a style's name in the file)
         ]
         for (place, headingSize) in Look.headingSizes.enumerated() {
             lines.append(style(
-                "Heading\(place + 1)", "heading \(place + 1)", isFollowedByText: true,
+                "Heading\(place + 1)", "heading \(place + 1)", isFollowedByText: true, // l10n: no (a style's name in the file)
                 paragraph: "<w:keepNext/><w:spacing w:before=\"\(Look.headingSpace)\" w:after=\"\(Look.paragraphSpace)\"/>"
                     + "<w:outlineLvl w:val=\"\(place)\"/>",
                 run: "<w:b/><w:bCs/>\(size(headingSize))"
             ))
         }
         lines += [
-            style("ListParagraph", "List Paragraph", paragraph: "<w:spacing w:after=\"\(Look.listParagraphSpace)\"/>"),
-            style("Quote", "Quote", paragraph: "<w:ind w:left=\"\(Look.quoteStep)\"/>"),
-            style("HTMLPreformatted", "HTML Preformatted", run: DOCXBody.fonts(Look.codeFont)),
-            style("Hyperlink", "Hyperlink", kind: "character", basedOn: nil, run: "<w:color w:val=\"0563C1\"/><w:u w:val=\"single\"/>"),
-            style("TableNormal", "Normal Table", kind: "table", basedOn: nil, isDefault: true,
+            style("ListParagraph", "List Paragraph", paragraph: "<w:spacing w:after=\"\(Look.listParagraphSpace)\"/>"), // l10n: no (XML)
+            style("Quote", "Quote", paragraph: "<w:ind w:left=\"\(Look.quoteStep)\"/>"), // l10n: no (XML)
+            style("HTMLPreformatted", "HTML Preformatted", run: DOCXBody.fonts(Look.codeFont)), // l10n: no (a style's name in the file)
+            style("Hyperlink", "Hyperlink", kind: "character", basedOn: nil, run: "<w:color w:val=\"0563C1\"/><w:u w:val=\"single\"/>"), // l10n: no (XML)
+            style("TableNormal", "Normal Table", kind: "table", basedOn: nil, isDefault: true, // l10n: no (a style's name in the file)
                   table: "<w:tblCellMar><w:left w:w=\"108\" w:type=\"dxa\"/><w:right w:w=\"108\" w:type=\"dxa\"/></w:tblCellMar>"),
-            style("TableGrid", "Table Grid", kind: "table", basedOn: "TableNormal", paragraph: "<w:spacing w:after=\"0\"/>",
+            style("TableGrid", "Table Grid", kind: "table", basedOn: "TableNormal", paragraph: "<w:spacing w:after=\"0\"/>", // l10n: no (XML)
                   table: "<w:tblBorders>" + ["top", "left", "bottom", "right", "insideH", "insideV"].map {
                       "<w:\($0) w:val=\"single\" w:sz=\"4\" w:space=\"0\" w:color=\"auto\"/>"
                   }.joined() + "</w:tblBorders>"),
@@ -179,7 +179,7 @@ package struct DOCXExportWriter: TextExportFileWriter {
         _ identifier: String,
         _ name: String,
         kind: String = "paragraph",
-        basedOn: String? = "Normal",
+        basedOn: String? = "Normal", // l10n: no (a style's name in the file)
         isDefault: Bool = false,
         isFollowedByText: Bool = false,
         paragraph: String = "",

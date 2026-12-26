@@ -84,10 +84,10 @@ package struct ODTExportWriter: TextExportFileWriter {
 
     /// The parts of the package, each with its kind.
     private static let manifest = "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n" // l10n: no (XML)
-        + "<manifest:manifest xmlns:manifest=\"\(names)manifest:1.0\" manifest:version=\"1.2\">\n"
-        + "<manifest:file-entry manifest:full-path=\"/\" manifest:version=\"1.2\" manifest:media-type=\"\(mediaType)\"/>\n"
+        + "<manifest:manifest xmlns:manifest=\"\(names)manifest:1.0\" manifest:version=\"1.2\">\n" // l10n: no (XML)
+        + "<manifest:file-entry manifest:full-path=\"/\" manifest:version=\"1.2\" manifest:media-type=\"\(mediaType)\"/>\n" // l10n: no (XML)
         + ["content.xml", "styles.xml", "meta.xml"].map {
-            "<manifest:file-entry manifest:full-path=\"\($0)\" manifest:media-type=\"text/xml\"/>\n"
+            "<manifest:file-entry manifest:full-path=\"\($0)\" manifest:media-type=\"text/xml\"/>\n" // l10n: no (XML)
         }.joined() + "</manifest:manifest>\n"
 
     /// The document's metadata: the title, author, and language of `book`,
@@ -108,7 +108,7 @@ package struct ODTExportWriter: TextExportFileWriter {
 
     /// The typefaces.
     private static let fonts = "<office:font-face-decls>" + [Look.textFont, Look.codeFont].map {
-        "<style:font-face style:name=\"\($0)\" svg:font-family=\"'\($0)'\"/>"
+        "<style:font-face style:name=\"\($0)\" svg:font-family=\"'\($0)'\"/>" // l10n: no (XML)
     }.joined() + "</office:font-face-decls>\n"
 
     /// The styles, under the names word processors give theirs, the outline
@@ -118,10 +118,10 @@ package struct ODTExportWriter: TextExportFileWriter {
         let direction = language.map(ExportTextDirection.isRightToLeft) == true ? "rl-tb" : "lr-tb"
         let writingMode = " style:writing-mode=\"\(direction)\""
         var lines = [
-            "<style:default-style style:family=\"paragraph\"><style:paragraph-properties\(writingMode)/>"
+            "<style:default-style style:family=\"paragraph\"><style:paragraph-properties\(writingMode)/>" // l10n: no (XML)
                 + "<style:text-properties\(ODTBody.eachScript("style:font-name", Look.textFont))\(size(Look.bodySize))\(languages(language))/>"
                 + "</style:default-style>",
-            "<style:style style:name=\"Standard\" style:family=\"paragraph\"/>",
+            "<style:style style:name=\"Standard\" style:family=\"paragraph\"/>", // l10n: no (XML)
             style(.body, below: Look.paragraphSpace),
             style(.listParagraph, below: Look.listParagraphSpace),
             style(.quote, paragraph: " fo:margin-left=\"\(ODTBody.points(Look.quoteStep))\"", below: Look.paragraphSpace),
@@ -138,14 +138,14 @@ package struct ODTExportWriter: TextExportFileWriter {
                 below: Look.paragraphSpace, text: size(headingSize) + ODTBody.bold
             )
         }
-        lines.append("<text:outline-style style:name=\"Outline\">" + Look.headingSizes.indices.map {
-            "<text:outline-level-style text:level=\"\($0 + 1)\" style:num-format=\"\"/>"
+        lines.append("<text:outline-style style:name=\"Outline\">" + Look.headingSizes.indices.map { // l10n: no (XML)
+            "<text:outline-level-style text:level=\"\($0 + 1)\" style:num-format=\"\"/>" // l10n: no (XML)
         }.joined() + "</text:outline-style>")
 
         return opening("styles") + fonts + "<office:styles>\n" + lines.joined(separator: "\n") + "\n</office:styles>\n"
-            + "<office:automatic-styles><style:page-layout style:name=\"Page\"><style:page-layout-properties"
+            + "<office:automatic-styles><style:page-layout style:name=\"Page\"><style:page-layout-properties" // l10n: no (XML)
             + " fo:page-width=\"612pt\" fo:page-height=\"792pt\" fo:margin=\"72pt\"\(writingMode)/></style:page-layout></office:automatic-styles>\n"
-            + "<office:master-styles><style:master-page style:name=\"Standard\" style:page-layout-name=\"Page\"/></office:master-styles>\n"
+            + "<office:master-styles><style:master-page style:name=\"Standard\" style:page-layout-name=\"Page\"/></office:master-styles>\n" // l10n: no (XML)
             + closing("styles")
     }
 
@@ -158,7 +158,7 @@ package struct ODTExportWriter: TextExportFileWriter {
         below: Int = 0,
         text: String = ""
     ) -> String {
-        "<style:style style:name=\"\(style.identifier)\" style:display-name=\"\(style.name)\" style:family=\"paragraph\""
+        "<style:style style:name=\"\(style.identifier)\" style:display-name=\"\(style.name)\" style:family=\"paragraph\"" // l10n: no (XML)
             + " style:parent-style-name=\"Standard\"\(attributes)>"
             + "<style:paragraph-properties\(paragraph) fo:margin-bottom=\"\(ODTBody.points(below))\"/>"
             + (text.isEmpty ? "" : "<style:text-properties\(text)/>") + "</style:style>"

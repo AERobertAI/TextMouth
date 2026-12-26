@@ -146,7 +146,7 @@ package struct ODTBody: IteratorProtocol {
         let words = Self.content(of: run.text, isAfterSpace: &isAfterSpace)
         guard !words.isEmpty, run.isStrong || run.isEmphasis || run.isCode else { return words }
         let name = name(of: .text(isBold: run.isStrong, isItalic: run.isEmphasis, isCode: run.isCode))
-        return "<text:span text:style-name=\"\(name)\">\(words)</text:span>"
+        return "<text:span text:style-name=\"\(name)\">\(words)</text:span>" // l10n: no (XML)
     }
 
     /// `text` as a paragraph holds it. OpenDocument reads several spaces as
@@ -200,7 +200,7 @@ package struct ODTBody: IteratorProtocol {
         openLists.append(OpenList(style: style))
         let place = openLists.count - 1
         let itemIndent = indent.inItems(of: list)
-        var result = "<text:list text:style-name=\"\(style)\">\n"
+        var result = "<text:list text:style-name=\"\(style)\">\n" // l10n: no (XML)
         var expected = 1
 
         for (item, number) in zip(list.items, list.numbers) {
@@ -237,12 +237,12 @@ package struct ODTBody: IteratorProtocol {
 
         var result = openLists.reversed().map { "</text:\($0.element)></text:list>\n" }.joined()
         tableCount += 1
-        result += "<table:table table:name=\"Table\(tableCount)\" table:style-name=\"\(name(of: .table(margin: indent.total)))\">"
-            + "<table:table-column table:number-columns-repeated=\"\(columns)\"/>\n"
+        result += "<table:table table:name=\"Table\(tableCount)\" table:style-name=\"\(name(of: .table(margin: indent.total)))\">" // l10n: no (XML)
+            + "<table:table-column table:number-columns-repeated=\"\(columns)\"/>\n" // l10n: no (XML)
         for (place, row) in table.rows.enumerated() {
             let isHeader = table.hasHeaderRow && place == 0
             let cells = ExportTable.cells(of: row, columns: columns).map { cell in
-                "<table:table-cell table:style-name=\"\(name(of: .cell))\" office:value-type=\"string\">"
+                "<table:table-cell table:style-name=\"\(name(of: .cell))\" office:value-type=\"string\">" // l10n: no (XML)
                     + paragraph(style: isHeader ? .headerCell : .cell, indent: Look.Indent(), [ExportRun(cell)])
                     + "</table:table-cell>"
             }
@@ -254,7 +254,7 @@ package struct ODTBody: IteratorProtocol {
         for place in openLists.indices {
             openLists[place].element = "list-header"
             openLists[place].wasInterrupted = true
-            result += "<text:list text:style-name=\"\(openLists[place].style)\" text:continue-numbering=\"true\"><text:list-header>"
+            result += "<text:list text:style-name=\"\(openLists[place].style)\" text:continue-numbering=\"true\"><text:list-header>" // l10n: no (XML)
         }
         return result
     }
@@ -282,8 +282,8 @@ package struct ODTBody: IteratorProtocol {
         case .paragraph: "P"
         case .text: "T"
         case .list: "L"
-        case .table: "Table"
-        case .cell: "Cell"
+        case .table: "Table" // l10n: no (a style's name in the file)
+        case .cell: "Cell" // l10n: no (a style's name in the file)
         }
         styles.append(style)
         let name = letter + "\(styles.count)"
@@ -297,20 +297,20 @@ package struct ODTBody: IteratorProtocol {
             let name = styleNames[style] ?? ""
             switch style {
             case .paragraph(let parent, let margin, let isFromTheRight):
-                return "<style:style style:name=\"\(name)\" style:family=\"paragraph\" style:parent-style-name=\"\(parent.identifier)\">"
+                return "<style:style style:name=\"\(name)\" style:family=\"paragraph\" style:parent-style-name=\"\(parent.identifier)\">" // l10n: no (XML)
                     + "<style:paragraph-properties fo:margin-left=\"\(Self.points(margin))\"\(isFromTheRight ? " style:writing-mode=\"rl-tb\"" : "")/>"
                     + "</style:style>\n"
             case .text(let isBold, let isItalic, let isCode):
                 let properties = (isBold ? Self.bold : "") + (isItalic ? Self.eachScript("fo:font-style", "italic") : "")
                     + (isCode ? Self.eachScript("style:font-name", Look.codeFont) : "")
-                return "<style:style style:name=\"\(name)\" style:family=\"text\"><style:text-properties\(properties)/></style:style>\n"
+                return "<style:style style:name=\"\(name)\" style:family=\"text\"><style:text-properties\(properties)/></style:style>\n" // l10n: no (XML)
             case .list(let isOrdered, let margin):
                 return Self.listStyle(name, isOrdered: isOrdered, margin: margin)
             case .table(let margin):
-                return "<style:style style:name=\"\(name)\" style:family=\"table\">"
+                return "<style:style style:name=\"\(name)\" style:family=\"table\">" // l10n: no (XML)
                     + "<style:table-properties fo:margin-left=\"\(Self.points(margin))\" table:align=\"margins\"/></style:style>\n"
             case .cell:
-                return "<style:style style:name=\"\(name)\" style:family=\"table-cell\">"
+                return "<style:style style:name=\"\(name)\" style:family=\"table-cell\">" // l10n: no (XML)
                     + "<style:table-cell-properties fo:padding=\"3pt\" fo:border=\"0.5pt solid #000000\"/></style:style>\n"
             }
         }.joined()
@@ -323,11 +323,11 @@ package struct ODTBody: IteratorProtocol {
             let mark = isOrdered ? "style:num-format=\"1\" style:num-suffix=\".\"" : "text:bullet-char=\"\u{2022}\""
             let edge = points(margin + Look.listStep * (level + 1))
             return "<\(element) text:level=\"\(level + 1)\" \(mark)>"
-                + "<style:list-level-properties text:list-level-position-and-space-mode=\"label-alignment\">"
-                + "<style:list-level-label-alignment text:label-followed-by=\"listtab\" text:list-tab-stop-position=\"\(edge)\""
+                + "<style:list-level-properties text:list-level-position-and-space-mode=\"label-alignment\">" // l10n: no (XML)
+                + "<style:list-level-label-alignment text:label-followed-by=\"listtab\" text:list-tab-stop-position=\"\(edge)\"" // l10n: no (XML)
                 + " fo:text-indent=\"\(points(-Look.listStep))\" fo:margin-left=\"\(edge)\"/></style:list-level-properties></\(element)>"
         }
-        return "<text:list-style style:name=\"\(name)\">\(levels.joined())</text:list-style>\n"
+        return "<text:list-style style:name=\"\(name)\">\(levels.joined())</text:list-style>\n" // l10n: no (XML)
     }
 
     // MARK: Properties
