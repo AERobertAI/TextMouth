@@ -39,6 +39,7 @@ Archive Extraction: the working folders of ZIP imports, under the same condition
 <!-- id: this-mac-recordings; keys: New Recording, Recovered recordings, Discard Recording, CAF, crash; src: TextMouth/Services/RecordingTake.swift -->
 
 Recordings: the takes being recorded, and any not yet saved as a book, each a CAF file named for when it started, in the form "Take yyyy-MM-dd HH.mm.ss 1A2B3C4D.caf".
+A take's markers are beside it, in a file of the same name that ends in .markers.
 A take leaves when its book is saved or you discard the recording.
 If the library already has that recording, Cancel keeps the take here.
 Keep Both or Replace Existing finishes the save.
@@ -69,6 +70,17 @@ On the Mac it opens without asking while a Library window shows another question
 Feed Downloads: episodes downloaded and not yet imported, for a moment each.
 Whatever an interrupted download left here is removed at the next launch.
 
+### Feed Arrivals
+<!-- id: feed-arrivals; keys: background download, episodes, podcast download, iPhone; src: TextMouth/Services/Feeds/FeedStore.swift, TextMouth/Services/Feeds/FeedBackgroundSession.swift -->
+
+Feed Arrivals (on the iPhone): episodes that iOS finished downloading, until TextMouth imports them, at the next launch if iOS had closed it.
+
+### Web Downloads
+<!-- id: web-downloads; keys: Add from URL, web page, reload, interrupted download; src: TextMouth/Services/Web/WebFetcher.swift -->
+
+Web Downloads: what Add from URL… fetched, for a moment, until it is imported.
+Whatever a crash left here is removed by a later download, once it is a day old.
+
 ### Reread Journals
 <!-- id: reread-journals; keys: re-read, text encoding, braille code, interrupted, power cut; src: TextMouth/Services/RereadJournal.swift, TextMouth/Base/MachineLocalPaths.swift -->
 
@@ -80,6 +92,18 @@ When it keeps the earlier text beside it, as content.md.edited- followed by the 
 [Kept Copies](kept-copies.md) in Book Information lists it.
 A folder is there only while a re-read runs or after one was cut off.
 One that can't be read at a launch stays for the next.
+
+### Place Snapshots
+<!-- id: place-snapshots; keys: reading position, bookmarks, text read again, interrupted, old text; src: TextMouth/Services/PlaceSnapshots.swift, TextMouth/Base/MachineLocalPaths.swift -->
+
+Place Snapshots: a book's old text and its places, kept while TextMouth reads the book's text again, so that the places can follow their words.
+If TextMouth stops meanwhile, the next launch moves the places from here.
+
+### Edit Text Snapshots
+<!-- id: edit-text-snapshots; keys: Edit Text, reading position, bookmarks, text before the edit; src: TextMouth/Services/BookTextEditing.swift, TextMouth/Base/MachineLocalPaths.swift -->
+
+Edit Text Snapshots: the text of each book open in Edit Text, as TextMouth last took it, and its places, so that they follow each edit.
+It goes when the editing ends, and the next launch removes what a quit left.
 
 ### Held Text Readings
 <!-- id: held-text-readings; keys: scanned PDF, less text, Use Better Pages, Change Nothing, waiting answer; src: TextMouth/Services/HeldTextReading.swift, TextMouth/Base/MachineLocalPaths.swift -->
@@ -101,12 +125,17 @@ A note that a launch had to leave is settled before that book's next conversion.
 ### Kept Books.json
 <!-- id: kept-books-json; keys: Keep on This Mac, Download Now, cloud, local choice; src: TextMouth/Models/CloudStorageContract.swift, TextMouth/Services/KeptBooks.swift -->
 
-Kept Books.json: the books kept on this Mac (see Keep on This Mac, in [Keeping your library in the cloud](cloud-library.md)), a choice another Mac sharing the library never reads.
+Kept Books.json: the books kept on this Mac (see [Keep on This Mac](cloud-library.md#keep-on-this-mac)), a choice another Mac sharing the library never reads.
 
 ### Keep Reading List Books.json
 <!-- id: keep-reading-list-books-json; keys: Reading List, Keep these books on this Mac, cloud, local choice; src: TextMouth/Models/CloudStorageContract.swift, TextMouth/Services/KeptBooks.swift -->
 
 Keep Reading List Books.json, beside it: whether this Mac keeps the reading list's books downloaded (the checkbox "Keep these books on this Mac" in the Reading List's options), also this Mac's own choice, which another Mac never reads.
+
+### Conflict Copies Reported.json
+<!-- id: conflict-copies-reported-json; keys: Conflicting Copies Found, told once, cloud; src: TextMouth/Services/ConflictCopies.swift, TextMouth/Base/MachineLocalPaths.swift -->
+
+Conflict Copies Reported.json: the [conflict copies](cloud-library.md#conflict-copies) this Mac has told you of, so that it tells you of each only once.
 
 ### Move Leftovers.json
 <!-- id: move-leftovers-json; keys: migration staging, hidden folders, unfinished move; src: TextMouth/Services/MigrationStagingLeftovers.swift, TextMouth/Models/CloudStorageContract.swift -->
@@ -194,7 +223,13 @@ When a file is gone, because macOS emptied Caches, TextMouth writes it again whe
 When TextMouth has a newer liblouis, it removes the folders of the older versions.
 Time Machine leaves it out of backups.
 
-## memory-quit.json
-<!-- id: memory-quit-json; keys: memory guard, quit to protect, runaway memory; src: TextMouth/Services/PlaybackMemoryGuard.swift -->
+## Speech Export cache
+<!-- id: speech-export-cache; keys: spoken audio, stopped export, kept chapters, Caches; src: TextMouth/Services/SpeechExport/SpeechExportStore.swift -->
 
-memory-quit.json: present only after TextMouth quit to protect your Mac; the next launch reads it, tells you, and removes it.
+~/Library/Caches/com.textmouth.TextMouth/Speech Export: the chapters an export of spoken audio has made, so that a stopped one can go on from them (see [While it runs](exporting-spoken-audio.md#while-it-runs)).
+
+## ProtectionLooks.json
+<!-- id: protection-looks-json; keys: password, protected book, encrypted, Caches; src: TextMouth/Parsers/UnlockedSources.swift -->
+
+~/Library/Caches/com.textmouth.TextMouth/ProtectionLooks.json: which of your books' files need a password, so that TextMouth looks into a file again only once its size or date has changed.
+It holds no password.

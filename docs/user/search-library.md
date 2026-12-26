@@ -5,7 +5,7 @@ Part of [TextMouth's documentation](../../README.md).
 
 - Edit > Find > Search Library… (Option-Command-F) opens a window that finds a word, a phrase, or a pattern in the text of every book in the library at once.
   It works in every window, a reader's and a Library window's alike, and from the Search Library window itself.
-- The command is also in the Shortcuts tab of Settings, last in the Library group, as "Search Library…", and works in every window.
+- The command is also in the Shortcuts tab of Settings, near the end of the Library group, before Sync Now, as "Search Library…", and works in every window.
   Option-Command-F is no other default shortcut, menu command, or system command.
   Command-F is still Search in Book's in a reader, and Shift-Command-F is still Add Feed's in the Library window.
 - Search in Book (see [Searching in a reader](reader-search.md)) looks in one book.
@@ -23,6 +23,7 @@ Part of [TextMouth's documentation](../../README.md).
 - What VoiceOver reaches, in order:
   - The search field, "Search the library", with the hint "Type to search the text of every book in the library".
     Its placeholder is "Text to find in every book".
+    While Search in keeps the search to a folder or view, the hint is that choice instead, as "Folder Trees and its subfolders".
   - The status line, which VoiceOver reads in place and hears once, as a search ends.
   - The pop-up button "Search in" and the checkbox Include feeds, described under Where to search.
   - The checkboxes Match Case and Regular Expression.
@@ -59,6 +60,8 @@ Part of [TextMouth's documentation](../../README.md).
 - A book whose text is only in the cloud is not searched, and never downloaded for the search.
   The status says how many were left out.
 - A book whose text cannot be read is left out too, and the status says so.
+- A book with a password is not searched, even while it is unlocked, since TextMouth keeps no copy of its text.
+  The status does not count it.
 
 ## Where to search
 <!-- id: library-search-scope; keys: Search in, Whole library, Include feeds, folder search, view search, scope, DR02, DR03; src: TextMouth/ViewModels/LibrarySearchScope.swift, TextMouth/ViewModels/LibrarySearchModel.swift, TextMouth/Models/LibrarySearchWording.swift, TextMouth/Platform/macOS/Views/LibrarySearch/LibrarySearchWindowView.swift, TextMouth/Platform/iOS/Views/Library/PhoneLibrarySearchView.swift -->
@@ -71,7 +74,7 @@ Part of [TextMouth's documentation](../../README.md).
   The place is read again each time a search starts, so a folder you renamed or emptied is searched as it is now.
 - A search kept to a place says so: "In Trees: 12 matches in 3 books".
   Before anything is typed it says "Type text to find in Trees.", and an empty place says "No book in Trees has text to search."
-- At the top of Folders, and in the Feeds view, the Library shows nothing to keep a search to.
+- At the top of Folders, and in a view that lists only feeds, as Feeds does, the Library shows nothing to keep a search to.
   The choice then reads "Folder or view the Library shows", and choosing it searches the whole library and says first "The Library shows no folder or view to search in, so the whole library was searched."
 - "Include feeds" is off until you turn it on.
   A checkbox on the Mac and a switch on the iPhone, it adds the downloaded articles and episodes of feeds.
@@ -90,7 +93,7 @@ Part of [TextMouth's documentation](../../README.md).
 - While a search runs: "Searching 750 books…", then "Searched 120 of 750 books…".
   When a book has to be prepared on the way, as described below, "Preparing 120 of 737 books…".
 - When it ends, it says what it found: "No matches", "1 match in 1 book", or "212 matches in 31 books".
-  A book that holds more matches than it keeps makes the count "More than 41,000 matches in 750 books".
+  A book that holds more than 1,000 matches makes the count "More than 41,000 matches in 750 books".
 - Notes follow after semicolons: what the list leaves out ("showing up to 20 in each book, and 1,000 in all"), "3 books in the cloud weren't searched", and "1 book couldn't be read".
 - A search you stop says "Stopped after 120 of 750 books:" and then what it had found.
 - When the library has no book with text, it says "No book in the library has text to search."
@@ -127,7 +130,7 @@ Part of [TextMouth's documentation](../../README.md).
 <!-- id: library-search-search-texts; keys: Search Text folder, Caches, background pass, LIBRARY_SEARCH_PREPARATION, Low Power Mode, free space reserve, Time Machine; src: TextMouth/Search/LibrarySearchPreparer.swift, TextMouth/Search/LibrarySearchText.swift, TextMouth/Services/TextCacheUpdateQueue.swift, TextMouth/Models/LibrarySearchWording.swift -->
 
 - Searching a library of 750 books in a second or two is possible because TextMouth keeps the text of each book, ready to search, in a store of this Mac's own, outside the library.
-  The store is the folder Search Text in ~/Library/Caches/com.textmouth.TextMouth (see [Where TextMouth keeps your library](this-macs-folders.md)).
+  The store is the folder Search Text in ~/Library/Caches/com.textmouth.TextMouth (see [Folders of this Mac's own](this-macs-folders.md)).
   The store holds about as much as the library's text: on the library it was measured on, 676 MB of text made 650 MB.
 - TextMouth makes the store in the background after the first launch of a new installation, once the launch's other work has ended, at the lowest priority, two books at a time.
   It never downloads a book, it is not done in Low Power Mode, and it stops while the data directory moves or the disk has no room.
@@ -141,13 +144,13 @@ Part of [TextMouth's documentation](../../README.md).
   Time Machine leaves Caches out.
   Making the store again takes about 51 seconds of processor time, spread over the background pass, and writes about as much as the library's text.
 - The store keeps the free space reserve that imports keep, 1 GB: when a text would leave the disk with less, it is not kept, and the search works from the parse it made.
-  A search or a pass that finishes removes the texts of books no longer in the library, and of another data directory's books.
-- The debug log has one line for each background pass, LIBRARY_SEARCH_PREPARATION, with counts only (see [Where TextMouth keeps your library](this-macs-folders.md)).
+  A pass, or a search of the whole library, that finishes removes the texts of books no longer in the library, and of another data directory's books.
+- The debug log has one line for each background pass, LIBRARY_SEARCH_PREPARATION, with counts only (see [Folders of this Mac's own](this-macs-folders.md)).
 
 ## On the iPhone
 <!-- id: library-search-iphone; keys: Search Library button, iPhone screen, switches, Stop, Back, typing pause, focus; src: TextMouth/Platform/iOS/Views/Library/PhoneLibrarySearchView.swift, TextMouth/Phone/PhoneLibrarySearch.swift, TextMouth/Platform/iOS/Views/Library/PhoneLibraryView.swift, TextMouth/ViewModels/LibrarySearchModel.swift -->
 
-- Search Library is a button at the top of every Library screen, right after the screen's title and before the field that searches titles and authors.
+- Search Library is a button at the top of every Library screen, right after the screen's title and before the field "Search books".
   Its hint is "Opens a search of the text of every book in the library."
 - It opens a screen called "Search Library", which finds what the Mac's window finds: the same matches, in the same order, with the same limits and the same words.
   What VoiceOver reaches, in order:

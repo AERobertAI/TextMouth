@@ -36,7 +36,7 @@ The iPhone transcribes with the recognizer the Mac uses and saves the same trans
   Edit Rules… opens the rules in TextMouth's own editor.
   Save makes your copy, and refuses rules that can't be used, saying why and, when one line is wrong, which.
   To go back to TextMouth's own rules, delete all the text and save.
-  Your rules stay on this iPhone; a cleaned-up transcript and its Undo Cleanup sync with the book.
+  Your rules [sync](syncing-your-library.md#what-sync-carries), and a cleaned-up transcript and its Undo Cleanup sync with the book.
 - TextMouth declares the types of transcript files for the Files picker; whether it offers every such file, as in iCloud Drive, and how long iOS lets a continued task run, only an iPhone can show.
 
 ## Transcribe Audio…
@@ -66,6 +66,7 @@ Quitting TextMouth cancels it without asking.
 <!-- id: after-transcript-saved; keys: Transcribed badge, library row, reader text; src: TextMouth/Models/TranscriptionWording.swift, TextMouth/ViewModels/TranscribedBooks.swift -->
 
 Once the transcript is saved, an open reader of the book shows its text at once.
+When the book's audio changes later, as when you save an edit of it or another recording takes a file's place, the transcript no longer fits, and the reader shows none of its text until you transcribe the book again.
 The book's row says Transcribed after its title, or Transcribing while it is being transcribed, after any cloud note, on screen and to VoiceOver alike.
 A book that has a transcript is transcribed again with Retranscribe Audio… (next).
 ## Retranscribe Audio…
@@ -141,19 +142,19 @@ Undo Cleanup also undoes the edits you made since the cleanup, as the sheet says
 When the transcript changed after the sheet showed it, as by an edit you saved since or one that sync brought, nothing is undone.
 Open the sheet again: it tells of that edit, and Undo Cleanup undoes it too.
 A cleanup, its undo, Delete Transcript, and transcribing again each take first an edit you saved that TextMouth had not yet checked, then end the book's Edit Text session; if the change fails, the session begins again, so your later saves are still taken.
-After a cleanup, an undo, or a new transcription, choose Edit Text again to edit the new text, since an edit saved in an editor opened before counts as one made outside Edit Text (see [Editing a book's text](editing-book-text.md)).
+After a cleanup, an undo, or a new transcription, choose Edit Text again to edit the new text, since on the Mac an edit saved in an editor opened before counts as one made outside Edit Text (see [Editing a book's text](editing-book-text.md)).
 ## A feed episode's transcript
 <!-- id: feed-episode-transcript; keys: podcast episode, Delete Episode, Delete Feed, Move to Library; src: TextMouth/Models/BookTextEditWording.swift, TextMouth/Models/TranscriptCleanupWording.swift -->
 
 A feed episode's transcript can be edited and cleaned up as any audiobook's can:
 - Edit Text in Default Editor, Edit Text With…, and Clean Up Transcript (Experimental)… are offered for a transcribed episode in its feed, in its row's menu and its reader's Book menu,
-- while Edit Audio…, Book Info's editing, and, for a feed's article, Edit Text still are not (see [Podcasts and article feeds](feed-commands.md)).
+- while Edit Audio…, Book Info's editing, and, for a feed's article, Edit Text still are not (see [Feed, episode, and article commands](feed-commands.md)).
 
 Your changes stay with the episode in its feed, even after its download is deleted; Delete Episode… and Delete Feed… delete them, and Move to Library… keeps them with the episode as a book.
 
-The words are: "This episode's transcript, with your changes, stays with the episode in its feed, even after its download is deleted.
+The words are: "The transcript, with your changes, stays with the episode in its feed, even after its download is deleted.
 
-Deleting the episode or the feed deletes it; Move to Library keeps it with the episode as a book."
+Deleting the episode or feed deletes it; Move to Library keeps it as a book."
 
 The Clean Up sheet has them on a line of its own, after the line that calls the cleanup experimental, and VoiceOver says them after the first edit of an episode's text that Edit Text takes, as "Text updated.
 
@@ -218,7 +219,7 @@ On the iPhone, Settings has a Transcription section, after Pictures, which choos
 - The download goes on when you leave Settings, and Settings shows it, with Cancel Download, when you come back.
 - Choosing another language stops a download under way, and VoiceOver says it was cancelled.
 - A download that TextMouth did not start, such as another app's, shows its progress line without Cancel Download.
-- The section ends with its caption: "Transcribe Audio uses the speech model of the language chosen here.
+- Below these stands a caption: "Transcribe Audio uses the speech model of the language chosen here.
   TextMouth names a talking book's numbered chapters from their audio, with the speech model for the book's language.
   Nothing downloads until you press Download."
 - A model is a system download that every app on the iPhone shares, so one that another app installed shows as installed.
@@ -238,7 +239,6 @@ On the iPhone, Settings has a Transcription section, after Pictures, which choos
 ## Transcripts that come from a file
 <!-- id: transcripts-that-come-from-file; keys: captions, subtitles, sidecar file, TranscriptSource; src: TextMouth/Services/OutsideTranscript.swift, TextMouth/Parsers/TimedText.swift, TextMouth/Parsers/LRCReader.swift, TextMouth/Parsers/TTMLReader.swift -->
 
-Part of version 0.4.2.
 A transcript need not be made by recognition.
 An audiobook can take one from a WebVTT (.vtt), SubRip (.srt), TTML (.ttml, .dfxp, .itt), or LRC (.lrc) file, on any macOS, and nothing is transcribed.
 
@@ -258,14 +258,14 @@ An audiobook can take one from a WebVTT (.vtt), SubRip (.srt), TTML (.ttml, .dfx
 - A book of several tracks takes one file for the whole book, whose times run on across the tracks.
 - While the file is saved, VoiceOver hears "Attaching “lecture.vtt” to Moby-Dick."
   When it is done, VoiceOver hears "Attached “lecture.vtt” to Moby-Dick: 7,077 words."
-- If some timed passages of the file could not be read, the sentence goes on, as in "1 timed passage couldn't be read and was left out."
+- If some timed passages of the file could not be read, the sentence goes on, as in "1 timed passage was unreadable and left out."
 - A book's whole transcript is one file timed from the start of its audio, so for a long book its times run past 100 hours.
   Attach reads times up to 1,000 hours, and cuts the file into the book's audio files, each time then counted from its own file's start.
   - A single audio file can still be timed for only its first 100 hours.
-    A passage that starts after a file's hundredth hour is left out and counted with the passages that could not be read, as in "2 timed passages couldn't be read and were left out."
+    A passage that starts after a file's hundredth hour is left out and counted with the passages that could not be read, as in "2 timed passages were unreadable and left out."
     A passage that runs across the hundredth hour ends there.
   - A file that runs further past the end of the book's audio than a few seconds is still refused.
-- A passage of more than 10,000 characters, some 1,700 words, is cut short, and the sentence goes on to say so, as in "1 timed passage was too long and was cut short."
+- A passage of more than 10,000 characters, some 1,700 words, is cut short, and the sentence goes on to say so, as in "1 timed passage was too long and cut short."
   The cut falls at the end of a sentence in the passage's second half if there is one, else between two words.
   A speaker's name keeps its first 100 characters.
 - The book's text is then the transcript, and the book's row says Transcribed.
@@ -287,7 +287,7 @@ An audiobook can take one from a WebVTT (.vtt), SubRip (.srt), TTML (.ttml, .dfx
 - The item is not a plain file, such as a named pipe: "That item isn't a plain file TextMouth can read."
 - The file can't be used: "“lecture.vtt” wasn't attached to Moby-Dick:" and the reason, such as "The file isn't a WebVTT transcript TextMouth can read."
 - The book is being transcribed: "Moby-Dick is being transcribed.
-  Cancel the transcription first, or attach the transcript once it finishes."
+  Cancel it, or attach the transcript once it finishes."
 
 ### While a transcript is being attached
 <!-- id: while-transcript-being-attached; keys: dimmed, busy, second file; src: TextMouth/Models/TranscriptionWording.swift, TextMouth/ViewModels/TranscriptAttachments.swift -->
@@ -314,7 +314,7 @@ An audiobook can take one from a WebVTT (.vtt), SubRip (.srt), TTML (.ttml, .dfx
 - For several files: "These transcript files beside the audio weren't attached: “03.vtt”, “07.vtt”, and “09.srt”.
   The debug log says why."
   At most five are named, then how many more.
-- A file read from this Mac may be up to 20 MB.
+- A transcript file may be up to 20 MB.
 
 ### Where a transcript came from
 <!-- id: where-transcript-came-from; keys: TranscriptSource, provenance, Book Info, Book Information; src: TextMouth/Models/TranscriptionWording.swift, TextMouth/ViewModels/TranscriptBookInfoModel.swift -->
@@ -337,5 +337,5 @@ An audiobook can take one from a WebVTT (.vtt), SubRip (.srt), TTML (.ttml, .dfx
 ### Podcast transcripts
 <!-- id: podcast-transcripts; keys: Podcasting 2.0, episode download, chapters; src: TextMouth/Parsers/PodcastTranscriptReader.swift, TextMouth/Models/TranscriptionWording.swift -->
 
-- A podcast episode brings its own transcript and chapters when it downloads (see [Podcasts and article feeds](feed-listening-and-settings.md)).
+- A podcast episode brings its own transcript and chapters when it downloads (see [Listening on, feed settings, and transcripts](feed-listening-and-settings.md)).
 - Downloading an episode again replaces its own transcript with the new one, unless you made or changed the transcript yourself.

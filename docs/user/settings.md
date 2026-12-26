@@ -10,7 +10,7 @@ Settings has these tabs.
 
 Voice, Playback, Shortcuts, Text (substitution rules and repeated symbols), Braille (the language, the braille code, and its contraction), Sounds, Stats (listening time, streak, and books finished), Library (the Library window's views), Feeds (podcast and article feeds), Storage, and Miscellaneous.
 Every tab but Text and Library scrolls when it is taller than the window, its groups in boxes, and Tab, and VoiceOver as it moves, bring each control into view; the Text tab's rule list and the Library tab's list of views scroll by themselves.
-A slider is labelled by its setting alone, as "Speed" or "Bluetooth disconnect delay", since VoiceOver names the kind of control itself, and the value shown beside a slider is read once, as the slider's value, with its unit.
+A slider is labelled by its setting alone, as "Default speed" or "Bluetooth disconnect delay", since VoiceOver names the kind of control itself, and the value shown beside a slider is read once, as the slider's value, with its unit.
 
 On the iPhone, Settings is one list of sections, each under a heading that VoiceOver's Headings rotor moves by.
 They are Voice, Navigation, Rewind on Resume, Punctuation Pauses, Text, End of Book, Audiobooks, Sleep Timer, Reading, Braille, Times, Pages, Spreadsheets, Pictures, Transcription, Feeds, Removal Behavior, Storage, Library, Titles, Statistics, Interface Language, About, and Sync.
@@ -26,6 +26,56 @@ Four tabs have pages of their own, and this page holds the rest:
 - [Settings: the Braille tab](settings-braille.md), with this Mac's braille tables.
 - [Settings: the Library tab](settings-library.md), with its views, titles, and the view editor.
 - [Settings: the Storage tab](settings-storage.md), with the library folder, imports, duplicates, and maintenance.
+
+## The default voice
+<!-- id: default-voice; keys: Voice tab, Voice language, Select voice, Preview Voice, Default speed, Default pitch, words per minute; src: TextMouth/Views/Settings/SettingsView.swift, TextMouth/Models/SettingsPolicy.swift -->
+
+The Voice tab, and the iPhone's Voice section, choose the voice, speed, and pitch for books read aloud.
+Voice language shortens the list of voices to one language, or offers them all.
+Preview Voice speaks a sample.
+Default speed goes from 50 to 650 words per minute, and starts at 200; Default pitch goes from 0.5 to 2, and 1 is the voice's own.
+A book, a feed, a folder, and the Reading List can each have [their own](own-voice-and-speed.md).
+
+## Skipping, rewinding, and pauses
+<!-- id: skip-rewind-pauses; keys: Skip Controls, Shift+Skip, Rewind on Resume, Rewind to, Smart mode, Minimum pause, Punctuation Pauses, Auto-play after navigation; src: TextMouth/Views/Settings/SettingsView.swift, TextMouth/Models/SettingsPolicy.swift, TextMouth/ViewModels/ReaderViewModel+Playback.swift -->
+
+The Playback tab begins with these groups:
+
+- Skip Controls sets how far Skip Forward and Skip Backward go: 10, 15, 30, or 60 seconds, or a sentence, paragraph, page, heading, subheading, or bookmark.
+  Each starts at 15 seconds.
+- Shift+Skip sets what they do while you hold Shift, 30 seconds until you choose.
+- Rewind on Resume takes a book read aloud back to the start of its sentence, paragraph, or heading when you play it again after a pause.
+  It starts at None, and an audiobook always goes on where it paused.
+  With Smart mode on, only a pause as long as the Minimum pause rewinds, 70 seconds until you choose from 5 to 600.
+- Punctuation Pauses makes the voice wait longer: Subtle after sentences, Moderate after commas too, and Heavy at paragraph breaks as well.
+  It starts at Off.
+- Auto-play after navigation, off until you check it, plays the book when you choose a heading, a bookmark, or a search result.
+
+On the iPhone, Rewind on Resume and Punctuation Pauses are sections of their own, and the rest is under Navigation.
+There [text books and audiobooks have skip steps of their own](reader-on-iphone.md#what-voiceover-passes-in-order): a sentence for text and 15 seconds for audio, until you choose.
+
+## Playback controls and the sleep timer
+<!-- id: playback-controls-sleep-timer; keys: Fade out duration, Close sheet after setting timer, Navigation unit controls, Show bookmark button, Show speed controls, playback bar; src: TextMouth/Views/Settings/SettingsView.swift, TextMouth/ViewModels/SettingsViewModel.swift -->
+
+The Playback tab's Sleep Timer group, which the iPhone has too, sets two things:
+
+- Fade out duration, from 0 to 10 seconds, is how long playback [fades out](reader-media-and-sleep-timer.md#fade-out) when the timer ends; it starts at 0, which pauses at once.
+- Close sheet after setting timer, on by default, closes the Sleep Timer sheet once you set a timer.
+  When it is off, the sheet stays open with the time left and a reset button.
+
+The Mac's Playback Controls group chooses what the bar in a reader window holds:
+
+- Navigation unit controls adds pop-ups for the open book's own skip units: one for both directions, or one for each.
+  With None (Use Global), the default, there are no pop-ups, and every book skips by the units above.
+- Show bookmark button is off by default, and Show speed controls is on.
+
+## Bluetooth headphones
+<!-- id: bluetooth-headphones; keys: Enable Bluetooth monitoring, Disconnect delay, AirPods, playback resumes by itself, Miscellaneous tab; src: TextMouth/Views/Settings/MiscellaneousSettingsView.swift, TextMouth/Models/SettingsPolicy.swift -->
+
+On the Mac, Enable Bluetooth monitoring, in the Miscellaneous tab and on by default, keeps a book from playing again by itself when you take Bluetooth headphones off.
+For the Disconnect delay after they disconnect, from 1 to 10 seconds and 2 by default, TextMouth ignores media commands.
+Raise it if playback still goes on by itself.
+The iPhone has no such setting.
 
 ## Pictures
 <!-- id: settings-pictures; keys: pictureReading, Pictures read, Picture Description, High tone, Description instructions, Describe Pictures; src: TextMouth/Views/Settings/PictureSettingsSection.swift, TextMouth/Models/PictureWording.swift, TextMouth/Services/SoundEffectService.swift -->
@@ -104,7 +154,7 @@ The Playback tab's End of Book group has, just below the When book ends pop-up a
 Its hint, which a caption under the pop-up shows and VoiceOver reads once, as the pop-up's hint, is "Chooses where the next book opens: in this window or a new one.
 A book open in another window comes forward, and with This Window chosen, this window closes."
 It decides where the next book opens at the end of a book, with Next in Reading List and Previous in Reading List, and with Next in Folder and Previous in Folder.
-A feed or a folder with a choice of its own overrides it (see [Reader windows](reader-windows.md), [Podcasts and article feeds](feed-listening-and-settings.md), and [The Library window](library-window.md)).
+A feed or a folder with a choice of its own overrides it (see [Reader windows](reader-windows.md), [Listening on, feed settings, and transcripts](feed-listening-and-settings.md), and [The Library window](library-window.md)).
 The file config.json holds it as nextBookWindow, the choice's name (see [Editing settings in config.json](config-json.md)).
 The iPhone has no such choice: it shows one book at a time, on its one reader screen.
 
@@ -130,7 +180,7 @@ The Playback tab's Pages group has two checkboxes, both on by default.
 "Show the page on the reader screen" puts the page being read beside the percent on a reader's status row, for a book of more than one page; its hint is "Shows the page being read, such as Page 12 of 300, beside the percent, for books of more than one page."
 "Say the page in Where Am I?" adds the page to Where Am I?'s brief and full summaries; its hint is "Adds the page, such as Page 12 of 300, to Where Am I?'s summaries, for books of more than one page."
 Each hint is shown as a caption under its checkbox, and VoiceOver says it once, as the checkbox's hint.
-The Page navigation unit and Go to Page… work whichever way the checkboxes are set (see [Reader windows](reader-pages.md)). config.json holds them as showsPageInReader and saysPageInWhereAmI (see [Editing settings in config.json](config-json.md)).
+The Page navigation unit and Go to Page… work whichever way the checkboxes are set (see [Pages in a reader](reader-pages.md)). config.json holds them as showsPageInReader and saysPageInWhereAmI (see [Editing settings in config.json](config-json.md)).
 
 ## Formatted text: following the speech
 <!-- id: formatted-text-settings; keys: highlightsEachWord, playsFromVoiceOverPlace, asksBeforeOpeningWebLinks, Highlight each word, Move VoiceOver to the spoken paragraph, Play from VoiceOver's place, Ask before opening web links, Formatted Text group; src: TextMouth/Models/BookContentWording.swift, TextMouth/Views/Settings/SettingsView.swift, TextMouth/ViewModels/SettingsViewModel.swift, TextMouth/Services/FormattedText/FormattedTextFollowPolicy.swift, TextMouth/Services/FormattedText/FormattedTextLinkPolicy.swift -->
@@ -149,7 +199,7 @@ Each hint is shown as a caption under its checkbox, and VoiceOver says it once, 
   It works while the book is paused and VoiceOver is on a paragraph of the formatted text: the Play / Pause key, and Play / Pause in the Playback menu, then play from the start of that paragraph.
   On the paragraph where the speech stopped, they play on from where it stopped, as they always do.
   The Play button, the media keys, and a headphone's button play as before.
-- "Ask before opening web links", on by default, has a web or mail link in the formatted text ask "Open example.com in your browser?" before it opens your browser or mail app.
+- "Ask before opening web links", on by default, has a web or mail link in the formatted text ask first, as in "Open example.com in your browser?" or "Write to someone@example.com in your mail app?".
   See [Reader windows](reader-windows.md#web-links-in-formatted-text).
   Off, a link opens at once.
   It covers the links in a feed's description too, in Feed Info and Show Description….
@@ -250,15 +300,20 @@ Its alert, "Rules Exported", counts the rules written and the ones left out.
 When none can be written, it says "No rules to export: only plain text rules that are on can be written in a lexicon." and asks for no file.
 On the iPhone the two buttons are on the Text screen and open the Files app, with the same alerts, counts, and limits.
 A .pls lexicon added as a book is refused on both: the Mac says "To use it, choose Import Rules… on the Text tab in Settings.", and the iPhone "To use it, choose Import Rules… in Settings, under Text."
-Text rules stay on each device, so a lexicon exported on one and imported on the other is how they move (see [Syncing your library](syncing-your-library.md)).
+While sync is on, your text rules, regular expressions among them, go to your other devices by themselves (see [Syncing your library](syncing-your-library.md#what-sync-carries)).
+Without sync, a lexicon exported on one device and imported on the other moves the plain text ones.
 
 ## Reset the text rules
 <!-- id: reset-text-rules; keys: substitutions, substitutions.json, regular expression, $1, Reset to Defaults, pronunciation rules; src: TextMouth/Views/Settings/SubstitutionsSettingsView.swift, TextMouth/Services/TextSubstitutionService.swift -->
 
-The Text tab's Reset to Defaults asks first, naming how many rules it replaces, as in "The 15 rules in the list will be replaced by TextMouth's 16 default rules.
+The Text tab's Reset to Defaults asks first, naming how many rules it replaces, as in "The 17 rules in the list will be replaced by TextMouth's 15 default rules.
 Rules you added or changed will be lost."
+While sync is on, it adds that what you remove is also deleted on your other devices.
 In a regular expression rule's replacement, $1, $2, and so on put back what each group of the pattern matched, as the replacement field's hint says, naming the dollar sign in words.
 The iPhone's Text screen asks the same question, and VoiceOver then says the new count, as in "15 rules (15 enabled)".
+
+A rule you changed on two devices before they synced stands in the list in both versions.
+A line above the rules, on the Mac and the iPhone, begins "Changed on more than one device before they synced:" and names it, until you delete or change one of them.
 
 ## Text rules on the iPhone
 <!-- id: iphone-text-rules; keys: Text row, Text screen, Add Rule, Disable, Enable, Move Up, Move Down, Files app; src: TextMouth/Platform/iOS/Views/Settings/PhoneTextSettingsSection.swift, TextMouth/Platform/iOS/Views/Settings/PhoneTextRulesView.swift, TextMouth/Platform/iOS/Views/Settings/PhoneTextRuleEditorView.swift, TextMouth/Platform/iOS/Views/Settings/PhoneTextRepeatedSymbolsRows.swift, TextMouth/Phone/PhoneTextRulesModel.swift -->
@@ -291,12 +346,13 @@ Reset to Defaults, at the end of the Mac's Sounds tab and of Sounds on the iPhon
 <!-- id: books-finished-listening-time; keys: reading_stats.json, streak, Recently Finished, Today, This Week, All Time, sleep; src: TextMouth/Views/Settings/ReadingStatsView.swift, TextMouth/Models/ReadingStatsTile.swift, TextMouth/Services/ReadingStatsService.swift -->
 
 The Stats tab's Books Finished This Year and Books Finished All Time count text books, audiobooks, and podcast episodes apart as well as together, under each count and spoken with it as one sentence, as in "7 books finished this year: 4 text books, 2 audiobooks, and 1 podcast episode".
+On the iPhone the same figures are in Settings, under Statistics, in Reading Statistics.
 An article from a feed counts as a text book.
 A book finished before TextMouth counted kinds counts by its kind while it is in the library, and among other books once it has left.
 Books Finished counts each book once, however often it is finished, in the year it was first finished, and a rewind that replays a finished book's end counts nothing.
 Recently Finished lists the last ten books counted, newest first, each once, by the first time it was finished.
 The repeats an earlier version wrote, at each end of a book, stay in reading_stats.json and are counted once.
-Once on each Mac, after a launch's maintenance that has read reading_stats.json, TextMouth puts each book Books Finished counts whose row reads 100 percent exactly at its end, so it says Finished.
+Once on each device, after a launch's maintenance that has read reading_stats.json, TextMouth puts each book Books Finished counts whose row reads 100 percent exactly at its end, so it says Finished.
 It keeps the date the book was last opened, so Recently Opened, the Last Opened sort, and Speak Info stay as they were.
 While the statistics file is missing or cannot be read, nothing is moved, and the first launch that reads it makes the move.
 A book whose record is only in the cloud, or that is open in a window, waits for a later launch, and one whose content index disagrees with its row is left where it is.

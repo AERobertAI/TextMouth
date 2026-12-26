@@ -11,7 +11,8 @@ Both hold six-dot cells only.
 A BRF writes each cell as a character, North American Braille ASCII unless you choose other braille file characters below, with a form feed between its pages, for braille displays and embossers.
 In American (EBAE) and British braille, TextMouth mends what liblouis writes against their rules.
 Letters after a number have their letter sign, so that "5a" isn't read as "51".
-In American braille the pound sign, and the marks inside a word such as "a.m.", have their own cells.
+In American braille the pound sign, § and ¶, and the marks inside a word such as "a.m.", have their own cells.
+Contracted British braille keeps its short forms inside longer words, as in "greatest", where its rules let it.
 Web addresses and file names are in each code's own computer braille, and "æ" and "œ" are two letters each.
 Raised and lowered figures, as in "m²" and "H₂O", have their signs in Unified English Braille and British braille, and are in parentheses in American braille: "H(2)O".
 A note's number stands after an asterisk in American and British braille, as their rules say.
@@ -24,7 +25,7 @@ A PEF is XML that holds the same pages as Unicode braille, for embossers; its he
 <!-- id: export-braille-options; keys: Cells per line, Lines per page, Print page numbers, Line ends, Braille file characters, CR LF, stepper; src: TextMouth/Views/Export/BrailleExportOptionsView.swift, TextMouth/Models/BookExportWording+App.swift -->
 
 While BRF or PEF is chosen, options sit under the Convert to pop-up (see [Exporting books](exporting-books.md)), in the order below.
-They start from the Braille setting (see [Settings](settings-braille.md)), at 40 cells by 25 lines with both kinds of page numbers on and, for a BRF, CR LF line ends and the braille file characters of the Braille tab.
+They start from the Braille setting (see [Settings: the Braille tab](settings-braille.md)), at 40 cells by 25 lines with both kinds of page numbers on and, for a BRF, CR LF line ends and the braille file characters of the Braille tab.
 The dialog keeps them until it closes, and they are dimmed while an export runs.
 Each is read as its label, its value, and its hint:
 
@@ -59,11 +60,11 @@ Each is read as its label, its value, and its hint:
 ## Pop-ups from the Braille tab
 <!-- id: export-braille-tab-pop-ups; keys: Mac tables, table check, refusal, print-only tables, direction forward; src: TextMouth/Views/Export/BrailleExportOptionsView.swift, TextMouth/Parsers/BrailleTableCatalog.swift, TextMouthProductionTests/BrailleTablePrintOnlyTests.swift -->
 
-The three pop-ups are the Braille tab's own, so they offer this Mac's tables too, check a Mac table the first time it is chosen, and speak a refusal as the Braille tab does (see [Settings](settings-braille.md)).
+The three pop-ups are the Braille tab's own, so they offer this Mac's tables too, check a Mac table the first time it is chosen, and speak a refusal as the Braille tab does (see [Settings: the Braille tab](settings-braille.md)).
 They offer more than the Braille tab does: the tables that only write braille.
 An export only ever writes braille, so it can use them, and they are one more choice in the Export dialog alone.
 
-- Which tables: the Mac app's own four English tables, VoiceOver's tables on this Mac, and the tables of VoiceOver's that only write braille, which the Mac judges by the newer liblouis (see Tables that only write braille, in [Settings](settings-braille.md)).
+- Which tables: the Mac app's own four English tables, VoiceOver's tables on this Mac, and the tables of VoiceOver's that only write braille, which the Mac judges by the newer liblouis (see [Tables that only write braille](settings-braille.md#tables-that-only-write-braille)).
   When one of them would be listed with the same words as a table that reads back, only the one that reads back is listed.
 - Their names say nothing of direction: a table that only writes braille is named as the others are, by its code, its contraction, and its language.
 - The options start from the Braille tab's choice.
@@ -90,7 +91,7 @@ The export then writes with the table the pop-ups show once the check has passed
 ## Eight-dot braille characters
 <!-- id: export-eight-dot-braille; keys: eight-dot cell, six-dot, @ sign, email address; src: TextMouth/Services/Export/BrailleExportWriters.swift -->
 
-Eight-dot braille characters already in a book's text are written as their six-dot part.
+Braille characters already in a book's text are written as themselves with nearly every table, and eight-dot ones as their six-dot part.
 A table that writes an ordinary character as an eight-dot cell fails that book's export, naming the character, as in "Couldn't export Moby-Dick - Text.brf: The braille table writes “«” as an eight-dot cell, but TextMouth's BRF and PEF files are six-dot only."
 When no one character is to blame, the sentence names the cell's dots.
 Some tables write @ in eight-dot computer braille, so a book holding an e-mail address fails to export with them; the other books export.
@@ -162,6 +163,6 @@ The cut adds no hyphen or continuation indicator yet.
 TextMouth reads its own braille back with fewer heading levels than it wrote: levels 1 and 2 are both centered, so they read back as level 1; level 3, at cell 5, as level 2; and levels 4 to 6, at cell 7, as level 3 (see [What TextMouth reads](reads-daisy-and-braille.md)).
 
 ## Stop during a braille translation
-<!-- id: export-braille-stop; keys: helper time limit, translation, Stop; src: TextMouth/Services/Export/BrailleExportWriters.swift, TextMouth/ViewModels/BookExportModel.swift -->
+<!-- id: export-braille-stop; keys: translation, Stop; src: TextMouth/Services/Export/BrailleExportWriters.swift, TextMouth/Services/BrailleTranslator.swift -->
 
-Stop is read before a book's translation begins and after it ends, not during it, so a Stop pressed while a long book is translated takes effect when the translation ends, at the latest at the helper's time limit (see [Where TextMouth keeps your library](helper-programs.md)).
+Stop ends a translation at once, even a long book's, on the Mac and on the iPhone.

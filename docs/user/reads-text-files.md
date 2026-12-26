@@ -7,7 +7,8 @@ Every format TextMouth reads, with how well each is tested, is in [the list of f
 ## PDF files
 <!-- id: pdf-files; keys: scanned image, OCR, Vision, text recognition, image-only page; src: TextMouth/Parsers/PDFTextParser.swift, TextMouth/Parsers/PDFTextRecognizer.swift, TextMouth/Parsers/PDFRecognitionPlan.swift, TextMouth/Parsers/PDFPageImageScanner.swift, TextMouth/Parsers/VisionTextRecognition.swift -->
 
-- A page that holds only a scanned image is read with the Mac's own text recognition, as [a picture of a page](#pictures-of-pages-and-comic-book-archives) is.
+- A page that holds only a scanned image is read with the Mac's or iPhone's own text recognition, as [a picture of a page](#pictures-of-pages-and-comic-book-archives) is.
+  So is a picture on a page with text of its own, unless that text already lies over it.
 - When you open a scanned PDF that an earlier version of TextMouth read, TextMouth asks "Read This Book's Pages Again?", since it reads scans better now.
   Read Again reads the pages in the background, which can take several minutes, and you can press Play at once.
   Your place and bookmarks stay with their words.
@@ -35,7 +36,7 @@ Every format TextMouth reads, with how well each is tested, is in [the list of f
 ## Pictures of pages and comic book archives
 <!-- id: pictures-comic-archives; keys: photo, PNG, TIFF, CBZ, comic, manga, ComicInfo.xml, text recognition; status: incomplete; issues: T10; src: TextMouth/Parsers/PageImageReader.swift, TextMouth/Parsers/PageImageDecoder.swift, TextMouth/Parsers/PageImageArchive.swift, TextMouth/Parsers/PageImageText.swift, TextMouth/Parsers/PageImageWording.swift, TextMouth/Parsers/VisionTextRecognition.swift, TextMouth/Parsers/ComicPage.swift, TextMouth/Parsers/ComicPageOrder.swift, TextMouth/Parsers/LostRows.swift, TextMouth/Parsers/RecognizedTextLine.swift -->
 
-- A picture of a page (.png, .jpg, .jpeg, .heic, .heif, .tif, .tiff) is read with the Mac's own text recognition, and its words become the book.
+- A picture of a page (.png, .jpg, .jpeg, .heic, .heif, .tif, .tiff) is read with the Mac's or iPhone's own text recognition, and its words become the book.
   A TIFF of several pages gives a chapter for each page that has text.
 - A comic book archive (.cbz, a ZIP of pictures) is read the same way, a chapter for each page, in the natural order of the file names ("page2" before "page10").
   Its ComicInfo.xml, when it has one, gives the title (or the series and number), the writer, which pages to leave out as deleted, the titles of cover pages, and bookmarks.
@@ -49,7 +50,7 @@ Every format TextMouth reads, with how well each is tested, is in [the list of f
 - Lines whose letters touch, and small print, are read a second time, set apart, since text recognition loses most of them at first.
   On some devices it also loses long lines: those are read again in parts.
   Print so tight that every letter touches can still lose words, and nothing says so.
-- Print in other scripts, such as Arabic, Chinese, Cyrillic, Japanese, Korean and Thai, is read where your version of macOS or iOS can read it.
+- Print in other scripts, such as Arabic, Chinese, Cyrillic, Hindi, Japanese, Korean and Thai, is read where your version of macOS or iOS can read it.
   You choose no language: a page, or a line, that isn't in the Latin alphabet is looked at once more for every script.
   Greek and Hebrew can't be read, and neither can Chinese or Japanese set down the page, as in most manga (T10).
 - The first scanned page can take a minute or two on a Mac, while macOS prepares its text recognition, and again after an update of macOS or when the disk has been nearly full.
@@ -65,7 +66,7 @@ Every format TextMouth reads, with how well each is tested, is in [the list of f
   Cancel Import also stops it before the first page (see [Cancel and speaking the overlay](import-progress-and-errors.md#cancel-and-speaking-the-overlay)).
 - A picture or archive with no text is refused with "No text was found in this picture." or "No text was found in the one picture of this comic book archive.", and one of several pages says "No text was found on any of the 3 pages of this picture."
 - When some pages can't be read, the alert says so, as in "Text recognition could not read 1 of 12 pages: page 3 (its picture could not be decoded)."
-- A picture that is too large is refused as in "This picture is 12,000 by 12,000 pixels, larger than the 100 megapixels TextMouth reads in one picture."
+- A picture that is too large is refused as in "This picture is 12,000 by 12,000 pixels, larger than the 100 megapixels TextMouth reads."
 - A picture that is not one is refused with "This file could not be read as a picture.
   It may be damaged, or another kind of file."
 - An archive that is not a comic is refused with "This file could not be read as a comic book archive.
@@ -84,7 +85,7 @@ TextMouth reads RAR archives (.rar) and .cbr comics, made by RAR 1.5 to 5.
 - An archive in several volumes (.part1.rar, .part2.rar, or .rar with .r00, .r01) opens from its first volume when the others sit beside it in one folder.
   On the Mac, choose the first volume alone, or all of them.
   On the iPhone, choose all of them together in Files, or send them from another app: volumes sent one by one come together there.
-  When one is missing, TextMouth names it and tells you to keep the parts in one folder and import the first.
+  When one is missing, TextMouth names it and tells you to put all the parts in one folder and choose them together.
   The iPhone copies the volumes before it reads them, so it needs free space for twice their size, and says so when there is too little.
 - A file that is named like a volume of an archive but isn't part of it is imported by itself.
   If it can't be, the alert names it and says that the archive is complete without it.
@@ -160,7 +161,7 @@ TextMouth reads tar archives (.tar), tar archives compressed with gzip (.tar.gz,
 - TextMouth reads HTML, Markdown, and plain text files, whatever their text encoding and line endings.
 - In plain text, lines with no empty line between them are one paragraph.
   When at least one line in 20 is wider than 200 columns, as in a file with a whole paragraph on each line, every line is a paragraph.
-- A line of plain text is a heading when it begins as in "Chapter 3", when a row of = or - stands under it, or when it is short and more than half of its letters, at least three, are capitals.
+- A line of plain text is a heading when it begins with one to six # signs, when a row of three or more = or - stands under it, or when it has at most 80 characters and no small letters, and more than half of its letters, at least three, are capitals.
 - In Chinese and Japanese, a wrapped line goes on without a space, in Markdown too.
   A line shorter than ten characters keeps its space, since a verse or an address has such lines.
 
@@ -207,7 +208,7 @@ TextMouth reads tar archives (.tar), tar archives compressed with gzip (.tar.gz,
 <!-- id: encodings-textmouth-guesses-among; keys: code pages, Shift JIS, KOI8-R, TextEncodingCatalog, Mac Roman, Speak Full Info; src: TextMouth/Parsers/TextEncodingCatalog.swift, TextMouth/Models/TextEncodingChoice.swift, TextMouth/Models/LibraryInfoWording.swift -->
 
 - TextMouth guesses among the encodings below.
-- Book Information and Speak Full Info name the one it chose as written here, then "guessed", and one you chose the same way, then "chosen" (see [The Library window](book-information.md)).
+- Book Information and Speak Full Info name the one it chose as written here, then "guessed", and one you chose the same way, then "chosen" (see [Book Information](book-information.md)).
 - Windows-1252 is not among them: a file is read as Windows-1252 when no guess can be trusted, though you can choose it.
 - The two DOS code pages and Mac Central European, added in version 0.4.7, are taken only when macOS's own guess names one of them.
   TextMouth does not try them itself, so a book already in the library is not read differently; the Text Encoding pop-up in Book Information offers all three for you to choose.
@@ -269,14 +270,14 @@ TextMouth reads tar archives (.tar), tar archives compressed with gzip (.tar.gz,
 
 - A book already in your library keeps its text.
 - TextMouth records a guess with the book when the book is added, and an encoding you choose when you choose it, and reads the book in it every time its text is built again, after an update or with Redo Text Extraction.
-- A book added before then, and a book whose file named its encoding or read right as Windows-1252, has no record and is read as it always was (see [Where TextMouth keeps your library](book-packages.md)).
+- A book added before then, and a book whose file named its encoding or read right as Windows-1252, has no record and is read as it always was (see [A book's package](book-packages.md)).
 
 ### Choosing the encoding
 <!-- id: choosing-text-encoding; keys: Text Encoding pop-up, Automatic, strict decoding, JIS X 0212, Big5-HKSCS, GB 18030, refusal; src: TextMouth/Models/TextEncodingChoice.swift, TextMouth/Parsers/TextFileDecoder.swift, TextMouth/ViewModels/LibraryViewModel+TextEncoding.swift, TextMouth/Models/LibraryInfoWording.swift -->
 
 - The Text Encoding pop-up in Book Information reads a book's file again in the encoding you choose, or, with Automatic, as TextMouth reads a file you add.
 - Use it for a book whose letters read oddly, whether the guess was wrong or missed.
-- Its items, and every sentence it says, are under Text Encoding in [The Library window](book-information.md).
+- Its items, and every sentence it says, are under Text Encoding in [Book Information](book-information.md).
 - A book you added from a file has it.
   Text you typed in with New from Text, a feed's article, and a book of another format do not.
 - A chosen encoding is read whatever the file's bytes say of themselves: a byte-order mark, bytes that are valid UTF-8, and an HTML file's own declaration do not overrule it, since you choose it for a file that read wrong.
@@ -284,7 +285,7 @@ TextMouth reads tar archives (.tar), tar archives compressed with gzip (.tar.gz,
   UTF-8 refuses a file that is not valid UTF-8, and an encoding of one byte to a character refuses a byte it leaves undefined, such as 0x98 in Windows-1251.
   Windows-1252 gives every byte a character, so it refuses nothing.
 - A file that is not valid in the encoding chosen is refused, and nothing changes: not the book's text, its saved places, nor its record.
-  The sentence names the book and the encoding (see Text Encoding in [The Library window](book-information.md)).
+  The sentence names the book and the encoding (see Text Encoding in [Book Information](book-information.md)).
 - Limits, since macOS's own readers decide which characters an encoding defines:
   - Characters of JIS X 0212 in EUC-JP, which it writes with the byte 0x8F before two bytes, are refused, because macOS reads them as other characters.
   - The euro sign in Big5 and in EUC-KR is refused.

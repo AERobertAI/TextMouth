@@ -52,7 +52,7 @@ A moment after the sheet closes, VoiceOver hears what came, as in "Subscribed to
 ### Importing and exporting OPML
 <!-- id: feeds-opml; keys: OPML 2.0, import subscriptions, export subscriptions, feed reader export; src: TextMouth/Views/Feeds/OPMLImportSheet.swift, TextMouth/Feeds/FeedOPML.swift, TextMouth/Views/Feeds/LibraryFeedsWindowSupport.swift, TextMouth/Views/Feeds/FeedWording.swift -->
 
-Library menu, Import OPML… subscribes to each feed in another feed reader's export, each into a folder of its own inside the folder you pick, taking the first feed of a web page that names several, and then says which were subscribed already, which failed and why, and which use plain http.
+Library menu, Import OPML… subscribes to each feed in another feed reader's export, each into a folder of its own inside the folder you pick, taking the first feed of a web page that names several, and then says how many were subscribed already, which failed and why, and which use plain http.
 A feed it lists that is in your library, unsubscribed, stays unsubscribed and is named, as in "Finish It! is in your library, unsubscribed.
 Choose Resubscribe on its row, or in its Feed Info, to check it again."
 Cancel stops it after the feed under way.

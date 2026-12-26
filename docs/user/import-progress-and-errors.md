@@ -64,6 +64,7 @@ How books are added is in [Adding books](adding-books.md).
 
 - A ZIP import that brings no new book, and in which nothing failed, says what it found in the Library window's alert, titled Nothing Imported, however quickly it ends: "No new books in “Library Export.zip”: all 24 were already in your library."
   ("both" for two, and "its one book" for one).
+  Where TextMouth would have let the ZIP go but can't check that your books match it, the alert adds "The original file was kept, because TextMouth couldn't make sure that your library already has everything in it."
 - For an archive holding no book TextMouth reads, the alert says what the archive holds instead, most files first, as in "No books were found in “Docs.zip”.
   It holds 176 .exe files, which TextMouth does not import."
 - Up to three kinds are named, the rest counted as other files.
@@ -153,7 +154,8 @@ A file that reaches the iPhone by AirDrop or from another app stays there when i
 ### A file with no text to read
 <!-- id: adding-books-file-no-text-read; keys: empty file, blank book, no text, silent book, whitespace only, Checking its format; src: TextMouth/Services/FileImportService.swift -->
 
-- A plain text, Markdown, HTML, web archive, SSML, rich text, Word (.docx, and its templates and macro documents), Word 97-2003, OpenDocument, Word 2003 XML, Kindle, or braille file, or a DTBook on its own, with no text in it is refused with "This file has no text to read."
+- A file with no text in it is refused with "This file has no text to read."
+  That holds for plain text, Markdown, HTML, web archives, SSML, rich text, every kind of Word document, OpenDocument text, presentations, spreadsheets, CSV, Pages, Numbers, Kindle books, FictionBooks, braille files, and a DTBook on its own.
 - That covers a file of no bytes, a file of only white space or only a byte-order mark, an HTML file or a web archive of only markup, a document of only empty paragraphs, an SSML file of only markup, and a braille file of only blank lines or one that translates to nothing but white space.
   So no silent, empty book is added.
 - A Markdown file that is only a heading still imports.
@@ -166,6 +168,7 @@ A file that reaches the iPhone by AirDrop or from another app stays there when i
 
 - A disk without room for the book is reported as "There isn’t enough free space on the disk.", at a step such as "Copying it into the library".
   You can also hear this while TextMouth unpacks a comic or copies a DAISY audio track.
+- The iPhone copies what you add before it reads it, so it needs free space for twice its size, and refuses it with the same sentence when there is less.
 - The words never name the hidden package the import was building.
 - A folder of tracks or a playlist is checked before the first track is copied: TextMouth adds up the tracks' sizes and refuses the import unless the disk would keep its reserve of 1 GB free (the one the archives use) once they were copied, with the same sentence and nothing written.
   A track on the same APFS disk as the library counts as nothing, since the copy shares its bytes with the original, so a big folder on the library's own disk is not refused for room its copy will not take.
@@ -276,7 +279,7 @@ So nothing is said of an EPUB that lost pictures and nothing else.
 ### A document older than Word 6 that textutil was stopped on
 <!-- id: document-older-than-word-6; keys: textutil limit, watchdog, 31 seconds, 1024 MB, 121 seconds, Word 1, Word 2; src: TextMouth/Parsers/TextutilConverter.swift, TextMouth/Platform/macOS/Services/WatchedProcess.swift -->
 
-- On the Mac, a Word document older than Word 6 that textutil was stopped on, for passing one of its limits (see [Where TextMouth keeps your library](helper-programs.md)), says why: "TextMouth stopped reading this document because it ran longer than 31 seconds."
+- On the Mac, a Word document older than Word 6 that textutil was stopped on, for passing one of its limits (see [Helper programs](helper-programs.md)), says why: "TextMouth stopped reading this document because it ran longer than 31 seconds."
 - The reason can instead be "it held more than 1024 MB of memory" or "it used more than 121 seconds of processor time".
 - The 31 seconds are the 30 allowed and one more for each million bytes of the document, rounded up, here for a small document, and the 121 are four times the time allowed.
 - Every other kind of document, Word 6 and Word 95 among them, is read inside TextMouth, never by textutil, and is not stopped this way.
@@ -287,8 +290,11 @@ So nothing is said of an EPUB that lost pictures and nothing else.
 - A Word 97-2003 document (a Word 6 or Word 95 one too) or an OpenDocument document protected by a password is refused with "This document is protected by a password.
   Save a copy without the password, then import that copy."
 - A PDF, a Word (.docx) document, or a ZIP-based book (EPUB, DAISY, comic archive, KFX) that a password protects is added locked.
-  One question first asks for the password of every protected book in the list, with Show password, Remember this password, Cancel, Import Locked and Unlock; on the iPhone a wrong password keeps it open and VoiceOver says "Wrong password.
+  One question first asks for the password of every protected book in the list, with Show password, Remember this password, Cancel, Import Locked and Unlock.
+  A wrong password keeps it open, and VoiceOver says "Wrong password.
   Try again."
+  When a password opens only some of the books, it says "Some books did not open with this password.
+  Try another, or choose Import Locked."
   When only one book is protected, the question's heading names it, as in "Add “Harbour Pilots”".
   A second list added while it waits gets its own question afterwards.
   On the Mac, books opened from Finder open their readers once the last password question has closed.
@@ -333,8 +339,8 @@ Refusal sentences for XML, markup, files past 64 MB, web archives, SSML, Kindle,
   - After ten such lines the alert ends with a count, as in "There are messages about 290 more books.
     The debug log names them."
 - A ZIP batch's alert that sums up its failed and incomplete books is titled by what the batch did, never "Error", since the books that came in are in the library:
-  - "Nothing Imported" when the batch found no book, whether files failed or it was cancelled early.
-  - "Already in Library" when it found books but the library already held every one.
+  - "Nothing Imported" when no new book was found, whether files failed or it was cancelled early.
+  - "Already in Library" when every new book in it reached the library another way while the ZIP was imported.
   - "Some Files Not Imported" when books came in but a file failed or the batch was cancelled.
   - "Book Imported", for one book, or "Books Imported", for several, when every book came in and some are incomplete or have something to tell.
 - The books of a batch are listed under "1 book is missing chapters:", "1 book is incomplete:", which lost only pictures or its contents list, or "1 book has pages that could not be read:".

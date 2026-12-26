@@ -13,7 +13,7 @@ Playlists, CUE sheets, and audio that TextMouth converts are in [Adding playlist
 - Add to Library, the plus button in the Library toolbar, opens the sheet.
 - At the Reading List, books from Open Book…, Import Folder…, New from Text… and Add from URL… join its end, and a recording from New Recording… doesn't.
   The Mac puts the books in the folder the window showed last, the iPhone in Library Root.
-- VoiceOver calls the button "Add to Library", and its hint is "Opens a sheet to open a book, import a folder, make a book from text, record audio, add a feed, or add from a web address".
+- VoiceOver calls the button "Add to Library", and on the Mac its hint is "Opens a sheet to open a book, import a folder, make a book from text, record audio, add a feed, or add from a web address".
 - In an empty window without Continue, VoiceOver starts on Add to Library.
 - The sheet has a heading, "Add to Library", a button for each way to add, and Cancel, which Escape presses.
   VoiceOver starts on the first button.
@@ -27,7 +27,7 @@ Playlists, CUE sheets, and audio that TextMouth converts are in [Adding playlist
 - Each button is named by its menu command, and VoiceOver adds the command's key in words when it has one, as in "Open Book…, Command + O".
 - Choosing a button closes the sheet and then does what its menu command does, each described below.
 - Cancel, or Escape, closes the sheet and does nothing.
-- A button is dimmed when you have set its action to work only in reader windows, which you can for Open Book…, New from Text…, and New Recording…, under Works in in the Shortcuts tab of Settings.
+- A button is dimmed when you have set its action to work only in reader windows, which you can for Open Book…, New from Text…, New Recording…, and Add from URL…, under Works in, in the Shortcuts tab of Settings.
   Its hint then ends "Not available in this window."
 - On the iPhone, the Library's Add to Library button opens a sheet of Open Book…, Import Folder…, New from Text…, New Recording…, Add Feed…, and Add from URL…
   When you close it without choosing, VoiceOver returns to the button.
@@ -38,29 +38,10 @@ Playlists, CUE sheets, and audio that TextMouth converts are in [Adding playlist
 
 - File menu, Open Book… (Command-O) imports the files you choose.
 - Opening a supported file from Finder imports it and opens it.
-- TextMouth declares itself a viewer of
-  - rich text,
-  - rich text with attachments,
-  - Word 97-2003 documents and templates,
-  - Word templates and macro documents,
-  - OpenDocument text, its templates, and flat .fodt files,
-  - web archives,
-  - SSML files,
-  - FictionBooks (.fb2),
-  - Kindle books (.mobi, .prc, .azw, and .azw3, and .kfx, .kfx-zip, .azw8, and .kpf),
-  - Kindle page numbers (.apnx), which open only with their book ([A Kindle book chosen with its .apnx file](#a-kindle-book-chosen-with-its-apnx-file)),
-  - BRF, BRL, and PEF braille files,
-  - eBraille books (.ebrl),
-  - BARD braille packages (.bopf),
-  - M3U, M3U8, PLS, and XSPF playlists,
-  - transcript files (.vtt, .srt, .ttml, .dfxp, .itt, and .lrc),
-  - pictures of pages (.png, .jpg, .jpeg, .heic, .heif, .tif, .tiff) and comic book archives (.cbz), whose words are found by text recognition,
-  - MPEG-4, M4V, and QuickTime video files (.mp4, .m4v, and .mov, whose sound alone it plays),
-  - the audio formats it converts,
-  - and every .xml file,
-
-  so Finder offers it in the Open With menu for them.
-- It declares them at Alternate rank, as it does for every format but its own .tmb packages, so it never asks to be the default app for any of them.
+- TextMouth declares itself a viewer of the formats it reads (see [Every format TextMouth reads](formats-list.md)), and of every .xml file, so Finder offers it in the Open With menu for them.
+  - It doesn't for .pls and .xspf playlists: add those with Open Book….
+  - A Kindle page file (.apnx) opens only with its book ([A Kindle book chosen with its .apnx file](#a-kindle-book-chosen-with-its-apnx-file)).
+- It declares them at Alternate rank, all but its own .tmb packages, so it never asks to be the default app for any of them.
 - A .pef file is also a Pentax raw photo to macOS, so Open Book… accepts whatever type the system gives a .pef, and the import tells a braille file from a photo by reading it.
 - A photo is refused with the sentence for a PEF that cannot be read (see [Import progress and errors](import-progress-and-errors.md)).
 
@@ -291,6 +272,7 @@ Playlists, CUE sheets, and audio that TextMouth converts are in [Adding playlist
   A transcript that another track took, or one whose words and times TextMouth could match to the same recording in your library, doesn't keep the archive.
   A WavPack correction file (.wvc) or Kindle page file (.apnx) left behind does.
 - If you choose Replace Existing for a recording that came in an archive and TextMouth keeps your own transcript, the archive stays with the other one.
+- If you remove a book from the library while an archive that holds it too is being imported, the archive stays.
 - A cue sheet (.cue) or a cover picture left out of a batch also keeps the archive.
   TextMouth counts a picture named cover, front or folder, or one named for a book in the same folder, such as Talk.jpg beside Talk.wav.
   Other pictures and system files don't keep it.
@@ -313,10 +295,12 @@ Playlists, CUE sheets, and audio that TextMouth converts are in [Adding playlist
 ## The original file after an import
 <!-- id: original-file-after-import; keys: After Importing a Book, Keep Original, Delete After Import, Ask Each Time, .rtfd, Show Package Contents; src: TextMouth/Models/OriginalFileDeletionWording.swift, TextMouth/Services/FileImportService.swift, TextMouth/Services/FileImportService+MediaOverlays.swift -->
 
-- After Importing a Book in Storage settings can keep the original (the default), delete it or ask.
+- On the Mac, After Importing a Book in Storage settings can keep the original (the default), delete it or ask.
+  The iPhone never deletes a file you choose, and lets go of [one another app sent](import-progress-and-errors.md#a-file-sent-to-the-iphone-that-wasnt-imported) once the library has all of it.
 - That setting skips TextMouth's own downloads from Add from URL…, including archives.
 - Import Folder… folders and .rtfd folders are always kept.
-- When After Importing a Book is set to Delete After Import or Ask Each Time, an alert titled "Book Imported" says "The original file was kept: it is a folder, and an import never deletes a folder.", and the book is added without opening, even if it came from Finder.
+- With Delete After Import or Ask Each Time, an alert titled "Book Imported" says why a file was kept, and the book is added without opening, even if it came from Finder.
+  For an .rtfd it is "The original file was kept: it is a folder, and an import never deletes a folder."
 - An EPUB [imported as its narration](what-textmouth-reads.md#epub-books-with-a-recorded-narration) is always kept, since it is the only copy of the book's pictures and layout.
   The alert says "The original file was kept: TextMouth imported the recorded narration of “Harbour Pilots” with its words, and the file is the only copy of its pictures and layout."
   A ZIP that holds such an EPUB is kept too, with nothing said.
@@ -325,7 +309,7 @@ Playlists, CUE sheets, and audio that TextMouth converts are in [Adding playlist
   A ZIP's alert ends with "The original file was kept."
   With [Keep originals of converted audio](settings-storage.md) on, a file decoded only in part may go, since the book's package holds it.
 - The original stays, too, when its size or date changed after the import began, as when you saved a new edition under the same name.
-  A banner in the Library window then says "The original file “Notes.epub” could not be deleted: It changed after TextMouth began to import it."
+  A banner in the Library window then says "The original file “Notes.epub” could not be moved to the Trash: It changed after TextMouth began to import it."
   When TextMouth can't look at the file as it is about to delete it, the banner says why, and Retry tries again.
   A file that it couldn't look at when the import began is kept without a question.
 - TextMouth also keeps files opened inside a .tmb package or its own data directory, since they can be part of a book still in the library.
@@ -335,7 +319,7 @@ Playlists, CUE sheets, and audio that TextMouth converts are in [Adding playlist
 <!-- id: zip-holding-daisy-book-audio; keys: DAISY ZIP, talking book, SMIL, archive kept, audio only; src: TextMouth/Services/FileImportService.swift, TextMouth/Models/ImportDecision.swift -->
 
 - A ZIP holding a DAISY book with audio imports the book's audio alone, and the archive keeps its text and images, so the archive is kept whatever After Importing a Book says.
-  And an alert titled "Book Imported" says why, as in "The original file was kept: TextMouth imported the audio of “Harbour Pilots” from the archive “pilots.zip”, and the archive is the only copy of its text."
+  Where that setting would have deleted it or asked, an alert titled "Book Imported" says why, as in "The original file was kept: TextMouth imported the audio of “Harbour Pilots” from the archive “pilots.zip”, and the archive is the only copy of its text."
 - The archive is kept even when a SMIL file in it is one TextMouth will not parse, such as one with a tag of more than 1,024 attributes (see [XML parts TextMouth can't safely read](import-errors-formats.md#xml-parts-textmouth-cant-safely-read)).
   TextMouth still finds the text files that SMIL file names, by reading it as plain text, so it does not take the archive for one with no text and offer it for deletion.
 - For a talking book that has no text, in an archive of other books, it says "The original file was kept: TextMouth imported only the DAISY book “Harbour Pilots” from the archive “pilots.zip”."

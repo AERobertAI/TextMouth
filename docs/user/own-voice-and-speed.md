@@ -19,6 +19,7 @@ While one is on, its controls follow it: Voice language filter, Voice, Speed, an
 
 - Switching it on changes nothing you hear.
   Until you move a control, it says the value that counts and where that is set, as in "200 words per minute, the global setting" or "1.5 times speed, set for the folder Essays".
+  The Reading List's controls name only the global setting, though a book's own feed or folder comes before that.
 - The first choice under Voice is no voice of its own, as in "Use the global setting (Samantha)" or "Use the voice of the folder Essays (Moira)".
 - A voice chosen on another device and missing on this one is listed as "A voice that isn't installed here".
   It stays chosen, and until it is installed the next voice in [the order below](#which-setting-counts) reads.
@@ -32,7 +33,7 @@ While one is on, its controls follow it: Voice language filter, Voice, Speed, an
 TextMouth finds the voice, the speed, and the pitch one by one, each from the first of these that sets it:
 
 1. the book itself,
-2. the Reading List, for a book opened from it,
+2. the Reading List, for a book opened from it, or continued to from another book there,
 3. the feed or the folder the book is in,
 4. the folders around that one, from the inside out,
 5. the global setting.
@@ -69,7 +70,7 @@ Save to Global Settings saves what the book plays at, even where a feed, a folde
 ## Books that don't follow
 <!-- id: own-voice-speed-exceptions; keys: With settings of their own, Remove Their Own Settings, own settings removed; src: TextMouth/Views/PlaybackScopeControls.swift, TextMouth/ViewModels/PlaybackScopeModel.swift, TextMouth/ViewModels/LibraryViewModel+PlaybackScopes.swift -->
 
-While books there have a voice, speed, or pitch of their own, a line counts them, as in "With settings of their own: 12 episodes".
+While a switch is on and books it is for have a voice, speed, or pitch of their own, a line counts them, as in "With settings of their own: 12 episodes".
 Remove Their Own Settings…, after it, asks "Remove their own settings?", since you can't undo it.
 Remove takes the voice, speed, and pitch of each book the question counted, and nothing else of theirs, and VoiceOver says "Own settings removed: 12 episodes".
 

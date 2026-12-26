@@ -3,7 +3,8 @@
 
 Part of [TextMouth's documentation](../../README.md).
 
-The data directory holds:
+Two of its folders have pages of their own: Library, with [your books](book-packages.md), and Logs, with [the diagnostic logs](library-logs.md).
+The data directory also holds:
 
 ## library.json, the library index
 <!-- id: library-json-library-index; keys: library index, book rows, bookmarks, folders, reading list, compact JSON; src: TextMouth/Services/LibraryPersistenceService.swift, TextMouth/Models/Library.swift -->
@@ -47,7 +48,7 @@ While a book plays, its reading position reaches the index within five minutes, 
 ### The metadata reader and the Unknown author refresh
 <!-- id: metadata-reader-unknown-author-refresh; keys: metadata refresh, author, title, edited by hand, metadata reader version; src: TextMouth/ViewModels/LibraryViewModel+MetadataRefresh.swift, TextMouth/Models/Book.swift -->
 
-Each book's row also records which version of TextMouth's metadata reader last read its file for its title and author, and which of its details you edited by hand (see [The Library window](book-information.md), under [Finding your way around](../../README.md)).
+Each book's row also records which version of TextMouth's metadata reader last read its file for its title and author, and which of its details you edited by hand (see [Book Information](book-information.md)).
 The first launch after an update that reads a format's metadata better reads every older row's file again, in the background before the text caches, and takes the author the file names where the row still says Unknown; an author you typed stays, and a file that still names no one leaves Unknown.
 It never replaces a field edited by hand.
 For a book imported from its own file by Open Book, from Finder, in a ZIP of books, or with Import Folder…, whose record of hand edits begins at its import, it also brings up to date the title, author, publisher, and publication date the file names.
@@ -61,7 +62,7 @@ library.json is read one row at a time.
 <!-- id: library-json-unreadable-rows; keys: unknown format, newer TextMouth, kept rows, unknown sort; src: TextMouth/Services/LibraryPersistenceService.swift, TextMouth/Models/Library.swift -->
 
 A row this TextMouth cannot read, as a book that a later TextMouth added in a format this one does not know, is kept exactly as the file held it, written back at every save, and never shown, counted, opened, or searched.
-Storage settings say how many there are (see [Settings](settings-storage.md)).
+Storage settings say how many there are (see [Settings: the Storage tab](settings-storage.md)).
 The package such a row names is left alone by the library's repairs:
 
 - no sweep for packages that no row lists adopts it as a second book, repairs it, or deletes it,
@@ -205,6 +206,16 @@ reading_stats.json: listening statistics, kept by day, and the books finished, e
 
 Sessions: in a library on another drive or in a cloud folder, a small file for each Mac that has the library open, holding the computer's name, when TextMouth was last active there, and its version.
 TextMouth writes this Mac's when the library opens, refreshes it every minute, and removes it at quit, and it removes any left untouched for 30 days (see [Keeping your library in the cloud](cloud-library.md)).
+
+## memory-quit.json
+<!-- id: memory-quit-json; keys: memory guard, quit to protect, runaway memory; src: TextMouth/Services/PlaybackMemoryGuard.swift -->
+
+memory-quit.json: present only after TextMouth quit to protect your Mac; the next launch reads it, tells you, and removes it.
+
+## RecentlyDeleted, the iPhone's removed books
+<!-- id: recentlydeleted-iphone-removed-books; keys: Recently Deleted, Recover, removed book, iPhone; src: TextMouth/Services/RecentlyDeleted.swift -->
+
+RecentlyDeleted: on the iPhone, a folder for each book in [Recently Deleted](settings-storage.md#recently-deleted-on-the-iphone), with the book's package and its row in the library.
 
 ## Feeds, a feed's file and folder
 <!-- id: feeds-feed-file-folder; keys: Feeds folder, podcast, subscription, episodes, articles; src: TextMouth/Services/Feeds/FeedStore.swift, TextMouth/Services/Feeds/FeedIndex.swift, TextMouth/Services/Feeds/FeedItemPackage.swift -->

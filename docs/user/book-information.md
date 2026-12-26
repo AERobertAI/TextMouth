@@ -9,6 +9,7 @@ Part of [TextMouth's documentation](../../README.md).
 - A feed's episode or article has [read-only Book Information on the iPhone](feeds-on-iphone.md#book-information-for-a-feeds-episode-or-article).
 - For your own books, Book Info has the title, author, series and narrator fields, an EPUB's and an audiobook's own fields, then Format, Added, Last Opened, and Word Count.
 - After those come the rows only some books have, in this order: Braille Code, Braille File Characters, Text Encoding, the web address rows, and, while sync is on, the Kept on all devices switch.
+  For an open book you unlocked, [Remove Password…](import-progress-and-errors.md#documents-protected-by-a-password) is the last.
 - An EPUB's Book Info ends with the Mac's switch, Also write to the library's copy of the EPUB file, off each time the sheet opens.
   While it is on, the Mac's warning shows under it.
   Save then writes the title, author, publisher, date, and series into the library's copy, closes the sheet, and VoiceOver says "Metadata saved to the library's copy of “alice.epub”."
@@ -38,7 +39,7 @@ What differs:
   Its hint is the Mac's.
 - The row opens a list of its choices under the row's name, with the choice in use selected.
   Cancel closes the list and changes nothing.
-  Braille Code's list has a heading for each language, English first, as the Braille code list in the iPhone's Settings has (see The iPhone's Braille section, in [Settings](settings-braille.md)).
+  Braille Code's list has a heading for each language, English first, as the list in [the iPhone's Braille section](settings-braille.md#the-iphones-braille-section) has.
 - Choosing another closes the list, puts VoiceOver back on the row, and then asks in the Mac's alert, with Read Again and Cancel.
 - While the book is read again, "Reading the book again..." stands under the rows, Cancel and Save are dimmed, and a swipe down does not close the sheet.
   VoiceOver then says what the book is read in now, once, and stays where it was.
@@ -86,7 +87,7 @@ If that file is missing from the library, nothing is saved, and VoiceOver says "
 Turn off “Also write to the library's copy of the EPUB file” to save the metadata to the library only.
 Nothing was changed."
 A field once marked stays marked, even if you later type back what the file says.
-The metadata refresh after an update never replaces a field edited by hand (see library.json, under [Where TextMouth keeps your library](data-directory-files.md)).
+The metadata refresh after an update never replaces a field edited by hand (see [library.json](data-directory-files.md#the-metadata-reader-and-the-unknown-author-refresh)).
 
 ## Reading an audiobook's tags
 <!-- id: reading-audiobook-tags; keys: audio tags, ID3, hung file, album, artist, cloud only; src: TextMouth/Views/Library/LibraryBookInfoLoader.swift, TextMouth/Base/AsyncBridge.swift, TextMouth/Views/Library/LibrarySheetViews.swift -->
@@ -166,8 +167,8 @@ Choosing another item asks first, in an alert.
 
 Read Again reads the file again, in the encoding chosen or as Automatic reads it.
 - The book's text is replaced.
-  Your reading position, bookmarks, and skipped sections move to their words (see [Reader windows](reader-book-end.md)), and a reader that has the book open shows the new text, its cursor on the same words as near as TextMouth can find them (see [Editing a book's text](editing-book-text.md)).
-- A choice is recorded with the book, and every later reading of its text uses it, whatever its bytes say of themselves (see [What TextMouth reads](reads-text-files.md) and [Where TextMouth keeps your library](book-packages.md)).
+  Your reading position, bookmarks, and skipped sections [move to their words](reader-book-end.md#places-follow-their-words), and a reader that has the book open shows the new text, its cursor on the same words as near as TextMouth can find them (see [Editing a book's text](editing-book-text.md)).
+- A choice is recorded with the book, and every later reading of its text uses it, whatever its bytes say of themselves (see [What TextMouth reads](reads-text-files.md) and [A book's package](book-packages.md)).
 - While it works, the sheet shows "Reading the book again..." with a spinner, and the pop-up, Cancel, and Save are dimmed.
   The sheet stays open until the book has been read again.
 
@@ -265,7 +266,7 @@ Its items are the braille codes this TextMouth and this Mac offer, each named as
 A book that records no code shows the default one.
 A code this Mac no longer offers, as one of VoiceOver's tables a macOS update removed, shows as the last item, selected, by the name it was recorded under; choosing it changes nothing.
 A book whose table is stored as the other kind of device spells it, such as an iPhone's fr-bfu-g2.ctb on a Mac, has its own item selected, and keeps the value it was stored with.
-The items never include a table that only writes braille (see Tables that only write braille, in [Settings](settings-braille.md)).
+The items never include a table that only writes braille (see [Tables that only write braille](settings-braille.md#tables-that-only-write-braille)).
 A book already read with one keeps its text and its table, and the pop-up shows it as that last item, selected, by its name; choosing it changes nothing.
 Reading this Mac's tables takes a moment, so the pop-up is dimmed until they are listed, showing the book's own code meanwhile.
 
@@ -369,7 +370,7 @@ Read Again records the choice with the book, as the encoding's does, and says "�
 
 A file that is not braille in the code chosen changes nothing, and the sheet says why: "“Ledger” can't be read as Eurobraille, six-dot (German-speaking countries): Line 3 holds “é”, which is not Eurobraille.
 Nothing was changed."
-The reader's sentence inside it is one of those listed in [Adding books](import-progress-and-errors.md).
+The reader's sentence inside it is one of those listed in [Import progress and errors](import-progress-and-errors.md).
 While TextMouth reads a book again with other braille file characters, a second re-read, Edit Text, Redo Text Extraction, and Replace Existing of that book wait and say "TextMouth is reading “Ledger” again with other braille file characters.
 Try again when that finishes."
 The other refusals are the encoding's.

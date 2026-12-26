@@ -79,7 +79,7 @@ Open downloads close first, and the question says so (see [An episode's or artic
 For an episode or article:
 - Open, which downloads it first;
   Return on the selected row does the same as VoiceOver-Space: an episode not downloaded downloads and then opens, a feed's or folder's row opens, and with nothing selected it says so;
-  Command-Delete on an episode not downloaded no longer reaches the nearest book;
+  Command-Delete on an episode not downloaded does nothing;
 - Download, or Cancel Download while it downloads, and both for one waiting to download by itself,
   where Download downloads it at once, on any network, and Cancel Download leaves it to you, saying, as in "“Ep.
   368” no longer waits to download; it downloads when you choose Download.";
@@ -93,8 +93,9 @@ For an episode or article:
 
 Delete Download, the library's Remove of episodes and articles, Delete Episode…, and Delete Feed… refuse a download that is being transcribed or exported, so no transcript or export under way is lost, and say why and what to do, as in "“Ep.
 368” is being transcribed, and deleting its download now would lose the transcript.
-Wait until the transcription ends, or cancel it, then try again."; TextMouth's own rules wait for such a download instead, and for an episode whose text is open in an editor with Edit Text, which your own deletions don't wait for.
-They close a download that is open in a reader, and stop the conversion of its audio; Delete Download and Remove keep your place.
+Wait until the transcription ends, or cancel it, then try again."; TextMouth's own rules, and a Delete Feed… made on another device, wait for such a download instead.
+They wait too while it is open in a reader, while its text is open in an editor with Edit Text, and while its audio is being converted, which your own deletions don't wait for.
+Your deletions close a download that is open in a reader, and stop the conversion of its audio; Delete Download and Remove keep your place.
 A question that comes first [says so](library-window.md#removing-a-book-that-is-in-use); the row's own Delete Download asks only when the item is open or playing.
 A downloaded episode's book row offers these beside the book's own commands, less Move to Folder… and Edit Audio…, which an episode or article never offers while it belongs to its feed.
 Edit Text in Default Editor and Edit Text With… are left out too: an article never offers them, and an episode offers them once it is transcribed (see [Transcribing an audiobook](transcribing.md)).

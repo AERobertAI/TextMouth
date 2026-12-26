@@ -31,7 +31,7 @@ VoiceOver reads the sheet in this order:
 2. Cancel; or Stop while an export runs; or Close once one has ended.
 3. Export, called "Share…" while the choice below is Share.
 4. "Share or save", a button whose value is Share or Save to a Folder, with the Mac's hint (see [Exporting books](exporting-books.md)); it opens the two choices.
-5. "What to export", a heading, then a switch for each kind the book holds, as the Mac's checkboxes are labelled: "Original file, 1.2 MB", "Text as Markdown, about 12 KB".
+5. "What to export", a heading, then a switch for each kind the book holds, as the Mac's checkboxes are labelled: "Original file, 1.2 MB", "Text as plain text, about 12 KB".
    - While the switch of a kind with choices is on, its Convert to row follows it, a button whose value is the choice and whose hint is that choice's hint (see [Exporting books](exporting-books.md)).
      It opens a list of the choices, with the current one selected.
    - A text kind's row is "Convert to", with Markdown, HTML, RTF, Word (.docx), OpenDocument Text (.odt), EPUB, BRF, and PEF.
@@ -58,7 +58,8 @@ VoiceOver reads the sheet in this order:
 - Once a folder is chosen the row reads "Export to: Downloads", with the folder's name as the system gives it.
   TextMouth keeps the folder, so every later export, from any book, goes there without asking.
   Press the row to choose another.
-- A folder that has been moved or deleted, or whose provider has gone, is forgotten, and the row reads "Choose Folder…" again.
+- A folder that has been moved is found where it is now.
+  One that has been deleted, or whose provider has gone, is forgotten, and the row reads "Choose Folder…" again.
 - Closing the picker without choosing puts VoiceOver's focus back on the folder row.
 - A name already in the folder gets a number, as on the Mac, so nothing there is replaced.
   Each file is made whole inside TextMouth first and copied in only when it is finished, so Stop or a failure never leaves a half-written file in your folder.
