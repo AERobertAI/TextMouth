@@ -36,16 +36,9 @@ package enum WordNotes {
         isNotShown: ([Int]) -> [Bool]
     ) -> [Range<Int>] {
         guard !story.isEmpty else { return [] }
-        // A table that is missing, or whose size is not a whole number of
-        // entries, tells nothing: read the whole story.
-        guard let references, let texts, references.count >= 4, (references.count - 4) % 6 == 0,
-              texts.count % 4 == 0 else { return [story] }
-        let count = (references.count - 4) / 6
-        guard count > 0, texts.count / 4 >= count + 1,
-              let marks = try? (0..<count).map({ try table.u32(references.lowerBound + $0 * 4) }),
-              let starts = try? (0...count).map({ try table.u32(texts.lowerBound + $0 * 4) }),
-              zip(marks, marks.dropFirst()).allSatisfy({ $0 <= $1 }),
-              zip(starts, starts.dropFirst()).allSatisfy({ $0 <= $1 }) else { return [story] }
+        // An `FRD` is 2 bytes. Tables that tell nothing: read the whole story.
+        guard let (marks, starts) = positions(references: references, texts: texts, descriptorSize: 2, in: table) else { return [story] }
+        let count = marks.count
 
         let hidden = isNotShown(marks)
         guard hidden.count == count else { return [story] }
@@ -62,6 +55,27 @@ package enum WordNotes {
         }
         if position < story.upperBound { shown.append(position..<story.upperBound) }
         return shown
+    }
+
+    /// What the two tables of a story of notes or comments say: where each
+    /// reference mark stands in the main text, and where in the story each
+    /// note begins and the last ends; or nil when a table is missing, does not
+    /// fit the other, or goes back on itself.
+    /// - Parameter descriptorSize: the size of what the reference table keeps
+    ///   of each note after the positions.
+    static func positions(
+        references: Range<Int>?, texts: Range<Int>?, descriptorSize: Int, in table: OLEBytes
+    ) -> (marks: [Int], starts: [Int])? {
+        let entrySize = 4 + descriptorSize
+        guard let references, let texts, references.count >= 4, (references.count - 4) % entrySize == 0,
+              texts.count % 4 == 0 else { return nil }
+        let count = (references.count - 4) / entrySize
+        guard count > 0, texts.count / 4 >= count + 1,
+              let marks = try? (0..<count).map({ try table.u32(references.lowerBound + $0 * 4) }),
+              let starts = try? (0...count).map({ try table.u32(texts.lowerBound + $0 * 4) }),
+              zip(marks, marks.dropFirst()).allSatisfy({ $0 <= $1 }),
+              zip(starts, starts.dropFirst()).allSatisfy({ $0 <= $1 }) else { return nil }
+        return (marks, starts)
     }
 
     /// The text boxes of `story` (character positions) to read, one range for
