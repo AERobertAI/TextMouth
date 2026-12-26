@@ -370,6 +370,10 @@ final class LibraryViewModel: ObservableObject {
     /// password, in order (`openReader(afterImportOf:)`).
     var waitingReaders: [UUID] = []
 
+    /// The books imports added locked that no question has asked about yet
+    /// (FU10, `askAboutLockedArrivals()`). Their readers wait too.
+    var lockedArrivals: [UUID] = []
+
     /// The question about protected books being added, while one waits for
     /// its answer (FR41, `ImportPasswordRequest`); each Library window shows it as a sheet.
     @Published var importPasswordRequest: ImportPasswordRequest? {
@@ -956,6 +960,8 @@ final class LibraryViewModel: ObservableObject {
     /// Never ask for two sheets at once. A request lost behind an editor
     /// would block both the import queue and every subsequent library alert.
     private func importQuestionsChanged() {
+        // The duplicate and folder questions of a batch come first (FU10).
+        askAboutLockedArrivals()
         if Self.alertAndQuestionsTakeTurns {
             switch phoneImportSheet {
             case .decision where !importDecisions.isEmpty, .password where needsPasswordSheet:

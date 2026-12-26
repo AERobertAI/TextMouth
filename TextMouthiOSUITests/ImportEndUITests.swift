@@ -5,12 +5,17 @@ import XCTest
 extension TextMouthUITestCase {
     /// Launches the app, sending it an archive of `files` named `name`, as another app would.
     func launch(sendingArchiveOf files: [(name: String, text: String)], named name: String) throws -> XCUIApplication {
+        try launch(sendingArchiveOf: files.map { (name: $0.name, data: Data($0.text.utf8)) }, named: name)
+    }
+
+    /// Launches as `launch(sendingArchiveOf:named:)` does, for files that are not words.
+    func launch(sendingArchiveOf files: [(name: String, data: Data)], named name: String) throws -> XCUIApplication {
         try launch(sendingBookAt: writeFileToSend(named: name, data: Self.tarArchive(of: files)))
     }
 
-    /// A tar archive of `files`, each a text under its name: a block of 512 bytes that says what the file is, then its
-    /// words, filled up to the next block.
-    private static func tarArchive(of files: [(name: String, text: String)]) -> Data {
+    /// A tar archive of `files`, each under its name: a block of 512 bytes that says what the file is, then its
+    /// bytes, filled up to the next block.
+    private static func tarArchive(of files: [(name: String, data: Data)]) -> Data {
         var archive = Data()
         for file in files {
             var header = [UInt8](repeating: 0, count: 512)
@@ -23,7 +28,7 @@ extension TextMouthUITestCase {
             }
             put(file.name, at: 0)
             put("0000644", at: 100)
-            put(String(format: "%011lo", file.text.utf8.count), at: 124)
+            put(String(format: "%011lo", file.data.count), at: 124)
             put("00000000000", at: 136)
             put("0", at: 156)
             put("ustar", at: 257)
@@ -33,8 +38,8 @@ extension TextMouthUITestCase {
             put(String(format: "%06lo", header.reduce(0) { $0 + Int($1) }), at: 148)
             put("\0", at: 154)
             archive += header
-            archive += Data(file.text.utf8)
-            archive += Data(count: (512 - file.text.utf8.count % 512) % 512)
+            archive += file.data
+            archive += Data(count: (512 - file.data.count % 512) % 512)
         }
         // Two empty blocks end it.
         return archive + Data(count: 1024)

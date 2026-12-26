@@ -15,6 +15,11 @@ final class ProtectedImportUITests: TextMouthUITestCase {
     private static let title = "Harbour Dues"
     /// The password that opens it.
     private static let password = "halyard"
+    /// The titles of the two books of the archive the tests of several send.
+    private static let batchTitles = [title, "Tide Rolls"]
+    /// The heading and the field of the question about both.
+    private static let batchHeading = "Unlock 2 protected books"
+    private static let batchField = "\(batchHeading), Password"
     /// The question's heading, which names the only protected book being added (Q30).
     private static let heading = "Add “\(title)”"
     /// What a wrong password is answered with.
@@ -223,6 +228,49 @@ final class ProtectedImportUITests: TextMouthUITestCase {
         XCTAssertTrue(app.navigationBars["Book Information"].waitForNonExistence(timeout: Self.patience), "Cancel left the sheet up")
     }
 
+    // MARK: - Several Books
+
+    /// The books an archive brings in locked are asked about once, at the end (FU10): after the archive's own question,
+    /// with no Cancel, since they are in the library already, and Import Locked leaves them there, saying Locked.
+    func testSeveralLockedBooksAreAskedAboutOnceAndImportLockedKeepsThem() throws {
+        let app = try launchSendingTwoProtectedBooks(passwords: [Self.password, Self.password])
+        assertOrder(
+            [Self.batchHeading, Self.batchField, "Show password", "Remember this password", "Import Locked", "Unlock"],
+            in: try elementsInOrder(of: app)
+        )
+        XCTAssertFalse(app.buttons["Cancel"].exists, "A second way to leave the books locked:\n\(app.debugDescription)")
+        keepScreenshot(of: app, named: "The question about several locked books")
+        app.buttons["Import Locked"].tap()
+        XCTAssertTrue(
+            app.staticTexts[Self.batchHeading].waitForNonExistence(timeout: Self.patience),
+            "Import Locked left the question up:\n\(app.debugDescription)"
+        )
+        for title in Self.batchTitles {
+            let row = button(beginning: title, in: app)
+            XCTAssertTrue(row.appears(within: Self.patience), "\(title) is not in the Library:\n\(app.debugDescription)")
+            XCTAssertTrue(row.label.contains("Locked"), row.label)
+        }
+    }
+
+    /// One password opens what it can and the question says how many, then asks again for the rest; the other password
+    /// closes it.
+    func testUnlockAsksAgainForTheBooksItDidNotOpen() throws {
+        try requireSound("Typing a password")
+        let app = try launchSendingTwoProtectedBooks(passwords: [Self.password, "bowline"])
+        try type(Self.password + "\n", into: app.secureTextFields[Self.batchField], named: "password field", in: app)
+        let again = "Books unlocked: 1 of 2. Try another password, or choose Import Locked."
+        XCTAssertTrue(app.staticTexts[again].appears(within: Self.patience), "Nothing says how many opened:\n\(app.debugDescription)")
+        keepScreenshot(of: app, named: "The question after one book of two opened")
+        // The heading now names the one book left, and the field says why it is still asked.
+        let field = app.secureTextFields["\(again) Password"]
+        XCTAssertTrue(field.appears(within: Self.patience), "No field for the other password:\n\(app.debugDescription)")
+        try type("bowline\n", into: field, named: "password field", in: app)
+        XCTAssertTrue(
+            field.waitForNonExistence(timeout: Self.patience),
+            "The other password left the question up:\n\(app.debugDescription)"
+        )
+    }
+
     // MARK: - Helpers
 
     /// Whether `words`, a label or what VoiceOver said, name one of the reader's elements behind its question.
@@ -249,6 +297,23 @@ final class ProtectedImportUITests: TextMouthUITestCase {
         return app
     }
 
+    /// Launches the app, sending it an archive of two books protected by `passwords`, answers the archive's own question
+    /// about a folder, and waits for the question about the books.
+    private func launchSendingTwoProtectedBooks(passwords: [String]) throws -> XCUIApplication {
+        let files = try zip(Self.batchTitles, passwords).map { title, password in
+            (name: title + ".pdf", data: try Data(contentsOf: URL(fileURLWithPath: writeProtectedPDF(named: title, password: password))))
+        }
+        let app = try launch(sendingArchiveOf: files, named: "Harbour Papers.tar")
+        let decline = app.buttons["No Thanks"]
+        XCTAssertTrue(decline.appears(within: Self.patience), "No question about a folder:\n\(app.debugDescription)")
+        decline.tap()
+        XCTAssertTrue(
+            app.secureTextFields[Self.batchField].appears(within: Self.patience),
+            "The question never came up:\n\(app.debugDescription)"
+        )
+        return app
+    }
+
     /// Presses Import Locked and waits for the book to open as a locked one does: with the reader's own question, whose field
     /// takes the keyboard by itself.
     private func importLocked(in app: XCUIApplication) {
@@ -266,15 +331,16 @@ final class ProtectedImportUITests: TextMouthUITestCase {
         )
     }
 
-    /// Writes a PDF of one page that opens with `password` alone, and returns its path.
-    private func writeProtectedPDF() throws -> String {
+    /// Writes a PDF of one page, named `title`, that opens with `password` alone, and returns its path. The page says
+    /// the title, so two books are never the same bytes.
+    private func writeProtectedPDF(named title: String = ProtectedImportUITests.title, password: String = ProtectedImportUITests.password) throws -> String {
         let plain = UIGraphicsPDFRenderer(bounds: CGRect(x: 0, y: 0, width: 400, height: 300)).pdfData { context in
             context.beginPage()
-            NSString(string: "Pay the harbour master before noon.").draw(at: CGPoint(x: 20, y: 20), withAttributes: [:])
+            NSString(string: "\(title): pay the harbour master before noon.").draw(at: CGPoint(x: 20, y: 20), withAttributes: [:])
         }
-        let path = try writeFileToSend(named: Self.title + ".pdf", data: plain)
+        let path = try writeFileToSend(named: title + ".pdf", data: plain)
         let document = try XCTUnwrap(PDFDocument(data: plain))
-        let options: [PDFDocumentWriteOption: Any] = [.userPasswordOption: Self.password, .ownerPasswordOption: "the tests' own"]
+        let options: [PDFDocumentWriteOption: Any] = [.userPasswordOption: password, .ownerPasswordOption: "the tests' own"]
         XCTAssertTrue(document.write(to: URL(fileURLWithPath: path), withOptions: options), "The protected PDF was not written")
         return path
     }

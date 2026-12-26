@@ -689,7 +689,7 @@ extension BookExportWording {
     }
 
     /// `names` as a sentence lists them, "A, B, and C"; past three, the first three and how many more there are.
-    private static func shortList(_ names: [String]) -> String {
+    static func shortList(_ names: [String]) -> String {
         guard names.count > namesGiven else { return CountWording.list(names) }
         let given = SentenceWording.commaJoined(Array(names.prefix(namesGiven)))
         // Translators: A list of names cut short, inside a sentence. %1$@ is the first names, with commas between them, and %2$lld how many more there are.

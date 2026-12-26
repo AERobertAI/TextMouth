@@ -66,7 +66,16 @@ package enum ProtectionDetector {
         }
         guard first else { return }
         let saved = loadRemembered()
-        remembered.withLock { current in current.merge(saved) { fresh, _ in fresh } }
+        // Files that are gone are dropped, so the answers never only grow
+        // (FU10); a file that comes back is looked at again.
+        let kept = existingFilesOnly(saved)
+        remembered.withLock { current in current.merge(kept) { fresh, _ in fresh } }
+        if kept.count != saved.count { saveSoon() }
+    }
+
+    /// `answers`, without those for paths that hold no file.
+    package static func existingFilesOnly<Answer>(_ answers: [String: Answer]) -> [String: Answer] {
+        answers.filter { FileManager.default.fileExists(atPath: $0.key) }
     }
 
     /// The file the answers are kept in.
