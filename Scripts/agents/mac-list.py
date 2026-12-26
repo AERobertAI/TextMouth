@@ -258,11 +258,20 @@ def lines(folder, now=None):
     refused, reason = mail_refusal(folder, run, left)
     if refused:
         said.append(f"Mail refused for {', '.join(refused)}: {reason}.")
-    if len(done) < len(listed) and not github_run.has_sender(folder):
+    # A done mark confirms an upload. It cannot tell us whether the sender collected all the jobs' results.
+    stopped = (run is not None or len(done) < len(listed)) and not github_run.has_sender(folder)
+    if stopped:
+        if len(done) == len(listed):
+            said.append("The pending run may still have results to collect.")
         said.append("No sender is at work: send the list again with the same folder.")
     said += macs
     for name in done:
-        said.append(shared_list.result_line(results[name]) + "." if name in results else f"{name}: done, and its results are on their way.")
+        if name in results:
+            said.append(shared_list.result_line(results[name]) + ".")
+        elif stopped:
+            said.append(f"{name}: done, but its logs have not arrived.")
+        else:
+            said.append(f"{name}: done, and its results are on their way.")
         if name in bad:
             for place in sorted(folder.glob(f"run-*/{name}/*")):
                 said.append(f"The logs of {name}: {place}")

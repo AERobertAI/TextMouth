@@ -226,6 +226,7 @@ The sender can then skip that download and mail any new parts on its next poll.
 Neither `logs` nor `recording` sends a request to start a run or mails a letter.
 
 **If the sender has stopped**, give `send` the original list file and folder.
+If `status` says the pending run may still have results to collect, send again even when every part is done.
 From a newer checkout, name the original commit with `--resume-at`.
 If `pending.json` still names a `commit`, its first parent is that original commit.
 

@@ -601,6 +601,21 @@ class StatusTests(MacListCase):
         self.assertIn("Mac 1 is between two parts, or not ready for its first.", said)
         self.assertTrue(any(line.startswith("Mac 2 is at rest since") for line in said))
 
+    def test_done_marks_do_not_hide_a_sender_that_stopped_during_collection(self):
+        """Even after every job ended, an outstanding download can still change a verdict."""
+        self.LIST = [practice("rest")]
+        marks = [("done-rest.1.1.1.1", 5)]
+        for downloaded in (False, True):
+            with self.subTest(downloaded=downloaded):
+                if downloaded:
+                    self.result("rest", "PASSED")
+                said = self.stands(6, [], marks, sender=False)
+                self.assertIn("The pending run may still have results to collect.", said)
+                self.assertIn("No sender is at work: send the list again with the same folder.", said)
+                self.assertFalse(any("on their way" in line for line in said), said)
+                if not downloaded:
+                    self.assertIn("rest: done, but its logs have not arrived.", said)
+
     def test_macs_that_ended_or_never_came_are_told_of_and_when_the_part_of_a_lost_one_can_be_taken(self):
         ended = [job(1, "completed", "success", 70), job(2, "completed", "failure", 60), job(3, "completed", "cancelled", 20)]
         marks = [("claim-rest.1.2.1.1", 50)]
