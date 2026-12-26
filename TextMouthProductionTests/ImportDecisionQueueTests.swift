@@ -184,7 +184,11 @@ final class ImportDecisionQueueTests: XCTestCase {
     /// A translated question already pauses at its question mark. It needs neither a comma before the count nor
     /// another full stop before the message that VoiceOver reads.
     func testAQuestionMarkInAnotherScriptEndsTheImportTitle() {
-        XCTAssertEqual(ImportDecisionWording.counted("إنشاء مجلد؟", position: 2, total: 3), "إنشاء مجلد؟ 2 of 3")
+        // iOS 27 puts invisible direction marks around words of the other direction, which nobody hears.
+        XCTAssertEqual(
+            InterfaceLanguagePickerWording.withoutIsolates(ImportDecisionWording.counted("إنشاء مجلد؟", position: 2, total: 3)),
+            "إنشاء مجلد؟ 2 of 3"
+        )
         InterfaceLanguage.withScope(language: "zh-Hans", region: "CN") {
             let batch = Self.zipQuestion("Atlas")
             let single = ImportDecisionWording(for: batch, position: 1, total: 1, movesToTrash: false)

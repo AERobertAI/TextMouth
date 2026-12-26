@@ -402,7 +402,14 @@ final class PhoneShortcutKeysTests: XCTestCase {
         var isBusy = false
         var cancels = 0
         var commands = screen(.library, [])
-        commands.cancelProgress = { isBusy ? { cancels += 1 } : nil }
+        commands.cancelProgress = {
+            guard isBusy else { return nil }
+            return {
+                cancels += 1
+                // The next book's card follows at once.
+                isBusy = true
+            }
+        }
         let window = try windowTakingKeys(of: commands)
         XCTAssertNil(stopCommand(of: window), "There is nothing to cancel")
 
@@ -426,9 +433,11 @@ final class PhoneShortcutKeysTests: XCTestCase {
         var isRecording = false
         var stops = 0
         let window = try windowTakingKeys(of: PhoneShortcuts(
-            kind: .recording, actions: PhoneShortcuts.recording, available: { true },
-            handler: { $0 == .recordingStop && isRecording ? { stops += 1 } : nil }
-        ))
+            kind: .recording, actions: PhoneShortcuts.recording, available: { true }
+        ) { action in
+            guard action == .recordingStop, isRecording else { return nil }
+            return { stops += 1 }
+        })
         XCTAssertNil(stopCommand(of: window), "Nothing records")
 
         isRecording = true
