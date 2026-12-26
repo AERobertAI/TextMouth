@@ -167,11 +167,10 @@ final class SyncStampTests: XCTestCase {
         let book = UUID(), made = SyncStamp(wall: 900_000, counter: 7, device: "b")
         /// The entry after `count` moves of it on a device whose ID is the last of all.
         func moved(_ count: Int) -> SyncStamp { (0..<count).reduce(made) { stamp, _ in stamp.next(by: "z") } }
-        for key in [SyncKey.bookmark(book: book, id: UUID()), .book(book, .skippedHeadings)] {
-            XCTAssertGreaterThan(made.nextRemoval(following: key, by: "a"), moved(1_000))
-            XCTAssertLessThan(made.nextRemoval(following: key, by: "z"), made.nextChoice(by: "a"))
-        }
-        for key in [SyncKey.book(book, .position), .book(book, .title), .bookValue(book, name: "narrator")] {
+        for key in [
+            SyncKey.bookmark(book: book, id: UUID()), .book(book, .skippedHeadings), .book(book, .position), .book(book, .title),
+            .bookValue(book, name: "narrator"),
+        ] {
             XCTAssertGreaterThan(made.nextRemoval(following: key, by: "a"), moved(3))
             XCTAssertLessThan(made.nextRemoval(following: key, by: "z"), moved(5))
         }

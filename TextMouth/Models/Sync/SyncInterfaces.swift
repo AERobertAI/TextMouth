@@ -51,16 +51,14 @@ struct SyncStamp: Comparable, Hashable, Codable, Sendable {
 
     /// The stamp of a book's removal, made on `device`, that follows this stamp, of the book's entry under `key`.
     ///
-    /// An edit of the book's audio on a device that hasn't heard of the removal moves the bookmarks and the place, each
-    /// right after its entry (`next(by:)`), and must not bring the book back (B285). So the removal comes after such
-    /// moves. It comes before a person's change of the same bookmark (`nextChoice(by:)`), which does bring the book back. A
-    /// place has no such gap, as every save of it while a book plays is one step: the removal leaves room for a few
-    /// edits, and about two minutes of listening count for more than it. It leaves the same room after a title or another
-    /// value that a launch there reads anew from the book's file (B295).
+    /// An edit of the book's audio on a device that hasn't heard of the removal moves the bookmarks and the place, and a
+    /// launch there may read another title from the book's file (B295). Each comes right after its entry (`next(by:)`), and
+    /// must not bring the book back (B285). So the removal leaves room for three of them. It leaves no more, since a
+    /// person's own word does bring the book back: a bookmark's new name (`nextChoice(by:)`), or some minutes of listening,
+    /// in which each save of the place is one step.
     func nextRemoval(following key: SyncKey, by device: String) -> SyncStamp {
-        if SyncValueCoding.canMove(key) { return later(by: Self.choiceGap - 1, on: device) }
         let isPlace = if case .book(_, .position) = key { true } else { false }
-        return later(by: isPlace || key.isReadFromFile ? 4 : 1, on: device)
+        return later(by: isPlace || SyncValueCoding.canMove(key) || key.isReadFromFile ? 4 : 1, on: device)
     }
 }
 

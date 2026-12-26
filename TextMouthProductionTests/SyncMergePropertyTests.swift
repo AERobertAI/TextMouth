@@ -1047,9 +1047,10 @@ extension SyncMergePropertyTests {
     private enum UnawareOfTheRemoval: CaseIterable { case edited, editedThreeTimes, readAnew, listened }
 
     /// An edit of the audio moves the book's bookmarks and place, and a launch may read another title from its file, and
-    /// nobody chose that: a book that another device removed stays removed, though the clock of a third one, which made
-    /// them, is days ahead (B285). It does so whichever device's ID is the later one, whether the removal or the edit came first, and whether the removal has a receipt or was held
-    /// until Sync Now. Five minutes of listening are the listener's, and bring the book back.
+    /// nobody chose that: a book that another device removed stays removed, though the clock of a third one, which wrote
+    /// the entries they follow, is days ahead (B285). That holds whichever device's ID is the later one, whether the
+    /// removal or the edit came first, and whether the removal has a receipt or was held until Sync Now. Five minutes of
+    /// listening are the listener's, and bring the book back.
     func testAnEditOfItsAudioNeverBringsARemovedBookBack() async throws {
         for deed in UnawareOfTheRemoval.allCases {
             for ahead: TimeInterval in [0, 7_200, 3 * 86_400] {
@@ -1108,9 +1109,12 @@ extension SyncMergePropertyTests {
         }
         for index in devices.indices { try await devices[index].record() }
         try await meet(at: 1_050)
-        try await change(0, at: 1_100) { $0.bookmarks[0].label = "Sluice" }
-        let listening = place(800, 0, 1_110)
-        try await change(0, at: 1_110) { $0.readingPosition = listening }
+        // Both in one record, as where someone names a bookmark while the book plays.
+        let listening = place(800, 0, 1_100)
+        try await change(0, at: 1_100) { row in
+            row.bookmarks[0].label = "Sluice"
+            row.readingPosition = listening
+        }
         for time: TimeInterval in [1_150, 1_160] { try await meet(at: time) }
 
         /// The second device removes the book, with the person's receipt or as Sync Now confirms it.

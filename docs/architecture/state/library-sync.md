@@ -106,9 +106,9 @@ It also puts every change of a value this device had, removals too, right after 
 A bookmark or a list of skipped headings can also move by itself (`SyncValueCoding.canMove`), and a move comes right after the entry too.
 So a person's change of one leaves room for 1,024 moves (`SyncStamp.nextChoice`, B278).
 Nothing else has that room: a book removed on one device would come back for its mere opening on another before.
-A removal that has to follow such an entry goes past those moves (`SyncStamp.nextRemoval`, B285), so an edit of the audio on another device can't undo it.
-A reading place has no such room, so a removal goes four steps past one: past an edit or two, and before a listener who went on for some minutes.
-A title, an author, or a detail that a launch reads anew from the book's file (`SyncKey.isReadFromFile`, B295) comes right after the value it replaces, so a removal goes four steps past those too.
+A removal that has to follow such an entry goes four steps past it (`SyncStamp.nextRemoval`, B285), so up to three edits of the audio on another device can't undo it.
+It goes as far past a reading place, which an edit moves too, and past a title, an author, or a detail that a launch reads anew from the book's file (`SyncKey.isReadFromFile`, B295).
+It goes no further, so that some minutes of listening on another device still bring the book back.
 `latestStamp(answeredBy:)` puts a merge's repair just after what it answers so later choices can still win.
 
 ## Keys, registers, and merging
