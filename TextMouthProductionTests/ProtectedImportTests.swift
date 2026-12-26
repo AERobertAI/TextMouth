@@ -469,14 +469,39 @@ final class ProtectedImportTests: XCTestCase {
     /// question opens them all with one password; Import Locked, its Escape, leaves them as they are (FU10).
     func testSeveralProtectedBooksAreAskedAboutOnceTheyAreIn() throws {
         let library = try libraryAskingAboutTwoBooks()
+        let heard = announcementsHeard()
         XCTAssertEqual(library.importPasswordRequest?.heading, "Unlock 2 protected books")
         XCTAssertEqual(library.importPasswordRequest?.moment, .afterAdding)
 
         library.submitImportPassword(UnlockChoice(password: Secret("secret"), remember: true, removePassword: false))
         wait(for: library, "the answer") { $0.importPasswordRequest == nil }
+        // Among the words of the question's coming up and of the import, which have a moment of their own.
+        let steps = [ProtectionWording.unlocking, "Unlocked 2 books."]
+        XCTAssertEqual(heard.calls.filter(steps.contains), steps)
         for book in library.library.books {
             XCTAssertEqual(CredentialStores.current.password(forBook: book.md5Hash), Secret("secret"), book.title)
         }
+    }
+
+    /// The question after an import comes up unasked. It cut into the book read in another window, and in the Library
+    /// VoiceOver cut it off as it landed in the field. Now it waits there in silence, and here it is said after the landing.
+    func testTheQuestionAfterAnImportIsSaidInTheLibraryAlone() throws {
+        try prepare()
+        let heard = announcementsHeard()
+        // Kept until both had their moment, which comes in this order.
+        let libraries = zip(["Sluice Notes", "Weir Log"], [ListenerPlace.elsewhere, .library]).map { title, place in
+            let library = LibraryViewModel(initializeServices: false)
+            let book = Book(title: title, format: .pdf, filePath: "/Users/reader/\(title).pdf", md5Hash: title)
+            library.library = Library(books: [book])
+            library.listenerPlace = { place }
+            library.lockedArrivals = [book.id]
+            library.askAboutLockedArrivals()
+            return library
+        }
+        XCTAssertEqual(libraries.compactMap(\.importPasswordRequest?.heading), ["Unlock “Sluice Notes”", "Unlock “Weir Log”"])
+        XCTAssertEqual(heard.calls, [], "said as the sheet comes up")
+        XCTAssertTrue(eventually(within: 10) { !heard.calls.isEmpty })
+        XCTAssertEqual(heard.calls, ["Unlock “Weir Log”"])
     }
 
     /// The question counts the books its passwords opened: one deleted while it is up was told of as unlocked too (FU10).

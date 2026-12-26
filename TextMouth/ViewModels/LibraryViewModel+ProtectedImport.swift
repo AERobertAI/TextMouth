@@ -172,7 +172,12 @@ extension LibraryViewModel {
         advanceProtectedImports()
         #if os(macOS)
         // One that waits is told of when its turn comes (`tellQuestionEnded`).
-        if importPasswordRequest?.id == request.id { VoiceOverAnnouncer.announce(request.heading) }
+        if importPasswordRequest?.id == request.id {
+            switch moment {
+            case .beforeAdding: VoiceOverAnnouncer.announce(request.heading)
+            case .afterAdding: tellQuestionOnceLanded()
+            }
+        }
         #endif
         return true
     }
@@ -244,6 +249,8 @@ extension LibraryViewModel {
             return file
         }
         importPasswordRequest = request
+        // Several books can take a while, so this is said as a reader says it.
+        if request.moment == .afterAdding { VoiceOverAnnouncer.announce(ProtectionWording.unlocking) }
         let files = request.remaining
         let id = request.id
         DispatchQueue.global(qos: .userInitiated).async { [weak self] in
@@ -314,13 +321,10 @@ extension LibraryViewModel {
     /// the field of the next question names it.
     func tellQuestionEnded(saying outcome: String?) {
         #if os(macOS)
-        let ended = outcome.map { [$0] } ?? []
-        guard let next = passwordSheetQuestion else { return ended.forEach { VoiceOverAnnouncer.announce($0) } }
-        let landing = UnlockBookPanel.focusDelay + ImportDecisionSheet.announcementLag
-        DispatchQueue.main.asyncAfter(deadline: .now() + landing) { [weak self] in
-            // Answered meanwhile, it is not asked any more.
-            guard self?.passwordSheetQuestion?.id == next.id else { return }
-            VoiceOverAnnouncer.announce(SentenceWording.joined(ended + [next.words]))
+        if passwordSheetQuestion != nil {
+            tellQuestionOnceLanded(after: outcome)
+        } else if let outcome {
+            VoiceOverAnnouncer.announce(outcome)
         }
         #else
         if let outcome { tellOfImport(outcome) }
@@ -328,6 +332,21 @@ extension LibraryViewModel {
     }
 
     #if os(macOS)
+    /// Has VoiceOver hear `outcome`, how the last question ended, and what
+    /// the password sheet asks, in one announcement once it has landed in the
+    /// field. Nothing is said of a question answered meanwhile, nor to a
+    /// listener in another window, whose book it would cut into: the question
+    /// after an import comes up unasked and waits, as the other import
+    /// questions do (`ImportDecisionPresenter.userIsIn(_:)`).
+    private func tellQuestionOnceLanded(after outcome: String? = nil) {
+        guard let question = passwordSheetQuestion else { return }
+        let landing = UnlockBookPanel.focusDelay + ImportDecisionSheet.announcementLag
+        DispatchQueue.main.asyncAfter(deadline: .now() + landing) { [weak self] in
+            guard let self, passwordSheetQuestion?.id == question.id, listenerPlace() == .library else { return }
+            VoiceOverAnnouncer.announce(SentenceWording.joined((outcome.map { [$0] } ?? []) + [question.words]))
+        }
+    }
+
     /// The question the password sheet shows, by its ID, with what VoiceOver
     /// hears of it.
     private var passwordSheetQuestion: (id: UUID, words: String)? {
