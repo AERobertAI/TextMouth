@@ -80,6 +80,15 @@ class PartArchiveTests(unittest.TestCase):
         self.assertEqual((target / "part.log").read_bytes(), b"one\n" * 100_000)
         self.assertEqual((target / "probe/résultats.txt").stat().st_size, 0)
 
+    def test_reading_the_last_log_does_not_download_the_zip_index_again(self):
+        """An Xcode bundle's thousands of file names can take much longer to transfer than the logs."""
+        files = {f"result.xcresult/Data/{number}": b"x" for number in range(300)}
+        self.pack({**files, "part.log": b"done", "part.json": b"{}"})
+        part_archive.unpack(self.folder / "logs", len(self.data), self.fetch)
+        # The first central directory entry comes right after the last log.
+        index = self.data.index(b"PK\x01\x02")
+        self.assertEqual(sum(start <= index < stop for start, stop in self.reads), 1, self.reads)
+
     def test_a_streamed_zip_with_data_descriptors_and_a_zip64_header(self):
         """An uploader may not know a member's length when it writes the local header."""
         class Stream(io.BytesIO):

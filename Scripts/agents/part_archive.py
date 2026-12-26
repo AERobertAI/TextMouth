@@ -58,10 +58,11 @@ class _Ranges(io.RawIOBase):
         return len(data)
 
 
-def _members(archive, size, recordings):
+def _members(archive, recordings):
     """Return the wanted entries in file order and the offset of the next unwanted one after each.
     Walk backwards once so zipfile can read several adjacent logs with one request even when more recordings follow."""
-    wanted, stop, has_recording = [], size, False
+    # zipfile has already read the central directory. It can hold thousands of Xcode file names.
+    wanted, stop, has_recording = [], archive.start_dir, False
     for member in sorted(archive.infolist(), key=lambda entry: entry.header_offset, reverse=True):
         if member.is_dir():
             continue
@@ -89,7 +90,7 @@ def unpack(folder, size, fetch, *, recordings=False):
     source = _Ranges(size, fetch)
     try:
         with io.BufferedReader(source, BLOCK_BYTES) as stream, zipfile.ZipFile(stream) as archive:
-            wanted, has_recording = _members(archive, size, recordings)
+            wanted, has_recording = _members(archive, recordings)
             for member, stop in wanted:
                 source.end = stop
                 target = folder / member.filename
