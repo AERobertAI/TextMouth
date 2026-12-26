@@ -62,7 +62,7 @@ extension SyncFolderAccess {
     func fetch(_ file: URL, to destination: URL, within limit: Duration) async throws {
         let data = try await read(file, within: limit)
         try FileManager.default.createDirectory(at: destination.deletingLastPathComponent(), withIntermediateDirectories: true)
-        try data.write(to: destination, options: .atomic)
+        try SavedFile.write(data, to: destination)
     }
 }
 

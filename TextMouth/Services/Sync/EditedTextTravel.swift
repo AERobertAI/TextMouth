@@ -68,7 +68,7 @@ enum EditedTextTravel {
 
     /// Writes `envelope` as the traveling edit of the package at `package`, in one step.
     static func write(_ envelope: EditedTextEnvelope, in package: URL) throws {
-        try encoded(envelope).write(to: url(in: package), options: .atomic)
+        try SavedFile.write(encoded(envelope), to: url(in: package))
     }
 
     /// Notes that the edit of the book in `package` was replaced on purpose by the text of the
@@ -254,7 +254,7 @@ enum EditedTextTravel {
         let before = PackageFileBeforeInstall(cacheURL)
         guard before.isKept, before.keptBytes == putBack else { return .waits }
         do {
-            try newBytes.write(to: cacheURL, options: .atomic)
+            try SavedFile.write(newBytes, to: cacheURL)
         } catch {
             return .waits
         }

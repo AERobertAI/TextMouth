@@ -491,7 +491,7 @@ struct StoreFetch: Sendable {
             deleted = deleted.filter { here.contains($0.key) && isGone($0.key, in: package) }
         }
         pointer.deleted = deleted.isEmpty ? nil : deleted
-        try SyncFormats.encode(pointer).write(to: package.appendingPathComponent(StorePointer.fileName), options: .atomic)
+        try SavedFile.write(SyncFormats.encode(pointer), to: package.appendingPathComponent(StorePointer.fileName))
     }
 
     /// Whether the package at `package` is a placeholder or partly one: its pointer lists no files yet (a

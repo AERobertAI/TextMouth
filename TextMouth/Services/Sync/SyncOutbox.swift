@@ -1,4 +1,5 @@
 import Foundation
+import TextMouthBase
 
 // MARK: - The Outbox (FR43, section 4)
 
@@ -78,7 +79,7 @@ struct SyncOutbox: Sendable {
             incarnation: device.incarnation, seq: seq, kind: kind, count: entries.count, entries: entries
         )
         try local.prepare()
-        try SyncFormats.encode(file).write(to: fileURL(seq, kind), options: .atomic)
+        try SavedFile.write(SyncFormats.encode(file), to: fileURL(seq, kind))
         device.lastSeq = seq
         index.items.append(.init(seq: seq, kind: kind, count: entries.count, state: .written, confirmed: false, copiedAt: nil))
         try local.saveDevice(device)
