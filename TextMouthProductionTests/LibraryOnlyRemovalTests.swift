@@ -269,6 +269,27 @@ final class LibraryOnlyRemovalTests: XCTestCase {
 
     // MARK: - Removing from the Library
 
+    /// Retiring a legacy package shared with another row would erase that row's bookInfo.json.
+    /// The refusal leaves the record and the reader untouched, just as Remove & Delete does.
+    @MainActor
+    func testLibraryOnlyRemovalCannotRetireAnotherBooksPackage() throws {
+        let owner = try makePackage(title: "The timetable")
+        let other = Book(
+            title: "Earlier listing", format: owner.format, filePath: owner.filePath, md5Hash: owner.md5Hash,
+            folderPath: owner.folderPath, tmbDirectoryName: owner.tmbDirectoryName
+        )
+        let model = LibraryViewModel(initializeServices: false)
+        model.library = Library(books: [owner, other])
+        model.readerCloser = { _ in XCTFail("Closed a reader for a shared package") }
+        let before = try packageSnapshot(of: owner)
+
+        model.removeBooksFromLibraryOnly([other])
+
+        XCTAssertTrue(model.errorMessage?.contains(RemovalText.filesAreShared) == true)
+        XCTAssertEqual(model.library.books.map(\.id), [owner.id, other.id])
+        XCTAssertEqual(try packageSnapshot(of: owner), before)
+    }
+
     /// Remove from Library Only takes the row out, marks the package, and
     /// keeps its content file; the other books and their records stay.
     @MainActor

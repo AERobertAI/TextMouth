@@ -56,12 +56,14 @@ extension LibraryViewModel {
         var refused: [String] = []
         var recordsLeft: [String] = []
         var removedAny = false
+        // Retiring a package also deletes its record, which another owner may need.
+        let shared = sharedPackages()
         for requested in books {
             // The confirmation captured these books when it opened. Act on
             // the current row, so a book moved meanwhile is marked where its
             // package is now; a book no longer listed needs nothing.
             guard let current = bookByID(requested.id) else { continue }
-            if let refusal = removalRefusalWhileMoving(current) ?? workRefusal(of: current) {
+            if let refusal = removalRefusalWhileMoving(current) ?? packageRemovalRefusal(current, shared: shared) {
                 refused.append(refusal)
                 continue
             }
