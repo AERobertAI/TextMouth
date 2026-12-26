@@ -30,6 +30,7 @@ How values are checked:
   When TextMouth next saves its settings, it keeps your file beside the new one, as "config.json.unreadable-" and the date and time.
 - An empty text field, an empty or unknown choice, and a voice speed or pitch of 0 all leave the current setting as it is.
 - A missing field also leaves its setting as it is, except for these, which are read as their defaults, so applying the file sets the default:
+  - defaultAudioSpeed, defaultAudioPitch,
   - rewindSmartMode, rewindSmartThreshold, sleepFadeOutDuration, sleepTimerAutoClose, punctuationPauseLevel, autoPlayOnNavigate,
   - bluetoothMonitoringEnabled, bluetoothDisconnectDelay, restartTimerGestureEnabled, restartTimerGesturePattern, restartTimerGestureWindow,
   - importDeleteBehavior, confirmBeforeDelete, moveToTrashInsteadOfDeleting, and keepsOriginalOfConvertedAudio.
@@ -289,7 +290,7 @@ A change here reads the library's spreadsheets again, as the switch does (see [S
 <!-- id: config-picture-settings; keys: pictureReading, pictureDescriptionInstructions, Pictures read, Description instructions; src: TextMouth/Services/ConfigService.swift, TextMouth/Models/PictureReading.swift -->
 
 Pictures, the Playback tab's Pictures group: pictureReading, which descriptions are spoken, "all" (the start), "authorOnly", or "none".
-Anything else reads as "all".
+Anything else leaves the current choice as it is.
 pictureDescriptionInstructions, your own words for the language model, on one line and at most 500 characters; a longer value is cut, and an empty one means none.
 See [Describing pictures](describing-pictures.md).
 
@@ -317,7 +318,9 @@ What stays out of config.json:
   - which a feed keeps in its own record and a folder in library.json (see [Podcasts and article feeds](feed-listening-and-settings.md), [The Library window](library-window.md), and [Where TextMouth keeps your library](data-directory-files.md)),
 - the preferences that record where the data directory is (its path, a bookmark of its folder, and the identity of the library expected there),
 - this Mac's identifier for the Sessions folder,
-- whether Edit Text has explained itself on this Mac (editTextExplained),
+- the interface language, and the Braille tab's Guess the braille code of new books (brailleGuessesTable),
+- the choices of [sync](syncing-your-library.md): its folder, Books on this device, Remove unopened downloads after, and Automatic syncing uses,
+- whether Edit Text and Edit Manifest have explained themselves on this Mac (editTextExplained, editManifestExplained),
 - whether this Mac has made the one-time move of finished books to their ends (library.finishedBooksAtEndVersion),
 - how this Mac's reader windows show a book's text, the View menu's Show Text As (bookContentMode), which each device keeps for itself,
 - whether VoiceOver moves on with the speech in the book's text, Move VoiceOver to the spoken paragraph (movesVoiceOverToSpokenParagraph), which each device keeps for itself, since it is about that device's VoiceOver and braille display,
