@@ -324,12 +324,16 @@ final class BrailleExportSignsTests: XCTestCase {
         try assertCells([("ord¹", "⠕⠗⠙⠨⠼⠁"), ("1¹", "⠼⠁⠨⠁")], tableOfThisDevice("no-no-g1.ctb"))
     }
 
-    /// A character that the table doesn't know is written as its code, '\x2610' cell for cell, with these tables too, whose own
-    /// sign for it has eight dots.
+    /// A character with an eight-dot unknown sign is written as its code. The letters on either side keep
+    /// their table's signs: lou_translate gives Swedish's isolated a and b a ⠒ each, but none in ab or cd.
     func testACharacterTheTableDoesNotKnowIsWrittenAsItsCode() throws {
-        for name in ["lt-6dot.utb", "sv-g1.ctb"] {
+        let box = "⠄⡳⠭⠃⠋⠁⠚⠄" // '\x2610'
+        for (name, a, b) in [("lt-6dot.utb", "⠁", "⠃"), ("sv-g1.ctb", "⠒⠁", "⠒⠃")] {
             try assertCells(
-                [("a\u{2610}b", "⠁⠄⡳⠭⠃⠋⠁⠚⠄⠃"), ("\u{1F642}\u{1F643}", "⠄⡳⠽⠁⠋⠋⠙⠃⠄⠄⡳⠽⠁⠋⠋⠙⠉⠄")], tableOfThisDevice(name)
+                [
+                    ("a\u{2610}b", a + box + b), ("ab\u{2610}cd", "⠁⠃" + box + "⠉⠙"),
+                    ("\u{1F642}\u{1F643}", "⠄⡳⠽⠁⠋⠋⠙⠃⠄⠄⡳⠽⠁⠋⠋⠙⠉⠄"),
+                ], tableOfThisDevice(name)
             )
         }
     }
