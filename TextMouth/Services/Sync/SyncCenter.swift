@@ -1833,25 +1833,41 @@ struct SyncCenterEnvironment {
     }
 
     /// Runs the removal in the sync folder, off the main actor: the files are hashed and read back there.
+    ///
+    /// Two books can share a package, whose pointer names one of them. Whichever of the two was asked for, the copy to
+    /// prove is that one's, since the files are the same. Asked of the other's, the removal was refused for ever (B342).
     func removeBookDownload(_ package: BookPackage, mayDownload: Bool) async throws {
         guard let access, let storeID, let local else { throw SyncRemovalRefusal.folderUnreachable }
         // The library's last word, which the command or sweep set for this call (`FreeingCheck`).
         let lastLook = FreeingCheck.current
         // The backup's own state, on the main actor, before anything is read: a book it has not finished with stays.
         guard let engine = await readyEngine() else { throw SyncRemovalRefusal.folderUnreachable }
-        let recorded = Set(await engine.contents().keys)
-        if Self.backupForbidsFreeing(package.bookID, queued: backupQueued, awaiting: Set(awaitingUpload.keys), recordedContent: recorded) {
-            throw SyncRemovalRefusal.notUploaded("backup")
-        }
+        let place = package.url
+        let named = await OffMainWork.run { StoreFetch.storedPointer(in: place)?.bookID }
+        let copied = bookCopied(in: package, named: named)
+        let recorded = Set(await engine.contents().keys), awaiting = Set(awaitingUpload.keys)
+        // Neither book's copy may be on its way: both are made of these files.
+        if Set([package.bookID, copied]).contains(where: {
+            Self.backupForbidsFreeing($0, queued: backupQueued, awaiting: awaiting, recordedContent: recorded)
+        }) { throw SyncRemovalRefusal.notUploaded("backup") }
         do {
             _ = try await access.withFolder { root in
                 var removal = StoreRemoval(folder: SyncFolder(root: root, access: access), storeID: storeID, staging: local.stagingFolder)
                 removal.finalCheck = lastLook
-                return try await removal.removeDownload(of: package.url, bookID: package.bookID, mayDownload: mayDownload)
+                return try await removal.removeDownload(of: package.url, bookID: copied, mayDownload: mayDownload)
             }
         } catch SyncProblem.folderMissing {
             throw SyncRemovalRefusal.folderUnreachable
         }
+    }
+
+    /// The book whose copy in the sync folder holds the files of `package`: the one that its pointer names, `named`, where
+    /// that one shares the package with the book that was asked for (B342). Else that book itself.
+    private func bookCopied(in package: BookPackage, named: UUID?) -> UUID {
+        guard let named, let host, host.library.booksInPackage(of: package.bookID).contains(where: { $0.id == named }) else {
+            return package.bookID
+        }
+        return named
     }
 
     /// Fetches `package`'s missing files, telling `progress` after each. Changes made to its text by hand come with it, also

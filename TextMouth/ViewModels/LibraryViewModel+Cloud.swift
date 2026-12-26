@@ -981,12 +981,12 @@ final class LibraryCloudCommands {
                 try await FreeingCheck.$current.withValue(lastLook) {
                     try await storage.removeDownloadAsync(of: package, mayDownload: mayDownload)
                 }
-                states.record(.inCloud, for: book.id)
+                recordFreed(book.id, in: library)
                 report.removed.append(book.id)
                 unopenedHeld.remove(book.id)
             } catch BookCloudError.syncRemoval(.nothingToRemove) {
                 // Away already, though no row said so: the row says it now, and nothing was removed.
-                states.record(.inCloud, for: book.id)
+                recordFreed(book.id, in: library)
                 unopenedHeld.remove(book.id)
             } catch BookCloudError.syncRemoval(.busy) {
                 // The last look said no (opened, kept, in use, or no longer due): the book stays as a protected book
@@ -1055,6 +1055,16 @@ final class LibraryCloudCommands {
         guard let days = settings.activeDays, let began = settings.removalsBeganAt else { return false }
         let lastInUse = SyncSpacePolicy.lastInUse(opened: book.lastOpened, played: book.lastPlaybackStopped, arrived: arrived, removalsBeganAt: began)
         return SyncSpacePolicy.isDue(lastInUse: lastInUse, days: days, now: now())
+    }
+
+    /// Records the book `bookID` as In Cloud, whose files have gone, and with it every other book of its package: the
+    /// files were theirs too (B342). Recorded for the chosen one alone, the others went on saying that they are here.
+    /// - Returns: The books recorded, the chosen one first.
+    @discardableResult
+    private func recordFreed(_ bookID: UUID, in library: LibraryViewModel) -> [UUID] {
+        let books = [bookID] + library.library.booksInPackage(of: bookID).dropFirst().map(\.id)
+        books.forEach { states.record(.inCloud, for: $0) }
+        return books
     }
 
     /// Holds `books`, all those of the package whose files go with the book `bookID`, busy while they go
@@ -1621,13 +1631,20 @@ final class LibraryCloudCommands {
         // each waits on the network. Each book's row says In Cloud as soon as its own files are gone, which ends the
         // hold its last look began (`endFreeing`), so a book freed first is never held busy for the books after it.
         var failures: [BookCloudError?] = []
+        /// The books whose files have gone: those chosen, and in a synced library any that share a package with one (B342).
+        var freed: [UUID] = []
         for (request, lastLook) in zip(requests, lastLooks) {
             switch request {
             case .failure(let refusal):
                 failures.append(refusal)
+            case .success(let package) where freed.contains(package.bookID):
+                // Its files went with those of a book before it. There is no copy left to prove, and nothing to refuse.
+                failures.append(nil)
             case .success(let package):
                 let failure = await Self.removeDownload(of: package, with: storage, mayDownload: mayDownload, syncIsOn: syncIsOn, lastLook: lastLook)
-                if failure == nil { states.record(.inCloud, for: package.bookID) }
+                if failure == nil {
+                    if syncIsOn { freed += recordFreed(package.bookID, in: library) } else { states.record(.inCloud, for: package.bookID) }
+                }
                 endFreeing(package.bookID, in: library)
                 failures.append(failure)
             }
@@ -1643,10 +1660,11 @@ final class LibraryCloudCommands {
                 DiagnosticLog.event(.storage, "REMOVE_DOWNLOAD_REFUSED: \(book.title): \(failure.logReason)")
             } else {
                 removed.append(book.title)
-                // Under "All books" the next sync would download it again: it stays freed until it is opened.
-                if syncIsOn { freedOnPurpose().note(book.id, at: now()) }
             }
         }
+        // Under "All books" the next sync would download them again, and a package for any one of its books: each stays
+        // freed until it is opened.
+        for id in freed { freedOnPurpose().note(id, at: now()) }
         if !removed.isEmpty {
             refreshAfterRemoval()
         }
