@@ -589,6 +589,26 @@ final class RemovalOutcomeTests: XCTestCase {
         }
     }
 
+    /// The Mac's finder can outlive a change in Settings. An answer to
+    /// Move to Trash must never delete the selected package permanently.
+    func testTheFinderKeepsTheCopyIfTheTrashIsTurnedOff() throws {
+        keepDeletionsOutOfTheTrash()
+        let copies = try identicalBooks(2, titled: "Edition")
+        let checked = try XCTUnwrap(copies.last)
+        let library = LibraryViewModel(initializeServices: false)
+        library.library = Library(books: copies)
+        let finder = DuplicateFinderModel(library: library, sayOutcome: { _ in })
+        scan(with: finder)
+        finder.selectedForRemoval = [checked.id]
+        finder.requestRemoval(preferences: RemovalPreferences(confirmsFirst: true, movesToTrash: true))
+
+        finder.confirm(try XCTUnwrap(finder.pendingRemoval))
+
+        XCTAssertEqual(finder.removalOutcome, .failure(RemovalText.libraryChanged))
+        XCTAssertEqual(library.library.books, copies)
+        XCTAssertTrue(FileManager.default.fileExists(atPath: checked.filePath))
+    }
+
     /// The answer is still only for this device while the editor asks about
     /// saving. Turning sync on there must not take copies on other devices.
     func testTheFinderChecksSyncAgainAfterReviewingEdits() async throws {

@@ -459,7 +459,7 @@ final class DuplicateFinderModel: ObservableObject {
     /// was given for what the question said of the other devices, so nothing
     /// goes once sync has gone on or off since, as in the Library's Edit Mode.
     func confirm(_ removal: PendingRemoval) {
-        remove(removal.bookIDs, emptying: removal.emptied, syncWhenAsked: removal.syncIsOn)
+        remove(removal.bookIDs, emptying: removal.emptied, confirmed: removal)
     }
 
     /// Removes the books, and shows and says what happened. When the library
@@ -467,13 +467,17 @@ final class DuplicateFinderModel: ObservableObject {
     /// and the new scan shows what is left.
     /// - Parameter expected: The groups that keep no book, as the question or
     ///   the list said.
-    private func remove(_ bookIDs: Set<UUID>, emptying expected: [DuplicateGroup], syncWhenAsked: Bool? = nil) {
+    private func remove(_ bookIDs: Set<UUID>, emptying expected: [DuplicateGroup], confirmed: PendingRemoval? = nil) {
         let books = library.library.books.filter { bookIDs.contains($0.id) }
-        let sync = syncWhenAsked ?? syncIsOn()
+        let sync = confirmed?.syncIsOn ?? syncIsOn()
+        // An offer of the Trash never allows a permanent deletion, even
+        // when the preference changes before the removal can finish.
+        let promisedTrash = (confirmed?.wording.mode ?? library.removalPreferences.deletionMode) == .moveToTrash
         library.whenReadyForRemoval(of: books, checking: { [self] in
             // A second device can take the other copy before the listener
             // answers, or sync can start while a conversion finishes.
-            guard sync == syncIsOn(), listHolds(for: bookIDs, emptying: expected) else {
+            guard sync == syncIsOn(), !promisedTrash || library.removalPreferences.movesToTrash,
+                  listHolds(for: bookIDs, emptying: expected) else {
                 finish(with: .failure(RemovalText.libraryChanged))
                 return false
             }
