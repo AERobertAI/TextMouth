@@ -1833,7 +1833,7 @@ struct SyncCenterEnvironment {
     }
 
     /// Runs the removal in the sync folder, off the main actor: the files are hashed and read back there.
-    private func removeBookDownload(_ package: BookPackage, mayDownload: Bool) async throws {
+    func removeBookDownload(_ package: BookPackage, mayDownload: Bool) async throws {
         guard let access, let storeID, let local else { throw SyncRemovalRefusal.folderUnreachable }
         // The library's last word, which the command or sweep set for this call (`FreeingCheck`).
         let lastLook = FreeingCheck.current

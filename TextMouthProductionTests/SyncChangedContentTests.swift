@@ -2156,6 +2156,37 @@ final class SyncChangedContentTests: XCTestCase {
         }
     }
 
+    /// Remove Download for the book that the package's pointer doesn't name. Its files are those of the book that is named,
+    /// so that one's copy in the sync folder proves them, and they go. Asked for a copy of its own, the removal was refused
+    /// with "Try again in a moment.", however often the listener tried (B342). Nothing is left to remove after it, for
+    /// either book, and a download brings the files back.
+    func testRemoveDownloadGoesByTheCopyThatThePointerNames() async throws {
+        let world = try await makeWorld()
+        let other = try await addSharingBook(to: world)
+        let (mac, folder) = try restartMac(of: world)
+        await sync(mac)
+        let packages = try [world.bookID, other].map { id in
+            mac.host.syncPackage(of: try XCTUnwrap(mac.host.library.books.first { $0.id == id }))
+        }
+        try await mac.center.removeBookDownload(packages[0], mayDownload: true)
+        XCTAssertNil(text(of: Name.book, in: world.macPackage))
+        XCTAssertEqual(StoreFetch.pointer(in: world.macPackage)?.bookID, other)
+        XCTAssertTrue(StoreFetch.isMissingFiles(world.macPackage))
+        for package in packages {
+            do {
+                try await mac.center.removeBookDownload(package, mayDownload: true)
+                XCTFail("nothing was left to remove")
+            } catch {
+                XCTAssertEqual(error as? SyncRemovalRefusal, .nothingToRemove)
+            }
+        }
+
+        folder.setArrivesWhenRead(true)
+        try await mac.center.fetchBook(packages[0]) { _ in }
+        XCTAssertEqual(text(of: Name.book, in: world.macPackage), "The book, as it was first imported.")
+        XCTAssertFalse(StoreFetch.isMissingFiles(world.macPackage))
+    }
+
     // MARK: - What the merge lists
 
     /// The winning content of a book this device holds, naming another manifest, is listed as an update

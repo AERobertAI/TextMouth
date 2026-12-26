@@ -1032,6 +1032,35 @@ final class SyncSpaceCommandsTests: XCTestCase {
         }
     }
 
+    /// The files that go are those of every book of the package. So each of them says In Cloud, and counts as freed on
+    /// purpose: under "All books" the next sync would else download the package again for the one that wasn't chosen.
+    /// Where both were chosen, the copy is read back once. Asked for again, the second had nothing left to remove, and
+    /// the listener heard a refusal for a book whose files had just gone as asked.
+    func testEveryBookOfThePackageIsFreedWithTheChosenOne() async {
+        for choosesBoth in [false, true] {
+            let (book, other) = booksInOnePackage()
+            let fixture = SpaceFixture(books: [book, other])
+            let refusal = await fixture.commandsRemoving(choosesBoth ? [book, other] : [book])
+            XCTAssertNil(refusal)
+            XCTAssertEqual(fixture.storage.proofs.map(\.bookID), [book.id])
+            for freed in [book, other] {
+                XCTAssertEqual(fixture.states.state(of: freed.id), .inCloud, "both chosen: \(choosesBoth)")
+                XCTAssertTrue(fixture.freed.isHeld(freed), "both chosen: \(choosesBoth)")
+            }
+        }
+    }
+
+    /// The removal of unopened downloads takes a package once, too, and both of its books say In Cloud after it.
+    func testTheSweepFreesAPackageOnceForAllItsBooks() async {
+        let (book, other) = booksInOnePackage()
+        let fixture = SpaceFixture(books: [book, other])
+        let report = await fixture.sweep(settings: fixture.settings(days: 7))
+        XCTAssertEqual(report.removed.count, 1)
+        XCTAssertEqual(report.waiting, 0)
+        XCTAssertEqual(fixture.storage.proofs.count, 1)
+        for freed in [book, other] { XCTAssertEqual(fixture.states.state(of: freed.id), .inCloud) }
+    }
+
     // MARK: - The arrival date
 
     /// The date a book's files arrived is the pointer's last write; a package with no pointer has none.
