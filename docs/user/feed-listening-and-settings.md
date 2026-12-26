@@ -70,7 +70,7 @@ A book read from the reading list never asks, since the reading list goes on to 
 <!-- id: feeds-settings-refreshing; keys: feedRefreshAtLaunch, refresh interval, feedRefreshIntervalHours, hours, Refresh All Feeds Now; src: TextMouth/Views/Feeds/FeedSettingsView.swift, TextMouth/Models/FeedSettings.swift, TextMouth/Services/Feeds/FeedRefresher.swift, TextMouth/Services/Feeds/FeedCenter.swift, TextMouth/Views/Feeds/FeedThresholdControl.swift -->
 
 Refreshing: Refresh every feed when TextMouth opens, on by default; Refresh feeds every 1 to 168 hours, 1 by default, or Only at launch and when I ask; and Refresh All Feeds Now, also in the Library menu as Refresh All Feeds, which says what came, as in "Refreshed 3 feeds: 2 new episodes."
-Each checks only the feeds you subscribe to; with every feed unsubscribed from, Refresh All Feeds says "Every feed in your library is unsubscribed, so none was checked.
+Each checks only the feeds you subscribe to; with every feed unsubscribed from, Refresh All Feeds says "Every feed is unsubscribed, so none was checked.
 Choose Resubscribe on a feed's row, or in its Feed Info, to check it again."
 
 ### Episodes and Articles
