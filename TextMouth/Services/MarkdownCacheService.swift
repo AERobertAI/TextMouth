@@ -162,6 +162,21 @@ enum MarkdownCacheService {
             baseline = BookTextEditSessions.shared.baseline(of: book.id)
         }
 
+        /// A switch may not leave a place at its old offset in a different
+        /// text. Finish the move before the write, while we still have both
+        /// texts. A missing cache or a failed snapshot waits for a retry.
+        fileprivate func movePlaces(
+            of book: Book, from snapshot: PlaceSnapshot?, to content: DocumentContent, writing bytes: Data
+        ) throws -> MovedPlaces? {
+            guard book.holdsPlacesToMove, previous?.text.keptBytes != bytes else { return nil }
+            guard let snapshot else { throw RereadJournal.NotBegun() }
+            do {
+                return try snapshot.movingPlaces(to: content)
+            } catch {
+                throw RereadJournal.NotBegun()
+            }
+        }
+
         /// A save during the copies for the journal and the places also
         /// belongs to the listener. Check again just before the atomic write.
         fileprivate func checkForLateSave(of book: Book) throws {
@@ -459,7 +474,14 @@ enum MarkdownCacheService {
         // The book's places are copied aside with the old text, so they can
         // be moved to the new one; a failed write leaves no copy behind.
         let snapshot = keptPlaceSnapshot(of: book, replacing: cachePath, with: bytes)
+        var movedPlaces: MovedPlaces?
         do {
+            if let batch, batch.leavesEditedText {
+                // Include the cell map in the same move as the words.
+                var next = parsed
+                next.sheetCells = sheetCells
+                movedPlaces = try batch.movePlaces(of: book, from: snapshot, to: next, writing: bytes)
+            }
             try batch?.checkForLateSave(of: book)
             try bytes.write(to: cachePath, options: .atomic)
         } catch {
@@ -487,8 +509,9 @@ enum MarkdownCacheService {
         )
         content.sheetCells = sheetCells
         logIncompleteContent(extracted.report, of: book)
-        // The places move from the copied old text to the text just written.
-        let movedPlaces = snapshot.flatMap { $0.movePlaces(to: content) }
+        // A switch already moved these before writing. An ordinary rebuild
+        // can go ahead even if the old text is unavailable.
+        if batch?.leavesEditedText != true { movedPlaces = snapshot?.movePlaces(to: content) }
         // A run for the pages that failed records no pages as read (PG16),
         // and neither do pictures or a PDF of which a page keeps its earlier
         // text (B56, B225), nor a reading that recognition stopped in (B252).

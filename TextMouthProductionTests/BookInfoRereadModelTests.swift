@@ -470,6 +470,42 @@ final class BookInfoRereadModelTests: XCTestCase {
         try assertRecoveredDocument(book, in: relaunched)
     }
 
+    /// Without the text it used to keep, a book cannot move an old
+    /// bookmark by its words. A switch and a synced choice both wait.
+    /// Once the text returns the pending pass can move both places.
+    func testADocumentSwitchWaitsForTheTextThatHoldsThePlaces() async throws {
+        let book = try markedDocument()
+        let library = makeLibrary(with: [book])
+        let url = MarkdownCacheService.cacheURL(for: book)
+        let original = try contentMD(of: book)
+        let record = try recordBytes(of: book)
+        let index = try indexBytes(of: book)
+        try FileManager.default.removeItem(at: url)
+        let store = makeSandboxedPreferences("document-missing")
+        DocumentPreferences.readsHeadersAndFooters.write(true, to: store)
+        DocumentPreferences.readsComments.write(true, to: store)
+        let messages = await heard {
+            library.followDocumentSwitches(in: store)
+            await library.documentSwitchesPass?.value
+        }
+        XCTAssertEqual(messages, [try XCTUnwrap(DocumentWording.outcome(changed: 0, kept: 0, waiting: 1))])
+        XCTAssertEqual(DocumentPreferences.progress.read(from: store).waiting, [book.id])
+        let remote = await library.syncApplySharedValue(
+            SyncSharedValueUpdate(bookID: book.id, name: "marginReading", value: .string("both"))
+        )
+        XCTAssertEqual(remote, .failed)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: url.path))
+        XCTAssertEqual(library.bookByID(book.id), book)
+        XCTAssertEqual(try recordBytes(of: book), record)
+        XCTAssertEqual(try indexBytes(of: book), index)
+        XCTAssertEqual(journalCount(of: book), 0)
+
+        try original.write(to: url, options: .atomic)
+        library.followDocumentSwitches(in: store, atLaunch: true)
+        await library.documentSwitchesPass?.value
+        try assertRecoveredDocument(book, in: library)
+    }
+
     /// A stop after a synced reading committed leaves an older library row.
     /// Run the launch batch's own recovery with that row, then the local
     /// switches, which have never been turned. The new reading must stand.
