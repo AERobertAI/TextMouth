@@ -153,7 +153,6 @@ A link changes nothing about the speech or the highlight, and the book's words a
 
 Limits today (FU46):
 - VoiceOver on a Mac has not been heard on a link.
-  The menu-less right click rests on a reading of the system's web engine, and is not tried by hand.
 - Where VoiceOver lands after Cancel is not known on a Mac; on the iPhone it is back in the text, on the word before the link.
 
 ## A book's own pages in formatted text
@@ -253,7 +252,6 @@ The Navigate menu holds:
 
 Next Heading, Previous Heading, and the subheading jumps say every heading that begins where they land, the outermost first: a season's first episode says "Heading: Season Two, King Nine Will Not Return".
 Headings that begin at one place are one stop.
-Choosing a heading in Show Headings is unchanged.
 
 ## The Bookmarks menu
 <!-- id: reader-bookmarks-menu; keys: Add Bookmark, bookmark order, next bookmark, removed book, rotor; src: TextMouth/ViewModels/ReaderViewModel+Bookmarks.swift, TextMouth/App/MenuCommands.swift -->
@@ -268,13 +266,14 @@ And VoiceOver says, once focus has settled, "Could not add the bookmark: “Moby
 ## The reader's panels
 <!-- id: reader-panels; keys: sheets, panels, headings list, bookmarks list, jump panels; src: TextMouth/Views/Reader/HeadingNavigatorView.swift, TextMouth/Views/Reader/BookmarkPanelView.swift, TextMouth/Views/Reader/ReaderJumpPanels.swift, TextMouth/Views/Reader/SleepTimerView.swift -->
 
-Close Headings or the Sleep Timer and VoiceOver returns to the control you left, or to Play if the control has gone.
+Close Headings, Bookmarks, Search in Book, or the Sleep Timer and VoiceOver returns to the control or text you left, or to Play if it has gone.
 While a sheet is open, Space presses the button VoiceOver is on, and the keys that play the book or move in it [do nothing](settings-shortcuts.md#keys-while-a-sheet-is-open).
 
-In a book with more than 250 headings or 83 bookmarks, and in a search with more than 250 results, Tab stops at the list once.
+Tab stops once at the list of headings, bookmarks, or results.
 Up and Down Arrow, Page Up, Page Down, Home and End then move from row to row, and Return or Space goes to the row you are on.
-On macOS 15 and later, Control-Return opens that row's menu, with Edit Note, Delete or Skip Section.
-VoiceOver's Item Chooser (VO-I) and its search (VO-F) then find only the rows near the one you are on, while its rotors go through all of them.
+With Keyboard Navigation on, Tab goes on to a bookmark's Edit Note and Delete before it leaves the list.
+On macOS 15 and later, Control-Return opens the row's menu.
+In a long list, VoiceOver's Item Chooser (VO-I) and its search (VO-F) find only the rows near the one you are on, while its rotors go through all of them.
 
 ### Show Headings
 <!-- id: reader-show-headings; keys: heading list, Actions menu, Skip Section, Include Section, Show levels, level filter; src: TextMouth/Views/Reader/HeadingNavigatorView.swift, TextMouth/ViewModels/ReaderViewModel+Navigation.swift -->
@@ -282,7 +281,7 @@ VoiceOver's Item Chooser (VO-I) and its search (VO-F) then find only the rows ne
 VoiceOver starts on the current heading, or the first if none is current.
 Each row offers Go To and Skip Section or Include Section in its context menu and VoiceOver's Actions menu (VO-Command-Space).
 Its hint says "Goes to this heading and closes the list."
-The level filter, Show levels, offers Level 1, Levels 1 to 2, and so on, and All levels.
+In a book with headings of more than one level, the level filter, Show levels, offers Level 1, Levels 1 to 2, and so on, and All levels.
 Current Heading, the button beside it, brings the list and VoiceOver back to the heading being read, however far you have gone from it.
 Its key is Control-C, in this list alone; the list stays open, and the book goes on as it is.
 
@@ -366,9 +365,11 @@ The Book menu holds:
 - then Transcribe Audio…, available for an audiobook and named Retranscribe Audio… once it has a transcript,
 - Attach Transcript…, available for the audiobooks Transcribe Audio… is available for (see [Transcribing an audiobook](transcribing.md)),
 - Clean Up Transcript (Experimental)… and Delete Transcript…, for a transcribed one,
-- then Edit Audio…, for an audiobook other than a feed's episode (see [Editing audio](editing-audio.md)),
+- [Describe Pictures…](describing-pictures.md), for an EPUB,
+- Edit Audio…, for an audiobook other than a feed's episode (see [Editing audio](editing-audio.md)),
 - Move to Library…, for an episode or article downloaded in its feed (see [Podcasts and article feeds](feed-commands.md)),
-- and last Remove Password…, for a book you have unlocked with its password (see [Documents protected by a password](import-progress-and-errors.md#documents-protected-by-a-password)).
+- [Reload from Web](book-information.md#web-address-and-reading), for a book added from a web address,
+- and last Remove Password…, for a book you unlocked with its password (see [Documents protected by a password](import-progress-and-errors.md#documents-protected-by-a-password)).
 
 File menu, Export… exports the reader's book.
 
