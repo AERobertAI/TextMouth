@@ -62,6 +62,46 @@ extension XCTestCase {
     }
 }
 
+// MARK: - Waiting for the Next Book
+
+/// How the tests' readers ask for the next book. In the app a reader waits half
+/// a second after "Starting: <title>" (`ReaderViewModel.continueToNextBookDelay`),
+/// for VoiceOver to begin saying it, and a test that hands over, or shows that
+/// nothing more is asked for, would wait out that half second several times. The
+/// tests' readers ask by the same path after a shorter delay of their own
+/// (`ReaderViewModel.nextBookDelay`). Whether the app's delay holds is the
+/// business of `ContinueToNextBookTests.testFinishedBookAnnouncesTheNextOnceThenAsksForIt`
+/// and of `IntegrationWindowRoutingTests`, whose readers keep it.
+enum NextBookAsk {
+    /// Seconds from the announcement to the ask in a test's reader: never
+    /// none, so that a test still sees the announcement come first and the ask
+    /// on a later turn of the main run loop.
+    static let delay: TimeInterval = 0.05
+
+    /// How long a test waits to show that no ask comes, or no second one: four
+    /// times the delay, where the tests waited twice the app's. An ask is a
+    /// block the reader queued with that delay as it announced the book, so
+    /// one that is on its way comes well within this.
+    static let longEnoughForAnother: TimeInterval = delay * 4
+}
+
+extension XCTestCase {
+    /// Runs the main run loop for as long as an ask for a book already
+    /// announced, or a second one, could take to come from a reader that waits
+    /// `NextBookAsk.delay`: what was asked for afterwards is all there is.
+    @MainActor
+    func waitOutAnotherAsk() {
+        spinMainRunLoop(for: NextBookAsk.longEnoughForAnother)
+    }
+
+    /// The same for an `async` test, which suspends: turning the run loop
+    /// there would run the test's own main-actor work inside it.
+    @MainActor
+    func waitOutAnotherAskAsync() async {
+        try? await Task.sleep(for: .seconds(NextBookAsk.longEnoughForAnother))
+    }
+}
+
 // MARK: - A World of Readers
 
 /// The private surroundings of an integration test that opens real readers
@@ -123,6 +163,8 @@ final class IntegrationWorld {
     ///     default (`ReaderViewModel.init(sleepTimer:)`).
     ///   - readingListRequests: Where the reader finds that its book is opened
     ///     from the Reading List; nil uses the app's shared store.
+    ///   - nextBookDelay: Seconds from announcing the next book to asking for
+    ///     it: the tests' short delay unless given.
     func openReader(
         for book: Book,
         in library: LibraryViewModel? = nil,
@@ -131,7 +173,8 @@ final class IntegrationWorld {
         loadQueue: DispatchQueue? = nil,
         cloud: ReaderCloudServices? = nil,
         sleepTimer: SleepTimerService? = nil,
-        readingListRequests: ReadingListOpenRequests? = nil
+        readingListRequests: ReadingListOpenRequests? = nil,
+        nextBookDelay: TimeInterval = NextBookAsk.delay
     ) -> ReaderViewModel {
         let reader = ReaderViewModel(
             book: book,
@@ -145,7 +188,8 @@ final class IntegrationWorld {
             cloud: cloud,
             nowPlaying: nowPlaying,
             loadQueue: loadQueue,
-            sleepTimer: sleepTimer
+            sleepTimer: sleepTimer,
+            nextBookDelay: nextBookDelay
         )
         // Nothing a test plays is heard (B53); an audiobook's silent tracks
         // still play from their files.
