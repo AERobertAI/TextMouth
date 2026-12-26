@@ -7,19 +7,9 @@ import XCTest
 /// and the narrator of an MP3 and an MPEG-4 file (FR110, FR114), and
 /// everything a FLAC file's comments say (B302).
 final class AudiobookTagsAssetTests: XCTestCase {
-    /// The folder of this test's files.
-    private var folder = URL(fileURLWithPath: "/")
-
-    override func setUpWithError() throws {
-        folder = try AudioTestFixtures.makeTemporaryDirectory()
-    }
-
-    override func tearDownWithError() throws {
-        try? FileManager.default.removeItem(at: folder)
-    }
-
     /// An audiobook's own tags, and the customary ones without them.
     func testAnMPEG4FileNamesThem() async throws {
+        let folder = try makeSandboxDirectory("MPEG4 tags")
         let own = folder.appendingPathComponent("Own.m4a")
         try TaggedAudioFixtures.writeMPEG4(to: own, tags: [
             ("©nam", "Tide Tables"), ("©ART", "Odile Banerjee"), ("©wrt", "Somebody Else"),
@@ -42,6 +32,7 @@ final class AudiobookTagsAssetTests: XCTestCase {
     /// own program wrote, and in a copy whose comments have their names in
     /// small letters, as some programs write them (B302).
     func testAFLACFileNamesItsTitleAndAuthor() async throws {
+        let folder = try makeSandboxDirectory("FLAC tags")
         let sample = try Data(contentsOf: FLACCueSheetReaderTests.sample)
         var small = sample
         for name in ["TITLE=", "ARTIST="] {
@@ -60,6 +51,7 @@ final class AudiobookTagsAssetTests: XCTestCase {
     /// An MP3's texts, and its movement, whose frames AVFoundation gives as
     /// bytes alone.
     func testAnMP3NamesThem() async throws {
+        let folder = try makeSandboxDirectory("MP3 tags")
         let own = folder.appendingPathComponent("Own.mp3")
         try TaggedAudioFixtures.writeMP3(to: own, tags: [
             ("TPE1", "Odile Banerjee"), ("TCOM", "Somebody Else"),
