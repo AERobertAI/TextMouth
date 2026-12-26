@@ -26,14 +26,32 @@ final class RTFDAttachmentTests: XCTestCase {
         return Data(pieces.joined(separator: [0xAC]))
     }
 
+    /// A package in its own sandbox, so a link target can sit outside it.
+    private func package(_ body: String) throws -> URL {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
+        let folder = root.appendingPathComponent("Notes.rtfd", isDirectory: true)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        addTeardownBlock { try? FileManager.default.removeItem(at: root) }
+        try document(body).write(to: folder.appendingPathComponent("TXT.rtf"))
+        return folder
+    }
+
     /// The HTML the reader makes of a package whose TXT.rtf holds `body`.
     private func packageHTML(_ body: String) throws -> String {
-        let folder = FileManager.default.temporaryDirectory
-            .appendingPathComponent("RTFDAttachmentTests-\(UUID().uuidString).rtfd", isDirectory: true)
-        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-        addTeardownBlock { try? FileManager.default.removeItem(at: folder) }
-        try document(body).write(to: folder.appendingPathComponent("TXT.rtf"))
-        return try RTFDocumentReader.html(of: folder, as: .rtfd, includesPages: false)
+        try RTFDocumentReader.html(of: package(body), as: .rtfd, includesPages: false)
+    }
+
+    /// An attached link gets its own name. Neither the target's name nor
+    /// its contents belong to the text, even for a plain text attachment.
+    func testAPlainFileLinkNamesOnlyTheAttachment() throws {
+        let folder = try package("Before {{\\NeXTPlainFile list.txt }¬} after.")
+        let outside = folder.deletingLastPathComponent().appendingPathComponent("outside.txt")
+        try Data("Unrelated words".utf8).write(to: outside)
+        try FileManager.default.createSymbolicLink(at: folder.appendingPathComponent("list.txt"), withDestinationURL: outside)
+        let html = try RTFDocumentReader.html(of: folder, as: .rtfd, includesPages: false)
+        XCTAssertTrue(html.contains("Attached file: list.txt."), html)
+        XCTAssertFalse(html.contains("outside.txt"), html)
+        XCTAssertFalse(html.contains("Unrelated words"), html)
     }
 
     /// A picture is a picture without a description at its place, and a file
@@ -85,14 +103,27 @@ final class RTFDAttachmentTests: XCTestCase {
         XCTAssertFalse(flat.contains("notes"), flat)
     }
 
-    /// A package that holds only a picture has something to read.
+    /// Follow the image through the cache's conversion and note pass. A
+    /// plain sentence in the HTML would have no picture for speech to skip.
     func testAPackageOfOnePictureIsNotEmpty() throws {
-        XCTAssertTrue(try packageHTML(attachment("scan.png")).contains("<img src=\"scan.png\">"))
+        let html = try packageHTML(attachment("scan.png"))
+        let markdown = try HTMLToMarkdownConverter.convert(html)
+        let noted = PictureMarkdown.notingUndescribed(markdown, words: PictureWording.noDescription(ofPictures:))
+        let chapter = try MarkdownDocParser.parseChapter(markdown: noted.markdown, includeNavigationHeadings: true)
+        XCTAssertEqual(chapter.text, PictureWording.noDescription)
+        XCTAssertEqual(chapter.pictures.count, 1)
+        let picture = try XCTUnwrap(chapter.pictures.first)
+        XCTAssertEqual(picture.source, .undescribed)
+        XCTAssertTrue(PictureReading.all.speaks(picture.source))
+        XCTAssertFalse(PictureReading.authorOnly.speaks(picture.source))
+        XCTAssertFalse(PictureReading.none.speaks(picture.source))
     }
 
-    /// Only .rtfd books are read again for this.
-    func testOnlyRichTextPackagesGainedAVersion() {
-        XCTAssertEqual(PageReaderVersions.current(for: .rtfd), "1.4.0")
-        XCTAssertEqual(PageReaderVersions.current(for: .rtf), "1.3.0")
+    /// A package read before attachments needs one upgrade. The exact stamps
+    /// of both rich text readers are pinned in OnDiskContractTests.
+    func testAnOlderPackageIsReadAgainOnce() {
+        XCTAssertTrue(PageReaderVersions.isOutdated(format: .rtfd, stored: "1.3.0", tables: nil))
+        let current = PageReaderVersions.current(for: .rtfd)
+        XCTAssertFalse(PageReaderVersions.isOutdated(format: .rtfd, stored: current, tables: nil))
     }
 }
