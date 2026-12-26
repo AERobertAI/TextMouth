@@ -225,19 +225,20 @@ final class WordDocumentLegacyHostileTests: XCTestCase {
 
     // MARK: - Growth
 
-    /// The fastest of three reads of `data`.
-    private func fastest(_ data: Data) -> TimeInterval {
-        (0..<3).map { _ in read(data, includesPages: false) }.min() ?? 0
-    }
-
     /// Asserts that reading the document `make(4n)` takes less than ten times as long as `make(n)`: a linear
-    /// reader takes four times as long, a quadratic one sixteen.
+    /// reader takes four times as long, a quadratic one sixteen. The fastest read of each counts, of three or, when that
+    /// is too slow, of ten. The two are read by turns, or a machine that is slow for a moment could slow the longer alone.
     private func assertLinear(_ small: Int, _ what: String, _ make: (Int) -> Data, file: StaticString = #filePath, line: UInt = #line) {
         let little = make(small)
         let large = make(small * 4)
-        let shortTime = max(fastest(little), 0.005)
-        let longTime = fastest(large)
-        XCTAssertLessThan(longTime, 10 * shortTime + 0.05, "\(what): \(small) took \(shortTime) s, \(small * 4) took \(longTime) s", file: file, line: line)
+        var shortTime = TimeInterval.infinity
+        var longTime = TimeInterval.infinity
+        var most: TimeInterval { 10 * max(shortTime, 0.005) + 0.05 }
+        for turn in 1...10 where turn <= 3 || longTime >= most {
+            shortTime = min(shortTime, read(little, includesPages: false))
+            longTime = min(longTime, read(large, includesPages: false))
+        }
+        XCTAssertLessThan(longTime, most, "\(what): \(small) took \(shortTime) s, \(small * 4) took \(longTime) s", file: file, line: line)
         XCTAssertLessThan(longTime, 5.0, what, file: file, line: line)
     }
 
