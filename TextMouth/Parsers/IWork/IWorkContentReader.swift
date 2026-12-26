@@ -10,14 +10,19 @@ package enum IWorkBlock: Equatable {
     case heading(String, level: Int)
     /// A paragraph; a line feed in it is a line break.
     case paragraph(String)
-    /// The beginning of page `number`: a slide of a presentation.
-    case page(Int)
+    /// The beginning of a presentation's slide `number`, whose title is
+    /// empty when it has none. What follows is what the slide holds.
+    case slide(number: Int, title: String)
+    /// What follows, up to the next slide, is the slide's speaker's notes.
+    case speakerNotes
+    /// A picture, by the words its description is read as.
+    case picture(String)
 
     /// How many bytes (UTF-8) of text the block holds.
     package var textBytes: Int {
         switch self {
-        case .heading(let text, _), .paragraph(let text): return text.utf8.count
-        case .page: return 0
+        case .heading(let text, _), .paragraph(let text), .slide(_, let text), .picture(let text): return text.utf8.count
+        case .speakerNotes: return 0
         }
     }
 }
@@ -28,12 +33,6 @@ package enum IWorkBlock: Equatable {
 /// that tests give their own. Its functions capture nothing, so one set of
 /// labels may be shared between threads.
 package struct IWorkLabels: Sendable {
-    /// The heading of slide `number` when it has no title.
-    package var slide: @Sendable (Int) -> String
-    /// A slide's presenter notes, led by a word that says so.
-    package var notes: @Sendable (String) -> String
-    /// A picture's description, led by a word that says so.
-    package var picture: @Sendable (String) -> String
     /// The sentence after the last row read of a Pages or Keynote table
     /// with more rows.
     package var tableContinues: String
@@ -429,10 +428,14 @@ package struct IWorkContentReader {
                 try appendTable(table, nameLevel: tableNameLevel)
             }
         case let type where IWorkType.media.contains(type):
-            // `TSD.DrawableArchive` (1), `accessibility_description` (8).
-            let description = (object.message.message(1)?.string(8) ?? "")
-                .split(whereSeparator: \.isWhitespace).joined(separator: " ")
-            if !description.isEmpty { try append(.paragraph(labels.picture(description))) }
+            // `TSD.DrawableArchive` (1), `accessibility_description` (8). An
+            // image without one says so (FR62), known by its `data` (11), a
+            // `TSP.DataReference`; a movie without one is silent.
+            let file = object.message.reference(11).map { "data\($0)" } ?? "" // l10n: no (the name of a picture in the stored text)
+            let description = PictureMarkdown.words(
+                description: object.message.message(1)?.string(8), picture: object.type == IWorkType.image ? file : nil
+            )
+            if !description.isEmpty { try append(.picture(description)) }
         default:
             break
         }

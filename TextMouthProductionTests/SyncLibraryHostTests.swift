@@ -258,6 +258,79 @@ final class SyncLibraryHostTests: XCTestCase {
         XCTAssertTrue(SyncPlaceholder.isPlaceholder(package: package, contentFile: added.bookFileURL))
     }
 
+    /// Another device's new book is left out when a row here has its checksum, which can be wrong: an audiobook keeps its
+    /// archive's when a track of it is edited, and a text can have that of a file it had once. The new book then never
+    /// came, and nothing said so (B269). The next sync adds it now. A book that is here already stays one book, as does one
+    /// whose file is in the cloud, which isn't downloaded, and nothing is looked at twice.
+    func testANewBookThatAWrongChecksumHidComesWithTheNextSync() async throws {
+        let model = LibraryViewModel(initializeServices: false)
+        /// Makes an empty package for a book named `title`.
+        func makePackage(_ title: String) throws -> URL {
+            let package = TextMouthPaths.libraryDir.appendingPathComponent("\(title)-\(UUID().uuidString).tmb", isDirectory: true)
+            made.append(package)
+            try FileManager.default.createDirectory(at: package, withIntermediateDirectories: true)
+            return package
+        }
+        /// An audiobook of two tracks, known by the checksum of the archive it came from.
+        func makeTracks(_ title: String) throws -> Book {
+            let package = try makePackage(title)
+            let audio = package.appendingPathComponent("audio", isDirectory: true)
+            try FileManager.default.createDirectory(at: audio, withIntermediateDirectories: true)
+            for name in ["1.wav", "2.wav"] {
+                try AudioTestFixtures.writeIdentityRamp(to: audio.appendingPathComponent(name), frames: 16_000, sampleRate: 8_000)
+            }
+            return Book(
+                title: title, format: .audio, filePath: audio.path, md5Hash: "archive-\(UUID().uuidString)",
+                tmbDirectoryName: package.lastPathComponent
+            )
+        }
+        /// A text whose row has `checksum`, or its file's own.
+        func makeText(_ title: String, checksum: String? = nil) throws -> Book {
+            let package = try makePackage(title)
+            let file = package.appendingPathComponent("\(title).txt")
+            try Data("The text of \(title).".utf8).write(to: file)
+            return Book(
+                title: title, format: .txt, filePath: file.path, md5Hash: try checksum ?? FileImportService.md5Hash(of: file),
+                tmbDirectoryName: package.lastPathComponent
+            )
+        }
+        let edited = try makeTracks("Edited"), replaced = try makeText("Replaced", checksum: "old-\(UUID().uuidString)")
+        let untouched = try makeTracks("Untouched"), same = try makeText("Same"), away = try makePlaceholder("Away")
+        let mine = [edited, replaced, untouched, same, away]
+        model.library = Library(books: mine)
+        let session = try await AudioEditSession.open(bookID: edited.id, audioFile: "audio/1.wav", in: model)
+        try await session.perform(.trimEnd(at: 1))
+        _ = try await session.save()
+        session.close()
+        XCTAssertEqual(model.library.books.map(\.md5Hash), mine.map(\.md5Hash), "the edit leaves the archive's checksum")
+
+        // The other device has a book with each of the five checksums.
+        let theirs = mine.map { SyncTestFixtures.book(title: $0.title, md5: $0.md5Hash) }
+        let registers = SyncTestFixtures.registers(theirs.flatMap { SyncTestFixtures.presence(of: $0, wall: 5) })
+        /// One sync, with the look that it starts. Returns the titles of the other device's books that are here after it.
+        func sync() async -> Set<String> {
+            _ = await model.applySync(SyncMerge.apply(registers, to: model.library, voices: nil), from: model.library)
+            await model.checksumLook?.value
+            let arrived = model.library.books.filter { book in !mine.contains { $0.id == book.id } }
+            made += arrived.map(\.tmbDirectory)
+            return Set(arrived.map(\.title))
+        }
+
+        let first = await sync()
+        XCTAssertEqual(first, [])
+        let look = try XCTUnwrap(model.checksumLook)
+        XCTAssertNotEqual(model.bookByID(edited.id)?.md5Hash, edited.md5Hash)
+        XCTAssertEqual(model.bookByID(replaced.id)?.md5Hash, try FileImportService.md5Hash(of: replaced.bookFileURL))
+        for book in [untouched, same, away] { XCTAssertEqual(model.bookByID(book.id)?.md5Hash, book.md5Hash, book.title) }
+
+        let second = await sync()
+        XCTAssertEqual(second, ["Edited", "Replaced"])
+        let third = await sync()
+        XCTAssertEqual(third, ["Edited", "Replaced"])
+        XCTAssertEqual(model.checksumLook, look, "the files were looked at again")
+        XCTAssertTrue(SyncPlaceholder.isPlaceholder(package: away.tmbDirectory, contentFile: away.bookFileURL))
+    }
+
     /// After a fetch the row's file path is the content file as the store
     /// names it, in the book's package; a path already right, a missing
     /// content path, and a book that is gone change nothing.
@@ -332,24 +405,26 @@ final class SyncLibraryHostTests: XCTestCase {
         XCTAssertEqual(row.format, book.format)
     }
 
-    /// Two devices changed the book's file at once (B161): the listener hears it once, both where this device's file stays
-    /// the book, which changes nothing of the row, and where the other's takes its place, which the row then opens. An
-    /// ordinary update says nothing.
+    /// Two devices changed the book's file at once (B161): the listener hears it once, and whose file is in use, both where
+    /// this device's stays the book, which changes nothing of the row, and where the other's takes its place, which the row
+    /// then opens. An ordinary update says nothing.
     func testBothFilesKeptIsSaidOnce() throws {
         let model = LibraryViewModel(initializeServices: false)
         let book = try makePlaceholder("Tides"), content = makeNewBook("Tides").content
         let own = book.bookFileURL.lastPathComponent, others = "Tides.txt"
         XCTAssertNotEqual(own, others)
         model.library = Library(books: [book])
-        let said = SyncWording.keptBothFiles(bookTitle: "Tides")
-        for (outcome, count, opened) in [
-            (StoreUpdateOutcome(contentPath: own, keptLocalChanges: true, keptBothFiles: true), 1, own),
-            (StoreUpdateOutcome(contentPath: others, changedPaths: [others], changedContent: true, keptBothFiles: true), 1, others),
-            (StoreUpdateOutcome(contentPath: others, changedPaths: [others], changedContent: true), 0, others),
+        let ownIsUsed = SyncWording.keptBothFiles(bookTitle: "Tides", usesOwnFile: true)
+        let othersIsUsed = SyncWording.keptBothFiles(bookTitle: "Tides", usesOwnFile: false)
+        for (outcome, words, opened) in [
+            (StoreUpdateOutcome(contentPath: own, keptLocalChanges: true, keptBothFiles: true, usesOwnFile: true), [ownIsUsed], own),
+            (StoreUpdateOutcome(contentPath: others, changedPaths: [others], changedContent: true, keptBothFiles: true), [othersIsUsed], others),
+            (StoreUpdateOutcome(contentPath: others, changedPaths: [others], changedContent: true), [], others),
         ] {
             let before = VoiceOverAnnouncer.recordedAnnouncements.count
             model.syncDidUpdateContent(bookID: book.id, content: content, outcome: outcome)
-            XCTAssertEqual(VoiceOverAnnouncer.recordedAnnouncements.dropFirst(before).filter { $0.message == said }.count, count)
+            let said = VoiceOverAnnouncer.recordedAnnouncements.dropFirst(before).map(\.message)
+            XCTAssertEqual(said.filter { [ownIsUsed, othersIsUsed].contains($0) }, words)
             XCTAssertEqual(model.bookByID(book.id)?.filePath, book.tmbDirectory.appendingPathComponent(opened).path)
         }
     }
@@ -374,6 +449,30 @@ final class SyncLibraryHostTests: XCTestCase {
         let row = try XCTUnwrap(model.bookByID(book.id))
         XCTAssertEqual(row.md5Hash, "another edition")
         XCTAssertNil(row.epubISBN)
+    }
+
+    /// Another device gave a book the file that a second book here holds. The two are identical now, and the old file has
+    /// only its Keep Both copy left. With the old checksum, Find Duplicate Books listed that copy beside the changed book,
+    /// and removing it deleted the last one of the file (B218).
+    func testABookGivenAnothersFileIsNoCopyOfItsOldOne() throws {
+        let model = LibraryViewModel(initializeServices: false)
+        let changed = try makePlaceholder("Changed"), holdsTheNewFile = makeBook("Holds the New File")
+        var holdsTheOldFile = makeBook("Holds the Old File")
+        holdsTheOldFile.md5Hash = changed.md5Hash
+        model.library = Library(books: [changed, holdsTheNewFile, holdsTheOldFile])
+        var content = makeNewBook("Changed").content
+        content.md5Hash = holdsTheNewFile.md5Hash
+        /// The books that Identical File lists together.
+        func identical() -> [Set<UUID>] {
+            DuplicateFinderEngine.findDuplicates(books: model.booksForDuplicateScan, filters: [.md5Hash], isbnCache: [:])
+                .map { Set($0.books.map(\.id)) }
+        }
+        XCTAssertEqual(identical(), [[changed.id, holdsTheOldFile.id]])
+
+        let outcome = StoreUpdateOutcome(contentPath: "Changed.txt", changedPaths: ["Changed.txt"], changedContent: true)
+        model.syncDidUpdateContent(bookID: changed.id, content: content, outcome: outcome)
+
+        XCTAssertEqual(identical(), [[changed.id, holdsTheNewFile.id]])
     }
 
     /// A book busy in the synchronous sense (a reader open now, its audio

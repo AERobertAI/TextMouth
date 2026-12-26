@@ -348,7 +348,7 @@ extension FileImportService {
             throw FileImportError.importFailed(BookTextEditWording.addBackNoCopyKept(bookTitle: book.title))
         }
         BookTextEditSessions.logAddBackKeptText(of: book, copy: copy)
-        return BookTextEditWording.replaced(bookTitle: book.title, keptCopy: copy)
+        return BookTextEditWording.replaced(bookTitle: book.title)
     }
 
     /// The book a retained package is reinstated as (see `reinstate`), or
@@ -424,7 +424,8 @@ extension FileImportService {
     private struct PackageFileSnapshot {
         /// Where the file is.
         let url: URL
-        /// Whether anything was there.
+        /// Whether anything was there, or may have been: a file that can't be
+        /// looked at now is never taken for none, and so never removed (B253).
         let existed: Bool
         /// Its bytes, or nil when there was none or it could not be read.
         let bytes: Data?
@@ -432,7 +433,7 @@ extension FileImportService {
         /// The file at `url` as it is now.
         init(of url: URL) {
             self.url = url
-            existed = FileManager.default.fileExists(atPath: url.path)
+            existed = !MaintenanceFileAccess.live.isGone(url)
             bytes = existed ? try? Data(contentsOf: url) : nil
         }
 
@@ -518,6 +519,10 @@ extension FileImportService {
             // its text.
             textCacheFingerprint: format.isAudio ? nil : marker.textCacheFingerprint,
             editedText: format.isAudio ? nil : marker.editedText,
+            // The series and the narrator, with which of them the person typed
+            // (FR110, FR114), which the deleted record held; a removal by an
+            // earlier TextMouth kept none, so the file's fill the rest.
+            details: (marker.details ?? BookDetails()).filled(from: metadata.map { BookDetails($0.details) }),
             // A braille book is read with the table it was imported with
             // (FMT21), in the braille file characters it was last read in
             // (braillecodes). The record that held both is gone, so the

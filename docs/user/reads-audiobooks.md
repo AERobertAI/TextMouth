@@ -63,7 +63,8 @@ Not yet checked:
 - An Ogg file named .m4a, or an MP2 feed episode saved as .mp3, is converted all the same.
 - So is an .m4a, .m4b, .mp4, .m4v, or .mov file with Opus or Vorbis in any of its sound tracks.
   In any other such file the first sound track decides: AAC, Apple Lossless, and MP3 stay as they are, and other sound, such as AC-3, DTS, AMR, FLAC, or PCM, is converted.
-- The Mac refuses a file whose MP2 or MP3 sound is named by MPEG-4's own number, as ffmpeg writes an .mp4, since Apple's software finds no sound in it.
+- MP3 sound that such a file names by MPEG-4's own number, as ffmpeg writes an .mp4, stays as it is: Apple's software finds no sound under that name, so the book's copy, not your file, gets QuickTime's name for it.
+  MP1 and MP2 sound named so is converted.
 - Apple's audio code never opens a file with Ogg, Opus, or Vorbis sound inside TextMouth, whatever its name, not even for its tags: TextMouth reads them from the file's own bytes, and names the book for the file when they can't be read.
 - An audio file whose header claims an absurd length, past a year, or an absurd sample rate is refused rather than crashing the import.
 
@@ -225,11 +226,10 @@ Not yet checked:
 - A folder, ZIP, or playlist with a file named for these formats whose bytes are of none leaves it out, as on the Mac.
 
 ## Chapter lists in Nero format
-<!-- id: chapter-lists-nero-format; keys: Nero chapters, chpl, M4B chapters, untitled chapter; status: incomplete; issues: FU81; src: TextMouth/Parsers/NeroChapterReader.swift -->
+<!-- id: chapter-lists-nero-format; keys: Nero chapters, chpl, M4B chapters, untitled chapter; src: TextMouth/Parsers/NeroChapterReader.swift, TextMouth/Parsers/QuickTimeChapterTrack.swift -->
 
 - An M4B, M4A, MP4, M4V, or MOV file whose only chapter list is a Nero list (some audiobook tools write only that) has its chapters as headings, an untitled one called "Chapter" and its number.
-- When the import converts such a file, for sound that TextMouth doesn't play, the Nero list's chapters are kept.
-  Chapters that only a QuickTime chapter track names are lost then.
+- When the import converts such a file, for sound that TextMouth doesn't play, its chapters are kept: those of its QuickTime chapter track, or, without one, its Nero list's.
 
 ## Chapters from markers, cue sheets, and label files
 <!-- id: chapters-markers-cue-sheets-labels; keys: CUE sheet, .cue, WAV markers, BWF, AIFF markers, Ogg CHAPTER comments, Audacity labels, CD rip; src: TextMouth/Parsers/FileChapterReaders.swift, TextMouth/Parsers/CueSheet.swift, TextMouth/Parsers/CueSheetArrangement.swift, TextMouth/Parsers/AudacityLabels.swift, TextMouth/Parsers/AudioMarkerList.swift, TextMouth/Parsers/CueSheetWording.swift -->

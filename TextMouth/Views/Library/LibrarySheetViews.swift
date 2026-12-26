@@ -1,5 +1,6 @@
 import SwiftUI
 import TextMouthBase
+import TextMouthParsers
 
 // MARK: - Wording
 
@@ -233,13 +234,15 @@ struct LibraryBookInfoSheet: View {
     let libraryViewModel: LibraryViewModel
     @State private var title: String
     @State private var author: String
-    /// The title and author the sheet opened with, as Save stores them
-    /// (`values(title:author:)`), kept for as long as it is open: Save
-    /// compares what is typed with them (`Book.MetadataEdit`), so only what
-    /// the user changed here is saved and recorded as edited by hand. The
-    /// book shown may change meanwhile, since a reader's sheet shows the
-    /// reader's copy, which takes every change the library makes; this does
-    /// not.
+    /// The book's series, its number there, and its narrator (FR110, FR114).
+    @State private var details: NamedDetails
+    /// The title, author, and details the sheet opened with, as Save stores
+    /// them (`values(title:author:details:)`), kept for as long as it is
+    /// open: Save compares what is typed with them (`Book.MetadataEdit`), so
+    /// only what the user changed here is saved and recorded as edited by
+    /// hand. The book shown may change meanwhile, since a reader's sheet
+    /// shows the reader's copy, which takes every change the library makes;
+    /// this does not.
     @State private var opened: Book.MetadataValues
     /// The sheet's re-read rows, one model for the Mac's sheet and the
     /// iPhone's (`BookInfoRereadModel`): the Braille Code pop-up of a braille
@@ -258,13 +261,17 @@ struct LibraryBookInfoSheet: View {
     @ObservedObject private var cloudStates = BookCloudStates.shared
     /// The books kept on all devices, which the checkbox shows and changes.
     @ObservedObject private var keptBooks = KeptBooks.shared
+    /// The book's kept copies, whose row stands last (FU104).
+    @Environment(\.keptCopies) private var keptCopies
 
     init(book: Book, libraryViewModel: LibraryViewModel) {
         self.book = book
         self.libraryViewModel = libraryViewModel
+        let details = book.namedDetails
         self._title = State(initialValue: book.title)
         self._author = State(initialValue: book.author)
-        self._opened = State(initialValue: Self.values(title: book.title, author: book.author))
+        self._details = State(initialValue: details)
+        self._opened = State(initialValue: Self.values(title: book.title, author: book.author, details: details))
         self._reread = StateObject(wrappedValue: BookInfoRereadModel(book: book, library: libraryViewModel))
     }
 
@@ -286,6 +293,21 @@ struct LibraryBookInfoSheet: View {
         reread.isReadingAgain || webRowsAreBusy
     }
 
+    /// The lines of the book's series and narrator (FR110, FR114), drawn as
+    /// the title's and the author's are.
+    private var detailsFields: BookDetailsFields<some View> {
+        let typed = book.fieldsEditedByHand
+        return BookDetailsFields($details, openedWith: opened, isAudiobook: book.format.isAudio, editedByHand: typed) { name, field, text in
+            TextField(name, text: text)
+                .accessibilityLabel(MetadataEditorWording.fieldLabel(name, for: field, in: typed))
+        }
+    }
+
+    /// What Save gives the library, or nil while the title is blank.
+    private var edit: Book.MetadataEdit? {
+        Self.edit(from: opened, title: title, author: author, details: details)
+    }
+
     var body: some View {
         VStack(spacing: 16) {
             Text(LibrarySheetWording.bookInformation)
@@ -294,11 +316,12 @@ struct LibraryBookInfoSheet: View {
 
             Form {
                 // Each label says "edited by hand" when the user typed the
-                // value (`Book.handEdits`).
+                // value (`Book.fieldsEditedByHand`).
                 TextField(MetadataEditorWording.titleField, text: $title)
-                    .accessibilityLabel(MetadataEditorWording.fieldLabel(MetadataEditorWording.bookTitleLabel, for: .title, in: book.handEdits))
+                    .accessibilityLabel(MetadataEditorWording.fieldLabel(MetadataEditorWording.bookTitleLabel, for: .title, in: book.fieldsEditedByHand))
                 TextField(MetadataEditorWording.authorField, text: $author)
-                    .accessibilityLabel(MetadataEditorWording.fieldLabel(LibrarySheetWording.bookAuthorLabel, for: .author, in: book.handEdits))
+                    .accessibilityLabel(MetadataEditorWording.fieldLabel(LibrarySheetWording.bookAuthorLabel, for: .author, in: book.fieldsEditedByHand))
+                detailsFields
 
                 LabeledContent(MetadataEditorWording.formatRow) {
                     Text(book.format.displayName)
@@ -381,6 +404,9 @@ struct LibraryBookInfoSheet: View {
                         Text(words.interfaceFormatted())
                     }
                 }
+                BookPictureCountRow()
+                KeptCopiesRow()
+                    .disabled(isReadingAgain)
             }
 
             // Why the last choice of an encoding, or of braille file
@@ -408,7 +434,7 @@ struct LibraryBookInfoSheet: View {
 
                 Button(LibraryWindowWording.save) {
                     // Capture state before dismissing
-                    guard let edit = Self.edit(from: opened, title: title, author: author) else { return }
+                    guard let edit else { return }
                     let vm = libraryViewModel
                     let bookID = book.id
 
@@ -422,18 +448,27 @@ struct LibraryBookInfoSheet: View {
                     }
                 }
                 .keyboardShortcut(.return, modifiers: [])
-                .disabled(isReadingAgain || Self.edit(from: opened, title: title, author: author) == nil)
+                .disabled(isReadingAgain || edit == nil)
             }
         }
         .padding()
         // Taller with either re-read pop-up, the Text Encoding or the Braille
         // File Characters one, and room for a refusal of a few lines below
-        // the form.
+        // the form; and with a Narrator line, or room for Pictures.
         .frame(
             width: 400,
-            height: (offersRereadChoice ? 470 : 350) + (cloudStates.syncIsOn ? 90 : 0) + (book.webSource != nil ? 200 : 0)
+            height: (offersRereadChoice ? 530 : 410) + (detailsFields.showsNarrator ? 30 : 0)
+                + (cloudStates.syncIsOn ? 90 : 0) + (book.webSource != nil ? 200 : 0) + keptCopies.height
+                + (BookPictureCount.formats.contains(book.format) ? 30 : 0)
         )
+        .countingPictures(of: book, isReadingAgain: isReadingAgain)
+        // Reading the book again can keep a copy of its text.
+        .onChange(of: isReadingAgain) { _, isReading in
+            if !isReading { keptCopies.refresh() }
+        }
         .navigationTitle(LibrarySheetWording.infoTitle(book.title))
+        // The dimmed Cancel keeps the sheet open at Escape in a field too.
+        .escapeInFieldsPressesCancel()
         .task {
             // What each pop-up shown needs, read off the main actor, so the
             // sheet never waits on a large file (`BookInfoRereadModel.load()`).
@@ -441,25 +476,28 @@ struct LibraryBookInfoSheet: View {
         }
     }
 
-    /// `title` and `author` as Save stores them: each less the spaces
-    /// around it.
-    nonisolated static func values(title: String, author: String) -> Book.MetadataValues {
-        [
-            .title: title.trimmingCharacters(in: .whitespacesAndNewlines),
-            .author: author.trimmingCharacters(in: .whitespacesAndNewlines)
-        ]
+    /// `title`, `author`, and `details` as Save stores them: each less the
+    /// spaces around it.
+    nonisolated static func values(title: String, author: String, details: NamedDetails = NamedDetails()) -> Book.MetadataValues {
+        var values = Book.MetadataField.values(in: details)
+        values[.title] = title
+        values[.author] = author
+        return values.mapValues { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
     }
 
-    /// What Save gives the library for the `title` and `author` typed in a
-    /// sheet that opened with `opened` (`values(title:author:)`): what was
-    /// typed, less the spaces around it, beside what the sheet opened with;
-    /// or nil when the title is blank: a book keeps a title, since the
-    /// library shows and sorts it by that, so Save is unavailable until one
-    /// is typed. A title whose only change is the spaces Save trims, as one
-    /// taken from a file named "Notes .txt" has, is no change, since what
-    /// the sheet opened with is trimmed the same way.
-    nonisolated static func edit(from opened: Book.MetadataValues, title: String, author: String) -> Book.MetadataEdit? {
-        let saved = values(title: title, author: author)
+    /// What Save gives the library for the `title`, `author`, and `details`
+    /// typed in a sheet that opened with `opened`
+    /// (`values(title:author:details:)`): what was typed, less the spaces
+    /// around it, beside what the sheet opened with; or nil when the title is
+    /// blank: a book keeps a title, since the library shows and sorts it by
+    /// that, so Save is unavailable until one is typed. A title whose only
+    /// change is the spaces Save trims, as one taken from a file named
+    /// "Notes .txt" has, is no change, since what the sheet opened with is
+    /// trimmed the same way.
+    nonisolated static func edit(
+        from opened: Book.MetadataValues, title: String, author: String, details: NamedDetails = NamedDetails()
+    ) -> Book.MetadataEdit? {
+        let saved = values(title: title, author: author, details: details)
         guard let savedTitle = saved[.title], !savedTitle.isEmpty else { return nil }
         return Book.MetadataEdit(opened: opened, saved: saved)
     }
@@ -934,6 +972,7 @@ struct LibraryFolderPicker: View {
             .padding(.vertical, 4)
         }
         .disabled(isDisabled)
+        .escapeInFieldsPressesCancel()
         .onAppear(perform: focusNameField)
     }
 

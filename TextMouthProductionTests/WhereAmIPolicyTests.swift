@@ -135,6 +135,18 @@ final class WhereAmIPolicyTests: XCTestCase {
         XCTAssertEqual(ReaderViewModel.whereAmIQuote(of: runOn), atLimit + "…")
     }
 
+    /// With no spaces between its words, a run-on sentence of Chinese,
+    /// Japanese, or Thai still stops at about the word limit (B164).
+    func testAQuotedSentenceWithoutSpacesStopsAtTheWordLimit() throws {
+        for sample in ["老周推船下水，", "彼は駅へ行って、", "ฉันรักประเทศไทย"] {
+            let sentence = String(repeating: sample, count: 100)
+            let quote = try XCTUnwrap(ReaderViewModel.whereAmIQuote(of: sentence))
+            XCTAssertTrue(quote.hasSuffix("…"), sample)
+            XCTAssertTrue(sentence.hasPrefix(quote.dropLast()), sample)
+            XCTAssertLessThan(quote.count, 250, sample)
+        }
+    }
+
     func testFullSummaryOmitsHeadingTimeWhenItCannotBeMeasured() {
         XCTAssertFalse(fullSummary(timeRemainingInHeading: nil).contains("remaining in this heading"))
     }

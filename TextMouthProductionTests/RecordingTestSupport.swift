@@ -150,6 +150,8 @@ actor FakeCaptureBackend: RecordingCaptureBackend {
     /// The error resumes throw, while set, as the iPhone's capture throws
     /// when a call still holds the microphone.
     private var resumeError: Error?
+    /// What finishing leaves in the file in place of audio, if set.
+    private var bytesInsteadOfAudio: Data?
     /// Whether capture stopped on its own (`stopCapturing()`), until a
     /// resume starts it again.
     private var hasStoppedCapturing = false
@@ -222,6 +224,11 @@ actor FakeCaptureBackend: RecordingCaptureBackend {
         hasStoppedCapturing = true
     }
 
+    /// Makes finishing leave `bytes` in the file, which no player opens.
+    func finishFile(with bytes: Data) {
+        bytesInsteadOfAudio = bytes
+    }
+
     /// Makes every resume from now on throw `error`, or, for nil, succeed
     /// again.
     func failResumes(with error: Error?) {
@@ -253,6 +260,7 @@ actor FakeCaptureBackend: RecordingCaptureBackend {
     private func finishFile() throws {
         guard !isFinished, let url else { return }
         isFinished = true
+        if let bytesInsteadOfAudio { return try bytesInsteadOfAudio.write(to: url) }
         try RecordingAudioFixtures.writeTake(to: url, duration: recorded, sampleRate: sampleRate)
     }
 }
@@ -430,6 +438,9 @@ final class FakeRecordingSaver {
     /// Whether saves wait, once asked, until `releaseSaves()`, as a slow
     /// save does, so a test can act while one is under way.
     var holdsSaves = false
+    /// Whether the next saves say that the audiobook lacks some of its
+    /// recording (B270).
+    var lacksSound = false
     /// Simulate a save which reaches a duplicate question before returning.
     var asksIn: LibraryViewModel?
     /// The saves waiting for `releaseSaves()`.
@@ -461,7 +472,10 @@ final class FakeRecordingSaver {
             }
             if let failure { throw failure }
             RecordingTakeFiles.remove(take.url)
-            return Book(title: title, format: .audio, filePath: "/Recordings/\(title).m4a", md5Hash: UUID().uuidString, folderPath: folderPath)
+            return RecordingWindowModel.SavedRecording(
+                book: Book(title: title, format: .audio, filePath: "/Recordings/\(title).m4a", md5Hash: UUID().uuidString, folderPath: folderPath),
+                lacksSound: lacksSound
+            )
         }
     }
 }

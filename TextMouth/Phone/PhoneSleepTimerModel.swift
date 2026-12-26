@@ -32,10 +32,6 @@ enum PhoneSleepTimerVocabulary {
     static var cancelled: String { SleepTimerView.cancelledAnnouncement }
     /// The heading over the timers to set.
     static var newTimer: String { SleepTimerView.newTimerHeading }
-    /// The note under New Timer while a timer runs.
-    static var replacesCurrent: String { SleepTimerView.newTimerNote(isActive: true) }
-    /// The note under New Timer while none runs.
-    static var pausePlaybackAfter: String { SleepTimerView.newTimerNote(isActive: false) }
     /// The custom minutes field, as it shows.
     static var minutesField: String { SleepTimerView.minutesFieldTitle }
     /// What VoiceOver calls the custom minutes field.
@@ -86,13 +82,6 @@ enum PhoneSleepTimerModel {
     static var offValue: String {
         // Translators: VoiceOver value of the iPhone reader's Sleep Timer button while no sleep timer runs.
         InterfaceText.line("common.off", "Off")
-    }
-
-    /// The reader's Sleep Timer value: "Off", or the Mac's spoken status
-    /// ("4:59 remaining", "stops at the end of this heading", "fading
-    /// out"), as `SleepTimerService.spokenStatus` reads it.
-    static func readerValue(isActive: Bool, spokenStatus: String) -> String {
-        isActive && !spokenStatus.isEmpty ? spokenStatus : offValue
     }
 
     /// The note under New Timer: the Mac's, by whether a timer runs.

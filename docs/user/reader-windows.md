@@ -27,7 +27,7 @@ The part shown always holds the reading position, keeps whole paragraphs where i
 The area doesn't scroll to the reading position, so in a long chapter the text begins up to about 10,000 characters before it.
 
 ## Formatted text, and Show Text As
-<!-- id: reader-formatted-text; keys: Show Text As, Option-Command-R, Control-Tab, Go to Spoken Passage, View menu, Hidden, web view, can't be shown; src: TextMouth/Views/Reader/ReaderView.swift, TextMouth/Platform/macOS/Views/Reader/FormattedTextView.swift, TextMouth/App/MenuCommands.swift, TextMouth/Models/BookContentMode.swift, TextMouth/Models/BookContentWording.swift, TextMouth/ViewModels/ReaderViewModel+Commands.swift, TextMouth/Models/KeyboardShortcut.swift, TextMouth/Services/FormattedText/FormattedTextFollowPolicy.swift; status: planned; issues: FR95 -->
+<!-- id: reader-formatted-text; keys: Show Text As, Option-Command-R, Control-Tab, Go to Spoken Passage, View menu, Hidden, web view, can't be shown; src: TextMouth/Views/Reader/ReaderView.swift, TextMouth/Platform/macOS/Views/Reader/FormattedTextView.swift, TextMouth/App/MenuCommands.swift, TextMouth/Models/BookContentMode.swift, TextMouth/Models/BookContentWording.swift, TextMouth/ViewModels/ReaderViewModel+Commands.swift, TextMouth/Models/KeyboardShortcut.swift, TextMouth/Services/FormattedText/FormattedTextFollowPolicy.swift -->
 
 Book content can show the chapter as a page that keeps its paragraphs, headings, and page breaks, and the lists, tables, emphasis, code, quotations, and checklists of its Markdown, in place of the plain text.
 VoiceOver reads it as a web area named Book content, one element to a paragraph, with the headings on its rotor; a page break reads as "Page 12, page break".
@@ -42,10 +42,11 @@ It is disabled except in the reader window of a text book.
 Plain Text, until you choose, is the scroll area described above.
 Hidden shows no text, and the rest of the window stays: the book's title, the status row, and the playback controls.
 The choice is kept on this Mac, and config.json doesn't carry it.
+How much of the formatted text shows at once is another choice, of each book's own (see [One page at a time](reader-pages.md#one-page-at-a-time-in-formatted-text)).
 
 - Option-Command-R, the action Switch Formatted and Plain Text, changes between Formatted Text and Plain Text, and from Hidden shows Formatted Text.
   VoiceOver says the new name, "Formatted text" or "Plain text".
-- VoiceOver stays in the text only if it was in the old one: switching with VoiceOver elsewhere moves nothing, and hiding the text from under VoiceOver puts it on Play.
+- Switching between Formatted Text and Plain Text takes VoiceOver along only if it was in the text, and hiding the text from under VoiceOver puts it on Play.
 - An audiobook has no text to format: its Book content stays plain, Show Text As is disabled, and Option-Command-R says "Plain text".
 - Control-Tab and Control-Shift-Tab, the action Move Between Book Content and Playback Controls, move the keyboard and VoiceOver between the text and Play, as a browser's move between its tabs; with only two places to go, both do the same.
   From the text, formatted or plain, they go to Play; from anywhere else, into the text, and in formatted text to the paragraph you were last on there, or the one being spoken.
@@ -62,7 +63,6 @@ The choice is kept on this Mac, and config.json doesn't carry it.
 
 Limits today:
 - Control-Tab into the plain text moves VoiceOver only: with VoiceOver off, it does nothing there, since the Tab key never stops on the plain text.
-- A setting for how much of the book the page shows comes later.
 - A switch of Show Text As, Control-Tab, or Go to Spoken Passage made while the page is still loading puts the keyboard in the text when the page is ready, unless you have moved on in between: with Control-Tab to the playback controls, to another window, or to a view outside the text.
   A move from one of the reader's own controls to another, with Tab or a click, is not noticed, and the keyboard still goes into the text.
   Control-Tab pressed twice during a load goes in, and then out again.
@@ -74,7 +74,7 @@ Formatted text shows how the chapter is laid out as well as its paragraphs, head
 The words are the same as in Plain Text, and so are the speech and the highlight that follows it.
 
 - A list is shown as a list, and a list inside a list inside it.
-  A numbered list keeps its own numbers, even in a part of a long chapter that begins partway through the list.
+  A numbered list keeps its own numbers, also one that starts past 1, counts backwards, or skips numbers, and even in a part of a long chapter that begins partway through the list.
 - A table shows its cells without the commas that [new books](reads-pages-and-limits.md#tables) speak between them.
   Its first row is the headers of its columns, which each cell below belongs to.
   A cell that takes more than one column or row covers them, and a cell with no words is empty.
@@ -116,6 +116,13 @@ Three of the four checkboxes in the Playback tab's Formatted Text group decide h
 Both settings read where the keyboard is, since the page knows no more of VoiceOver.
 That is where VoiceOver is only while "Synchronize keyboard focus and VoiceOver cursor", in VoiceOver Utility's Navigation settings, is on, as it is by default.
 With it off and VoiceOver moved away by its own keys, Move VoiceOver may pull it back, and Play / Pause may play from a paragraph VoiceOver has left.
+
+Whatever the settings, some of your own commands take VoiceOver along while it is in the text, playing or paused:
+- Skip Forward and Skip Backward by any unit, and Next and Previous Heading, take it to the paragraph they move the speech to, half a second after your last press, so several quick presses move it once.
+- Go to Page… asked for from the text returns there after Jump, to the page's first paragraph.
+- Go Back, Next and Previous Bookmark, and a choice in a list don't take it along, and neither does a skip button you press with VoiceOver.
+- Known limit: macOS often names the wrong element for a paragraph that VoiceOver is on.
+  TextMouth then takes you to have left the text: these commands leave VoiceOver where it is, and Control-Tab goes into the text again, not to Play.
 
 A chapter of more than 200,000 characters shows one part at a time, whole paragraphs where it can, and every part of it can be reached.
 A part that does not begin the chapter starts with a Previous part button, and one that does not end it ends with a Next part button.
@@ -202,7 +209,7 @@ The Playback menu holds Play / Pause, Skip Forward and Skip Backward, Cycle Forw
 Full Summary, then, while the window's book holds the media controls (see [Release Media Controls](reader-media-and-sleep-timer.md#release-media-controls)), Release Media Controls, and last Copy Reading Position (Shift-Command-P) and [Search in Book](reader-search.md#search-in-book) (Command-F).
 
 ## Skip by sentence, by paragraph, and by seconds
-<!-- id: reader-skip-sentence-paragraph; keys: Sentence, Paragraph, navigation unit, previous sentence, full stop, abbreviation, seconds, word count; status: incomplete; issues: B160; src: TextMouth/ViewModels/ReaderViewModel+Navigation.swift, TextMouth/Base/SentenceMarks.swift, TextMouth/Parsers/WordTally.swift -->
+<!-- id: reader-skip-sentence-paragraph; keys: Sentence, Paragraph, navigation unit, previous sentence, full stop, abbreviation, seconds, word count; src: TextMouth/ViewModels/ReaderViewModel+Navigation.swift, TextMouth/ViewModels/SettingsViewModel.swift, TextMouth/Base/SentenceMarks.swift, TextMouth/Parsers/WordTally.swift -->
 
 With Sentence or Paragraph as the navigation unit, Skip Forward goes to the start of the next one, and Skip Backward to the start of the one being read, or from its start to the one before.
 A playing book reads on from where a move lands, so for two seconds Skip Backward counts from there: pressed again it goes one further back, and right after Skip Forward it goes to the one before.
@@ -214,8 +221,8 @@ A skip out of the section says the heading there, or "Next section" or "Previous
   A period before a space does, even after "Mr.".
 - A blank line ends one too, as after a heading, a list's item, or a verse; a line break alone doesn't.
 - Thai marks no sentence's end, so each paragraph counts as one sentence there.
-- Known wrong (B160): the Mac offers both units for an audiobook too, which has no words to go by.
-  Skip Forward then does nothing and says nothing, and Skip Backward goes to the chapter's start, or to the chapter before.
+- An audiobook has no words to go by, so its navigation unit pickers leave out Sentence and Paragraph.
+  If you chose either for all books in Settings, an audiobook skips by 15 seconds instead, or by 30 with Shift, and your choice stays for the other books.
 - A number of seconds passes about the words the voice reads in that time, at the book's speed.
   Chinese, Japanese, Thai, Lao, Khmer, and Burmese write no spaces between words, so TextMouth reckons theirs from the average length of a word, for reading times too.
 
@@ -361,7 +368,8 @@ The Book menu holds:
 - Attach Transcript…, available for the audiobooks Transcribe Audio… is available for (see [Transcribing an audiobook](transcribing.md)),
 - Clean Up Transcript (Experimental)… and Delete Transcript…, for a transcribed one,
 - then Edit Audio…, for an audiobook other than a feed's episode (see [Editing audio](editing-audio.md)),
-- and last Move to Library…, for an episode or article downloaded in its feed (see [Podcasts and article feeds](feed-commands.md)).
+- Move to Library…, for an episode or article downloaded in its feed (see [Podcasts and article feeds](feed-commands.md)),
+- and last Remove Password…, for a book you have unlocked with its password (see [Documents protected by a password](import-progress-and-errors.md#documents-protected-by-a-password)).
 
 File menu, Export… exports the reader's book.
 

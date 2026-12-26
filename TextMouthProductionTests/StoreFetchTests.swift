@@ -922,6 +922,12 @@ final class StoreFetchTests: XCTestCase {
         try await checkOlderCopy(named: "content.md.notes.txt", role: nil)
     }
 
+    /// Nor can one that omits a book's own file named like a kept copy. That one alone was not recovered: the book couldn't
+    /// be downloaded any more on a device where it was only in the cloud (B178).
+    func testAnOlderBackupOmittingAFileNamedLikeAKeptCopyCannotHideTheDownload() async throws {
+        try await checkOlderCopy(named: "content.md.edited-notes.txt", role: nil)
+    }
+
     /// A device which missed the revision sends its old bytes with
     /// new descriptions, both before and after Remove Download.
     private func checkOlderCopy(named name: String, role: String?) async throws {
@@ -1447,6 +1453,51 @@ final class StoreFetchTests: XCTestCase {
         } catch { XCTAssertEqual(error as? SyncProblem, .damaged(file: world.backup.manifestName)) }
     }
 
+    /// What is wrong with a book's copy in the sync folder, in the test of the words for it.
+    private enum CopyFault: CaseIterable { case damagedFile, damagedList, fileMissing, laterVersion }
+
+    /// A download that a fault of the copy in the folder stops says which it is (FU94). A damaged copy used to be called a
+    /// wrong folder, or one whose files hadn't arrived, and a missing file was read out by its name, a digest. The book's
+    /// package stays as it was, so a good copy can still come.
+    func testADownloadSaysWhatIsWrongWithTheCopyInTheFolder() async throws {
+        for fault in CopyFault.allCases {
+            let world = try makeWorld()
+            let bookFolder = world.fetch.folder.bookFolder(bookID)
+            let blob = bookFolder.appendingPathComponent(try XCTUnwrap(world.backup.manifest.files.first { $0.path == "book.txt" }).blob)
+            let words: String
+            switch fault {
+            case .damagedFile:
+                try world.drive.write(Data("tampered".utf8), to: blob, replacing: true)
+                words = SyncWording.fetchDamaged
+            case .damagedList:
+                try world.drive.write(Data("tampered".utf8), to: bookFolder.appendingPathComponent(world.backup.manifestName), replacing: true)
+                words = SyncWording.fetchDamaged
+            case .fileMissing:
+                try FileManager.default.removeItem(at: blob)
+                words = SyncWording.fetchIncomplete
+            case .laterVersion:
+                var later = world.backup.manifest
+                later.formatVersion = SyncFormats.currentVersion + 1
+                let data = try SyncFormats.encode(later)
+                var pointer = try XCTUnwrap(StoreFetch.pointer(in: world.placeholder))
+                pointer.manifest = StoreBackup.manifestName(for: data)
+                try world.drive.write(data, to: bookFolder.appendingPathComponent(pointer.manifest), replacing: false)
+                try StoreFetch.write(pointer, in: world.placeholder)
+                words = SyncWording.statusLaterVersion
+            }
+            let fetch = world.fetch
+            let storage = StoreBookStorage(wrapping: LocalBookStorage(), isSyncOn: { true }, fetcher: { book, _ in
+                _ = try await fetch.fetch(package: book.url)
+            })
+            do {
+                for try await _ in storage.download(BookPackage(bookID: bookID, url: world.placeholder, isPackage: true, isAudio: false)) {}
+                XCTFail("\(fault): the download went on")
+            } catch { XCTAssertEqual(error as? BookCloudError, .provider(words), "\(fault)") }
+            XCTAssertFalse(FileManager.default.fileExists(atPath: world.placeholder.appendingPathComponent("book.txt").path), "\(fault)")
+            XCTAssertTrue(StoreFetch.isMissingFiles(world.placeholder), "\(fault)")
+        }
+    }
+
     /// What may be fetched: relative plain paths, a digest, a blob named by it.
     func testWhatIsSafeToFetch() {
         let digest = String(repeating: "a", count: 64)
@@ -1716,6 +1767,34 @@ final class StoreFetchTests: XCTestCase {
                 XCTAssertEqual(outcome.contentPath, source)
             }
         }
+    }
+
+    /// A narrated EPUB that an older TextMouth read as a text was replaced by itself, and is a recording now. Its files are the
+    /// very same, and it is a new version all the same, or the other devices would go on reading the text (B250).
+    func testABookThatTurnsIntoARecordingIsANewVersionWithTheSameFiles() async throws {
+        let file = "minutes.epub"
+        let (package, backup, asText, _) = try makeBook(of: [file])
+        let peer = package.deletingLastPathComponent().appendingPathComponent("B.tmb", isDirectory: true)
+        try FileManager.default.copyItem(at: package, to: peer)
+        /// What the backup's scan finds of the book, whose row says that it is a recording.
+        func look() -> StoreBackupLook {
+            StoreBackup.look(
+                at: package, bookID: bookID, storeID: backup.storeID, recorded: asText.manifestName, held: asText.manifestName,
+                source: file, rowIsAudio: true
+            )
+        }
+        XCTAssertEqual(look(), .holdsAnotherVersion, "the package was read as a text, so the row is behind")
+        try writeRecord(naming: file, playing: [file], in: package)
+        XCTAssertEqual(look(), .changed)
+
+        let asRecording = try backup.back(up: package, bookID: bookID, source: file, changesKind: true)
+        XCTAssertNotEqual(asRecording.manifestName, asText.manifestName)
+        XCTAssertEqual(asRecording.manifest.files.filter(\.travels), asText.manifest.files.filter(\.travels))
+        let outcome = try await StoreFetch(folder: backup.folder, storeID: backup.storeID, staging: backup.staging).update(
+            package: peer, to: asRecording.manifestName, takesDerivedText: true, changesKind: true, source: file
+        )
+        XCTAssertTrue(outcome.changedContent, "the other device reads the file again")
+        XCTAssertEqual(outcome.contentPath, file)
     }
 
     /// Replace Existing on TextMouth 0.6.10 left out a transcript that didn't fit the new audio, so it doesn't come back

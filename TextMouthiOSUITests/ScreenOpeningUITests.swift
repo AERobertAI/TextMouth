@@ -256,7 +256,7 @@ final class ScreenOpeningUITests: TextMouthUITestCase {
         )
         keepScreenshot(of: app, named: "Empty Bookmarks list with its key")
         try waitUntilStill(app)
-        app.typeKey("b", modifierFlags: .command)
+        typeCommandKey("b", in: app)
         XCTAssertTrue(
             button(beginning: "Bookmark 1", in: app).appears(within: Self.patience), "Command-B added no bookmark:\n\(app.debugDescription)"
         )
@@ -269,6 +269,139 @@ final class ScreenOpeningUITests: TextMouthUITestCase {
         try waitUntilStill(app)
         app.typeKey("t", modifierFlags: [.command, .shift])
         assertStaysOpen(app.navigationBars["New Book from Text"], in: app)
+    }
+
+    /// A sheet over the reader takes the keys the Mac's sheets take, and no
+    /// other (FU89). Play and the skips do nothing there. Command-B adds a
+    /// bookmark, a sheet's own key closes it, another sheet's opens that one
+    /// in its place, and Command-L closes it and goes to the Library. Escape
+    /// still closes a sheet that another sheet's key opened, and one that a
+    /// Command key was used in.
+    func testASheetOverTheReaderTakesTheMacsKeys() throws {
+        try requireSound("Sending the reader's keyboard shortcuts")
+        let app = try launchIntoTheReader()
+        let play = app.buttons["Play"]
+        let timer = app.navigationBars["Sleep Timer"]
+        let headings = app.navigationBars["Headings"]
+        let bookmarks = app.navigationBars["Bookmarks"]
+        /// Presses `key` with `modifiers` once the screen is still: a screen that comes or goes takes no key.
+        func press(_ key: String, _ modifiers: XCUIElement.KeyModifierFlags) throws {
+            try waitUntilStill(app)
+            app.typeKey(key, modifierFlags: modifiers)
+        }
+
+        // One at a time: two presses of Play would hide each other.
+        for (key, name) in [(UIKeyboardHIDUsage.keyboardSpacebar, "Space"), (.keyboardK, "K"), (.keyboardL, "L")] {
+            try press("t", [.command, .shift])
+            assertStaysOpen(timer, in: app)
+            try pressHardwareKey(key, called: name)
+            try press("t", [.command, .shift])
+            XCTAssertTrue(timer.waitForNonExistence(timeout: Self.patience), "Its own key left the Sleep Timer open after \(name)")
+            XCTAssertTrue(play.appears(within: Self.patience), "\(name) played the book behind the sheet:\n\(app.debugDescription)")
+        }
+
+        try press("t", [.command, .shift])
+        assertStaysOpen(timer, in: app)
+        try press("b", .command)
+        try press("h", [.command, .shift])
+        assertStaysOpen(headings, in: app)
+        XCTAssertFalse(timer.exists, "Headings opened beside the Sleep Timer")
+        try press("b", [.command, .shift])
+        assertStaysOpen(bookmarks, in: app)
+        XCTAssertTrue(
+            button(beginning: "Bookmark 1", in: app).appears(within: Self.patience),
+            "Command-B in the Sleep Timer added no bookmark:\n\(app.debugDescription)"
+        )
+        try waitUntilStill(app)
+        try pressHardwareEscape()
+        XCTAssertTrue(bookmarks.waitForNonExistence(timeout: Self.patience), "Escape left Bookmarks open:\n\(app.debugDescription)")
+        XCTAssertTrue(play.appears(within: Self.patience), "Closing Bookmarks left the reader")
+
+        try press("t", [.command, .shift])
+        assertStaysOpen(timer, in: app)
+        try press("b", .command)
+        try waitUntilStill(app)
+        try pressHardwareEscape()
+        XCTAssertTrue(timer.waitForNonExistence(timeout: Self.patience), "Escape after Command-B left the Sleep Timer open")
+        XCTAssertTrue(play.appears(within: Self.patience), "Closing the Sleep Timer left the reader")
+
+        try press("t", [.command, .shift])
+        assertStaysOpen(timer, in: app)
+        try press("l", .command)
+        XCTAssertTrue(app.navigationBars["Library"].appears(within: Self.patience), "Command-L did nothing:\n\(app.debugDescription)")
+        XCTAssertFalse(timer.exists, "The Sleep Timer stayed over the Library")
+    }
+
+    /// Command-Left Bracket is Go Back in the reader, as on the Mac (FR122).
+    /// It undoes the last jump, does nothing behind a sheet, and is in the
+    /// reader's list of shortcuts. The Headings button says where the book is.
+    func testCommandLeftBracketGoesBackInTheReader() throws {
+        try requireSound("Sending the reader's keyboard shortcuts")
+        let book = try writeFileToSend(named: "Three Ferries.md", data: Data(PhoneHeadingsVoiceOverUITests.text.utf8))
+        let app = try launchIntoTheReader(sendingBookAt: book)
+        let timer = app.navigationBars["Sleep Timer"]
+        /// Presses `key` with `modifiers` once the screen is still: a screen that comes or goes takes no key.
+        func press(_ key: String, _ modifiers: XCUIElement.KeyModifierFlags) throws {
+            try waitUntilStill(app)
+            app.typeKey(key, modifierFlags: modifiers)
+        }
+        /// Fails unless the book comes to be at the heading `name`.
+        func assertPlace(_ name: String, _ when: String, line: UInt = #line) {
+            let there = XCTNSPredicateExpectation(
+                predicate: NSPredicate(format: "value BEGINSWITH %@", name), object: app.buttons["Headings"]
+            )
+            XCTAssertEqual(
+                XCTWaiter().wait(for: [there], timeout: Self.patience), .completed,
+                "The book is not at \(name) \(when):\n\(app.debugDescription)", line: line
+            )
+        }
+
+        assertPlace("Pier", "at first")
+        _ = try openReaderSheet("Headings", titled: "Headings", waitingFor: "Back to Book", in: app)
+        button(beginning: "Quay", in: app).tap()
+        XCTAssertTrue(app.navigationBars["Headings"].waitForNonExistence(timeout: Self.patience), "The heading left its list open")
+        assertPlace("Quay", "after the jump")
+
+        try press("t", [.command, .shift])
+        assertStaysOpen(timer, in: app)
+        try press("[", .command)
+        try press("t", [.command, .shift])
+        XCTAssertTrue(timer.waitForNonExistence(timeout: Self.patience), "Its own key left the Sleep Timer open")
+        assertPlace("Quay", "after Go Back's key behind a sheet")
+
+        try press("[", .command)
+        assertPlace("Pier", "after Go Back's key")
+
+        try press("/", .command)
+        assertStaysOpen(app.navigationBars["Shortcuts"], in: app)
+        let row = app.descendants(matching: .any)
+            .matching(NSPredicate(format: "label BEGINSWITH 'Go Back' AND label CONTAINS 'Command + Left Bracket'")).firstMatch
+        XCTAssertTrue(
+            Self.repeatUntil(row.exists, atMost: 5) { app.swipeUp() }, "The reader's list has no Go Back:\n\(app.debugDescription)"
+        )
+        keepScreenshot(of: app, named: "Go Back in the reader's shortcuts")
+    }
+
+    /// Command-B asks before it removes a bookmark with a note, in a sheet as
+    /// in the reader, and Cancel keeps it (FU89).
+    func testCommandBInASheetAsksBeforeRemovingANote() throws {
+        try requireSound("Typing a bookmark's note")
+        let app = try launchIntoTheReader()
+        _ = try openReaderSheet("Bookmarks", titled: "Bookmarks", waitingFor: "Done", in: app)
+        tap(app.navigationBars["Bookmarks"].buttons["Add Bookmark"], until: app.textFields["Bookmark note"], in: app, what: "Add Bookmark")
+        try type("Ask Tomasz", into: app.textFields["Bookmark note"], named: "note", in: app)
+        app.buttons["Add"].tap()
+        let row = button(beginning: "Bookmark 1", in: app)
+        XCTAssertTrue(row.appears(within: Self.patience), "No bookmark was added:\n\(app.debugDescription)")
+
+        try waitUntilStill(app)
+        typeCommandKey("b", in: app)
+        let question = app.alerts["Remove Bookmark 1?"]
+        XCTAssertTrue(question.appears(within: Self.patience), "Command-B asked nothing:\n\(app.debugDescription)")
+        keepScreenshot(of: app, named: "Removing a bookmark with a note by its key")
+        question.buttons["Cancel"].tap()
+        XCTAssertTrue(question.waitForNonExistence(timeout: Self.patience))
+        XCTAssertTrue(row.exists, "Cancel removed the bookmark")
     }
 
     /// Open the same timer without the shortcut's Shift and Command, to
@@ -334,26 +467,6 @@ final class ScreenOpeningUITests: TextMouthUITestCase {
         try openAndClose("Bookmarks", key: "b", button: "Done")
         XCTAssertTrue(failures.isEmpty, failures.joined(separator: "\n"))
     }
-
-    #if targetEnvironment(simulator)
-    /// A directory specific to this launch counts actions even when a
-    /// second invocation would leave the same alert on screen. In another
-    /// one the app notes what each key met.
-    private func noteFolder() throws -> URL {
-        let files = FileManager.default
-        let folder = files.temporaryDirectory.appendingPathComponent("AppNotes-\(UUID().uuidString)", isDirectory: true)
-        try files.createDirectory(at: folder, withIntermediateDirectories: false)
-        addTeardownBlock { try? FileManager.default.removeItem(at: folder) }
-        return folder
-    }
-
-    /// The app's notes in `folder` that are not in `read`, which then has them.
-    private func newNotes(in folder: URL, since read: inout Set<URL>) throws -> [String] {
-        let all = Set(try FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil))
-        defer { read = all }
-        return try all.subtracting(read).map { try String(contentsOf: $0, encoding: .utf8) }
-    }
-    #endif
 
     /// Close, a swipe and Escape all leave the shortcuts. Neither a
     /// missing sheet nor a stale press may block the next Command-slash.
@@ -437,6 +550,25 @@ extension TextMouthUITestCase {
 }
 
 extension TextMouthUITestCase {
+    /// A directory specific to this launch counts actions even when a
+    /// second invocation would leave the same alert on screen. In another
+    /// one the app notes what each key met, and in a third it copies its log.
+    /// Only a simulator's app can reach any of them.
+    func noteFolder() throws -> URL {
+        let files = FileManager.default
+        let folder = files.temporaryDirectory.appendingPathComponent("AppNotes-\(UUID().uuidString)", isDirectory: true)
+        try files.createDirectory(at: folder, withIntermediateDirectories: false)
+        addTeardownBlock { try? FileManager.default.removeItem(at: folder) }
+        return folder
+    }
+
+    /// The app's notes in `folder` that are not in `read`, which then has them.
+    func newNotes(in folder: URL, since read: inout Set<URL>) throws -> [String] {
+        let all = Set(try FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil))
+        defer { read = all }
+        return try all.subtracting(read).map { try String(contentsOf: $0, encoding: .utf8) }
+    }
+
     /// Decline an unavailable or changed test interface before sending
     /// either selector. The type encoding's offset numbers vary by ABI.
     private func keyEventSignature(_ method: Method?) -> String? {

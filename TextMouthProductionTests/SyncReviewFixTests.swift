@@ -1,5 +1,7 @@
 import XCTest
 @testable import TextMouth
+@testable import TextMouthBase
+@testable import TextMouthParsers
 
 /// The early review's fixes to the changes and the applier (FR43): a place given new
 /// words is no change, a revived book is recorded as present, two devices' new books,
@@ -68,6 +70,95 @@ final class SyncReviewFixTests: XCTestCase {
         place.lastUpdated = Date(timeIntervalSince1970: 501)
         bookmark.label = "y"
         XCTAssertEqual(changes(), [.book(book.id, .position), .bookmark(book: book.id, id: bookmark.id)])
+    }
+
+    /// In a magazine many headings have the same words around them. One skipped in place of another is a change there
+    /// (B211): the lists number one text, which a heading that both skip shows. A text read again with other line breaks
+    /// is another text, and what it skips the same.
+    func testOneOfManyHeadingsNamedAlikeIsToldByItsPlace() throws {
+        let advertisement = "Advertisement\n\nSubscribe to the Mill Society's quarterly now, and have it read to you at home by post for less than a loaf."
+        let texts = ["The Mill, an introduction."] + Array(repeating: advertisement, count: 5)
+        /// The value of a book, whose text is `texts`, that skips the headings of `chapters`.
+        func value(_ chapters: [Int], in texts: [String]) throws -> JSONValue {
+            var book = Fixtures.book()
+            book.setSkippedHeadings(try chapters.map {
+                try SavedPlace.skip(of: Heading(level: 2, text: "Advertisement", chapterIndex: $0, characterOffset: 0), in: texts)
+            })
+            return SyncValueCoding.json(SyncSkippedHeadingsValue(book))
+        }
+        /// Whether two values are one, asked both ways round.
+        func isSame(_ one: JSONValue, _ other: JSONValue) -> Bool {
+            let key = SyncKey.book(Fixtures.id(1), .skippedHeadings), isOne = SyncValueCoding.isSame(one, other, for: key)
+            XCTAssertEqual(isOne, SyncValueCoding.isSame(other, one, for: key), "either way round")
+            return isOne
+        }
+        let skipped = try value([1, 2, 3], in: texts)
+        XCTAssertFalse(isSame(skipped, try value([2, 3, 4], in: texts)))
+        XCTAssertTrue(isSame(skipped, try value([3, 1, 2], in: texts)))
+        let brokenOtherwise = ["A new foreword."] + texts.map { $0.replacingOccurrences(of: "\n\n", with: "\n") }
+        XCTAssertTrue(isSame(skipped, try value([2, 3, 4], in: brokenOtherwise)))
+        XCTAssertFalse(isSame(skipped, try value([2, 3], in: brokenOtherwise)))
+    }
+
+    /// The headings a book skips, as another version of its text has them, are no change (B211): with other numbers and in
+    /// another order, one that waits because the text lacks it, and one named otherwise or with other text on one side.
+    /// Whatever the listener chose is one: a heading more, a heading fewer, and another heading, also one named alike.
+    func testSkippedHeadingsOfAnotherTextAreNotAChange() {
+        /// The skip of the heading `label`, in `chapter`, whose words are `before` and `after`.
+        func skip(_ label: String, chapter: Int, level: Int = 1, before: String = "", after: String) -> SkippedHeading {
+            SkippedHeading(
+                level: level, label: label, chapterIndex: chapter, characterOffset: 0,
+                anchor: TextAnchor(before: before, after: after, fraction: 0.5)
+            )
+        }
+        /// Whether a book that skips `other`, and for which `waiting` waits, skips what one that skips `skips` does.
+        func isSame(_ skips: [SkippedHeading], _ other: [SkippedHeading], waiting: [SkippedHeading] = []) -> Bool {
+            let values = [(skips, []), (other, waiting)].map { skipped, waiting in
+                var book = Fixtures.book()
+                book.setSkippedHeadings(skipped)
+                book.waitingSkippedHeadings = waiting
+                return SyncValueCoding.json(SyncSkippedHeadingsValue(book))
+            }
+            let key = SyncKey.book(Fixtures.id(1), .skippedHeadings)
+            let isOne = SyncValueCoding.isSame(values[0], values[1], for: key)
+            XCTAssertEqual(isOne, SyncValueCoding.isSame(values[1], values[0], for: key), "either way round")
+            return isOne
+        }
+        let notes = skip("Notes", chapter: 1, before: "mill.", after: "Notes on oak")
+        let index = skip("Index", chapter: 4, before: "flour.", after: "Index A")
+
+        XCTAssertTrue(isSame([notes, index], [
+            skip("Index", chapter: 6, before: "flour.", after: "Index A"), skip("Notes", chapter: 2, before: "mill.", after: "Notes on oak"),
+        ]))
+        XCTAssertTrue(isSame([notes, index], [skip("Notes", chapter: 2, before: "mill.", after: "Notes on oak")], waiting: [index]))
+        XCTAssertTrue(isSame([notes], [skip("NOTES", chapter: 2, level: 2, before: "mill.", after: "Notes on oak")]))
+        XCTAssertTrue(isSame([notes], [skip("Notes", chapter: 2, before: "a new foreword.", after: "Notes on oak")]))
+
+        XCTAssertFalse(isSame([notes, index], [skip("Notes", chapter: 2, before: "mill.", after: "Notes on oak")]))
+        XCTAssertFalse(isSame([notes], [skip("Notes", chapter: 2, before: "mill.", after: "Notes on oak"), index]))
+        XCTAssertFalse(isSame([notes], []))
+        XCTAssertFalse(isSame([notes], [skip("Notes", chapter: 3, before: "wheat.", after: "Notes on flour")]))
+        // Without words, as older versions of TextMouth saved a skip, only the same ID is the same heading.
+        XCTAssertFalse(isSame([notes], [SkippedHeading(level: 1, label: "Notes", chapterIndex: 2, characterOffset: 0)]))
+        XCTAssertFalse(isSame([notes, index], [index], waiting: [index]), "one heading is no two")
+    }
+
+    /// A skip that waits on another device names its heading here, where the text may have it (B211); a recording looks for
+    /// no heading by its words, so there it goes on waiting (B250).
+    func testASkipThatWaitsGoesOnWaitingInARecording() {
+        let waiting = SkippedHeading(
+            level: 1, label: "Notes", chapterIndex: 1, characterOffset: 0,
+            anchor: TextAnchor(before: "mill.", after: "Notes on oak", fraction: 0.5)
+        )
+        var lists = SyncSkippedHeadingsValue(Fixtures.book())
+        lists.waiting = [waiting]
+        for (format, skipped, waits) in [(BookFormat.epub, [waiting], nil), (.audio, nil, [waiting])] as [(BookFormat, [SkippedHeading]?, [SkippedHeading]?)] {
+            var book = Fixtures.book()
+            book.format = format
+            lists.write(to: &book)
+            XCTAssertEqual(book.skippedHeadings, skipped, "\(format)")
+            XCTAssertEqual(book.waitingSkippedHeadings, waits, "\(format)")
+        }
     }
 
     /// A bookmark or a skipped heading given new words is no change.

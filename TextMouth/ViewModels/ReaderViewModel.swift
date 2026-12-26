@@ -151,7 +151,10 @@ final class ReaderViewModel: ObservableObject {
     @Published var book: Book
     let libraryViewModel: LibraryViewModel
     let settingsViewModel: SettingsViewModel
-    var soundEffectService: SoundEffectService?
+    /// The app's sounds, which the reader's speech shares.
+    var soundEffectService: SoundEffectService? {
+        didSet { speechService.soundEffects = soundEffectService }
+    }
     #if os(iOS)
     /// The iPhone's hooks into this reader (`ReaderPhoneHooks`), which the
     /// phone's session fills as it makes the reader. The defaults do what the
@@ -220,6 +223,9 @@ final class ReaderViewModel: ObservableObject {
     /// Whether this reader holds one hold on its book's plain form
     /// (`UnlockedSources`), which it lets go of when it closes.
     var holdsUnlockedBook = false
+    /// Whether the book's password is being taken off its file; published,
+    /// so the command and the iPhone's button dim meanwhile (FU09).
+    @Published var isRemovingPassword = false
     /// The audio failure `errorMessage` reports, kept while the message is
     /// shown so its alert can offer Retry. Nil for every other error.
     @Published var audioPlaybackFailure: AudioPlaybackFailure?
@@ -781,6 +787,9 @@ final class ReaderViewModel: ObservableObject {
     /// reader's own saves are the newest it knows, while its copy of the book
     /// keeps the place it opened with.
     private(set) var hasOpened = false
+    /// The device whose reading state a sync last brought into the book's row
+    /// while this text book was still loading (`takeSyncedReadingState(_:)`).
+    var deviceSyncedWhileLoading: String?
     /// Whether the cursor was published live (playback moving it) since the
     /// last durable save. It counts as a move even should the cursor have
     /// come back to the saved place. A publish while nothing plays and the
@@ -1415,8 +1424,8 @@ final class ReaderViewModel: ObservableObject {
         // person has Play start there (FR78).
         onTargetedCommand(.togglePlayback) { reader, _ in reader.togglePlayPauseFromVoiceOverPlace() }
         onTargetedCommand(.releaseMediaControls) { reader, _ in reader.releaseMediaControls() }
-        onTargetedCommand(.skipForward) { reader, note in reader.skipForward(useShiftUnit: note.shiftHeld) }
-        onTargetedCommand(.skipBackward) { reader, note in reader.skipBackward(useShiftUnit: note.shiftHeld) }
+        onTargetedCommand(.skipForward) { reader, note in reader.skipForward(useShiftUnit: note.shiftHeld, isRepeat: note.isRepeat) }
+        onTargetedCommand(.skipBackward) { reader, note in reader.skipBackward(useShiftUnit: note.shiftHeld, isRepeat: note.isRepeat) }
         onTargetedCommand(.cycleForwardNavigationUnit) { reader, _ in reader.cyclePlaybackSkipUnit(direction: .forward) }
         onTargetedCommand(.cycleBackwardNavigationUnit) { reader, _ in reader.cyclePlaybackSkipUnit(direction: .backward) }
         onTargetedCommand(.increaseSpeed) { reader, _ in reader.stepSpeed(forward: true) }
@@ -1456,6 +1465,12 @@ final class ReaderViewModel: ObservableObject {
         nc.publisher(for: .restartSleepTimer)
             .sink { [weak self] notification in
                 guard let self, self.acceptsSleepTimerRestart(notification) else { return }
+                #if os(iOS)
+                if let restart = self.phoneHooks.restartSleepTimer {
+                    restart()
+                    return
+                }
+                #endif
                 self.restartOrStartLastSleepTimer()
             }
             .store(in: &cancellables)
@@ -1547,7 +1562,7 @@ final class ReaderViewModel: ObservableObject {
         let audioTags: AudioMetadata?
         /// Whether the index, or the version of the cache it was measured
         /// from, is new and must be saved with the book.
-        let shouldPersistContentIndex: Bool
+        var shouldPersistContentIndex: Bool
         /// The text cache format version the analysis vouches for.
         let cacheFormatVersion: String?
         /// The moves of the book's places for the reader to take, in order,
@@ -1597,7 +1612,7 @@ final class ReaderViewModel: ObservableObject {
         guard beginReadingForLoad() else { return }
         // A protected book is read only once it is unlocked: remembered
         // passwords are tried, and then the person is asked (FR41).
-        if book.isLocked {
+        if mustUnlockFirst() {
             beginUnlocking()
             return
         }
@@ -1827,8 +1842,16 @@ final class ReaderViewModel: ObservableObject {
             transcriptWithheld: transcriptWithheld,
             manifestLook: manifestLook,
             recordedState: recordedState,
-            missingFiles: format.isAudio || FileManager.default.fileExists(atPath: url.path) ? nil : .file
+            missingFiles: missingFiles(of: book)
         )
+    }
+
+    /// What `book`, opened from its package, lacks: a text book's own file
+    /// (FR115), or the text of pages not read yet (B252).
+    private nonisolated static func missingFiles(of book: Book) -> MissingBookFiles? {
+        guard !book.format.isAudio else { return nil }
+        guard FileManager.default.fileExists(atPath: book.bookFileURL.path) else { return .file }
+        return PageReaderVersions.leavesPagesUnread(book.pageReaderVersion) ? .pageTexts : nil
     }
 
     /// Shows what a read of the book at `filePath` produced, or why it
@@ -1917,6 +1940,13 @@ final class ReaderViewModel: ObservableObject {
         // saved before anchors take theirs from it now (T06).
         noteLoadedTextForAnchors(cacheFormatVersion: loaded.cacheFormatVersion)
         captureMissingAnchorsAtLoad()
+        // What a sync brought meanwhile is looked for in the text now that it
+        // is here, before the load saves the place it opened at. The row says
+        // it as it is now, with what the listener has changed since.
+        if let device = deviceSyncedWhileLoading, let row = libraryViewModel.bookByID(book.id) {
+            deviceSyncedWhileLoading = nil
+            takeSyncedReadingState(SyncedReadingState(bookID: book.id, state: row.readingState, device: device))
+        }
         // A book that played to its end was saved exactly there, and opens
         // finished, as it rested before TextMouth quit (TODO P07): its next
         // backward skip plays its end again, and Play does what Play does at
@@ -1982,6 +2012,16 @@ final class ReaderViewModel: ObservableObject {
         if loadAgainAfterMove(ofFilesReadAt: filePath) {
             return
         }
+        // The address of a book from the web may be all that brings it back.
+        if book.offersWebReload {
+            fetchFromWebAddress(insteadOf: error, readFrom: filePath)
+        } else {
+            endLoading(withFailure: error, readFrom: filePath)
+        }
+    }
+
+    /// Shows why the book, read at `filePath`, can't load.
+    func endLoading(withFailure error: Error, readFrom filePath: String) {
         errorMessage = loadFailureMessage(for: error, readFrom: filePath)
         isLoading = false
         loadHeldByTextEdit = error is BookTextEditPending
@@ -2758,5 +2798,11 @@ private extension Notification {
     /// (the skip commands then use their Shift unit).
     var shiftHeld: Bool {
         userInfo?["shiftHeld"] as? Bool ?? false // l10n: no (a user-info key)
+    }
+
+    /// Whether a key held down posted this command again, by its automatic
+    /// repeat.
+    var isRepeat: Bool {
+        userInfo?["isRepeat"] as? Bool ?? false // l10n: no (a user-info key)
     }
 }

@@ -514,7 +514,10 @@ package final class XLSXSheetReader: XLSXPartReader {
         case "inlineStr", "str":
             return .text(Self.unescaped(value))
         case "b":
-            return .boolean(value.trimmingCharacters(in: .whitespaces) == "1")
+            // Excel writes 1 and 0, and another program may write true and
+            // false; a cell without a value is an empty one.
+            let trimmed = value.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+            return trimmed.isEmpty ? .empty : .boolean(Self.isTrue(trimmed))
         case "e":
             return .error(value)
         case "d":
@@ -525,7 +528,9 @@ package final class XLSXSheetReader: XLSXPartReader {
             let trimmed = value.trimmingCharacters(in: .whitespacesAndNewlines)
             guard !trimmed.isEmpty else { return .empty }
             guard let number = Double(trimmed) else { return .text(trimmed) }
-            return .number(number, formatCode: styles.formatCode(forStyle: cellStyle))
+            return .number(
+                number, exactly: SheetCellFormatter.exactWhole(trimmed), formatCode: styles.formatCode(forStyle: cellStyle)
+            )
         }
     }
 

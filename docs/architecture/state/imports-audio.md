@@ -106,7 +106,9 @@ A file it cannot read is Failure.unreadable.
 AudioFileInfo.sampleForm names the form of linear PCM from afinfo's bit_depth and data_type (only "integer" or "float"), with max_packet_size and interleaved to check the frame holds the channels.
 When afconvert itself ends with a status above zero on a source whose form no decoder reads, ImportAudioConverter.convert throws Failure.unsupportedSamples (the same sentence) in place of "the converter ended with code N"; a kill or a failure to start keeps its own failure.
 AUDIO_CONVERSION_KILLED (in place of OGG_CONVERSION_KILLED) and AUDIO_INFO_KILLED are storage events.
-The converted file is written under "`.<UUID>.audio-conversion.m4a`", checked by AudioMediaProbe (it plays, and lasts as long as its source to within allowedLengthError(for:), a second and half a percent), and only then named.
+The converted file is written under "`.<UUID>.audio-conversion.m4a`", checked by AudioMediaProbe, and only then named.
+Past 0.2 seconds short (`soundLengthError`) it counts as decoded in part and logs AUDIO_CONVERTED_SHORT; past a second and half a percent (`allowedLengthError(for:)`) it is refused (B266).
+A raw stream (AC-3, E-AC-3, MP2, AMR) is never told of as short: it states no length, and afinfo's may count what isn't sound (`FFmpegContainer.statesItsLength`).
 
 ## Kept originals
 <!-- id: kept-originals; keys: Keep Original, keep original audio, setting, hidden folder, Export original file, converted audio, feed episode; src: TextMouth/Services/ConfigService.swift, TextMouth/Services/FileImportService+AudioConversion.swift, TextMouth/Services/ImportAudioConverter.swift, TextMouth/Services/FileImportService+Packages.swift, TextMouth/Services/BookExportService.swift, TextMouth/Models/ConvertedOriginalWording.swift -->

@@ -102,6 +102,8 @@ struct LibrarySearchWindowView: View {
         }
         .padding()
         .frame(minWidth: 520, idealWidth: 640, minHeight: 360, idealHeight: 520)
+        // From the field too, where the keyboard is as the window opens.
+        .escapeInFieldsPressesCancel()
         .onAppear {
             // The field takes the keyboard each time the window opens, its
             // last query still in it.

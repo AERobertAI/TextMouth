@@ -16,6 +16,7 @@ extension SyncMerge {
     ///     the device lacks leaves the book's own voice as it is.
     ///   - feeds: this device's subscriptions (FR56), or nil when the host has none to give yet:
     ///     no feed key is then applied, and `SyncFeedApplication.waitsForFeeds` says whether any waits.
+    ///   - rules: this device's lists of rules (FR117). No key of a list that can't be read now is applied.
     ///   - held: the content this device holds of each book (`SyncEngine.heldContents`): the version it
     ///     uploaded or took last. A book whose winning content names another manifest is listed in
     ///     `SyncApplication.contentUpdates` (B37), and so is a book this device knows no content of.
@@ -26,11 +27,13 @@ extension SyncMerge {
     ///   package: its `filePath` and `tmbDirectoryName` are empty, for the
     ///   host to fill when it makes the placeholder.
     static func apply(
-        _ winners: SyncRegisters, to library: Library, feeds: [Feed]? = nil, voices: Set<String>?,
+        _ winners: SyncRegisters, to library: Library, feeds: [Feed]? = nil, rules: SyncRuleFiles = SyncRuleFiles(),
+        voices: Set<String>?,
         held: [UUID: SyncContent] = [:], awaitingConfirmation: Set<UUID> = []
     ) -> SyncApplication {
         var applier = SyncApplier(entries: winners.entries, source: library, feeds: feeds, voices: voices, held: held)
         applier.awaitingConfirmation = awaitingConfirmation
+        applier.rules.start = rules
         return applier.run()
     }
 }
@@ -57,9 +60,15 @@ private struct SyncApplier {
     var entriesToRecord: [SyncKey: JSONValue] = [:]
     var appliedKeys: Set<SyncKey> = []
     var feeds = SyncFeedApplication()
+    var rules = SyncRuleApplication()
+    /// The lists of rules that can be read now, as the merge leaves them.
+    private var mergedRules: [SyncRules] = []
     var contentUpdates: [SyncContentUpdate] = []
     var webBooksToAdd: [Book] = []
     var sharedValueUpdates: [SyncSharedValueUpdate] = []
+    var booksAwaitingFiles: Set<UUID> = []
+    var placesInWords: [UUID: [SyncKey: JSONValue]] = [:]
+    var checksumsHeldHere: Set<String> = []
     /// This device's subscriptions as the merge leaves them, or nil when the host gave none.
     private var mergedFeeds: [Feed]?
 
@@ -92,18 +101,20 @@ private struct SyncApplier {
         entriesOfFeed = groupedFeeds
     }
 
-    /// Applies folders, books, the reading list, and the feeds, in that order:
-    /// a feed lands in a folder the folders' step has made.
+    /// Applies folders, books, the reading list, the feeds, and the rules, in
+    /// that order: a feed lands in a folder the folders' step has made.
     mutating func run() -> SyncApplication {
         applyFolders()
         applyBooks()
         applyReadingList()
         applyFeeds()
+        applyRules()
         return SyncApplication(
             library: library, booksToAdd: booksToAdd, booksToRemove: booksToRemove,
             movesPackages: movesPackages, entriesToRecord: entriesToRecord, appliedKeys: appliedKeys,
-            feeds: feeds, contentUpdates: contentUpdates, webBooksToAdd: webBooksToAdd,
-            sharedValueUpdates: sharedValueUpdates, sortPaths: plan.sortPaths, ownValues: ownValues()
+            feeds: feeds, rules: rules, contentUpdates: contentUpdates, webBooksToAdd: webBooksToAdd,
+            sharedValueUpdates: sharedValueUpdates, sortPaths: plan.sortPaths, ownValues: ownValues(),
+            booksAwaitingFiles: booksAwaitingFiles, placesInWords: placesInWords, checksumsHeldHere: checksumsHeldHere
         )
     }
 
@@ -115,7 +126,8 @@ private struct SyncApplier {
         let newBooks = booksToAdd.map(\.book) + webBooksToAdd
         merged.books += newBooks
         let newBookIDs = Set(newBooks.map(\.id)), newFeedIDs = Set(feeds.feedsToAdd.map(\.id))
-        return SyncProjection.of(merged, contents: [:], feeds: mergedFeeds).values.filter { key, value in
+        let projected = SyncProjection.of(merged, contents: [:], feeds: mergedFeeds, rules: mergedRules).values
+        let own = projected.filter { key, value in
             // A baseline keeps a book's place on the list as its order key, where a projection has a number.
             if case .readingList = key { return false }
             if appliedKeys.contains(key), let winner = entries[key] {
@@ -123,6 +135,25 @@ private struct SyncApplier {
             }
             // Under a key that did not land, a row this device had keeps what its baseline says already.
             return key.bookID.map(newBookIDs.contains) ?? key.feedID.map(newFeedIDs.contains) ?? false
+        }
+        // A list of rules has no value under a key where it is as every list starts out (FR117), such as an order that
+        // is the standard one again since the only rule out of its place is gone.
+        let untouched = appliedKeys.filter { $0.ruleList != nil && projected[$0] == nil }.compactMap { key -> (SyncKey, JSONValue)? in
+            let value = SyncRules.untouched(key)
+            return entries[key].flatMap { SyncValueCoding.isSame($0.value, value, for: key) ? nil : (key, value) }
+        }
+        return own.merging(untouched, uniquingKeysWith: { value, _ in value })
+    }
+
+    // MARK: - Rules
+
+    /// Puts the merged state in each list of rules that can be read now (FR117).
+    private mutating func applyRules() {
+        for list in rules.start.lists {
+            let merged = list.merged(with: entries)
+            appliedKeys.formUnion(merged.applied)
+            mergedRules.append(merged.rules)
+            if merged.rules != list { rules.changed.append(merged.rules) }
         }
     }
 
@@ -205,16 +236,15 @@ private struct SyncApplier {
         contentUpdates.append(SyncContentUpdate(bookID: id, content: content))
     }
 
-    /// Notes the shared values of `book`, a row this device holds, against the winners (FU25). A value
+    /// Notes the choices of how `book`, a row this device holds, is read against the winners (FU25). A value
     /// that is the book's own already is applied. One that differs, and that this device can use, is
     /// listed for the host (`SyncApplication.sharedValueUpdates`), which reads the book again where it
     /// must; its key stays unapplied until then. A value this device can't use, a removal mark, and a
     /// name this TextMouth does not know are left alone, and the book keeps its own.
     private mutating func noteSharedValueUpdates(of book: Book) {
-        for shared in BookSharedValues.all {
+        for shared in BookSharedValues.choices {
             let key = SyncKey.bookValue(book.id, name: shared.name)
-            guard let entry = entries[key], entry.value != .null,
-                  !shared.rowKeys.contains(where: { book.unreadableFields[$0] != nil }) else { continue }
+            guard let entry = entries[key], entry.value != .null, SyncBookValues.canSync(shared, in: book) else { continue }
             if let own = shared.value(book), SyncValueCoding.isSame(own, entry.value, for: key) {
                 appliedKeys.insert(key)
             } else if shared.isUsableHere(entry.value) {
@@ -223,10 +253,10 @@ private struct SyncApplier {
         }
     }
 
-    /// Gives `book`, the row of a book new to this device, the shared values the winners hold
-    /// (FU25): nothing of the book has been read here, so its first reading uses them.
+    /// Gives `book`, the row of a book new to this device, the choices the winners hold of how it is
+    /// read (FU25): nothing of the book has been read here, so its first reading uses them.
     private mutating func setSharedValues(on book: inout Book) {
-        for shared in BookSharedValues.all {
+        for shared in BookSharedValues.choices {
             let key = SyncKey.bookValue(book.id, name: shared.name)
             guard let entry = entries[key], entry.value != .null, shared.isUsableHere(entry.value),
                   shared.set(entry.value, &book) else { continue }
@@ -240,7 +270,8 @@ private struct SyncApplier {
         let id = book.id
         // The details and settings, each only when its value differs.
         for field in SyncBookValues.rowFields {
-            guard let entry = entries[.book(id, field)], SyncBookValues.canSync(field, in: book) else { continue }
+            guard let entry = entries[.book(id, field)], SyncBookValues.canSync(field, in: book),
+                  !isOfOtherFiles(entry, than: book) else { continue }
             if field == .voice, let voice = entry.value.stringValue, let voices, !voices.contains(voice) { continue }
             if let local = SyncBookValues.value(of: field, in: book), !SyncValueCoding.isSame(local, entry.value, for: entry.key) {
                 guard SyncBookValues.set(field, to: entry.value, in: &book) else { continue }
@@ -250,6 +281,7 @@ private struct SyncApplier {
             }
             appliedKeys.insert(entry.key)
         }
+        applyRowValues(to: &book)
         applyFolder(to: &book, folderID: folderID)
         applyBookmarks(to: &book)
         if let mark = entries[.book(id, .presence)], mark.key.marksRemoval(mark.value) {
@@ -259,6 +291,40 @@ private struct SyncApplier {
             appliedKeys.insert(.book(id, .presence))
         }
         return book
+    }
+
+    /// Whether `entry` says something of other files than those of `book`, a row here, which are of the other kind, text or
+    /// audio (B250). Its key is then left unapplied, and noted where something can be done for it.
+    private mutating func isOfOtherFiles(_ entry: SyncEntry, than book: Book) -> Bool {
+        guard entry.key.isSavedPlace || entry.key.isVoiceSetting else { return false }
+        if let content = entries[.book(book.id, .content)], let isAudio = SyncValueCoding.isAudio(content: content.value),
+           isAudio != book.format.isAudio {
+            booksAwaitingFiles.insert(book.id)
+            return true
+        }
+        if case .book(_, .rate) = entry.key, let speed = SyncValueCoding.double(from: entry.value) {
+            // Words a minute are never as few as the times a recording plays its own speed.
+            return (speed <= AudioSpeed.range.upperBound) != book.format.isAudio
+        }
+        guard book.format.isAudio, SyncValueCoding.isPlaceInText(entry.value, for: entry.key) else { return false }
+        placesInWords[book.id, default: [:]][entry.key] = entry.value
+        return true
+    }
+
+    /// Gives `book` the values the winners hold that its row alone holds: the series, its number there, and
+    /// the narrator (FR110, FR114), each with the note that a person typed it, and how much of its
+    /// formatted text shows at once (FR95). A value of the row that this TextMouth can't read stays as it
+    /// is, and so does the book's own where the winner is no text.
+    private mutating func applyRowValues(to book: inout Book) {
+        for shared in BookSharedValues.rowValues where SyncBookValues.canSync(shared, in: book) {
+            let key = SyncKey.bookValue(book.id, name: shared.name)
+            guard let entry = entries[key],
+                  shared.value(book) == entry.value || shared.set(entry.value, &book) else { continue }
+            if let detail = shared.detail, entry.byHand, !book.details.editedByHand.contains(detail) {
+                book.markEditedByHand([detail])
+            }
+            appliedKeys.insert(key)
+        }
     }
 
     /// Moves `book` to the folder the winners and the folder plan say.
@@ -296,6 +362,7 @@ private struct SyncApplier {
             guard case .bookmark(_, let bookmarkID) = key else { continue }
             let position = positions[bookmarkID]
             if let position, book.bookmarks[position].hasUnreadableLocation { continue }
+            if isOfOtherFiles(entry, than: book) { continue }
             appliedKeys.insert(key)
             if entry.value == .null {
                 if position != nil { removedIDs.insert(bookmarkID); changed = true }
@@ -324,9 +391,7 @@ private struct SyncApplier {
         }
         guard changed else { return }
         book.bookmarks.removeAll { removedIDs.contains($0.id) }
-        // Numbered by date, then ID, so every device numbers them alike.
-        book.bookmarks.sort { ($0.dateCreated, $0.id.uuidString) < ($1.dateCreated, $1.id.uuidString) }
-        for number in book.bookmarks.indices { book.bookmarks[number].number = number + 1 }
+        book.bookmarks.numberByDate()
     }
 
     // MARK: - New books
@@ -358,7 +423,10 @@ private struct SyncApplier {
             guard let contentEntry = group[.book(id, .content)],
                   let content = SyncValueCoding.decode(SyncContent.self, from: contentEntry.value) else { continue }
             // A book this library has under another ID (imported on both devices) stays one book here.
-            if !content.md5Hash.isEmpty, ownHashes.contains(content.md5Hash) { continue }
+            if !content.md5Hash.isEmpty, ownHashes.contains(content.md5Hash) {
+                checksumsHeldHere.insert(content.md5Hash)
+                continue
+            }
             let made = applyAside(to: Book(
                 id: id, title: "", format: content.format, filePath: "", md5Hash: content.md5Hash,
                 dateAdded: content.dateAdded, totalWordCount: content.totalWordCount, audioDuration: content.audioDuration

@@ -26,8 +26,8 @@ How values are checked:
 
 - Each field is read on its own, so one mistake never discards the rest of the file.
   A number out of range is moved to the nearest allowed value, a value that cannot be read counts as missing, and each repair is noted in the debug log (textmouth_debug.log, in the data directory's Logs folder, or in ~/Library/Logs/TextMouth when Storage settings put the logs there).
-- If the whole file is not valid JSON, TextMouth leaves it alone at launch and notes why in the debug log.
-  The next settings change saves a fresh file over it.
+- If the whole file is not valid JSON, it changes nothing: TextMouth leaves it alone at launch and notes why in the debug log.
+  When TextMouth next saves its settings, it keeps your file beside the new one, as "config.json.unreadable-" and the date and time.
 - An empty text field, an empty or unknown choice, and a voice speed or pitch of 0 all leave the current setting as it is.
 - A missing field also leaves its setting as it is, except for these, which are read as their defaults, so applying the file sets the default:
   - rewindSmartMode, rewindSmartThreshold, sleepFadeOutDuration, sleepTimerAutoClose, punctuationPauseLevel, autoPlayOnNavigate,
@@ -142,9 +142,9 @@ A missing, empty, or other value, "unicode" included, since TextMouth recognizes
 It chooses the characters for books imported from then on, and the Export dialog starts a BRF with them; a book already in the library keeps the characters it was imported with (see [Where TextMouth keeps your library](book-packages.md)).
 
 ### Sounds settings
-<!-- id: sounds-settings; keys: soundEffectsEnabled, soundEffectsVolume, soundEffectAssignments, sound events; src: TextMouth/Services/ConfigService.swift, TextMouth/Views/Settings/SoundEffectsSettingsView.swift -->
+<!-- id: sounds-settings; keys: soundEffectsEnabled, soundEffectsVolume, soundEffectAssignments, sound events, Picture Description; src: TextMouth/Services/ConfigService.swift, TextMouth/Views/Settings/SoundEffectsSettingsView.swift, TextMouth/Services/SoundEffectService.swift -->
 
-Sounds: soundEffectsEnabled, soundEffectsVolume (0 to 1, in hundredths), and soundEffectAssignments, an object naming each playback event as Settings shows it, with the sound it plays; "None" plays nothing.
+Sounds: soundEffectsEnabled, soundEffectsVolume (0 to 1, in hundredths), and soundEffectAssignments, an object naming each playback event as Settings shows it, including "Picture Description" ("tm-highTone" at first), with the sound it plays; "None" plays nothing.
 An event the file leaves out keeps its sound.
 
 A sound of macOS goes by its name, such as "Glass".

@@ -185,14 +185,14 @@ These limits and what follows were seen on the `macos-26` image (macOS 26.7.2), 
 <!-- id: tests-left-out; keys: runner-skips.conf, skip list, no_skips, Not run on GitHub, virtual machine; src: Scripts/agents/runner-skips.conf, Scripts/agents/runner_skips.py, Scripts/agents/run-on-runner.py, Scripts/agents/tests/test_run_on_runner.py, Scripts/agents/github_run.py, Scripts/agents/build-train.py, Scripts/test/run-area.py -->
 
 - **Tests left out.**
-  `Scripts/agents/runner-skips.conf` lists what the runner does not run: 23 entries, each a test or, for one, a class.
+  `Scripts/agents/runner-skips.conf` lists what the runner does not run: 25 entries, each a test or, for one, a class.
   Each is `Class.testName  # reason`, or `Class  # reason` for a whole class, and each reason says why the test cannot work on the runner and that it still runs on this Mac.
   The audio tests are no longer among them (see Audio under What differs from this Mac).
   `AudioEngineBehaviorTests`' two offline render tests of a refused chunk, `testARefusedRenderIsReportedAtOnce` and `testARenderHandsTheSynthesizerTheTextGuarded`, run there.
   They skip themselves, as `testARefusedRenderIsRenderedAgainStrictlyGuarded` does, since the runner's voice renders the raw chunk.
   This Mac's voice does too on macOS 27, so all three skip here as well; a scripted refusal checks the engine's side (each refusal logged, the retry strictly guarded) on both, in `SpeechWriteTraceTests.testARefusedRenderIsWrittenAgainOnAFreshWriter`.
   The families that stay out:
-  - 15 tests of Vision's text recognition, which fails with no error on the runner's macOS 27.0.1 and reads correctly on 27.2.1;
+  - 17 tests of Vision's text recognition, which fails with no error on the runner's macOS 27.0.1 and reads correctly on 27.2.1;
   - `OggAfconvertTests` and `OggAudioConverterTests` (1 each): they pass Ogg to Apple's decoders, which once locked up a Mac, so no run is allowed to exercise them;
   - `BookmarkKeyboardAccessTests` (1): with Keyboard navigation on, the focus never settles in a session with no active window;
   - `FormattedTextAccessibilityTreeTests` (the class) and `FormattedTextScriptTests.testAnAccessibilityPressOnAParagraphPlaysFromIt` (FR78): they read WebKit's accessibility tree of the formatted text as an accessibility client.
@@ -281,8 +281,8 @@ The runs are listed in the report of the `cisuite` branch (`ci/suite-clean`).
 <!-- id: flaky-unexplained-runner; keys: intermittent, flake, not retried, 503, rate limit, egress, network error; status: incomplete; issues: Q74; src: TextMouthProductionTests/IntegrationPersistenceTests.swift, TextMouthProductionTests/MenuKeyShortcutTests.swift, TextMouthProductionTests/LibraryLaunchFilesTests.swift, TextMouthProductionTests/RecordingSaveTests.swift, TextMouthProductionTests/IntegrationWindowRoutingTests.swift, TextMouthProductionTests/ContinueToNextBookTests.swift, TextMouthProductionTests/PreferenceStoreTests.swift, TextMouthProductionTests/MigrationStagingLeftoversTests.swift, TextMouthProductionTests/ReaderLifecycleAuditTests.swift, TextMouthProductionTests/NowPlayingOwnershipTests.swift, TextMouthProductionTests/HostedTestIsolationTests.swift, Scripts/agents/runner-skips.conf, Scripts/agents/github_run.py, Scripts/agents/merge_shards.py, Scripts/agents/test_tries.py, Scripts/agents/app_log_lines.py, Scripts/agents/run-ios-ui-tests.py -->
 
 Mac suites and trains give a failing test up to three tries (`RETRY_ARGUMENTS` in `Scripts/agents/test_command.py`).
-The last result counts, and `RETRIED` names tests that failed then passed or skipped, both under "Passed on a later try".
-Before judging tests, `testkit`, the shard merge, the train, `run_suite` and the iPhone runner use `app_log_lines.py` to rejoin lines split by timestamped app logs.
+The last result counts, and `RETRIED` names tests that failed first, under "Passed on a later try" or "Skipped on a later try".
+Whatever judges a log first rejoins the lines that app logs or a runtime checker's backtrace split (`app_log_lines.py`).
 `test_tries.py` uses the iteration number on each start to count earlier tries without results as failures.
 The `RETRIED` and `ITERATIONS` lines say how many failed tries had unreadable results.
 A final try missing its result fails if an assertion failed.

@@ -61,6 +61,21 @@ final class UnknownKeysTests: XCTestCase {
         return info
     }
 
+    /// How many objects the row of `plainBook` holds, each of which keeps
+    /// its unknown keys: the row; the position and its anchor; a bookmark
+    /// and its anchor; a skipped and a waiting heading and their anchors;
+    /// the fingerprints and their two files; the edit; the hand edits; the
+    /// details (series and narrator, FR110); the feed link; the web record.
+    private static let objectsInARow = 17
+
+    /// How many objects `plainRecord` holds, each of which keeps its unknown
+    /// keys: the record; its metadata, with the hand edits, the details, the
+    /// feed link, and the web record; its state, with the position and its
+    /// anchor, two headings and their anchors, the fingerprints and their
+    /// two files, the edit, and the transcript note and its source; and a
+    /// bookmark and its anchor.
+    private static let objectsInARecord = 21
+
     /// A library of `books` with two folders, one inside the other, a sort
     /// setting for one of them, and a reading list of the first book.
     private static func library(of books: [Book]) -> Library {
@@ -229,24 +244,16 @@ final class UnknownKeysTests: XCTestCase {
     /// A library row keeps the unknown members of the row and of every
     /// object in it: its reading position, bookmarks, skipped and waiting
     /// headings, each one's anchor, its fingerprints, the record of its
-    /// edit, its hand edits, its feed link, and its web record.
+    /// edit, its hand edits, its details, its feed link, and its web record.
     func testALibraryRowKeepsUnknownKeysAtEveryLevel() throws {
-        // The row; position and its anchor; a bookmark and its anchor; a
-        // skipped and a waiting heading and their anchors; the fingerprints
-        // and their two files; the edit; the hand edits; the feed link; the
-        // web record.
-        try assertKeepsUnknownMembersAtEveryLevel(Self.plainBook(), objects: 16)
+        try assertKeepsUnknownMembersAtEveryLevel(Self.plainBook(), objects: Self.objectsInARow)
     }
 
     /// A package record keeps the unknown members of bookInfo.json's top
     /// level, of its metadata and its state, and of every object in them,
     /// the transcript note and its source included.
     func testAPackageRecordKeepsUnknownKeysAtEveryLevel() throws {
-        // The record, its metadata (with hand edits, feed link, and web
-        // record) and state (position and anchor, two headings and their
-        // anchors, the fingerprints and their two files, the edit, the
-        // transcript note and its source), and a bookmark and its anchor.
-        try assertKeepsUnknownMembersAtEveryLevel(Self.plainRecord(), objects: 20)
+        try assertKeepsUnknownMembersAtEveryLevel(Self.plainRecord(), objects: Self.objectsInARecord)
     }
 
     /// A package record's unknown members survive the files themselves: a
@@ -299,9 +306,9 @@ final class UnknownKeysTests: XCTestCase {
             changed[section] = Self.addingUnknownMembers(to: try XCTUnwrap(read[section]), at: section)
         }
         changed[Self.addedKey] = Self.everyKind
-        // The row and its fourteen records (no feed link; the web record one
-        // of them), the two folders, the reading list, and the top level.
-        XCTAssertEqual(Self.countOfAddedMembers(in: changed), 15 + 2 + 1 + 1, "the fixture's objects")
+        // The row without its feed link, the two folders, the reading list,
+        // and the top level.
+        XCTAssertEqual(Self.countOfAddedMembers(in: changed), Self.objectsInARow - 1 + 2 + 1 + 1, "the fixture's objects")
 
         let library = try LibraryPersistenceService.decodeIndex(from: Self.data(changed))
         XCTAssertEqual(library.books.count, 1)
@@ -804,6 +811,32 @@ final class UnknownKeysTests: XCTestCase {
         XCTAssertEqual(carried.filePath, location.filePath)
     }
 
+    /// Replace Existing: a setting of the old row that this TextMouth can't
+    /// read, as a later one may write it, stays as it was, as the settings it
+    /// can read do.
+    func testReplaceExistingKeepsSettingsItCannotRead() throws {
+        let encoder = JSONEncoder(), decoder = JSONDecoder()
+        let settings = ["localWPM", "localPitch", "formattedTextScope"]
+        let future = JSONValue.object(["later": .integer(1)])
+        var row = try decoder.decode([String: JSONValue].self, from: encoder.encode(Self.plainBook(seed: 1)))
+        for name in settings { row[name] = future }
+        let existing = try decoder.decode(Book.self, from: encoder.encode(row))
+        // A copy just imported has no settings of its own.
+        var copy = Self.plainBook(seed: 2)
+        copy.localWPM = nil
+        copy.localPitch = nil
+        copy.formattedTextScope = nil
+
+        let carried = DuplicateReplacement.carriedBook(
+            replacing: existing, with: copy, places: existing.relocatablePlaces,
+            location: Book.FileLocation(folderPath: "Fiction", filePath: "/library/new.txt", tmbDirectoryName: "New.tmb")
+        )
+
+        XCTAssertEqual(carried.localVoiceID, existing.localVoiceID)
+        let written = try decoder.decode([String: JSONValue].self, from: encoder.encode(carried))
+        for name in settings { XCTAssertEqual(written[name], future, name) }
+    }
+
     /// A place changed in place keeps its unknown keys (a bookmark renamed,
     /// a place given its words); a place made anew has none.
     func testAPlaceChangedInPlaceKeepsItsKeysAndANewPlaceHasNone() throws {
@@ -1200,9 +1233,9 @@ final class UnknownKeysTests: XCTestCase {
         let skipping: Set<String> = ["folderSortSettings"]
         var objects = 0
         _ = Self.addingUnknownMember(to: tree, atObject: -1, counter: &objects, skipping: skipping)
-        // The top level, the row and its fourteen records (no feed link; the
-        // web record one of them), the two folders, and the reading list.
-        XCTAssertEqual(objects, 1 + 15 + 2 + 1, "the fixture's objects")
+        // The top level, the row without its feed link, the two folders, and
+        // the reading list.
+        XCTAssertEqual(objects, 1 + Self.objectsInARow - 1 + 2 + 1, "the fixture's objects")
 
         for target in 0..<objects {
             var counter = 0
@@ -1220,8 +1253,7 @@ final class UnknownKeysTests: XCTestCase {
         let tree = try Self.tree(Self.encoder.encode(Self.plainRecord()))
         var objects = 0
         _ = Self.addingUnknownMember(to: tree, atObject: -1, counter: &objects)
-        // The record's objects, as testAPackageRecordKeepsUnknownKeysAtEveryLevel counts them.
-        XCTAssertEqual(objects, 20, "the fixture's objects")
+        XCTAssertEqual(objects, Self.objectsInARecord, "the fixture's objects")
 
         for target in 0..<objects {
             var counter = 0
@@ -1244,9 +1276,8 @@ final class UnknownKeysTests: XCTestCase {
         let tree = try Self.tree(FeedIndexFiles.encoded(feedIndex))
         var objects = 0
         _ = Self.addingUnknownMember(to: tree, atObject: -1, counter: &objects)
-        // The index, and the row with its fifteen records, the link and the
-        // web record among them.
-        XCTAssertEqual(objects, 1 + 16, "the fixture's objects")
+        // The index, and the row with its feed link.
+        XCTAssertEqual(objects, 1 + Self.objectsInARow, "the fixture's objects")
 
         // Object 0 is the index's own top level, which keeps none.
         for target in 1..<objects {

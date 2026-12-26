@@ -669,7 +669,7 @@ final class BookManifestEditSessions: Sendable {
     ///   must pass, as an import's does, and commits the new index to the
     ///   book's record (`LibraryPersistenceService.saveContentAnalysis`).
     /// - That parse reads every track, so it waits while any track is only
-    ///   in the cloud (`hasTrackOnlyInCloud(_:in:isDataless:)`): the answer
+    ///   in the cloud (`hasTrackOnlyInCloud(_:of:isDataless:)`): the answer
     ///   is `.inCloud`, nothing is taken or downloaded, and the baseline
     ///   stays, so the next check tries again once the tracks are back.
     ///
@@ -717,7 +717,7 @@ final class BookManifestEditSessions: Sendable {
         // import's words.
         do {
             let tracks = try DatalessFiles.withoutDownloading { try AudioBookParser.trackPaths(in: folder, scan: .package) }
-            if hasTrackOnlyInCloud(tracks, in: folder, isDataless: isDataless) { return (.inCloud, nil) }
+            if hasTrackOnlyInCloud(tracks, of: book, isDataless: isDataless) { return (.inCloud, nil) }
         } catch where DatalessFiles.isDownloadRefusal(error) {
             return (.inCloud, nil)
         } catch {
@@ -730,11 +730,15 @@ final class BookManifestEditSessions: Sendable {
         return (found, fingerprint)
     }
 
-    /// Whether any of `tracks`, paths from `folder` (`AudioBookParser.trackPaths(in:)`),
-    /// is only in the cloud: a take reads every track, so it must wait until
-    /// all are on this Mac. Reads nothing of the tracks.
-    private static func hasTrackOnlyInCloud(_ tracks: [String], in folder: URL, isDataless: (URL) -> Bool) -> Bool {
-        tracks.contains { isDataless(folder.appendingPathComponent($0)) }
+    /// Whether any track of `book` is only in the cloud: a take reads every
+    /// track, so it must wait until all are on this Mac. Reads nothing of the
+    /// tracks. `tracks` are those its folder lists, by their paths there
+    /// (`AudioBookParser.trackPaths(in:)`). One still to be fetched from the
+    /// sync folder is not listed at all, and a take without it would drop its
+    /// chapter from the book's record (B223).
+    private static func hasTrackOnlyInCloud(_ tracks: [String], of book: Book, isDataless: (URL) -> Bool) -> Bool {
+        let folder = book.bookFileURL
+        return StoreFetch.isMissingFiles(book.tmbDirectory) || tracks.contains { isDataless(folder.appendingPathComponent($0)) }
     }
 
     // MARK: Edits Made Outside a Session (FR18)
@@ -798,7 +802,7 @@ final class BookManifestEditSessions: Sendable {
             return .unchanged
         }
         // The take reads every track, so it waits until all are on this Mac.
-        guard !hasTrackOnlyInCloud(read.tracks, in: folder, isDataless: isDataless) else { return .inCloud }
+        guard !hasTrackOnlyInCloud(read.tracks, of: book, isDataless: isDataless) else { return .inCloud }
         return take(book, manifestAt: location, digest: hasher.digestOfData(read.bytes), owed: owed)
     }
 

@@ -132,6 +132,23 @@ extension FocusedValues {
     }
 }
 
+/// How much of the formatted text shows at once in the reader whose window is
+/// key (FR95), which View > Show Text By checks; nil when its book has no
+/// pages to show one at a time (`ReaderViewModel.formattedTextScope`). The
+/// reader's window publishes it as a scene value (`BookReaderWindowView`), so
+/// the menu stays available while VoiceOver reads the window's text, which
+/// holds no keyboard focus.
+struct ReaderTextScopeKey: FocusedValueKey {
+    typealias Value = FormattedTextScope
+}
+
+extension FocusedValues {
+    var readerTextScope: FormattedTextScope? {
+        get { self[ReaderTextScopeKey.self] }
+        set { self[ReaderTextScopeKey.self] = newValue }
+    }
+}
+
 /// Whether the key window is a reader, which Navigate > Next in Folder and
 /// Previous in Folder need (0.2.5). The reader's window publishes it as a
 /// scene value (`BookReaderWindowView`), so the commands stay available while
@@ -371,6 +388,10 @@ struct PlaybackCommands: Commands {
 /// Hidden, the one in force checked, in the View menu's own group. It is
 /// available in a text book's reader window; the choice is one for every
 /// book (`SettingsViewModel.bookContentMode`).
+///
+/// View > Show Text By (FR95): a submenu of Chapter and Page after it, how
+/// much of the formatted text shows at once. It is available while the reader
+/// shows formatted text of a book with pages; the choice is that book's own.
 struct ViewCommands: Commands {
     /// The interface language, observed so the menu's titles are read again after a switch (FR39).
     @ObservedObject private var language = InterfaceLanguage.observer
@@ -379,6 +400,9 @@ struct ViewCommands: Commands {
     @ObservedObject private var settings: SettingsViewModel
     /// Whether the key reader shows a text book.
     @FocusedValue(\.readerShowsBookText) var readerShowsBookText
+    /// How much of the key reader's formatted text shows at once; nil when
+    /// its book offers no choice.
+    @FocusedValue(\.readerTextScope) var readerTextScope
     /// The window in front, observed so the menu is dimmed while a panel or
     /// an alert over the reader has the keyboard (B170).
     @ObservedObject private var front = FrontWindowKind.shared
@@ -396,6 +420,12 @@ struct ViewCommands: Commands {
                 }
             }
             .disabled(readerShowsBookText != true || front.kind == .panelOrAlert)
+            Picker(BookContentWording.showTextByMenu, selection: Self.scopeChoice(readerTextScope ?? .chapter)) {
+                ForEach(FormattedTextScope.allCases, id: \.self) { scope in
+                    Text(BookContentWording.name(of: scope)).tag(scope)
+                }
+            }
+            .disabled(readerTextScope == nil || settings.bookContentMode != .formatted || front.kind == .panelOrAlert)
         }
     }
 
@@ -410,6 +440,19 @@ struct ViewCommands: Commands {
             get: { settings.bookContentMode },
             set: { mode in
                 center.post(name: .showBookContentAs, object: nil, userInfo: [BookContentMode.userInfoKey: mode.rawValue])
+            }
+        )
+    }
+
+    /// Show Text By's choice, `current` being the one in force. A new one is
+    /// posted on `center` (`Notification.Name.showBookContentBy`), as Show
+    /// Text As's is, so the key reader keeps it with its book.
+    @MainActor
+    static func scopeChoice(_ current: FormattedTextScope, center: NotificationCenter = .default) -> Binding<FormattedTextScope> {
+        Binding(
+            get: { current },
+            set: { scope in
+                center.post(name: .showBookContentBy, object: nil, userInfo: [FormattedTextScope.userInfoKey: scope.rawValue])
             }
         )
     }
@@ -873,6 +916,7 @@ struct BookCommands: Commands {
     @FocusedValue(\.canMoveBookToLibrary) var canMoveBookToLibrary
     @FocusedValue(\.canDescribeBookPictures) var canDescribeBookPictures
     @FocusedValue(\.canReloadBookFromWeb) var canReloadBookFromWeb
+    @FocusedValue(\.canRemoveBookPassword) var canRemoveBookPassword
     /// The shortcuts, observed so an item's key follows a change at once
     /// (FR22).
     @ObservedObject var shortcuts: KeyboardShortcutManager
@@ -978,8 +1022,38 @@ struct BookCommands: Commands {
             // key reader's book, or the key Library window's selected book.
             ShortcutMenuItem(.reloadFromWeb, keys: keys)
                 .disabled(canReloadBookFromWeb != true)
+
+            Divider()
+
+            // The password off the key reader's book, once it is unlocked
+            // (FU09): a remembered password opens a book without the panel
+            // that offers it.
+            Button(ProtectionWording.removeCommandTitle) {
+                NotificationCenter.default.post(name: .removeBookPassword, object: nil)
+            }
+            .disabled(canRemoveBookPassword != true)
+            .help(ProtectionWording.removePasswordHint)
         }
     }
+}
+
+/// Whether the book of the reader whose window is key has a password and is
+/// unlocked, so the Book menu's Remove Password can take it off (FU09). The
+/// reader publishes it as a scene value (`ReaderBookCommandsSupport`).
+struct CanRemoveBookPasswordKey: FocusedValueKey {
+    typealias Value = Bool
+}
+
+extension FocusedValues {
+    var canRemoveBookPassword: Bool? {
+        get { self[CanRemoveBookPasswordKey.self] }
+        set { self[CanRemoveBookPasswordKey.self] = newValue }
+    }
+}
+
+extension Notification.Name {
+    /// The Book menu's Remove Password (FU09).
+    static let removeBookPassword = Notification.Name("removeBookPassword") // l10n: no (a notification's name)
 }
 
 /// Whether Reload from Web is offered for the book of the reader whose
@@ -1217,6 +1291,10 @@ extension Notification.Name {
     /// `BookContentMode`'s raw value under `BookContentMode.userInfoKey`:
     /// the reader that takes it shows its book's text that way.
     static let showBookContentAs = Notification.Name("showBookContentAs")
+    /// Posted by View > Show Text By (FR95), with the chosen
+    /// `FormattedTextScope`'s raw value under `FormattedTextScope.userInfoKey`:
+    /// the formatted text of the reader that takes it shows that much at once.
+    static let showBookContentBy = Notification.Name("showBookContentBy")
     /// Posted by the Move Between Book Content and Playback Controls
     /// shortcut (FR78), Control-Tab: the reader that takes it moves keyboard
     /// focus, and VoiceOver, from its text to Play or back.

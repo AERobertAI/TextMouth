@@ -1199,10 +1199,15 @@ extension PlaceRelocator {
     /// wait never stop the shortcut: the waiting rule needs only the new
     /// text. Either way the outcome is built by one function.
     ///
+    /// The notes that a picture has no description (FR62) are left out of both
+    /// texts' words (`BookWords.init(content:)`): books are read again to gain
+    /// them, and a heading of a word or two between two pictures would else
+    /// stand among too many new words to be followed.
+    ///
     /// A spreadsheet that begins, or stops, naming its columns carries its
     /// places by their cells instead (`relocate(_:from:through:...)`, FR58).
     static func relocate(_ places: Places, from old: () throws -> DocumentContent, to new: DocumentContent) rethrows -> Outcome {
-        let newWords = BookWords(texts: new.chapters.map(\.text))
+        let newWords = BookWords(content: new)
         let newHeadings = new.allHeadings
         // Each named skip's heading, as it stands in the new text (nil when
         // it does not).
@@ -1216,7 +1221,7 @@ extension PlaceRelocator {
             }
             let oldContent = try old()
             return PlaceRelocator(
-                old: BookWords(texts: oldContent.chapters.map(\.text)),
+                old: BookWords(content: oldContent),
                 new: newWords,
                 oldHeadings: oldContent.allHeadings,
                 newHeadings: newHeadings

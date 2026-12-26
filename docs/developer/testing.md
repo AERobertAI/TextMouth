@@ -38,7 +38,7 @@ The system reuses process numbers, so a sandbox counts as left behind once no pr
 With TEST_RUNNER_TEXTMOUTH_KEEP_SANDBOX=1, a run keeps its sandbox for you to look inside, with a KEPT-SANDBOX.txt file in it that keeps later sweeps away; a later run given the same process number moves it aside, adding -kept- and a short suffix to its name.
 
 ### Where a hosted test's preferences are kept
-<!-- id: hosted-tests-preferences; keys: UserDefaults, suiteName, sandboxedPreferences, managed preferences, cfprefsd, stale setting, writeSetting, SETTINGS_STORE_LOST_WRITE; src: TextMouth/Base/TextMouthRuntime.swift, TextMouthProductionTests/HostedTestIsolationSupport.swift, TextMouthiOSTests/IOSRuntimeTests.swift; issues: Q76 -->
+<!-- id: hosted-tests-preferences; keys: UserDefaults, suiteName, sandboxedPreferences, managed preferences, cfprefsd, stale setting, writeSetting, SETTINGS_STORE_LOST_WRITE; src: TextMouth/Base/TextMouthRuntime.swift, TextMouthProductionTests/HostedTestIsolationSupport.swift, TextMouthiOSTests/IOSRuntimeTests.swift; status: incomplete; issues: B288 -->
 
 `TextMouthRuntime.sandboxedPreferences(named:in:)` makes every store of the hosted tests, the process's own and those a test gets from `makeSandboxedPreferences(_:)`.
 A test never calls `UserDefaults(suiteName:)` with a name of its own.
@@ -56,7 +56,7 @@ That copy is normally read again at every look, since its number (one more with 
 When the two happen to be equal, the copy counts as current, and its old value covers whatever is written next, until the expected number changes.
 Nothing is lost: the store read as a whole, and its file, hold what was written.
 Tests of the iPhone suite failed by it (Q76).
-The Mac's stores are open to the same fault by the way they are named; none is known to have shown it.
+The Mac's stores have the same fault: measured side by side on GitHub, 21 of 40 named by a path returned an old value, and none of 40 with a plain name (B288).
 A relative path is no way out: from either folder, one that leads to the temporary directory passes the root, and ends at the same file.
 
 **The alarm.**
@@ -170,7 +170,7 @@ A failure that begins with SETTINGS_STORE_LOST_WRITE is the store's and not the 
 
 - The benchmarks of the performance work time what each change made faster and print their figures in the test log.
   They are opt-in, since they take minutes or need a run of their own, and each group runs when its variable is 1; xcodebuild hands a variable whose name starts with TEST_RUNNER_ to the test host without that prefix:
-  - TEST_RUNNER_TEXTMOUTH_LARGE_BENCHMARKS: the speech-preparation benchmarks at the sizes too slow to time in every run, and four that time the system synthesizer, muted, and the first speech engine.
+  - TEST_RUNNER_TEXTMOUTH_LARGE_BENCHMARKS: the speech-preparation benchmarks at the sizes too slow to time in every run, and those that time the system synthesizer, muted; on GitHub a request by hand with `"large_benchmarks": true` sets it, and the first speech engine.
     Three of those four mean something only when each runs alone, named with -only-testing, in a process of its own.
   - TEST_RUNNER_TEXTMOUTH_VIEW_BENCHMARKS:
     - ViewsAndWindowsBenchmarks, which measure what a change of the library costs the list, what a playing reader costs its sheets, what a closed reader still holds, and how many test sandboxes the temporary folder holds, and

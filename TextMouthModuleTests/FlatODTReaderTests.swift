@@ -54,11 +54,14 @@ final class FlatODTReaderTests: XCTestCase {
 
     /// The flat sample is the package sample in one file, with what is never
     /// read around it, so both make the same HTML, names and pages included.
+    /// It alone has a picture, without a description, which is passed on (FR62).
     func testAFlatDocumentReadsAsItsPackageDoes() throws {
         for includesPages in [false, true] {
             let package = try ODTDocumentReader.html(of: copyOfFormatSample("odt/handwritten.odt"), includesPages: includesPages)
             let flat = try ODTDocumentReader.html(of: copyOfFormatSample("fodt/harbour.fodt"), includesPages: includesPages)
-            XCTAssertEqual(flat, package, "pages: \(includesPages)")
+            let texts = flat.components(separatedBy: "<p><img src=\"\"></p>\n")
+            XCTAssertEqual(texts.count, 2, flat)
+            XCTAssertEqual(texts.joined(), package, "pages: \(includesPages)")
             XCTAssertTrue(flat.contains("<h1>Harbour Notes</h1>"), flat)
         }
     }
@@ -108,14 +111,15 @@ final class FlatODTReaderTests: XCTestCase {
     }
 
     /// A picture's bytes stand in the text, as base64 a line at a time: they
-    /// are never read, and the picture is read as its description.
+    /// are never read, and the picture is read as its description, or is a
+    /// picture without one.
     func testAnEmbeddedPictureIsItsDescription() throws {
         let bytes = "<draw:image><office:binary-data>iVBORw0KGgo\nAAAANSUhEUg==</office:binary-data><text:p/></draw:image>"
         let document = flat(body(
             "<text:p>Before <draw:frame>\(bytes)<svg:desc>A crane over the quay</svg:desc></draw:frame>after</text:p>"
                 + "<text:p><draw:frame>\(bytes)</draw:frame></text:p><text:p>End</text:p>"
         ))
-        XCTAssertEqual(odfBodyLines(try html(document)), ["<p>Before after</p>", "<p>A crane over the quay</p>", "<p>End</p>"])
+        XCTAssertEqual(odfBodyLines(try html(document)), ["<p>Before after</p>", "<p><img alt=\"A crane over the quay\"></p>", "<p><img src=\"\"></p>", "<p>End</p>"])
     }
 
     // MARK: - Which Form a File Is

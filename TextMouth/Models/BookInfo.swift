@@ -177,6 +177,12 @@ struct BookMetadata: Codable, KeepsUnknownKeysBesideSynthesizedCoding {
     /// begins an empty record (`Book.HandEdits.noneSinceImport`).
     var handEdits: Book.HandEdits?
 
+    /// The book's series, its number there, and its narrator, and which of
+    /// them the person typed (FR110, FR114): the row's field
+    /// (`Book.details`); nil for a book with none, and left out of the file
+    /// then. Details that cannot be read are nil and do not fail the record.
+    @LenientOptional var details: BookDetails? = nil
+
     /// The feed item the book was downloaded from (FR03), for a podcast
     /// episode or an article; nil for every other book. Never in
     /// library.json: a row carries it only while its book belongs to its
@@ -278,6 +284,7 @@ struct BookMetadata: Codable, KeepsUnknownKeysBesideSynthesizedCoding {
         isKnown: { BookMetadata.isStoredKey($0) },
         objects: [
             "handEdits": Book.HandEdits.keySchema,
+            "details": BookDetails.keySchema,
             "feedLink": FeedBookLink.keySchema,
             "webSource": WebSource.keySchema,
         ]
@@ -367,6 +374,8 @@ struct BookState: Codable, KeepsUnknownKeysBesideSynthesizedCoding {
     var localSkipForwardUnit: String?
     /// Per-book backward navigation unit override (nil = use global setting)
     var localSkipBackwardUnit: String?
+    /// How much of the book's formatted text shows at once (`Book.formattedTextScope`, FR95)
+    var formattedTextScope: String?
     /// Manual sort order within folder (lower = earlier)
     var manualSortOrder: Int?
     /// Total audio duration in seconds (audio books only)
@@ -454,6 +463,7 @@ struct BookState: Codable, KeepsUnknownKeysBesideSynthesizedCoding {
         localEndOfBookBehavior: String? = nil,
         localSkipForwardUnit: String? = nil,
         localSkipBackwardUnit: String? = nil,
+        formattedTextScope: String? = nil,
         manualSortOrder: Int? = nil,
         audioDuration: TimeInterval? = nil,
         cacheFormatVersion: String? = nil,
@@ -480,6 +490,7 @@ struct BookState: Codable, KeepsUnknownKeysBesideSynthesizedCoding {
         self.localEndOfBookBehavior = localEndOfBookBehavior
         self.localSkipForwardUnit = localSkipForwardUnit
         self.localSkipBackwardUnit = localSkipBackwardUnit
+        self.formattedTextScope = formattedTextScope
         self.manualSortOrder = manualSortOrder
         self.audioDuration = audioDuration
         self.cacheFormatVersion = cacheFormatVersion
@@ -519,6 +530,8 @@ struct BookState: Codable, KeepsUnknownKeysBesideSynthesizedCoding {
         localEndOfBookBehavior = try container.decodeIfPresent(String.self, forKey: .localEndOfBookBehavior)
         localSkipForwardUnit = try container.decodeIfPresent(String.self, forKey: .localSkipForwardUnit)
         localSkipBackwardUnit = try container.decodeIfPresent(String.self, forKey: .localSkipBackwardUnit)
+        // As `Book` decodes it: one that cannot be read counts as none.
+        formattedTextScope = fields.optionalValue(.formattedTextScope) { $0 }
         manualSortOrder = try container.decodeIfPresent(Int.self, forKey: .manualSortOrder)
         audioDuration = try container.decodeIfPresent(TimeInterval.self, forKey: .audioDuration)
         cacheFormatVersion = try container.decodeIfPresent(String.self, forKey: .cacheFormatVersion)
@@ -782,10 +795,42 @@ struct StoredBookRecord {
     /// The record in the package at `tmbDir`. Throws when bookInfo.json is
     /// missing or cannot be read, as `BookInfo.load(from:)` does.
     static func read(from tmbDir: URL) throws -> StoredBookRecord {
-        let info = try BookInfo.loadRecordFile(from: tmbDir)
-        return StoredBookRecord(
-            info: info,
-            keepsContentIndex: info.contentIndex != nil || BookInfo.hasContentIndexFile(in: tmbDir)
-        )
+        try holding(BookInfo.loadRecordFile(from: tmbDir), in: tmbDir)
+    }
+
+    /// `info`, the record in the package at `tmbDir`, with whether that package keeps a content index.
+    private static func holding(_ info: BookInfo, in tmbDir: URL) -> StoredBookRecord {
+        StoredBookRecord(info: info, keepsContentIndex: info.contentIndex != nil || BookInfo.hasContentIndexFile(in: tmbDir))
+    }
+
+    /// The record in the package at `tmbDir` that a save is about to write over, for every save of one (B262); nil when
+    /// there is none, or a damaged one.
+    ///
+    /// A damaged record is set aside first, since the library's row, which stands in for it, holds most of a record and not
+    /// all. Its copy has the name of a record kept beside a later save (`PackageFileNames.isKeptMetadataCopy`): it stays on
+    /// this device, goes along into a new download's package, and is listed among the book's kept copies. The same bytes
+    /// are kept once, however often a save is tried. Of one that holds nothing, as a power cut leaves it, no copy is made.
+    /// - Throws: Why a record that is there can't be read now, as one only in the cloud, one TextMouth has no permission
+    ///   for, or one on a disk that is gone. It can be whole, so nothing is to be written over it. And that a damaged one
+    ///   could not be set aside.
+    static func toReplace(in tmbDir: URL) throws -> StoredBookRecord? {
+        let file = TextMouthPaths.bookInfoPath(in: tmbDir)
+        let bytes: Data
+        do {
+            bytes = try Data(contentsOf: file)
+        } catch where BookCloudStorageService.isMissingItem(error) {
+            return nil
+        }
+        do {
+            return try holding(BookInfo.decodeRecordFile(bytes), in: tmbDir)
+        } catch {
+            guard bytes.contains(where: { $0 != 0 }) else { return nil }
+            let copy = SavedFile.preserveUnusable(
+                file, bytes: bytes, because: error.localizedDescription, logging: "BOOK_RECORD_DAMAGED", in: .storage,
+                standIn: "the library's row stands in for it", marker: PackageFileNames.keptTextCopyMarker // l10n: no (debug log text)
+            )
+            guard copy != nil else { throw CocoaError(.fileWriteUnknown, userInfo: [NSFilePathErrorKey: file.path]) }
+            return nil
+        }
     }
 }

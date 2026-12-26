@@ -805,6 +805,8 @@ final class ContentAnalysisMergeTests: XCTestCase {
             level: 1 + (seed + 2) % 6, label: "Waiting \(seed)", chapterIndex: seed + 50, characterOffset: seed * 11,
             anchor: anchor(seed: seed, at: "waiting heading")
         )
+        // The fields `HandEdits` notes: the details note their own.
+        let recordedFields = Book.MetadataField.allCases.filter { !Book.MetadataField.details.contains($0) }
         var book = Book(
             id: UUID(),
             title: "Title \(seed)",
@@ -837,6 +839,7 @@ final class ContentAnalysisMergeTests: XCTestCase {
             localEndOfBookBehavior: "behavior-\(seed)",
             localSkipForwardUnit: "forward-\(seed)",
             localSkipBackwardUnit: "backward-\(seed)",
+            formattedTextScope: "scope-\(seed)",
             manualSortOrder: seed,
             audioDuration: TimeInterval(seed * 60),
             audioAlbum: "Album \(seed)",
@@ -855,9 +858,10 @@ final class ContentAnalysisMergeTests: XCTestCase {
             pageReaderVersion: "pages-\(seed)",
             metadataReaderVersion: "reader-\(seed)",
             handEdits: Book.HandEdits(
-                fields: [Book.MetadataField.allCases[seed % Book.MetadataField.allCases.count]],
+                fields: [recordedFields[seed % recordedFields.count]],
                 sinceImport: seed.isMultiple(of: 2)
             ),
+            details: details(seed: seed),
             feedLink: FeedBookLink(feedID: UUID(), itemID: "item-\(seed)"),
             brailleTable: "table-\(seed).ctb",
             brailleTableVersion: "liblouis-\(seed)",
@@ -879,6 +883,15 @@ final class ContentAnalysisMergeTests: XCTestCase {
         // file that had it.
         book.unknownKeys = UnknownKeys(["addedLater": .string("later-\(seed)")])
         return book
+    }
+
+    /// The series, its number, and the narrator (FR110, FR114), whose every
+    /// value derives from `seed`, with one of the three typed by hand.
+    private static func details(seed: Int) -> BookDetails {
+        var details = BookDetails()
+        for field in Book.MetadataField.details { details[field] = "\(field.rawValue) \(seed)" }
+        details.markEditedByHand([Book.MetadataField.details[seed % Book.MetadataField.details.count]])
+        return details
     }
 
     /// A saved place's anchor (T06) whose every value derives from `seed`

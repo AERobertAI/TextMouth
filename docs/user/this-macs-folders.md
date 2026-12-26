@@ -77,7 +77,18 @@ If the new reading was saved before a power failure or forced quit, it stays.
 If only the text changed and TextMouth can tell the reread wrote it, the next launch puts the earlier text back.
 If it finds a different edit instead, it leaves that edit in place.
 When it keeps the earlier text beside it, as content.md.edited- followed by the date and time, VoiceOver says where.
+[Kept Copies](kept-copies.md) in Book Information lists it.
 A folder is there only while a re-read runs or after one was cut off.
+One that can't be read at a launch stays for the next.
+
+### Conversion Journals
+<!-- id: conversion-journals; keys: audio conversion, interrupted, power cut, AudioConversionJournal; src: TextMouth/Services/AudioConversionJournal.swift, TextMouth/Base/MachineLocalPaths.swift -->
+
+Conversion Journals: which converted files TextMouth is about to put into a book's package, kept while a book's audio is converted.
+If TextMouth or the Mac stops in the middle, the next launch settles the book from it: while the book's record names the original, the converted file is removed and the book keeps its original; if the record names the converted file, the original moves to the kept originals.
+A file that TextMouth can't be sure of stays where it is.
+On a Mac the note is locked while the conversion goes on, so a second TextMouth leaves it alone.
+A note that a launch had to leave is settled before that book's next conversion.
 
 ### Kept Books.json
 <!-- id: kept-books-json; keys: Keep on This Mac, Download Now, cloud, local choice; src: TextMouth/Models/CloudStorageContract.swift, TextMouth/Services/KeptBooks.swift -->
@@ -151,6 +162,20 @@ Time Machine leaves it out of backups, and macOS may empty it when the disk runs
 A file serves only while the book's file has the size and date it was made for, and is made again when the book changes.
 One unused for 30 days is removed when another is made.
 Time Machine leaves it out of backups, and macOS may empty it when the disk runs low; the next formatted view of the book makes its file again.
+
+## Transcript Audio Checks cache
+<!-- id: transcript-audio-checks-cache; keys: stale transcript, replaced audio, digest, TranscriptAudioSecondLook, Caches; src: TextMouth/Services/TranscriptTextLoader.swift, TextMouth/Base/MachineLocalPaths.swift -->
+
+~/Library/Caches/com.textmouth.TextMouth/Transcript Audio Checks: for each transcribed audiobook whose audio files were written, moved, or downloaded after its transcript, what TextMouth found when it read them.
+So it notices a file replaced by another of the same size and date, whose sound the transcript no longer fits, and reads each file whole only once.
+When macOS empties Caches, the book's next opening reads them again.
+
+## Audio Analysis Failures cache
+<!-- id: audio-analysis-failures-cache; keys: damaged audiobook, launch, AUDIO_ANALYSIS_FAILED, AudioAnalysisFailures, Caches; src: TextMouth/Services/RereadFailure.swift, TextMouth/Base/MachineLocalPaths.swift -->
+
+~/Library/Caches/com.textmouth.TextMouth/Audio Analysis Failures: for each audiobook whose sound couldn't be read at a launch, the reason, and how many launches in a row met it.
+After three, a launch leaves the book alone until its files, TextMouth, or macOS changes.
+Opening the book always tries again.
 
 ## Braille Tables cache
 <!-- id: braille-tables-cache; keys: braille tables, liblouis, unpacked tables, Caches, Time Machine; src: TextMouth/Parsers/BrailleTableUnpacker.swift, TextMouth/Models/CloudStorageContract.swift -->

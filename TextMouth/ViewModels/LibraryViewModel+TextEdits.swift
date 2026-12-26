@@ -33,9 +33,12 @@ extension LibraryViewModel {
     /// Text (`Book.editedText`), which its question tells of before it is
     /// replaced (`StorageSettingsWording.redoMessage(editedBooks:isPhone:)`).
     /// An audiobook's transcript isn't read again, so an edited one isn't
-    /// counted.
-    var editedBooksRedoReplaces: Int {
-        library.books.count { !$0.format.isAudio && !$0.tmbDirectoryName.isEmpty && $0.editedText != nil }
+    /// counted, and neither is a book of which a file is in the cloud, its
+    /// edited text or another: the pass skips it (B180). Their files are
+    /// looked at off the main thread, which a slow disk could block.
+    func editedBooksRedoReplaces(access: MaintenanceFileAccess = .live) async -> Int {
+        let edited = library.books.filter { !$0.format.isAudio && !$0.tmbDirectoryName.isEmpty && $0.editedText != nil }
+        return await OffMainWork.run { edited.count { access.fileInCloud(of: $0, reading: .all) == nil } }
     }
 
     // MARK: Where an Edit Begins

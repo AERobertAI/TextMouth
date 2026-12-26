@@ -147,10 +147,11 @@ If nothing was playing, it says so: "TextMouth quit on DATE AND TIME: its memory
 Your place was saved."
 
 ## Sound effects
-<!-- id: reader-sound-effects; keys: pause sound, skip sound, Sounds settings, Preview, silent mode, AirPods, iPhone; src: TextMouth/Services/SoundEffectService.swift, TextMouth/Views/Settings/SoundEffectsSettingsView.swift, TextMouth/Platform/iOS/Services/PhoneAudioSession.swift, TextMouth/Phone/PhoneReaderModel.swift -->
+<!-- id: reader-sound-effects; keys: pause sound, skip sound, Picture Description, Sounds settings, Preview, silent mode, AirPods, iPhone; src: TextMouth/Services/SoundEffectService.swift, TextMouth/Views/Settings/SoundEffectsSettingsView.swift, TextMouth/Views/Settings/PictureSettingsSection.swift, TextMouth/Platform/iOS/Services/PhoneAudioSession.swift, TextMouth/Phone/PhoneReaderModel.swift -->
 
-A short sound marks Play, Pause, a skip in either direction, and the start and the end of Where Am I?.
-In Settings, the Mac's Sounds tab, or Sounds under Reading on the iPhone, turns them on or off, sets their volume, and chooses the sound for each, with a Preview button after it.
+A short sound marks Play, Pause, a skip in either direction, the start and the end of Where Am I?, and the start of a picture's description.
+In Settings, the Mac's Sounds tab, or Sounds under Reading on the iPhone, turns them on or off, sets their volume, and chooses the sound for each playback event, with a Preview button after it.
+The Picture Description sound is chosen beside [Pictures read](describing-pictures.md#the-pictures-read-setting).
 The iPhone also plays a sound as you choose it.
 TextMouth has twelve sounds of its own, which the Mac lists after those of macOS.
 Sound effects never hold up the window: a sound the system can't start is skipped.
@@ -167,22 +168,28 @@ On the iPhone, a sound is part of the book's audio:
 
 TextMouth never plays Ogg, Opus, or Vorbis sound as it is, whatever the file's name (see [Ogg audio](reads-audiobooks.md#ogg-audio)).
 An import converts it, and a book that came into your library before TextMouth looked for it is converted the first time you play it.
-Play then says "This book's audio must be converted to a format TextMouth plays.
-TextMouth is converting it now.
-Try again when that finishes."
+Play converts such a book first and says "Converting this book's audio.
+The book starts when that finishes."
+While another book is converted, it says "This book's audio will be converted after that of “Harbour Pilots”.
+The book starts when that finishes."
 
-- While it converts, Play says "This book's audio is being converted to a format TextMouth plays.
-  Try again when that finishes."
-  The Library shows how far it has come (see [Converting audio already in the library](helper-programs.md#converting-audio-already-in-the-library)).
-- When it is ready, VoiceOver says "“Harbour Pilots” is ready to play."
-  The book doesn't start by itself.
+- VoiceOver says "25 percent converted", then 50 and 75, once each, and is silent otherwise.
+  The reader shows the progress and Cancel: on the Mac just above the playback controls, on the iPhone above the book.
+  On the Mac, Escape presses Cancel, unless a Go To panel is open, which it closes first; Command-Period does on both.
+  The Library shows how far it has come too (see [Converting audio already in the library](helper-programs.md#converting-audio-already-in-the-library)).
+- The book then starts by itself at your place.
+  Pause, Stop, Cancel, closing the book, playing another book, or a sleep timer that ends keeps it from starting; so do a phone call and another app's sound on the iPhone.
+  Pause lets the conversion go on.
+- It doesn't start by itself over a sheet, while you type in the reader, or on a locked Mac.
+  VoiceOver then says "“Harbour Pilots” is ready to play."
+- When the Mac slept, or iOS paused TextMouth, for more than 20 seconds, VoiceOver says "TextMouth was paused, and so was the conversion of “Harbour Pilots”.
+  It goes on now, but the book won't start by itself."
 - The book keeps its name, your place, its bookmarks, its chapters, and its transcript.
 - Without enough free space, an alert titled "Not Enough Space to Convert Audio" says "“Harbour Pilots” needs 4.2 GB free to convert its audio.
   Free some space, then play the book, and TextMouth converts it."
 - When another part of the book is only in the cloud, an alert says "Part of Harbour Pilots isn't on this Mac.", or "this iPhone" there, and nothing is converted.
-- When the conversion fails, an alert says "This book's audio could not be converted to a format TextMouth plays.
-  To try again, quit and reopen TextMouth, then play the book."
-  Until then Play says the same.
+- When the conversion fails, Play says "This book's audio could not be converted to a format TextMouth plays.
+  To try again, play the book."
 - Edit Audio… and Transcribe Audio… begin the conversion too, and give the same reasons.
-- A book that could not open for this reason opens once you close it and, after the conversion, open it again.
+- A book that could not open for this reason opens by itself once it is converted, but doesn't play.
 - On the iPhone, a book can't be removed from the library while it converts, and an alert gives the same reason.

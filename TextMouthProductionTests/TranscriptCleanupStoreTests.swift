@@ -95,6 +95,31 @@ final class TranscriptCleanupStoreTests: XCTestCase {
         XCTAssertFalse(TranscriptStore.hasTranscriptBeforeCleanup(of: book), "a copy was left behind")
     }
 
+    /// A copy that an earlier cleanup kept and that can't be read now stays
+    /// where it is: a second cleanup is refused (B267). It took the copy for
+    /// none before, and removed it, here and on the user's other devices,
+    /// when the cleanup then failed, as here over changed audio.
+    func testACopyThatCantBeReadIsNotLostToASecondCleanup() throws {
+        let world = try makeIntegrationWorld("Transcript Cleanup Copy Unreadable")
+        let (book, transcript) = try TranscriptCleanupFixtures.transcribedBook(in: world)
+        let copy = copyURL(of: book), earlier = Data("The transcript from before the first cleanup.".utf8)
+        try earlier.write(to: copy)
+        try book.writeSyncPointer(away: [], here: [copy.lastPathComponent])
+        let track = URL(fileURLWithPath: book.filePath).appendingPathComponent("02.wav")
+        try AudioTestFixtures.writeSilence(to: track, duration: 4)
+        XCTAssertEqual(chmod(copy.path, 0o000), 0)
+
+        XCTAssertThrowsError(try TranscriptStore.cleanUp(book, expecting: transcript, with: Self.rules, from: .builtIn)) { error in
+            guard case .previousUnusable = error as? TranscriptCleanupError else {
+                return XCTFail("refused for \(error), not the copy that can't be read")
+            }
+        }
+        XCTAssertEqual(chmod(copy.path, 0o644), 0)
+        XCTAssertEqual(try Data(contentsOf: copy), earlier)
+        XCTAssertNil(StoreFetch.pointer(in: book.tmbDirectory)?.deleted)
+        XCTAssertEqual(TranscriptStore.read(from: book.tmbDirectory), .found(transcript))
+    }
+
     // MARK: - Undoing
 
     /// Undo Cleanup puts back the transcript from before, its text and its

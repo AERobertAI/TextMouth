@@ -187,6 +187,47 @@ final class WordMLReaderTests: XCTestCase {
         ])
     }
 
+    /// A picture's description is read: in the line where it stands, and a
+    /// floating one after its paragraph; a shape without a description, or
+    /// hidden, leaves the text as it was (DR35). A picture without one is
+    /// there, known by its file (FR62).
+    func testAPicturesDescriptionIsRead() throws {
+        let picture = { (shape: String) in "<w:r><w:pict><v:shape \(shape)/></w:pict></w:r>" }
+        let body = "<w:p><w:r><w:t>Before</w:t></w:r>\(picture("alt=\"A red boat.\""))<w:r><w:t>after.</w:t></w:r></w:p>"
+            + "<w:p><w:r><w:t>The crew </w:t></w:r>\(picture("style=\"position:absolute\" alt=\"A crew\""))<w:r><w:t>sailed.</w:t></w:r></w:p>"
+            + "<w:p><w:r><w:t>No </w:t></w:r>\(picture(""))\(picture("alt=\"Unseen\" style=\"visibility:hidden\""))<w:r><w:t>words.</w:t></w:r></w:p>"
+            + "<w:p><w:r><w:t>A </w:t></w:r><w:r><w:pict><v:shape><v:imagedata src=\"wordml://01.png\"/></v:shape></w:pict></w:r></w:p>"
+        XCTAssertEqual(try bodyLines(of: document(body: body)), [
+            "<p>Before <img alt=\"A red boat.\"> after.</p>", "<p>The crew sailed.</p>", "<p><img alt=\"A crew\"></p>", "<p>No words.</p>",
+            "<p>A <img src=\"wordml://01.png\"></p>",
+        ])
+    }
+
+    /// Text typed in a symbol font that only the table's style names is read as
+    /// the signs it shows (DR20): through the style it is based on and as the
+    /// default table style. A font that the paragraph's style names wins, one for
+    /// some of the table's cells alone isn't read, and ordinary words stay words.
+    func testATableStylesSymbolFontIsReadAsItsSigns() throws {
+        let symbol = "<w:rPr><w:rFonts w:ascii=\"Symbol\" w:h-ansi=\"Symbol\"/></w:rPr>"
+        let styles = "<w:styles><w:style w:type=\"table\" w:default=\"on\" w:styleId=\"Signs\">\(symbol)</w:style>"
+            + "<w:style w:type=\"table\" w:styleId=\"Based\"><w:basedOn w:val=\"Signs\"/></w:style>"
+            + "<w:style w:type=\"table\" w:styleId=\"Header\"><w:tblStylePr w:type=\"firstRow\">\(symbol)</w:tblStylePr></w:style>"
+            + "<w:style w:type=\"paragraph\" w:styleId=\"Pointers\"><w:rPr><w:rFonts w:ascii=\"Wingdings\" w:h-ansi=\"Wingdings\"/></w:rPr></w:style></w:styles>"
+        // The words of a one-cell table of the style `table`, in a paragraph of the style `paragraph`.
+        func heard(_ words: String, table: String?, paragraph: String? = nil) throws -> String {
+            let look = paragraph.map { "<w:pPr><w:pStyle w:val=\"\($0)\"/></w:pPr>" } ?? ""
+            let body = "<w:tbl><w:tblPr>\(table.map { "<w:tblStyle w:val=\"\($0)\"/>" } ?? "")</w:tblPr>"
+                + "<w:tr><w:tc><w:p>\(look)<w:r><w:t>\(words)</w:t></w:r></w:p></w:tc></w:tr></w:tbl>"
+            return try bodyLines(of: document(body: body, head: styles)).joined()
+        }
+        for table in [nil, "Signs", "Based"] {
+            XCTAssertTrue(try heard("\u{F061}", table: table).contains("\u{03B1}"), table ?? "the default")
+            XCTAssertTrue(try heard("a (b)", table: table).contains("a (b)"), table ?? "the default")
+        }
+        XCTAssertFalse(try heard("\u{F061}", table: "Header").contains("\u{03B1}"))
+        XCTAssertFalse(try heard("\u{F061}", table: "Signs", paragraph: "Pointers").contains("\u{03B1}"))
+    }
+
     /// A paragraph that holds only hidden words begins no page, whatever its
     /// style says; a heading of only hidden words writes no heading and does
     /// not turn off the guess at headings.
@@ -468,23 +509,40 @@ final class WordMLReaderTests: XCTestCase {
         XCTAssertEqual(odfPlainText(try XCTUnwrap(read(document(body: body), "30 nested tables"))), "deep words")
     }
 
-    /// Twenty thousand cells in one row are read inside the budget and
-    /// quickly, and a ring of styles ends.
+    /// Count the work of a large row and a style loop independently of the
+    /// machine's load. The other hostile inputs still use the hang guard.
     func testManyCellsAndStyleLoops() throws {
-        let cells = String(repeating: "<w:tc><w:p><w:r><w:t>c</w:t></w:r></w:p></w:tc>", count: 20_000)
-        let html = try XCTUnwrap(read(document(body: "<w:tbl><w:tr>\(cells)</w:tr></w:tbl>"), "20,000 cells"))
+        let count = 20_000
+        let cells = String(repeating: "<w:tc>\(paragraph("c"))</w:tc>", count: count)
+        let row = Data(document(body: "<w:tbl><w:tr>\(cells)</w:tr></w:tbl>").utf8)
+        // A run, a paragraph and a cell cost 17 + 64 + 64 units of
+        // RTFBlockBuilder's budget. Allow the table's close, but catch a
+        // second pass charging the cells again, or an uncharged row.
+        let html = try DocumentByteLimit.$current.withValue(Int64(160 * count)) {
+            try WordMLDocumentReader.html(from: row, includesPages: true)
+        }
         XCTAssertEqual(odfBodyLines(html).count, 3)
+        XCTAssertEqual(html.components(separatedBy: "<td><p>c</p></td>").count - 1, count)
+        let tooLittle = Int64(100 * count)
+        try DocumentByteLimit.$current.withValue(tooLittle) {
+            XCTAssertThrowsError(try WordMLDocumentReader.html(from: row, includesPages: true)) {
+                XCTAssertEqual($0 as? DocumentTooLargeError, DocumentTooLargeError(limit: tooLittle))
+            }
+        }
 
+        // The 64th style must contribute its heading and the 65th must
+        // never hide it, even with a ring of 2,000 ancestors to follow.
         var styles = "<w:styles>"
         for index in 0..<2_000 {
-            styles += "<w:style w:type=\"paragraph\" w:styleId=\"S\(index)\"><w:basedOn w:val=\"S\((index + 1) % 2_000)\"/></w:style>"
+            styles += "<w:style w:type=\"paragraph\" w:styleId=\"S\(index)\"><w:basedOn w:val=\"S\((index + 1) % 2_000)\"/>"
+            if index == 63 { styles += "<w:name w:val=\"heading 2\"/>" }
+            if index == 64 { styles += "<w:rPr><w:vanish/></w:rPr>" }
+            styles += "</w:style>"
         }
         styles += "</w:styles>"
-        let looped = try XCTUnwrap(read(
-            document(body: "<w:p><w:pPr><w:pStyle w:val=\"S0\"/></w:pPr><w:r><w:t>words</w:t></w:r></w:p>", head: styles),
-            "a ring of 2,000 styles"
-        ))
-        XCTAssertEqual(odfPlainText(looped), "words")
+        let body = "<w:p><w:pPr><w:pStyle w:val=\"S0\"/></w:pPr><w:r><w:t>words</w:t></w:r></w:p>"
+        let looped = try WordMLDocumentReader.html(from: Data(document(body: body, head: styles).utf8), includesPages: true)
+        XCTAssertEqual(odfBodyLines(looped), [page(1) + "<h2>words</h2>"])
     }
 
     /// Text past the byte limit is refused.

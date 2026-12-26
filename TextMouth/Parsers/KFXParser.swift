@@ -47,20 +47,25 @@ package enum KFXParser {
     ///   `DocumentTooLargeError` for a file past `DocumentByteLimit`.
     package static func prepareBook(url: URL, fallbackTitle: String? = nil, includesPages: Bool = true) throws -> PreparedBook {
         let fallback = fallbackTitle ?? url.deletingPathExtension().lastPathComponent
-        return try prepared(from: try containers(at: url), fallbackTitle: fallback, includesPages: includesPages)
+        return try prepared(
+            from: try containers(at: url), fallbackTitle: fallback, includesPages: includesPages, notesPictures: includesPages)
     }
 
     /// Prepares the single KFX container in `bytes`. The MOBI reader hands
     /// an `.azw` file here when its bytes are KFX, as Kindle's apps name
     /// their KFX books.
-    /// - Parameter url: Where the file lies, when it lies somewhere: the
-    ///   files beside it are looked at too.
+    /// - Parameters:
+    ///   - notesPictures: Whether its pictures without a description get their
+    ///     notes; nil for as `includesPages`.
+    ///   - url: Where the file lies, when it lies somewhere: the files beside
+    ///     it are looked at too.
     /// - Throws: As `prepareBook(url:fallbackTitle:includesPages:)`.
     package static func prepareBook(
-        bytes: [UInt8], fallbackTitle: String, includesPages: Bool = true, near url: URL? = nil
+        bytes: [UInt8], fallbackTitle: String, includesPages: Bool = true, notesPictures: Bool? = nil, near url: URL? = nil
     ) throws -> PreparedBook {
         try prepared(
-            from: try containers(of: bytes, near: url), fallbackTitle: fallbackTitle, includesPages: includesPages)
+            from: try containers(of: bytes, near: url), fallbackTitle: fallbackTitle, includesPages: includesPages,
+            notesPictures: notesPictures ?? includesPages)
     }
 
     /// The containers of one book: the main ones, and what sits beside the
@@ -71,10 +76,13 @@ package enum KFXParser {
     }
 
     /// The prepared book of the containers of one book.
-    private static func prepared(from opened: Opened, fallbackTitle: String, includesPages: Bool) throws -> PreparedBook {
+    private static func prepared(
+        from opened: Opened, fallbackTitle: String, includesPages: Bool, notesPictures: Bool
+    ) throws -> PreparedBook {
         let book = try KFXBook(containers: opened.main, sidecars: opened.sidecars, includesPages: includesPages)
         return try MOBIParser.preparedBook(
-            sections: book.sections, metadata: book.metadata, fallbackTitle: fallbackTitle, includesPages: includesPages)
+            sections: book.sections, metadata: book.metadata, fallbackTitle: fallbackTitle, includesPages: includesPages,
+            notesPictures: notesPictures)
     }
 
     // MARK: Containers

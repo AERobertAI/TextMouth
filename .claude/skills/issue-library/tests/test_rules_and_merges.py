@@ -38,8 +38,10 @@ class RuleTests(RepositoryCase):
         status, _out, err = self.new_issue("A bug found on a branch")
         self.assertEqual(status, 1)
         self.assertIn("filing an issue is the orchestrator's, on main, and this is fix/float64-render", err)
+        self.write_tree({"dec.txt": "Use option A.\n"})
         for argv in (("assign", "B16", "other"), ("close", "B16", "--merged", "abc1234"),
-                     ("set", "B16", "priority", "P1"), ("set", "B16", "status", "open")):
+                     ("set", "B16", "priority", "P1"), ("set", "B16", "status", "open"),
+                     ("decision", "B16", "--file", str(self.root / "dec.txt"))):
             with self.subTest(argv):
                 status, _out, err = self.as_agent(*argv)
                 self.assertEqual(status, 1, err)
@@ -55,25 +57,70 @@ class RuleTests(RepositoryCase):
 
     def test_on_a_branch_the_assignee_comments_and_sets_in_progress_or_blocked(self) -> None:
         self.git("switch", "-q", "-c", "fix/float64-render")
+        short = self.git("rev-parse", "--short", "HEAD").stdout.strip()
         self.assertEqual(self.as_agent("set", "B16", "status", "in-progress")[0], 0)
         self.assertEqual(self.as_agent("comment", "B16", "Waiting for the reader's fix.")[0], 0)
         self.assertEqual(self.as_agent("set", "B16", "status", "blocked")[0], 0)
         text = self.read("Issues/B16.md")
         self.assertIn("status: blocked\n", text)
-        self.assertTrue(text.endswith("### 2026-11-16, floatrender, 1 line\n\nWaiting for the reader's fix.\n"))
+        self.assertTrue(text.endswith(
+            f"### 2026-11-16, floatrender, at {short} (fix/float64-render), 1 line\n\nWaiting for the reader's fix.\n"))
 
-    def test_on_a_branch_another_agent_may_not_touch_the_issue(self) -> None:
+    def test_comment_at_records_the_given_commit_or_defaults_to_head(self) -> None:
+        first = self.git("rev-parse", "--short", "HEAD").stdout.strip()
+        self.git("switch", "-q", "-c", "fix/float64-render")
+        self.commit_all("a second commit on the branch")
+        second = self.git("rev-parse", "--short", "HEAD").stdout.strip()
+        self.assertNotEqual(first, second)
+        status, _out, err = self.as_agent("comment", "B16", "About the first commit.", "--at", first)
+        self.assertEqual(status, 0, err)
+        self.assertIn(f"### 2026-11-16, floatrender, at {first} (fix/float64-render), 1 line\n", self.read("Issues/B16.md"))
+        status, _out, err = self.as_agent("comment", "B16", "About HEAD.")
+        self.assertEqual(status, 0, err)
+        self.assertIn(f"### 2026-11-16, floatrender, at {second} (fix/float64-render), 1 line\n", self.read("Issues/B16.md"))
+        # A bad --at ref is a usage error and writes nothing.
+        before = self.read("Issues/B16.md")
+        status, _out, err = self.as_agent("comment", "B16", "Bad ref.", "--at", "no-such-commit")
+        self.assertEqual(status, 2)
+        self.assertIn("not a commit", err)
+        self.assertEqual(self.read("Issues/B16.md"), before)
+
+    def test_on_a_branch_any_named_agent_may_comment_on_any_existing_issue(self) -> None:
+        self.write_tree({"Issues/B17.md": B16.replace("id: B16", "id: B17")})
+        self.commit_all("B17, unassigned")
         self.git("switch", "-q", "-c", "fix/rules-save-during-move")
+        # Assigned to another agent (floatrender).
         status, _out, err = self.run_cli("comment", "B16", "Looks related.", "--as", "rulesmove")
+        self.assertEqual(status, 0, err)
+        self.assertIn("Looks related.", self.read("Issues/B16.md"))
+        # Assigned to no one.
+        status, _out, err = self.run_cli("comment", "B17", "Checked this too.", "--as", "rulesmove")
+        self.assertEqual(status, 0, err)
+        self.assertIn("Checked this too.", self.read("Issues/B17.md"))
+        # Status changes still belong to the assignee alone.
+        status, _out, err = self.run_cli("set", "B16", "status", "in-progress", "--as", "rulesmove")
         self.assertEqual(status, 1)
         self.assertIn("B16 is assigned to floatrender, not rulesmove", err)
-        self.assertIn("post anything else on the board", err)
+        status, _out, err = self.run_cli("set", "B17", "status", "blocked", "--as", "rulesmove")
+        self.assertEqual(status, 1)
+        self.assertIn("B17 is assigned to no one, not rulesmove", err)
 
-    def test_a_branch_made_before_the_assignment_may_touch_the_issue_only_after_a_rebase(self) -> None:
+    def test_on_a_branch_an_issue_filed_on_main_since_says_to_merge_main_first(self) -> None:
+        self.git("switch", "-q", "-c", "fix/early")
+        self.git("switch", "-q", "main")
+        self.assertEqual(self.new_issue("Filed after branch")[0], 0)
+        self.commit_all("orchestrator: B17 on main")
+        self.git("switch", "-q", "fix/early")
+        status, _out, err = self.run_cli("comment", "B17", "Checked.", "--as", "rulesmove")
+        self.assertEqual(status, 1)
+        self.assertIn("merge main first", err)
+        self.assertFalse((self.root / "Issues" / "B17.md").exists())
+
+    def test_a_branch_made_before_the_assignment_may_set_status_only_after_a_rebase(self) -> None:
         self.write_tree({"Issues/B17.md": B16.replace("id: B16", "id: B17")})
         self.commit_all("B17, not yet assigned")
         self.git("switch", "-q", "-c", "fix/early")
-        status, _out, err = self.as_agent("comment", "B17", "Started.")
+        status, _out, err = self.as_agent("set", "B17", "status", "in-progress")
         self.assertEqual(status, 1)
         self.assertIn("B17 is assigned to no one, not floatrender", err)
         self.git("switch", "-q", "main")
@@ -81,7 +128,7 @@ class RuleTests(RepositoryCase):
         self.commit_all("orchestrator: B17 to floatrender")
         self.git("switch", "-q", "fix/early")
         self.git("rebase", "-q", "main")
-        self.assertEqual(self.as_agent("comment", "B17", "Started.")[0], 0)
+        self.assertEqual(self.as_agent("set", "B17", "status", "in-progress")[0], 0)
 
     def test_a_detached_head_is_no_branch_and_so_not_main(self) -> None:
         self.git("switch", "-q", "--detach")

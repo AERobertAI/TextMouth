@@ -69,11 +69,14 @@ struct PictureDescriber: Sendable {
         var record: PictureDescriptionRecord
         /// How many pictures were described in this run.
         var describedCount: Int
-        /// How many pictures were left for another run: past the limit, or
-        /// not reached before the run was cancelled.
+        /// How many pictures were left for another run: past the limit, not
+        /// reached before the run was cancelled, or not read because text
+        /// recognition stopped (B252).
         var leftCount: Int
         /// Whether the run was cancelled before it reached every picture.
         var wasCancelled: Bool
+        /// Set when text recognition stopped working during the run (B252).
+        var recognitionStop: TextRecognitionStop?
     }
 
     /// Describes the pictures at `places`, a book's pictures that have no
@@ -85,7 +88,10 @@ struct PictureDescriber: Sendable {
     /// to be read at. A picture that cannot be loaded or decoded, or is too
     /// small to be more than decoration, gets no description and reads as
     /// nothing. Cancelling the task stops the run after the picture in
-    /// hand; what was described until then is kept.
+    /// hand; what was described until then is kept. So it is when the
+    /// system's text recognition stops working (B252,
+    /// `TextRecognitionStops`): the pictures it wasn't read on wait for
+    /// another run.
     ///
     /// Only the picture in hand is in memory: `load` is asked for each
     /// picture's bytes as its turn comes, and they are let go before the
@@ -113,20 +119,28 @@ struct PictureDescriber: Sendable {
         let batch = waiting.prefix(max(0, picturesPerRun))
         var described = 0
         var reached = 0
+        var unread = 0
+        var stops = TextRecognitionStops()
         for place in batch {
-            guard !Task.isCancelled else { break }
+            guard !Task.isCancelled, !stops.isSettled else { break }
             progress(reached, batch.count)
-            if let picture = load(place), let description = try await description(of: picture) {
-                // A waiting picture has no description, and each place
-                // names another picture, so this one is new to the record.
-                record.pictures.append(description)
-                described += 1
+            do {
+                if let picture = load(place), let description = try await description(of: picture) {
+                    // A waiting picture has no description, and each place
+                    // names another picture, so this one is new to the record.
+                    record.pictures.append(description)
+                    described += 1
+                    if description.evidence?.textLines.isEmpty == false { stops.wordsWereRead() }
+                }
+            } catch where PDFTextRecognitionError.isStop(error) {
+                stops.pageFailed()
+                unread += 1
             }
             reached += 1
         }
         return Outcome(
-            record: record, describedCount: described, leftCount: waiting.count - reached,
-            wasCancelled: reached < batch.count
+            record: record, describedCount: described, leftCount: waiting.count - reached + unread,
+            wasCancelled: !stops.isSettled && reached < batch.count, recognitionStop: stops.stop
         )
     }
 
@@ -135,7 +149,8 @@ struct PictureDescriber: Sendable {
     /// The description of `picture`, or nil when it is no picture
     /// TextMouth decodes, is too small to describe, or could not be read.
     /// - Throws: `PDFTextRecognitionError.unavailable` when recognition
-    ///   cannot run on this device at all.
+    ///   cannot run on this device at all, `.stopped` when it stopped
+    ///   working in this run of the app.
     func description(of picture: BookPicture) async throws -> PictureDescription? {
         guard let evidence = try await evidence(inPicture: picture.bytes) else { return nil }
         let written = await sentence(for: evidence, picture: picture)
@@ -159,7 +174,8 @@ struct PictureDescriber: Sendable {
     /// in a picture with transparency, where white would hide light print.
     /// Nil for bytes that are no picture, for a picture too small to
     /// describe, and for one recognition failed on.
-    /// - Throws: `PDFTextRecognitionError.unavailable`.
+    /// - Throws: `PDFTextRecognitionError.unavailable` or `.stopped`, which
+    ///   say nothing of this picture.
     func evidence(inPicture bytes: Data) async throws -> PictureEvidence? {
         guard let source = try? PageImageSource(data: bytes), let index = source.pageIndexes.first,
               let decoded = try? source.decodedPage(at: index),
@@ -171,10 +187,12 @@ struct PictureDescriber: Sendable {
                 return evidence
             }
             return try await evidenceReader.evidence(in: onBlack)
-        } catch PDFTextRecognitionError.unavailable(let reason) {
-            throw PDFTextRecognitionError.unavailable(reason)
         } catch {
-            return nil
+            switch error as? PDFTextRecognitionError {
+            // No picture would be read now, so this one is not passed over.
+            case .unavailable?, .stopped?: throw error
+            case .failed?, nil: return nil
+            }
         }
     }
 

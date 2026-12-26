@@ -294,7 +294,9 @@ final class PreferenceStoreTests: XCTestCase {
 
     /// Sound preferences written to the store by someone else, as the
     /// settings model writes an edit of config.json, take effect in the
-    /// service at once, each published once.
+    /// service at once, each published once. Assignments that don't name a
+    /// picture's description, as those saved before 0.6.13 don't, leave it its
+    /// default sound (FR64).
     func testSoundEffectsFollowChangesMadeInTheirStore() {
         let store = makeSandboxedPreferences("sounds-follow")
         let sounds = SoundEffectService(preferences: store, player: SilentSoundEffectPlayer())
@@ -307,7 +309,7 @@ final class PreferenceStoreTests: XCTestCase {
 
         XCTAssertFalse(sounds.soundsEnabled)
         XCTAssertEqual(sounds.volume, 0.2)
-        XCTAssertEqual(sounds.assignments, [.play: "Glass", .pause: "None"])
+        XCTAssertEqual(sounds.assignments, [.play: "Glass", .pause: "None", .pictureDescription: "tm-highTone"])
         XCTAssertEqual(publications, 3)
         subscription.cancel()
     }
@@ -585,7 +587,7 @@ final class PreferenceStoreTests: XCTestCase {
     /// stores, and show titles (FR34): the stored value is never shown.
     func testSoundEventsAndNoSoundKeepTheirStoredValuesAndShowTitles() {
         XCTAssertEqual(SoundEvent.allCases.map(\.rawValue),
-                       ["Play", "Pause", "Skip Forward", "Skip Backward", "Where Am I (Start)", "Where Am I (End)"])
+                       ["Play", "Pause", "Skip Forward", "Skip Backward", "Where Am I (Start)", "Where Am I (End)", "Picture Description"])
         XCTAssertEqual(SoundEvent.allCases.map(\.title), SoundEvent.allCases.map(\.rawValue))
         XCTAssertEqual(SoundEffectService.noSound, "None")
         XCTAssertEqual(SoundEffectService.title(ofSound: SoundEffectService.noSound), "None")

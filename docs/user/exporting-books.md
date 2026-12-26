@@ -72,12 +72,15 @@ Each file, whether copied, plain text, or converted, is made first in a scratch 
 So an export never replaces or removes a file that was already in the folder, and the folder never holds a half-written file, even after Stop or a failure.
 
 ## Export, Cancel, and Stop
-<!-- id: export-cancel-stop; keys: Exporting 3 of 40 items, progress bar, Close button, stopped export; src: TextMouth/Models/BookExportWording+App.swift, TextMouth/ViewModels/BookExportModel.swift, TextMouth/Views/Export/BookExportSheet.swift; status: incomplete; issues: DR23 -->
+<!-- id: export-cancel-stop; keys: Exporting 3 of 40 items, progress bar, Close button, stopped export; src: TextMouth/Models/BookExportWording+App.swift, TextMouth/ViewModels/BookExportModel.swift, TextMouth/Views/Export/BookExportSheet.swift -->
 
 Return presses Export (Share… while the choice is Share), and Escape presses Cancel, or Stop while the export runs, which ends the export: the files finished so far stay in the folder, and the file being made is not kept.
 VoiceOver reads Export's hint as "Exports the checked items to the folder." and Stop's as "Stops the export.
 The file being made is not kept."
-A progress bar says how far it has got, as in "Exporting 3 of 40 items…"; it counts finished files, so it does not move while one long book is converted.
+A progress bar says how far it has got, as in "Exporting 3 of 40 items…"; while one book's text is converted, it names the chapter it has reached, as in "Exporting chapter 3 of 12…".
+With several books it counts the items, and the bar still moves inside a long one.
+Nothing is announced as it goes; VoiceOver and a braille display read the progress when you move to it.
+After the last chapter it says "Writing the file…", and the bar stands still meanwhile, which for braille includes its translation.
 At the end VoiceOver says how it went, as in "Exported 3 items to Documents.", and the dialog closes, unless the export was stopped or left something out: then it stays open, saying what couldn't be exported and why, and Cancel becomes Close.
 [Pictures left out of an EPUB](#pictures-in-an-epub) count too, as in "Left 2 pictures out of Moby-Dick - Text.epub: map.tif and chart.bmp."
 
@@ -221,6 +224,8 @@ It has a backslash only where Markdown needs one:
 - before an underscore outside a word, an ampersand that would begin a character reference, a number sign that would close a heading, and a backslash that precedes punctuation or ends a line,
 - and before the first character of a line that would begin a heading, a list, a quote, or a numbered item.
 
+A numbered list that counts backwards or skips numbers is written as several lists, since Markdown takes only a list's first number, and every other one has ")" after its numbers in place of ".".
+
 A comma, period, colon, question mark, quotation mark, or apostrophe has none, so a sentence stands in the file as it reads, where content.md may put a backslash before each of them.
 The Transcript's Markdown is written the same way.
 
@@ -262,13 +267,13 @@ The package holds, in the order the ZIP does, `mimetype` (stored, first), the co
 A chapter that passes about 256,000 bytes goes on in another file, which begins where a heading does once the first is past that size, or after four times as much where there is none.
 
 ### Pictures in an EPUB
-<!-- id: epub-pictures; keys: alternative text, JPEG, PNG, GIF, WebP, SVG left out, not downloaded, azw3; status: incomplete; issues: FU86; src: TextMouth/Services/Export/BookExportPictures.swift, TextMouth/Export/ExportPicture.swift, TextMouth/Parsers/KindlePictures.swift, TextMouth/Models/BookExportWording+App.swift -->
+<!-- id: epub-pictures; keys: alternative text, JPEG, PNG, GIF, WebP, SVG left out, not downloaded, azw3; status: incomplete; issues: FU86; src: TextMouth/Services/Export/BookExportPictures.swift, TextMouth/Export/ExportPicture.swift, TextMouth/Export/ExportDocumentWalker.swift, TextMouth/Parsers/KindlePictures.swift, TextMouth/Models/BookExportWording+App.swift -->
 
 An EPUB made from a book you imported as an EPUB, or as a newer Kindle book (an .azw3, or a .mobi that holds the newer format too), keeps the book's pictures where they stand, in tables too.
 They are read from the file you imported, which the book's package keeps.
 
 - A picture's alternative text is the words TextMouth has for it: the author's, yours, or those Describe Pictures wrote, which still begin "Image, described by the computer:".
-  One without words has an empty alternative text, which tells a screen reader to pass over it; TextMouth says nothing there either.
+  TextMouth's note ("Image, no description.") is not exported as alternative text; a picture without words has an empty alternative text, which tells a screen reader to pass over it.
 - JPEG, PNG, GIF, and WebP pictures are kept, up to 64 MB each.
 - A picture of another kind, such as SVG, TIFF, or BMP, and one that is damaged or missing, is left out.
   Its words stay as text, and the end of the export names it: three names at most, then how many more.

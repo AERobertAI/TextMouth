@@ -41,6 +41,11 @@ final class AudioEditSession: ObservableObject {
     private let place: AudioBookPlace
     /// The audio the edits start from.
     private var base: AudioEditBase
+    /// The checksum of the book's file when the edits start from it, no
+    /// original being kept; the first edit notes it in the list, so that a
+    /// save, here or on another device, makes the edits in this file and no
+    /// other (B260).
+    private var baseChecksum: String?
     /// This Mac's scratch folder for the book.
     private let scratch: URL
     /// Makes what renders filters and gain changes.
@@ -84,6 +89,7 @@ final class AudioEditSession: ObservableObject {
         library: LibraryViewModel,
         place: AudioBookPlace,
         base: AudioEditBase,
+        baseChecksum: String?,
         scratch: URL,
         makeProcessor: @escaping AudioEditProcessorFactory,
         lease: AudioEditActivity.Lease
@@ -98,6 +104,7 @@ final class AudioEditSession: ObservableObject {
         self.library = library
         self.place = place
         self.base = base
+        self.baseChecksum = baseChecksum
         self.scratch = scratch
         self.makeProcessor = makeProcessor
         processor = makeProcessor(AudioEditComposition.Sources(base: base, package: place.package, scratch: scratch))
@@ -110,10 +117,16 @@ final class AudioEditSession: ObservableObject {
     /// Opens `audioFile` (by its path inside the package; the book's own
     /// file when nil) of the book `bookID` in `library` for editing.
     /// With `startingOver`, a history that cannot be read, already preserved
-    /// beside itself, is replaced by an empty one.
-    /// - Throws: `AudioEditError.bookNotInLibrary`, `AudioConversionNeeded`
+    /// beside itself, is replaced by an empty one; and edits of the file that
+    /// no longer fit its audio are set aside (B208), leaving the audio as it
+    /// is now. A save that a stop of TextMouth kept from being finished is
+    /// finished first (B260).
+    /// - Throws: `AudioEditError.bookNotInLibrary`, `.audioInCloud` while any
+    ///   track is still to be downloaded, `AudioConversionNeeded`
     ///   for a book with audio no reader may open, whose conversion this asks
-    ///   for (B88), the history store's errors (`.historyUnusable` without
+    ///   for (B88), `.editDoesNotFit` without `startingOver` for saved edits
+    ///   the audio no longer holds or that were made in another file than the
+    ///   one in the book now, the history store's errors (`.historyUnusable` without
     ///   `startingOver`), or the base audio's (`.missingAudio`,
     ///   `.audioInCloud`, `.unreadableAudio`).
     static func open(
@@ -128,6 +141,7 @@ final class AudioEditSession: ObservableObject {
         guard let book = library.bookByID(bookID), book.format.isAudio, !book.tmbDirectoryName.isEmpty else {
             throw AudioEditError.bookNotInLibrary
         }
+        try await OffMainWork.runThrowing { try LibraryViewModel.requireWholeAudio(of: book) }
         try await library.requireConvertedAudio(ofBook: bookID)
         let place = AudioBookPlace(book: book)
         let file = audioFile ?? place.bookFile
@@ -139,11 +153,12 @@ final class AudioEditSession: ObservableObject {
                 (history.listOrNew(for: file), history.policyOverride, history.policyAtLastEdit)
             }
             let base = try await Self.loadBase(of: list, place: place)
+            let baseChecksum = try await Self.checksumOfBase(of: list, place: place)
             let scratch = try AudioEditScratch.folder(for: bookID)
             let makeProcessor = library.audioEditProcessorFactory()
             let processor = makeProcessor(AudioEditComposition.Sources(base: base, package: place.package, scratch: scratch))
             let (timeline, route) = try await Self.timelineAndRoute(of: list, over: base, processor: processor)
-            return AudioEditSession(
+            let session = AudioEditSession(
                 bookID: bookID,
                 audioFile: file,
                 list: list,
@@ -154,10 +169,27 @@ final class AudioEditSession: ObservableObject {
                 library: library,
                 place: place,
                 base: base,
+                baseChecksum: baseChecksum,
                 scratch: scratch,
                 makeProcessor: makeProcessor,
                 lease: lease
             )
+            // The file holds the edits, but the book's record may not know its
+            // length, chapters, and places. Should this fail, the edits show
+            // as unsaved, and Save tries again.
+            if list.needsOnlyItsRecord {
+                do {
+                    try await session.save()
+                } catch {
+                    DiagnosticLog.event(.storage, "AUDIO_EDITOR: \(book.title): the save left unfinished couldn't be finished (\(AudioEditorLauncher.describe(error)))")
+                }
+            }
+            return session
+        } catch AudioEditError.editDoesNotFit where startingOver {
+            // The book stays in use until the session opened next uses it.
+            defer { lease.end() }
+            try await Self.setAsideEdits(of: file, place: place)
+            return try await open(bookID: bookID, audioFile: audioFile, in: library, startingOver: false)
         } catch {
             lease.end()
             throw error
@@ -220,9 +252,10 @@ final class AudioEditSession: ObservableObject {
         let file = audioFile
         let before = list
         let length = duration
+        let baseChecksum = baseChecksum
         let (list, entry) = try await Self.changeHistory(place: place) { history in
             var list = history.listOrNew(for: file)
-            let entry = list.record(edit, at: Date())
+            let entry = list.record(edit, at: Date(), madeOn: baseChecksum)
             history.setList(list)
             return (list, entry)
         }
@@ -274,10 +307,11 @@ final class AudioEditSession: ObservableObject {
         let package = place.package
         let before = list
         let length = duration
+        let baseChecksum = baseChecksum
         let (list, entry) = try await Self.changeHistory(place: place) { history in
             let take = AudioEditTake(file: try AudioEditPackage.keepTake(from: url, inPackage: package), range: used)
             var list = history.listOrNew(for: file)
-            let entry = list.record(makeEdit(take), at: Date())
+            let entry = list.record(makeEdit(take), at: Date(), madeOn: baseChecksum)
             history.setList(list)
             return (list, entry)
         }
@@ -471,6 +505,7 @@ final class AudioEditSession: ObservableObject {
         policyOverride = policy
         policyAtLastEdit = atLastEdit
         base = try await Self.loadBase(of: list, place: place)
+        baseChecksum = list.original == nil ? list.file.checksum : nil
         processor = makeProcessor(AudioEditComposition.Sources(base: base, package: place.package, scratch: scratch))
         timelines = [:]
         try await adopt(list)
@@ -503,6 +538,10 @@ final class AudioEditSession: ObservableObject {
     /// far it is. The book's own file is left as it is. MP3 is encoded by the
     /// LAME built into TextMouth, or, should that be unavailable, by the
     /// installed ffmpeg (`MP3Route`).
+    ///
+    /// A render first removes what is at its destination. So a file that the
+    /// save panel was told to replace is replaced only once the new one is
+    /// whole beside it: a stopped or failed export left neither (B253).
     /// - Returns: what the render wrote, which says whether a WAVE, AIFF, or
     ///   CAF file was left without its chapter markers.
     /// - Throws: `AudioEditError.mp3NeedsFFmpeg` for MP3 with neither
@@ -517,15 +556,28 @@ final class AudioEditSession: ObservableObject {
         let ffmpeg = library.audioFilterEngine().ffmpeg
         guard !format.needsFFmpeg || ffmpeg != nil else { throw AudioEditError.mp3NeedsFFmpeg }
         try await restorePurgedStretches()
-        return try await AudioEditRenderer.render(
+        let replaces = FileManager.default.fileExists(atPath: url.path)
+        let written = replaces
+            ? url.deletingLastPathComponent().appendingPathComponent(".\(UUID().uuidString).\(url.pathExtension)")
+            : url
+        defer {
+            // Still there only when the export didn't get as far as replacing.
+            if replaces { try? FileManager.default.removeItem(at: written) }
+        }
+        let outcome = try await AudioEditRenderer.render(
             timeline,
             sources: sources,
-            to: url,
+            to: written,
             format: format.renderFormat,
             metadata: AudioRenderMetadata(title: book.title, author: book.author),
             ffmpeg: ffmpeg,
             progress: progress
         )
+        if replaces {
+            try SavedFile.flushAllToDisk(at: written)
+            _ = try FileManager.default.replaceItemAt(url, withItemAt: written, options: .usingNewMetadataOnly)
+        }
+        return outcome
     }
 
     /// Ends the session: its use of the book ends, and its scratch folder is
@@ -639,11 +691,13 @@ final class AudioEditSession: ObservableObject {
     }
 
     /// The timeline `list` leaves `base` as, and the route from the book's
-    /// file, as the list says it was last saved, to that timeline
+    /// file, as the book's record says it was last saved, to that timeline
     /// (`savedFileRoute`). The edits made since the save are crossed as they
     /// are applied; the edits the file holds that are undone now are applied
     /// again past the end, only to learn the lengths around them, and then
-    /// crossed as undone. The route is nil when the file holds edits the
+    /// crossed as undone. While the save that wrote the file isn't finished,
+    /// the route begins with the one it noted, from the audio before it
+    /// (B260). The route is nil when the file holds edits the
     /// list no longer has, or when an undone edit can't be applied again;
     /// the timeline is made all the same.
     private static func timelineAndRoute(
@@ -662,8 +716,8 @@ final class AudioEditSession: ObservableObject {
         // The file holds the list's first `saved` entries, and the base
         // those before the first crossing, which the file therefore holds.
         let first = min(list.baseCursor, list.cursor)
-        guard let saved = list.renderedCursor, saved >= first else { return (timeline, nil) }
-        var route = AudioEditorTimeMap.Route()
+        let toFile = list.isSavedOnlyInFile ? list.unfinishedSave?.move?.route : AudioEditorTimeMap.Route()
+        guard var route = toFile, let saved = list.renderedCursor, saved >= first else { return (timeline, nil) }
         if saved <= list.cursor {
             for crossing in crossings[(saved - first)...] {
                 route.make(crossing)
@@ -681,10 +735,10 @@ final class AudioEditSession: ObservableObject {
             }
             held.append(AudioEditorTimeMap.Crossing(entry, before: before, after: ahead.duration))
         }
-        // Undone newest first; with nothing made, each undo is one more of
-        // the file's edits, which a route always takes.
+        // Undone newest first. The file's edits are the newest the route has
+        // made, if it has made any, so it takes each of them.
         for crossing in held.reversed() {
-            _ = route.undo(crossing)
+            guard route.undo(crossing) else { return (timeline, nil) }
         }
         return (timeline, route)
     }
@@ -712,11 +766,50 @@ final class AudioEditSession: ObservableObject {
         return try await AudioEditBase.load(url, name: file)
     }
 
+    /// The checksum of the book's file, when `list`'s edits start from it, no
+    /// original being kept; otherwise nil. It is read whole for it, which
+    /// takes about half a second for a gigabyte, the first time only
+    /// (`AudioEditPackage.knownChecksum(of:in:)`).
+    /// - Throws: `AudioEditError.editDoesNotFit` when it isn't the file the
+    ///   list's edits were made in, or nobody can tell which of them it holds
+    ///   (B260); `.unreadableAudio` when it can't be read.
+    private static func checksumOfBase(of list: AudioEditList, place: AudioBookPlace) async throws -> String? {
+        guard list.original == nil else { return nil }
+        return try await OffMainWork.runThrowing {
+            guard let checksum = AudioEditPackage.knownChecksum(of: list.audioFile, in: place.package) else {
+                throw AudioEditError.unreadableAudio
+            }
+            guard list.continues(from: checksum) else { throw AudioEditError.anotherFile }
+            return checksum
+        }
+    }
+
     /// How long the audio file at `url` lasts, in seconds.
     private static func length(of url: URL) async throws -> TimeInterval {
         try await OffMainWork.runThrowing {
             let file = try AVAudioFile(forReading: url)
             return Double(file.length) / file.processingFormat.sampleRate
+        }
+    }
+
+    /// Takes the edits of `audioFile` out of the book's history, keeping a
+    /// copy of them in its package, with one line in the debug log. The
+    /// podcast chapters set aside for the audio as it was before those edits
+    /// go, as when a history is started over: they fit no audio that an undo
+    /// now reaches.
+    private static func setAsideEdits(of audioFile: String, place: AudioBookPlace) async throws {
+        try await changeHistory(place: place) { history in
+            guard let list = history.list(for: audioFile) else { return }
+            let copy = try AudioEditPackage.keepSetAside(list, inPackage: place.package)
+            history.removeList(for: audioFile)
+            DiagnosticLog.event(
+                .storage,
+                "AUDIO_EDITS_FILE: \(list.entries.count) edit(s) no longer fit the audio and were set aside; preserved copy: \(copy)"
+            )
+        }
+        guard audioFile == place.bookFile else { return }
+        await OffMainWork.run {
+            StorageBoundary.shared.perform(.audioEditing) { _ in AudioEditPackage.discardSetAsidePodcastChapters(inPackage: place.package) }
         }
     }
 

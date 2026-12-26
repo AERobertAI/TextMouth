@@ -41,7 +41,8 @@ enum PhoneCleanupRulesEditing {
                 text: opening.text,
                 notice: opening.notice,
                 save: { text in await OffMainWork.run { save(text, at: url) } },
-                close: {}
+                // The rules saved go to the other devices, and theirs may come in again (FR117).
+                close: { SyncCenter.shared.libraryDidChange() }
             )
         }
     }

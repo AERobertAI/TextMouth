@@ -1,4 +1,5 @@
 import SwiftUI
+import TextMouthBase
 
 /// Extension for folder CRUD operations — creating, removing (with content
 /// relocation or deletion), moving, renaming, and querying folder contents.
@@ -135,7 +136,16 @@ extension LibraryViewModel {
     /// there (kept rows, V03) stay: each package where it is, and every
     /// folder holding one, this one included, with its row (stable020
     /// review, finding 1).
-    func removeFolderAndEverything(_ folder: BookFolder) {
+    ///
+    /// On the Mac, whatever is left once the books have gone is no listed
+    /// book's: a package kept by Remove from Library, one whose row is lost,
+    /// or a file put there in Finder. The question counted none of it, so it
+    /// goes to the Trash even where the preference deletes for good (B253).
+    /// - Parameter trashItem: Moves an item to the Trash; a test gives its own.
+    func removeFolderAndEverything(
+        _ folder: BookFolder,
+        trashItem: @escaping (URL) throws -> Void = FileImportService.moveToTrash
+    ) {
         let path = folder.fullPath
         // Validate again at the destructive boundary: legacy/edited indexes
         // can contain names rejected by today's creation UI, and an open
@@ -163,9 +173,9 @@ extension LibraryViewModel {
         let booksToRemove = library.booksInFolderTree(path)
         var pending: [UUID] = []
         var failures: [String] = []
-        let shared = sharedPhonePackages()
+        let shared = sharedPackages()
         for original in booksToRemove {
-            if let refusal = phoneRemovalRefusal(original, shared: shared) {
+            if let refusal = packageRemovalRefusal(original, shared: shared) {
                 failures.append(refusal)
                 continue
             }
@@ -195,6 +205,7 @@ extension LibraryViewModel {
                     keepingPackagesOf: library.keptRowPackages,
                     keptFolders: library.keptRowFolders(inFolderTree: path),
                     removeItem: recentlyDeleted?.store.removeEmptyFolders
+                        ?? { try Self.removeWhatNoRowNames(at: $0, trashItem: trashItem) }
                 )
                 _ = library.removeFolderAndContents(id: folder.id, keepingFolders: stayed)
             } catch {
@@ -211,6 +222,21 @@ extension LibraryViewModel {
             )
             presentAlert(wording.failureMessage(failures))
         }
+    }
+
+    /// Takes away the item at `url`, which no row names: a tree of empty
+    /// folders for good, by rmdir(2), the deepest first, and anything else
+    /// with `trashItem`. An item that is gone needs nothing. A folder that
+    /// holds only what Finder keeps of its looks is empty to the listener,
+    /// and some disks have no Trash to put it in.
+    private static func removeWhatNoRowNames(at url: URL, trashItem: (URL) throws -> Void) throws {
+        // Each folder comes before what it holds, and rmdir refuses a file.
+        for path in (FileManager.default.subpaths(atPath: url.path) ?? []).reversed() {
+            let item = url.appendingPathComponent(path)
+            if item.lastPathComponent == ".DS_Store" { unlink(item.path) } else { FolderContents.removeIfEmpty(item) }
+        }
+        guard !FolderContents.removeIfEmpty(url), !MaintenanceFileAccess.live.isGone(url) else { return }
+        try trashItem(url)
     }
 
     /// Move a folder to a new parent, preserving its internal structure on
@@ -439,12 +465,10 @@ extension LibraryViewModel {
     /// title holds the query, ignoring case, as it is written or, while the
     /// list shows titles with their articles after them, as its row shows
     /// it (`shownTitle`, "hobbit, the", nil while titles show as written);
-    /// or its author does.
+    /// or its author, its series, or its narrator does (FU100).
     nonisolated static func book(_ book: Book, isFoundBy query: String, shownTitle: String?) -> Bool {
-        if book.title.lowercased().contains(query) || book.author.lowercased().contains(query) {
-            return true
-        }
-        return shownTitle?.lowercased().contains(query) ?? false
+        [book.title, book.author, shownTitle, book.details[.series], book.details[.narrator]]
+            .contains { $0?.lowercased().contains(query) ?? false }
     }
 
     /// How many books are in the folder `path` and every folder below it,

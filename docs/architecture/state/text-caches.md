@@ -86,7 +86,7 @@ A segmented audiobook's sections restored from the index (restoredAudioSegments(
   TextPipelineBefore (TextMouthProductionTests/TextPipelineFixtures.swift) keeps the code each change replaced, for these tests and the benchmarks to compare with.
 
 ## How a book reads table cells
-<!-- id: table-reading-commas; keys: B26, tableReading, table commas, TableExtraction, cellSeparator, TableRowMarkdown; src: TextMouth/Parsers/ContentMarkdown.swift, TextMouth/Parsers/MarkdownParser.swift, TextMouth/Parsers/HTMLToMarkdownConverter.swift, TextMouth/Models/Book.swift, TextMouth/Services/MarkdownCacheService.swift, TextMouth/Services/Feeds/FeedEpisodeImporter.swift, TextMouth/ViewModels/LibraryViewModel+Migration.swift, TextMouthProductionTests/MarkdownTableReadingTests.swift, TextMouthProductionTests/TableCellPictureTests.swift -->
+<!-- id: table-reading-commas; keys: B26, tableReading, table commas, TableExtraction, cellSeparator, TableRowMarkdown; src: TextMouth/Parsers/ContentMarkdown.swift, TextMouth/Parsers/MarkdownParser.swift, TextMouth/Parsers/HTMLToMarkdownConverter.swift, TextMouth/Models/Book.swift, TextMouth/Services/MarkdownCacheService.swift, TextMouth/Services/Feeds/FeedEpisodeImporter.swift, TextMouth/ViewModels/LibraryViewModel+Migration.swift, TextMouthProductionTests/MarkdownTableReadingTests.swift, TextMouthProductionTests/TableCellPictureTests.swift, TextMouthProductionTests/TableCellPictureRereadTests.swift -->
 
 - New imports, new feed articles, Reload from Web and Storage's Redo Text Extraction opt into `TableExtraction`.
   Automatic rebuilds follow `Book.tableReading`, else the marker in content.md.
@@ -100,7 +100,7 @@ A segmented audiobook's sections restored from the index (restoredAudioSegments(
   A page or destination at the start of a cell follows the separator.
   Blocks needing their own lines stand apart except in a heading label.
   A picture without a description that stands alone in its cell is a paragraph of its own after its row, and before the blocks of a cell that stands apart.
-  It reads as nothing until Describe Pictures gives it words (B171).
+  It reads as the undescribed-picture note (FR62), unless it is decorative or an ornament, until Describe Pictures gives it words (B171).
   Markdown pipe tables also skip blank cells.
 - When Redo must move places and the previous content.md is only in the cloud, it skips that book and counts it; a later Redo reads it again.
 

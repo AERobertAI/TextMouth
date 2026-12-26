@@ -55,7 +55,9 @@ final class SpeedBesideTimesTests: XCTestCase {
         let settings = makeSettings("recordingtime-speed-tab")
         let size = NSSize(width: 600, height: 1800)
         try withHostedView(
-            PlaybackSettingsView().environmentObject(settings).frame(width: size.width, height: size.height),
+            PlaybackSettingsView().environmentObject(settings)
+                .environmentObject(SoundEffectService(preferences: makeSandboxedPreferences("speed-tab-sounds"), player: SilentSoundEffectPlayer()))
+                .frame(width: size.width, height: size.height),
             size: size,
             // The tab is drawn once its fade-out stepper is there.
             until: { hostingView in

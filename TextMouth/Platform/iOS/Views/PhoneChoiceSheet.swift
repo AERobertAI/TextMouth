@@ -125,6 +125,7 @@ struct PhoneChoiceSheet<ID: Hashable>: View {
                             // A heading VoiceOver's Headings rotor moves by; a list with no groups has none.
                             if let heading = group.title {
                                 Text(heading)
+                                    .phoneSecondaryText()
                                     .accessibilityAddTraits(.isHeader)
                             }
                         }

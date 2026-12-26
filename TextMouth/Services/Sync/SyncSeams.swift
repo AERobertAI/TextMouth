@@ -1,5 +1,6 @@
 import Foundation
 import os
+import TextMouthBase
 import TextMouthFeeds
 
 // SyncSeams.swift: the engine's seams, the library's side, and the app's one
@@ -20,8 +21,9 @@ protocol SyncFolderAccess: Sendable {
     func read(_ file: URL, within limit: Duration) async throws -> Data
     /// Writes `data` staged and coordinated.
     func write(_ data: Data, to file: URL, replacing: Bool) throws
-    /// Copies `local` in, as a clone where the volume allows.
-    func copyIn(_ local: URL, to file: URL) throws
+    /// Copies `local` in, as a clone where the volume allows. `replacing` puts it in the place of the file there in one
+    /// step: only for one whose bytes aren't those of its name (`StoreBackup.sendDamagedFilesAgain`, B259).
+    func copyIn(_ local: URL, to file: URL, replacing: Bool) throws
     /// Whether iCloud Drive has uploaded `file`.
     func uploadState(of file: URL) -> SyncUploadState
     /// Evicts the local copy; a refusal is a wait.
@@ -36,6 +38,9 @@ protocol SyncFolderAccess: Sendable {
 }
 
 extension SyncFolderAccess {
+    /// `copyIn` that never writes over a file: one that is there is `.exists` (R4).
+    func copyIn(_ local: URL, to file: URL) throws { try copyIn(local, to: file, replacing: false) }
+
     /// `copyIn`, run on a thread of its own at the task's QoS and awaited (`SyncFolderIO.awaitDetached`), so a stuck
     /// iCloud Drive call holds neither the engine actor nor a cooperative thread for the 30 seconds it may take (R2).
     func copyInOffActor(_ local: URL, to file: URL) async throws {
@@ -99,6 +104,17 @@ struct SyncStatus: Equatable, Sendable {
     var removalsWaiting = 0
     /// How many books "All books" would download but cannot, for want of room on this device (FR45).
     var booksShortOfRoom = 0
+    /// What of the library doesn't sync, since this version can't read it (B134).
+    var unreadable = SyncUnreadableParts()
+    /// The titles of the books whose newest files the backup could not copy: refused for this launch, replaced here by a
+    /// file that can't go up while the sync folder's own copy can't be read (B255), or waiting with a file that can't be
+    /// told from a damaged one yet (FU94).
+    var booksNotCopied: [String] = []
+    /// The titles of the books that never went up, because their files hold nothing (B174, FU94).
+    var booksEmptied: [String] = []
+    /// The titles of the books whose new file, of the other kind, text or audio, has yet to go up. Their reading positions,
+    /// bookmarks, and skipped headings wait for it (B250).
+    var booksAwaitingUpload: [String] = []
 }
 
 /// Makes the folder access for a bookmark; the iPhone sets its own.
@@ -211,6 +227,10 @@ enum SyncActivity {
     /// then no feed key is recorded or applied, and nothing reads as a feed removed. The host's
     /// `applySync` carries out `SyncApplication.feeds`.
     var syncFeeds: [Feed]? { get }
+    /// The lists of rules (FR117), as they are at this moment: they are read with the library, with nothing
+    /// awaited in between, so no record takes what a merge has just written for a change made here. The host's
+    /// `applySync` carries out `SyncApplication.rules`.
+    var syncRules: SyncRuleFiles { get }
     /// Where `book`'s package is on this device; the library's own place for it by default.
     func syncPackage(of book: Book) -> BookPackage
     /// Whether the book `id` is in use now (open in a reader, being edited, exported, transcribed, or
@@ -219,12 +239,16 @@ enum SyncActivity {
     /// Called after a book this device holds was brought to another device's version (B37), with the
     /// content that won and what the update did, for the host to set what the row says of the file.
     func syncDidUpdateContent(bookID: UUID, content: SyncContent, outcome: StoreUpdateOutcome)
+    /// Finds `places` in the recording that the book `id` is here (B250). A listener saved them in the book's text, before
+    /// that file came, and they are a reading position, bookmarks, and skipped headings, as the sync has them.
+    /// - Returns: Those it found, as places in the recording; none while the recording's own files are away.
+    func syncPlacesInRecording(_ places: [SyncKey: JSONValue], of id: UUID) async -> [SyncKey: JSONValue]
     /// Fetches the book `id`, which this device has yet to fetch from its web address (FR69), as the
     /// listener's own work: Download Now, or the reader's download view. Throws why it could not.
     func loadWebBookForSync(_ id: UUID) async throws
     /// Brings a book this device holds to a shared value another device chose for it (FU25): a text
     /// encoding, a braille table, braille file characters, an HTML book's reading, or how a book's
-    /// tables are read (`BookSharedValues.all`). A book never read here takes the value for its first
+    /// tables are read (`BookSharedValues.choices`). A book never read here takes the value for its first
     /// reading; one read here is read again with it, its places moving with the text, when it is free
     /// and its file is here.
     func syncApplySharedValue(_ update: SyncSharedValueUpdate) async -> SyncSharedValueOutcome
@@ -244,6 +268,9 @@ extension SyncLibraryHost {
     /// A host that keeps no feeds leaves them alone.
     var syncFeeds: [Feed]? { nil }
 
+    /// A host that keeps no rules has none to sync.
+    var syncRules: SyncRuleFiles { SyncRuleFiles() }
+
     /// A host that keeps no removed books has none to put back.
     func returnRemovedBooks(_ ids: Set<UUID>) async -> Bool { false }
 
@@ -261,6 +288,9 @@ extension SyncLibraryHost {
 
     /// A host that keeps nothing of a book's file in its rows has nothing to do.
     func syncDidUpdateContent(bookID: UUID, content: SyncContent, outcome: StoreUpdateOutcome) {}
+
+    /// A host that reads no recording finds no place in one.
+    func syncPlacesInRecording(_ places: [SyncKey: JSONValue], of id: UUID) async -> [SyncKey: JSONValue] { [:] }
 
     /// A host without books from web addresses has none to fetch.
     func loadWebBookForSync(_ id: UUID) async throws {}

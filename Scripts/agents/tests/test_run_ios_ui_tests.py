@@ -33,6 +33,9 @@ _spec.loader.exec_module(uitests)
 REAL_HAND_OFF = uitests.hand_off
 # The real wait for a calm simulator, which setUpModule replaces for the same reason.
 REAL_WAIT = uitests.wait_until_calm
+# The real simulator-service restart and boot diagnostics, replaced in setUpModule so no test touches this Mac (TL103).
+REAL_END_SIMULATOR_SERVICE = uitests.end_simulator_service
+REAL_LOG_BOOT_DIAGNOSTICS = uitests.log_boot_diagnostics
 
 
 def wait_to_the_limit(note=lambda seconds: None):
@@ -53,6 +56,15 @@ def setUpModule():
     patcher.start()
     unittest.addModuleCleanup(patcher.stop)
     patcher = mock.patch.object(uitests, "wait_for_report", lambda seconds: None)
+    patcher.start()
+    unittest.addModuleCleanup(patcher.stop)
+    patcher = mock.patch.object(uitests, "wait_for_boot_retry", lambda seconds: None)
+    patcher.start()
+    unittest.addModuleCleanup(patcher.stop)
+    patcher = mock.patch.object(uitests, "end_simulator_service", lambda log: None)
+    patcher.start()
+    unittest.addModuleCleanup(patcher.stop)
+    patcher = mock.patch.object(uitests, "log_boot_diagnostics", lambda log: None)
     patcher.start()
     unittest.addModuleCleanup(patcher.stop)
     # Nor does any test ask a simulator, which this Mac has none of, to end the voice tests' host app (TL51).
@@ -508,6 +520,19 @@ class IterationRunTests(unittest.TestCase):
         lines = uitests.summary_lines("FAILED", parsed, 10.0, 60.0, "iPhone 17", ["BrailleCellsTests"], [])
         self.assertEqual(lines[1], "Executed 3 tests, with 0 tests skipped and 1 failures (0 unexpected) in 10.000 (10.000) seconds")
 
+    def test_a_test_listed_under_failing_tests_whose_tries_all_passed_counts_a_failure(self):
+        # TL78: in an iteration run, a test failed only by xcodebuild's "Failing tests:" list whose every try printed
+        # passed must not show 0 failures beside its FAILED line.
+        log = (self.tries(self.UNIT, "passed", "passed", "passed")
+               + "\nFailing tests:\n\tBrailleCellsTests.testDots()\n\n** TEST FAILED **\n")
+        parsed = uitests.parse_results(log, RUNNER_ROOT, iterations=3)
+        self.assertEqual(parsed["cases"], {"BrailleCellsTests.testDots": "failed"})
+        self.assertEqual(parsed["failures"], [f"FAILED BrailleCellsTests.testDots (TextMouthiOSTests) at (no location): "
+                                              f"{uitests.LISTED_FAILING}"])
+        lines = uitests.summary_lines("FAILED", parsed, 10.0, 60.0, "iPhone 17", ["BrailleCellsTests"], [])
+        self.assertEqual(lines[1], "Executed 3 tests, with 0 tests skipped and 1 failures (0 unexpected) in 10.000 (10.000) seconds")
+        self.assertIn("Unit tests (TextMouthiOSTests): 3 ran, 0 skipped, 1 failed", lines)
+
 
 class TheTwoBundlesTests(unittest.TestCase):
     """One run holds the unit tests and the interface tests; the results name each test's bundle and count each apart."""
@@ -646,7 +671,7 @@ class TheVerdictTests(unittest.TestCase):
     def test_a_run_stopped_at_its_limit_fails(self):
         passed, reasons = self.judge(PASSED_LOG, status=-15, timed_out=True)
         self.assertFalse(passed)
-        self.assertEqual(reasons, ["the run was stopped at its time limit"])
+        self.assertEqual(reasons, ["the run was cut off at its time limit"])
 
 
 class TheVerdictOfTwoBundlesTests(unittest.TestCase):
@@ -690,6 +715,15 @@ class TheVerdictOfTwoBundlesTests(unittest.TestCase):
         passed, reasons = self.judge(log)
         self.assertFalse(passed)
         self.assertIn("0 unit tests (TextMouthiOSTests) results came back, and the classes asked for hold 3", reasons)
+        self.assertIn("runner failure: all 3 unit tests (TextMouthiOSTests) went unrun", reasons)
+
+    def test_unrun_unit_tests_with_coresimulator_exception_report_runner_failure_and_exception_line(self):
+        # TL68 (run 49049002238): xcodebuild died in CoreSimulator before any unit test ran, while interface tests passed.
+        exc_line = "Uncaught Exception: Invalid parameter not satisfying: devicePair"
+        log = exc_line + "\n" + "".join(line for line in self.PASSING.splitlines(True) if "TextMouthiOSTests" not in line)
+        passed, reasons = self.judge(log, status=-6)
+        self.assertFalse(passed)
+        self.assertIn(f"runner failure: all 3 unit tests (TextMouthiOSTests) went unrun: {exc_line}", reasons)
 
     def test_a_bundle_that_was_not_asked_for_is_not_missed(self):
         only_ui = "".join(line for line in self.PASSING.splitlines(True) if "TextMouthiOSTests" not in line)
@@ -1626,8 +1660,11 @@ class SettingUpTheSimulatorTests(unittest.TestCase):
             return {"devices": {self.RUNTIME["identifier"]: [{"name": "iPhone 17", "udid": "OLDUDID", "isAvailable": True}]}}
 
         log = io.StringIO()
-        with mock.patch.object(uitests, "simctl", fake_simctl), mock.patch.object(uitests, "simctl_json", fake_json):
+        waited = []
+        with mock.patch.object(uitests, "simctl", fake_simctl), mock.patch.object(uitests, "simctl_json", fake_json), \
+                mock.patch.object(uitests, "wait_for_boot_retry", waited.append):
             udid, sentence = uitests.ready_simulator(log, quiet=True)
+        self.assertEqual(waited, [], "a timed-out boot makes a new device instead of waiting to retry the same one")
         self.assertEqual(udid, "NEWUDID")
         self.assertIn("NEWUDID", sentence)
         self.assertEqual(log.getvalue().count("QUIET_SERVICES asked for: 14 idle services off from the boot on"), 2,
@@ -1664,6 +1701,53 @@ class SettingUpTheSimulatorTests(unittest.TestCase):
         self.assertIsInstance(failure, uitests.SimulatorFailure)
         self.assertIn("could not make an iPhone 17", str(failure))
 
+    def test_device_pairs_are_unpaired_with_a_timeout_before_booting(self):
+        # TL68: remove simulator device pairs before the first xcodebuild, with a time limit on each simctl call.
+        calls = []
+
+        def fake_simctl(*args, timeout=0, tolerate_timeout=False):
+            calls.append((args, timeout, tolerate_timeout))
+            if args == ("list", "pairs", "-j"):
+                return mock.Mock(stdout=json.dumps({"pairs": {"PAIR-B": {}, "PAIR-A": {}}}), stderr="", returncode=0)
+            return mock.Mock(stdout="ok", stderr="", returncode=0)
+
+        def fake_json(*args):
+            return {"runtimes": [self.RUNTIME]} if args[0] == "runtimes" else {
+                "devices": {self.RUNTIME["identifier"]: [{"name": "iPhone 17", "udid": "OLDUDID", "isAvailable": True}]}}
+
+        log = io.StringIO()
+        with mock.patch.object(uitests, "simctl", fake_simctl), mock.patch.object(uitests, "simctl_json", fake_json):
+            udid, _ = uitests.ready_simulator(log)
+        self.assertEqual(udid, "OLDUDID")
+        pair_calls = [(a, t, tol) for a, t, tol in calls if a[:2] == ("list", "pairs") or a[0] == "unpair"]
+        self.assertEqual(pair_calls, [
+            (("list", "pairs", "-j"), uitests.PAIR_SIMCTL_SECONDS, True),
+            (("unpair", "PAIR-A"), uitests.PAIR_SIMCTL_SECONDS, True),
+            (("unpair", "PAIR-B"), uitests.PAIR_SIMCTL_SECONDS, True),
+        ])
+        names = [a[0] for a, _, _ in calls]
+        self.assertLess(names.index("unpair"), names.index("bootstatus"))
+        self.assertIn("UNPAIR_PAIRS removed 2 of 2 device pair(s)", log.getvalue())
+
+    def test_unpair_failure_is_logged_and_setup_goes_on(self):
+        # TL68: if listing or unpairing pairs fails or times out, log it and still boot the simulator.
+        def fake_simctl(*args, timeout=0, tolerate_timeout=False):
+            if args == ("list", "pairs", "-j"):
+                return mock.Mock(stdout=json.dumps({"pairs": {"PAIR-1": {}, "PAIR-2": {}}}), stderr="", returncode=0)
+            if args == ("unpair", "PAIR-1"):
+                return mock.Mock(stdout="", stderr="simctl unpair did not finish in 30 seconds", returncode=124)
+            return mock.Mock(stdout="ok", stderr="", returncode=0)
+
+        def fake_json(*args):
+            return {"runtimes": [self.RUNTIME]} if args[0] == "runtimes" else {
+                "devices": {self.RUNTIME["identifier"]: [{"name": "iPhone 17", "udid": "OLDUDID", "isAvailable": True}]}}
+
+        log = io.StringIO()
+        with mock.patch.object(uitests, "simctl", fake_simctl), mock.patch.object(uitests, "simctl_json", fake_json):
+            udid, _ = uitests.ready_simulator(log)
+        self.assertEqual(udid, "OLDUDID")
+        self.assertIn("UNPAIR_PAIRS removed 1 of 2 device pair(s)", log.getvalue())
+
     def test_no_ios_runtime_is_a_failure(self):
         failure, _, _ = self.run_setup(runtimes=[])
         self.assertIsInstance(failure, uitests.SimulatorFailure)
@@ -1675,6 +1759,128 @@ class SettingUpTheSimulatorTests(unittest.TestCase):
         self.assertIn("did not boot", str(failure))
         self.assertFalse(any(call[0] == "spawn" for call in calls))
         self.assertIn("bootstatus", log)
+
+    def test_a_boot_that_fails_once_shuts_down_waits_and_boots_again(self):
+        # TL103: SimAudioProcessorServices failed after coreaudiod restarted; log diagnostics, shut down, end
+        # CoreSimulatorService, wait 10 s, and boot once more.
+        calls = []
+        steps = []
+        tries = 0
+
+        def fake_simctl(*args, timeout=0, tolerate_timeout=False):
+            nonlocal tries
+            calls.append((args, timeout))
+            if args[0] in ("bootstatus", "shutdown"):
+                steps.append(args[0])
+            if args[0] == "bootstatus":
+                tries += 1
+                if tries == 1:
+                    return mock.Mock(stdout="", stderr="SimAudioProcessorServices failed to create an audio route descriptor", returncode=5)
+                return mock.Mock(stdout="booted on try 2", stderr="", returncode=0)
+            return mock.Mock(stdout="", stderr="", returncode=0)
+
+        def fake_json(*args):
+            if args[0] == "runtimes":
+                return {"runtimes": [self.RUNTIME]}
+            return {"devices": {self.RUNTIME["identifier"]: [{"name": "iPhone 17", "udid": "OLDUDID", "isAvailable": True}]}}
+
+        log = io.StringIO()
+        with mock.patch.object(uitests, "simctl", fake_simctl), mock.patch.object(uitests, "simctl_json", fake_json), \
+                mock.patch.object(uitests, "log_boot_diagnostics", lambda _: steps.append("diag")), \
+                mock.patch.object(uitests, "end_simulator_service", lambda _: steps.append("end_service")), \
+                mock.patch.object(uitests, "wait_for_boot_retry", lambda s: steps.append(("wait", s))):
+            udid, sentence = uitests.ready_simulator(log)
+        self.assertEqual(udid, "OLDUDID")
+        self.assertIn("OLDUDID", sentence)
+        self.assertEqual(steps, ["bootstatus", "diag", "shutdown", "end_service", ("wait", uitests.BOOT_RETRY_WAIT_SECONDS), "bootstatus"])
+        names = [args[0] for args, _ in calls]
+        self.assertNotIn("create", names)
+        self.assertEqual([timeout for args, timeout in calls if args[0] == "bootstatus"],
+                         [uitests.FIRST_BOOT_SECONDS, uitests.BOOT_SECONDS])
+        text = log.getvalue()
+        self.assertIn("SimAudioProcessorServices", text)
+        self.assertIn("booted on try 2", text)
+        self.assertEqual(text.count("$ xcrun simctl bootstatus OLDUDID -b"), 2)
+
+    def test_end_simulator_service_kills_service_and_tolerates_no_process_or_timeout(self):
+        # TL103: sudo killall -9 com.apple.CoreSimulator.CoreSimulatorService runs with a time limit and never raises.
+        import subprocess
+        seen = []
+
+        def fake_run(command, **kwargs):
+            seen.append((command, kwargs.get("timeout")))
+            if len(seen) == 1:
+                return mock.Mock(returncode=1, stdout="", stderr="No matching processes were found\n")
+            raise subprocess.TimeoutExpired(command, kwargs["timeout"])
+
+        log = io.StringIO()
+        REAL_END_SIMULATOR_SERVICE(log, run=fake_run)
+        REAL_END_SIMULATOR_SERVICE(log, run=fake_run)
+        expected = ["sudo", "killall", "-9", uitests.SIMULATOR_SERVICE]
+        self.assertEqual(seen, [(expected, uitests.BOOT_DIAG_SECONDS)] * 2)
+        self.assertIn("-> 1 No matching processes were found", log.getvalue())
+        self.assertIn("-> error:", log.getvalue())
+
+    def test_log_boot_diagnostics_filters_ps_logs_audio_and_never_raises(self):
+        # TL103: diagnostics log CoreSimulator/coreaudiod process ages and SPAudioDataType, each with a time limit.
+        import subprocess
+        seen = []
+
+        def fake_run(command, **kwargs):
+            seen.append((command, kwargs.get("timeout")))
+            if command[0] == "ps":
+                return mock.Mock(returncode=0, stderr="", stdout=(
+                    "  PID     ELAPSED COMM\n"
+                    "  101       04:20 /usr/sbin/coreaudiod\n"
+                    "  202    01:15:00 /Library/Developer/PrivateFrameworks/CoreSimulator.framework/Versions/A/XPCServices/com.apple.CoreSimulator.CoreSimulatorService\n"
+                    "  303       00:05 /usr/bin/python3\n"))
+            return mock.Mock(returncode=0, stderr="", stdout="Audio:\n    Apple Virtual Sound Device:\n      Output Channels: 2\n")
+
+        log = io.StringIO()
+        REAL_LOG_BOOT_DIAGNOSTICS(log, run=fake_run)
+        self.assertEqual(seen, [(["ps", "-axo", "pid,etime,comm"], uitests.BOOT_DIAG_SECONDS),
+                                (["system_profiler", "SPAudioDataType"], uitests.BOOT_DIAG_SECONDS)])
+        text = log.getvalue()
+        self.assertIn("coreaudiod", text)
+        self.assertIn("CoreSimulatorService", text)
+        self.assertNotIn("/usr/bin/python3", text)
+        self.assertIn("Apple Virtual Sound Device", text)
+        # Timeouts or OSErrors in diagnostics are logged and never fail the set-up.
+        err_log = io.StringIO()
+        REAL_LOG_BOOT_DIAGNOSTICS(err_log, run=mock.Mock(side_effect=subprocess.TimeoutExpired(["ps"], 30)))
+        self.assertEqual(err_log.getvalue().count("-> error:"), 2)
+
+    def test_a_boot_that_fails_twice_gives_up_after_one_second_try_and_logs_both(self):
+        # TL103: only one second try; if the second boot fails too, ready_simulator raises and both tries are in the log.
+        calls = []
+        waited = []
+        tries = 0
+
+        def fake_simctl(*args, timeout=0, tolerate_timeout=False):
+            nonlocal tries
+            calls.append(args)
+            if args[0] == "bootstatus":
+                tries += 1
+                return mock.Mock(stdout="", stderr=f"boot failure {tries}", returncode=5)
+            return mock.Mock(stdout="", stderr="", returncode=0)
+
+        def fake_json(*args):
+            if args[0] == "runtimes":
+                return {"runtimes": [self.RUNTIME]}
+            return {"devices": {self.RUNTIME["identifier"]: [{"name": "iPhone 17", "udid": "OLDUDID", "isAvailable": True}]}}
+
+        log = io.StringIO()
+        with mock.patch.object(uitests, "simctl", fake_simctl), mock.patch.object(uitests, "simctl_json", fake_json), \
+                mock.patch.object(uitests, "wait_for_boot_retry", waited.append):
+            with self.assertRaises(uitests.SimulatorFailure) as caught:
+                uitests.ready_simulator(log)
+        self.assertEqual(tries, 2)
+        self.assertEqual(waited, [uitests.BOOT_RETRY_WAIT_SECONDS])
+        self.assertIn("boot failure 2", str(caught.exception))
+        text = log.getvalue()
+        self.assertIn("boot failure 1", text)
+        self.assertIn("boot failure 2", text)
+        self.assertEqual(text.count("$ xcrun simctl bootstatus OLDUDID -b"), 2)
 
     def test_a_different_ios_version_than_the_wanted_one_is_said(self):
         other = {**self.RUNTIME, "identifier": "com.apple.CoreSimulator.SimRuntime.iOS-27-4", "version": "27.4"}
@@ -2099,13 +2305,14 @@ class RunningTheScriptTests(unittest.TestCase):
         status, summary, _ = self.run_main(ready=uitests.SimulatorFailure("the runner has no iOS simulator runtime"))
         self.assertEqual(status, 1)
         self.assertEqual(summary.splitlines()[0], "iOS UI tests: FAILED")
-        self.assertIn("Reason: the simulator could not be made ready: the runner has no iOS simulator runtime", summary)
+        self.assertEqual(summary.splitlines()[1],
+                         "Reason: the simulator could not be made ready: the runner has no iOS simulator runtime: no test was run")
         self.assertIn("simulator set-up failed", (self.out / "ios-ui.log").read_text())
 
     def test_tests_that_outlive_their_limit_are_stopped_and_fail(self):
         status, summary, _ = self.run_main("import time; time.sleep(60)", arguments=("--limit-minutes", "0.01"))
         self.assertEqual(status, 1)
-        self.assertIn("Reason: the run was stopped at its time limit", summary)
+        self.assertIn("Reason: the run was cut off at its time limit", summary)
 
     def test_a_set_up_that_leaves_the_step_too_little_time_fails_at_once_and_says_so(self):
         with mock.patch.object(uitests, "STEP_BUDGET_MINUTES", 3):
@@ -3141,6 +3348,115 @@ class TheVoiceRunTests(unittest.TestCase):
                          "the interface run still follows")
         self.assertIn("FAILED SpeechRenderCompletenessTests.testA (TextMouthiOSTests)", summary)
         self.assertIn("Interface tests (TextMouthiOSUITests): 1 ran, 0 skipped, 0 failed", summary)
+
+
+class StepTimeDivisionTests(unittest.TestCase):
+    """TL97: divide_step_time, per-run limit lines in log and summary, and cut-off reporting."""
+
+    def test_generous_margin_is_kept_when_step_has_plenty_of_room(self):
+        # 5-piece numbers of December 25, 2026: 4.41m unit, 28.60m UI, 1 late run, 51.5m remaining.
+        div = uitests.divide_step_time(4.41 * 60, 28.60 * 60, late_runs=1, remaining_seconds=51.5 * 60)
+        self.assertTrue(div.fits)
+        late_generous = 28.60 * uitests.INTERFACE_TIME_MARGIN + uitests.INTERFACE_RUN_OVERHEAD_MINUTES
+        self.assertAlmostEqual(div.late_kept_minutes, late_generous, places=2)
+        self.assertAlmostEqual(div.unit_minutes, 51.5 - late_generous, places=2)
+        self.assertIn("1.25x margin", div.why)
+
+    def test_generous_margin_gives_way_so_unit_tests_keep_their_time_with_margin(self):
+        # 4-piece numbers of December 25, 2026: 5.52m unit, 35.56m UI, 1 late run, 51.5m remaining.
+        # Old rule left only 3.05m (floored to 5m, cutting off unit tests); new rule gives 5.52 * 1.25 + 1.5 = 8.40m.
+        div = uitests.divide_step_time(5.52 * 60, 35.56 * 60, late_runs=1, remaining_seconds=51.5 * 60)
+        self.assertTrue(div.fits)
+        self.assertAlmostEqual(div.unit_minutes, 5.52 * uitests.UNIT_TIME_MARGIN + uitests.UNIT_RUN_START_MINUTES, places=2)
+        self.assertAlmostEqual(div.late_kept_minutes, 51.5 - div.unit_minutes, places=2)
+        self.assertGreaterEqual(div.late_kept_minutes, 35.56 + uitests.INTERFACE_RUN_OVERHEAD_MINUTES)
+        self.assertIn("estimate with 1.25x margin and their start", div.why)
+
+    def test_two_late_runs_each_keep_their_start_up_and_recorded_time(self):
+        # Piece 3 of 4 on December 25, 2026: 5.51m unit, 31.69m UI + 0.12m voice across 2 late runs (8m start-up).
+        div = uitests.divide_step_time(5.51 * 60, 31.81 * 60, late_runs=2, remaining_seconds=51.5 * 60)
+        self.assertTrue(div.fits)
+        self.assertAlmostEqual(div.unit_minutes, 5.51 * uitests.UNIT_TIME_MARGIN + uitests.UNIT_RUN_START_MINUTES, places=2)
+        self.assertGreaterEqual(div.late_kept_minutes, 31.81 + 2 * uitests.INTERFACE_RUN_OVERHEAD_MINUTES)
+
+    def test_when_even_bare_late_time_leaves_too_little_for_unit_tests_it_does_not_fit(self):
+        # 10m unit (needs 14m with its start-up) with 38m UI + 4m start-up (42m bare) in 51.5m leaves only 9.5m.
+        div = uitests.divide_step_time(10 * 60, 38 * 60, late_runs=1, remaining_seconds=51.5 * 60)
+        self.assertFalse(div.fits)
+        self.assertAlmostEqual(div.unit_minutes, 51.5 - 42.0, places=2)
+        self.assertAlmostEqual(div.late_kept_minutes, 42.0, places=2)
+        self.assertIn("minimum", div.why)
+
+    def test_slow_setup_keeps_least_test_minutes_as_a_floor(self):
+        # Slow set-up leaves only 43m total against 40m bare late need (3m spare < 5m floor).
+        div = uitests.divide_step_time(5 * 60, 36 * 60, late_runs=1, remaining_seconds=43 * 60)
+        self.assertFalse(div.fits)
+        self.assertEqual(div.unit_minutes, uitests.LEAST_TEST_MINUTES)
+        self.assertIn("floor", div.why)
+
+    def test_cut_off_run_reports_missing_tests_and_names_mid_test_as_cut_off_not_crashed(self):
+        log = ("Test Case '-[TextMouthiOSTests.IOSRuntimeTests testA]' started.\n"
+               "Test Case '-[TextMouthiOSTests.IOSRuntimeTests testA]' passed (0.1 seconds).\n"
+               "Test Case '-[TextMouthiOSTests.IOSRuntimeTests testB]' started.\n")
+        parsed = uitests.parse_results(log, ROOT, run_timed_out=True)
+        self.assertEqual(parsed["failures"], [
+            f"FAILED IOSRuntimeTests.testB (TextMouthiOSTests) at (no location): {uitests.CUT_OFF}"])
+        self.assertNotIn("crash", parsed["failures"][0].lower())
+        passed, reasons = uitests.judge(-15, True, log, parsed, expected_by_bundle={"TextMouthiOSTests": 5})
+        self.assertFalse(passed)
+        self.assertEqual(reasons[0], "the run was cut off at its time limit (3 test(s) had not run)")
+
+    def test_log_and_summary_hold_one_limit_line_per_run_and_distinguish_cut_off_from_crash(self):
+        # Run a two-run job (unit + interface) where the unit run is cut off mid-test and the interface run passes.
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            out = root / "out"
+            out.mkdir()
+            (out / "ios-summary.txt").write_text("iOS build: PASSED\n", encoding="utf-8")
+            (root / ".github").mkdir()
+            (root / ".github" / "test-request.json").write_text(
+                json.dumps({"classes": ["IOSRuntimeTests", "ReaderUITests"]}), encoding="utf-8")
+            (root / "TextMouthiOSTests").mkdir()
+            (root / "TextMouthiOSTests" / "IOSRuntimeTests.swift").write_text(
+                "final class IOSRuntimeTests: XCTestCase {\n"
+                "    func testA() {}\n    func testB() {}\n    func testC() {}\n}\n", encoding="utf-8")
+            (root / "TextMouthiOSUITests").mkdir()
+            (root / "TextMouthiOSUITests" / "ReaderUITests.swift").write_text(
+                "final class ReaderUITests: TextMouthUITestCase {\n    func testOpen() {}\n}\n", encoding="utf-8")
+            calls = []
+
+            def fake_run_tests(command, log, limit_minutes, request=None):
+                calls.append(limit_minutes)
+                if len(calls) == 1:
+                    log.write("Test Case '-[TextMouthiOSTests.IOSRuntimeTests testA]' passed (0.1 seconds).\n"
+                              "Test Case '-[TextMouthiOSTests.IOSRuntimeTests testB]' started.\n")
+                    log.flush()
+                    return -15, True
+                log.write("Test Case '-[TextMouthiOSUITests.ReaderUITests testOpen]' passed (1.0 seconds).\n"
+                          "** TEST EXECUTE SUCCEEDED **\n")
+                log.flush()
+                return 0, False
+
+            with mock.patch.dict(os.environ, {"GITHUB_ACTIONS": "true"}), \
+                    mock.patch.object(uitests, "ROOT", root), \
+                    mock.patch.object(uitests, "ready_simulator", return_value=("U", "iPhone 17")), \
+                    mock.patch.object(uitests, "run_tests", fake_run_tests), \
+                    contextlib.redirect_stdout(io.StringIO()):
+                code = uitests.main(["--out", "out"])
+            self.assertEqual(code, 1)
+            log_text = (out / "ios-ui.log").read_text(encoding="utf-8")
+            summary = (out / "ios-ui-summary.txt").read_text(encoding="utf-8")
+            # One limit line per run in both the log and the summary.
+            self.assertEqual(len(re.findall(r"^RUN_LIMIT ", log_text, re.M)), 2)
+            self.assertIn("RUN_LIMIT unit tests:", log_text)
+            self.assertIn("RUN_LIMIT interface tests:", log_text)
+            self.assertIn("RUN_CUT_OFF unit tests:", log_text)
+            self.assertIn("Limit (unit tests):", summary)
+            self.assertIn("Limit (interface tests):", summary)
+            # Mid-test cut-off is named as cut off (not crashed), and the missing count (1 of 3) is reported.
+            self.assertIn(f"FAILED IOSRuntimeTests.testB (TextMouthiOSTests) at (no location): {uitests.CUT_OFF}", summary)
+            self.assertNotIn("crashed", summary)
+            self.assertIn("Reason: the run was cut off at its time limit (1 test(s) had not run)", summary)
 
 
 if __name__ == "__main__":

@@ -9,10 +9,9 @@ import Foundation
 /// reader follows:
 /// - a slide is numbered by its place, hidden slides counted, and a hidden
 ///   slide is kept in the deck and marked, for the writer to leave out;
-/// - a body placeholder's paragraphs are list items when they look like a
-///   list (two or more, or an indented one) unless a paragraph says of
-///   itself that it has no bullet; any other text's paragraphs are list
-///   items only when they say so;
+/// - a paragraph is a list item when it has a bullet, as it says of itself
+///   or else as the master its slide follows says of its kind of text and
+///   level;
 /// - a table is its rows, and a shape without words its description;
 /// - the notes are plain paragraphs.
 ///
@@ -62,7 +61,7 @@ package enum LegacyPowerPointSlides {
             deck.slides.append(Slide(
                 number: slide.number, isHidden: slide.isHidden, title: title,
                 blocks: try slide.elements.flatMap { try blocks(of: $0, budget: budget) },
-                notes: try slide.notes.map { try paragraph($0, bulletedByDefault: false, budget: budget) }
+                notes: try slide.notes.map { try paragraph($0, budget: budget) }
             ))
         }
         return deck
@@ -73,11 +72,8 @@ package enum LegacyPowerPointSlides {
     /// The blocks `element` reads as.
     private static func blocks(of element: LegacyPowerPointDeck.Element, budget: SlideReadingBudget) throws -> [SlideBlock] {
         switch element {
-        case .text(let kind, let paragraphs):
-            // Where bullets are the default, paragraphs that say nothing of
-            // bullets read as a list when they look like one.
-            let looksLikeList = SlideParagraph.looksLikeList(levels: paragraphs.lazy.map(\.level))
-            return try paragraphs.map { try paragraph($0, bulletedByDefault: kind == .body && looksLikeList, budget: budget) }
+        case .text(_, let paragraphs):
+            return try paragraphs.map { try paragraph($0, budget: budget) }
         case .table(let rows):
             for row in rows { try row.forEach(budget.spend(text:)) }
             return [.table(rows: rows)]
@@ -87,13 +83,13 @@ package enum LegacyPowerPointSlides {
         }
     }
 
-    /// `paragraph` as a block: a list item when it says so itself, or else
-    /// when `bulletedByDefault` says so.
+    /// `paragraph` as a block: a list item when the file says it has a
+    /// bullet. Nothing is guessed from its words or its place.
     private static func paragraph(
-        _ paragraph: LegacyPowerPointDeck.Paragraph, bulletedByDefault: Bool, budget: SlideReadingBudget
+        _ paragraph: LegacyPowerPointDeck.Paragraph, budget: SlideReadingBudget
     ) throws -> SlideBlock {
         try budget.spend(text: paragraph.text)
-        let isListItem = paragraph.hasBullet ?? bulletedByDefault
+        let isListItem = paragraph.hasBullet ?? false
         return .paragraph(SlideParagraph(text: paragraph.text, level: paragraph.level, list: isListItem ? .bulleted : .none))
     }
 }

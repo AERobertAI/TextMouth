@@ -1250,6 +1250,9 @@ enum BookExportService {
     /// hears how many files are done after each one, out of how many. Runs
     /// on the caller's thread: call it off the main thread.
     ///
+    /// `chapters` hears, inside a text conversion of several chapters, how far
+    /// through them the file under way is (DR23), on the walk's own thread.
+    ///
     /// `speech` is what a speech conversion (FMT43) runs with: the
     /// synthesizer, the voice lookup, the power assertion, the disk checks,
     /// and the folder its spoken chapters are kept in, and where its progress
@@ -1282,6 +1285,7 @@ enum BookExportService {
         access: MaintenanceFileAccess = .live,
         cancellation: BookExportCancellation? = nil,
         progress: (@Sendable (_ done: Int, _ total: Int) -> Void)? = nil,
+        chapters: (@Sendable (BookExportProgress) -> Void)? = nil,
         speech: SpeechExportContext = .live,
         delivery: BookExportDelivery = .standard,
         memoryGuard: BookExportMemoryGuard? = nil,
@@ -1300,6 +1304,8 @@ enum BookExportService {
         // question uses to say whether more such chapters may follow.
         let textFilesAfter = Self.textFileCounts(after: files)
         for (number, planned) in files.enumerated() {
+            // What the walk of a text conversion tells, as this file's progress.
+            let chapterReached = chapters.map { Self.chapterReport(ofFile: number, of: files.count, to: $0) }
             if token.isCancelled {
                 outcome.wasCancelled = true
                 break
@@ -1312,6 +1318,7 @@ enum BookExportService {
                 delivery: delivery,
                 memoryGuard: memoryGuard,
                 deepChapters: questioner?.decider(for: planned.book, filesAfter: textFilesAfter[number]),
+                chapterReached: chapterReached,
                 into: &outcome
             )
             // A Stop pressed during this file ended it, and the export too.
@@ -1320,6 +1327,17 @@ enum BookExportService {
         }
         logOutcome(outcome, offers: offers)
         return outcome
+    }
+
+    /// A walk's chapter report that tells `report` how far the export of
+    /// `total` files is while file number `done` is walked (DR23).
+    private static func chapterReport(
+        ofFile done: Int, of total: Int, to report: @escaping @Sendable (BookExportProgress) -> Void
+    ) -> ExportChapterReport {
+        { chaptersDone, chapters in
+            let chapter = BookExportChapter(done: chaptersDone, total: chapters)
+            report(BookExportProgress(done: done, total: total, chapter: chapter))
+        }
     }
 
     /// For each of `files`, how many files after it are text conversions,
@@ -1356,6 +1374,7 @@ enum BookExportService {
         delivery: BookExportDelivery,
         memoryGuard: BookExportMemoryGuard?,
         deepChapters: ExportDeepChapterDecider?,
+        chapterReached: ExportChapterReport?,
         into outcome: inout BookExportOutcome
     ) {
         let source = planned.file.source.url
@@ -1405,7 +1424,8 @@ enum BookExportService {
                     delivery: delivery,
                     memoryGuard: memoryGuard,
                     textBytes: planned.file.byteCount,
-                    deepChapters: deepChapters
+                    deepChapters: deepChapters,
+                    chapterReached: chapterReached
                 )
                 missingPictures = pictures?.missing
             }
@@ -1475,7 +1495,8 @@ enum BookExportService {
         delivery: BookExportDelivery,
         memoryGuard: BookExportMemoryGuard?,
         textBytes: Int64,
-        deepChapters: ExportDeepChapterDecider?
+        deepChapters: ExportDeepChapterDecider?,
+        chapterReached: ExportChapterReport?
     ) throws {
         // A chapter list is made from the book's audio and its record, never
         // from the audio's bytes, which are not read whole.
@@ -1512,7 +1533,8 @@ enum BookExportService {
                 options: text.walkOptions,
                 pictures: pictures?.picture(at:),
                 deepChapters: deepChapters,
-                cancellation: cancellation
+                cancellation: cancellation,
+                chapterReached: chapterReached
             )
             try writeThroughScratchFile(to: target, cancellation: cancellation, delivery: delivery) { scratch in
                 try text.write(document, to: scratch, cancellation: cancellation)
@@ -1964,9 +1986,9 @@ enum BookExportService {
 
 // MARK: - Unique Names
 
-/// The names an export plan has taken in each folder, so no two files, and
+/// The names an export has taken in each folder, so no two files, and
 /// no file and anything already there, share a name.
-private struct UniqueNames {
+struct UniqueNames {
     /// Whether something is already at a URL.
     let fileExists: (URL) -> Bool
     /// The names taken in each folder, by the folder's path, lowercased:

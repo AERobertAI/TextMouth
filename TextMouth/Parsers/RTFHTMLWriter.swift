@@ -82,9 +82,22 @@ package enum RTFHTMLWriter {
     private struct BlockWriter {
         /// Whether page-break spans are written.
         let writesPages: Bool
-        /// The lists open now, outermost first: `true` for an `ol`. Each has
-        /// an item open.
-        private var openLists: [Bool] = []
+        /// A list that is open: whether it is an `ol`, and the number its
+        /// next item has when it counts on.
+        private struct OpenList {
+            let numbered: Bool
+            var next: Int
+
+            /// The tags that close the list and the item open in it.
+            var closing: String { numbered ? "</li>\n</ol>\n" : "</li>\n</ul>\n" }
+        }
+
+        /// The lists open now, outermost first. Each has an item open.
+        private var openLists: [OpenList] = []
+        /// The pictures alone in their paragraphs since the last item, as
+        /// HTML. They are part of that item when another follows, so that the
+        /// numbers go on after them, and otherwise stand after the list.
+        private var picturesAfterItem = ""
 
         init(writesPages: Bool) {
             self.writesPages = writesPages
@@ -96,53 +109,75 @@ package enum RTFHTMLWriter {
                 writeListItem(paragraph, level: level, numbered: numbered, to: &output)
                 return
             }
+            if case .paragraph(let paragraph) = block {
+                write(paragraph, to: &output)
+                output += "\n"
+                return
+            }
             closeLists(in: &output)
             switch block {
-            case .paragraph(let paragraph):
-                output += "<p>\(inline(paragraph, emphasis: true))</p>\n"
             case .heading(let paragraph, let level):
                 // A heading is already emphasized: its words carry none.
                 let tag = "h\(min(max(level, 1), 6))"
                 output += "<\(tag)>\(inline(paragraph, emphasis: false))</\(tag)>\n"
             case .table(let table):
                 write(table, to: &output)
-            case .listItem:
+            case .paragraph, .listItem:
                 break
+            }
+        }
+
+        /// Writes a paragraph that is no item of a list, which ends the lists
+        /// open unless it holds pictures alone.
+        private mutating func write(_ paragraph: RTFParagraph, to output: inout String) {
+            let html = "<p>\(inline(paragraph, emphasis: true))</p>"
+            if !openLists.isEmpty, paragraph.isPicturesAlone {
+                picturesAfterItem += html
+            } else {
+                closeLists(in: &output)
+                output += html
             }
         }
 
         /// Writes a list item at `level`, opening, closing, or continuing
         /// lists so that the item is at that depth. A list cannot start
         /// deeper than one level below the open one, so a document that
-        /// begins at level 3 gets a list at level 0.
+        /// begins at level 3 gets a list at level 0. A numbered item whose
+        /// own number is not the next of the open list begins a new one.
         private mutating func writeListItem(_ paragraph: RTFParagraph, level: Int, numbered: Bool, to output: inout String) {
+            output += picturesAfterItem
+            picturesAfterItem = ""
             let depth = min(max(level, 0), openLists.count)
             // Close the lists deeper than the item's.
             while openLists.count > depth + 1 {
-                output += openLists.removeLast() ? "</li>\n</ol>\n" : "</li>\n</ul>\n"
+                output += openLists.removeLast().closing
             }
-            if openLists.count == depth + 1 {
-                if openLists[depth] == numbered {
-                    // The next item of the same list.
-                    output += "</li>\n"
-                } else {
-                    // The kind of list changed: a new list begins.
-                    output += openLists.removeLast() ? "</li>\n</ol>\n" : "</li>\n</ul>\n"
-                    output += numbered ? "<ol>\n" : "<ul>\n"
-                    openLists.append(numbered)
-                }
+            let open = openLists.count > depth ? openLists[depth] : nil
+            if let open, open.numbered == numbered, !numbered || (paragraph.listNumber ?? open.next) == open.next {
+                // The next item of the same list.
+                output += "</li>\n"
+                openLists[depth].next += 1
             } else {
-                output += numbered ? "<ol>\n" : "<ul>\n"
-                openLists.append(numbered)
+                // The first list at this depth, or another in place of one
+                // of the other kind or with another count.
+                if let open {
+                    openLists.removeLast()
+                    output += open.closing
+                }
+                let start = paragraph.listNumber ?? 1
+                openLists.append(OpenList(numbered: numbered, next: start + 1))
+                output += !numbered ? "<ul>\n" : start == 1 ? "<ol>\n" : "<ol start=\"\(start)\">\n"
             }
             output += "<li>\(inline(paragraph, emphasis: true))"
         }
 
-        /// Closes every list open.
+        /// Closes every list open, and writes the pictures that stand after it.
         mutating func closeLists(in output: inout String) {
-            while let numbered = openLists.popLast() {
-                output += numbered ? "</li>\n</ol>\n" : "</li>\n</ul>\n"
+            while let list = openLists.popLast() {
+                output += list.closing
             }
+            output += picturesAfterItem
+            picturesAfterItem = ""
         }
 
         /// Writes a table: a cell holds a paragraph for each of its own, and
@@ -170,8 +205,7 @@ package enum RTFHTMLWriter {
                 if let item = paragraph.listItem {
                     cellWriter.writeListItem(paragraph, level: item.level, numbered: item.numbered, to: &markup)
                 } else {
-                    cellWriter.closeLists(in: &markup)
-                    markup += "<p>\(inline(paragraph, emphasis: true))</p>"
+                    cellWriter.write(paragraph, to: &markup)
                 }
             }
             cellWriter.closeLists(in: &markup)
@@ -183,9 +217,16 @@ package enum RTFHTMLWriter {
         /// as `br`, and the page breaks as spans when pages are written.
         private func inline(_ paragraph: RTFParagraph, emphasis: Bool) -> String {
             var html = ""
+            // The last character written, so that a picture's words and the
+            // words beside it stay apart, and whether a picture was last.
+            var last: Unicode.Scalar?
+            var followsPicture = false
             for part in paragraph.inlines {
                 switch part {
                 case .text(let words, let bold, let italic, _):
+                    if followsPicture, let first = words.first, first.isLetter || first.isNumber { html += " " }
+                    followsPicture = false
+                    last = words.unicodeScalars.last ?? last
                     let escaped = XMLEscaping.text(words)
                     // White space alone carries no emphasis: it would add a
                     // mark that holds nothing.
@@ -200,6 +241,15 @@ package enum RTFHTMLWriter {
                     html += marked
                 case .lineBreak:
                     html += "<br>"
+                    last = nil
+                    followsPicture = false
+                case .picture(let words):
+                    // The note at one without a description brings its own spaces.
+                    let isDescribed = !PictureMarkdown.isUnsaid(words)
+                    if isDescribed, let last, !last.properties.isWhitespace { html += " " }
+                    html += PictureMarkdown.element(words)
+                    if isDescribed { last = nil }
+                    followsPicture = isDescribed
                 case .pageBreak(let number):
                     if writesPages { html += RTFHTMLWriter.pageBreakSpan(number) }
                 }

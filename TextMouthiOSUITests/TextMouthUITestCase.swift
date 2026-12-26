@@ -188,14 +188,30 @@ class TextMouthUITestCase: XCTestCase {
         return button
     }
 
-    /// Taps `button`, the reader's Show text as, and waits for its value to
-    /// become `value`.
+    /// Shows the reader's text as formatted text, one page at a time with
+    /// `byPage` (Show text by, FR95), and waits for its words.
+    func showFormattedText(byPage: Bool = false, in app: XCUIApplication) throws {
+        try press(try showTextAsButton(in: app), expecting: "Formatted text", in: app)
+        if byPage {
+            let amount = app.buttons["Show text by"]
+            XCTAssertTrue(amount.appears(within: Self.patience), "No Show text by for a book of pages:\n\(app.debugDescription)")
+            XCTAssertEqual(amount.value as? String, "Chapter")
+            try press(amount, expecting: "Page", in: app)
+        }
+        XCTAssertTrue(
+            app.webViews.firstMatch.staticTexts.firstMatch.waitForExistence(timeout: Self.patience),
+            "The formatted text holds no words:\n\(app.debugDescription)"
+        )
+    }
+
+    /// Taps `button`, the reader's Show text as or Show text by, and waits for
+    /// its value to become `value`.
     func press(_ button: XCUIElement, expecting value: String, in app: XCUIApplication) throws {
         button.tap()
         let changed = XCTNSPredicateExpectation(predicate: NSPredicate(format: "value == %@", value), object: button)
         XCTAssertEqual(
             XCTWaiter().wait(for: [changed], timeout: Self.patience), .completed,
-            "Show text as never said \(value); it says \(String(describing: button.value)):\n\(app.debugDescription)"
+            "\(button) never said \(value); it says \(String(describing: button.value)):\n\(app.debugDescription)"
         )
     }
 
@@ -209,6 +225,11 @@ class TextMouthUITestCase: XCTestCase {
     }
 
     // MARK: - Searching Until Something Shows (Q64)
+
+    /// The button whose label begins with `start`: a row says more than its title.
+    func button(beginning start: String, in app: XCUIApplication) -> XCUIElement {
+        app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", start)).firstMatch
+    }
 
     /// Does `step` until `holds`, at most `turns` times, and returns whether `holds` held at the end. `holds` is asked
     /// before each step and once after the last, and never again once it has held. Use it for every search that swipes,
@@ -332,6 +353,19 @@ class TextMouthUITestCase: XCTestCase {
         XCTAssertTrue(isEmpty, "Command-A and Delete, pressed \(presses) times, left text in the \(name):\n\(app.debugDescription)")
         field.typeText(text)
         XCTAssertEqual(field.value as? String, text, "The \(name) does not hold what was typed, and that alone")
+    }
+
+    /// Presses `key` with Command, where it may be the launch's first Command key and the system has it too, as it has
+    /// Command-B (Bold). Command-Y, which neither the app nor the system uses, goes first.
+    ///
+    /// UIKit may tell the system an app's key commands only when Command first goes down. Until then a key that is also a
+    /// command of the system's own goes there, and the app never hears of it. XCTest presses the letter 1 ms after Command,
+    /// and the commands came 3 ms after the letter: in merged-iphone-1 (December 25, 2026) the simulator's log shows
+    /// two tests' Command-B go to SpringBoard. Fingers are far slower than that. Launches before the simulator's first
+    /// Command key had told theirs at once, so whether such a test passed hung on the tests before it.
+    func typeCommandKey(_ key: String, in app: XCUIApplication) {
+        app.typeKey("y", modifierFlags: .command)
+        app.typeKey(key, modifierFlags: .command)
     }
 
     /// Makes an empty folder named `name` through the New Folder sheet, and
@@ -721,9 +755,11 @@ class TextMouthUITestCase: XCTestCase {
     /// The screen under a sheet may still be in the tree before it, and a
     /// control there can share the sheet's name ("Bookmarks", "Navigation
     /// unit"), but that is a button: the last titled element that isn't one
-    /// is where the sheet begins.
-    func elementsOfSheet(titled title: String, in app: XCUIApplication) throws -> [Element] {
-        let elements = try elementsInOrder(of: app)
+    /// is where the sheet begins. A sheet longer than the screen is read to
+    /// its end with `scrolling` (`elementsScrolling`), which leaves it there:
+    /// a list makes no row that is far below the screen.
+    func elementsOfSheet(titled title: String, scrolling: Bool = false, in app: XCUIApplication) throws -> [Element] {
+        let elements = try scrolling ? elementsScrolling(in: app) : elementsInOrder(of: app)
         guard let start = elements.lastIndex(where: { $0.label == title && $0.type != .button }) else {
             XCTFail("No navigation bar titled \"\(title)\" in: \(elements.map(\.label).joined(separator: " | "))")
             return []
@@ -968,9 +1004,10 @@ class TextMouthUITestCase: XCTestCase {
         /// The Sleep Timer sheet's custom minutes field.
         static let sleepTimerField = swiftUITextField("Custom minutes")
 
-        /// Book Information's fields: title, author, publisher, and date (a
-        /// hand-edited field's label goes on, so each is matched by its start).
-        static let bookInformationFields = ["Book title", "Author", "Publisher", "Publication date"]
+        /// Book Information's fields: title, author, series, its number,
+        /// publisher, and date (a hand-edited field's label goes on, so each
+        /// is matched by its start).
+        static let bookInformationFields = ["Book title", "Author", "Series", "Number in Series", "Publisher", "Publication date"]
             .map { swiftUITextField($0, labelIsPrefix: true) }
 
         /// The Search in Book sheet's field.

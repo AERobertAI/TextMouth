@@ -36,7 +36,7 @@ It is the Mac's sheet, and the feed's folder goes in the folder the Library was 
 
 - Choose Book Info on a downloaded episode's or article's row, or in the reader's Book Actions.
   As on the Mac, Book Information shows the details from the feed under a line explaining how Move to Library… makes the item a book you can edit.
-- Look for [Kept Copies](book-information.md#kept-copies-on-the-iphone) here if TextMouth saved an earlier text.
+- Look for [Kept Copies](kept-copies.md) here if TextMouth saved an earlier text.
 - There are no fields to edit, no Save, and no switches to write an EPUB file or keep the book on all devices.
   Done or VoiceOver's two-finger scrub closes the sheet.
 - In the reader, Book Info is an item of the Book Actions menu for every book, an episode or article included.

@@ -328,11 +328,11 @@ final class PhoneTextRulesModelTests: XCTestCase {
 
     // MARK: - Where the Rules Are Kept
 
-    /// Text rules stay on each device: the rules file is in the data
-    /// directory itself, outside the folder of this device's sync files,
-    /// and outside the library folder. On the iPhone the data directory is
-    /// in Application Support, which the Files app and iCloud Drive never
-    /// show.
+    /// The sync carries the rules, one by one (FR117, `SyncRules`), and never
+    /// their file, which is this device's own: it is in the data directory
+    /// itself, outside the folder of this device's sync files, and outside
+    /// the library folder. On the iPhone the data directory is in Application
+    /// Support, which the Files app and iCloud Drive never show.
     func testTheRulesFileIsOutsideWhatSyncCarries() {
         let rules = TextMouthPaths.substitutionsFile.standardizedFileURL
         XCTAssertEqual(rules.deletingLastPathComponent().path, TextMouthPaths.root.standardizedFileURL.path)

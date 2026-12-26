@@ -104,15 +104,15 @@ final class PhoneAudioEditorHub: ObservableObject, AudioEditorWindowing {
     enum Alert: Identifiable, Equatable {
         /// Why the editor couldn't open, with OK.
         case failure(String)
-        /// Whether to start the book's edit history over, with Start Over
+        /// Whether to start the book's edits over, and why, with Start Over
         /// and Cancel.
-        case startOver(bookTitle: String)
+        case startOver(bookTitle: String, reason: AudioEditorLauncher.StartOverReason)
 
         /// One alert at a time, told apart by what it says.
         var id: String {
             switch self {
             case .failure(let message): return "failure-\(message)"
-            case .startOver(let title): return "startOver-\(title)"
+            case .startOver(let title, let reason): return "startOver-\(title)-\(reason)"
             }
         }
 
@@ -121,7 +121,7 @@ final class PhoneAudioEditorHub: ObservableObject, AudioEditorWindowing {
         var title: String {
             switch self {
             case .failure: return AudioEditorWording.openFailedTitle
-            case .startOver(let bookTitle): return AudioEditorWording.historyUnusableQuestion(book: bookTitle)
+            case .startOver(let bookTitle, let reason): return reason.question(book: bookTitle)
             }
         }
 
@@ -130,7 +130,7 @@ final class PhoneAudioEditorHub: ObservableObject, AudioEditorWindowing {
         var message: String {
             switch self {
             case .failure(let message): return message
-            case .startOver: return AudioEditorWording.historyUnusableExplanation
+            case .startOver(_, let reason): return reason.explanation
             }
         }
     }
@@ -301,13 +301,13 @@ final class PhoneAudioEditorHub: ObservableObject, AudioEditorWindowing {
         tracksAsked = []
     }
 
-    /// Asks whether to start `book`'s edit history over, in an alert.
-    func confirmStartOver(for book: Book) async -> Bool {
+    /// Asks whether to start `book`'s edits over, for `reason`, in an alert.
+    func confirmStartOver(for book: Book, reason: AudioEditorLauncher.StartOverReason) async -> Bool {
         answerStartOver(false)
         startOverQuestions += 1
         return await withCheckedContinuation { continuation in
             startOverAnswer = continuation
-            alert = .startOver(bookTitle: book.title)
+            alert = .startOver(bookTitle: book.title, reason: reason)
         }
     }
 
@@ -548,6 +548,40 @@ final class PhoneAudioEditorHub: ObservableObject, AudioEditorWindowing {
         return true
     }
 
+    // MARK: - The Lock Screen and Headphones
+
+    /// What carries out the system's media command `request`, from the lock
+    /// screen, Control Center, headphones, or AirPods, in the open editor:
+    /// Play, Pause, and Play/Pause are then its sound's and no book's
+    /// (question 37, the user's answer of November 29, 2026). Nil leaves the
+    /// command to the reader: the skip and track commands always, as the
+    /// question named Play alone, and everything with no editor open.
+    func action(for request: RemoteMediaCommandRequest) -> (@MainActor @Sendable () -> Void)? {
+        switch request {
+        case .play, .pause, .togglePlayPause:
+            guard screen != nil else { return nil }
+            return { [weak self] in self?.carryOut(request) }
+        case .skipForward, .skipBackward, .nextTrack, .previousTrack:
+            return nil
+        }
+    }
+
+    /// Carries out `request`, which the editor took (`action(for:)`). What the
+    /// editor plays or records is ended by Pause and by Play/Pause, as its
+    /// own Play/Pause ends it, under a sheet too, where Apply Filter's
+    /// preview plays; Play leaves it as it is. In silence Play and
+    /// Play/Pause act as the magic tap does, and Pause does nothing. An
+    /// editor closed since the command came does nothing with it.
+    private func carryOut(_ request: RemoteMediaCommandRequest) {
+        guard let model = screen?.model else { return }
+        // Stop is offered just while something plays or a punch-in is under way.
+        if model.canPerform(.editorStop) {
+            if request != .play { perform(.editorPlayPause) }
+        } else if request != .pause {
+            _ = performMagicTap()
+        }
+    }
+
     /// The editor began or ended an edit, a save, or an export: the app is
     /// held running through it, so a save goes on when the phone is locked.
     private func workingChanged(to isWorking: Bool) {
@@ -622,8 +656,8 @@ final class PhoneAudioEditorHub: ObservableObject, AudioEditorWindowing {
     }
 
     /// The app left the foreground: audio the editor plays is paused where
-    /// it is, since the editor has no controls on the lock screen and the
-    /// audio session is let go there while no book plays.
+    /// it is, since the audio session is let go there while no book plays. A
+    /// Play from the lock screen or a headset plays it on (`carryOut(_:)`).
     func appLeftForeground() {
         guard let model = screen?.model, model.punchIn == nil else { return }
         if model.isPlaying {
@@ -652,7 +686,7 @@ extension AudioEditorLauncher.Services {
         AudioEditorLauncher.Services(
             readTracks: { try AudioEditorTracks.of($0) },
             chooseTrack: { [weak hub] book, tracks, _ in await hub?.chooseTrack(of: book, among: tracks) },
-            confirmStartOver: { [weak hub] book, _ in await hub?.confirmStartOver(for: book) ?? false },
+            confirmStartOver: { [weak hub] book, reason, _ in await hub?.confirmStartOver(for: book, reason: reason) ?? false },
             closeReader: { [weak hub] bookID in hub?.closeReader(bookID) },
             openSession: { bookID, audioFile, library, startingOver in
                 try await AudioEditSession.open(bookID: bookID, audioFile: audioFile, in: library, startingOver: startingOver)

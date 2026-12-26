@@ -118,14 +118,15 @@ final class RecentlyDeletedBooks: ObservableObject {
 
 extension LibraryViewModel {
     /// A legacy package can still have two owners if launch could not
-    /// separate it. Moving either row would strand the other. Check once
-    /// per batch, including packages belonging to an unreadable row.
-    func sharedPhonePackages() -> Set<String> {
-        guard recentlyDeleted != nil else { return [] }
+    /// separate it. Deleting either book would take the other's only file.
+    /// Check once per batch, including packages belonging to an unreadable
+    /// row. A row that names no package of its own shares none: its deletion
+    /// is refused for that (`managedPackageURLForDeletion`).
+    func sharedPackages() -> Set<String> {
         let kept = library.keptRowPackages
         var seen = Set<String>()
         var shared = Set<String>()
-        for book in library.books where !book.isFeedItem {
+        for book in library.books where !book.isFeedItem && FileImportService.namesManagedPackage(book) {
             let key = RecentlyDeleted.Recovery.key(book)
             if !seen.insert(key).inserted || kept.owns(folderPath: book.folderPath, tmbDirectoryName: book.tmbDirectoryName) {
                 shared.insert(key)

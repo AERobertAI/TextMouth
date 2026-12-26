@@ -118,3 +118,34 @@ Page 112 of 300.
 Full Summary says it in the same place, and before the first page both say "Before page" and its label, as in "Before page i".
 "Say the page in Where Am I?"
 (see [Settings](settings.md)) turns it off.
+
+## One page at a time in formatted text
+<!-- id: reader-formatted-scope; keys: Show Text By, Show text by, Chapter, Page, Next page, Previous page, printed page, View menu; src: TextMouth/App/MenuCommands.swift, TextMouth/Phone/PhoneReaderControls.swift, TextMouth/Models/BookContentMode.swift, TextMouth/Models/BookContentWording.swift, TextMouth/ViewModels/ReaderViewModel+Pages.swift, TextMouth/Services/FormattedText/FormattedTextFollowPolicy.swift, TextMouth/Views/Reader/FormattedTextCoordinator.swift -->
+
+Formatted text shows a chapter at once until you choose Page.
+You can choose while formatted text shows a book with more than one page number:
+- on the Mac in the View menu's Show Text By submenu, after Show Text As; it has no key;
+- on the iPhone with Show text by, the last button on the screen, which VoiceOver reads as "Show text by, Chapter, button"; each double tap changes it between Chapter and Page, and says the new one.
+
+The choice is that book's own.
+Syncing takes it to your other devices, where a book that is open takes it when you open it again.
+A TextMouth older than 0.6.13 shows the chapter and keeps your choice.
+
+With Page, the text holds one page of the book, as the book numbers its pages.
+- A Next page button ends the text and a Previous page button begins it, except at the book's end and start.
+  They go on from one chapter into the next.
+- They change only the text: the speech goes on where it was, and the text comes back to it by the rules for Next part.
+  To move the speech by page, use Skip Forward and Skip Backward with Page chosen, or Go to Page….
+- After Next page or Previous page VoiceOver is on the new page's first paragraph.
+  Go to Page and a skip by page, made from inside the text, take it there too (see [Following the speech](reader-windows.md#formatted-text-following-the-speech)).
+- The page turns with the speech, but never while VoiceOver or the keyboard is in the text.
+  Go to Spoken Passage brings the text to the speech at any time.
+- A link to another page, such as a footnote's, shows that page, and Go Back returns to the link.
+- What comes before the first page number, and a chapter without one, shows as a page of its own.
+
+What to expect at a page's edge:
+- A paragraph, a list, or a table stops where the page does and goes on on the next one, and a numbered list keeps its numbers.
+- A page that runs from one chapter into the next shows in two parts.
+- A table that runs over a page shows its header row only on the page where it begins, so VoiceOver names no column headers on the next.
+- In a book's own pages, what stands between two pages and isn't read aloud, such as a picture or the printed page number, is on both.
+- A page of more than 200,000 characters, in a book that numbers only a few, shows in parts of its own, and Next page goes through them.

@@ -463,8 +463,8 @@ final class BrailleCodeBookInfoTests: CloudMaintenanceTestCase {
         for fileExtension in ["brf", "pef"] {
             let book = try makeBrailleBook("Wharf", table: Self.grade1, fileExtension: fileExtension)
             let sheet = LibraryBookInfoSheet(book: book, libraryViewModel: makeModel(with: [book]))
-                .frame(width: 400, height: 470)
-            try withHostedView(sheet, size: NSSize(width: 400, height: 470), until: { [self] in
+                .frame(width: 400, height: 530)
+            try withHostedView(sheet, size: NSSize(width: 400, height: 530), until: { [self] in
                 accessibleControls(in: $0).contains { $0.label == BrailleCodeWording.bookInfoLabel }
             }) { hosting in
                 let controls = accessibleControls(in: hosting)

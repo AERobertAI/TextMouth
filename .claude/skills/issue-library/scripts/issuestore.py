@@ -10,9 +10,9 @@ the branch):
 
 - On ``main``, the orchestrator files, assigns, closes, and reopens issues, and may
   change any field.
-- On any other branch, an agent may only add comments to the issue assigned to it
-  and set its status to in-progress or blocked. Filing on a branch is refused, since
-  two branches would both take the same next ID.
+- On any other branch, any named agent may add comments to any existing issue, and
+  the assignee may set its status to in-progress or blocked. Filing on a branch is
+  refused, since two branches would both take the same next ID.
 - Outside git, as in a test's folder or a copy, no rule applies.
 
 ``import-todo`` is the one-time move of the TODO's open items and runs anywhere.
@@ -32,6 +32,7 @@ from typing import Dict, Iterable, List, Optional, Set, Tuple
 
 import issueids
 import issuefile
+import issuemerge
 from issuefile import Issue, IssueFormatError, Problem
 
 # The folder of issue files in the repository's top folder, and the one file in it that is not an issue.
@@ -227,6 +228,35 @@ class Store:
         name = self._git("symbolic-ref", "--short", "-q", "HEAD")
         return name.strip() if name and name.strip() else "(no branch)"
 
+    def exists_on_main(self, issue_id: str) -> bool:
+        """Whether ``main`` has an issue file for ``issue_id``; False outside git or when ``main`` lacks it."""
+        if not self.in_git():
+            return False
+        return self._git("cat-file", "-e", f"{MAIN_BRANCH}:{ISSUES_DIR}/{issue_id}.md") is not None
+
+    def short_commit(self, ref: str = "HEAD") -> Optional[str]:
+        """The short hash of ``ref`` in git, or None outside git or when ``ref`` names no commit."""
+        if not self.in_git():
+            return None
+        out = self._git("rev-parse", "--short", f"{ref}^{{commit}}")
+        return out.strip() if out and out.strip() else None
+
+    def unmerged_issue_paths(self) -> List[str]:
+        """Relative paths of issue files with unresolved git merge conflicts, excluding Issues/README.md."""
+        if not self.in_git():
+            return []
+        out = self._git("diff", "--name-only", "--diff-filter=U", "--", f"{ISSUES_DIR}/")
+        paths = [line.strip() for line in (out or "").splitlines() if line.strip()]
+        return sorted(p for p in paths if p.endswith(".md") and Path(p).name != README_NAME)
+
+    def stage_text(self, stage: int, rel_path: str) -> Optional[str]:
+        """The text of ``rel_path`` at git index stage 1 (base), 2 (current), or 3 (other); None if absent."""
+        return self._git("show", f":{stage}:{rel_path}")
+
+    def stage_file(self, rel_path: str) -> bool:
+        """Stage ``rel_path`` in git after resolving its conflict."""
+        return self._git("add", "--", rel_path) is not None
+
     def changed_paths(self) -> Optional[Set[str]]:
         """The files that differ from HEAD (a merge's staged result included) and new ones; None outside git."""
         if not self.in_git():
@@ -311,8 +341,8 @@ def permit(store: Store, action: str, as_name: str, issue: Optional[Issue] = Non
            allow_branch: bool = False) -> None:
     """Refuse ``action`` unless the rules above allow it to ``as_name`` on the root's branch.
 
-    ``agent_may`` marks the changes an agent may make to the issue assigned to it;
-    ``allow_branch`` lets the action happen on any branch (``new --on-branch``).
+    ``agent_may`` marks the status changes an agent may make to the issue assigned to it;
+    ``allow_branch`` lets any named agent run the action on any branch (``comment``, ``new --on-branch``).
     """
     if not issuefile.is_agent_name(as_name):
         raise UsageError(f"--as {as_name!r} is not a name: letters, digits, '.', '_', '-'")
@@ -324,8 +354,8 @@ def permit(store: Store, action: str, as_name: str, issue: Optional[Issue] = Non
         if assignee == as_name:
             return
         raise Refused(f"{issue.issue_id} is assigned to {assignee or 'no one'}, not {as_name}: on a branch "
-                      f"({branch}), an agent only comments on the issue assigned to it and sets it in-progress "
-                      "or blocked; post anything else on the board")
+                      f"({branch}), an agent may only set the issue assigned to it in-progress or blocked "
+                      "(any agent may comment); post anything else on the board")
     raise Refused(f"{action} is the orchestrator's, on {MAIN_BRANCH}, and this is {branch}: post a finding "
                   "or a question on the board instead")
 
@@ -504,22 +534,74 @@ def assign(store: Store, issue_id: str, agent: str, as_name: str, branch: Option
     return Change(store.path_of(issue_id), _changed(issue, changes), f"{issue.path}: " + "; ".join(said))
 
 
-def _commented(issue: Issue, date: str, author: str, text: str) -> str:
+def _commented(issue: Issue, date: str, author: str, text: str, commit: str = "", branch: str = "",
+               decision: Optional[int] = None, replaces: Optional[int] = None) -> str:
     """``issuefile.with_comment``, with its refusal turned into Refused."""
     try:
-        return issuefile.with_comment(issue, date, author, text)
+        return issuefile.with_comment(issue, date, author, text, commit=commit, branch=branch,
+                                      decision=decision, replaces=replaces)
     except IssueFormatError as error:
         raise Refused(str(error)) from None
 
 
-def add_comment(store: Store, issue_id: str, text: str, as_name: str) -> Change:
+def _resolve_comment_ref(store: Store, at: str) -> Tuple[str, str]:
+    """The (short_hash, branch) a comment speaks of: ``at`` if given, else HEAD in git; ("", "") outside git."""
+    if at:
+        if store.in_git():
+            commit = store.short_commit(at)
+            if not commit:
+                raise UsageError(f"--at {at!r} is not a commit in this repository")
+        else:
+            if not issuefile.is_hash(at):
+                raise UsageError(f"--at {at!r} is not a commit: 7 to 40 lowercase hexadecimal digits")
+            commit = at
+    else:
+        commit = store.short_commit("HEAD") or ""
+    branch_name = store.branch()
+    branch = branch_name if commit and branch_name and branch_name != "(no branch)" else ""
+    return commit, branch
+
+
+def add_comment(store: Store, issue_id: str, text: str, as_name: str, at: str = "") -> Change:
     """Add a comment by ``as_name``, dated today, at the end of the issue; the header stays as it was."""
+    permit(store, "commenting", as_name, allow_branch=True)
+    path = store.path_of(issue_id)
+    if not path.is_file():
+        branch = store.branch()
+        if branch is not None and branch != MAIN_BRANCH:
+            if store.exists_on_main(issue_id):
+                raise Refused(f"{issue_id} is not on {branch} yet (filed on {MAIN_BRANCH} since): "
+                              f"merge {MAIN_BRANCH} first")
+            raise Refused(f"{issue_id} has no file in {ISSUES_DIR}/ on {branch}{store.whereabouts(issue_id)}; "
+                          f"if it was filed on {MAIN_BRANCH} since, merge {MAIN_BRANCH} first")
     issue = _sound(store, issue_id)
-    permit(store, "commenting", as_name, issue, agent_may=True)
-    new_text = _commented(issue, store.today(), as_name, text)
+    commit, branch = _resolve_comment_ref(store, at)
+    new_text = _commented(issue, store.today(), as_name, text, commit=commit, branch=branch)
     lines = len(issuefile.check_comment_text(text).split("\n"))
-    return Change(store.path_of(issue_id), new_text,
+    return Change(path, new_text,
                   f"{issue.path}: comment by {as_name} on {store.today()} added ({lines} line{'s' if lines != 1 else ''})")
+
+
+def add_decision(store: Store, issue_id: str, text: str, as_name: str, replaces: Optional[int] = None) -> Change:
+    """Record a user's decision on ``main`` (the orchestrator's), optionally replacing an earlier decision."""
+    permit(store, "recording a decision", as_name)
+    issue = _sound(store, issue_id)
+    entries = issuefile.decisions_of(issue)
+    if replaces is not None:
+        if replaces < 1:
+            raise UsageError(f"--replaces {replaces} must be a positive number")
+        target = next((d for d in entries if d.number == replaces), None)
+        if target is None:
+            raise Refused(f"decision {replaces} does not exist on {issue_id}")
+        if target.replaced_by is not None:
+            raise Refused(f"decision {replaces} is already replaced by decision {target.replaced_by}")
+    number = max((d.number for d in entries), default=0) + 1
+    new_text = _commented(issue, store.today(), as_name, text, decision=number, replaces=replaces)
+    lines = len(issuefile.check_comment_text(text).split("\n"))
+    rep_note = f", replacing {replaces}" if replaces is not None else ""
+    return Change(store.path_of(issue_id), new_text,
+                  f"{issue.path}: decision {number}{rep_note} by {as_name} on {store.today()} added "
+                  f"({lines} {plural(lines, 'line')})")
 
 
 def close(store: Store, issue_id: str, as_name: str, merged: str = "", reason: str = "",
@@ -587,6 +669,45 @@ def pointer_change(store: Store, issue_id: str, closed: bool) -> Optional[Change
         return None
     said = "ticked" if closed else "unticked"
     return Change(store.todo_path, new_text, f"{store.todo_path.name}: {issue_id}'s pointer line {said}")
+
+
+def resolve_conflicts(store: Store, issue_ids: List[str]) -> Tuple[List[str], List[str]]:
+    """Settle git merge conflicts on issue files through issuemerge, staging each file that merges cleanly.
+
+    Returns ``(resolved_paths, remaining_messages)``. When ``issue_ids`` is empty,
+    every conflicted issue file in git's index is tried.
+    """
+    if not store.in_git():
+        raise UsageError("resolve runs inside a git repository")
+    unmerged = store.unmerged_issue_paths()
+    if issue_ids:
+        unmerged_set = set(unmerged)
+        targets = []
+        for issue_id in issue_ids:
+            rel = store.relative(store.path_of(issue_id))
+            if rel not in unmerged_set:
+                raise Refused(f"{rel} has no merge conflict")
+            targets.append(rel)
+    else:
+        targets = unmerged
+    resolved: List[str] = []
+    remaining: List[str] = []
+    for rel in targets:
+        base = store.stage_text(1, rel)
+        current = store.stage_text(2, rel)
+        other = store.stage_text(3, rel)
+        if base is None or current is None or other is None:
+            remaining.append(f"{rel}: not a three-way content conflict; settle by hand")
+            continue
+        result, conflicts = issuemerge.merge_texts(base, current, other)
+        (store.root / rel).write_text(result, encoding="utf-8")
+        if conflicts == 0:
+            store.stage_file(rel)
+            resolved.append(rel)
+        else:
+            remaining.append(f"{rel}: {conflicts} {plural(conflicts, 'conflict')} remain; "
+                             f"fix by hand and git add {rel}")
+    return resolved, remaining
 
 
 def write(change: Change) -> None:

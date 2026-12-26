@@ -537,6 +537,93 @@ extension SyncMergePropertyTests {
         }
     }
 
+    /// The Mac's clock is ten days ahead, which the iPhone's doesn't follow. What the iPhone makes of a book's file that
+    /// the Mac recorded stands on both, and so does its removal of a book the Mac added, whose newer file it hasn't got yet.
+    func testAFileAndARemovalStandAfterADeviceWhoseClockIsFarAhead() async throws {
+        let root = try makeSandboxDirectory("sync-clock-far-ahead"), day: TimeInterval = 24 * 60 * 60
+        let changed = SyncTestFixtures.book(), gone = SyncTestFixtures.book()
+        var mac = try SyncHistory.Device(1, root: root, library: Library(books: [changed, gone]), time: 11 * day)
+        var phone = try SyncHistory.Device(2, root: root, library: Library(), time: day)
+        try await mac.record()
+        for row in [changed, gone] { try await mac.engine.recordContent(SyncTestFixtures.content(of: row), for: row.id) }
+        try await phone.receive(mac.entries, time: day)
+        try await mac.engine.recordContent(SyncTestFixtures.content(of: gone, manifest: "m2"), for: gone.id)
+        try await phone.receive(mac.entries, time: day)
+
+        let scan = await phone.engine.beginBackup()
+        let content = SyncTestFixtures.content(of: changed, manifest: "m2")
+        let sent = try await phone.engine.recordContent(content, for: changed.id, replacing: "m1", scanned: scan)
+        XCTAssertTrue(sent)
+        try phone.files.removing(gone.id, at: Date(timeIntervalSince1970: day)) {}
+        phone.library.removeBook(id: gone.id)
+        try await phone.engine.record(library: phone.library, removalIDs: phone.files.removalIDs())
+        // Each device merges what the other has, the Mac first.
+        try await mac.receive(phone.entries, time: 11 * day)
+        try await phone.receive(mac.entries, time: day)
+
+        for device in [mac, phone] {
+            let winner = await device.engine.entry(for: .book(changed.id, .content))
+            XCTAssertEqual(winner?.value["manifest"], .string("m2"), "the older file came back")
+            XCTAssertEqual(device.library.books.map(\.id), [changed.id], "the removed book came back")
+        }
+    }
+
+    /// The Mac's clock is too far ahead for the iPhone's to follow. What a person takes away on the iPhone, a day and a
+    /// half after the Mac made it, stays away on both: a book, also when TextMouth quits before it is sent; six of seven
+    /// books, once Sync Now confirms them; a folder; a feed; and Keep on All Devices.
+    func testWhatIsTakenAwayStaysAwayAfterADeviceWhoseClockIsAhead() async throws {
+        let root = try makeSandboxDirectory("sync-removal-clock-ahead"), day: TimeInterval = 24 * 60 * 60, removal = 2.5 * day
+        // Two days ahead, the Mac's stamps are less than a day past the removal.
+        for ahead in [10 * day, 2 * day] {
+            for (quits, count) in [(false, 1), (true, 1), (false, 6), (true, 6)] {
+                let label = "\(ahead / day) days, \(count) books\(quits ? ", TextMouth quits" : "")"
+                let folder = root.appendingPathComponent(label), gone = (0..<count).map { _ in SyncTestFixtures.book() }, kept = SyncTestFixtures.book()
+                let shelf = BookFolder(id: UUID(), name: "Shelf")
+                let feed = Feed(feedURL: URL(fileURLWithPath: "/feed.xml"), folderID: UUID(), subscribedDate: Date(timeIntervalSince1970: 1_000))
+                let library = SyncTestFixtures.library(books: gone + [kept], folders: [shelf])
+                var mac = try SyncHistory.Device(1, root: folder, library: library, time: ahead + day)
+                var phone = try SyncHistory.Device(2, root: folder, library: Library(), time: day)
+                try await mac.engine.record(library: mac.library, feeds: [feed])
+                for row in library.books { try await mac.engine.recordContent(SyncTestFixtures.content(of: row), for: row.id) }
+                // The name is a later word on the folder than that it is there.
+                mac.library.folders[0].name = "Old Shelf"
+                try await mac.engine.record(library: mac.library, feeds: [feed])
+                try await mac.engine.recordKeep(true, for: [kept.id])
+                try await phone.receive(mac.entries, time: day)
+                XCTAssertEqual(phone.library.folders.map(\.name), ["Old Shelf"], label)
+
+                try phone.reopen(removal)
+                try await phone.engine.record(library: phone.library, feeds: [feed], removalIDs: [])
+                try await phone.engine.settleLaunch(library: phone.library, feeds: [feed])
+                // A folder missing at the launch is put back (R7), so it is deleted before the quit.
+                try phone.library.removeFolderThrowing(id: shelf.id)
+                try await phone.engine.record(library: phone.library, feeds: [], removalIDs: [])
+                try await phone.engine.recordKeep(false, for: [kept.id])
+                for book in gone {
+                    try phone.files.removing(book.id, at: Date(timeIntervalSince1970: removal)) {}
+                    phone.library.removeBook(id: book.id)
+                }
+                if quits { try phone.reopen(removal + 1) }
+                let result = try await phone.engine.record(library: phone.library, feeds: [], removalIDs: phone.files.removalIDs())
+                XCTAssertEqual(result.heldRemovals, count > 1 ? count : 0, label)
+                await phone.engine.confirmHeldRemovals()
+                try await phone.engine.record(library: phone.library, feeds: [], removalIDs: phone.files.removalIDs())
+
+                try await mac.receive(phone.entries, time: ahead + removal)
+                try await phone.receive(mac.entries, time: removal + 2)
+                for device in [mac, phone] {
+                    XCTAssertEqual(device.library.books.map(\.id), [kept.id], "\(label): a removed book came back")
+                    XCTAssertEqual(device.library.folders, [], "\(label): the folder came back")
+                    let ofFeed = device.entries.filter { $0.key.feedID == feed.id }.max { $0.stamp < $1.stamp }
+                    XCTAssertEqual(ofFeed?.key, .feed(feed.id, .presence), "\(label): the feed came back")
+                    XCTAssertEqual(ofFeed?.value, .null, label)
+                    let keptEverywhere = await device.engine.keptBookIDs()
+                    XCTAssertEqual(keptEverywhere, [], "\(label): the book is kept again")
+                }
+            }
+        }
+    }
+
     /// Each probe is already a single event, so it needs no shrinking.
     func testPartialDeliveryAndRecoveryHistories() async throws {
         for seed in UInt64(98111)..<98115 {
@@ -557,7 +644,8 @@ extension SyncMergePropertyTests {
 // MARK: - A book's text read again
 
 /// Devices that share a book, each with its own version of the book's text, which it reads again in its own time (B197).
-/// The entries travel as in `SyncHistory`, and the place moves as the app moves it (`PlaceRelocator`).
+/// The entries travel as in `SyncHistory`, and the place and the skipped headings move as the app moves them
+/// (`PlaceRelocator`).
 private struct RereadHistory {
     typealias F = SyncTestFixtures
 
@@ -573,6 +661,9 @@ private struct RereadHistory {
     ]
     /// Words that every version holds once: where the listener stops.
     static let phrases = ["spirit level", "hand-painted sign", "French burrs", "upturned crate"]
+    /// The chapters whose headings the listener skips. The third version has the last one's alone, and the fourth no
+    /// heading for the second one.
+    static let chapters = ["CHAPTER I.", "CHAPTER II.", "CHAPTER III.", "CHAPTER V."]
     static let bookID = F.id(3)
 
     /// A device, and the version of the text it holds.
@@ -596,17 +687,20 @@ private struct RereadHistory {
         }
     }
 
-    /// Where the book stands on one device: the words at its place there, the place's date, and the sync's entry of it.
+    /// Where the book stands on one device: the words at its place there, the place's date, the labels of the headings it
+    /// skips, those included that its text lacks, and the sync's entries of both.
     struct Standing: Equatable {
         var phrase: String?
         var date: Date?
-        var entry: SyncEntry?
+        var skips: Set<String> = []
+        var entries: [SyncEntry] = []
     }
 
     private var readers: [Reader]
     /// Each event moves the time on by some seconds.
     private var time = RereadHistory.start
-    /// Where the listener stopped last, and the date of the place saved there.
+    /// Where the listener stopped last, the date of the place saved there, and what the last choice of a heading left
+    /// skipped on its device.
     private(set) var latest = Standing()
 
     /// `count` devices that hold the first version, the one at `old` on 0.6.10. With `wordless`, an older TextMouth left
@@ -646,7 +740,49 @@ private struct RereadHistory {
         var book = try XCTUnwrap(readers[index].device.library.books.first)
         try Self.read(&book, to: phrase, in: readers[index].texts, at: time)
         readers[index].device.library.books = [book]
-        latest = Standing(phrase: phrase, date: book.readingPosition?.lastUpdated)
+        latest.phrase = phrase
+        latest.date = book.readingPosition?.lastUpdated
+    }
+
+    /// The listener skips the heading of the chapter that begins with `chapter` on the device `index`, or no longer skips
+    /// it. The app's sync, on already, records the choice at once. Nothing happens where the device's text lacks the
+    /// heading.
+    mutating func toggleSkip(on index: Int, of chapter: String, after seconds: Int = 60) async throws {
+        time += TimeInterval(seconds)
+        var reader = readers[index]
+        guard let heading = MillBook.headings(of: reader.texts).first(where: { $0.text.hasPrefix(chapter) }),
+              var book = reader.device.library.books.first else { return }
+        var skipped = book.skippedHeadings ?? []
+        if skipped.contains(where: { $0.id == heading.id }) {
+            skipped.removeAll { $0.id == heading.id }
+        } else {
+            skipped.append(try SavedPlace.skip(of: heading, in: reader.texts))
+        }
+        book.setSkippedHeadings(skipped)
+        try reader.device.reopen(time)
+        try await reader.device.record()
+        reader.device.library.books = [book]
+        try await reader.device.record()
+        readers[index] = reader
+        latest.skips = Self.skips(of: reader)
+    }
+
+    /// The labels of the headings that `reader`'s book skips, or would if its text had them.
+    private static func skips(of reader: Reader) -> Set<String> {
+        let book = reader.device.library.books.first
+        return Set(((book?.skippedHeadings ?? []) + (book?.waitingSkippedHeadings ?? [])).map(\.label))
+    }
+
+    /// Whether every heading that a device skips is one of its text.
+    var skipsAreInTheTexts: Bool {
+        readers.allSatisfy { reader in
+            Set(reader.device.library.books.first?.skippedHeadingIDs ?? []).isSubset(of: MillBook.headings(of: reader.texts).map(\.id))
+        }
+    }
+
+    /// The labels of the headings that the device `index` would skip, and whose skips wait, since its text lacks them.
+    func waitingSkips(on index: Int) -> [String] {
+        (readers[index].device.library.books.first?.waitingSkippedHeadings ?? []).map(\.label)
     }
 
     /// The device `index` reads the book's text again, as `version`: a rebuild, which has the text it replaces.
@@ -666,7 +802,7 @@ private struct RereadHistory {
         try reader.device.reopen(time)
         try await reader.device.record()
         try await reader.device.receive(sent, time: time)
-        if reader.isOld, let winner = Self.entry(of: reader),
+        if reader.isOld, let winner = Self.entries(of: reader).first(where: { $0.key == .book(Self.bookID, .position) }),
            let taken = SyncValueCoding.decode(ReadingPosition.self, from: winner.value), taken.numbers != reader.place?.numbers {
             reader.device.library.edit(Self.bookID) { $0.readingPosition = taken }
         }
@@ -675,9 +811,9 @@ private struct RereadHistory {
         readers[index] = reader
     }
 
-    /// The sync's entry of the place, as `reader` has it.
-    private static func entry(of reader: Reader) -> SyncEntry? {
-        reader.device.entries.first { $0.key == .book(bookID, .position) }
+    /// The sync's entries of the place and of the skipped headings, as `reader` has them.
+    private static func entries(of reader: Reader) -> [SyncEntry] {
+        [.book(bookID, .position), .book(bookID, .skippedHeadings)].compactMap { key in reader.device.entries.first { $0.key == key } }
     }
 
     /// Where the book stands on each device.
@@ -686,7 +822,9 @@ private struct RereadHistory {
             let phrase = reader.place.flatMap { place in
                 Self.phrases.first { (try? Self.place(of: $0, in: reader.texts)) == place.numbers }
             }
-            return Standing(phrase: phrase, date: reader.place?.lastUpdated, entry: Self.entry(of: reader))
+            return Standing(
+                phrase: phrase, date: reader.place?.lastUpdated, skips: Self.skips(of: reader), entries: Self.entries(of: reader)
+            )
         }
     }
 
@@ -698,9 +836,10 @@ private struct RereadHistory {
         for _ in 0..<10 {
             let index = Int.random(in: 0..<count, using: &random)
             let seconds = Int.random(in: 2...50, using: &random)
-            switch Int.random(in: 0..<3, using: &random) {
+            switch Int.random(in: 0..<4, using: &random) {
             case 0: try history.read(on: index, to: phrases.randomElement(using: &random) ?? phrases[0], after: seconds)
             case 1: history.readAgain(on: index, as: versions.randomElement(using: &random) ?? versions[0], after: seconds)
+            case 2: try await history.toggleSkip(on: index, of: chapters.randomElement(using: &random) ?? chapters[0], after: seconds)
             default: try await history.sync(index, with: (0..<count).filter { _ in Bool.random(using: &random) }, after: seconds)
             }
         }
@@ -710,8 +849,10 @@ private struct RereadHistory {
             for index in (0..<count).shuffled(using: &random) { try await history.sync(index) }
         }
         let standings = history.standings, latest = history.latest
-        if standings != settled { return "a place goes back and forth" }
+        if standings != settled { return "a place or a skip goes back and forth" }
         if standings.contains(where: { $0 != standings.first }) { return "the devices differ" }
+        if !history.skipsAreInTheTexts { return "a skip is off its heading" }
+        if old == nil, standings.first?.skips != latest.skips { return "the latest choice of a heading is lost" }
         guard let standing = standings.first, standing.date != nil else { return nil }
         if standing.phrase == nil { return "a place is off its words" }
         if old != nil { return nil }
@@ -747,8 +888,52 @@ extension SyncMergePropertyTests {
         }
     }
 
-    /// Two or three devices read the text again and are read on in any order. The latest reading stands at its words on
-    /// all of them after two rounds of syncs, and no device answers another's numbers with its own.
+    /// The same with the headings that a book skips (B211). The first device reads the book again, while the listener
+    /// skips one more heading on the second, and no longer skips another. The choices stand on both, whichever syncs
+    /// first, and are sent once.
+    func testATextReadAgainNeverUndoesALaterSkip() async throws {
+        for first in 0...1 {
+            for version in RereadHistory.versions.indices.dropFirst() {
+                let what = "device \(first) first, version \(version)"
+                var history = try RereadHistory(count: 2, root: try makeSandboxDirectory("sync-skips-\(first)-\(version)"))
+                try await history.toggleSkip(on: 0, of: "CHAPTER I.")
+                try await history.toggleSkip(on: 0, of: "CHAPTER II.")
+                for index in [0, 1] { try await history.sync(index) }
+                try await history.toggleSkip(on: 1, of: "CHAPTER III.")
+                try await history.toggleSkip(on: 1, of: "CHAPTER I.")
+                history.readAgain(on: 0, as: RereadHistory.versions[version])
+                for index in [first, 1 - first, first] { try await history.sync(index) }
+                let standings = history.standings
+                for standing in standings {
+                    XCTAssertEqual(standing.skips, ["CHAPTER II. The Wheel", "CHAPTER III. The Stones"], what)
+                }
+                XCTAssertTrue(history.skipsAreInTheTexts, what)
+                for index in [first, 1 - first] { try await history.sync(index) }
+                XCTAssertEqual(history.standings, standings, what)
+            }
+        }
+    }
+
+    /// A heading that one device's text lacks waits there, and is still skipped on a device whose text has it, wherever it
+    /// stands in that text (B211).
+    func testASkipThatWaitsOnOneDeviceIsMadeOnAnother() async throws {
+        var history = try RereadHistory(count: 2, root: try makeSandboxDirectory("sync-skips-waiting"))
+        try await history.toggleSkip(on: 0, of: "CHAPTER II.")
+        history.readAgain(on: 0, as: RereadHistory.versions[3])
+        history.readAgain(on: 1, as: RereadHistory.versions[2])
+        // The choice made last goes out with the one that waits.
+        try await history.toggleSkip(on: 0, of: "CHAPTER III.")
+        XCTAssertEqual(history.waitingSkips(on: 0), ["CHAPTER II. The Wheel"])
+        for index in [0, 1, 0, 1] { try await history.sync(index) }
+        XCTAssertEqual(history.waitingSkips(on: 1), [])
+        XCTAssertEqual(history.waitingSkips(on: 0), ["CHAPTER II. The Wheel"])
+        for standing in history.standings { XCTAssertEqual(standing.skips, ["CHAPTER II. The Wheel", "CHAPTER III. The Stones"]) }
+        XCTAssertTrue(history.skipsAreInTheTexts)
+    }
+
+    /// Two or three devices read the text again, are read on, and skip headings in any order. The latest reading stands
+    /// at its words on all of them after two rounds of syncs, and so does the latest choice of the skipped headings. No
+    /// device answers another's numbers with its own.
     func testRereadHistories() async throws {
         for seed in UInt64(98111)..<98123 {
             for count in 2...3 {
@@ -768,6 +953,134 @@ extension SyncMergePropertyTests {
                 let root = try makeSandboxDirectory("sync-reread-older"), old = Int(seed % UInt64(count))
                 if let problem = try await RereadHistory.replay(seed: seed, count: count, old: old, rounds: 4, root: root) {
                     XCTFail("Seed \(seed), \(count) devices, \(old) older: \(problem)")
+                }
+            }
+        }
+    }
+}
+
+// MARK: - An audiobook's bookmarks, moved with the sound
+
+extension SyncMergePropertyTests {
+    /// What the listener does with a bookmark on one device while the other's edit of the audio moves it.
+    private enum MeanwhileElsewhere: CaseIterable { case nothing, deleted, renamed }
+
+    /// A bookmark in an audiobook has no words, so an edit of the audio on the first device gives it other numbers. The
+    /// move reaches the second device. It never brings back a bookmark that was deleted there before the edit, nor takes
+    /// a name it was given there (B212), whichever device syncs first. A bookmark named there has the numbers of the audio
+    /// there, which is what B213 is about.
+    func testAMovedBookmarkNeverUndoesAnEarlierChangeElsewhere() async throws {
+        let kept = SyncTestFixtures.id(21), changed = SyncTestFixtures.id(22)
+        for meanwhile in MeanwhileElsewhere.allCases {
+            for first in 0...1 {
+                let what = "\(meanwhile), device \(first) first"
+                var book = SyncTestFixtures.book(id: SyncTestFixtures.id(3), title: "The Mill, read aloud")
+                book.bookmarks = [(kept, 500), (changed, 900)].enumerated().map { index, mark in
+                    Bookmark(
+                        id: mark.0, number: index + 1, chapterIndex: 0, characterOffset: mark.1, label: "Sluice",
+                        dateCreated: Date(timeIntervalSince1970: 100)
+                    )
+                }
+                let library = SyncTestFixtures.library(books: [book]), root = try makeSandboxDirectory("sync-moved-\(first)")
+                var devices = try [1, 2].map { try SyncHistory.Device($0, root: root, library: library, time: 1_000) }
+                /// The device `index` records its library at `time`, and takes what the other has sent.
+                func sync(_ index: Int, at time: TimeInterval) async throws {
+                    try devices[index].reopen(time)
+                    try await devices[index].record()
+                    try await devices[index].receive(devices[1 - index].entries, time: time)
+                }
+                for index in [0, 1, 0] { try await sync(index, at: 1_100) }
+
+                // The change on the second device comes first, and the edit on the first one after it, unheard of.
+                devices[1].library.edit(book.id) { row in
+                    switch meanwhile {
+                    case .nothing: break
+                    case .deleted: row.bookmarks.removeAll { $0.id == changed }
+                    case .renamed: row.bookmarks[1].label = "Weir"
+                    }
+                }
+                try devices[1].reopen(1_200)
+                try await devices[1].record()
+                devices[0].library.edit(book.id) { row in
+                    for index in row.bookmarks.indices { row.bookmarks[index].characterOffset -= 50 }
+                }
+                for index in [0, 1] { try await sync(first == 0 ? index : 1 - index, at: 1_300 + Double(index)) }
+                for index in [0, 1] { try await sync(index, at: 1_400 + Double(index)) }
+
+                let marks = devices.map { $0.library.books.first?.bookmarks ?? [] }
+                XCTAssertEqual(marks[0], marks[1], what)
+                XCTAssertEqual(marks[0].first { $0.id == kept }?.characterOffset, 450, what)
+                switch meanwhile {
+                case .nothing: XCTAssertEqual(marks[0].map(\.characterOffset), [450, 850], what)
+                case .deleted: XCTAssertEqual(marks[0].map(\.id), [kept], what)
+                case .renamed: XCTAssertEqual(marks[0].map(\.label), ["Sluice", "Weir"], what)
+                }
+            }
+        }
+    }
+}
+
+// MARK: - Clocks that differ
+
+extension SyncMergePropertyTests {
+    /// Two devices whose clocks differ, by up to three days, change the same things of a book in turn, each once it has
+    /// heard of the other's change. Every change then stands on both: none is undone by the one before it, whose stamp may
+    /// be the later (a device doesn't follow a clock more than a day ahead). The bookmark that comes back after its removal
+    /// is one whose note was open on the first device while the second deleted it (B214).
+    func testAChangeStandsWhateverTheClocksSay() async throws {
+        let bookID = SyncTestFixtures.id(3)
+        let sluice = Bookmark(id: SyncTestFixtures.id(21), number: 1, chapterIndex: 0, characterOffset: 500, label: "Sluice")
+        let wheel = SkippedHeading(Heading(level: 2, text: "The Wheel", chapterIndex: 1, characterOffset: 0))
+        let stones = SkippedHeading(Heading(level: 2, text: "The Stones", chapterIndex: 2, characterOffset: 0))
+        let changes: [(inout Book) -> Void] = [
+            { $0.title = "The Old Mill"; $0.bookmarks = [sluice]; $0.setSkippedHeadings([wheel]) },
+            { $0.title = "The Mill"; $0.bookmarks[0].label = "Weir"; $0.setSkippedHeadings([wheel, stones]) },
+            { $0.localWPM = 300; $0.bookmarks[0].label = "Sluice"; $0.setSkippedHeadings([stones]) },
+            { $0.localWPM = nil; $0.bookmarks = []; $0.setSkippedHeadings(nil) },
+            { $0.localWPM = 300; $0.bookmarks = [sluice]; $0.setSkippedHeadings([wheel]) },
+        ]
+        /// What `device` holds of all that, and its place.
+        func state(of device: SyncHistory.Device) -> [String] {
+            guard let book = device.library.books.first else { return [] }
+            return [
+                book.title, "\(book.localWPM ?? 0) words a minute", "at \(book.readingPosition?.characterOffset ?? -1)",
+            ] + book.bookmarks.map(\.label) + (book.skippedHeadings ?? []).map(\.label)
+        }
+        let day: TimeInterval = 86_400
+        for ahead in [-3 * day, -180, 0, 180, 3 * day] {
+            for first in 0...1 {
+                let library = SyncTestFixtures.library(books: [SyncTestFixtures.book(id: bookID, title: "Mill")])
+                let root = try makeSandboxDirectory("sync-clocks-\(first)")
+                var time: TimeInterval = 10_000_000
+                /// The time on the clock of the device `index`: the second one's is `ahead`.
+                func clock(_ index: Int) -> TimeInterval { index == 1 ? time + ahead : time }
+                var devices = try [0, 1].map { try SyncHistory.Device($0 + 1, root: root, library: library, time: clock($0)) }
+                /// The devices take what the other has, in this order.
+                func sync(_ order: [Int]) async throws {
+                    for index in order {
+                        time += 5
+                        try await devices[index].receive(devices[1 - index].entries, time: clock(index))
+                    }
+                }
+                for index in 0...1 { try await devices[index].record() }
+                try await sync([0, 1])
+                for (step, change) in changes.enumerated() {
+                    let one = (first + step) % 2
+                    time += 60
+                    // The app runs already as the listener makes the change, and records it at once.
+                    try devices[one].reopen(clock(one))
+                    try await devices[one].record()
+                    devices[one].library.edit(bookID) { book in
+                        change(&book)
+                        book.readingPosition = ReadingPosition(characterOffset: 100 * (step + 1))
+                        book.readingPosition?.lastUpdated = Date(timeIntervalSince1970: clock(one))
+                    }
+                    try await devices[one].record()
+                    let wanted = state(of: devices[one])
+                    try await sync([1 - one, one])
+                    for device in devices {
+                        XCTAssertEqual(state(of: device), wanted, "\(Int(ahead)) s ahead, device \(first) first, change \(step)")
+                    }
                 }
             }
         }

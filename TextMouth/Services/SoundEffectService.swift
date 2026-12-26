@@ -15,8 +15,14 @@ enum SoundEvent: String, CaseIterable, Codable, Identifiable {
     case skipBackward = "Skip Backward" // l10n: no (stored id: config.json keeps it; `title` is shown)
     case whereAmIStart = "Where Am I (Start)" // l10n: no (stored id: config.json keeps it; `title` is shown)
     case whereAmIEnd = "Where Am I (End)" // l10n: no (stored id: config.json keeps it; `title` is shown)
+    /// Speech comes to a picture's description (FR64). Its row stands with
+    /// the Pictures settings.
+    case pictureDescription = "Picture Description" // l10n: no (stored id: config.json keeps it; `title` is shown)
 
     var id: String { rawValue }
+
+    /// The events whose rows the Sound Effects settings show.
+    static let listedInSoundEffects = allCases.filter { $0 != .pictureDescription }
 
     /// The event's name as the Sounds settings show and speak it. The raw
     /// value is what config.json stores and the debug log writes, and is
@@ -41,6 +47,9 @@ enum SoundEvent: String, CaseIterable, Codable, Identifiable {
         case .whereAmIEnd:
             // Translators: Name of the event whose sound is chosen in Settings, Sound Effects: the Where Am I announcement ends. Where Am I is the name of a command.
             return InterfaceText.line("soundEvent.title.whereAmIEnd", "Where Am I (End)")
+        case .pictureDescription:
+            // Translators: Name of the event whose sound is chosen in Settings, Pictures: speech comes to the description of a picture in a book.
+            return InterfaceText.line("soundEvent.title.pictureDescription", "Picture Description")
         }
     }
 }
@@ -243,7 +252,9 @@ class SoundEffectService: ObservableObject {
 
     /// The sound for each event, saved as JSON keyed by the events' names:
     /// the default assignments until any are saved. An event the saved
-    /// assignments leave out plays no sound.
+    /// assignments leave out plays no sound, but for a picture's
+    /// description, an event that assignments saved before 0.6.13 can't
+    /// name: it has its default.
     static let assignmentsPreference = StoredPreference<[SoundEvent: String]>(
         key: "soundEffectAssignments",
         read: { store, key in
@@ -251,7 +262,11 @@ class SoundEffectService: ObservableObject {
                   let saved = try? JSONDecoder().decode([String: String].self, from: data) else {
                 return SoundEffectService.defaultAssignments
             }
-            return [SoundEvent: String](keyedByRawValue: saved)
+            var assignments = [SoundEvent: String](keyedByRawValue: saved)
+            if assignments[.pictureDescription] == nil {
+                assignments[.pictureDescription] = SoundEffectService.defaultAssignments[.pictureDescription]
+            }
+            return assignments
         },
         write: { assignments, store, key in
             guard let data = try? JSONEncoder().encode(assignments.keyedByRawValue) else { return }
@@ -391,7 +406,9 @@ class SoundEffectService: ObservableObject {
             .skipForward: "Tink", // l10n: no (stored id: the name of a system sound, as config.json keeps it)
             .skipBackward: "Tink", // l10n: no (stored id: the name of a system sound, as config.json keeps it)
             .whereAmIStart: "Glass", // l10n: no (stored id: the name of a system sound, as config.json keeps it)
-            .whereAmIEnd: "Submarine" // l10n: no (stored id: the name of a system sound, as config.json keeps it)
+            .whereAmIEnd: "Submarine", // l10n: no (stored id: the name of a system sound, as config.json keeps it)
+            // Shorter than any of the system's, since words follow at once.
+            .pictureDescription: BundledSound.highTone.rawValue
         ]
         #endif
     }
@@ -400,6 +417,7 @@ class SoundEffectService: ObservableObject {
         .play: .twoUp, .pause: .twoDown,
         .skipForward: .threeUp, .skipBackward: .threeDown,
         .whereAmIStart: .highUp, .whereAmIEnd: .highDown,
+        .pictureDescription: .highTone,
     ]
 
     /// Report an unavailable choice once when the app loads or the event's
@@ -420,10 +438,37 @@ class SoundEffectService: ObservableObject {
     /// Missing entries have always meant silence. A missing Mac default
     /// still has a corresponding bundle cue.
     func chosenSound(for event: SoundEvent) -> String {
-        guard let name = assignments[event], name != Self.noSound else { return Self.noSound }
-        if Self.soundFile(named: name) != nil { return name }
-        if let local = Self.defaultAssignments[event], Self.soundFile(named: local) != nil { return local }
-        return Self.phoneDefaults[event]?.rawValue ?? Self.noSound
+        Self.chosenSound(for: event, in: assignments)
+    }
+
+    /// `chosenSound(for:)` of `assignments`.
+    private static func chosenSound(for event: SoundEvent, in assignments: [SoundEvent: String]) -> String {
+        guard let name = assignments[event], name != noSound else { return noSound }
+        if soundFile(named: name) != nil { return name }
+        if let local = defaultAssignments[event], soundFile(named: local) != nil { return local }
+        return phoneDefaults[event]?.rawValue ?? noSound
+    }
+
+    /// The sound before a picture's description, for speech written into
+    /// audio; nil while sounds are off, silent, or None for it, and then
+    /// speech is written with no place for one.
+    var pictureNote: PictureNoteSound? {
+        Self.pictureNote(isOn: soundsEnabled, volume: volume, assignments: assignments)
+    }
+
+    /// `pictureNote` as `preferences` keep it, for a spoken export.
+    static func pictureNote(in preferences: UserDefaults) -> PictureNoteSound? {
+        pictureNote(
+            isOn: enabledPreference.read(from: preferences),
+            volume: volumePreference.read(from: preferences),
+            assignments: assignmentsPreference.read(from: preferences)
+        )
+    }
+
+    /// The sound before a picture's description under these settings.
+    private static func pictureNote(isOn: Bool, volume: Float, assignments: [SoundEvent: String]) -> PictureNoteSound? {
+        let name = chosenSound(for: .pictureDescription, in: assignments)
+        return isOn && volume > 0 && name != noSound ? PictureNoteSound(name: name, volume: volume) : nil
     }
 
     /// `assignments` with every event named. An event they leave out plays

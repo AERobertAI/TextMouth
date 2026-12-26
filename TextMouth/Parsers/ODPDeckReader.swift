@@ -119,6 +119,10 @@ package enum ODPDeckReader {
 ///   or cell said to repeat is read once;
 /// - a picture, object, group, or wordless shape by its description
 ///   (`svg:desc`, or else its `svg:title`), before what it holds;
+/// - a picture or an object without one by its file, so that the book can
+///   say it is there (FR62), but not one its author calls decoration, the
+///   still picture of a recording or a table, nor one in a group that has a
+///   description or is decoration;
 /// - the notes: the text of the frame of class `notes` in the page's
 ///   `presentation:notes`.
 ///
@@ -149,6 +153,12 @@ package final class ODPContentReader: ODTXMLReader {
         /// Its `svg:desc`, and its `svg:title`.
         var description = ""
         var shortTitle = ""
+        /// Whether its author calls it decoration.
+        var isDecoration = false
+        /// The file of the picture or object it shows; nil when it shows none.
+        var picture: String?
+        /// Whether it is the still picture of a sound or a film.
+        var isRecording = false
         /// The paragraphs of its text.
         var paragraphs: [SlideParagraph] = []
         /// What it holds besides: its table, and a group's shapes.
@@ -242,6 +252,11 @@ package final class ODPContentReader: ODTXMLReader {
             beginShape(name, attributes: attributes)
         case "svg:title", "svg:desc":
             describing = shapes.isEmpty ? nil : name
+        case "draw:image" where !shapes.isEmpty, "draw:object" where !shapes.isEmpty, "draw:object-ole" where !shapes.isEmpty:
+            // An object comes before the picture that stands in for it.
+            shapes[shapes.count - 1].picture = shapes[shapes.count - 1].picture ?? attributes["xlink:href"] ?? ""
+        case "draw:plugin" where !shapes.isEmpty:
+            shapes[shapes.count - 1].isRecording = true
         case "table:table":
             tableDepth += 1
             if tableDepth == 1 { table.begin() }
@@ -396,7 +411,9 @@ package final class ODPContentReader: ODTXMLReader {
             skipSubtree()
             return
         }
-        shapes.append(Shape(element: name, presentationClass: presentationClass))
+        var shape = Shape(element: name, presentationClass: presentationClass)
+        shape.isDecoration = attributes["draw:decorative"] == "true" || attributes["loext:decorative"] == "true"
+        shapes.append(shape)
     }
 
     /// A shape ended: its title becomes the slide's, or what it gives is
@@ -411,16 +428,22 @@ package final class ODPContentReader: ODTXMLReader {
         // by its description, or else its title, and then by what it holds:
         // its table, or a group's shapes (as a PowerPoint slide's are).
         var produced = shape.paragraphs.map(SlideBlock.paragraph)
+        // What is said of a shape as a whole holds for the pictures in it.
+        var silencesPictures = shape.isDecoration
         if produced.isEmpty {
-            let ownDescription = SlideBookWriter.tidied(shape.description)
-            let description = ownDescription.isEmpty ? SlideBookWriter.tidied(shape.shortTitle) : ownDescription
+            let isPicture = !shape.isDecoration && !shape.isRecording && shape.blocks.isEmpty
+            let description = PictureMarkdown.words(
+                description: shape.description, title: shape.shortTitle, picture: isPicture ? shape.picture : nil
+            )
+            silencesPictures = silencesPictures || !description.isEmpty
             if !description.isEmpty {
                 // A description is kept beside the words the paragraphs count.
                 chargeDeck { try budget.spendBlock(describedBy: description) }
                 produced = [.picture(description: description)]
             }
         }
-        for block in produced + shape.blocks { add(block) }
+        for block in produced { add(block) }
+        for block in shape.blocks where !(silencesPictures && block.isUndescribedPicture) { add(block) }
     }
 
     /// Adds `block` to the group or frame open, or else to the slide: its

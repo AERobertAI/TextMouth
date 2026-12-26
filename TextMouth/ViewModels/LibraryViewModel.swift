@@ -430,6 +430,9 @@ final class LibraryViewModel: ObservableObject {
     /// The re-reads in another encoding under way, app-wide, which a quit
     /// waits for (`TextRereads`): the app's, unless a test gives its own.
     var textRereads: TextRereads = .shared
+    /// The checksums whose books' files were looked at in this launch, and the last such look (`lookAtFiles(withChecksums:)`).
+    var checksumsLookedAt: Set<String> = []
+    var checksumLook: Task<Void, Never>?
     /// Reloads, by itself, the books whose web record schedules it, and
     /// fetches the scheduled books another device added (FR69), on the feed
     /// engine's environment and rules; started with the feeds (`startFeeds()`).
@@ -701,13 +704,18 @@ final class LibraryViewModel: ObservableObject {
         lookForProtectedBooks()
         setupDataDirectoryChangeHandler()
         // Delete the originals of recordings and edited audiobooks whose
-        // time is up, off the main thread, downloading nothing (FR04).
-        sweepAudioOriginalsInBackground()
+        // time is up, off the main thread, downloading nothing (FR04), and
+        // finish the saves of edited audio that a stop cut short (FU119).
+        sweepAudioOriginalsAtLaunch()
         // Clear what the audio editor left in this Mac's caches when
         // TextMouth last ended with editors open, off the main thread.
         removeStaleAudioEditCachesInBackground()
         // A book finished leaves the reading list when it says to.
         observeFinishedBooks()
+#if os(macOS)
+        // Those a window still rests on leave it at quit (B217).
+        observeQuitting(on: dataDirectoryEnvironment.quitNotifications)
+#endif
         // The reading list's books are kept on this Mac in a cloud library.
         observeReadingListKeeping()
         // The import overlay follows the import queue (FR10).
@@ -1160,6 +1168,11 @@ struct DataDirectoryEnvironment {
     /// Where volume unmounts are announced: the workspace's notification
     /// center in the app.
     var volumeNotifications: NotificationCenter
+    #if os(macOS)
+    /// Where TextMouth's quitting is announced: the app's center, unless a
+    /// test, which must not tell the rest of the app of a quit, sets its own.
+    var quitNotifications = NotificationCenter.default
+    #endif
     /// The note in a library other Macs can open that this Mac has it open
     /// (`LibrarySessionLease`), held while the library is open; nil holds
     /// none.

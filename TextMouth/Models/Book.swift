@@ -124,6 +124,7 @@ struct Book: Identifiable, Codable, Hashable, KeepsUnknownKeys {
         var localEndOfBookBehavior: String? = nil
         var localSkipForwardUnit: String? = nil
         var localSkipBackwardUnit: String? = nil
+        var formattedTextScope: String? = nil
         var manualSortOrder: Int? = nil
         var audioDuration: TimeInterval? = nil
         var audioAlbum: String? = nil
@@ -142,6 +143,7 @@ struct Book: Identifiable, Codable, Hashable, KeepsUnknownKeys {
         var pageReaderVersion: String? = nil
         var metadataReaderVersion: String? = nil
         var handEdits: HandEdits? = nil
+        var details = BookDetails()
         var feedLink: FeedBookLink? = nil
         var brailleTable: String? = nil
         var brailleTableVersion: String? = nil
@@ -184,6 +186,7 @@ struct Book: Identifiable, Codable, Hashable, KeepsUnknownKeys {
             c.localEndOfBookBehavior = localEndOfBookBehavior
             c.localSkipForwardUnit = localSkipForwardUnit
             c.localSkipBackwardUnit = localSkipBackwardUnit
+            c.formattedTextScope = formattedTextScope
             c.manualSortOrder = manualSortOrder
             c.audioDuration = audioDuration
             c.audioAlbum = audioAlbum
@@ -202,6 +205,7 @@ struct Book: Identifiable, Codable, Hashable, KeepsUnknownKeys {
             c.pageReaderVersion = pageReaderVersion
             c.metadataReaderVersion = metadataReaderVersion
             c.handEdits = handEdits
+            c.details = details
             c.feedLink = feedLink
             c.brailleTable = brailleTable
             c.brailleTableVersion = brailleTableVersion
@@ -394,6 +398,15 @@ struct Book: Identifiable, Codable, Hashable, KeepsUnknownKeys {
         set { makeUnique(); storage.localSkipBackwardUnit = newValue }
         _modify { makeUnique(); yield &storage.localSkipBackwardUnit }
     }
+    /// How much of the book's formatted text shows at once (FR95), as
+    /// `FormattedTextScope`'s raw value. Nil, or a value a later TextMouth
+    /// wrote, shows a chapter, and the value stays as it is until the
+    /// listener chooses another.
+    var formattedTextScope: String? {
+        get { storage.formattedTextScope }
+        set { makeUnique(); storage.formattedTextScope = newValue; storage.unknownKeys.unreadable["formattedTextScope"] = nil }
+        _modify { makeUnique(); yield &storage.formattedTextScope }
+    }
     /// Manual sort order within folder (lower = earlier)
     var manualSortOrder: Int? {
         get { storage.manualSortOrder }
@@ -534,6 +547,18 @@ struct Book: Identifiable, Codable, Hashable, KeepsUnknownKeys {
         get { storage.handEdits }
         set { makeUnique(); storage.handEdits = newValue; storage.unknownKeys.unreadable["handEdits"] = nil }
         _modify { makeUnique(); yield &storage.handEdits }
+    }
+    /// The book's series, its number there, and its narrator, and which of
+    /// them the person typed (FR110, FR114): what its import read, what the
+    /// launch refresh read of a book imported before, or what another device
+    /// or the person gave it. Details that cannot be read, as a later
+    /// TextMouth's may be, count as none and are written back as they were,
+    /// until one is changed. Kept in the row, the record, and the removal
+    /// marker.
+    var details: BookDetails {
+        get { storage.details }
+        set { makeUnique(); storage.details = newValue; storage.unknownKeys.unreadable["details"] = nil }
+        _modify { makeUnique(); storage.unknownKeys.unreadable["details"] = nil; yield &storage.details }
     }
     /// The feed item this row's book was downloaded from (FR03): set for a
     /// podcast episode or an article while it belongs to its feed (FR11),
@@ -722,7 +747,7 @@ struct Book: Identifiable, Codable, Hashable, KeepsUnknownKeys {
     /// version knows can be listed (`knownKeyNames`) and tests can hold the
     /// hand-written encoder and decoder to them.
     private enum CodingKeys: String, CodingKey, CaseIterable {
-        case id, title, author, format, filePath, md5Hash, folderPath, dateAdded, lastOpened, readingPosition, bookmarks, totalWordCount, totalCharacterCount, tmbDirectoryName, sourceFilePath, lastPlaybackStarted, lastPlaybackStopped, localVoiceID, localWPM, localPitch, skippedHeadingIDs, skippedHeadings, waitingSkippedHeadings, localEndOfBookBehavior, localSkipForwardUnit, localSkipBackwardUnit, manualSortOrder, audioDuration, audioAlbum, audioGenre, audioYear, epubPublisher, epubPublicationDate, epubISBN, epubLanguage, epubIdentifier, epubVersion, cacheFormatVersion, contentIndexVersion, textCacheFingerprint, editedText, pageReaderVersion, metadataReaderVersion, handEdits, feedLink, brailleTable, brailleTableVersion, brailleTableOrigin, brailleFileCode, textEncoding, textEncodingSource, htmlReading, tableReading, webSource
+        case id, title, author, format, filePath, md5Hash, folderPath, dateAdded, lastOpened, readingPosition, bookmarks, totalWordCount, totalCharacterCount, tmbDirectoryName, sourceFilePath, lastPlaybackStarted, lastPlaybackStopped, localVoiceID, localWPM, localPitch, skippedHeadingIDs, skippedHeadings, waitingSkippedHeadings, localEndOfBookBehavior, localSkipForwardUnit, localSkipBackwardUnit, formattedTextScope, manualSortOrder, audioDuration, audioAlbum, audioGenre, audioYear, epubPublisher, epubPublicationDate, epubISBN, epubLanguage, epubIdentifier, epubVersion, cacheFormatVersion, contentIndexVersion, textCacheFingerprint, editedText, pageReaderVersion, metadataReaderVersion, handEdits, details, feedLink, brailleTable, brailleTableVersion, brailleTableOrigin, brailleFileCode, textEncoding, textEncodingSource, htmlReading, tableReading, webSource
     }
     /// The names of a row's keys that this version knows: every other member
     /// of a row is kept as it is (`unknownKeys`). Not private, so a test can
@@ -743,6 +768,7 @@ struct Book: Identifiable, Codable, Hashable, KeepsUnknownKeys {
             CodingKeys.textCacheFingerprint.stringValue: TextCacheFingerprint.keySchema,
             CodingKeys.editedText.stringValue: EditedText.keySchema,
             CodingKeys.handEdits.stringValue: HandEdits.keySchema,
+            CodingKeys.details.stringValue: BookDetails.keySchema,
             CodingKeys.feedLink.stringValue: FeedBookLink.keySchema,
             CodingKeys.webSource.stringValue: WebSource.keySchema,
         ]
@@ -778,6 +804,7 @@ struct Book: Identifiable, Codable, Hashable, KeepsUnknownKeys {
         try container.encodeIfPresent(storage.localEndOfBookBehavior, forKey: .localEndOfBookBehavior)
         try container.encodeIfPresent(storage.localSkipForwardUnit, forKey: .localSkipForwardUnit)
         try container.encodeIfPresent(storage.localSkipBackwardUnit, forKey: .localSkipBackwardUnit)
+        try storage.unknownKeys.writeKeepingUnreadable(storage.formattedTextScope, .formattedTextScope, to: &container)
         try container.encodeIfPresent(storage.manualSortOrder, forKey: .manualSortOrder)
         try container.encodeIfPresent(storage.audioDuration, forKey: .audioDuration)
         try container.encodeIfPresent(storage.audioAlbum, forKey: .audioAlbum)
@@ -796,6 +823,7 @@ struct Book: Identifiable, Codable, Hashable, KeepsUnknownKeys {
         try container.encodeIfPresent(storage.pageReaderVersion, forKey: .pageReaderVersion)
         try container.encodeIfPresent(storage.metadataReaderVersion, forKey: .metadataReaderVersion)
         try storage.unknownKeys.writeKeepingUnreadable(storage.handEdits, .handEdits, to: &container)
+        try storage.unknownKeys.writeKeepingUnreadable(storage.details.stored, .details, to: &container)
         try container.encodeIfPresent(storage.feedLink, forKey: .feedLink)
         try storage.unknownKeys.writeKeepingUnreadable(storage.brailleTable, .brailleTable, to: &container)
         try storage.unknownKeys.writeKeepingUnreadable(storage.brailleTableVersion, .brailleTableVersion, to: &container)
@@ -835,6 +863,7 @@ struct Book: Identifiable, Codable, Hashable, KeepsUnknownKeys {
             && lhs.storage.localEndOfBookBehavior == rhs.storage.localEndOfBookBehavior
             && lhs.storage.localSkipForwardUnit == rhs.storage.localSkipForwardUnit
             && lhs.storage.localSkipBackwardUnit == rhs.storage.localSkipBackwardUnit
+            && lhs.storage.formattedTextScope == rhs.storage.formattedTextScope
             && lhs.storage.manualSortOrder == rhs.storage.manualSortOrder
             && lhs.storage.audioDuration == rhs.storage.audioDuration
             && lhs.storage.audioAlbum == rhs.storage.audioAlbum
@@ -853,6 +882,7 @@ struct Book: Identifiable, Codable, Hashable, KeepsUnknownKeys {
             && lhs.storage.pageReaderVersion == rhs.storage.pageReaderVersion
             && lhs.storage.metadataReaderVersion == rhs.storage.metadataReaderVersion
             && lhs.storage.handEdits == rhs.storage.handEdits
+            && lhs.storage.details == rhs.storage.details
             && lhs.storage.feedLink == rhs.storage.feedLink
             && lhs.storage.brailleTable == rhs.storage.brailleTable
             && lhs.storage.brailleTableVersion == rhs.storage.brailleTableVersion
@@ -931,6 +961,7 @@ struct Book: Identifiable, Codable, Hashable, KeepsUnknownKeys {
         localEndOfBookBehavior: String? = nil,
         localSkipForwardUnit: String? = nil,
         localSkipBackwardUnit: String? = nil,
+        formattedTextScope: String? = nil,
         manualSortOrder: Int? = nil,
         audioDuration: TimeInterval? = nil,
         audioAlbum: String? = nil,
@@ -949,6 +980,7 @@ struct Book: Identifiable, Codable, Hashable, KeepsUnknownKeys {
         pageReaderVersion: String? = nil,
         metadataReaderVersion: String? = nil,
         handEdits: HandEdits? = nil,
+        details: BookDetails = BookDetails(),
         feedLink: FeedBookLink? = nil,
         brailleTable: String? = nil,
         brailleTableVersion: String? = nil,
@@ -988,6 +1020,7 @@ struct Book: Identifiable, Codable, Hashable, KeepsUnknownKeys {
         storage.localEndOfBookBehavior = localEndOfBookBehavior
         storage.localSkipForwardUnit = localSkipForwardUnit
         storage.localSkipBackwardUnit = localSkipBackwardUnit
+        storage.formattedTextScope = formattedTextScope
         storage.manualSortOrder = manualSortOrder
         storage.audioDuration = audioDuration
         storage.audioAlbum = audioAlbum
@@ -1006,6 +1039,7 @@ struct Book: Identifiable, Codable, Hashable, KeepsUnknownKeys {
         storage.pageReaderVersion = pageReaderVersion
         storage.metadataReaderVersion = metadataReaderVersion
         storage.handEdits = handEdits
+        storage.details = details
         storage.feedLink = feedLink
         storage.brailleTable = brailleTable
         storage.brailleTableVersion = brailleTableVersion
@@ -1028,9 +1062,9 @@ struct Book: Identifiable, Codable, Hashable, KeepsUnknownKeys {
         let fields = LenientFields(container, source: SettingsPolicy.bookStateSource) { key, raw in
             // Local caches, counts and feed links keep their usual repair.
             switch key {
-            case .localWPM, .localPitch, .skippedHeadings, .waitingSkippedHeadings, .handEdits,
+            case .localWPM, .localPitch, .skippedHeadings, .waitingSkippedHeadings, .handEdits, .details,
                  .brailleTable, .brailleTableVersion, .brailleFileCode, .brailleTableOrigin,
-                 .textEncoding, .textEncodingSource, .htmlReading, .tableReading, .webSource:
+                 .textEncoding, .textEncodingSource, .htmlReading, .tableReading, .webSource, .formattedTextScope:
                 unreadable[key.stringValue] = raw
             default: break
             }
@@ -1071,6 +1105,8 @@ struct Book: Identifiable, Codable, Hashable, KeepsUnknownKeys {
         storage.localEndOfBookBehavior = try container.decodeIfPresent(String.self, forKey: .localEndOfBookBehavior)
         storage.localSkipForwardUnit = try container.decodeIfPresent(String.self, forKey: .localSkipForwardUnit)
         storage.localSkipBackwardUnit = try container.decodeIfPresent(String.self, forKey: .localSkipBackwardUnit)
+        // How the formatted text shows is never worth failing the library over.
+        storage.formattedTextScope = fields.optionalValue(.formattedTextScope) { $0 }
         storage.manualSortOrder = try container.decodeIfPresent(Int.self, forKey: .manualSortOrder)
         storage.audioDuration = try container.decodeIfPresent(TimeInterval.self, forKey: .audioDuration)
         storage.audioAlbum = try container.decodeIfPresent(String.self, forKey: .audioAlbum)
@@ -1107,6 +1143,9 @@ struct Book: Identifiable, Codable, Hashable, KeepsUnknownKeys {
         // fingerprint does: the row is then one nothing was recorded for,
         // which the metadata refresh treats with the most care.
         storage.handEdits = fields.optionalValue(.handEdits) { $0 }
+        // Details that cannot be read count as none, instead of the whole
+        // library failing over them, and stay in the row as they were.
+        storage.details = fields.optionalValue(.details) { $0 } ?? BookDetails()
         // A feed link that cannot be read counts as none (FR11): the row is
         // then a book of the library's own rather than the whole library
         // failing over it.
@@ -1329,7 +1368,8 @@ struct Book: Identifiable, Codable, Hashable, KeepsUnknownKeys {
 
     /// The metadata the library's and the reader's metadata editors change:
     /// the title and author, an audiobook's album, genre, and year, and an
-    /// EPUB's publisher and publication date, together with the content
+    /// EPUB's publisher and publication date, and the details any book may
+    /// have (`details`), together with the content
     /// hash, which changes when an edit is written into the book's EPUB
     /// file, and the record of which of them the user edited by hand
     /// (`handEdits`), which every save of them keeps.
@@ -1343,6 +1383,7 @@ struct Book: Identifiable, Codable, Hashable, KeepsUnknownKeys {
         var epubPublisher: String?
         var epubPublicationDate: String?
         var handEdits: HandEdits?
+        var details = BookDetails()
     }
 
     /// This book's editable metadata. Setting it changes exactly those
@@ -1359,7 +1400,8 @@ struct Book: Identifiable, Codable, Hashable, KeepsUnknownKeys {
                 audioYear: audioYear,
                 epubPublisher: epubPublisher,
                 epubPublicationDate: epubPublicationDate,
-                handEdits: handEdits
+                handEdits: handEdits,
+                details: details
             )
         }
         set {
@@ -1372,6 +1414,9 @@ struct Book: Identifiable, Codable, Hashable, KeepsUnknownKeys {
             epubPublisher = newValue.epubPublisher
             epubPublicationDate = newValue.epubPublicationDate
             handEdits = newValue.handEdits
+            // Details this TextMouth can't read count as none, and setting
+            // any lets go of them: they stay while none are set.
+            if details != newValue.details { details = newValue.details }
         }
     }
 
@@ -1500,6 +1545,12 @@ struct Book: Identifiable, Codable, Hashable, KeepsUnknownKeys {
     /// set together: their IDs first, which the headings follow, then the
     /// headings exactly as the state holds them, so the two lists stay the
     /// pair the state's copy of the book kept.
+    ///
+    /// A value this TextMouth can't read, as a later one's may be, counts as
+    /// none, and setting its field lets go of it. So a field that has such
+    /// values (`unreadableFields`) is set only where the state differs: the
+    /// value stays while the state has none either, as `editableMetadata`
+    /// keeps the details.
     var readingState: ReadingState {
         get {
             ReadingState(
@@ -1516,7 +1567,8 @@ struct Book: Identifiable, Codable, Hashable, KeepsUnknownKeys {
                 localPitch: localPitch,
                 localEndOfBookBehavior: localEndOfBookBehavior,
                 localSkipForwardUnit: localSkipForwardUnit,
-                localSkipBackwardUnit: localSkipBackwardUnit
+                localSkipBackwardUnit: localSkipBackwardUnit,
+                formattedTextScope: formattedTextScope
             )
         }
         set {
@@ -1525,15 +1577,18 @@ struct Book: Identifiable, Codable, Hashable, KeepsUnknownKeys {
             lastPlaybackStarted = newValue.lastPlaybackStarted
             lastPlaybackStopped = newValue.lastPlaybackStopped
             bookmarks = newValue.bookmarks
-            skippedHeadingIDs = newValue.skippedHeadingIDs
-            skippedHeadings = newValue.skippedHeadings
-            waitingSkippedHeadings = newValue.waitingSkippedHeadings
+            if skippedHeadingIDs != newValue.skippedHeadingIDs || skippedHeadings != newValue.skippedHeadings {
+                skippedHeadingIDs = newValue.skippedHeadingIDs
+                skippedHeadings = newValue.skippedHeadings
+            }
+            if waitingSkippedHeadings != newValue.waitingSkippedHeadings { waitingSkippedHeadings = newValue.waitingSkippedHeadings }
             localVoiceID = newValue.localVoiceID
-            localWPM = newValue.localWPM
-            localPitch = newValue.localPitch
+            if localWPM != newValue.localWPM { localWPM = newValue.localWPM }
+            if localPitch != newValue.localPitch { localPitch = newValue.localPitch }
             localEndOfBookBehavior = newValue.localEndOfBookBehavior
             localSkipForwardUnit = newValue.localSkipForwardUnit
             localSkipBackwardUnit = newValue.localSkipBackwardUnit
+            if formattedTextScope != newValue.formattedTextScope { formattedTextScope = newValue.formattedTextScope }
         }
     }
 
@@ -1546,6 +1601,7 @@ struct Book: Identifiable, Codable, Hashable, KeepsUnknownKeys {
         merged.author = author
         if let epubPublisher { merged.publisher = epubPublisher }
         if let epubPublicationDate { merged.publicationDate = epubPublicationDate }
+        merged.details = details.over(extracted.details)
         return merged
     }
 
@@ -1581,6 +1637,7 @@ struct Book: Identifiable, Codable, Hashable, KeepsUnknownKeys {
         if let audioAlbum { merged.album = audioAlbum }
         if let audioGenre { merged.genre = audioGenre }
         if let audioYear { merged.year = audioYear }
+        merged.details = details.over(extracted.details)
         return merged
     }
 
@@ -1678,8 +1735,9 @@ struct Book: Identifiable, Codable, Hashable, KeepsUnknownKeys {
     /// in the book's own package: for a copy of that package, as a
     /// data-directory move writes each staged copy's record
     /// (`DataDirectoryMigrator`). The record it replaces is read without its
-    /// content index (`StoredBookRecord`), or is nil when there is none or
-    /// it cannot be read, and the package keeps its content index file as
+    /// content index, and a damaged one is set aside
+    /// (`StoredBookRecord.toReplace(in:)`); one that is there but can't be
+    /// read now fails the save. The package keeps its content index file as
     /// it is unless `contentIndex` replaces it. `movedToLibrary` is the time
     /// Move to Library… made the book the library's own, which the record
     /// notes (`BookMetadata.movedToLibrary`, risk 4); nil keeps the note
@@ -1691,7 +1749,7 @@ struct Book: Identifiable, Codable, Hashable, KeepsUnknownKeys {
         inPackageAt tmbDir: URL,
         notingMoveToLibraryAt movedToLibrary: Date? = nil
     ) throws -> Data {
-        let stored = try? StoredBookRecord.read(from: tmbDir)
+        let stored = try StoredBookRecord.toReplace(in: tmbDir)
         return try bookInfo(replacing: stored, contentIndex: contentIndex, notingMoveToLibraryAt: movedToLibrary)
             .saveRecord(to: tmbDir)
     }
@@ -1939,6 +1997,9 @@ struct Book: Identifiable, Codable, Hashable, KeepsUnknownKeys {
         // How the book's tables are read (B26): the row's, or else the
         // stored record's, so a row that lost it never erases it.
         info.metadata.tableReading = tableReading ?? stored?.info.metadata.tableReading
+        // The series and the narrator (FR110, FR114): the row's, and the
+        // stored record's for each the row has none of.
+        info.metadata.details = details.filled(from: stored?.info.metadata.details).stored
         // Move to Library's note: this write's, or else the stored record's
         // (risk 4).
         info.metadata.movedToLibrary = movedToLibrary ?? stored?.info.metadata.movedToLibrary
@@ -2021,6 +2082,7 @@ struct Book: Identifiable, Codable, Hashable, KeepsUnknownKeys {
                 localEndOfBookBehavior: localEndOfBookBehavior,
                 localSkipForwardUnit: localSkipForwardUnit,
                 localSkipBackwardUnit: localSkipBackwardUnit,
+                formattedTextScope: formattedTextScope,
                 manualSortOrder: manualSortOrder,
                 audioDuration: audioDuration,
                 cacheFormatVersion: cacheFormatVersion,
@@ -2039,6 +2101,7 @@ struct Book: Identifiable, Codable, Hashable, KeepsUnknownKeys {
         info.metadata.textEncodingRecord = textEncodingRecord
         info.metadata.htmlReading = htmlReading
         info.metadata.tableReading = tableReading
+        info.metadata.details = details.stored
         info.metadata.webSource = webSource
         return info
     }
@@ -2091,6 +2154,7 @@ struct Book: Identifiable, Codable, Hashable, KeepsUnknownKeys {
             localEndOfBookBehavior: state.localEndOfBookBehavior,
             localSkipForwardUnit: state.localSkipForwardUnit,
             localSkipBackwardUnit: state.localSkipBackwardUnit,
+            formattedTextScope: state.formattedTextScope,
             manualSortOrder: state.manualSortOrder,
             audioDuration: state.audioDuration,
             audioAlbum: metadata.audioAlbum,
@@ -2109,6 +2173,7 @@ struct Book: Identifiable, Codable, Hashable, KeepsUnknownKeys {
             pageReaderVersion: state.pageReaderVersion,
             metadataReaderVersion: metadata.metadataReaderVersion,
             handEdits: metadata.handEdits,
+            details: metadata.details ?? BookDetails(),
             feedLink: metadata.feedLink,
             brailleTable: metadata.brailleTable,
             brailleTableVersion: metadata.brailleTableVersion,
@@ -2141,8 +2206,9 @@ extension Book {
     /// library's Book Info sheet (the title and author), the EPUB metadata
     /// editor (the title, author, publisher, and publication date), or the
     /// audio metadata editor (the title, the author as the artist, and the
-    /// album, genre, and year). Named by its raw value in a row's and a
-    /// record's `HandEdits`.
+    /// album, genre, and year), and in all three the details every book may
+    /// have (`details`). Named by its raw value in a row's and a record's
+    /// `HandEdits`, or for a detail in its `BookDetails`.
     enum MetadataField: String, Codable, CaseIterable, Sendable {
         case title
         case author
@@ -2151,12 +2217,19 @@ extension Book {
         case audioAlbum
         case audioGenre
         case audioYear
+        case series
+        case seriesNumber
+        case narrator
+
+        /// The fields a book of any kind may have (FR110, FR114), kept
+        /// together with their hand edits in `Book.details`.
+        static let details: [MetadataField] = [.series, .seriesNumber, .narrator]
 
         /// The fields the launch metadata refresh may replace with what a
         /// book's file names (`LibraryViewModel.refreshedValues(of:from:)`):
         /// the ones every import reads. An audiobook's album, genre, and
         /// year are read once, at its import.
-        static let refreshable: [MetadataField] = [.title, .author, .publisher, .publicationDate]
+        static let refreshable: [MetadataField] = [.title, .author, .publisher, .publicationDate] + details
 
         /// `fields` in the order of `allCases`, the order the editors show
         /// them in, each once: the one list a set of fields is written as.
@@ -2177,6 +2250,7 @@ extension Book {
             case .audioAlbum: return metadata.audioAlbum
             case .audioGenre: return metadata.audioGenre
             case .audioYear: return metadata.audioYear
+            case .series, .seriesNumber, .narrator: return metadata.details[self]
             }
         }
 
@@ -2190,6 +2264,7 @@ extension Book {
             case .audioAlbum: book.audioAlbum = value
             case .audioGenre: book.audioGenre = value
             case .audioYear: book.audioYear = value
+            case .series, .seriesNumber, .narrator: book.details[self] = value
             }
         }
 
@@ -2206,25 +2281,31 @@ extension Book {
         /// The values of the fields the EPUB editor changes, as `metadata`
         /// has them: what the editor opened with, or what it saved.
         static func values(in metadata: EPUBMetadata) -> MetadataValues {
-            [
-                .title: metadata.title,
-                .author: metadata.author,
-                .publisher: metadata.publisher,
-                .publicationDate: metadata.publicationDate
-            ]
+            var values = values(in: metadata.details)
+            values[.title] = metadata.title
+            values[.author] = metadata.author
+            values[.publisher] = metadata.publisher
+            values[.publicationDate] = metadata.publicationDate
+            return values
         }
 
         /// The values of the fields the audio editor changes, as `metadata`
         /// has them, its artist as the author: what the editor opened with,
         /// or what it saved.
         static func values(in metadata: AudioMetadata) -> MetadataValues {
-            [
-                .title: metadata.title,
-                .author: metadata.artist,
-                .audioAlbum: metadata.album,
-                .audioGenre: metadata.genre,
-                .audioYear: metadata.year
-            ]
+            var values = values(in: metadata.details)
+            values[.title] = metadata.title
+            values[.author] = metadata.artist
+            values[.audioAlbum] = metadata.album
+            values[.audioGenre] = metadata.genre
+            values[.audioYear] = metadata.year
+            return values
+        }
+
+        /// The values of the details every editor shows (FR110, FR114), as
+        /// `named` has them.
+        static func values(in named: NamedDetails) -> MetadataValues {
+            [.series: named.series, .seriesNumber: named.seriesNumber, .narrator: named.narrator]
         }
     }
 
@@ -2326,8 +2407,10 @@ extension Book {
 
     /// Which of a book's metadata fields the user edited by hand, and since
     /// when the record has been kept. Every editor's save adds the fields
-    /// it changed (`Book.markEditedByHand(_:)`); nothing ever removes one,
-    /// so a field edited back to an earlier value stays the user's own.
+    /// it changed (`Book.markEditedByHand(_:)`), but for the details of
+    /// `MetadataField.details`, which `BookDetails` notes; nothing ever
+    /// removes one, so a field edited back to an earlier value stays the
+    /// user's own.
     struct HandEdits: Codable, Hashable, Sendable, KeepsUnknownKeys {
         /// The fields edited by hand, in `MetadataField.allCases` order and
         /// each once (`MetadataField.ordered(_:)`), so one record is always
@@ -2416,11 +2499,15 @@ extension Book {
         }
     }
 
-    /// Records `fields` as edited by hand: added to this book's record, or,
-    /// for a book without one, begun as a record kept from this edit on
-    /// (`HandEdits.sinceImport` false). Marking no field changes nothing,
-    /// so a save that changes nothing leaves a row as it was.
+    /// Records `fields` as edited by hand: a detail in the book's details
+    /// (`BookDetails.markEditedByHand(_:)`), and any other field added to this
+    /// book's record, or, for a book without one, begun as a record kept from
+    /// this edit on (`HandEdits.sinceImport` false). Marking no field changes
+    /// nothing, so a save that changes nothing leaves a row as it was.
     mutating func markEditedByHand(_ fields: Set<MetadataField>) {
+        let ofDetails = fields.intersection(MetadataField.details)
+        if !ofDetails.isEmpty { details.markEditedByHand(ofDetails) }
+        let fields = fields.subtracting(ofDetails)
         guard !fields.isEmpty else { return }
         var record = handEdits ?? HandEdits(sinceImport: false)
         record.mark(fields)
@@ -2432,10 +2519,19 @@ extension Book {
     /// saved and is recorded as edited by hand; every other field keeps the
     /// value this book has, which may be newer than the one the editor
     /// opened with. An edit that changed nothing leaves the book as it was.
+    ///
+    /// The number that stood beside a series the user retyped is kept with
+    /// it, where this book has none: the editor showed the file's, which
+    /// counts beside the file's series only (`BookDetails.filled(from:)`),
+    /// so correcting one letter of the series would lose it.
     mutating func applyMetadataEdit(_ edit: MetadataEdit) {
         let changes = edit.changes
         for (field, value) in changes {
             field.set(value, in: &self)
+        }
+        if changes[.series]?.isEmpty == false, details[.seriesNumber] == nil,
+           let number = edit.saved[.seriesNumber], !number.isEmpty {
+            details[.seriesNumber] = number
         }
         markEditedByHand(Set(changes.keys))
     }
@@ -2665,6 +2761,15 @@ struct Bookmark: Identifiable, Codable, Hashable, KeepsUnknownKeys {
     /// speaks it: the long date of the user's locale, "October 9, 2026".
     var dateText: String {
         dateCreated.interfaceFormatted(date: .long, time: .omitted)
+    }
+}
+
+extension [Bookmark] {
+    /// Puts the bookmarks in the order they were made in, by date, then ID, and numbers them so: every device then gives
+    /// the bookmarks that a sync brought together the same numbers.
+    mutating func numberByDate() {
+        sort { ($0.dateCreated, $0.id.uuidString) < ($1.dateCreated, $1.id.uuidString) }
+        for index in indices { self[index].number = index + 1 }
     }
 }
 

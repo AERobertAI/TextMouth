@@ -11,9 +11,10 @@ import TextMouthBase
 /// - **Pages:** the body text in order, its headings as headings (Title,
 ///   Subtitle, and Heading 1 to 6), each table where it stands, a row to a
 ///   paragraph, footnotes after the text, and floating text boxes last.
-/// - **Keynote:** a page and a heading for each slide (its title, or
-///   "Slide N"), then what is on the slide, then its presenter notes led by
-///   "Notes:". A slide skipped in the show is not read and keeps its number.
+/// - **Keynote:** as any slide deck (`SlideBookWriter`): a page and a
+///   heading for each slide ("Slide N: title"), what is on it, and its
+///   presenter notes after "Speaker notes:". A slide skipped in the show is
+///   not read and keeps its number.
 /// - **Numbers:** a heading for each sheet, a smaller one for each table
 ///   that shows its name, and a paragraph for each row, its cells joined by
 ///   ", "; hidden sheets, rows, and columns are left out, and a formula
@@ -44,8 +45,9 @@ package enum IWorkDocumentReader {
 
     /// The document's own text, or the PDF of its pages.
     private enum Source {
-        /// The blocks read from the document's objects.
-        case blocks([IWorkBlock])
+        /// The blocks read from the document's objects, and the app that
+        /// wrote it.
+        case blocks(IWorkKind, [IWorkBlock])
         /// The PDF an iWork '09 document carries.
         case previewPDF(Data)
     }
@@ -58,16 +60,22 @@ package enum IWorkDocumentReader {
     /// - Throws: `IWorkUnreadableError` for a file that cannot be read as a
     ///   document of its app, `PasswordProtectedDocument`,
     ///   `DocumentTooLargeError`, `FileImportError.noTextToRead` for a
-    ///   document without a word, `ImportCancelled`, and what the PDF
-    ///   reader throws for a carried PDF.
+    ///   document without a word, `ImportCancelled`, what the PDF reader
+    ///   throws for a carried PDF, and `TextRecognitionStopped` when text
+    ///   recognition stopped on one of its pages.
     package static func extract(from url: URL, format: BookFormat, includesPages: Bool = true) throws -> Extraction {
         switch try source(of: url, format: format) {
-        case .blocks(let blocks):
-            let html = self.html(of: blocks, includesPages: includesPages)
+        case .blocks(let kind, let blocks):
+            // A presentation is written as every slide deck is.
+            let html = kind == .keynote
+                ? SlideBookWriter.html(of: deck(of: blocks), includesPages: includesPages)
+                : self.html(of: blocks)
             return Extraction(markdown: try HTMLToMarkdownConverter.convert(html, includesPages: includesPages))
         case .previewPDF(let data):
             return try withPreviewFile(holding: data) { file in
                 let pdf = try PDFTextParser.extract(from: file, includesPages: includesPages)
+                // No launch reads such a document again for its pages, so none is added in part (B252).
+                if let stop = pdf.report.pdf?.recognitionStop { throw TextRecognitionStopped(stop) }
                 return Extraction(markdown: pdf.markdown, report: pdf.report)
             }
         }
@@ -96,11 +104,15 @@ package enum IWorkDocumentReader {
                 var reader = IWorkContentReader(store: store, labels: IWorkWording.labels) {
                     try ImportCancellation.throwIfCancelled()
                 }
-                let blocks = try reader.read(expecting: expected).blocks
+                let (kind, blocks) = try reader.read(expecting: expected)
                 // Slides without a word are still headings; a document that
-                // gave nothing at all has no text.
-                guard !blocks.isEmpty else { throw FileImportError.noTextToRead }
-                return .blocks(blocks)
+                // gave nothing but pictures without descriptions has no text.
+                let hasWords = blocks.contains { block in
+                    if case .picture(let words) = block { return !PictureMarkdown.isUnsaid(words) }
+                    return true
+                }
+                guard hasWords else { throw FileImportError.noTextToRead }
+                return .blocks(kind, blocks)
             case .legacy(let previewPDF):
                 guard let previewPDF, !previewPDF.isEmpty else { throw IWorkDamage.malformed }
                 return .previewPDF(previewPDF)
@@ -129,33 +141,60 @@ package enum IWorkDocumentReader {
         return try body(file)
     }
 
-    // MARK: HTML
+    // MARK: Slides
 
-    /// The HTML document of `blocks`, in the form `OwnDocumentReaders`
-    /// describes: `h1` to `h6` and `p`, every text escaped, a line break as
-    /// `br`, and, when pages are wanted, each page as an empty
-    /// `<span role="doc-pagebreak" aria-label="N"></span>` at the start of
-    /// the block that begins it (a slide's heading).
-    package static func html(of blocks: [IWorkBlock], includesPages: Bool) -> String {
-        var output = "<!DOCTYPE html>\n<html>\n<head>\n<meta charset=\"utf-8\">\n</head>\n<body>\n" // l10n: no (generated markup, not interface text)
-        // The page a `.page` block began, written into the block after it.
-        var pendingPage: Int?
-        /// The markup of the pending page's span, taken once.
-        func pageSpan() -> String {
-            guard includesPages, let number = pendingPage else { return "" }
-            pendingPage = nil
-            return "<span role=\"\(TextutilPageBreaks.pageBreakRole)\" aria-label=\"\(number)\"></span>" // l10n: no (generated markup, not interface text)
+    /// The deck `blocks`, a presentation's, hold. A table's name is a
+    /// paragraph of its slide, as its rows are.
+    package static func deck(of blocks: [IWorkBlock]) -> SlideDeck {
+        var deck = SlideDeck()
+        var isInNotes = false
+        /// Adds `block` to the slide being read, or to its notes.
+        func add(_ block: SlideBlock) {
+            guard !deck.slides.isEmpty else { return }
+            if isInNotes {
+                deck.slides[deck.slides.count - 1].notes.append(block)
+            } else {
+                deck.slides[deck.slides.count - 1].blocks.append(block)
+            }
         }
         for block in blocks {
             switch block {
-            case .page(let number):
-                pendingPage = number
+            case .slide(let number, let title):
+                deck.slides.append(Slide(number: number, title: title))
+                isInNotes = false
+            case .speakerNotes:
+                isInNotes = true
+            case .paragraph(let text), .heading(let text, _):
+                add(.paragraph(SlideParagraph(text: text)))
+            case .picture(let description):
+                add(.picture(description: description))
+            }
+        }
+        return deck
+    }
+
+    // MARK: HTML
+
+    /// The HTML document of `blocks`, a Pages document's or a Numbers
+    /// spreadsheet's, in the form `OwnDocumentReaders` describes: `h1` to
+    /// `h6` and `p`, every text escaped, a line break as `br`, and a
+    /// picture as the other readers write theirs, so that the Pictures
+    /// setting applies to it (B258). Neither app's file keeps pages, and a
+    /// presentation is written by `SlideBookWriter`.
+    package static func html(of blocks: [IWorkBlock]) -> String {
+        var output = "<!DOCTYPE html>\n<html>\n<head>\n<meta charset=\"utf-8\">\n</head>\n<body>\n" // l10n: no (generated markup, not interface text)
+        for block in blocks {
+            switch block {
             case .heading(let text, let level):
                 let tag = "h\(min(max(level, 1), 6))"
-                output += "<\(tag)>\(pageSpan())\(XMLEscaping.text(text))</\(tag)>\n"
+                output += "<\(tag)>\(XMLEscaping.text(text))</\(tag)>\n"
             case .paragraph(let text):
                 let lines = text.split(separator: "\n", omittingEmptySubsequences: true).map { XMLEscaping.text(String($0)) }
-                output += "<p>\(pageSpan())\(lines.joined(separator: "<br>"))</p>\n"
+                output += "<p>\(lines.joined(separator: "<br>"))</p>\n"
+            case .picture(let words):
+                output += "<p>\(PictureMarkdown.element(words))</p>\n"
+            case .slide, .speakerNotes:
+                break
             }
         }
         output += "</body>\n</html>\n"
@@ -195,42 +234,12 @@ package struct IWorkUnreadableError: LocalizedError, LogDescribing, Equatable {
 /// The words the reader of Keynote, Numbers, and Pages documents adds to a
 /// document's own, and those of its refusal.
 package enum IWorkWording {
-    /// The heading of slide `number` when the slide has no title.
-    package static func slide(_ number: Int) -> String {
-        // Translators: The heading TextMouth gives a slide of a Keynote presentation that has no title, read aloud as a chapter's name. %lld is the slide's number.
-        InterfaceText.line("iWork.slide", "Slide \(number: number)")
-    }
-
-    /// A slide's presenter notes, led by the word that says what they are.
-    package static func notes(_ text: String) -> String {
-        // Translators: The presenter notes of a Keynote slide, read aloud after the slide's own text. %@ is the notes' first paragraph. Keep the word for "Notes" short.
-        InterfaceText.line("iWork.notes", "Notes: \(text)")
-    }
-
-    /// A picture's description, led by the word that says what it is.
-    package static func picture(_ description: String) -> String {
-        // Translators: The description its author gave a picture in a Keynote, Numbers, or Pages document, read aloud in the picture's place. %@ is the description.
-        InterfaceText.line("iWork.picture", "Picture: \(description)")
-    }
-
     /// The sentence read after the last row read of a Pages or Keynote
     /// table with more rows. A Numbers table ends with the sheets'
     /// sentence instead (`SheetBookWording.rowLimitNotice`).
     package static var tableContinues: String {
         // Translators: Read aloud after the last row TextMouth reads of a very long table in a Keynote or Pages document: the table has more rows, which are not read.
         InterfaceText.line("iWork.tableContinues", "The table continues; this reading stops here.")
-    }
-
-    /// A checkbox cell that is ticked.
-    package static var trueValue: String {
-        // Translators: What a ticked checkbox cell of a Numbers table is read as, among the other cells of its row.
-        InterfaceText.line("iWork.trueValue", "true")
-    }
-
-    /// A checkbox cell that is not ticked.
-    package static var falseValue: String {
-        // Translators: What an unticked checkbox cell of a Numbers table is read as, among the other cells of its row.
-        InterfaceText.line("iWork.falseValue", "false")
     }
 
     /// The first sentence of the refusal of a document that cannot be read.
@@ -252,14 +261,12 @@ package enum IWorkWording {
     /// The words and the language the reader reads with: the interface's.
     package static var labels: IWorkLabels {
         IWorkLabels(
-            slide: { IWorkWording.slide($0) },
-            notes: { IWorkWording.notes($0) },
-            picture: { IWorkWording.picture($0) },
             tableContinues: tableContinues,
             // The sentence every spreadsheet reader ends a cut sheet with.
             sheetContinues: { SheetBookWording.rowLimitNotice(rows: $0) },
-            trueValue: trueValue,
-            falseValue: falseValue,
+            // The words every spreadsheet reader says (FU13).
+            trueValue: SheetBookWording.trueValue,
+            falseValue: SheetBookWording.falseValue,
             locale: InterfaceLanguage.current.locale
         )
     }

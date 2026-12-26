@@ -77,10 +77,16 @@ AGENT_STATUSES = ("in-progress", "blocked")
 FENCE = "---"
 DESCRIPTION_HEADING = "## Description"
 COMMENTS_HEADING = "## Comments"
-# A comment's heading: its date, its author, and how many lines its text has
-# ("### 2026-11-16, floatrender, 3 lines"). The count is a second guard of a merge:
-# a comment whose lines were mixed with another's no longer has its count.
-COMMENT_HEADING = re.compile(r"^### (\d{4}-\d{2}-\d{2}), ([^,]+?)(?:, (\d+) lines?)?\s*$")
+# A comment's heading: its date, its author, an optional commit and branch
+# ("at abc1234 (fix/x)"), and how many lines its text has ("3 lines"). The count
+# is a second guard of a merge: a comment whose lines were mixed with another's no
+# longer has its count.
+COMMENT_HEADING = re.compile(r"^### (\d{4}-\d{2}-\d{2}), (.+?)\s*$")
+_LINE_COUNT = re.compile(r"^(\d+) lines?$")
+_COMMIT_REF = re.compile(r"^at ([0-9a-f]{7,40})(?: \(([^)]+)\))?$")
+_DECISION_TAG = re.compile(r"^decision (\d+)(?: \(replaces (\d+)\))?$")
+# Earlier decision comments written before `issuelib decision` existed start with this line.
+LEGACY_DECISION_PREFIX = "**The user decided on"
 # A line no comment may hold, since it would end the comment or the Comments section.
 _COMMENT_BREAKER = re.compile(r"^#{1,3}(?:\s|$)")
 
@@ -108,13 +114,32 @@ class Problem:
 @dataclass
 class Comment:
     """One comment: the line of its heading, its date and author, its text without the heading,
-    and the line count its heading gives (None when it gives none)."""
+    the line count its heading gives (None when it gives none), its optional commit and branch,
+    and its decision number / replaced decision number when it records a user's decision."""
 
     line: int
     date: str
     author: str
     text: str
     count: Optional[int] = None
+    commit: str = ""
+    branch: str = ""
+    decision: Optional[int] = None
+    replaces: Optional[int] = None
+
+    @property
+    def is_decision(self) -> bool:
+        """Whether this comment records a user's decision (by its heading or legacy opening)."""
+        return self.decision is not None or self.text.startswith(LEGACY_DECISION_PREFIX)
+
+
+@dataclass
+class DecisionEntry:
+    """One user decision on an issue: its 1-based number, comment, and the decision number that replaced it."""
+
+    number: int
+    comment: Comment
+    replaced_by: Optional[int] = None
 
 
 @dataclass
@@ -233,6 +258,43 @@ def _read_header(lines: List[str], issue: Issue) -> int:
     return len(lines)
 
 
+def parse_comment_heading(line: str, number: int) -> Optional[Comment]:
+    """Parse one ``### YYYY-MM-DD, ...`` heading into a Comment with empty text, or None if not a comment heading."""
+    match = COMMENT_HEADING.match(line)
+    if not match:
+        return None
+    date = match.group(1)
+    parts = [part.strip() for part in match.group(2).split(",")]
+    if not parts or any(not part for part in parts):
+        return None
+    count: Optional[int] = None
+    count_match = _LINE_COUNT.match(parts[-1])
+    if count_match and len(parts) > 1:
+        count = int(count_match.group(1))
+        parts.pop()
+    decision: Optional[int] = None
+    replaces: Optional[int] = None
+    decision_match = _DECISION_TAG.match(parts[0])
+    if decision_match:
+        decision = int(decision_match.group(1))
+        replaces = int(decision_match.group(2)) if decision_match.group(2) else None
+        parts.pop(0)
+    if not parts:
+        return None
+    author = parts.pop(0)
+    commit, branch = "", ""
+    if parts:
+        commit_match = _COMMIT_REF.match(parts[0])
+        if not commit_match:
+            return None
+        commit = commit_match.group(1)
+        branch = commit_match.group(2) or ""
+        parts.pop(0)
+    if parts:
+        return None
+    return Comment(number, date, author, "", count, commit=commit, branch=branch, decision=decision, replaces=replaces)
+
+
 def _read_body(lines: List[str], start: int, issue: Issue) -> None:
     """Find the body's two headings and its comments, outside fenced code.
 
@@ -270,11 +332,10 @@ def _read_body(lines: List[str], start: int, issue: Issue) -> None:
                 issue.problems.append(Problem(number, f"'{COMMENTS_HEADING}' comes before '{DESCRIPTION_HEADING}'"))
             continue
         elif comments_at >= 0 and line.startswith("#"):
-            heading = COMMENT_HEADING.match(line)
-            if heading:
+            parsed = parse_comment_heading(line, number)
+            if parsed is not None:
                 finish()
-                count = int(heading.group(3)) if heading.group(3) else None
-                current = Comment(number, heading.group(1), heading.group(2).strip(), "", count)
+                current = parsed
                 text_lines = []
                 if not is_date(current.date):
                     issue.problems.append(Problem(number, f"comment date {current.date} is not a real date"))
@@ -371,10 +432,41 @@ def line_count(text: str) -> int:
     return len(text.split("\n")) if text else 0
 
 
-def comment_heading(date: str, author: str, text: str) -> str:
-    """A comment's heading: "### 2026-11-16, floatrender, 3 lines" (1 line, for one)."""
+def comment_heading(date: str, author: str, text: str, commit: str = "", branch: str = "",
+                    decision: Optional[int] = None, replaces: Optional[int] = None) -> str:
+    """A comment's heading: date, optional decision tag, author, optional commit/branch, and line count."""
     count = line_count(text)
-    return f"### {date}, {author}, {count} {'line' if count == 1 else 'lines'}"
+    parts = [date]
+    if decision is not None:
+        parts.append(f"decision {decision} (replaces {replaces})" if replaces is not None else f"decision {decision}")
+    parts.append(author)
+    if commit:
+        parts.append(f"at {commit} ({branch})" if branch else f"at {commit}")
+    parts.append(f"{count} {'line' if count == 1 else 'lines'}")
+    return "### " + ", ".join(parts)
+
+
+def decisions_of(issue: Issue) -> List[DecisionEntry]:
+    """Every user decision on ``issue`` (structured or legacy), numbered in order, with replacements linked."""
+    entries: List[DecisionEntry] = []
+    by_number: Dict[int, DecisionEntry] = {}
+    next_num = 1
+    for comment in issue.comments:
+        if comment.decision is not None:
+            num = comment.decision
+            next_num = max(next_num, num + 1)
+        elif comment.text.startswith(LEGACY_DECISION_PREFIX):
+            num = next_num
+            next_num += 1
+        else:
+            continue
+        entry = DecisionEntry(num, comment)
+        entries.append(entry)
+        by_number[num] = entry
+    for entry in entries:
+        if entry.comment.replaces is not None and entry.comment.replaces in by_number:
+            by_number[entry.comment.replaces].replaced_by = entry.number
+    return entries
 
 
 def check_comments(issue: Issue) -> List[Problem]:
@@ -385,8 +477,9 @@ def check_comments(issue: Issue) -> List[Problem]:
         if not actual:
             found.append(Problem(comment.line, f"the comment of {comment.date} by {comment.author} has no text"))
         elif comment.count is None:
-            found.append(Problem(comment.line, f"the heading gives no line count: "
-                                               f"'{comment_heading(comment.date, comment.author, comment.text)}'"))
+            suggested = comment_heading(comment.date, comment.author, comment.text, comment.commit, comment.branch,
+                                        comment.decision, comment.replaces)
+            found.append(Problem(comment.line, f"the heading gives no line count: '{suggested}'"))
         elif comment.count != actual:
             found.append(Problem(comment.line, f"the heading says {comment.count} lines, and the comment has {actual}"
                                                " (lines of two comments mixed in a merge, or an edit that left the count)"))
@@ -459,7 +552,8 @@ def check_comment_text(text: str) -> str:
     return trimmed
 
 
-def with_comment(issue: Issue, date: str, author: str, text: str) -> str:
+def with_comment(issue: Issue, date: str, author: str, text: str, commit: str = "", branch: str = "",
+                 decision: Optional[int] = None, replaces: Optional[int] = None) -> str:
     """The file's text with one comment added at its end, and nothing else changed.
 
     The comment is a blank line, its heading, a blank line, and its text, added to
@@ -471,9 +565,14 @@ def with_comment(issue: Issue, date: str, author: str, text: str) -> str:
         raise IssueFormatError(f"comment date {date!r} is not a date written YYYY-MM-DD")
     if not is_agent_name(author):
         raise IssueFormatError(f"comment author {author!r} is not a name: letters, digits, '.', '_', '-'")
+    if commit and not is_hash(commit):
+        raise IssueFormatError(f"comment commit {commit!r} is not a commit: 7 to 40 lowercase hexadecimal digits")
+    if branch and not _BRANCH.match(branch):
+        raise IssueFormatError(f"comment branch {branch!r} is not a branch name")
     original = issue.text if issue.text.endswith("\n") else issue.text + "\n"
     trimmed = check_comment_text(text)
-    return original + f"\n{comment_heading(date, author, trimmed)}\n\n{trimmed}\n"
+    heading = comment_heading(date, author, trimmed, commit, branch, decision, replaces)
+    return original + f"\n{heading}\n\n{trimmed}\n"
 
 
 def fill_template(template: str, path: str, values: Dict[str, str]) -> str:

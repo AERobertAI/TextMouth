@@ -85,6 +85,24 @@ extension KeyBinding {
     ]
 
 
+    /// The Latin key at the place of `code`, as a US keyboard labels it: what
+    /// a press of a key written in another script is tried as when no
+    /// shortcut has it (B242), since iOS says of no key what its layout gives
+    /// with Command. Nil for a key that isn't a letter, a digit, or a mark.
+    static func latinKey(at code: UIKeyboardHIDUsage) -> String? {
+        // The keys' usages run a to z from 4, then 1 to 9 and 0 from 30.
+        let marks: [UIKeyboardHIDUsage: String] = [
+            .keyboardHyphen: "-", .keyboardEqualSign: "=", .keyboardOpenBracket: "[",
+            .keyboardCloseBracket: "]", .keyboardBackslash: "\\", .keyboardSemicolon: ";",
+            .keyboardQuote: "'", .keyboardGraveAccentAndTilde: "`", .keyboardComma: ",",
+            .keyboardPeriod: ".", .keyboardSlash: "/",
+        ]
+        let usages = UIKeyboardHIDUsage.keyboardA.rawValue...UIKeyboardHIDUsage.keyboard0.rawValue
+        guard usages.contains(code.rawValue) else { return marks[code] }
+        let places = "abcdefghijklmnopqrstuvwxyz1234567890" // l10n: no (the keys' own labels)
+        return String(places[places.index(places.startIndex, offsetBy: code.rawValue - usages.lowerBound)])
+    }
+
     /// Capture and dispatch must agree on how this keyboard types Plus.
     @MainActor
     static func phoneKey(_ key: UIKey) -> KeyBinding? {

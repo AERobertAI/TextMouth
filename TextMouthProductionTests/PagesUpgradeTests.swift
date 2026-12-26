@@ -31,33 +31,34 @@ final class PagesUpgradeTests: XCTestCase {
 
     // MARK: - The Versions
 
-    /// The page reader's version each format with pages is at: EPUB at 1.0.4 (a picture alone in a table cell, B171),
-    /// HTML at 1.0.6 (the same; at 1.0.5 reader mode's choice, FR67; at 1.0.4 the text decoder's unmarked Unicode and
+    /// The page reader's version each format with pages is at: EPUB at 1.0.5 (pictures in table cells, B171 and B195),
+    /// HTML at 1.0.7 (the same; at 1.0.5 reader mode's choice, FR67; at 1.0.4 the text decoder's unmarked Unicode and
     /// ISO-2022-JP declarations), plain text at 1.1.0 (no heading at a line without capitals, B198; at 1.0.1 the same
     /// decoder), rich text (.rtf and .rtfd), read by TextMouth's own reader
-    /// since FMT47 and with its follow-ups since, at 1.2.0, Word (.doc: 97-2003
-    /// since FMT47, and Word 6 and Word 95 with it since) at 1.3.0, Word (.docx,
+    /// since FMT47 and with its follow-ups since, and pictures by their descriptions, DR35, at 1.3.0, Word (.doc: 97-2003
+    /// since FMT47, and Word 6 and Word 95 with it since, and pictures by their descriptions, DR35) at 1.4.0, Word (.docx,
     /// with its table styles and document defaults, its symbols by font, and its
-    /// line breaks as lines, B159, since) at 1.4.0, Word 2003 XML (.wordml, read by its own
-    /// reader since FMT53, with hidden row marks and symbols by font since) at 1.3.0, OpenDocument
-    /// text (.odt) at 1.1.0, Kindle books (.mobi, .azw3) at 1.1.3 (a page file's pages preserve words, B73, and
-    /// begin at theirs in Chinese, Japanese, and Thai too, B81, and a picture alone in a table cell, B171),
-    /// DAISY at 1.0.2 (empty pages numbered through all of a book's files, B171's pictures too, and DAISY 3's pictures, links, and text by their words, and its producer's notes, B194, B201, and B207, and DAISY 2.02's line breaks and numbers of sentences), braille at 1.3.0 (divided words, DR07, lists, DR08, EBAE's numbers, B147, and British books, B155; before it page numbers read where each layout puts them, B25, running heads, Roman change lines, Chapter rows that run into text, and stray long lines),
+    /// line breaks as lines, B159, and pictures by their descriptions, DR35, and table styles' symbol fonts, DR20, since) at 1.5.0, Word 2003 XML (.wordml, read by its own
+    /// reader since FMT53, with hidden row marks and symbols by font, and pictures by their descriptions and table styles' symbol fonts, since) at 1.4.0, OpenDocument
+    /// text (.odt) at 1.2.0 (pictures' descriptions marked, B257), Kindle books (.mobi, .azw3) at 1.1.4 (a page file's pages preserve words, B73, and
+    /// begin at theirs in Chinese, Japanese, and Thai too, B81, and pictures in table cells, B171 and B195),
+    /// DAISY at 1.0.3 (empty pages numbered through all of a book's files, the same pictures too, and DAISY 3's pictures, links, and text by their words, and its producer's notes, B194, B201, and B207, and DAISY 2.02's line breaks and numbers of sentences), braille at 1.4.0 (more divided words, lines continued by a sign, contents pages, passages set in, and more of UEB's and EBAE's signs, FU85, FU88, FU99, B219, and B226; at 1.3.0 divided words, DR07, lists, DR08, EBAE's numbers, B147, and British books, B155; before it page numbers read where each layout puts them, B25, running heads, Roman change lines, Chapter rows that run into text, and stray long lines),
     /// pictures of pages and comic book archives at 1.1.0 (lines whose letters touch, B56, and a comic's words in the
-    /// story's order, DR14), and the rest at 1.0.0.
+    /// story's order, DR14), slide decks and Keynote presentations at 1.1.0 (the slide's number before its title, FR63, and a deck's pictures marked, B257),
+    /// and the rest at 1.0.0.
     private static func expectedVersion(of format: BookFormat) -> String {
         switch format {
-        case .epub: return "1.0.4"
-        case .html: return "1.0.6"
+        case .epub: return "1.0.5"
+        case .html: return "1.0.7"
         case .txt: return "1.1.0"
-        case .rtf, .rtfd: return "1.2.0"
-        case .doc, .wordml: return "1.3.0"
-        case .docx: return "1.4.0"
-        case .odt: return "1.1.0"
-        case .mobi: return "1.1.3"
-        case .braille: return "1.3.0"
-        case .daisy: return "1.0.2"
-        case .picture, .comic: return "1.1.0"
+        case .rtf, .rtfd: return "1.3.0"
+        case .doc, .wordml: return "1.4.0"
+        case .docx: return "1.5.0"
+        case .odt: return "1.2.0"
+        case .mobi: return "1.1.4"
+        case .braille: return "1.4.0"
+        case .daisy: return "1.0.3"
+        case .picture, .comic, .slides, .spreadsheet, .iworkKeynote, .iworkPages, .iworkNumbers: return "1.1.0"
         default: return "1.0.0"
         }
     }
@@ -76,10 +77,12 @@ final class PagesUpgradeTests: XCTestCase {
         // Pictures of pages and comic book archives (FMT34) have their pages from their first reading.
         let withPages: Set<BookFormat> = [
             .epub, .html, .pdf, .docx, .daisy, .rtf, .rtfd, .doc, .odt, .wordml, .braille, .txt, .kfx, .mobi, .picture, .comic,
-            // A slide deck's slides are its pages from its first reading (FMT33, FMT36), at 1.0.0.
+            // A slide deck's slides are its pages from its first reading (FMT33, FMT36), at 1.1.0 since FR63.
             .slides,
-            // A Keynote presentation's slides are its pages, at 1.0.0; Pages and Numbers documents have none.
+            // A Keynote presentation's slides are its pages, at 1.1.0 since FR63.
             .iworkKeynote,
+            // Pages and Numbers documents and sheets have no pages; their version has them read again (FU16, B258).
+            .iworkPages, .iworkNumbers, .spreadsheet,
         ]
         for format in BookFormat.allCases {
             XCTAssertEqual(
@@ -101,14 +104,14 @@ final class PagesUpgradeTests: XCTestCase {
             book.pageReaderVersion = stored
             XCTAssertEqual(PageReaderVersions.isOutdated(book), outdated, "stored \"\(stored)\"")
         }
-        // An EPUB's is 1.0.4, which differs from 1.0.3 only for a book with
-        // tables read with commas (`TableCellPictureRereadTests`), so a book
-        // any earlier reader stamped is behind it.
+        // An EPUB's is 1.0.5, so a book any earlier reader stamped is behind
+        // it. The text of one stamped 1.0.3 or 1.0.4 tells whether it is read
+        // again or only stamped (`TableCellPictureRereadTests`).
         let epub = Book(title: "Outdated", format: .epub, filePath: "/tmp/outdated.epub", md5Hash: "m", folderPath: "")
         XCTAssertTrue(PageReaderVersions.isOutdated(epub), "no page reader recorded")
         for (stored, outdated) in [
-            ("0.9.0", true), ("1", true), ("1.0.0", true), ("1.0.1", true), ("1.0.2", true), ("1.0.3", false),
-            ("1.2.0", false),
+            ("0.9.0", true), ("1", true), ("1.0.0", true), ("1.0.1", true), ("1.0.2", true), ("1.0.3", true),
+            ("1.0.4", true), ("1.0.5", false), ("1.2.0", false),
         ] {
             var book = epub
             book.pageReaderVersion = stored
@@ -119,7 +122,7 @@ final class PagesUpgradeTests: XCTestCase {
         // which 0.6.10 still wrote, is behind it and is read again once more.
         let braille = Book(title: "Outdated", format: .braille, filePath: "/tmp/outdated.brf", md5Hash: "m", folderPath: "")
         XCTAssertTrue(PageReaderVersions.isOutdated(braille), "no page reader recorded")
-        for (stored, outdated) in [("1.0.0", true), ("1.1.0", true), ("1.1.1", true), ("1.1.2", true), ("1.2.0", true), ("1.3.0", false), ("1.4.0", false)] {
+        for (stored, outdated) in [("1.0.0", true), ("1.1.0", true), ("1.1.1", true), ("1.1.2", true), ("1.2.0", true), ("1.3.0", true), ("1.4.0", false), ("1.5.0", false)] {
             var book = braille
             book.pageReaderVersion = stored
             XCTAssertEqual(PageReaderVersions.isOutdated(book), outdated, "stored \"\(stored)\" of a braille book")
@@ -648,32 +651,146 @@ final class PagesUpgradeTests: XCTestCase {
         XCTAssertEqual(keptCopies(of: row), [])
     }
 
-    /// A Word document whose lines stay apart as they are stored reads as it
-    /// did, so it is not read again: only its stamp is raised, and content.md
-    /// is not touched. So it is with one in English, and with one of Japanese lines too
-    /// short to be a page's. One an older page reader wrote is read again.
-    func testAWordDocumentWhoseLinesStayApartIsOnlyStamped() async throws {
-        for (language, lines) in [
-            ("English", ["The ferry is late again,", "the lamps are lit along the quay,", "and nobody has gone home."]),
-            ("Japanese", ["海は遠く", "山は近く", "風は歌う"]),
-        ] {
-            let world = try makeIntegrationWorld("Pages Upgrade Word \(language)")
-            let places = FixturePlaces(position: lines[1], bookmark: lines[2], skippedHeading: nil)
+    /// A Word document whose pictures page reader 1.4.0 left out is read again
+    /// at the next launch with their descriptions (DR35). Its places stay on
+    /// their words: one in a paragraph that got a description, a bookmark at the
+    /// very start, before which the cover's words now stand, and a skipped
+    /// heading. The cover's page counts now, as Word counts it. A text the user
+    /// edited stays as it is.
+    func testAWordDocumentWhosePicturesAreReadNowKeepsItsPlaces() async throws {
+        let withoutPictures: @Sendable (String) -> String = {
+            $0.replacingOccurrences(of: "!\\[[^\\]]*\\]\\(<>\\)", with: "", options: .regularExpression)
+        }
+        for isEdited in [false, true] {
+            let world = try makeIntegrationWorld("Pages Upgrade Word Pictures \(isEdited)")
+            let places = FixturePlaces(position: "with a level", bookmark: "The Mill Report", skippedHeading: "The Stones")
             let fixture = try makeBookBeforePages(
-                file: wordDocument(of: [lines]), places: places, withPages: true, changingText: Self.withPlainLineEnds, stamp: "1.3.0", in: world
+                file: makeDOCXPackage(document: docxDocumentXML(MillReport.body())), places: places, withPages: true,
+                changingText: withoutPictures, recordingEdit: isEdited, stamp: "1.4.0", in: world
             )
-            XCTAssertEqual(try LibraryViewModel.pageUpgradeCheck(of: fixture.book, access: .live), .writtenWithPages, language)
-            var older = fixture.book
-            older.pageReaderVersion = "1.2.0"
-            XCTAssertEqual(try LibraryViewModel.pageUpgradeCheck(of: older, access: .live), .readAgain, language)
+            XCTAssertEqual(fixture.book.bookmarks.map(\.characterOffset), [0])
 
             await runBatch(in: world)
 
             let row = try XCTUnwrap(world.library.bookByID(fixture.book.id))
-            XCTAssertEqual(try Data(contentsOf: MarkdownCacheService.cacheURL(for: row)), fixture.bytes, language)
-            XCTAssertEqual(row.pageReaderVersion, PageReaderVersions.current(for: .docx), language)
+            let content = try MarkdownCacheService.loadFromCache(for: row)
+            XCTAssertEqual(content.chapters.map { $0.text.hasPrefix(isEdited ? "The Mill Report" : "Cover\n\nThe Mill Report") }, [true])
+            assertPlaces(of: row, areAt: places, in: content)
+            XCTAssertEqual(keptCopies(of: row), [])
+            if isEdited {
+                XCTAssertEqual(try Data(contentsOf: MarkdownCacheService.cacheURL(for: row)), fixture.bytes)
+            } else {
+                XCTAssertEqual(content.pages.breaks.map(\.label), ["1", "2"])
+                XCTAssertEqual(row.pageReaderVersion, PageReaderVersions.current(for: .docx))
+            }
+        }
+    }
+
+    /// An OpenDocument text and a slide deck from before their pictures were
+    /// marked (B257) are read again at the next launch. The words, and so every
+    /// place and page, are what they were, but for a description that is only the
+    /// name of a picture's file, in whose place a note says that the picture has
+    /// none (FR62): a position within a description, a bookmark after the file's
+    /// name, and a skipped heading stay on their words. A text the user edited
+    /// stays as it is.
+    func testBooksWhosePicturesAreMarkedNowKeepTheirPlaces() async throws {
+        func picture(_ words: String) -> String { "<draw:frame><draw:image/><svg:desc>\(words)</svg:desc></draw:frame>" }
+        let document = "<text:h text:outline-level=\"1\">The Quay</text:h><text:p>Low water.\(picture("A crane over the quay"))</text:p>"
+            + "<text:h text:outline-level=\"1\">The Mole</text:h><text:p>Mind the steps\(picture("mole.png"))</text:p><text:p>Berth nine is dry.</text:p>"
+        let slides = [
+            pptxTitle("The Quay") + pptxShape(pptxParagraph("Low water.")) + pptxPicture(description: "A crane over the quay"),
+            pptxTitle("The Mole") + pptxShape(pptxParagraph("Mind the steps")) + pptxPicture(description: "mole.png")
+                + pptxShape(pptxParagraph("Berth nine is dry.")),
+        ].map { pptxSlideXML($0) }
+        /// The document under a name an import takes for one: it goes by the extension, and `makeODT` names its packages as archives.
+        func makeNamedDocument() throws -> URL {
+            let file = try makeSandboxDirectory("Marked Pictures").appendingPathComponent("Quay.odt")
+            try FileManager.default.moveItem(at: makeODT(body: document), to: file)
+            return file
+        }
+        // What the readers wrote before: each description a plain paragraph, and the file's name where the note stands now.
+        let unmarked: @Sendable (String) -> String = {
+            $0.replacingOccurrences(of: "!\\[[^\\]]*\\]\\(<>\\)<!-- picture: none [^>]*-->", with: "mole.png", options: .regularExpression)
+                .replacingOccurrences(of: "!\\[([^\\]]*)\\]\\(<>\\)", with: "$1", options: .regularExpression)
+        }
+        for (format, earlier, heading) in [(BookFormat.odt, "1.1.0", "The Mole"), (.slides, "1.0.0", "Slide 2: The Mole")] {
+            let places = FixturePlaces(position: "over the quay", bookmark: "nine is dry", skippedHeading: heading)
+            for isEdited in [false, true] {
+                let what = "\(format), edited: \(isEdited)"
+                let world = try makeIntegrationWorld("Pages Upgrade Marked Pictures \(format) \(isEdited)")
+                let fixture = try makeBookBeforePages(
+                    file: format == .odt ? makeNamedDocument() : makePPTXPackage(slides: slides), places: places,
+                    withPages: true, changingText: unmarked, recordingEdit: isEdited, stamp: earlier, in: world
+                )
+                XCTAssertEqual(fixture.book.format, format)
+                XCTAssertEqual(fixture.oldText.chapters.flatMap(\.pictures), [], what)
+                XCTAssertTrue(fixture.oldText.chapters.contains { $0.text.contains("steps\n\nmole.png\n\nBerth") }, what)
+
+                await runBatch(in: world)
+
+                let row = try XCTUnwrap(world.library.bookByID(fixture.book.id))
+                let content = try MarkdownCacheService.loadFromCache(for: row)
+                assertPlaces(of: row, areAt: places, in: content)
+                XCTAssertEqual(keptCopies(of: row), [], what)
+                XCTAssertEqual(content.pages.breaks.map(\.label), fixture.oldText.pages.breaks.map(\.label), what)
+                if isEdited {
+                    XCTAssertEqual(try Data(contentsOf: MarkdownCacheService.cacheURL(for: row)), fixture.bytes, what)
+                } else {
+                    let note = PictureWording.noDescription + "\n\n"
+                    XCTAssertEqual(
+                        content.chapters.map(\.text),
+                        fixture.oldText.chapters.map { $0.text.replacingOccurrences(of: "mole.png\n\n", with: note) }, what
+                    )
+                    XCTAssertEqual(content.chapters.flatMap(\.pictures).count, 2, what)
+                    XCTAssertEqual(row.pageReaderVersion, PageReaderVersions.current(for: format), what)
+                }
+            }
+        }
+    }
+
+    /// Spreadsheets, Pages and Numbers documents, whose books had no stamp, and
+    /// Keynote presentations are read again once for their new readers (FU16,
+    /// B258): each place stays on its words around what changed, no copy of the
+    /// old text is kept, since TextMouth wrote it, and no later launch reads the
+    /// book again, one whose text is as before included.
+    func testSheetsAndIWorkDocumentsReadAgainKeepTheirPlaces() async throws {
+        let card = "<row r=\"1\">\(xlsxText("A1", "Card"))\(xlsxText("B1", "Holder"))</row>"
+            + "<row r=\"2\">\(xlsxNumber("A2", "4111111111111111"))\(xlsxText("B2", "Odile Marchetti"))</row>"
+            + "<row r=\"3\">\(xlsxNumber("A3", "12"))\(xlsxText("B3", "Per Lindqvist"))</row>"
+        let workbook = try makeSheetPackage(named: "Cards.xlsx", parts: xlsxParts(sheets: [XLSXTestSheet(name: "Cards", rows: card)]))
+        /// What the earlier iWork reader wrote for a picture and for the notes.
+        let earlierWords: @Sendable (String) -> String = {
+            $0.replacingOccurrences(of: "!\\[([^\\]]*)\\]\\(<>\\)", with: "Picture: $1", options: .regularExpression)
+                .replacingOccurrences(of: "Speaker notes:\\s+", with: "Notes: ", options: .regularExpression)
+        }
+        let cases: [(file: URL, stamp: String?, places: FixturePlaces, earlier: (@Sendable (String) -> String)?)] = [
+            (workbook, nil, FixturePlaces(position: "Marchetti", bookmark: "Lindqvist", skippedHeading: "Cards"),
+             { $0.replacingOccurrences(of: "4111111111111111", with: "4.111111111E+15") }),
+            (try copyOfFormatSample("pages/allotment-minutes.pages"), nil,
+             FixturePlaces(position: "numbered one to thirty", bookmark: "bring labelled", skippedHeading: "Rota"), earlierWords),
+            (try copyOfFormatSample("numbers/plant-sale.numbers"), nil,
+             FixturePlaces(position: "Runner beans", bookmark: "Odile and Per", skippedHeading: "Trays"), nil),
+            (try copyOfFormatSample("keynote/tide-table-talk.key"), "1.0.0",
+             FixturePlaces(position: "the harbour photograph", bookmark: "two troughs", skippedHeading: "Slide 2"), earlierWords),
+        ]
+        for (file, stamp, places, earlier) in cases {
+            let what = file.lastPathComponent
+            let world = try makeIntegrationWorld("Pages Upgrade \(file.pathExtension)")
+            let fixture = try makeBookBeforePages(file: file, places: places, withPages: true, changingText: earlier, stamp: stamp, in: world)
+            XCTAssertTrue(PageReaderVersions.isDueForPages(fixture.book), what)
+
+            await runBatch(in: world)
+
+            let row = try XCTUnwrap(world.library.bookByID(fixture.book.id))
             assertPlaces(of: row, areAt: places, in: try MarkdownCacheService.loadFromCache(for: row))
-            XCTAssertEqual(LibraryViewModel.booksNeedingCacheUpdate([row], access: .live), [], language)
+            let bytes = try Data(contentsOf: MarkdownCacheService.cacheURL(for: row))
+            XCTAssertEqual(bytes == fixture.bytes, earlier == nil, "\(what): read by the new reader")
+            XCTAssertEqual(
+                bytes, Data(try XCTUnwrap(MarkdownCacheService.extractedText(for: row, includesPages: true)?.markdown).utf8), what)
+            XCTAssertEqual(keptCopies(of: row), [], what)
+            XCTAssertNil(row.editedText, what)
+            XCTAssertEqual(row.pageReaderVersion, PageReaderVersions.current(for: row.format), what)
+            XCTAssertFalse(PageReaderVersions.isDueForPages(row), what)
         }
     }
 

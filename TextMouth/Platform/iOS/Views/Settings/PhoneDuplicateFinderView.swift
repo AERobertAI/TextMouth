@@ -69,7 +69,7 @@ struct PhoneDuplicateFinderView: View {
                             PhoneActionButton(title: deletion.menuTitle, role: .destructive) { ask(from: .delete) }
                                 .accessibilityLabel(deletion.accessibilityLabel)
                                 .accessibilityFocused($focus, equals: .delete)
-                                .disabled(selected.isEmpty)
+                                .disabled(!finder.canRemove)
                                 .id(Target.delete)
                         }
                     }
@@ -80,7 +80,7 @@ struct PhoneDuplicateFinderView: View {
                                     found: book,
                                     library: library,
                                     isSelected: DuplicateGroupList.selectionBinding(for: book.id, in: $finder.selectedForRemoval),
-                                    deletion: selected.isEmpty ? nil : deletion,
+                                    deletion: finder.canRemove ? deletion : nil,
                                     ask: { ask(from: .book(book.id)) }
                                 )
                                 .accessibilityFocused($focus, equals: .book(book.id))
@@ -128,23 +128,25 @@ struct PhoneDuplicateFinderView: View {
                     get: { finder.activeFilters.contains(filter) },
                     set: { finder.setFilter(filter, isOn: $0) }
                 ),
-                isEnabled: !finder.isLoadingISBNs
+                isEnabled: !finder.isScanning
             )
         }
-        PhoneActionButton(
-            title: finder.isLoadingISBNs ? Words.loadingISBNsTitle : Words.scanTitle,
-            action: finder.performScan
-        )
-        .accessibilityHint(Words.scanHint)
-        .accessibilityFocused($focus, equals: .scan)
-        .disabled(!finder.canScan)
-        .id(Target.scan)
+        PhoneActionButton(title: Words.scanButtonTitle(finder), action: finder.pressScanButton)
+            .accessibilityHint(finder.canStopComparing ? "" : Words.scanHint)
+            .accessibilityFocused($focus, equals: .scan)
+            .disabled(!finder.canPressScanButton)
+            .id(Target.scan)
     }
 
-    /// What the last removal did, and what the scan found, or that there has
-    /// been none.
+    /// What the scan under way does, what the last removal did, and what the
+    /// last scan found, or that there has been none.
     @ViewBuilder
     private var results: some View {
+        if finder.canStopComparing {
+            Text(Words.comparingFiles)
+                .phonePrimaryText()
+                .phoneWholeWords()
+        }
         if let message = finder.removalOutcome?.message {
             Text(message)
                 .phonePrimaryText()
@@ -248,6 +250,7 @@ private struct PhoneDuplicateBookRow: View {
         let book = library.livePositions.applied(to: library.bookByID(found.id) ?? found)
         let label = DuplicateFinderWording.phoneBookLabel(
             book,
+            isTranscribed: TranscribedBooks.shared.contains(book.id),
             isInReadingList: library.isInReadingList(book.id),
             isOpen: library.openBookIDs.contains(book.id),
             cloudState: BookCloudStates.shared.listedState(of: book.id)

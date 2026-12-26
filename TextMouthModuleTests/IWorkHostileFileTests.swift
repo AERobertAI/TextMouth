@@ -214,11 +214,15 @@ final class IWorkHostileFileTests: XCTestCase {
         // A cell's record, and the writers of what it holds, with the bytes as a format too.
         var formatter = IWorkCellFormatter(locale: Locale(identifier: "en_US"))
         if let record = IWorkCellRecord(slice) {
-            if let number = record.number { read += formatter.number(number, format: IWorkMessage(slice)).count }
+            if let number = record.number {
+                read += formatter.number(number, exactly: record.exactNumber, format: IWorkMessage(slice)).count
+            }
             if let seconds = record.seconds { read += formatter.date(secondsSince2001: seconds).count }
             if let double = record.double { read += formatter.duration(seconds: double).count }
         }
-        if let decimal = IWorkCellRecord.decimal(slice.prefix(16)) { read += formatter.number(decimal, format: nil).count }
+        if let decimal = IWorkCellRecord.decimal(slice.prefix(16)) {
+            read += formatter.number(decimal.value, exactly: decimal.exact, format: nil).count
+        }
         return read
     }
 
@@ -383,7 +387,7 @@ final class IWorkHostileFileTests: XCTestCase {
             IWorkFixture.storage(301, "Said once."),
         ]
         let pages = lines(show, expecting: .keynote, "one slide a thousand times")
-        XCTAssertEqual(pages?.filter { $0.hasPrefix("page ") }.count, 1_000)
+        XCTAssertEqual(pages?.filter { $0.hasPrefix("slide ") }.count, 1_000)
         XCTAssertEqual(pages?.filter { $0 == "P: Said once." }.count, 1, "a drawable is read once")
         // A slide tree whose every node lists every node.
         show = [
@@ -451,7 +455,7 @@ final class IWorkHostileFileTests: XCTestCase {
         ]
         // About 2 MB of looking up: within the standard allowance.
         let pages = lines(show, expecting: .keynote, "one slide with notes, 500 times")
-        XCTAssertEqual(pages?.filter { $0.hasPrefix("P: Notes: ") }.count, 500)
+        XCTAssertEqual(pages?.filter { $0 == "notes" }.count, 500)
         // The same show with an allowance of about 130,000 bytes.
         var limits = IWorkLimits.standard
         limits.workFloor = 100_000

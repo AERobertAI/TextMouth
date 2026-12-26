@@ -44,13 +44,18 @@ package enum HTMLToMarkdownConverter {
 
     /// Convert an HTML string to Markdown, preserving headings, emphasis, links, and lists.
     /// `pages` says which elements begin the book's pages (see `HTMLPageTargets`);
-    /// it is used only while `includesPages` is true.
+    /// it is used only while `includesPages` is true. `notesPictures` says
+    /// whether the pictures without a description get their notes
+    /// (`PictureMarkdown.notingUndescribed`): nil for as `includesPages`, since a
+    /// text asked for without its pages is compared with a stored one. A book
+    /// that has no pages of its own says it.
     package static func convert(
         _ html: String,
         stripDuplicateNavigation: Bool = false,
         headingTargets: [String: MarkdownHeadingAnnotation] = [:],
         pages: HTMLPageTargets = HTMLPageTargets(),
-        includesPages: Bool = true
+        includesPages: Bool = true,
+        notesPictures: Bool? = nil
     ) throws -> String {
         try convert(
             document: MarkupGuard.parse(html),
@@ -58,12 +63,13 @@ package enum HTMLToMarkdownConverter {
             stripDuplicateNavigation: stripDuplicateNavigation,
             headingTargets: headingTargets,
             pages: pages,
-            includesPages: includesPages
+            includesPages: includesPages,
+            notesPictures: notesPictures
         )
     }
 
     /// Convert `document`, already parsed from markup whose reading-flow
-    /// rules are `readingFlow`, exactly as `convert(_:stripDuplicateNavigation:headingTargets:pages:includesPages:)`
+    /// rules are `readingFlow`, exactly as `convert(_:stripDuplicateNavigation:headingTargets:pages:includesPages:notesPictures:)`
     /// converts that markup, so a reader that has parsed a document for
     /// other reasons need not parse it again. Removing duplicate navigation
     /// changes `document`.
@@ -73,7 +79,8 @@ package enum HTMLToMarkdownConverter {
         stripDuplicateNavigation: Bool = false,
         headingTargets: [String: MarkdownHeadingAnnotation] = [:],
         pages: HTMLPageTargets = HTMLPageTargets(),
-        includesPages: Bool = true
+        includesPages: Bool = true,
+        notesPictures: Bool? = nil
     ) throws -> String {
         let body = document.body() ?? document
         if stripDuplicateNavigation {
@@ -83,7 +90,10 @@ package enum HTMLToMarkdownConverter {
         var result = ""
         convertNode(
             body, into: &result,
-            context: Context(headingTargets: headingTargets, readingFlow: readingFlow, pages: pages, includesPages: includesPages)
+            context: Context(
+                headingTargets: headingTargets, readingFlow: readingFlow, pages: pages, includesPages: includesPages,
+                notesPictures: notesPictures ?? includesPages
+            )
         )
         return result.trimmingCharacters(in: writtenWhitespace)
     }
@@ -212,6 +222,45 @@ package enum HTMLToMarkdownConverter {
         }
     }
 
+    /// The numbered list written last in a buffer, so that one straight after
+    /// it is kept apart from it (`convertListItems`). As with `TrailingMarkers`,
+    /// each buffer the conversion writes has its own.
+    private final class LastNumberedList {
+        /// What stands after its numbers, "." or ")".
+        private var delimiter: Character = "."
+        /// How long the buffer was at the list's last word (`wordsEnd`), 0 when
+        /// the list stands before the buffer, and nil before any list.
+        private var end: Int?
+
+        /// Whether nothing but white space follows the list in `buffer`.
+        func ends(_ buffer: String) -> Bool { end == HTMLToMarkdownConverter.wordsEnd(of: buffer) }
+
+        /// What stands after the numbers of a list that begins at the end of `buffer`.
+        func nextDelimiter(in buffer: String) -> Character { ends(buffer) && delimiter == "." ? ")" : "." }
+
+        /// Notes that `buffer` ends with a list whose numbers end in `delimiter`.
+        func note(_ delimiter: Character, endOf buffer: String) {
+            self.delimiter = delimiter
+            end = HTMLToMarkdownConverter.wordsEnd(of: buffer)
+        }
+
+        /// The memory of a buffer that is to stand at the end of `buffer`.
+        func ofPart(after buffer: String) -> LastNumberedList {
+            let list = LastNumberedList()
+            if ends(buffer) { (list.delimiter, list.end) = (delimiter, 0) }
+            return list
+        }
+
+        /// Takes over the list that `part`, whose memory is `list` and which now
+        /// stands at the end of `buffer`, ends with. False when it ends with none.
+        @discardableResult
+        func take(_ list: LastNumberedList, endOf part: String, in buffer: String) -> Bool {
+            guard list.end != 0, list.ends(part) else { return false }
+            note(list.delimiter, endOf: buffer)
+            return true
+        }
+    }
+
     /// What conversion knows about the position of the node it converts.
     private struct Context {
         /// TOC destinations, keyed by the id (or legacy anchor name) marking them.
@@ -225,8 +274,15 @@ package enum HTMLToMarkdownConverter {
         /// True skips a page-break element's text only when it is no more than
         /// its page's label (ST02).
         var includesPages: Bool
+        /// Whether the pictures without a description get their notes, so that
+        /// a picture says what it is. One in any other text is as before
+        /// 0.6.13, since the launch compares that text with the stored one, and
+        /// a web page's reload with the page it had.
+        let notesPictures: Bool
         /// The ids whose pages are written already (PG05).
         let writtenPageIDs = WrittenPageIDs()
+        /// The numbered list written last in the buffer being written.
+        private(set) var lastNumberedList = LastNumberedList()
         /// Where the page markers that end the buffer being written begin; a
         /// buffer of its own has a `TrailingMarkers` of its own.
         var trailing = TrailingMarkers()
@@ -238,6 +294,16 @@ package enum HTMLToMarkdownConverter {
         /// What the cells of the outermost row being converted hold; nil
         /// outside the rows read with commas, where nothing asks.
         var tally: Tally?
+
+        /// This context for a buffer of its own, with memories of its own: one
+        /// that is to stand at the end of `buffer`, or, without it, inside an
+        /// item or a quotation, where no list goes on.
+        func forPart(after buffer: String? = nil) -> Context {
+            var part = self
+            part.trailing = TrailingMarkers()
+            part.lastNumberedList = buffer.map(lastNumberedList.ofPart(after:)) ?? LastNumberedList()
+            return part
+        }
 
         /// Whether any page marker may be written: pages are included and the
         /// document names a page or can hold a page-break element (PG05).
@@ -324,6 +390,11 @@ package enum HTMLToMarkdownConverter {
             // Two", and the page is the marker written above.
             let label = HTMLReadingText.label(of: element, leavingOut: enclosed.unreadPageBreaks)
             result += String(repeating: "#", count: level) + " " + MarkdownLiteral.escaped(label) + "\n\n"
+            // The label holds words alone, so a picture without any keeps its
+            // place, where its description is written later, after the heading.
+            for picture in undescribedPictures(in: element, context: context) {
+                result += picture + "\n\n"
+            }
 
         // Line breaks
         case "br":
@@ -364,10 +435,10 @@ package enum HTMLToMarkdownConverter {
         // Whitespace at the ends of the alt text is read around the image, as
         // the direct reader reads it, rather than inside the brackets.
         case "img":
-            let alt = HTMLReadingText.collapsingWhitespace((try? element.attr("alt")) ?? "")
-            let src = (try? element.attr("src")) ?? ""
-            appendSpaced(alt, to: &result, context: context) { core, _ in
-                PictureMarkdown.image(core, source: src)
+            let alt = alternativeText(of: element, context: context)
+            let source = pictureSource(of: element, context: context)
+            appendSpaced(alt ?? "", to: &result, context: context) { core, _ in
+                PictureMarkdown.image(core, source: source, isDecoration: alt != nil && core.allSatisfy(\.isWhitespace))
             }
 
         // Lists
@@ -377,9 +448,7 @@ package enum HTMLToMarkdownConverter {
         // Blockquotes
         case "blockquote":
             var inner = ""
-            var quoted = context
-            quoted.trailing = TrailingMarkers()
-            convertNode(element, into: &inner, context: quoted)
+            convertNode(element, into: &inner, context: context.forPart())
             appendLines(
                 of: inner.trimmingCharacters(in: writtenWhitespace), opening: "> ", continuation: "> ", to: &result)
 
@@ -428,6 +497,38 @@ package enum HTMLToMarkdownConverter {
         separate(at: boundary, in: &result, context: context)
     }
 
+    /// The pictures inside `container` that the author gave no words, as
+    /// Markdown, in order. One without an address is among them only in a text
+    /// that `notesPictures`: nothing but a note is ever written there.
+    private static func undescribedPictures(in container: Element, context: Context) -> [String] {
+        container.children().array().flatMap { child -> [String] in
+            guard !context.readingFlow.excludes(child) else { return [] }
+            guard child.tagName().lowercased() == "img" else { return undescribedPictures(in: child, context: context) }
+            let words = alternativeText(of: child, context: context)
+            let source = pictureSource(of: child, context: context)
+            guard (words ?? "").allSatisfy(\.isWhitespace), !source.isEmpty || context.notesPictures else { return [] }
+            return [PictureMarkdown.image("", source: source, isDecoration: words != nil)]
+        }
+    }
+
+    /// `HTMLReadingText.alternativeText(of:)` of `image`, in a text that
+    /// `notesPictures`; in any other its alternative text as it stands.
+    private static func alternativeText(of image: Element, context: Context) -> String? {
+        guard !context.notesPictures else { return HTMLReadingText.alternativeText(of: image) }
+        let words = HTMLReadingText.collapsingWhitespace((try? image.attr("alt")) ?? "")
+        return words.allSatisfy(\.isWhitespace) ? nil : words
+    }
+
+    /// The address of the picture `image` shows; empty when it has none. A
+    /// MOBI 6 book gives its pictures no address but a number, `recindex`,
+    /// which is what tells an ornament shown many times from other pictures
+    /// (`PictureMarkdown.ornamentCount`), in a text that `notesPictures`.
+    private static func pictureSource(of image: Element, context: Context) -> String {
+        let source = (try? image.attr("src")) ?? ""
+        guard source.isEmpty, context.notesPictures, let number = try? image.attr("recindex"), !number.isEmpty else { return source }
+        return "recindex:" + number // l10n: no (an address in the stored text)
+    }
+
     /// Write one row of a table read with commas (B26). Each cell is
     /// converted on its own, into Markdown with marker offsets of its own,
     /// and joined to the row as the direct reader joins its words
@@ -441,12 +542,12 @@ package enum HTMLToMarkdownConverter {
         let tally = context.tally ?? Tally()
         for child in row.getChildNodes() {
             var cell = ""
-            var local = context
-            local.trailing = TrailingMarkers()
+            var local = context.forPart(after: result)
             local.tally = tally
             let (words, ownLineBlocks) = (tally.words, tally.ownLineBlocks)
             convertChild(child, into: &cell, context: local)
             joined.append(cell, readsWords: tally.words > words, standsApart: tally.ownLineBlocks > ownLineBlocks, to: &result)
+            context.lastNumberedList.take(local.lastNumberedList, endOf: cell, in: result)
         }
         joined.finish(&result)
         // What the row wrote is no run of page markers this conversion tracks.
@@ -710,41 +811,94 @@ package enum HTMLToMarkdownConverter {
     // MARK: - List Conversion
 
     /// Convert the children of a <ul> or <ol> to Markdown: each list item
-    /// after its bullet, and anything else the list holds (text, or a list
-    /// nested directly inside the list) where it stands between the items,
-    /// as the direct reader reads it, so none of its words are lost.
+    /// after its bullet or number, and anything else the list holds (text, or
+    /// a list nested directly inside the list) where it stands between the
+    /// items, as the direct reader reads it, so none of its words are lost.
+    ///
+    /// A numbered list keeps the numbers its page shows (`shownNumbers`).
+    /// Markdown gives a list its first number alone and counts on from it, so
+    /// where a number does not follow the one before, a new Markdown list
+    /// begins, which only the other delimiter, "1)" after "1.", keeps apart
+    /// from the last; so does a list straight after another. What shows the
+    /// text joins the parts again (`NumberedListParts`). An item whose number
+    /// Markdown cannot write, less than nought or more than nine digits long,
+    /// has a bullet, which says no wrong number.
     private static func convertListItems(_ listElement: Element, ordered: Bool, into result: inout String, context: Context) {
-        var itemCount = 0
+        /// Whether `element` is an item. A hidden one is not rendered: it must
+        /// neither leave an empty bullet nor take a number from the visible
+        /// items that follow it.
+        func isItem(_ element: Element, shown: Bool = true) -> Bool {
+            element.tagName().lowercased() == "li" && !(shown && context.readingFlow.excludes(element))
+        }
+        var numbers = (ordered ? shownNumbers(of: listElement.children().filter { isItem($0) }, in: listElement) : []).makeIterator()
+        let last = context.lastNumberedList
+        var delimiter: Character = "."
+        // The number of the item before, nil when it has none.
+        var previous: Int?
         // Content between two items, collected until the next item begins.
         var between = ""
-        // Each buffer written apart has a memory of its own for its markers.
-        var betweenContext = context
-        betweenContext.trailing = TrailingMarkers()
+        var betweenContext = context.forPart(after: result)
+        /// Writes what stands between two items, or after the last.
+        func writeBetween() {
+            appendBlock(between, to: &result)
+            // A list there, not inside an item, is no part of this one.
+            if last.take(betweenContext.lastNumberedList, endOf: between, in: result) { previous = nil }
+            between = ""
+        }
         for child in listElement.getChildNodes() {
-            guard let item = child as? Element, item.tagName().lowercased() == "li" else {
+            guard let item = child as? Element, isItem(item, shown: false) else {
                 convertChild(child, into: &between, context: betweenContext)
                 continue
             }
-            // A hidden item is not rendered: it must neither leave an empty
-            // bullet nor take a number from the visible items that follow it.
-            guard !context.readingFlow.excludes(item) else { continue }
-            appendBlock(between, to: &result)
-            between = ""
-            betweenContext.trailing = TrailingMarkers()
-            itemCount += 1
-            let bullet = ordered ? "\(itemCount). " : "- "
+            guard isItem(item) else { continue }
+            writeBetween()
+            let number = numbers.next().flatMap { (0...999_999_999).contains($0) ? $0 : nil }
+            if let number, previous.map({ $0 + 1 }) != number || !last.ends(result) {
+                // A Markdown list begins. Past 1 it cannot interrupt a paragraph.
+                delimiter = last.nextDelimiter(in: result)
+                if number != 1 || last.ends(result) { MarkdownMarkerWriter.ensureBlankLine(&result) }
+            }
+            previous = number
+            let bullet = number.map { "\($0)\(delimiter) " } ?? "- "
             var itemContent = ""
-            var itemContext = context
-            itemContext.trailing = TrailingMarkers()
             // Go through the element entry point so an id on the li itself
             // receives its annotation as well as targets inside the item.
-            convertElement(item, into: &itemContent, context: itemContext)
+            convertElement(item, into: &itemContent, context: context.forPart())
             // Every line after the first aligns with the words after the bullet.
             appendLines(
                 of: itemContent.trimmingCharacters(in: writtenWhitespace),
                 opening: bullet, continuation: String(repeating: " ", count: bullet.count), to: &result)
+            if number != nil { last.note(delimiter, endOf: result) }
+            betweenContext = context.forPart(after: result)
         }
-        appendBlock(between, to: &result)
+        writeBetween()
+    }
+
+    /// The number a browser shows before each of `items`, the shown items of
+    /// the numbered `list` (HTML, 4.4.5 and 4.4.8): one more than the item
+    /// before, or one less in a `reversed` list, from the list's `start` or
+    /// from an item's own `value`.
+    private static func shownNumbers(of items: [Element], in list: Element) -> [Int] {
+        /// The number the attribute `name` of `element` begins with, as HTML
+        /// reads an integer; nil for none, and for one past 32 bits, which
+        /// browsers pass over too.
+        func number(_ name: String, of element: Element) -> Int? {
+            let value = ((try? element.attr(name)) ?? "").drop(while: \.isWhitespace)
+            let sign = value.prefix { "+-".contains($0) }
+            return Int32(sign + value.dropFirst(sign.count).prefix { $0.isASCII && $0.isNumber }).map(Int.init)
+        }
+        let step = list.hasAttr("reversed") ? -1 : 1
+        var next = number("start", of: list) ?? (step < 0 ? items.count : 1)
+        return items.map { item in
+            let shown = number("value", of: item) ?? next
+            next = shown + step
+            return shown
+        }
+    }
+
+    /// How long `markdown` is without the white space that ends it.
+    private static func wordsEnd(of markdown: String) -> Int {
+        markdown.utf8.count - markdown.utf8.reversed().prefix { $0 == 0x20 || $0 == 0x0A }.count
     }
 
     /// Write `content`, the Markdown of a list item or a quotation converted

@@ -69,8 +69,10 @@ struct DuplicateGroup: Identifiable {
         CountWording.list(matchTypes.map(\.title))
     }
 
-    init(matchKey: String, matchTypes: [DuplicateFilter], books: [Book]) {
-        self.id = "\(matchTypes.map(\.rawValue).joined(separator: "+")):\(matchKey)"
+    /// - Parameter values: What the books share, which tells the group from another with the same heading: two editions
+    ///   of one title, each there twice. Without them the heading does.
+    init(matchKey: String, matchTypes: [DuplicateFilter], books: [Book], values: [String]? = nil) {
+        self.id = (matchTypes.map(\.rawValue) + (values ?? [matchKey])).joined(separator: "\n")
         self.matchKey = matchKey
         self.matchTypes = matchTypes
         self.books = books
@@ -81,17 +83,23 @@ struct DuplicateGroup: Identifiable {
 /// selected filters are an AND operation: a book is eligible only when every
 /// filter has a value, and books share a group only when every value matches.
 enum DuplicateFinderEngine {
+    /// The groups of `books` that match by every one of `filters`.
+    ///
+    /// Identical File goes by `digests`, what each book's files hold now (`BookFileReading.digest`); a book without one
+    /// matches nothing. Nil goes by the checksums in the rows, which only say which books' files are worth reading, since
+    /// a row can have another file's (B254): nothing is shown to the listener, or removed, by those.
     static func findDuplicates(
         books: [Book],
         filters: Set<DuplicateFilter>,
-        isbnCache: [UUID: String]
+        isbnCache: [UUID: String],
+        digests: [UUID: String]? = nil
     ) -> [DuplicateGroup] {
         let orderedFilters = DuplicateFilter.allCases.filter { filters.contains($0) }
         guard !orderedFilters.isEmpty else { return [] }
 
         var buckets: [[String]: [Book]] = [:]
         for book in books {
-            guard let values = key(of: book, filters: filters, isbnCache: isbnCache) else { continue }
+            guard let values = key(of: book, filters: filters, isbnCache: isbnCache, digests: digests) else { continue }
             buckets[values, default: []].append(book)
         }
 
@@ -105,7 +113,8 @@ enum DuplicateFinderEngine {
                         books: matchingBooks
                     ),
                     matchTypes: orderedFilters,
-                    books: matchingBooks
+                    books: matchingBooks,
+                    values: key
                 )
             }
             .sortedStably { $0.matchKey.localizedCaseInsensitiveCompare($1.matchKey) == .orderedAscending }
@@ -113,10 +122,12 @@ enum DuplicateFinderEngine {
 
     /// What `book` is compared by: a value for each of `filters`, in the
     /// criteria's order. Nil when it lacks one, so that no book matches it.
-    static func key(of book: Book, filters: Set<DuplicateFilter>, isbnCache: [UUID: String]) -> [String]? {
+    static func key(
+        of book: Book, filters: Set<DuplicateFilter>, isbnCache: [UUID: String], digests: [UUID: String]? = nil
+    ) -> [String]? {
         var values: [String] = []
         for filter in DuplicateFilter.allCases where filters.contains(filter) {
-            guard let value = keyComponent(for: book, filter: filter, isbnCache: isbnCache) else { return nil }
+            guard let value = keyComponent(for: book, filter: filter, isbnCache: isbnCache, digests: digests) else { return nil }
             values.append(value)
         }
         return values
@@ -125,10 +136,12 @@ enum DuplicateFinderEngine {
     private static func keyComponent(
         for book: Book,
         filter: DuplicateFilter,
-        isbnCache: [UUID: String]
+        isbnCache: [UUID: String],
+        digests: [UUID: String]?
     ) -> String? {
         switch filter {
         case .md5Hash:
+            if let digests { return digests[book.id] }
             return book.md5Hash.isEmpty ? nil : book.md5Hash
         case .isbn:
             guard let isbn = book.epubISBN ?? isbnCache[book.id] else { return nil }
@@ -433,21 +446,37 @@ enum DuplicateFinderWording {
     /// A duplicate's row, everything it shows in one label: "Atlas, by
     /// Dorothy Vance, EPUB, in Travel, added October 6, 2026". The date the
     /// book was added tells two copies apart, so it is spoken, not only
-    /// shown.
-    static func bookLabel(_ book: Book) -> String {
+    /// shown. What goes with this copy and no other comes last
+    /// (`ownWork(in:isTranscribed:)`).
+    static func bookLabel(_ book: Book, isTranscribed: Bool) -> String {
         // Translators: A duplicate book's row, spoken and shown as one label in Find Duplicate Books. %1$@ is the title, %2$@ the author, %3$@ the format, %4$@ the library folder it is in, and %5$@ the date it was added.
-        InterfaceText.line("duplicateFinder.bookLabel", "\(book.title), by \(book.author), \(book.format.displayName), in \(book.folderPath.isEmpty ? libraryRoot : book.folderPath), added \(book.dateAdded.interfaceFormatted(date: .long, time: .omitted))")
+        let row = InterfaceText.line("duplicateFinder.bookLabel", "\(book.title), by \(book.author), \(book.format.displayName), in \(book.folderPath.isEmpty ? libraryRoot : book.folderPath), added \(book.dateAdded.interfaceFormatted(date: .long, time: .omitted))")
+        return SentenceWording.commaJoined([row] + ownWork(in: book, isTranscribed: isTranscribed))
+    }
+
+    /// The listener's own work that `book` holds, which the same file
+    /// elsewhere doesn't: its bookmarks, a text changed with Edit Text, and
+    /// a transcript, which took hours to make, in the word of the Library's
+    /// rows. Two copies of one audiobook are the same file with or without it.
+    static func ownWork(in book: Book, isTranscribed: Bool) -> [String] {
+        // Translators: Said and shown last in a book's row in Find Duplicate Books: the listener changed the text of this copy with the command Edit Text, so it is not the same as the other copies. Lower case, after a comma: "Atlas, by Dorothy Vance, EPUB, in Travel, added October 6, 2026, 2 bookmarks, edited text".
+        let editedText = InterfaceText.line("duplicateFinder.editedText", "edited text")
+        return (book.bookmarks.isEmpty ? [] : [CountWording.bookmarks(book.bookmarks.count)])
+            + (book.editedText == nil ? [] : [editedText])
+            + (isTranscribed ? [TranscriptionWording.transcribedNote] : [])
     }
 
     /// A duplicate's row on the iPhone: the Mac's row, then what tells the
     /// copy the listener reads from the others, in the words and the order of
     /// the Library's rows (`BookRow.rowAccessibilityLabel`): "In reading list,
     /// Now Reading, In Cloud, 42 percent".
-    static func phoneBookLabel(_ book: Book, isInReadingList: Bool, isOpen: Bool, cloudState: BookCloudState?) -> String {
+    static func phoneBookLabel(
+        _ book: Book, isTranscribed: Bool, isInReadingList: Bool, isOpen: Bool, cloudState: BookCloudState?
+    ) -> String {
         let readingState: String? = book.isUnopened ? LibrarySubviewWording.new : isOpen ? LibrarySubviewWording.nowReading : nil
         let progress = BookRow.spokenProgress(for: book, besideDownloadPercentage: cloudState?.speaksPercentage ?? false)
         let notes = [isInReadingList ? ReadingListWording.inReadingListNote : nil, readingState, cloudState?.spokenNote, progress]
-        return SentenceWording.commaJoined([bookLabel(book)] + notes.compactMap { $0 })
+        return SentenceWording.commaJoined([bookLabel(book, isTranscribed: isTranscribed)] + notes.compactMap { $0 })
     }
 
     /// What a book's switch does on the iPhone, where a switch among books
@@ -536,6 +565,13 @@ enum DuplicateFinderWording {
 
     // MARK: The Sheet
 
+    /// The scan button's title: what a press does, or what the scan under way is doing where a press does nothing.
+    @MainActor
+    static func scanButtonTitle(_ finder: DuplicateFinderModel) -> String {
+        if finder.canStopComparing { return LibraryComparisonWording.stopForUseLabel }
+        return finder.isLoadingISBNs ? loadingISBNsTitle : scanTitle
+    }
+
     /// The sheet's heading.
     static var sheetTitle: String {
         // Translators: Heading of the Find Duplicate Books sheet.
@@ -564,6 +600,12 @@ enum DuplicateFinderWording {
     static var loadingISBNsTitle: String {
         // Translators: Title of the scan button in Find Duplicate Books while the books' ISBNs are being read first. ISBN stays as written.
         InterfaceText.line("duplicateFinder.loadingISBNsTitle", "Loading ISBNs...")
+    }
+
+    /// What the sheet shows and VoiceOver hears while a scan reads files.
+    static var comparingFiles: String {
+        // Translators: What Find Duplicate Books shows and VoiceOver says while it compares the files of books that may be the same, which can take a while for long audiobooks. Ends with an ellipsis written as three full stops.
+        InterfaceText.line("duplicateFinder.comparingFiles", "Comparing files...")
     }
 
     /// The scan button's hint.
@@ -661,15 +703,13 @@ struct DuplicateFinderView: View {
                     .accessibilityLabel(filter.title)
                     .accessibilityHint(filter.hint)
                     // A scan ends by the criteria it began with, as on the iPhone.
-                    .disabled(finder.isLoadingISBNs)
+                    .disabled(finder.isScanning)
                 }
 
                 HStack {
-                    Button(finder.isLoadingISBNs ? DuplicateFinderWording.loadingISBNsTitle : DuplicateFinderWording.scanTitle) {
-                        finder.performScan()
-                    }
-                    .disabled(!finder.canScan)
-                    .accessibilityHint(DuplicateFinderWording.scanHint)
+                    Button(DuplicateFinderWording.scanButtonTitle(finder), action: finder.pressScanButton)
+                        .disabled(!finder.canPressScanButton)
+                        .accessibilityHint(finder.canStopComparing ? "" : DuplicateFinderWording.scanHint)
 
                     if finder.hasScanned {
                         Spacer()
@@ -680,11 +720,13 @@ struct DuplicateFinderView: View {
                         )
                         // Dimmed and not gone while nothing is selected, as on the iPhone. VoiceOver is on it when a
                         // removal ends, which leaves nothing selected.
-                        .disabled(selected.isEmpty)
+                        .disabled(!finder.canRemove)
                     }
                 }
                 .padding(.top, 4)
 
+                // Also announced.
+                if finder.canStopComparing { note(DuplicateFinderWording.comparingFiles) }
                 // What the last removal did, also announced when it happened.
                 if let outcome = finder.removalOutcome, let message = outcome.message {
                     note(message, color: outcome.succeeded ? .secondary : .red)
@@ -832,14 +874,16 @@ struct DuplicateGroupList: View {
                     // Books in this group — each is a native checkbox Toggle
                     ForEach(group.books) { book in
                         Toggle(isOn: Self.selectionBinding(for: book.id, in: $selection)) {
-                            DuplicateBookLabel(book: book)
+                            DuplicateBookLabel(book: book, isTranscribed: TranscribedBooks.shared.contains(book.id))
                         }
                         .checkboxToggleStyle()
                         .padding(.horizontal)
                         .padding(.vertical, 6)
                         .background(selection.contains(book.id)
                             ? Color.red.opacity(0.08) : Color.clear)
-                        .accessibilityLabel(DuplicateFinderWording.bookLabel(book))
+                        .accessibilityLabel(DuplicateFinderWording.bookLabel(
+                            book, isTranscribed: TranscribedBooks.shared.contains(book.id)
+                        ))
                         Divider().padding(.leading)
                     }
                 }
@@ -865,6 +909,8 @@ struct DuplicateGroupList: View {
 /// The label content for a duplicate book row (used inside the native Toggle)
 struct DuplicateBookLabel: View {
     let book: Book
+    /// Whether this copy has a transcript.
+    let isTranscribed: Bool
 
     var body: some View {
         HStack(spacing: 8) {
@@ -888,6 +934,9 @@ struct DuplicateBookLabel: View {
                     Text(book.folderPath.isEmpty ? DuplicateFinderWording.libraryRoot : book.folderPath)
                         .font(.caption)
                         .foregroundColor(.secondary)
+
+                    let ownWork = DuplicateFinderWording.ownWork(in: book, isTranscribed: isTranscribed)
+                    if !ownWork.isEmpty { Text(SentenceWording.commaJoined(ownWork)).font(.caption) }
                 }
             }
 

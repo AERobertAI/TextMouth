@@ -115,19 +115,29 @@ struct SyncRowMerge: Equatable {
     /// was set, and whether any was left alone because it changed meanwhile.
     private static func mergeFields(from start: Book, merged: Book, into row: inout Book, folderPaths: Set<String>) -> (changed: Bool, stale: Bool) {
         var changed = false, stale = false
-        for field in SyncBookValues.rowFields {
-            guard let before = SyncBookValues.value(of: field, in: start),
-                  let after = SyncBookValues.value(of: field, in: merged), after != before else { continue }
-            let now = SyncBookValues.value(of: field, in: row)
-            if now == after { continue }
-            if now == before, SyncBookValues.set(field, to: after, in: &row) {
-                changed = true
-                if let detail = SyncBookValues.metadataField(of: field), merged.handEdits?.contains(detail) == true {
-                    row.markEditedByHand([detail])
+        // One field, by how it is read from a row and written to one. Where it is metadata (`detail`), the note that a
+        // person typed it comes with it, to a row that had the same value already too: only the note keeps a later
+        // reading of the file from writing over it.
+        func merge(_ value: (Book) -> JSONValue?, set: (JSONValue, inout Book) -> Bool, detail: Book.MetadataField?) {
+            guard let before = value(start), let after = value(merged) else { return }
+            if after != before, value(row) != after {
+                guard value(row) == before, set(after, &row) else {
+                    stale = true
+                    return
                 }
-            } else {
-                stale = true
+                changed = true
             }
+            if let detail, value(row) == after, merged.fieldsEditedByHand.contains(detail), !row.fieldsEditedByHand.contains(detail) {
+                row.markEditedByHand([detail])
+                changed = true
+            }
+        }
+        for field in SyncBookValues.rowFields {
+            merge({ SyncBookValues.value(of: field, in: $0) }, set: { SyncBookValues.set(field, to: $0, in: &$1) },
+                  detail: SyncBookValues.metadataField(of: field))
+        }
+        for shared in BookSharedValues.rowValues {
+            merge({ shared.value($0) ?? .null }, set: shared.set, detail: shared.detail)
         }
         // The folder, so a rename that moved the merged row still moves this one.
         if merged.folderPath != start.folderPath, row.folderPath != merged.folderPath {
@@ -266,6 +276,9 @@ extension LibraryViewModel: SyncLibraryHost {
         feeds.syncFeeds
     }
 
+    /// The lists of rules the sync records and merges (FR117).
+    var syncRules: SyncRuleFiles { SyncRuleHost().files() }
+
     /// Tells the sync when a feed's synced values change (FR56), as the
     /// library's `didSet` does for its own: a subscription added or deleted, or
     /// a setting changed or a new identity seen. Only the count of the
@@ -318,10 +331,12 @@ extension LibraryViewModel: SyncLibraryHost {
     }
 
     /// Whether something is writing the package of the book `id`, so that it must not be taken away or put back
-    /// meanwhile: an edit of its audio, a conversion of it, a transcription, a download, or the removal of one.
+    /// meanwhile: an edit of its audio, a conversion of it, a transcription, a download, the removal of one, or the
+    /// removal of its password.
     func isPackageBeingWritten(_ id: UUID) -> Bool {
         audioEditActivity.isBeingEdited(id) || TranscribedBooks.shared.transcribingBookID == id
             || booksBeingFreed.contains(id) || oggConversion.isConverting(id)
+            || textRereads.works[id] == .passwordRemoval
             || BookCloudStates.shared.state(of: id)?.isDownloading == true
     }
 
@@ -457,7 +472,15 @@ extension LibraryViewModel: SyncLibraryHost {
         // send it to every device as a newer choice made here.
         await feeds.store.flush()
         waitingFeeds.formUnion(feeds.store.unsavedFeedIDs)
-        return applied.filter { key in key.feedID.map { !waitingFeeds.contains($0) } ?? true }
+
+        // 7. The rules (FR117), which need nothing of the library.
+        let waitingRules = SyncRuleHost().apply(application.rules)
+
+        // 8. The files behind the checksums that left a new book out, now that every package is where it stays.
+        lookAtFiles(withChecksums: application.checksumsHeldHere)
+        return applied.filter { key in
+            key.feedID.map { !waitingFeeds.contains($0) } ?? key.ruleList.map { !waitingRules.contains($0) } ?? true
+        }
     }
 
     /// What `application` does to the feeds, less the feeds it adds to, or moves into, a folder
@@ -617,46 +640,47 @@ extension LibraryViewModel: SyncLibraryHost {
 
     /// Fetches the book `id`, which this device has yet to fetch from its web address (FR69), for
     /// Download Now and the reader's download view (`SyncCenter.fetchBook`): the listener's own reload.
-    /// - Throws: `BookCloudError.provider` with why the book could not be fetched, in a sentence.
+    /// - Throws: `BookCloudError.webAddress` with why the book could not be fetched, in sentences.
     func loadWebBookForSync(_ id: UUID) async throws {
-        switch await reloadFromWeb(bookID: id) {
-        case .unchanged, .updated:
-            return
-        case .kept(let said):
-            throw BookCloudError.provider(said)
-        case .asks(let question):
-            // No one is asked from a download: the doubtful copy is given up, and the question's own words say why.
-            _ = await finishReload(question, replacing: false)
-            throw BookCloudError.provider(question.message)
-        }
+        try await loadWebBook(id)
     }
 
     /// Called after a book this device holds was brought to another device's version (B37). When one of
     /// the book's own files changed, the row takes what the other device's content says of it: its format,
-    /// its checksum (unless another book here has that checksum, since the library lists one book for each),
-    /// its counts where the content gives them, and the content file's place in the package. A text book's
-    /// text cache is marked outdated when its file or its picture descriptions changed
-    /// (`StoreUpdateOutcome.readsTextAgain`), so the next open reads the book again with them
-    /// (`MarkdownCacheService.isCacheOutdated`) and moves the saved places from the old text to the new one,
-    /// as any rebuild of a text does; a text holding the listener's edit is kept, as every automatic re-read
-    /// keeps it (B12). An update that took none of these (a transcript, which the audiobook writes its text
-    /// from by itself) changes nothing here, and neither does a book that is gone.
+    /// its checksum (also where another book here has that checksum, B218), its counts where the content gives
+    /// them, and the content file's place in the package. A text book's text cache is marked outdated when its
+    /// file or its picture descriptions changed (`StoreUpdateOutcome.readsTextAgain`), so the next open reads the
+    /// book again with them (`MarkdownCacheService.isCacheOutdated`) and moves the saved places from the old
+    /// text to the new one, as any rebuild of a text does; a text holding the listener's edit is kept, as every
+    /// automatic re-read keeps it (B12). An update that took none of these (a transcript, which the audiobook
+    /// writes its text from by itself) changes nothing here, and neither does a book that is gone.
     ///
-    /// Where two devices changed the book's file at once, the listener hears where the one not in use was kept (B161).
+    /// Where two devices changed the book's file at once, the listener hears whose file is in use, and where the other was
+    /// kept (B161, FU104).
     func syncDidUpdateContent(bookID: UUID, content: SyncContent, outcome: StoreUpdateOutcome) {
         guard let book = bookByID(bookID) else { return }
-        if outcome.keptBothFiles { VoiceOverAnnouncer.announce(SyncWording.keptBothFiles(bookTitle: book.title)) }
+        if outcome.keptBothFiles {
+            VoiceOverAnnouncer.announce(SyncWording.keptBothFiles(bookTitle: book.title, usesOwnFile: outcome.usesOwnFile))
+        }
         let readsTextAgain = outcome.readsTextAgain(ofAudiobook: content.format.isAudio)
         guard outcome.changedContent || readsTextAgain else { return }
-        let checksumIsFree = !library.books.contains { $0.id != bookID && $0.md5Hash == content.md5Hash }
         let path = outcome.contentPath.map { book.tmbDirectory.appendingPathComponent($0).path }
         updateBook(id: bookID) { row in
             if outcome.changedContent {
-                row.takeFiles(of: content, checksumIsFree: checksumIsFree)
+                row.takeFiles(of: content)
                 if let path { row.filePath = path }
             }
             if readsTextAgain { row.cacheFormatVersion = nil }
         }
+        // The other device may have taken the book's password off (FU09): its row stops saying "Locked".
+        if outcome.changedContent, let updated = bookByID(bookID) { lookForProtectedBooks(among: [updated]) }
+    }
+
+    /// Finds `places`, which another device saved in the text that the book `id` was before its recording came, in that
+    /// recording (B250), off the main thread. None are found while its files are away; the next sync asks again.
+    func syncPlacesInRecording(_ places: [SyncKey: JSONValue], of id: UUID) async -> [SyncKey: JSONValue] {
+        guard let recording = bookByID(id), recording.format.isAudio, !recording.tmbDirectoryName.isEmpty else { return [:] }
+        return await OffMainWork.run { NarratedPlaces.found(places, in: recording) }
     }
 
     /// Brings the book of `update` to a shared value another device chose for it (FU25).
@@ -671,7 +695,10 @@ extension LibraryViewModel: SyncLibraryHost {
     ///   does: marking only the row's text outdated would let the record, which still describes that
     ///   text, bring the old reading back at the next launch.
     /// - An import's guess is no choice to read again for: a book read here keeps its own reading.
-    /// - A book in use or being edited, or one whose text can't be rewritten now, waits for the next sync.
+    /// - A book in use or being edited, or one whose text can't be rewritten now, waits for the next sync. One whose
+    ///   re-read failed for a reason that may pass, as a full disk or a file that couldn't be opened (B93), is tried again
+    ///   after a while. Only a refusal of the file as it is (`readTextAgain`'s `notingLastingRefusal`), and a value for
+    ///   another kind of book, leave the book its own reading.
     func syncApplySharedValue(_ update: SyncSharedValueUpdate) async -> SyncSharedValueOutcome {
         guard let shared = BookSharedValues.named(update.name), let book = bookByID(update.bookID), !book.isFeedItem else { return .left }
         if book.recordsNoReadingHere {
@@ -689,14 +716,17 @@ extension LibraryViewModel: SyncLibraryHost {
             !SyncPlaceholder.isPlaceholder(package: package, contentFile: file) && FileManager.default.fileExists(atPath: file.path)
         }
         guard fileIsHere else { return .waits }
+        // Asked with the file here, since some kinds are told by it.
+        guard choice.fits(book) else { return .left }
         guard isFreeForEditedText(book) else { return .waits }
-        switch await readTextAgain(bookID: book.id, choosing: choice, quietly: true) {
+        var lasts = false
+        switch await readTextAgain(bookID: book.id, choosing: choice, quietly: true, notingLastingRefusal: { lasts = true }) {
         case .success:
             return .landed
         case .failure(let reason):
             // The title only, never text: the reason is the listener's own sentence of the refusal.
-            DiagnosticLog.event(.storage, "SYNC_RUN: \(book.title) keeps its own reading; another device's \(update.name) was not taken (\(reason))") // l10n: no (debug log text)
-            return .left
+            DiagnosticLog.event(.storage, "SYNC_RUN: \(book.title) keeps its own reading\(lasts ? "" : " for now"); another device's \(update.name) was not taken (\(reason))") // l10n: no (debug log text)
+            return lasts ? .left : .failed
         }
     }
 
@@ -741,8 +771,8 @@ extension LibraryViewModel: SyncLibraryHost {
         case .taken(let committed, let movedPlaces, let keptCopy):
             analysisSummaries.flush()
             applyAnalysisSummaries([ContentAnalysisSummary(committed: committed, movedPlaces: movedPlaces)])
-            if let keptCopy {
-                VoiceOverAnnouncer.announce(SyncWording.replacedEditedText(bookTitle: book.title, keptCopy: keptCopy))
+            if keptCopy != nil {
+                VoiceOverAnnouncer.announce(SyncWording.replacedEditedText(bookTitle: book.title))
             }
         case .refused:
             editedTextsRefused.insert(book.id)

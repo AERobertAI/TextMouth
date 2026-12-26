@@ -69,7 +69,7 @@ final class ReaderRefreshLeadingEdgeTests: XCTestCase {
 
     /// Changes inside the interval, as direct speech's words make them, wait
     /// out what is left of it, all in one refresh that shows the last.
-    func testChangesInsideTheIntervalWaitOutTheRestOfIt() {
+    func testChangesInsideTheIntervalWaitOutTheRestOfIt() throws {
         let (reader, clock) = makeReader()
         defer { reader.close() }
         clock.now.addTimeInterval(1)
@@ -80,17 +80,30 @@ final class ReaderRefreshLeadingEdgeTests: XCTestCase {
 
         // Two changes, 0.05 s after the refresh.
         clock.now.addTimeInterval(0.05)
+        let earliest = DispatchTime.now() + .milliseconds(10)
         reader.currentCharacterOffset = 6
         reader.currentCharacterOffset = 7
-        spinMainRunLoop(for: 0.01)
         XCTAssertEqual(reader.displayCharacterOffset, 5, "a change inside the interval was shown before the interval ended")
         XCTAssertEqual(reader.delayedPlaybackUIRefreshCount, 1)
+
+        // The work is scheduled. Its next clock read is in the refresh.
+        // Check the first 10 ms there, since even one trip of the run loop
+        // can take longer than the entire 70 ms remaining.
+        var refreshedAt: DispatchTime?
+        reader.playbackUIRefreshNow = {
+            refreshedAt = .now()
+            return clock.now
+        }
 
         // The rest of the interval, 0.07 s, passes; the refresh shows the
         // last, and the middle change (6) was never shown: two refreshes in
         // all, the first change's and this one.
         XCTAssertTrue(eventually(within: 2) { reader.displayCharacterOffset == 7 })
-        spinMainRunLoop(for: 0.05)
+        XCTAssertGreaterThanOrEqual(try XCTUnwrap(refreshedAt), earliest, "the refresh ran too early")
+        // A stray refresh either runs on the next turn or increments the
+        // delayed count as it is scheduled. Check both without sleeping.
+        waitForMainQueueTurn()
+        XCTAssertEqual(reader.delayedPlaybackUIRefreshCount, 1)
         XCTAssertEqual(reader.displayCharacterOffset, 7)
         XCTAssertEqual(reader.drainedPlaybackUIRefreshCount, 2, "the middle change was shown, or a refresh was missed")
     }
@@ -108,8 +121,17 @@ final class ReaderRefreshLeadingEdgeTests: XCTestCase {
 
         clock.now.addTimeInterval(-3600)
         reader.currentCharacterOffset = 9
-        spinMainRunLoop(for: ReaderViewModel.playbackUIRefreshInterval + 0.15)
-
+        // Race the refresh against the old limit on the same queue. Even
+        // a busy turn that serves both keeps the order of their deadlines.
+        let limit = ReaderViewModel.playbackUIRefreshInterval + 0.15
+        var missed = false
+        let deadline = DispatchWorkItem { [weak reader] in
+            missed = reader?.displayCharacterOffset != 9
+        }
+        defer { deadline.cancel() }
+        DispatchQueue.main.asyncAfter(deadline: .now() + limit, execute: deadline)
+        XCTAssertTrue(eventually(within: 2) { reader.displayCharacterOffset == 9 || missed })
+        XCTAssertFalse(missed, "the refresh missed its interval after the clock went back")
         XCTAssertEqual(reader.displayCharacterOffset, 9)
     }
 

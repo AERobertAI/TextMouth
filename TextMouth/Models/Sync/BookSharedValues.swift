@@ -4,11 +4,13 @@ import TextMouthParsers
 
 // BookSharedValues.swift: the per-book choices that travel as shared values (FU25): one register
 // each, `bookValue/<book id>/<name>`, for a choice of how a book is read that no typed register
-// carries. A later per-book choice travels by one entry in `BookSharedValues.all` and one line in
-// `BookDataTravel.rowKeys`; the projection, the merge, and the host need no code of its own.
+// carries, and for the details any book may have (FR110, FR114). A later per-book choice travels by
+// one entry in `BookSharedValues.choices`, or in `rowValues` when no file is read again for it, and one
+// line in `BookDataTravel.rowKeys`, and a later detail by its case in `Book.MetadataField.details`; the
+// projection, the merge, and the host need no code of its own.
 // research/SYNC-BOOK-DATA-2026-11-30.md is the design.
 
-/// One per-book choice that travels as a shared value.
+/// One per-book choice, or detail, that travels as a shared value.
 struct BookSharedValue: Sendable {
     /// The value's name in its key, letters and digits only: permanent, as a stored name is.
     let name: String
@@ -32,12 +34,22 @@ struct BookSharedValue: Sendable {
     /// characters, or the braille table. A value it can't use is left unapplied, and the book keeps
     /// its own, as a book keeps its voice where another device's voice is missing.
     let isUsableHere: @Sendable (JSONValue) -> Bool
+    /// The detail of the book the value is (FR110, FR114), whose note that the person typed it travels
+    /// as the entry's `byHand`; nil for a choice of how the book is read.
+    var detail: Book.MetadataField? = nil
 }
 
 /// The shared values, and their look-ups.
 enum BookSharedValues {
     /// Every shared value, in a fixed order.
-    static let all: [BookSharedValue] = [textEncoding, brailleTable, brailleFileCode, htmlReading, tableReading]
+    static let all: [BookSharedValue] = choices + rowValues
+    /// The choices of how a book is read: a book this device has read is read again with another
+    /// device's.
+    static let choices: [BookSharedValue] = [textEncoding, brailleTable, brailleFileCode, htmlReading, tableReading]
+    /// The values the row alone holds: another device's is written to it, and nothing is read again.
+    static let rowValues: [BookSharedValue] = details + [formattedTextScope]
+    /// The details any book may have.
+    static let details: [BookSharedValue] = Book.MetadataField.details.map(value(of:))
 
     /// The shared value named `name`, or nil for a name this TextMouth does not know (a later
     /// TextMouth's, whose entries are kept in the registers and applied to nothing).
@@ -198,6 +210,52 @@ enum BookSharedValues {
         reread: { value in value.stringValue.flatMap(TableReading.init(rawValue:)).map { .tableReading($0) } },
         isUsableHere: { value in value.stringValue.flatMap(TableReading.init(rawValue:)) != nil }
     )
+
+    // MARK: How much of the formatted text shows at once (FR95)
+
+    /// How much of a book's formatted text shows at once, by its raw value: `"page"`, or `"chapter"`
+    /// once the listener has gone back to it. A book nobody chose for projects no key. A value a later
+    /// TextMouth wrote is kept in the row too, where it shows a chapter (`FormattedTextScope.init(kept:)`),
+    /// and goes on to the other devices as it came.
+    static let formattedTextScope = BookSharedValue(
+        name: "formattedTextScope",
+        rowKeys: ["formattedTextScope"],
+        value: { book in book.formattedTextScope.map(JSONValue.string) },
+        set: { value, book in
+            guard let scope = value.stringValue else { return false }
+            book.formattedTextScope = scope
+            return true
+        },
+        comparable: { $0 },
+        reread: { _ in nil },
+        isUsableHere: { value in value.stringValue != nil }
+    )
+
+    // MARK: The series and the narrator (FR110, FR114)
+
+    /// A detail any book may have, by its field's name: the series, the book's number there, or the
+    /// narrator, as text, `""` once a person cleared it. Each is a value of its own, so a narrator typed
+    /// on one device and a series typed on another both stay. A book nothing has named the detail of
+    /// projects no key.
+    ///
+    /// They travel as shared values, and not as registers of `SyncBookField`, because every TextMouth
+    /// since 0.6.5 reads a shared value it doesn't know, keeps it, and passes it on.
+    private static func value(of detail: Book.MetadataField) -> BookSharedValue {
+        BookSharedValue(
+            name: detail.rawValue,
+            rowKeys: ["details"],
+            value: { book in book.details[detail].map(JSONValue.string) },
+            set: { value, book in
+                guard let text = value.stringValue else { return false }
+                book.details[detail] = text
+                return true
+            },
+            comparable: { $0 },
+            reread: { _ in nil },
+            isUsableHere: { value in value.stringValue != nil },
+            detail: detail
+        )
+    }
 }
 
 /// A shared value another device chose for a book this device holds, which differs from the book's
@@ -218,8 +276,11 @@ struct SyncSharedValueUpdate: Equatable, Sendable {
 enum SyncSharedValueOutcome: Equatable, Sendable {
     /// The book follows the value now: its key is applied.
     case landed
-    /// The book is busy, or its files can't be read now: the next sync tries again.
+    /// The book is busy, or its file isn't here yet: nothing was read, and the next sync asks again.
     case waits
+    /// The book's file was read again and refused, for a reason that may pass, as a full disk (B93): a later sync tries
+    /// again, each time after a longer wait, since that reads the whole file.
+    case failed
     /// The value is not for this book on this device (an import's guess for a book already read
     /// here, a book that left the library, a file the value does not read): nothing is tried again
     /// in this run of the app, and the book keeps its own.

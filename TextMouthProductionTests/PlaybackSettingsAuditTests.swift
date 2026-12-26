@@ -548,7 +548,8 @@ final class PlaybackSettingsAuditTests: XCTestCase {
 
         // A window tall enough to lay out every section at once.
         withHostedView(
-            PlaybackSettingsView().environmentObject(settings),
+            PlaybackSettingsView().environmentObject(settings)
+                .environmentObject(SoundEffectService(preferences: makeSandboxedPreferences("playback-settings-sounds"), player: SilentSoundEffectPlayer())),
             size: NSSize(width: 600, height: 1600),
             until: { steppers(in: $0).count == 2 }
         ) { hostingView in
@@ -579,7 +580,9 @@ final class PlaybackSettingsAuditTests: XCTestCase {
         let size = NSSize(width: 600, height: 2400)
 
         withHostedView(
-            PlaybackSettingsView().environmentObject(settings).frame(width: size.width, height: size.height),
+            PlaybackSettingsView().environmentObject(settings)
+                .environmentObject(SoundEffectService(preferences: makeSandboxedPreferences("playback-settings-sounds"), player: SilentSoundEffectPlayer()))
+                .frame(width: size.width, height: size.height),
             size: size,
             until: { view in self.accessibleControls(in: view).filter { labels.contains($0.label) }.count == 2 }
         ) { hostingView in

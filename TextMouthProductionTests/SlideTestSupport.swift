@@ -37,11 +37,14 @@ extension XCTestCase {
 
     /// A text shape holding `paragraphs`: a placeholder of `placeholder` (the
     /// attributes of its `p:ph`, such as `type="title"`) when given, a text
-    /// box otherwise. `attributes` are further attributes of its `p:cNvPr`.
-    func pptxShape(_ paragraphs: String, placeholder: String? = nil, attributes: String = "") -> String {
+    /// box otherwise. `attributes` are further attributes of its `p:cNvPr`,
+    /// and `listStyle` the content of its `a:lstStyle`.
+    func pptxShape(
+        _ paragraphs: String, placeholder: String? = nil, attributes: String = "", listStyle: String = ""
+    ) -> String {
         let nonVisual = placeholder.map { "<p:nvPr><p:ph \($0)/></p:nvPr>" } ?? "<p:nvPr/>"
         return "<p:sp><p:nvSpPr><p:cNvPr id=\"2\" name=\"Shape\"\(attributes)/><p:cNvSpPr/>\(nonVisual)</p:nvSpPr>"
-            + "<p:spPr/><p:txBody><a:bodyPr/><a:lstStyle/>\(paragraphs)</p:txBody></p:sp>"
+            + "<p:spPr/><p:txBody><a:bodyPr/><a:lstStyle>\(listStyle)</a:lstStyle>\(paragraphs)</p:txBody></p:sp>"
     }
 
     /// A slide's title placeholder holding `text`.
@@ -72,14 +75,54 @@ extension XCTestCase {
         return pptxPartXML(root: "notes", picture + pptxShape(paragraphs, placeholder: "type=\"body\" idx=\"1\"") + number)
     }
 
-    /// The XML of a part whose root is `p:<root>` and whose shape tree holds `shapes`.
-    private func pptxPartXML(root: String, _ shapes: String, attributes: String = "") -> String {
+    /// The XML of a part whose root is `p:<root>` and whose shape tree holds
+    /// `shapes`, with `after` following the slide's data.
+    private func pptxPartXML(root: String, _ shapes: String, attributes: String = "", after: String = "") -> String {
         """
         <?xml version="1.0" encoding="UTF-8" standalone="yes"?>
         <p:\(root) \(Self.pptxNamespaces)\(attributes)><p:cSld><p:spTree>\
         <p:nvGrpSpPr><p:cNvPr id="1" name=""/><p:cNvGrpSpPr/><p:nvPr/></p:nvGrpSpPr><p:grpSpPr/>\
-        \(shapes)</p:spTree></p:cSld></p:\(root)>
+        \(shapes)</p:spTree></p:cSld>\(after)</p:\(root)>
         """
+    }
+
+    /// The content of a list style: at each level (from 0) of `bullets`, the
+    /// elements its `a:lvlNpPr` holds.
+    func pptxListStyle(_ bullets: [Int: String]) -> String {
+        bullets.sorted { $0.key < $1.key }
+            .map { "<a:lvl\($0.key + 1)pPr>\($0.value)</a:lvl\($0.key + 1)pPr>" }.joined()
+    }
+
+    /// The overrides that give slide 1 a layout whose shapes are `layout`,
+    /// and that layout a master whose shapes are `master` and whose
+    /// `p:txStyles` hold `textStyles`. With `notesMaster`, the slide's notes
+    /// (`notes` of `pptxParts`) have a notes master holding it and
+    /// `notesStyle`.
+    func pptxInheritance(
+        layout: String = "", master: String = "", textStyles: String = "",
+        notesMaster: String? = nil, notesStyle: String = ""
+    ) -> [String: String?] {
+        var slideRelationships = [(id: "rId7", kind: "slideLayout", target: "../slideLayouts/slideLayout1.xml")]
+        var overrides: [String: String?] = [
+            "ppt/slideLayouts/slideLayout1.xml": pptxPartXML(root: "sldLayout", layout),
+            "ppt/slideLayouts/_rels/slideLayout1.xml.rels": pptxRelationshipsXML(
+                [(id: "rId1", kind: "slideMaster", target: "../slideMasters/slideMaster1.xml")]
+            ),
+            "ppt/slideMasters/slideMaster1.xml": pptxPartXML(
+                root: "sldMaster", master, after: "<p:txStyles>\(textStyles)</p:txStyles>"
+            ),
+        ]
+        if let notesMaster {
+            slideRelationships.append((id: "rId1", kind: "notesSlide", target: "../notesSlides/notesSlide1.xml"))
+            overrides["ppt/notesSlides/_rels/notesSlide1.xml.rels"] = pptxRelationshipsXML(
+                [(id: "rId1", kind: "notesMaster", target: "../notesMasters/notesMaster1.xml")]
+            )
+            overrides["ppt/notesMasters/notesMaster1.xml"] = pptxPartXML(
+                root: "notesMaster", notesMaster, after: "<p:notesStyle>\(notesStyle)</p:notesStyle>"
+            )
+        }
+        overrides["ppt/slides/_rels/slide1.xml.rels"] = pptxRelationshipsXML(slideRelationships)
+        return overrides
     }
 
     /// The XML of a relationships part of `entries`: each an ID, the last
@@ -154,7 +197,8 @@ extension XCTestCase {
         xmlns:presentation="urn:oasis:names:tc:opendocument:xmlns:presentation:1.0" \
         xmlns:svg="urn:oasis:names:tc:opendocument:xmlns:svg-compatible:1.0" \
         xmlns:meta="urn:oasis:names:tc:opendocument:xmlns:meta:1.0" \
-        xmlns:dc="http://purl.org/dc/elements/1.1/"
+        xmlns:dc="http://purl.org/dc/elements/1.1/" \
+        xmlns:xlink="http://www.w3.org/1999/xlink"
         """
 
     /// The media type of an OpenDocument presentation.
@@ -227,9 +271,9 @@ extension XCTestCase {
 
     /// A paragraph block of `text`, at `level`, of list kind `list`.
     func slideParagraph(
-        _ text: String, level: Int = 0, list: SlideParagraph.ListKind = .none
+        _ text: String, level: Int = 0, list: SlideParagraph.ListKind = .none, number: Int? = nil
     ) -> SlideBlock {
-        .paragraph(SlideParagraph(text: text, level: level, list: list))
+        .paragraph(SlideParagraph(text: text, level: level, list: list, number: number))
     }
 
     /// The deck in the file at `url`, read on another thread with a time

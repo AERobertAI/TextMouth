@@ -1,6 +1,7 @@
 import XCTest
 @testable import TextMouth
 @testable import TextMouthBase
+@testable import TextMouthParsers
 
 /// `FormattedTextFollowPolicy` (FR78): the sentence and the word painted,
 /// their cache, the window of a long chapter, when the view may scroll,
@@ -227,6 +228,142 @@ final class FormattedTextFollowTests: XCTestCase {
         XCTAssertFalse(preference.read(from: wasOff))
         preference.write(true, to: wasOff)
         XCTAssertTrue(preference.read(from: wasOff))
+    }
+
+    // MARK: - One Page at a Time (FR95)
+
+    /// A chapter whose second page begins in the middle of a paragraph, with
+    /// blank lines around its words, as chapter 1 of a book whose other
+    /// chapters have pages too. Pages 3 and 4 begin at one word, since page 3
+    /// is blank; page 5 begins at the text's end, with none of its words.
+    private static let paged = (
+        text: "\n\nOne two three.\n\nFour five six. Seven.\n\nEight.\n",
+        pages: BookPages(breaks: [
+            PageBreak(label: "1", chapterIndex: 0, characterOffset: 6),
+            PageBreak(label: "2", chapterIndex: 1, characterOffset: 23),
+            PageBreak(label: "3", chapterIndex: 1, characterOffset: 41),
+            PageBreak(label: "4", chapterIndex: 1, characterOffset: 41),
+            PageBreak(label: "5", chapterIndex: 1, characterOffset: 48),
+            PageBreak(label: "6", chapterIndex: 2, characterOffset: 0),
+        ])
+    )
+
+    /// The window of the page at `offset` of the paged chapter, or of another
+    /// chapter of its book with the same text.
+    private func page(at offset: Int, chapter: Int = 1) -> Range<Int> {
+        Policy.window(in: Self.paged.text, around: offset, chapterIndex: chapter, pages: Self.paged.pages)
+    }
+
+    /// A page runs from its first word to the next page's, in the middle of a
+    /// paragraph as well; each place in the chapter is on exactly one page,
+    /// and none is empty: the blank lines before the first word belong to the
+    /// first page and those after the last word to the last. A chapter no
+    /// page begins in is one page whole.
+    func testAPageRunsFromItsFirstWordToTheNextPages() {
+        let text = Self.paged.text
+        XCTAssertEqual(text.utf16Length, 48)
+        XCTAssertEqual((text as NSString).substring(from: 23).prefix(4), "five", "the fixture's page 2 begins elsewhere")
+        let expected = [0..<23, 23..<41, 41..<48]
+        for offset in 0...48 {
+            let window = page(at: offset)
+            XCTAssertEqual(window, expected.first { $0.contains(offset) } ?? expected.last, "offset \(offset)")
+        }
+        // Chapter 0's only page begins inside it, so what is before it is a
+        // page of its own; chapter 2's begins with it; chapter 3 has none.
+        XCTAssertEqual(page(at: 0, chapter: 0), 0..<6)
+        XCTAssertEqual(page(at: 6, chapter: 0), 6..<48)
+        XCTAssertEqual(page(at: 30, chapter: 2), 0..<48)
+        XCTAssertEqual(page(at: 30, chapter: 3), 0..<48)
+        // No words, and no text.
+        XCTAssertEqual(Policy.window(in: " \n ", around: 1, chapterIndex: 1, pages: Self.paged.pages), 0..<3)
+        XCTAssertEqual(Policy.window(in: "", around: 0, chapterIndex: 1, pages: Self.paged.pages), 0..<0)
+    }
+
+    /// Next page and Previous page go through the chapter's pages one by one
+    /// and end at the chapter's ends.
+    func testNextPageAndPreviousPageWalkTheChaptersPages() {
+        let (text, pages) = Self.paged
+        func part(_ direction: Policy.PartDirection, from shown: Range<Int>) -> Range<Int>? {
+            Policy.part(direction, of: text, from: shown, chapterIndex: 1, pages: pages)
+        }
+        XCTAssertEqual(part(.next, from: 0..<23), 23..<41)
+        XCTAssertEqual(part(.next, from: 23..<41), 41..<48)
+        XCTAssertNil(part(.next, from: 41..<48))
+        XCTAssertEqual(part(.previous, from: 41..<48), 23..<41)
+        XCTAssertEqual(part(.previous, from: 23..<41), 0..<23)
+        XCTAssertNil(part(.previous, from: 0..<23))
+    }
+
+    /// The page turns as speech crosses into the next one, and only while the
+    /// view may move, as a chapter does; within a page nothing loads. A whole
+    /// chapter shown gives way to the page, and a page to the chapter, by the
+    /// same rule.
+    func testThePageTurnsWithTheSpeechWhenTheViewMayMove() {
+        let text = Self.paged.text
+        func step(_ offset: Int, shown window: Range<Int>, mayMove: Bool, pages: BookPages? = Self.paged.pages) -> Policy.Step {
+            Policy.step(
+                for: ReaderSpokenPlace(chapterIndex: 1, offset: offset), in: text,
+                shown: Policy.Shown(chapterIndex: 1, window: window, textLength: text.utf16Length),
+                mayMove: mayMove, pages: pages
+            )
+        }
+        XCTAssertEqual(step(20, shown: 0..<23, mayMove: true), .paint(scrolls: true))
+        XCTAssertEqual(step(22, shown: 0..<23, mayMove: true), .paint(scrolls: true), "a page is not a window to be cut again near its edge")
+        XCTAssertEqual(step(23, shown: 0..<23, mayMove: true), .load(window: 23..<41))
+        XCTAssertNotEqual(step(23, shown: 0..<23, mayMove: false), .load(window: 23..<41), "the page turned under focus")
+        XCTAssertEqual(step(30, shown: 0..<48, mayMove: true), .load(window: 23..<41))
+        XCTAssertEqual(step(30, shown: 23..<41, mayMove: true, pages: nil), .load(window: 0..<48))
+    }
+
+    /// A page longer than the view shows at once is shown as a long chapter
+    /// is: a window around the place, with parts that tile it. Its parts end
+    /// where it does, so the short pages beside it are each shown once and
+    /// whole, both by Next page and Previous page and as speech goes on.
+    func testAPageLongerThanTheLimitIsShownInPartsOfItsOwn() throws {
+        let long = (0..<1_000).map { "Paragraph \($0) goes here." }.joined(separator: "\n\n")
+        let limit = 400
+        /// The pages that begin at the numbered paragraphs.
+        func makePages(at paragraphs: [Int]) -> BookPages {
+            BookPages(breaks: paragraphs.map {
+                PageBreak(label: "\($0)", characterOffset: (long as NSString).range(of: "Paragraph \($0) ").location)
+            })
+        }
+        let only = makePages(at: [0])
+        let window = Policy.window(in: long, around: 5_000, pages: only, maximumLength: limit)
+        XCTAssertEqual(window, Policy.window(in: long, around: 5_000, maximumLength: limit))
+        XCTAssertLessThanOrEqual(window.count, limit)
+
+        // Two short pages, a long one, and two short ones again.
+        let pages = makePages(at: [0, 5, 10, 60, 65])
+        let starts = pages.breaks.map(\.characterOffset) + [long.utf16Length]
+        for direction in [Policy.PartDirection.next, .previous] {
+            var shown = Policy.window(
+                in: long, around: direction == .next ? 0 : starts[4] - 1, pages: pages, maximumLength: limit
+            )
+            var parts = [shown]
+            while parts.count < 60, direction == .next ? shown.upperBound < starts[4] : shown.lowerBound > 0 {
+                shown = try XCTUnwrap(Policy.part(direction, of: long, from: shown, pages: pages, maximumLength: limit))
+                XCTAssertLessThanOrEqual(shown.count, limit)
+                XCTAssertTrue((long as NSString).substring(with: NSRange(shown)).contains("goes"), "a part at \(shown) has no words")
+                parts.append(shown)
+            }
+            if direction == .previous { parts.reverse() }
+            XCTAssertEqual(parts.map(\.lowerBound).dropFirst(), parts.map(\.upperBound).dropLast(), "text left out, or shown twice")
+            for start in starts.prefix(4) {
+                XCTAssertTrue(parts.contains { $0.lowerBound == start }, "\(direction): no part begins where the page at \(start) does")
+            }
+        }
+
+        // Speech that comes to the next page finds it whole, not the end of
+        // the long page's window; and no window of the long page has any of it.
+        let last = Policy.window(in: long, around: starts[3] - 1, pages: pages, maximumLength: limit)
+        XCTAssertEqual(last.upperBound, starts[3])
+        let step = Policy.step(
+            for: ReaderSpokenPlace(chapterIndex: 0, offset: starts[3]), in: long,
+            shown: Policy.Shown(chapterIndex: 0, window: last, textLength: long.utf16Length),
+            mayMove: true, pages: pages, maximumLength: limit
+        )
+        XCTAssertEqual(step, .load(window: starts[3]..<starts[4]))
     }
 
     // MARK: - Previous Part and Next Part
@@ -456,19 +593,18 @@ final class FormattedTextFollowTests: XCTestCase {
     }
 
     /// VoiceOver is in the text when the element it focused lies within the
-    /// view's width and shares some of its height; the point is the middle
-    /// of the part of the element the view shows.
+    /// view's width and shares some of its height.
     func testVoiceOverIsInTheTextWhileItsElementIsInTheView() {
         // A paragraph wholly inside.
-        XCTAssertEqual(landing(CGRect(x: 36, y: 150, width: 268, height: 60)), .inText(CGPoint(x: 170, y: 180)))
+        XCTAssertEqual(landing(CGRect(x: 36, y: 150, width: 268, height: 60)), .inText)
         // A paragraph taller than the view, scrolled so it runs past both ends.
-        XCTAssertEqual(landing(CGRect(x: 36, y: 40, width: 268, height: 900)), .inText(CGPoint(x: 170, y: 300)))
+        XCTAssertEqual(landing(CGRect(x: 36, y: 40, width: 268, height: 900)), .inText)
         // A paragraph half scrolled out at the top: the part still shown.
-        XCTAssertEqual(landing(CGRect(x: 36, y: 60, width: 268, height: 80)), .inText(CGPoint(x: 170, y: 120)))
+        XCTAssertEqual(landing(CGRect(x: 36, y: 60, width: 268, height: 80)), .inText)
         // The web area itself.
-        XCTAssertEqual(landing(view), .inText(CGPoint(x: 170, y: 300)))
+        XCTAssertEqual(landing(view), .inText)
         // A side a rounding's worth outside still counts.
-        XCTAssertEqual(landing(CGRect(x: 19.5, y: 150, width: 301, height: 60)), .inText(CGPoint(x: 170, y: 180)))
+        XCTAssertEqual(landing(CGRect(x: 19.5, y: 150, width: 301, height: 60)), .inText)
     }
 
     /// VoiceOver is outside the text on Play, right under the view; on a
@@ -508,7 +644,7 @@ final class FormattedTextFollowTests: XCTestCase {
     /// lies over the text, or the app can read none.
     func testAScreenOverTheReaderHoldsVoiceOver() {
         let row = CGRect(x: 36, y: 150, width: 268, height: 44)
-        XCTAssertEqual(landing(row), .inText(CGPoint(x: 170, y: 172)), "the sheet's row lies over the text")
+        XCTAssertEqual(landing(row), .inText, "the sheet's row lies over the text")
         XCTAssertEqual(Policy.voiceOverLanding(focused: row, view: view, viewIsCovered: true), .outside)
         XCTAssertEqual(Policy.voiceOverLanding(focused: nil, view: view, viewIsCovered: true), .outside)
     }
@@ -518,7 +654,7 @@ final class FormattedTextFollowTests: XCTestCase {
     /// a landing outside or by turning off. Each change is told once, and
     /// the page's focus without VoiceOver (a finger's tap) changes nothing.
     func testVoiceOverPresenceFollowsEachPieceOfNews() {
-        let inside = Policy.VoiceOverLanding.inText(CGPoint(x: 170, y: 180))
+        let inside = Policy.VoiceOverLanding.inText
         var presence = Policy.VoiceOverPresence()
         XCTAssertFalse(presence.isInText)
 

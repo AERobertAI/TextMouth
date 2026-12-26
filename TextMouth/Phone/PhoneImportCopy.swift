@@ -1,5 +1,6 @@
 import Foundation
 import TextMouthBase
+import TextMouthFeeds
 import TextMouthParsers
 
 // MARK: - The Plan
@@ -82,9 +83,9 @@ enum PhoneImportCopyPlan {
     /// folder it shares (`folderSharing(forItemsNamed:)`), and the name its copy takes. A copy
     /// keeps its item's own name (a book's title comes from it), except a matching caption or page
     /// file, which takes the book's stem and a lowercase extension (FU53). The
-    /// book's import looks for its page file under the book's own name with `apnx` or `APNX`
-    /// only, and the iPhone's disk tells case apart, so `harbour.APNX` picked with `Harbour.azw3`
-    /// is copied as `Harbour.apnx`. A folder holds at most one companion per stem and extension.
+    /// book's import looks for its page file under the book's own name, and the iPhone's disk
+    /// tells case apart, so `harbour.APNX` picked with `Harbour.azw3` is copied as
+    /// `Harbour.apnx`. A folder holds at most one companion per stem and extension.
     static func copyPlaces(forItemsNamed names: [String], source: (Int) -> URL? = { _ in nil }) -> [(folder: Int, name: String)] {
         folderSharing(forItemsNamed: names, source: source).enumerated().map { index, folder in
             guard folder != index else { return (folder, names[index]) }
@@ -230,36 +231,62 @@ enum PhoneImportCopyPlan {
 /// Whether a download has stalled: no progress for `limit` (two minutes, as
 /// the spec says), a pure value with time passed in, so tests need no clock.
 /// Progress is any change in what `Marker` reads of the files being
-/// downloaded, or access being granted, which ends the watch.
-struct PhoneImportStallWatch: Equatable {
+/// downloaded, iCloud saying it is fetching one while the device is online
+/// (B138: it may put a file in place only once it is whole, so a large one
+/// shows no bytes for longer than the limit), or access being granted, which
+/// ends the watch. A wait nothing ends is ended by Cancel Import.
+struct PhoneImportStallWatch {
     /// What is read of an item's files to see whether a download moves.
     struct Marker: Equatable, Sendable {
         /// How many of the item's files are no longer only in the cloud.
         let downloadedFiles: Int
         /// The bytes the item's files take on this device so far.
         let localBytes: Int64
+        /// Whether iCloud says it is fetching one of the files, with no
+        /// download error, and the device has a connection.
+        var isFetching = false
     }
 
     /// How long a download may make no progress before the copy is cancelled.
     static let limit: TimeInterval = 120
 
+    /// Tells this item's watch from the next one's, for a reading that comes back late.
+    let id = UUID()
+    /// When the watch started.
+    let start: Date
+    /// Whether a reading of the progress has yet to come back.
+    var isReading = false
     /// The last marker read, nil before the first.
     private(set) var lastMarker: Marker?
     /// When progress was last seen: the watch's start, or the last change.
     private(set) var lastProgress: Date
+    /// When the files last changed, or the listener last heard of the wait.
+    private var lastSign: Date
 
     /// A watch that starts counting at `start`.
     init(startingAt start: Date) {
+        self.start = start
         lastProgress = start
+        lastSign = start
     }
 
-    /// Takes `marker`, read at `date`: a change from the last is progress,
-    /// and restarts the count. The first marker is the baseline.
+    /// Takes `marker`, read at `date`: a change of the files since the last is
+    /// progress, as is a file being fetched, and restarts the count. The first
+    /// marker is otherwise the baseline.
     mutating func note(_ marker: Marker, at date: Date) {
-        if let lastMarker, lastMarker != marker {
-            lastProgress = date
-        }
+        let changed = lastMarker.map { $0.downloadedFiles != marker.downloadedFiles || $0.localBytes != marker.localBytes } ?? false
+        if changed { lastSign = date }
+        if changed || marker.isFetching { lastProgress = date }
         lastMarker = marker
+    }
+
+    /// Whether the listener is to hear, at `date`, that the wait goes on:
+    /// true once for each `limit` in which iCloud says it is fetching and
+    /// the files show nothing of it, so that nobody waits in silence.
+    mutating func takesReminder(at date: Date) -> Bool {
+        guard lastMarker?.isFetching == true, date.timeIntervalSince(lastSign) >= Self.limit else { return false }
+        lastSign = date
+        return true
     }
 
     /// Whether no progress has been seen for `limit` by `date`.
@@ -357,17 +384,24 @@ struct PhoneImportCopyItem: Equatable, Sendable {
         return status != .current
     }
 
-    /// What the stall watch reads of this item's files now.
-    func marker() -> PhoneImportStallWatch.Marker {
+    /// What the stall watch reads of this item's files now: `cloud` says
+    /// whether one is being fetched, which counts only while `isOnline`.
+    func marker(cloud: UbiquitousItemStatusProvider = UbiquitousItemStatusProvider(), isOnline: Bool = true) -> PhoneImportStallWatch.Marker {
         var downloaded = 0
         var localBytes: Int64 = 0
+        var fetching = false
         for file in files {
             if !DatalessFiles.isDataless(file.source), FileManager.default.fileExists(atPath: file.source.path) {
                 downloaded += 1
             }
             localBytes += SyncFolderIO.allocatedBytes(of: file.source) ?? 0
+            // One file being fetched is enough, so ask no further.
+            if isOnline, !fetching {
+                let status = cloud.status(of: file.source)
+                fetching = status.state == .downloading && status.downloadError == nil
+            }
         }
-        return PhoneImportStallWatch.Marker(downloadedFiles: downloaded, localBytes: localBytes)
+        return PhoneImportStallWatch.Marker(downloadedFiles: downloaded, localBytes: localBytes, isFetching: fetching)
     }
 
     /// Copies this item's files, read at `grantedURLs` (each file's URL as
@@ -459,6 +493,13 @@ final class PhoneImportCopyRun {
     private let now: @MainActor () -> Date
     /// How often a download's progress is read.
     private let stallCheckInterval: TimeInterval
+    /// Says whether iCloud is fetching a file.
+    private let cloud: UbiquitousItemStatusProvider
+    /// Says whether the device has a connection to fetch over.
+    private let reachability: NetworkReachability
+    /// Told on the main thread, with the seconds waited, each time the
+    /// listener is to hear that a download goes on.
+    private let stillDownloading: @MainActor (TimeInterval) -> Void
     /// Told on the main thread each time the item under way changes.
     private let statusChanged: @MainActor (Status?) -> Void
 
@@ -467,6 +508,10 @@ final class PhoneImportCopyRun {
     private let workQueue = DispatchQueue(label: "com.textmouth.phone-import-copy", qos: .userInitiated)
     /// The queue the coordinator calls each accessor on, over `workQueue`.
     private let accessQueue: OperationQueue
+    /// Where a download's progress is read. Not `workQueue`: a file provider
+    /// that hangs in the reading would hold up the coordinator's answer there,
+    /// and Cancel Import with it.
+    private let progressQueue = DispatchQueue(label: "com.textmouth.phone-import-copy.progress", qos: .utility)
     /// Ends a copy between files, set by `cancel()` and the stall limit.
     private let cancellation = ImportCancellation()
     /// The coordinator of the item waiting for access, nil between items.
@@ -492,13 +537,16 @@ final class PhoneImportCopyRun {
 
     /// A run over `sources`. The defaults are the app's: the system's
     /// temporary directory and free space, the clock, a check every five
-    /// seconds.
+    /// seconds, iCloud's own word on each file, and the network's.
     init(
         sources: [URL],
         temporaryDirectory: URL = FileManager.default.temporaryDirectory,
         availableBytes: @escaping @Sendable (URL) -> Int64? = PhoneImportCopyRun.systemAvailableBytes(at:),
         now: @escaping @MainActor () -> Date = { Date() },
         stallCheckInterval: TimeInterval = 5,
+        cloud: UbiquitousItemStatusProvider = UbiquitousItemStatusProvider(),
+        reachability: NetworkReachability = .system,
+        stillDownloading: @escaping @MainActor (TimeInterval) -> Void = { _ in },
         statusChanged: @escaping @MainActor (Status?) -> Void = { _ in }
     ) {
         self.sources = sources
@@ -506,6 +554,9 @@ final class PhoneImportCopyRun {
         self.availableBytes = availableBytes
         self.now = now
         self.stallCheckInterval = stallCheckInterval
+        self.cloud = cloud
+        self.reachability = reachability
+        self.stillDownloading = stillDownloading
         self.statusChanged = statusChanged
         let queue = OperationQueue()
         queue.maxConcurrentOperationCount = 1
@@ -706,25 +757,41 @@ final class PhoneImportCopyRun {
     }
 
     /// Reads `item`'s progress off the main thread, then judges it on it.
+    /// While the last reading hasn't come back, the time alone is judged, so
+    /// a file provider that hangs ends the wait too.
     private func checkStall(of item: PhoneImportCopyItem) {
-        workQueue.async { [weak self] in
+        guard let watch = stallWatch else { return }
+        guard !watch.isReading else {
+            judgeStall(nil, of: item)
+            return
+        }
+        stallWatch?.isReading = true
+        let id = watch.id
+        let cloud = cloud
+        let reachability = reachability
+        progressQueue.async { [weak self] in
             let run = self
-            let marker = item.marker()
+            let marker = item.marker(cloud: cloud, isOnline: reachability.isOnline())
             DispatchQueue.main.async {
-                run?.judgeStall(marker, of: item)
+                guard let run, run.stallWatch?.id == id else { return }
+                run.stallWatch?.isReading = false
+                run.judgeStall(marker, of: item)
             }
         }
     }
 
-    /// Notes `marker` and ends the run once `item` has made no progress for
-    /// the stall limit.
-    private func judgeStall(_ marker: PhoneImportStallWatch.Marker, of item: PhoneImportCopyItem) {
+    /// Notes `marker`, if one was read, and ends the run once `item` has made
+    /// no progress for the stall limit, or tells that the wait goes on.
+    private func judgeStall(_ marker: PhoneImportStallWatch.Marker?, of item: PhoneImportCopyItem) {
         guard var watch = stallWatch else { return }
         let date = now()
-        watch.note(marker, at: date)
+        if let marker { watch.note(marker, at: date) }
+        let reminds = watch.takesReminder(at: date)
         stallWatch = watch
         if watch.hasStalled(at: date) {
             end(early: .stalled(name: PhoneImportWording.displayName(ofFileNamed: item.name)))
+        } else if reminds {
+            stillDownloading(date.timeIntervalSince(watch.start))
         }
     }
 

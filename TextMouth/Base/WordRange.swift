@@ -57,6 +57,58 @@ extension String {
     }
 }
 
+extension String {
+    /// Where the word at `place` ends, the marks that close it or its
+    /// sentence included (。」，), for a cut that leaves them with it (B164).
+    /// White space at `place` is where it ends already. A long run with no
+    /// white space and no dictionary's word in it is never cut.
+    package func endOfWord(at place: Index) -> Index {
+        guard place < endIndex, !self[place].isWhitespace else { return place }
+        var end = wordRange(at: place, within: .max).upperBound
+        while end < endIndex, self[end].staysWithTheWordBefore {
+            end = index(after: end)
+        }
+        return end
+    }
+
+    /// The most Characters `endOfPhrase(at:)` goes on past a word. In this
+    /// app's own Chinese and Japanese lines no more than 1 place in 5,000 is
+    /// farther from the next mark or space, in its Thai ones 1 in 28.
+    private static let longestRestOfPhrase = 40
+
+    /// Where the phrase at `place` ends, for a cut between two utterances,
+    /// where a voice pauses: at white space, as every word does in most
+    /// scripts, or in those that put none between words after the next mark
+    /// a voice pauses at anyway, so that no noun is cut from its particle
+    /// (B164). Where neither is near, the end of the word.
+    package func endOfPhrase(at place: Index) -> Index {
+        let word = endOfWord(at: place)
+        var end = word
+        // Before a digit the mark may be inside a number (３．１４).
+        while end < endIndex, !self[end].isWhitespace, self[end].isNumber || !self[index(before: end)].isPauseMark {
+            end = endOfWord(at: end)
+            if distance(from: word, to: end) > Self.longestRestOfPhrase { return word }
+        }
+        return end
+    }
+}
+
+extension Character {
+    /// Whether a voice pauses after this mark.
+    fileprivate var isPauseMark: Bool {
+        isSentenceTerminal || isClosingMark || "、，；：…,;:".contains(self)
+    }
+
+    /// Whether this is a punctuation mark that opens nothing.
+    fileprivate var staysWithTheWordBefore: Bool {
+        guard let category = unicodeScalars.first?.properties.generalCategory else { return false }
+        return switch category {
+        case .closePunctuation, .finalPunctuation, .otherPunctuation: true
+        default: false
+        }
+    }
+}
+
 /// Scripts for which the system can divide a passage into words. Han
 /// characters occur in Japanese too. Only kana call for the kana sample.
 package enum WordScript: CaseIterable, Sendable {

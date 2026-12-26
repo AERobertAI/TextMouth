@@ -86,6 +86,17 @@ final class LegacyPowerPointDeckTests: XCTestCase {
         XCTAssertEqual(slide(deck, 2)?.elements, [.text(kind: .other, paragraphs: [Paragraph(text: "Only a text box")])])
     }
 
+    /// The number the DocumentAtom says the deck begins at is the first
+    /// slide's, as in the .pptx reader, so the same deck saved either way
+    /// has the same slide numbers; one PowerPoint doesn't allow counts from 1.
+    func testADeckMayBeginAtAnotherNumber() throws {
+        for (stored, numbers) in [(5, [5, 6]), (0, [0, 1]), (60_000, [1, 2])] {
+            var built = builder([outlineSlide(title: "One", body: "a"), outlineSlide(title: "Two", body: "b")])
+            built.firstSlideNumber = stored
+            XCTAssertEqual(try LegacyPowerPointDeck.read(built.file()).slides.map(\.number), numbers, "\(stored)")
+        }
+    }
+
     func testTheTitleIsReadFirstWhereverTheAuthorsOrderHasItAndEveryTitleKindCounts() throws {
         let deck = try LegacyPowerPointDeck.read(builder([
             // The title was made last, so it is the last shape.
@@ -103,14 +114,6 @@ final class LegacyPowerPointDeckTests: XCTestCase {
         XCTAssertEqual(slide(deck, 1)?.elements, [.text(kind: .centerBody, paragraphs: [Paragraph(text: "A subtitle")])])
         XCTAssertEqual(slide(deck, 2)?.title, "First")
         XCTAssertEqual(slide(deck, 2)?.elements, [.text(kind: .title, paragraphs: [Paragraph(text: "Second")])])
-    }
-
-    func testSlideNumbersCountFromOneWhateverTheFirstSlideNumberTheAuthorChose() throws {
-        // The .pptx reader counts a deck's slides from 1, so the same deck
-        // saved either way has the same slide numbers.
-        var builder = builder([outlineSlide(title: "A", body: "a"), outlineSlide(title: "B", body: "b")])
-        builder.firstSlideNumber = 7
-        XCTAssertEqual(try LegacyPowerPointDeck.read(builder.file()).slides.map(\.number), [1, 2])
     }
 
     func testAHiddenSlideIsMarkedAndKeepsItsNumber() throws {
@@ -173,16 +176,33 @@ final class LegacyPowerPointDeckTests: XCTestCase {
         ])
     }
 
-    func testAShapeWithoutWordsIsReadByItsDescriptionAndWithoutOneIsSilent() throws {
+    /// A picture without a description is there as such, by its number in the
+    /// file (FR62); a drawn shape without one is silent.
+    func testAShapeWithoutWordsIsReadByItsDescription() throws {
         let deck = try LegacyPowerPointDeck.read(builder([PPTDeckBuilder.Slide(shapes: [
             .described("A harbour wall  at low tide,\nwith weed on the steps."),
             .described(nil),
             .described("   "),
             .described("A drawn arrow from the quay to the mole", isPicture: false),
+            .described(nil, isPicture: false),
+        ])]).file())
+        let undescribed = LegacyPowerPointDeck.Element.picture(description: PictureMarkdown.words(description: nil, picture: "blip1"))
+        XCTAssertEqual(slide(deck, 0)?.elements, [
+            .picture(description: "A harbour wall at low tide, with weed on the steps."), undescribed, undescribed,
+            .picture(description: "A drawn arrow from the quay to the mole"),
+        ])
+    }
+
+    /// What a group's own shape says holds for the pictures in it.
+    func testADescribedGroupsPicturesAreSilent() throws {
+        let deck = try LegacyPowerPointDeck.read(builder([PPTDeckBuilder.Slide(shapes: [
+            .group([.described(nil), .described("The crane"), .textbox(Text(PPTRawText.otherType, "North"))], description: "Two quays"),
+            .group([.described(nil)]),
         ])]).file())
         XCTAssertEqual(slide(deck, 0)?.elements, [
-            .picture(description: "A harbour wall at low tide, with weed on the steps."),
-            .picture(description: "A drawn arrow from the quay to the mole"),
+            .picture(description: "Two quays"), .picture(description: "The crane"),
+            .text(kind: .other, paragraphs: [Paragraph(text: "North")]),
+            .picture(description: PictureMarkdown.words(description: nil, picture: "blip1")),
         ])
     }
 

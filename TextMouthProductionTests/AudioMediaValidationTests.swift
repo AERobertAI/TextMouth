@@ -925,6 +925,20 @@ final class AudioMediaValidationTests: XCTestCase {
         )
     }
 
+    /// A section that the book itself plays there may start before an earlier
+    /// one of its file, and the manifest keeps the mark that says so.
+    func testASectionMarkedAsGoingBackIsAccepted() async throws {
+        try AudioTestFixtures.writeSilence(to: folder.appendingPathComponent("a.wav"), duration: 2)
+        var second = AudioSegment(title: "Chapter 2", file: "a.wav", startTime: 0, endTime: 1)
+        second.goesBack = true
+        try writeManifest(sections: [AudioSegment(title: "Chapter 1", file: "a.wav", startTime: 1, endTime: 2), second])
+
+        let parsed = try await AudioBookParser.parseDirectory(url: folder)
+
+        XCTAssertEqual(parsed.segments?.map(\.startTime), [1, 0])
+        XCTAssertEqual(parsed.content.chapters.map(\.title), ["Chapter 1", "Chapter 2"])
+    }
+
     /// Sections may overlap: a later heading can start inside an earlier
     /// one, as in books the DAISY converter made, before a heading could
     /// play several clips, where navigation moves between files. Both keep

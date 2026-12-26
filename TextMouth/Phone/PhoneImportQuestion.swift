@@ -89,7 +89,7 @@ struct PhoneImportQuestion: Equatable, Identifiable {
         switch decision.kind {
         case .duplicate(let duplicate):
             duplicateTitle = duplicate.book.title
-            let replace = ImportDecisionChoiceWording.replaceExisting(acrossKinds: wording.replacesAcrossKinds)
+            let replace = ImportDecisionChoiceWording.replaceExisting(keeping: wording.replacingKeeps)
             // "Keep Both", "Replace Existing", "Cancel": the Mac's row, top
             // to bottom, the choice that removes nothing first.
             choices = [

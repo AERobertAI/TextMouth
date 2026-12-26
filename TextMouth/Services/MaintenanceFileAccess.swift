@@ -116,9 +116,16 @@ struct MaintenanceFileAccess: Sendable {
     /// permission, a read error, and a link leading nowhere leave it open. An
     /// item below such a link, as in a library folder on a disk that isn't
     /// connected, is answered with ENOENT as well, so the nearest folder above
-    /// it that is there must be one that can be looked into.
+    /// it that is there must be one that can be looked into. And while the
+    /// data directory isn't there, as on a disk that was ejected, nothing in
+    /// it is gone.
     func isGone(_ url: URL) -> Bool {
-        guard presence(of: url) == .absent else { return false }
+        isGone(url, dataDirectory: TextMouthPaths.root)
+    }
+
+    /// `isGone(_:)`, where the data directory is `root`.
+    func isGone(_ url: URL, dataDirectory root: URL) -> Bool {
+        guard presence(of: url) == .absent, !Self.isItem(url, inside: root) || Self.hasItem(at: root) else { return false }
         return DatalessFiles.withoutDownloading {
             var place = url.standardizedFileURL
             guard Self.lookupFailure(at: place) == ENOENT else { return false }
@@ -206,10 +213,16 @@ struct MaintenanceFileAccess: Sendable {
     /// deleted in Finder that no sync has, they just aren't on this device.
     func missingFileRefusal(of book: Book) -> String? {
         let away = fileInCloud(of: book, reading: .all)
-        if let away, SyncActivity.isOn || isInCloud(away) {
+        if let away, canBeDownloaded(away) {
             return LibraryCloudWording.notDownloaded(titles: [book.title])
         }
         return away != nil || isGone(book.bookFileURL) ? SavedTextWording.fileIsNotHere() : nil
+    }
+
+    /// Whether Download Now can bring `file`, which `fileInCloud(of:reading:)`
+    /// found: with sync off, nothing brings one that only the sync has.
+    func canBeDownloaded(_ file: URL) -> Bool {
+        SyncActivity.isOn || isInCloud(file)
     }
 
     /// The item at `url` when it is in the cloud, or else the first item in
@@ -363,6 +376,188 @@ private final class RefusedListing {
 /// search never downloads a book. Each app installs `live` as its access at
 /// launch (`LibrarySearchFiles.install(_:)`).
 extension MaintenanceFileAccess: LibrarySearchFileAccess {}
+
+// MARK: - Whether Two Books Are the Same File (B254)
+
+/// What a book's own files hold now, read from the disk. The checksum in a book's row can be another file's: that of the
+/// file it had before a sync or a reload, or of the archive its tracks came from. So nothing is removed as a copy, or
+/// passed over by an import, by the rows' checksums alone.
+struct BookFileReading: Equatable, Sendable {
+    /// The size and the time of each file read, by its path in the book's folder; "" is the file of a book of one.
+    let stamps: [String: FileStamp]
+    /// The MD5 of the book's file, or of the names and bytes of all its files. Two books are the same file when theirs is
+    /// the same.
+    let digest: String
+    /// The checksum an import would note for these files: the digest, except for a DAISY book kept as loose files, whose
+    /// checksum goes by the sizes of all but its package file (`DAISYPackageInventory.contentHash()`).
+    let checksum: String
+
+    /// How a reading of a book's files ended.
+    enum Outcome: Equatable, Sendable {
+        case read(BookFileReading)
+        /// One of them isn't on this device, and nothing is downloaded for a comparison.
+        case inCloud
+        /// One is missing or can't be read, or changed meanwhile.
+        case unreadable
+    }
+
+    /// What a reading says of the checksum in the book's row.
+    enum Verdict: Equatable, Sendable {
+        /// It is the file's own.
+        case isTheFiles
+        /// It is certainly another file's.
+        case isAnothers
+        /// It can't be told: a folder of tracks is known by the archive it came from, and an audiobook converted as it was
+        /// imported by the file before the conversion.
+        case isUnproven
+    }
+
+    /// Reads the files of `book`, which can take seconds for a long audiobook, so never on the main thread.
+    /// - Parameter check: Asked before each file, and before each mebibyte of a book of one. What it throws ends the
+    ///   reading, and is the only thing thrown.
+    static func read(
+        _ book: Book, access: MaintenanceFileAccess = .live, check: () throws -> Void = {}
+    ) throws -> Outcome {
+        try check()
+        guard access.fileInCloud(of: book, reading: .content) == nil else { return .inCloud }
+        do {
+            return try access.read(book.bookFileURL) {
+                let files = try Files(of: book)
+                guard let stamps = files.stamps else { return .unreadable }
+                let digest = try files.digest(check: check)
+                let checksum = try files.looseChecksum() ?? digest
+                // A file that changed as it was read has a digest of neither.
+                guard files.stamps == stamps else { return .unreadable }
+                return .read(BookFileReading(stamps: stamps, digest: digest, checksum: checksum))
+            }
+        } catch {
+            try check()
+            return DatalessFiles.isDownloadRefusal(error) ? .inCloud : .unreadable
+        }
+    }
+
+    /// Whether the files of `book` are still the ones read, by their sizes and times. Quick enough for the main thread.
+    func isCurrent(for book: Book) -> Bool {
+        DatalessFiles.withoutDownloading { (try? Files(of: book))?.stamps == stamps }
+    }
+
+    /// A book's own files, as its kind keeps them.
+    private enum Files {
+        case one(URL)
+        /// An RTFD, or a folder of tracks.
+        case folder(URL, paths: [String])
+        /// A DAISY or BARD braille book kept as loose files, whose package file alone says little of its text.
+        case loose(DAISYPackageInventory)
+
+        /// The files of `book`.
+        ///
+        /// The manifest of a folder of tracks is left out: TextMouth writes the listener's titles and chapters there, and
+        /// two copies of an audiobook are still the same sound.
+        /// - Throws: Also where some of the files can't be looked for, and the rest would pass for the whole book.
+        init(of book: Book) throws {
+            let file = book.bookFileURL
+            if FolderContents.isFolder(file) {
+                let isRTFD = FolderContents.isRTFDFolder(file)
+                self = .folder(file, paths: try FolderContents.allRegularFilePaths(in: file).filter {
+                    isRTFD || ($0 as NSString).lastPathComponent != AudioManifest.fileName
+                })
+            } else if let package = try FileImportService.daisyPackage(of: file, format: book.format) {
+                let missing = package.missingPaths.map { package.root.appendingPathComponent($0) }
+                guard missing.allSatisfy(MaintenanceFileAccess.live.isGone) else { throw CocoaError(.fileReadUnknown) }
+                self = .loose(package)
+            } else {
+                self = .one(file)
+            }
+        }
+
+        /// The size and time of each file, or nil when there is none, or one of them is gone.
+        var stamps: [String: FileStamp]? {
+            let files: [(path: String, url: URL)] = switch self {
+            case .one(let file): [("", file)]
+            case .folder(let folder, let paths): paths.map { ($0, folder.appendingPathComponent($0)) }
+            case .loose(let package): package.files.map { ($0.path, $0.source) }
+            }
+            var stamps: [String: FileStamp] = [:]
+            for file in files {
+                guard let stamp = FileStamp(of: file.url) else { return nil }
+                stamps[file.path] = stamp
+            }
+            return stamps.isEmpty ? nil : stamps
+        }
+
+        /// The MD5 of the one file, or of the names and bytes of all of them.
+        func digest(check: () throws -> Void) throws -> String {
+            switch self {
+            case .one(let file):
+                return try ContentChecksum.md5Hash(of: file) { handle in
+                    try check()
+                    return try handle.read(upToCount: FileDigest.chunkSize)
+                }
+            case .folder(let folder, let paths):
+                return try ContentChecksum.folderHash(of: paths, in: folder, beforeEachFile: check)
+            case .loose(let package):
+                return try ContentChecksum.folderHash(of: package.paths, in: package.root, beforeEachFile: check)
+            }
+        }
+
+        /// What an import notes for a book kept as loose files; nil for any other.
+        func looseChecksum() throws -> String? {
+            guard case .loose(let package) = self else { return nil }
+            return try package.contentHash()
+        }
+    }
+
+    /// What this reading of `book`, which its row's checksum may describe, says of that checksum. It can read the whole
+    /// file again, and what a ZIP holds, so never on the main thread; it downloads nothing.
+    /// - Parameters:
+    ///   - countsAudioEdits: Whether a folder of tracks that holds saved edits counts as another file than the archive it
+    ///     came from. It does for a sync, which would leave the archive's book out (B269). It doesn't for an import: the
+    ///     archive imported again still asks whether to replace the edited book, and says that its edits would go.
+    ///   - isHeldElsewhere: Whether another book's file has that very checksum, asked only where nothing else
+    ///     tells. This one's file then isn't it, whatever it was converted from.
+    func verdict(on book: Book, countsAudioEdits: Bool = false, isHeldElsewhere: () -> Bool = { false }) -> Verdict {
+        guard checksum != book.md5Hash else { return .isTheFiles }
+        let file = book.bookFileURL
+        if book.format.isAudio {
+            let isAnothers = FolderContents.isFolder(file)
+                ? countsAudioEdits && Self.holdsEditedTracks(book) : isHeldElsewhere()
+            return isAnothers ? .isAnothers : .isUnproven
+        }
+        // A DAISY book or one that came as a folder is known by the checksum of what it was packed from.
+        guard let isTheFiles = try? DatalessFiles.withoutDownloading({
+            try FileImportService.content(at: file, of: book.format, hasChecksum: book.md5Hash)
+        }) else { return .isUnproven }
+        return isTheFiles ? .isTheFiles : .isAnothers
+    }
+
+    /// Whether the files of `book` can show by themselves that its row has another file's checksum. An audiobook's can't
+    /// unless its tracks were edited, and they are too long to be read for nothing.
+    static func canShowAnothersChecksum(of book: Book) -> Bool {
+        !book.format.isAudio || holdsEditedTracks(book)
+    }
+
+    /// Whether `book` is a folder of tracks one of which holds edits made in the audio editor. Saving an edit leaves the
+    /// row the checksum of the archive, whose tracks these no longer are (B269).
+    private static func holdsEditedTracks(_ book: Book) -> Bool {
+        let package = BookPackage(book)
+        guard package.isPackage, FolderContents.isFolder(book.bookFileURL),
+              case .found(let history, .editsFile) = AudioEditHistoryStore.read(fromPackage: package.url, bookFile: book.fileInPackage)
+        else { return false }
+        // Every edit undone and saved, the track is the first one again: the file then holds none of the edits.
+        return history.files.contains { $0.lastRenderedAt != nil && $0.renderedCursor != 0 }
+    }
+}
+
+/// What the library's books, looked at as they are on the disk, say of a checksum that an import compares by (B254).
+enum LibraryChecksumMatch: Equatable, Sendable {
+    /// A book holds that very file.
+    case held
+    /// A book's row has the checksum, and its files can't show whether they are that file's: they are in the cloud, can't
+    /// be read, or were made from it.
+    case unproven
+    /// No book has it.
+    case none
+}
 
 // MARK: - What a Pass Reads
 

@@ -72,6 +72,16 @@ enum ImportAudioConverter {
     /// padding come to a few dozen milliseconds at most.
     static let lengthTolerance: TimeInterval = 1
 
+    /// How much shorter than its source a converted file may be and still
+    /// hold all of its sound (B266). What a sound conversion lacks is a
+    /// packet or two, whatever the file's length: measured on December 25,
+    /// 2026, with recordings of 10 seconds to half an hour in 39 forms, 158
+    /// milliseconds at most, of an MP3 at 8 kHz cut out of a longer Matroska
+    /// file, and nothing of most, Ogg among them. An Ogg file of half an hour
+    /// without 0.4 percent of its pages came out 7 seconds short, which
+    /// `allowedLengthError(for:)` lets pass.
+    static let soundLengthError: TimeInterval = 0.2
+
     /// What ends the hidden name a file has while it is written and
     /// checked (`temporaryURL(beside:)`): the reader never lists a hidden
     /// file (`AudioBookParser.audioFiles(in:)` skips them), and a file left
@@ -128,8 +138,9 @@ enum ImportAudioConverter {
         /// The AAC bit rate written, in bits a second, or nil when the
         /// encoder chose its own.
         let bitRate: Int?
-        /// Whether the decoder refused part of the source's sound, which the
-        /// .m4a then lacks: the import tells the listener
+        /// Whether the decoder refused part of the source's sound, or the .m4a
+        /// came out shorter than the source (B266), so that it lacks some of
+        /// it: the import tells the listener
         /// (`FileImportService.partlyDecodedNotice(of:)`), and the source is
         /// the only copy of that sound (B165).
         var partlyDecoded = false
@@ -461,7 +472,8 @@ enum ImportAudioConverter {
         /// The source's chapters, which no conversion carries (FMT17): an Ogg
         /// file's CHAPTERnnn comments (`OggHeaderReader.Tags.chapters`), the
         /// markers afinfo lists of any other (`AudioFileInfo.markers`), or an
-        /// MPEG-4 file's Nero list, which afinfo doesn't read.
+        /// MPEG-4 file's own (`NeroChapterReader.chaptersToKeep(of:)`), which
+        /// afinfo doesn't read.
         /// A conversion that keeps chapters writes them into the .m4a's
         /// chapter track (`ChapterTrackWriter`).
         var chapters: [NeroChapterReader.Chapter] = []
@@ -886,7 +898,7 @@ enum ImportAudioConverter {
     /// ".<UUID><suffix>" beside `source`: the form of each hidden name above,
     /// whose suffix `isTemporaryName(_:)` knows.
     private static func hiddenURL(beside source: URL, endingWith suffix: String) -> URL {
-        source.deletingLastPathComponent().appendingPathComponent(".\(UUID().uuidString)\(suffix)")
+        source.deletingLastPathComponent().appendingPathComponent(".\(ImportScratchSpace.freshUUID())\(suffix)")
     }
 
     /// Converts `source`, a file the import converts, to AAC or Apple
@@ -983,9 +995,10 @@ enum ImportAudioConverter {
         let bytesBefore = fileSize(of: source)
         let target = target(for: info, bytes: bytesBefore)
         let staged = temporaryURL(beside: source)
+        let isShort: Bool
         do {
             try await write(source, to: staged, info: info, target: target, using: tool)
-            try await check(staged, against: info.duration, from: name)
+            isShort = try await check(staged, against: info.duration, from: name)
             if keepingChapters, !info.chapters.isEmpty {
                 try await keepChapters(info.chapters, in: staged, lasting: info.duration, from: name)
             }
@@ -993,6 +1006,10 @@ enum ImportAudioConverter {
             try? FileManager.default.removeItem(at: staged)
             throw namingTheForm(in: error, of: info, fileName: name)
         }
+        // The length of a raw stream is worked out from its size, so with a few
+        // kilobytes of something else behind it, a whole one passes for short.
+        // `of(fileAt:)` answers with none of the raw streams.
+        let lacksSound = isShort && FFmpegContainer.ofAppleConverted(fileAt: source)?.statesItsLength != false
         var conversion = Conversion(
             source: source,
             converted: staged,
@@ -1000,7 +1017,8 @@ enum ImportAudioConverter {
             secondsTaken: Date().timeIntervalSince(started),
             bytesBefore: bytesBefore,
             bytesAfter: fileSize(of: staged),
-            bitRate: target.bitRate
+            bitRate: target.bitRate,
+            partlyDecoded: lacksSound
         )
         #if os(iOS)
         conversion.missingCorrection = info.ownReader == .wavPack && !info.isLossless
@@ -1134,9 +1152,10 @@ enum ImportAudioConverter {
     }
 
     /// How far the length of a converted file may differ from its source's
-    /// `duration`: `lengthTolerance`, and a half of a percent more, since an
-    /// Ogg file's length is the container's estimate, not a count of decoded
-    /// samples.
+    /// `duration` for it to be taken at all: `lengthTolerance`, and a half of
+    /// a percent more, for a file damaged in places, which is worth hearing.
+    /// One that is short by more than `soundLengthError` is told of as
+    /// lacking sound, and its source kept.
     static func allowedLengthError(for duration: TimeInterval) -> TimeInterval {
         lengthTolerance + duration * 0.005
     }
@@ -1172,7 +1191,11 @@ enum ImportAudioConverter {
             // converted file takes.
             let title = (sourceName as NSString).deletingPathExtension
             guard try await ChapterTrackWriter.write(chapters, from: url, to: withChapters, lasting: duration, titled: title) else { return }
-            try await check(withChapters, against: duration, from: sourceName)
+            // As whole as the file whose place it takes, which may itself be short of its source.
+            if try await check(withChapters, against: duration, from: sourceName),
+               try await !check(url, against: duration, from: sourceName) {
+                throw CocoaError(.fileWriteUnknown)
+            }
             _ = try FileManager.default.replaceItemAt(url, withItemAt: withChapters)
         } catch {
             try? FileManager.default.removeItem(at: withChapters)
@@ -1190,8 +1213,12 @@ enum ImportAudioConverter {
     /// audio (`AudioMediaProbe`), and last as long to within
     /// `allowedLengthError(for:)`. The FFmpeg import checks its files with it
     /// too (`FFmpegAudioConverter`, FMT31).
+    /// - Returns: Whether the file is shorter by more than
+    ///   `soundLengthError`, and so lacks some of the sound of a source that
+    ///   states its length (B266). The debug log then gives both lengths
+    ///   (`AUDIO_CONVERTED_SHORT`).
     /// - Throws: `Failure.checkFailed`.
-    static func check(_ url: URL, against duration: TimeInterval, from sourceName: String) async throws {
+    static func check(_ url: URL, against duration: TimeInterval, from sourceName: String) async throws -> Bool {
         switch await AudioMediaProbe.duration(of: url) {
         case let .failure(problem):
             throw Failure.checkFailed(fileName: sourceName, reason: problem.reason)
@@ -1202,6 +1229,9 @@ enum ImportAudioConverter {
                     reason: FFmpegImportWording.convertedFileLasts(seconds, not: duration)
                 )
             }
+            guard duration - seconds > soundLengthError else { return false }
+            DiagnosticLog.event(.storage, "AUDIO_CONVERTED_SHORT: \(sourceName): \(seconds) of \(duration) seconds")
+            return true
         }
     }
 
@@ -1367,10 +1397,14 @@ enum ImportAudioConverter {
 
     /// Removes the files an interrupted conversion left under their hidden
     /// temporary names anywhere in `folder`, so a book converted again
-    /// starts clean.
-    static func removeLeftovers(in folder: URL) {
-        guard let enumerator = FileManager.default.enumerator(at: folder, includingPropertiesForKeys: nil) else { return }
+    /// starts clean. A file that another Mac sharing the library may be
+    /// writing stays (`ImportScratchSpace.isAbandoned(_:now:)`, B253), and so
+    /// does a folder with such a name, which no conversion makes.
+    static func removeLeftovers(in folder: URL, now: Date = Date()) {
+        guard let enumerator = FileManager.default.enumerator(at: folder, includingPropertiesForKeys: [.isRegularFileKey]) else { return }
         for case let file as URL in enumerator where isTemporaryName(file.lastPathComponent) {
+            guard (try? file.resourceValues(forKeys: [.isRegularFileKey]))?.isRegularFile == true,
+                  ImportScratchSpace.isAbandoned(file, now: now) else { continue }
             try? FileManager.default.removeItem(at: file)
         }
     }
@@ -1419,14 +1453,19 @@ enum ImportAudioConverter {
     ///   removes its sources before its converted files take their final
     ///   names, and a removed file's path cannot be resolved. When nil, each
     ///   is read from the source, which must then still be there.
+    /// - Returns: False when the manifest can't be read as one, as midway
+    ///   through an edit, and so was left as it is.
+    @discardableResult
     static func renameTracks(
         of conversions: [Conversion],
         inManifestOf folder: URL,
         bookID: UUID?,
         sourceNames: [String]? = nil
-    ) throws {
-        guard !conversions.isEmpty, let location = AudioManifestLocation.find(in: folder) else { return }
+    ) throws -> Bool {
+        guard !conversions.isEmpty, let location = AudioManifestLocation.find(in: folder) else { return true }
+        var isRead = false
         try BookManifestFile.change(manifestAt: location, of: bookID) { object in
+            isRead = true
             for (index, conversion) in conversions.enumerated() {
                 let sourceName = sourceNames.flatMap { $0.indices.contains(index) ? $0[index] : nil }
                     ?? AudioBookParser.relativeName(of: conversion.source, in: folder)
@@ -1437,6 +1476,7 @@ enum ImportAudioConverter {
                 )
             }
         }
+        return isRead
     }
 
     /// Removes the files `conversions` were made from, once their converted
@@ -1497,7 +1537,8 @@ enum ImportAudioConverter {
 
     /// Copies `source`, a file of the folder `base`, to its place among the
     /// kept originals of `package`, where `keepSources(of:from:inPackage:)`
-    /// would move it. The copy takes its name once it is whole: a kill leaves
+    /// would move it. The copy takes its name once it is whole and on the
+    /// disk, as the source is replaced next (B174): a kill leaves
     /// a hidden file beside the source at most, which the next conversion
     /// removes. A file kept there before is never touched: it is this very
     /// one, which an attempt that failed later left, or this one's name gains
@@ -1516,6 +1557,7 @@ enum ImportAudioConverter {
         let copy = temporaryURL(beside: source)
         do {
             try FileManager.default.copyItem(at: source, to: copy)
+            try SavedFile.flushAllToDisk(at: copy)
             try FileManager.default.moveItem(at: copy, to: kept)
         } catch {
             try? FileManager.default.removeItem(at: copy)

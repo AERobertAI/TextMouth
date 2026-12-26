@@ -9,7 +9,8 @@ import Foundation
 /// names, in a hybrid file too. No code is copied.
 ///
 /// A MOBI 6 book's markup names its pictures in another way, which the reading
-/// text does not keep, so it has none here.
+/// text keeps only to know an ornament by (`PictureMarkdown.ornamentCount`), so
+/// it has none here.
 package struct KindlePictures: Sendable {
     /// How a KF8 book's markup names one of its pictures:
     /// `kindle:embed:000A?mime=image/png` for a resource of the book, or

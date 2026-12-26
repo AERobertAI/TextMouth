@@ -55,17 +55,19 @@ final class PictureReadingTests: XCTestCase {
     }
 
     /// Whose words each value speaks: all of them; all but the computer's,
-    /// the user's own counting as vouched for; and none.
+    /// the user's own counting as vouched for; and none. TextMouth's note that
+    /// a picture has no description is no author's (FR62).
     func testWhoseWordsEachValueSpeaks() {
-        let expected: [(PictureReading, author: Bool, machine: Bool, edited: Bool)] = [
-            (.all, true, true, true),
-            (.authorOnly, true, false, true),
-            (.none, false, false, false),
+        let expected: [(PictureReading, author: Bool, machine: Bool, edited: Bool, undescribed: Bool)] = [
+            (.all, true, true, true, true),
+            (.authorOnly, true, false, true, false),
+            (.none, false, false, false, false),
         ]
-        for (reading, author, machine, edited) in expected {
+        for (reading, author, machine, edited, undescribed) in expected {
             XCTAssertEqual(reading.speaks(.author), author, reading.rawValue)
             XCTAssertEqual(reading.speaks(.machine), machine, reading.rawValue)
             XCTAssertEqual(reading.speaks(.edited), edited, reading.rawValue)
+            XCTAssertEqual(reading.speaks(.undescribed), undescribed, reading.rawValue)
         }
     }
 

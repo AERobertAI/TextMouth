@@ -15,10 +15,8 @@ import TextMouthParsers
 /// `.<UUID>.textutil.txt` file) textutil writes in it. Killing the process
 /// and removing the folder (which holds the file) deals with all three.
 ///
-/// These are new functions beside the afconvert sweep's, in a file of their
-/// own so that the afconvert rules in `OrphanedConversionSweep.swift` stay
-/// exactly as team audiofmt keeps them. They reuse its `ProcessSnapshot`,
-/// `launchdPid`, and `runningProcesses()`.
+/// Only what tells TextMouth's own textutil and its folders is here; the
+/// sweeping is `OrphanedConversionSweep`'s, the same for every helper.
 extension OrphanedConversionSweep {
 
     // MARK: The Rules for the Process
@@ -65,28 +63,19 @@ extension OrphanedConversionSweep {
     /// and writing a hidden temporary output of TextMouth's. A textutil whose
     /// parent lives, or that belongs to another user or app, is never killed.
     static func shouldKillTextutil(_ process: ProcessSnapshot, currentUser: uid_t = geteuid()) -> Bool {
-        guard process.path == textutilPath,
-              process.userID == currentUser,
-              process.parentPid == launchdPid,
+        guard isOrphan(process, of: textutilPath, currentUser: currentUser),
               let output = textutilOutputArgument(in: process.arguments) else { return false }
         return isTextutilTemporaryOutputName(output)
     }
 
-    /// Kills, with SIGKILL, each process of `processes` that
-    /// `shouldKillTextutil` accepts, and returns their pids.
-    /// - Parameters:
-    ///   - processes: The running processes.
-    ///   - kill: What ends a process, given the pid and the signal. The real
-    ///     `Darwin.kill` by default.
-    /// - Returns: The pids it killed, in the order of `processes`.
+    /// Kills each process of `processes` that `shouldKillTextutil` accepts
+    /// (`killEach`).
     @discardableResult
     static func sweepTextutil(
         processes: [ProcessSnapshot],
         kill: (pid_t, Int32) -> Void = { _ = Darwin.kill($0, $1) }
     ) -> [pid_t] {
-        let doomed = processes.filter { shouldKillTextutil($0) }.map(\.pid)
-        for pid in doomed { kill(pid, SIGKILL) }
-        return doomed
+        killEach(of: processes, where: { shouldKillTextutil($0) }, kill: kill)
     }
 
     // MARK: The Rules for the Folders
@@ -98,31 +87,16 @@ extension OrphanedConversionSweep {
         return UUID(uuidString: String(name.dropFirst(textutilFolderPrefix.count))) != nil
     }
 
-    /// Removes, from `root`, each real folder named `TextMouth-textutil-` and
-    /// a UUID whose modification time is more than `textutilFolderMinimumAge`
-    /// before `now`. A newer folder (a conversion may be running), a folder
-    /// with another name, a plain file or a symbolic link named like the
-    /// folder, and everything else in `root` are left alone.
+    /// Removes, from `root`, each working folder
+    /// (`isTextutilWorkingFolderName`) older than `textutilFolderMinimumAge`
+    /// (`removeLeftovers`).
     /// - Parameters:
     ///   - root: The folder to look in; the temporary directory at launch.
     ///   - now: The current time (tests pass their own).
     /// - Returns: The number of folders removed.
     @discardableResult
     static func sweepTextutilFolders(in root: URL, now: Date = Date()) -> Int {
-        let keys: [URLResourceKey] = [.isDirectoryKey, .isSymbolicLinkKey, .contentModificationDateKey]
-        guard let entries = try? FileManager.default.contentsOfDirectory(
-            at: root, includingPropertiesForKeys: keys) else { return 0 }
-        var removed = 0
-        for entry in entries where isTextutilWorkingFolderName(entry.lastPathComponent) {
-            guard let values = try? entry.resourceValues(forKeys: Set(keys)),
-                  values.isDirectory == true,
-                  values.isSymbolicLink != true,
-                  let modified = values.contentModificationDate,
-                  now.timeIntervalSince(modified) > textutilFolderMinimumAge else { continue }
-            // A folder that cannot be removed is simply left for the next launch.
-            if (try? FileManager.default.removeItem(at: entry)) != nil { removed += 1 }
-        }
-        return removed
+        removeLeftovers(in: root, folders: true, olderThan: textutilFolderMinimumAge, now: now, named: isTextutilWorkingFolderName)
     }
 
     // MARK: Logging
@@ -136,18 +110,14 @@ extension OrphanedConversionSweep {
 
     // MARK: At Launch
 
-    /// Runs both textutil sweeps once, off the main thread at utility
-    /// priority, and logs one line when anything was swept. It does nothing
-    /// in hosted tests.
+    /// Runs both textutil sweeps in the background (`runInBackground`), and
+    /// logs one line when anything was swept.
     /// - Parameters:
-    ///   - isHostedTest: Whether this is a hosted test run.
     ///   - lister: Lists the running processes.
     ///   - kill: Ends a process.
     ///   - root: The folder holding the working folders: the temporary
     ///     directory unless a test passes its own.
     ///   - now: The current time (tests pass their own).
-    ///   - completion: Called on the background queue when the sweep has
-    ///     finished (tests wait on it); not called when nothing is run.
     static func sweepTextutilInBackground(
         isHostedTest: Bool = TextMouthRuntime.current.isHostedTest,
         lister: @escaping @Sendable () -> [ProcessSnapshot] = { runningProcesses() },
@@ -156,15 +126,12 @@ extension OrphanedConversionSweep {
         now: @escaping @Sendable () -> Date = { Date() },
         completion: (@Sendable () -> Void)? = nil
     ) {
-        guard !isHostedTest else { return }
-        DispatchQueue.global(qos: .utility).async {
+        runInBackground(isHostedTest: isHostedTest, completion: completion) {
             // The process first, so its folder is no longer in use when removed.
             let killed = sweepTextutil(processes: lister(), kill: kill)
             let folders = sweepTextutilFolders(in: root, now: now())
-            if !killed.isEmpty || folders > 0 {
-                DiagnosticLog.event(.storage, textutilLogLine(killedCount: killed.count, removedFolderCount: folders))
-            }
-            completion?()
+            guard !killed.isEmpty || folders > 0 else { return nil }
+            return textutilLogLine(killedCount: killed.count, removedFolderCount: folders)
         }
     }
 }

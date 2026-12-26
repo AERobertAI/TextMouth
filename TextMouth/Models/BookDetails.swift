@@ -1,0 +1,163 @@
+import Foundation
+import TextMouthBase
+import TextMouthParsers
+
+/// The details a book of any kind may have beside its title and author
+/// (`Book.MetadataField.details`: its series, its number there, and its
+/// narrator; FR110, FR114), and which of them the person typed.
+///
+/// A detail has no value until something names it: the book's import, the
+/// launch refresh of a book imported before TextMouth read it
+/// (`LibraryViewModel.refreshOutdatedMetadata`), another device, or the
+/// person. An empty value is a value: the person cleared the field, and no
+/// file fills it in again.
+///
+/// What the person typed is noted here, beside the values, and not in
+/// `Book.HandEdits`. Every TextMouth since 0.5.0 writes back an object it
+/// doesn't know exactly as it read it (V04), so one that shares the library
+/// keeps the values and the notes together. TextMouth 0.6.9 and earlier
+/// leave a field they don't know out of `HandEdits`, and a value typed by
+/// hand would then look like one read from the file.
+///
+/// Kept in the row and the record, and left out of both while it holds
+/// nothing. A later TextMouth may add details: this one keeps them too.
+struct BookDetails: Codable, Hashable, Sendable, KeepsUnknownKeys {
+    /// The values, by field; a field nothing has named is absent.
+    private var values: Book.MetadataValues = [:]
+    /// The names of the fields the person typed, a later TextMouth's
+    /// included.
+    private var typed: Set<String> = []
+    /// The keys of the stored details that this TextMouth does not know
+    /// (V04), written back as they were.
+    var unknownKeys = UnknownKeys()
+
+    /// Details that hold nothing.
+    init() {}
+
+    /// The details a book's file names; one it leaves empty has no value.
+    init(_ named: NamedDetails) {
+        values = named.values
+    }
+
+    /// These details as a row and a record keep them: nil, which writes
+    /// nothing, while they hold nothing.
+    var stored: BookDetails? {
+        values.isEmpty && typed.isEmpty && unknownKeys.isEmpty ? nil : self
+    }
+
+    /// The value of `field`, or nil when nothing has named it.
+    subscript(field: Book.MetadataField) -> String? {
+        get { values[field] }
+        set { values[field] = newValue }
+    }
+
+    // MARK: - Typed by Hand
+
+    /// The details the person typed, of those this TextMouth knows.
+    var editedByHand: Set<Book.MetadataField> {
+        Set(Book.MetadataField.details.filter { typed.contains($0.rawValue) })
+    }
+
+    /// Notes that the person typed `fields`. Nothing removes a note, so a
+    /// field typed back to its earlier value stays the person's own.
+    mutating func markEditedByHand(_ fields: Set<Book.MetadataField>) {
+        typed.formUnion(fields.map(\.rawValue))
+    }
+
+    // MARK: - Beside Other Details
+
+    /// These details, with each one that has no value here taken from
+    /// `other` with its note: so a row that lost its details never erases
+    /// its record's. A number counts in its own series only, so one is not
+    /// taken from beside another series.
+    func filled(from other: BookDetails?) -> BookDetails {
+        guard let other else { return self }
+        guard stored != nil else { return other }
+        var filled = self
+        for (field, value) in other.values where self[field] == nil {
+            if field == .seriesNumber, let series = self[.series], series != other[.series] { continue }
+            filled[field] = value
+            if other.typed.contains(field.rawValue) { filled.markEditedByHand([field]) }
+        }
+        return filled
+    }
+
+    /// What an editor shows: these details, and for each one that has no
+    /// value here what the book's file names, `named`; empty where neither
+    /// has one.
+    func over(_ named: NamedDetails) -> NamedDetails {
+        let all = filled(from: BookDetails(named))
+        var shown = NamedDetails()
+        shown.series = all[.series] ?? ""
+        shown.seriesNumber = all[.seriesNumber] ?? ""
+        shown.narrator = all[.narrator] ?? ""
+        return shown
+    }
+
+    // MARK: - Coding
+
+    /// The key of the list of fields the person typed. Every other key is a
+    /// field's own name.
+    private static let typedKey = AnyCodingKey("editedByHand")
+    /// The names of the stored details that this version knows.
+    private static let knownKeyNames = Set(Book.MetadataField.details.map(\.rawValue) + [typedKey.stringValue])
+    /// What stored details hold, for the scan that says whether a file can
+    /// hold unknown keys (`StoredKeyScan`).
+    static let keySchema = StoredKeySchema(names: knownKeyNames)
+
+    /// Reads stored details, and keeps every key this version does not know
+    /// (V04). A value that is not text throws, and the row then keeps the
+    /// whole object as it was (`Book.unreadableFields`).
+    init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: AnyCodingKey.self)
+        for field in Book.MetadataField.details {
+            values[field] = try container.decodeIfPresent(String.self, forKey: AnyCodingKey(field.rawValue))
+        }
+        typed = Set(try container.decodeIfPresent([String].self, forKey: Self.typedKey) ?? [])
+        unknownKeys = UnknownKeys(from: decoder, besides: Self.knownKeyNames)
+    }
+
+    /// Writes the details after the keys this version does not know (V04),
+    /// the fields the person typed in one order, so equal details are the
+    /// same bytes.
+    func encode(to encoder: Encoder) throws {
+        try unknownKeys.write(to: encoder)
+        var container = encoder.container(keyedBy: AnyCodingKey.self)
+        for field in Book.MetadataField.details {
+            try container.encodeIfPresent(values[field], forKey: AnyCodingKey(field.rawValue))
+        }
+        if !typed.isEmpty { try container.encode(typed.sorted(), forKey: Self.typedKey) }
+    }
+}
+
+// MARK: - What a File Names
+
+extension NamedDetails {
+    /// The details named here, by field; one left empty is absent.
+    var values: Book.MetadataValues {
+        Book.MetadataField.values(in: self).filter { !$0.value.isEmpty }
+    }
+}
+
+// MARK: - What a Row Says of Them
+
+extension Book {
+    /// Whether the row holds details that this TextMouth cannot read, as a
+    /// later one's may be. They stay as they are until the person changes
+    /// one: neither a file read again nor a sync writes over them.
+    var hasUnreadableDetails: Bool {
+        unreadableFields["details"] != nil
+    }
+
+    /// The details the row keeps, as an editor shows and changes them; one
+    /// it has no value for is empty.
+    var namedDetails: NamedDetails {
+        details.over(NamedDetails())
+    }
+
+    /// Every metadata field of this book the person typed: those its record
+    /// of hand edits names (`handEdits`), and those its details note.
+    var fieldsEditedByHand: Set<MetadataField> {
+        details.editedByHand.union(handEdits?.fields ?? [])
+    }
+}

@@ -41,19 +41,131 @@ GLOSSARY_PATH = Path(__file__).resolve().parent / "glossary.json"
 _SPACELESS = "ᄀ-ᇿ぀-ヿ㄰-㆏㐀-䶿一-鿿가-힯豈-﫿＀-￯"
 # A word character that would join a name into a longer word: any but those of the scripts above.
 _JOINING = r"[^\W" + _SPACELESS + r"]"
+# Compiled once for whole-word boundary checks, avoiding compiling the large CJK charset into every word pattern.
+_JOINING_MATCH = re.compile(_JOINING).match
 # What may follow a name or term in a text without making it another word: an optional plural `s` (or an inflectional
 # ending of the language, see `_word_pattern`), then no joining word character.
 _WORD_END = r"(?:s)?(?!" + _JOINING + r")"
+
+
+@functools.lru_cache(maxsize=None)
+def _is_joining(character):
+    """Whether `character` joins an adjacent name or term into a longer word (see `_JOINING`)."""
+    return bool(_JOINING_MATCH(character))
 
 
 class GlossaryError(ValueError):
     """The glossary file cannot be read or is malformed; the message says where."""
 
 
-def _fold(text):
+def fold(text):
     """`text` lower-cased with its accents removed, so "Biblioteca" and "bibliotecas" and "Índice" and "indice" match."""
+    if text.isascii():
+        return text.lower()
     decomposed = unicodedata.normalize("NFD", text.casefold())
     return "".join(character for character in decomposed if not unicodedata.combining(character))
+
+
+@functools.lru_cache(maxsize=4096)
+def _fold_fragment(text):
+    """Cached `fold` for glossary term fragments, which `unused_terms` tests against every translation."""
+    return fold(text)
+
+
+def _has_whole_word(word, text):
+    """Whether `word` stands as a whole word (with an optional plural `s`) in `text`, case-sensitively."""
+    if not word or word not in text:
+        return False
+    step, length = len(word), len(text)
+    start = 0
+    while True:
+        pos = text.find(word, start)
+        if pos < 0:
+            return False
+        if pos == 0 or not _is_joining(text[pos - 1]):
+            end = pos + step
+            if end == length or not _is_joining(text[end]):
+                return True
+            if text[end] == "s" and (end + 1 == length or not _is_joining(text[end + 1])):
+                return True
+        start = pos + 1
+
+
+def _sub_whole_word(word, replacement, text):
+    """`text` with each whole-word occurrence of `word` (with an optional plural `s`) replaced by `replacement`."""
+    if not word or word not in text:
+        return text
+    step, length = len(word), len(text)
+    parts, copied, start = [], 0, 0
+    while True:
+        pos = text.find(word, start)
+        if pos < 0:
+            break
+        if pos == 0 or not _is_joining(text[pos - 1]):
+            end = pos + step
+            if end < length and text[end] == "s" and (end + 1 == length or not _is_joining(text[end + 1])):
+                end += 1
+            elif end < length and _is_joining(text[end]):
+                start = pos + 1
+                continue
+            parts.append(text[copied:pos])
+            parts.append(replacement)
+            copied = start = end
+            continue
+        start = pos + 1
+    if not parts:
+        return text
+    parts.append(text[copied:])
+    return "".join(parts)
+
+
+@functools.lru_cache(maxsize=None)
+def _bare_icase_pattern(word):
+    """Case-insensitive pattern for `word` plus an optional plural `s`, without `_JOINING` lookarounds."""
+    return re.compile(re.escape(word) + r"(?:s)?", re.IGNORECASE)
+
+
+def _has_whole_word_icase(word, text, text_cf=None):
+    """Whether `word` stands as a whole word (with an optional plural `s`) in `text`, ignoring case."""
+    if not word:
+        return False
+    if word.isascii():
+        haystack_cf = text.casefold() if text_cf is None else text_cf
+        if word.lower() not in haystack_cf:
+            return False
+    pattern = _bare_icase_pattern(word)
+    length, pos = len(text), 0
+    while True:
+        match = pattern.search(text, pos)
+        if match is None:
+            return False
+        start, end = match.span()
+        if (start == 0 or not _is_joining(text[start - 1])) and (end == length or not _is_joining(text[end])):
+            return True
+        pos = start + 1
+
+
+def _name_in_translation(name, translation, language):
+    """Whether `name` appears in `translation` under `language`'s name rule (whole word, or with an allowed ending)."""
+    rule = catalog.name_rule(language)
+    if rule is None:
+        return _has_whole_word(name, translation)
+    # Most translations keep the name uninflected, so check the whole-word form before compiling the rule regex.
+    if _has_whole_word(name, translation):
+        return True
+    # Every inflected form still begins with `name` or its shortest stem; skip regex work when that prefix is absent.
+    _, stem_endings = rule
+    prefix = name
+    for last, _ in stem_endings:
+        if name.endswith(last) and len(name) > len(last) and len(name) - len(last) < len(prefix):
+            prefix = name[:-len(last)]
+    if prefix not in translation:
+        return False
+    pattern = _compiled_word_pattern(name, 0, rule)
+    exclusions = catalog.name_exclusions(language)
+    if not exclusions:
+        return bool(pattern.search(translation))
+    return any(match.group(0) not in exclusions for match in pattern.finditer(translation))
 
 
 @functools.lru_cache(maxsize=None)
@@ -114,6 +226,11 @@ class Glossary:
         # mask_names' answers by text: `check` masks the same English once for every term it looks for (4.8 million
         # times for 46,715 strings on November 20, 2026), and the names never change once a glossary is made.
         self._masked = {}
+        # Derived properties of a masked text (casefolded text, title-case flag, stripped whole-label text), computed
+        # once per English text instead of once per glossary term.
+        self._masked_meta = {}
+        # names_in's answers by text: `check` asks for the same English text's names once per language.
+        self._names = {}
         # _terms_found's answers by text: `check` looks for the same terms in one English text once for each language,
         # and the terms never change once a glossary is made either.
         self._found = {}
@@ -178,7 +295,7 @@ class Glossary:
             for term in self.terms:
                 entry = term.get("translations", {}).get(language)
                 if entry:
-                    by_text.setdefault(_fold(entry["text"]), []).append((term["term"], entry["text"]))
+                    by_text.setdefault(fold(entry["text"]), []).append((term["term"], entry["text"]))
             for terms in by_text.values():
                 if len(terms) > 1:
                     names = " and ".join(repr(name) for name, _ in terms)
@@ -187,45 +304,51 @@ class Glossary:
 
     # ---- what a text holds ----
 
-    def mask_names(self, text, language=None):
-        """`text` with each do-not-translate name (and any ending `language` attaches) replaced by a space, so that a
-        term is never found inside one. A name whose letters the text doesn't hold can't match a whole word (the pattern
-        is case-sensitive), so it is passed over unread; a language's own forms may change a name's last letters
-        ("iPhonie"), so with a language every name's pattern is run."""
-        rule = catalog.name_rule(language)
-        key = text if rule is None else (text, rule)
-        if key in self._masked:
-            return self._masked[key]
+    def mask_names(self, text):
+        """`text` with each do-not-translate name replaced by a space, so that a term is never found inside one."""
+        if text in self._masked:
+            return self._masked[text]
         masked = text
         for name in self.names:
-            if rule is not None or name in masked:
-                masked = _word_pattern(name, language=language).sub(" ", masked)
-        self._masked[key] = masked
+            masked = _sub_whole_word(name, " ", masked)
+        self._masked[text] = masked
         return masked
 
-    def term_in(self, term, english, language=None):
-        """Whether `term` (a glossary entry) is found in `english`: as a word of its own, in any case, with an optional
-        plural `s`, outside the do-not-translate names (with any ending `language` attaches); and, for an `ordinary`
-        term, only as a whole label or in a title-case phrase (see the module's note)."""
-        text = self.mask_names(english, language)
-        if not term.get("ordinary"):
-            return bool(_word_pattern(term["term"], re.IGNORECASE).search(text))
-        return is_whole_label(text, term["term"]) or (is_title_case(text) and bool(_word_pattern(term["term"]).search(text)))
+    def _meta_for(self, english):
+        """Cached (masked, masked_cf, title_case, whole_label_cf) for `english` so `term_in` computes them once."""
+        meta = self._masked_meta.get(english)
+        if meta is None:
+            masked = self.mask_names(english)
+            meta = (masked, masked.casefold(), is_title_case(masked), _LABEL_END.sub("", masked.strip()).casefold())
+            self._masked_meta[english] = meta
+        return meta
 
-    def names_in(self, text, language=None):
-        """The do-not-translate names `text` holds (with any ending `language` attaches), in the glossary's order (case
-        matters: "VoiceOver" is not "voiceover")."""
-        return [name for name in self.names if _word_pattern(name, language=language).search(text)]
+    def term_in(self, term, english):
+        """Whether `term` (a glossary entry) is found in `english`: as a word of its own, in any case, with an optional
+        plural `s`, outside the do-not-translate names; and, for an `ordinary` term, only as a whole label or in a
+        title-case phrase (see the module's note)."""
+        text, text_cf, title_case, whole_label_cf = self._meta_for(english)
+        label = term["term"]
+        if not term.get("ordinary"):
+            return _has_whole_word_icase(label, text, text_cf)
+        return whole_label_cf == label.casefold() or (title_case and _has_whole_word(label, text))
+
+    def names_in(self, text):
+        """The do-not-translate names `text` holds, in the glossary's order (case matters: "VoiceOver" is not "voiceover")."""
+        found = self._names.get(text)
+        if found is None:
+            found = [name for name in self.names if _has_whole_word(name, text)]
+            self._names[text] = found
+        return list(found)
 
     def missing_names(self, english, translation, language=None):
         """The names the English holds that `translation` (in `language`, when given) lacks."""
-        return [name for name in self.names_in(english) if not _word_pattern(name, language=language).search(translation)]
+        return [name for name in self.names_in(english) if not _name_in_translation(name, translation, language)]
 
-    def nothing_to_translate(self, english, language=None):
-        """Whether `english` has nothing to put in another language: only do-not-translate names (with any ending
-        `language` attaches), placeholders, digits, and punctuation or symbols remain once those are taken out. Such a
-        text may stay as the English."""
-        rest = self.mask_names(english, language)
+    def nothing_to_translate(self, english):
+        """Whether `english` has nothing to put in another language: only do-not-translate names, placeholders, digits,
+        and punctuation or symbols remain once those are taken out. Such a text may stay as the English."""
+        rest = self.mask_names(english)
         for placeholder in catalog.placeholders(rest):
             rest = rest.replace(placeholder.raw, " ")
         return not any(character.isalpha() for character in rest)
@@ -278,6 +401,9 @@ class Glossary:
         """The terms of `english` whose translation `translation` does not use, as the translated text of each: a
         translation uses a term when it holds one of the entry's fragments (see `fragments`), ignoring case and accents,
         and as a part of a word too (Spanish "marcadores" holds "marcador"). Those are only a warning."""
-        folded = _fold(translation)
-        return [entry["text"] for _, entry in self.found_in(english, language)
-                if not any(_fold(fragment) in folded for fragment in self.fragments(entry))]
+        found = self.found_in(english, language)
+        if not found:
+            return []
+        folded = fold(translation)
+        return [entry["text"] for _, entry in found
+                if not any(_fold_fragment(fragment) in folded for fragment in self.fragments(entry))]

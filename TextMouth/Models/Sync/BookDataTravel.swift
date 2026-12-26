@@ -18,6 +18,8 @@ enum BookDataTravel {
         /// A shared value, by its name (`BookSharedValues`, `SyncKey.bookValue`): the general
         /// register a per-book choice travels by with no sync code of its own.
         case sharedValue(String)
+        /// The details any book may have, a shared value each (`BookSharedValues.details`).
+        case details
         /// The content a book's first row on another device is made from (`SyncContent`).
         case content
         /// The package's files (B37, `StoreBackup.travels`).
@@ -76,6 +78,7 @@ enum BookDataTravel {
         "localEndOfBookBehavior": .travels(.register(.endOfBook)),
         "localSkipForwardUnit": .travels(.register(.skipForward)),
         "localSkipBackwardUnit": .travels(.register(.skipBackward)),
+        "formattedTextScope": .travels(.sharedValue("formattedTextScope")),
         "manualSortOrder": .stays("The manual order needs order keys, as the reading list has; a feature of its own."), // l10n: no (a reason for developers)
         "audioDuration": .travels(.content),
         "audioAlbum": .travels(.register(.album)),
@@ -94,6 +97,8 @@ enum BookDataTravel {
         "pageReaderVersion": .stays(derived),
         "metadataReaderVersion": .stays(derived),
         "handEdits": .stays("Each detail's register says whether a person made it (`SyncEntry.byHand`)."), // l10n: no (a reason for developers)
+        // FR110 and FR114: the series, the book's number there, and the narrator.
+        "details": .travels(.details),
         "feedLink": .stays(feedItem),
         "brailleTable": .travels(.sharedValue("brailleTable")),
         "brailleTableVersion": .travels(.sharedValue("brailleTable")),

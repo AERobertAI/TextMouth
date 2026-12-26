@@ -806,6 +806,7 @@ private extension BookCloudError {
         case .offline: return "this Mac is offline"
         case .stalled(let seconds): return "nothing arrived for \(seconds) seconds"
         case .provider(let message), .removalFailed(let message): return "the sync service said: \(message)"
+        case .webAddress: return logReason
         case .notUploaded: return "changes are waiting to upload"
         case .cloudCopyNotProven(let doubt): return BookCloudWording.logReason(doubt)
         case .bookIsOpen: return "the book is open"

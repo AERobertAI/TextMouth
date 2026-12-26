@@ -173,7 +173,8 @@ final class EditedTextKeptTests: CloudMaintenanceTestCase {
         let finished = expectation(description: "Redo Text Extraction finished")
         // The pass reports once; a second report must not abort the host.
         finished.assertForOverFulfill = false
-        XCTAssertEqual(model.editedBooksRedoReplaces, 1, "the question would not name the edit")
+        let before = await model.editedBooksRedoReplaces()
+        XCTAssertEqual(before, 1, "the question would not name the edit")
 
         XCTAssertTrue(model.redoAllTextExtraction(access: .live) { _ in finished.fulfill() })
         await fulfillment(of: [finished], timeout: 20)
@@ -181,7 +182,8 @@ final class EditedTextKeptTests: CloudMaintenanceTestCase {
         let cache = MarkdownCacheService.cacheURL(for: fixture.book)
         XCTAssertEqual(try Data(contentsOf: cache), fixture.extracted, "the book's file was not read again")
         XCTAssertNil(model.bookByID(fixture.book.id)?.editedText)
-        XCTAssertEqual(model.editedBooksRedoReplaces, 0, "the question would name an edit that is gone")
+        let after = await model.editedBooksRedoReplaces()
+        XCTAssertEqual(after, 0, "the question would name an edit that is gone")
         let record = try BookInfo.load(from: fixture.book.tmbDirectory)
         XCTAssertNil(record.state.editedText)
         XCTAssertEqual(record.state.textCacheFingerprint?.cache.digest, try FileImportService.md5Hash(of: cache))
@@ -201,7 +203,7 @@ final class EditedTextKeptTests: CloudMaintenanceTestCase {
     /// replaces: not an audiobook's, whose transcript it leaves alone, nor a
     /// text book's that nobody edited.
     @MainActor
-    func testTheRedoQuestionCountsOnlyTheEditsItReplaces() {
+    func testTheRedoQuestionCountsOnlyTheEditsItReplaces() async {
         let edit = EditedText(cacheDigest: "edit-digest", takenAt: Date(timeIntervalSince1970: 1_700_000_000))
         func book(_ title: String, _ format: BookFormat, edited: Bool) -> Book {
             var book = Book(title: title, format: format, filePath: "/\(title)", md5Hash: title, tmbDirectoryName: "\(title).tmb")
@@ -214,7 +216,66 @@ final class EditedTextKeptTests: CloudMaintenanceTestCase {
             book("Untouched", .txt, edited: false), book("Spoken", .audio, edited: true),
         ])
 
-        XCTAssertEqual(model.editedBooksRedoReplaces, 2)
+        let counted = await model.editedBooksRedoReplaces()
+        XCTAssertEqual(counted, 2)
+    }
+
+    /// An edited book of which any file is only in the cloud isn't counted in
+    /// the question, since Redo Text Extraction skips it (B180): its own file,
+    /// its record, or the edited text itself. That one can't be copied aside,
+    /// so a rebuild that would write over it is refused as a read of it is,
+    /// and the edit stays.
+    @MainActor
+    func testAnEditInTheCloudIsNeitherCountedNorReplaced() async throws {
+        for file in ["the book's file", "its record", "its text"] {
+            let fixture = try makeEditedBook(title: "In the cloud \(UUID().uuidString)"), book = fixture.book
+            let cache = MarkdownCacheService.cacheURL(for: book)
+            let away = FakeCloudFiles()
+            switch file {
+            case "the book's file": away.markDataless(book.bookFileURL)
+            case "its record": away.markDataless(TextMouthPaths.bookInfoPath(in: book.tmbDirectory))
+            default: away.markDataless(cache)
+            }
+            let model = makeModel(with: [book])
+            let (counted, here) = (await model.editedBooksRedoReplaces(access: away.access), await model.editedBooksRedoReplaces())
+            XCTAssertEqual(counted, 0, "\(file) is in the cloud")
+            XCTAssertEqual(here, 1)
+            guard file == "its text" else { continue }
+
+            XCTAssertThrowsError(try BookTextEditSessions(access: away.access).permitTextRebuild(of: book, writing: fixture.extracted)) { error in
+                XCTAssertTrue(DatalessFiles.isDownloadRefusal(error), "\(error)")
+            }
+            XCTAssertEqual(try Data(contentsOf: cache), fixture.edited)
+        }
+        // A text nobody edited is only the file's, and may be written over.
+        let unedited = try commitCache(of: makePackagedBook(title: "Unedited \(UUID().uuidString)", text: Self.source))
+        cloud.markDataless(MarkdownCacheService.cacheURL(for: unedited))
+        XCTAssertFalse(try BookTextEditSessions(access: cloud.access).permitTextRebuild(of: unedited, writing: Data()))
+    }
+
+    /// An edit is kept beside content.md before the book's file is read over it, also when content.md can't be compared with the
+    /// record: one made while the file was away has no fingerprints there (FR115), and one that can't be read is kept by a link (B180).
+    func testEveryEditIsKeptBeforeItIsReplaced() throws {
+        let away = try makeEditedBook(title: "Away and back \(UUID().uuidString)", withoutItsFile: true)
+        XCTAssertNil(try BookInfo.load(from: away.book.tmbDirectory).state.textCacheFingerprint, "the record can describe content.md")
+        try Self.source.write(to: away.book.bookFileURL, atomically: true, encoding: .utf8)
+        let locked = try makeEditedBook(title: "Locked \(UUID().uuidString)")
+        try FileManager.default.setAttributes([.posixPermissions: 0], ofItemAtPath: MarkdownCacheService.cacheURL(for: locked.book).path)
+
+        for fixture in [away, locked] {
+            var book = fixture.book
+            XCTAssertNotNil(try MarkdownCacheService.generateReportedCacheAnalyzeAndStamp(for: &book, replacingEditedText: true))
+            let cache = MarkdownCacheService.cacheURL(for: book)
+            // On macOS 27.2.1 the new file has the permissions of the one it replaced, so the locked text stays locked (B333).
+            try FileManager.default.setAttributes([.posixPermissions: 0o644], ofItemAtPath: cache.path)
+            XCTAssertEqual(try Data(contentsOf: cache), fixture.extracted, book.title)
+            let copies = keptCopies(of: book)
+            XCTAssertEqual(copies.count, 1, book.title)
+            for copy in copies {
+                try FileManager.default.setAttributes([.posixPermissions: 0o644], ofItemAtPath: copy.path)
+                XCTAssertEqual(try Data(contentsOf: copy), fixture.edited, book.title)
+            }
+        }
     }
 
     // MARK: - The Record Holds Only While It Matches

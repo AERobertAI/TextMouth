@@ -210,6 +210,116 @@ final class LegacyHTMLToMarkdownTests: XCTestCase {
         XCTAssertGreaterThan(result.count, 1_000)
         XCTAssertTrue(result.contains("#"))
     }
+
+    // MARK: - A List's Own Numbers (FU113)
+
+    /// Checks that the lists of each page show the numbers beside it, in
+    /// reading order, with "-" for a bullet, and that the page reads aloud to
+    /// the character as it does without its numbers.
+    private func assertNumbers(_ pages: [(html: String, shown: String)], line: UInt = #line) throws {
+        for page in pages {
+            let parsed = try MarkdownDocParser.parseChapterWithStructure(
+                markdown: HTMLToMarkdownConverter.convert(page.html), title: "Page")
+            // The next number of each list open, nil for one of bullets.
+            var next: [Int?] = []
+            var isList: [Bool] = []
+            var shown: [String] = []
+            for event in parsed.structure.events {
+                switch event {
+                case .open(let element):
+                    var opensList = false
+                    if case .list(let ordered, let start) = element {
+                        next.append(ordered ? start : nil)
+                        opensList = true
+                    } else if case .listItem = element, let number = next.last {
+                        shown.append(number.map(String.init) ?? "-")
+                        next[next.count - 1] = number.map { $0 + 1 }
+                    }
+                    isList.append(opensList)
+                case .close: if isList.removeLast() { next.removeLast() }
+                case .text: break
+                }
+            }
+            XCTAssertEqual(shown.joined(separator: " "), page.shown, page.html, line: line)
+
+            let plain = page.html.replacing(#/ (start|value)="[^"]*"| reversed/#, with: "")
+            let words = try MarkdownDocParser.parseChapterWithStructure(markdown: HTMLToMarkdownConverter.convert(plain), title: "Page")
+            XCTAssertEqual(parsed.chapter.text, words.chapter.text, page.html, line: line)
+        }
+    }
+
+    /// A list begins at its page's `start`, whatever stands before it, and
+    /// one straight after another counts for itself.
+    func testAListBeginsAtThePagesStart() throws {
+        try assertNumbers([
+            (#"<ol start="5"><li>Five</li><li>Six</li></ol>"#, "5 6"),
+            (#"<ol><li>A</li></ol><p>Note</p><ol start="2"><li>B</li></ol>"#, "1 2"),
+            (#"<ol><li>A</li><li>B</li></ol><ol start="7"><li>C</li></ol>"#, "1 2 7"),
+            (#"<ol start="4"><li>A</li></ol><ol><li>B</li></ol>"#, "4 1"),
+            ("<ol><li>A</li><li>B</li></ol> <ol><li>C</li><li>D</li></ol><div><ol><li>E</li></ol></div>", "1 2 1 2 1"),
+            (#"<div>Then:<ol start="3"><li>C</li></ol></div>"#, "3"),
+            (#"<ol start="2"><li>A<ol start="6"><li>a</li><li>b</li></ol></li><li>B</li></ol>"#, "2 6 7 3"),
+            (#"<ol><li>A<ol reversed><li>a</li><li>b</li></ol>c</li><li value="7"><ol start="3"><li>d</li></ol></li></ol>"#, "1 2 1 7 3"),
+            (#"<ul><li>A<ol start="3"><li>a</li></ol></li><li>B</li></ul><ol><li>C</li></ol>"#, "- 3 - 1"),
+            (#"<ol start="0"><li>A</li><li>B</li></ol>"#, "0 1"),
+            (#"<ol type="a" start="3"><li>A</li></ol>"#, "3"),
+        ])
+    }
+
+    /// A list with nothing to show, one that stands in another without an
+    /// item, as old web pages have it, and those of a table's cells don't
+    /// change the numbers around them.
+    func testListsBesideOneAnotherKeepTheirNumbers() throws {
+        let pages = [
+            ("<ol><li>A</li></ol><ol><li hidden>No</li></ol><ol><li>B</li><li>C</li></ol>", "1 1 2"),
+            (#"<ol start="3"><li>A</li></ol><ul></ul><ol start="7"><li>B</li></ol>"#, "3 7"),
+            ("<ol><li>A</li><ol><li>a</li><li>b</li></ol><li>B</li><li>C</li></ol>", "1 1 2 2 3"),
+            ("<ol><li>A</li><ol><li>a</li></ol></ol><ol><li>B</li></ol>", "1 1 1"),
+            ("<ol><li>A</li></ol><ol><ol><li>a</li></ol><li>B</li></ol>", "1 1 1"),
+            ("<ol><ol><li>a</li></ol><li>B</li></ol>", "1 1"),
+            ("<ol><li>A</li><ol><li>a</li></ol><ol><li>b</li><li>c</li></ol><li>B</li></ol>", "1 1 1 2 2"),
+            ("<ol><li>A</li><p>Rest</p><ol><li>a</li></ol><p>Rest</p><li>B</li></ol>", "1 1 2"),
+            ("<table><tr><td><ol><li>A</li><li>B</li></ol></td><td><ol><li>C</li></ol></td></tr><tr><td><ol><li>D</li></ol></td></tr></table>", "1 2 1 1"),
+        ]
+        try assertNumbers(pages)
+        // As a book's tables are read, a comma between two cells of words.
+        try TableExtraction.$current.withValue(TableExtraction()) { try assertNumbers(pages) }
+    }
+
+    /// An item's `value`, and a list that counts down, whatever stands
+    /// between two of its items; a hidden item takes no number.
+    func testAnItemsValueAndAReversedListKeepTheirNumbers() throws {
+        try assertNumbers([
+            (#"<ol><li>A</li><li value="9">B</li><li>C</li></ol>"#, "1 9 10"),
+            (#"<ol start="5"><li>A</li><li value="2">B</li></ol>"#, "5 2"),
+            (#"<ol><li value="1">A</li><li value="1">B</li><li value="1">C</li></ol>"#, "1 1 1"),
+            ("<ol reversed><li>C</li><li>B</li><li>A</li></ol>", "3 2 1"),
+            (#"<ol reversed start="10"><li>J</li><li>I</li></ol>"#, "10 9"),
+            (#"<ol reversed><li>C</li><img src="a.png" alt="A pier"><li hidden>No</li><li>B</li><p>Rest</p><li>A</li></ol>"#, "3 2 1"),
+            (#"<ul><li value="9">A</li></ul>"#, "-"),
+        ])
+    }
+
+    /// An item whose number Markdown cannot write has a bullet, not a wrong
+    /// number, and what is no number, or none a browser takes, is passed over.
+    func testANumberMarkdownCannotWriteIsNoWrongNumber() throws {
+        try assertNumbers([
+            (#"<ol start="-2"><li>A</li><li>B</li><li>C</li><li>D</li></ol>"#, "- - 0 1"),
+            (#"<ol reversed start="1"><li>A</li><li>B</li><li>C</li></ol>"#, "1 0 -"),
+            (#"<ol start="999999999"><li>A</li><li>B</li></ol>"#, "999999999 -"),
+            (#"<ol start="-2147483648" reversed><li>A</li><li>B</li></ol>"#, "- -"),
+            (#"<ol start="99999999999999999999"><li>A</li></ol>"#, "1"),
+            (#"<ol><li value="9223372036854775807">A</li><li>B</li></ol>"#, "1 2"),
+            (#"<ol start="five"><li value="">A</li></ol>"#, "1"),
+            (#"<ol start=" +4th"><li value="+-7">A</li></ol>"#, "4"),
+        ])
+    }
+
+    /// A list numbered 1, 2, 3 is written as it was before.
+    func testAPlainListsMarkdownIsUnchanged() throws {
+        let markdown = try HTMLToMarkdownConverter.convert(#"<ol start="1"><li>A</li><li value="2">B</li></ol><p>C</p><ol><li>D</li></ol>"#)
+        XCTAssertEqual(markdown.split(separator: "\n").map(String.init), ["1. A", "2. B", "C", "1. D"])
+    }
 }
 
 /// The digest TextMouth stores as each book's identity (`md5Hash` in

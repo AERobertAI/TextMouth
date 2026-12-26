@@ -29,23 +29,6 @@ Part of [TextMouth's documentation](../../README.md).
   So after two devices each save different details into the same book's file, both libraries agree on each detail, and the file may hold the other device's: save once more with the switch on to write the library's details into it.
   If both saved before either had the other's file, the one not in use [stays as a copy](syncing-your-library.md#when-a-book-changes-later).
 
-### Kept Copies on the iPhone
-<!-- id: phone-book-kept-copies; keys: Share, Delete, Put Back, earlier text; src: TextMouth/Platform/iOS/Views/Library/PhoneKeptCopies.swift, TextMouth/Phone/PhoneKeptCopy.swift, TextMouth/Phone/PhoneBookTextEditing.swift -->
-
-- When a book has earlier copies, Book Information offers Kept Copies with their count and total size.
-  This works for a downloaded episode or article too.
-  Each row says what the copy holds, its date, time and size.
-  Double tap for the menu or use VoiceOver's Actions rotor.
-- Share… sends a copy to another app or person.
-  Delete… asks before deleting that copy for good.
-  The copies stay with this book on this device and don't sync.
-  Share what you want to keep before giving up the files.
-- Put Back… asks before replacing the book's text and keeps a copy of the current text.
-  It needs editable text within the editor's 8 MB limit.
-  [Editing a transcript](editing-book-text.md#editing-a-transcribed-audiobooks-text) has the same rules here as in Edit Text.
-  A transcript's timing file, book details, an index or an earlier download can only be shared or deleted.
-- "Earlier file from a download" is a book file that a sync kept when another took its place, as after the book [changed on two devices at once](syncing-your-library.md#when-a-book-changes-later).
-
 ### The rows that read a book again, on the iPhone
 <!-- id: book-information-iphone-reread-rows; keys: iPhone, Text Encoding, Braille Code, Braille File Characters, list of choices, Read Again, a Mac's own braille table; src: TextMouth/Platform/iOS/Views/Library/PhoneBookRereadRows.swift, TextMouth/Phone/PhoneBookRereadChoices.swift, TextMouth/ViewModels/BookInfoRereadModel.swift, TextMouth/ViewModels/BookRereadChoosing.swift, TextMouth/ViewModels/BrailleCodeChoiceModel.swift, TextMouth/Parsers/BrailleTableCatalog.swift, TextMouth/Models/LibraryInfoWording.swift -->
 
@@ -70,6 +53,16 @@ What differs:
   To read it again here, choose another braille code."
   A code chosen there reads the book again with one of the iPhone's tables.
 - A choice made in these rows goes to your other devices when sync is on, and each reads the book again with it; a braille code a device has no table for is left there, and the book keeps its own (see [Syncing your library](syncing-your-library.md)).
+
+## Kept Copies
+<!-- id: book-information-kept-copies; keys: Kept Copies, earlier text, earlier file, Mac, iPhone; src: TextMouth/Views/Library/KeptCopiesRow.swift, TextMouth/Platform/macOS/Views/KeptCopiesSheet.swift, TextMouth/Platform/iOS/Views/Library/PhoneKeptCopies.swift -->
+
+When a book has earlier copies of its text or files, Book Information ends with a Kept Copies row on both the Mac and the iPhone (see [Kept Copies](kept-copies.md)).
+
+## Pictures
+<!-- id: book-information-pictures; keys: Pictures row, without a description, image count, Mac, iPhone; src: TextMouth/Views/Library/BookPictureCountRow.swift, TextMouth/Services/Pictures/BookPictureCount.swift, TextMouth/Models/PictureWording.swift -->
+
+For books with pictures, Book Information shows a Pictures row on both the Mac and the iPhone, as in "Pictures: 12, 3 without a description" or "12, none without a description" (see [Where a description shows](describing-pictures.md#where-a-description-shows)).
 
 ## Details you edited by hand
 <!-- id: details-you-edited-hand; keys: manual edit, metadata editor, library.json, trimmed spaces, EPUB metadata, empty title; src: TextMouth/Models/BookInfo.swift, TextMouth/Models/EPUBMetadataSave.swift, TextMouth/Views/Reader/MetadataEditorView.swift, TextMouth/ViewModels/LibraryViewModel+BookOperations.swift -->
@@ -161,7 +154,8 @@ Choosing another item asks first, in an alert.
   - "Its text is replaced by the new reading."
   - "Your place and bookmarks move with their words.
     Where none of their words are left, as when garbled letters become Cyrillic, each goes to about the same point in its chapter, or to the nearest passage the two readings share."
-  - Only when the book's text holds text TextMouth did not write, an edit made with Edit Text or a save that no edit took: "An edit of its text is kept beside the new reading, as a copy in the book's package."
+  - Only when the book's text holds text TextMouth did not write, an edit made with Edit Text or a save that no edit took: "TextMouth saves the edited text in Book Information under Kept Copies.
+    It won’t apply those edits to the new text."
   - Only while Edit Text is open on the book: "Edit Text stops for this book; choose Edit Text again to edit the new reading."
 - Its buttons are Read Again, which Return presses, and Cancel, which Escape presses.
   Cancel changes nothing, the pop-up included.
@@ -181,7 +175,7 @@ Read Again reads the file again, in the encoding chosen or as Automatic reads it
 
 When it is done, the pop-up shows the new encoding, and VoiceOver says what the book is read in now, as in "“Moby-Dick” is now read as KOI8-R (Russian), chosen." or "“Moby-Dick” is now read as UTF-8."
 When TextMouth can't work out what that is, because the book's file went to the cloud as it was read, it says "“Moby-Dick” was read again." instead.
-When text TextMouth did not write was kept, VoiceOver adds "Its earlier text was kept as content.md.edited-…, in the book's package.", with the dots standing for the date and time in the copy's name.
+When text TextMouth did not write was kept, VoiceOver adds "A copy of the text was saved in Book Information under Kept Copies."
 And when Edit Text was open on the book it adds, after that, "Edit Text has stopped for Moby-Dick, since its file was read again.
 Choose Edit Text again to edit the new text."
 
@@ -214,7 +208,7 @@ The sheet shows why below the form, which VoiceOver reads as "Error: " and the s
 ## Web address and Reading
 <!-- id: web-address-and-reading; keys: Reload from Web, Reading, Article only, Whole page, reader mode, web page, FR67; src: TextMouth/Views/Library/BookWebRows.swift, TextMouth/Models/WebSourceWording.swift, TextMouth/Models/WebSource.swift, TextMouth/ViewModels/LibraryViewModel+WebSource.swift -->
 
-- A book added with Add from URL… has a Web Address row and a Reload from Web button in Book Information, on the Mac and the iPhone.
+- A book added with Add from URL… has a Web Address row and a Reload from Web button, on the Mac and the iPhone.
   The button's hint is "Asks the web address whether this book changed, and updates it if so."
 - Reload asks the address whether the book changed.
   VoiceOver says "“Title” hasn't changed." or "“Title” was updated from the web."
@@ -223,10 +217,10 @@ The sheet shows why below the form, which VoiceOver reads as "Error: " and the s
   Import cancelled."
 - A reload never replaces your copy with an error.
   A refusal, a lost connection, or a different kind of file leaves the book as it was and says why: "“Title” stays as it was."
-  An eBraille .epub counts as a braille book here, as when it was added, so it is not a different kind of file for a braille book.
+  An eBraille .epub counts as a braille book here, as when it was added.
 - When the page now holds far less text than your copy, or looks like a sign-in or error page, TextMouth asks "Replace “Title” with the page as it is now?" with Replace and Keep My Copy.
 - A changed copy replaces the book as Replace Existing does: your places move to the new text, a change you made with Edit Text is kept as a copy, and no earlier version is kept.
-- A text book open in a reader is reloaded there, and the reader reads the new text.
+- A text book open in a reader is reloaded there, and it reads the new text.
   A book being transcribed or exported waits until it is free.
   So does an audiobook open in a reader on the Mac; the iPhone closes it once there is a changed copy, and saves your place.
 - A Reload pop-up chooses how often TextMouth reloads the book by itself while it runs.
@@ -234,19 +228,20 @@ The sheet shows why below the form, which VoiceOver reads as "Error: " and the s
   Its hint is "How often TextMouth reloads the book from the web while it runs".
 - A reload by itself asks nothing and says nothing aloud, and waits while the book is open, being edited, exported, or transcribed, while you are offline, or on a network with data limits, and in Low Power Mode.
   A copy that looks wrong is kept, and Book Information says why.
-  After a failure it waits a whole interval, even if you quit and open TextMouth.
+  After a failure it waits a whole interval, even over a restart.
   After three failures in a row the book's row says "Couldn't be reloaded".
+- When a book that reloads by itself has lost its files here, opening it fetches the page again, and your place and bookmarks go to their words in it.
+  If the page looks wrong, the reader says so, and Reload from Web asks you.
 - Reload from Web is also in the Book menu, in a Library row's menu and VoiceOver actions on the Mac, and in Book Actions on the iPhone.
   It asks nothing: a copy that looks wrong is kept, and you hear "To replace it anyway, use Reload from Web in Book Information."
 - With sync on, the address and the Reload choice travel to your other devices.
   A device without a book that reloads by itself makes it from the address, and its row says "Not loaded on this Mac yet" or "Not loaded on this iPhone yet" until the page comes.
-  That book's files are not backed up to the sync folder.
 - A page and every HTML book have a Reading pop-up with two items: Article only and Whole page.
   The pop-up's hint is "Choose how much of the page is read.
   The book's file is read again."
   A page added from the web starts on Article only, and begins "From" and the site's name.
   A page in which no article is found is read whole, and the pop-up says "No article was found in this page, so the whole page is read."
-  Books of your own HTML files start on Whole page, as before.
+  Books of your own HTML files start on Whole page.
 - Remove from Library Only keeps the web address and the Reading choice, so a book added back can still be reloaded.
 
 ## Braille Code

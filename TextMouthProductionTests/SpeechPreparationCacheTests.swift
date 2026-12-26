@@ -675,7 +675,7 @@ final class SpeechPreparationCacheTests: XCTestCase {
             // The speech service's stop reaches the reader's Playing state
             // on the main queue's next turn. The preparation is the test's
             // own, so nothing can start meanwhile.
-            settle()
+            waitForMainQueueTurn()
 
             XCTAssertTrue(reader.isWaitingForChapterSpeech, "the move ended the wait")
             XCTAssertTrue(reader.isCurrentlyPlaying, "Playing no longer shows")
@@ -1176,13 +1176,6 @@ final class SpeechPreparationCacheTests: XCTestCase {
     private func silence(_ reader: ReaderViewModel) {
         reader.stop()
         reader.chapterPlaybackGeneration += 1
-    }
-
-    /// Let queued main-queue work run, such as the speech service's state
-    /// reaching the reader's Playing state. Only for a test whose reader has
-    /// nothing that could start speech meanwhile.
-    private func settle() {
-        RunLoop.main.run(until: Date().addingTimeInterval(0.05))
     }
 
     /// Run `body` with a loaded, in-memory text reader over `chapters`, whose

@@ -97,6 +97,8 @@ Playlists, CUE sheets, and audio that TextMouth converts are in [Adding playlist
     - If it was read as Windows-1252 only for want of a better guess and holds characters beyond ASCII: "The text was reloaded, but the editor's file does not say what encoding it is in, so some characters may be wrong.
       Check the text, or save the file in the editor as UTF-8 and choose Reload from Editor again."
     - That note stays only while the text is as it was reloaded.
+  - When the window closes, the file that Open in Editor made is deleted.
+    If you saved something in it that Reload from Editor hasn't read, it goes to the Trash instead.
 - Cancel (and Escape on the Mac) asks "Discard your changes?" when the text area holds text, and closes at once otherwise.
   On the Mac, Return and Escape keep the text there, and only the Discard button gives it up.
 - [Unsaved drafts](this-macs-folders.md#text-drafts) come back at the next start, or when you next choose New from Text… after Not Now, unless you discard them.
@@ -271,12 +273,18 @@ Playlists, CUE sheets, and audio that TextMouth converts are in [Adding playlist
 - A picture inside a ZIP of books, an audiobook's tracks, or a DAISY archive is not a book; a ZIP holding only pictures imports nothing (rename it to .cbz to read it as a comic), and a .cbz inside a ZIP of books imports as a comic.
 - Beside an audiobook's tracks, a picture, a comic, a spreadsheet, a caption file, or a FictionBook leaves the ZIP one audiobook.
   Any other book there makes it a batch of books.
+- An audiobook's ZIP is kept when it also holds a comic, a FictionBook, a spreadsheet, another archive, or a transcript that TextMouth didn't attach.
+  Where After Importing a Book would have deleted the ZIP or asked, the alert "Book Imported" says "The original file was kept: TextMouth imported only the audiobook “Harbour Pilots” from the archive “pilots.zip”."
+  It also names what wasn't imported, such as “Extras.cbz”, and says to unzip the archive for the rest.
+  Pictures, playlists, cue sheets, and attached transcripts don't keep it.
 - A file name with accents in a ZIP is read right whichever program packed it, the Mac's own zip and ditto among them.
   Version 0.6.10 and earlier misread some of these names, so a book they added can lack the files so named:
   - An EPUB gains its missing chapters through Redo Text Extraction, in Storage settings.
   - A rich text folder, a DAISY or a BARD book that came out of a ZIP of books stays without them.
     Import the ZIP again to get it whole, as a second copy.
 - A ZIP of several books imports each of them (an .rtfd folder inside is one book, not its separate files), and TextMouth offers to create a folder for them.
+- In a ZIP of several books, files in a DAISY book's folder that don't belong to the book aren't imported.
+  The alert "Some Files Not Imported" gives the folder's name and theirs, and the ZIP is kept.
 - [Cancel Import](import-progress-and-errors.md#cancel-and-speaking-the-overlay) leaves books already imported in the library.
   For a ZIP stopped partway, the alert says how many books TextMouth got through.
   For a single file that Cancel stops, VoiceOver says "Import cancelled." without an alert.
@@ -301,6 +309,10 @@ Playlists, CUE sheets, and audio that TextMouth converts are in [Adding playlist
   The alert says which and, where the setting would have deleted the file or asked, "The original file was kept: TextMouth could not read all of it."
   A ZIP's alert ends with "The original file was kept."
   With [Keep originals of converted audio](settings-storage.md) on, a file decoded only in part may go, since the book's package holds it.
+- The original stays, too, when its size or date changed after the import began, as when you saved a new edition under the same name.
+  A banner in the Library window then says "The original file “Notes.epub” could not be deleted: It changed after TextMouth began to import it."
+  When TextMouth can't look at the file as it is about to delete it, the banner says why, and Retry tries again.
+  A file that it couldn't look at when the import began is kept without a question.
 - TextMouth also keeps files opened inside a .tmb package or its own data directory, since they can be part of a book still in the library.
   They are kept with nothing said, and the debug log notes it.
 
@@ -312,8 +324,13 @@ Playlists, CUE sheets, and audio that TextMouth converts are in [Adding playlist
 - The archive is kept even when a SMIL file in it is one TextMouth will not parse, such as one with a tag of more than 1,024 attributes (see [XML parts TextMouth can't safely read](import-errors-formats.md#xml-parts-textmouth-cant-safely-read)).
   TextMouth still finds the text files that SMIL file names, by reading it as plain text, so it does not take the archive for one with no text and offer it for deletion.
 - For a talking book that has no text, in an archive of other books, it says "The original file was kept: TextMouth imported only the DAISY book “Harbour Pilots” from the archive “pilots.zip”."
-  And, when the archive holds other books, adds " The archive also holds 2 other books that were not imported; unzip it to import them.", or, for one, "1 other book that was not imported; unzip it to import it."
-- A DAISY ZIP without audio, which is imported whole, and a talking book whose archive holds nothing more, may still be deleted.
+  And, when the archive holds anything else that TextMouth could import, wherever it lies, it adds, for example, "Not imported from the archive: “tides.epub”.
+  To import the rest, unzip the archive."
+  It names up to five files or folders, then counts the others.
+  A text file, a web page that the DAISY book doesn't use, and a track that it never plays count too.
+- A DAISY ZIP without audio is imported whole.
+  It is kept, and the other files are named the same way, when another book is in it.
+- A DAISY ZIP that holds nothing more than what was imported may still be deleted.
 
 ## A Markdown book named content.md
 <!-- id: markdown-book-named-content-md; keys: content.md, content (book).md, text cache, Redo Text Extraction; src: TextMouth/Services/FileImportService.swift, TextMouth/Services/MarkdownCacheService.swift -->

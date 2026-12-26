@@ -363,6 +363,10 @@ extension LibraryViewModel {
             let observer = progress.observeBook(url.lastPathComponent, startingAt: .checkingPackage, then: queue.stepObserver)
             do {
                 let source = try FileImportService.identifyTMBPackage(at: url)
+                // A book listed by its ID opens whatever its checksum is.
+                if DispatchQueue.main.sync(execute: { self.bookByID(source.bookID) }) == nil {
+                    self.lookForFile(withChecksum: source.md5Hash)
+                }
                 var isListed = false
                 // On the main thread: the library is read there, and the
                 // window opens there.
@@ -796,6 +800,7 @@ extension LibraryViewModel {
             guard let self, self.mayStart(url.lastPathComponent) else { return }
             let didAccess = url.startAccessingSecurityScopedResource()
             defer { if didAccess { url.stopAccessingSecurityScopedResource() } }
+            let request = request.importing(url)
             DispatchQueue.main.async { progress.showArchive(url.lastPathComponent) }
             do {
                 // A RAR archive is unpacked once, into the ZIP archive that
@@ -828,9 +833,11 @@ extension LibraryViewModel {
                             (Set(self.library.libraryBooks.map(\.md5Hash)), Set(self.library.books.map(\.id)))
                         }
                     },
+                    match: { self.lookForFile(withChecksum: $0) },
                     isCancelled: cancellation.check,
                     chapterNames: chapterNames
                 )
+                if case .book(let imported) = imported { self.lookForFile(withChecksum: imported.book.md5Hash) }
                 DispatchQueue.main.sync {
                     switch imported {
                     case .book(let book):
@@ -896,6 +903,7 @@ extension LibraryViewModel {
             let captions = TranscriptPairing.standaloneBooks(in: url)
             for source in captions.isEmpty ? [url] : captions {
                 guard self.mayStart(source.lastPathComponent) else { return }
+                let request = request.importing(source)
                 do {
                     let observer = progress.observeBook(source.lastPathComponent, then: queue.stepObserver)
                     let imported: ImportedBook
@@ -907,6 +915,7 @@ extension LibraryViewModel {
                         if !captions.isEmpty { result.isFromFolder = true }
                         imported = result
                     }
+                    self.lookForFile(withChecksum: imported.book.md5Hash)
                     DispatchQueue.main.sync {
                         self.completeSingleImportedBook(imported, originalURL: source, request: request)
                     }
@@ -972,6 +981,7 @@ extension LibraryViewModel {
                     observer: progress.observeBook(download.file.lastPathComponent, then: queue.stepObserver),
                     web: WebImportOrigin(source: WebPageText.sourceWithDigest(of: download, reading: reading), reading: reading)
                 )
+                self.lookForFile(withChecksum: imported.book.md5Hash)
                 DispatchQueue.main.sync {
                     self.completeSingleImportedBook(imported, originalURL: download.file, request: request)
                 }
@@ -1034,6 +1044,7 @@ extension LibraryViewModel {
     /// (`ImportedBook.mayDeleteOriginal`): the folder holds files the import
     /// did not copy. Nor is an RTFD's original, a folder, the archive a
     /// DAISY book's audio was taken from, the only copy of the book's text,
+    /// an archive with another book beside the one imported (B261, B268),
     /// or an EPUB imported as its narration (FMT46), the only copy of its
     /// pictures and layout; when the preference would have deleted one of
     /// them or asked, the reader is told once that it was kept and why
@@ -1080,15 +1091,18 @@ extension LibraryViewModel {
     /// What an import of `imported` tells the reader once: its warning when
     /// it left part of the book out, or, when the "After Importing a Book"
     /// preference applies to `request` and would have deleted or asked about
-    /// an original that may not be deleted (an RTFD's, the archive a DAISY
-    /// book's audio was taken from, or a narrated EPUB), that the original
+    /// an original that may not be deleted (an RTFD's, an archive that holds
+    /// more than the book imported, or a narrated EPUB), that the original
     /// was kept and why (`ImportedBook.originalKeptNotice`). Nil when there
     /// is nothing to tell.
     private func importWarning(for imported: ImportedBook, request: ImportRequest) -> String? {
-        if let warning = imported.warning { return warning }
-        guard request.appliesAfterImportingBehavior,
-              configService.config.importDeleteBehavior != .keepOriginal else { return nil }
-        return imported.originalKeptNotice
+        imported.warning ?? (mayLetOriginalGo(request) ? imported.originalKeptNotice : nil)
+    }
+
+    /// Whether the "After Importing a Book" preference deletes the originals
+    /// of `request` or asks about them, so that one kept has to be told of.
+    private func mayLetOriginalGo(_ request: ImportRequest) -> Bool {
+        request.appliesAfterImportingBehavior && configService.config.importDeleteBehavior != .keepOriginal
     }
 
     /// Publish a batch result while retaining an archive that still contains
@@ -1131,6 +1145,7 @@ extension LibraryViewModel {
             notices: result.notices.filter { acceptedIDs.contains($0.bookID) }, lacksSound: result.lacksSound,
             incompleteBooks: result.incompleteBooks, cancellation: result.cancellation,
             skippedDuplicates: result.skippedDuplicates + (result.books.count - acceptedBooks.count),
+            skippedUnproven: result.skippedUnproven && mayLetOriginalGo(request),
             nonBookFiles: result.nonBookFiles
         )
         progressResult.notices.forEach { $0.log() }
@@ -1240,6 +1255,8 @@ extension LibraryViewModel {
                     toFolder: folderPath,
                     observer: progress.observeBook(bookTitle, startingAt: .preparingPackage, then: queue.stepObserver)
                 )
+                // A text discarded as one the library has is gone.
+                self.lookForFile(withChecksum: imported.book.md5Hash)
                 // Synchronously, as every import adds its book: before the
                 // import's storage work ends (TODO S04).
                 DispatchQueue.main.sync {

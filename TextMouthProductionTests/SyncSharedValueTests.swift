@@ -49,7 +49,7 @@ final class SyncSharedValueTests: XCTestCase {
         for shared in BookSharedValues.all {
             XCTAssertTrue(BookSharedValues.isName(shared.name), shared.name)
             for key in shared.rowKeys {
-                XCTAssertEqual(BookDataTravel.rowKeys[key], .travels(.sharedValue(shared.name)), key)
+                XCTAssertEqual(BookDataTravel.rowKeys[key], .travels(shared.detail == nil ? .sharedValue(shared.name) : .details), key)
             }
         }
         // And every row key the table gives to a shared value is one of a value that exists.
@@ -57,6 +57,86 @@ final class SyncSharedValueTests: XCTestCase {
             guard case .travels(.sharedValue(let name)) = verdict else { continue }
             XCTAssertEqual(BookSharedValues.named(name)?.rowKeys.contains(key), true, "\(key) names the shared value \(name)")
         }
+    }
+
+    // MARK: - How much of the formatted text shows at once (FR95)
+
+    /// The key of how much of a book's formatted text shows at once.
+    private func scopeKey(_ id: UUID) -> SyncKey { .bookValue(id, name: "formattedTextScope") }
+
+    /// The choice is the person's once made: a book nobody chose for sends nothing, and one gone back to
+    /// a chapter says so, or the other devices would keep the page.
+    func testHowMuchTextShowsIsSentOnceChosen() {
+        var paged = Fixtures.book()
+        paged.formattedTextScope = "page"
+        var goneBack = Fixtures.book()
+        goneBack.formattedTextScope = "chapter"
+        let plain = Fixtures.book()
+        let values = SyncProjection.of(Fixtures.library(books: [paged, goneBack, plain]), contents: [:]).values
+
+        XCTAssertEqual(values[scopeKey(paged.id)], .string("page"))
+        XCTAssertEqual(values[scopeKey(goneBack.id)], .string("chapter"))
+        XCTAssertNil(values[scopeKey(plain.id)])
+    }
+
+    /// Another device's choice goes into the row at once, in a book held here and in one new here, with
+    /// nothing read again. One only a later TextMouth knows goes in too, shows a chapter, and is sent on
+    /// as it came. One that is no text changes nothing.
+    func testAnotherDevicesChoiceOfHowMuchTextShowsIsWrittenToTheRow() throws {
+        let sent = Fixtures.book()
+        let held = Fixtures.library(books: [Fixtures.book(id: sent.id)])
+        for scope in ["page", "aLaterScope"] {
+            let winners = Fixtures.registers(Fixtures.presence(of: sent, wall: 1) + [
+                Fixtures.entry(scopeKey(sent.id), .string(scope), wall: 5),
+            ])
+            for library in [held, Fixtures.library()] {
+                let application = SyncMerge.apply(winners, to: library, voices: nil)
+                let row = try XCTUnwrap(application.library.books.first ?? application.booksToAdd.first?.book)
+                XCTAssertEqual(row.formattedTextScope, scope)
+                XCTAssertTrue(application.appliedKeys.contains(scopeKey(sent.id)))
+                XCTAssertTrue(application.sharedValueUpdates.isEmpty)
+                XCTAssertEqual(SyncProjection.of(Fixtures.library(books: [row]), contents: [:]).values[scopeKey(sent.id)], .string(scope))
+            }
+            // The row the library holds by now takes it from the merge.
+            let application = SyncMerge.apply(winners, to: held, voices: nil)
+            let merge = SyncRowMerge.make(applying: application, start: held, current: held, added: [])
+            XCTAssertEqual(merge.library.books.first?.formattedTextScope, scope)
+        }
+        XCTAssertEqual(FormattedTextScope(kept: "page"), .page)
+        XCTAssertEqual(FormattedTextScope(kept: "aLaterScope"), .chapter)
+        XCTAssertEqual(FormattedTextScope(kept: nil), .chapter)
+
+        let noText = Fixtures.registers(Fixtures.presence(of: sent, wall: 1) + [Fixtures.entry(scopeKey(sent.id), .null, wall: 5)])
+        var mine = Fixtures.book(id: sent.id)
+        mine.formattedTextScope = "page"
+        let kept = SyncMerge.apply(noText, to: Fixtures.library(books: [mine]), voices: nil)
+        XCTAssertEqual(kept.library.books.first?.formattedTextScope, "page")
+    }
+
+    /// A row whose choice is no text at all, as a later TextMouth's may be, still opens with its library.
+    /// The choice reads as none, is written back as it was, and is neither sent nor written over, until
+    /// the listener chooses.
+    func testAChoiceThatCannotBeReadIsLeftAlone() throws {
+        let plain = Fixtures.book()
+        var stored = try XCTUnwrap(JSONSerialization.jsonObject(with: JSONEncoder().encode(plain)) as? [String: Any])
+        stored["formattedTextScope"] = ["headings": 2]
+        var later = try JSONDecoder().decode(Book.self, from: JSONSerialization.data(withJSONObject: stored))
+        XCTAssertNil(later.formattedTextScope)
+        let written = try XCTUnwrap(JSONSerialization.jsonObject(with: JSONEncoder().encode(later)) as? [String: Any])
+        XCTAssertEqual(written["formattedTextScope"] as? [String: Int], ["headings": 2])
+        XCTAssertNil(SyncProjection.of(Fixtures.library(books: [later]), contents: [:]).values[scopeKey(plain.id)])
+
+        let winners = Fixtures.registers(Fixtures.presence(of: plain, wall: 1) + [
+            Fixtures.entry(scopeKey(plain.id), .string("page"), wall: 5),
+        ])
+        let application = SyncMerge.apply(winners, to: Fixtures.library(books: [later]), voices: nil)
+        XCTAssertNil(application.library.books.first?.formattedTextScope)
+        XCTAssertFalse(application.appliedKeys.contains(scopeKey(plain.id)))
+
+        later.formattedTextScope = "page"
+        let chosen = try JSONDecoder().decode(Book.self, from: JSONEncoder().encode(later))
+        XCTAssertEqual(chosen.formattedTextScope, "page")
+        XCTAssertTrue(chosen.unreadableFields.isEmpty)
     }
 
     // MARK: - Projecting
@@ -351,7 +431,8 @@ final class SyncSharedValueTests: XCTestCase {
         let world = try makeIntegrationWorld("Shared Value Over An Edit")
         world.library.textRereads = TextRereads()
         let imported = try importMarkdown("# Ledger\n\nPlain words, alike in every encoding.", named: "Ledger.md", into: world)
-        let book = try await takeEditSavedWhileClosed(of: imported, to: "# Ledger\n\nWords edited on this device.")
+        let edited = "# Ledger\n\nWords edited on this device."
+        let book = try await takeEditSavedWhileClosed(of: imported, to: edited)
         XCTAssertTrue(world.replaceRow(with: book))
         let update = SyncSharedValueUpdate(bookID: book.id, name: "textEncoding", value: chosenValue("koi8-r"))
 
@@ -360,9 +441,7 @@ final class SyncSharedValueTests: XCTestCase {
 
         XCTAssertEqual(outcome, .landed)
         XCTAssertEqual(world.library.bookByID(book.id)?.textEncodingRecord, TextEncodingRecord(identifier: "koi8-r", source: .chosen))
-        let said = recorder.announcements.map(\.message)
-        let first = "A change made on another device replaced the text of “\(book.title)”."
-        XCTAssertEqual(said.filter { $0.hasPrefix(first) && $0.contains(TextMouthPaths.keptTextCopyMarker) }.count, 1, "\(said)")
+        try assertSaidOnceWhereTextWasKept(recorder.announcements.map(\.message), of: book, holding: edited)
     }
 
     /// A book read here whose download was freed keeps its reading while its file is away: another
@@ -404,6 +483,36 @@ final class SyncSharedValueTests: XCTestCase {
         LibraryPersistenceService.writePendingBookInfoNow(bookID: arrived.id)
         XCTAssertEqual(taken, .landed)
         XCTAssertEqual(world.library.bookByID(arrived.id)?.textEncodingRecord, TextEncodingRecord(identifier: "koi8-r", source: nil))
+    }
+
+    /// A re-read that fails for a reason that may pass, as a file that can't be opened just now, is tried again by a later
+    /// sync, which takes the choice (B93). An encoding that the file's bytes are not valid in is refused for good.
+    @MainActor
+    func testAChoiceWaitsOutAFailureThatMayPass() async throws {
+        let world = try makeIntegrationWorld("Shared Value Refused")
+        world.library.textRereads = TextRereads()
+        // "Café" in Latin-1: its last letter is no UTF-8.
+        let file = try makeSandboxDirectory("Latin Ledger").appendingPathComponent("Latin Ledger.md")
+        try (Data("# Ledger\n\nCaf".utf8) + Data([0xE9]) + Data(" accounts.".utf8)).write(to: file)
+        let book = try world.importBook(from: file)
+        /// What the choice of `encoding` on another device comes to here.
+        func outcome(choosing encoding: String) async -> SyncSharedValueOutcome {
+            await world.library.syncApplySharedValue(
+                SyncSharedValueUpdate(bookID: book.id, name: "textEncoding", value: chosenValue(encoding))
+            )
+        }
+
+        XCTAssertEqual(chmod(book.bookFileURL.path, 0o000), 0)
+        let whileUnreadable = await outcome(choosing: "koi8-r")
+        XCTAssertEqual(chmod(book.bookFileURL.path, 0o600), 0)
+        XCTAssertEqual(whileUnreadable, .failed)
+        XCTAssertNil(world.library.bookByID(book.id)?.textEncodingSource, "the row took a choice its text was not read in")
+
+        let invalid = await outcome(choosing: "utf-8")
+        XCTAssertEqual(invalid, .left)
+        let readable = await outcome(choosing: "koi8-r")
+        XCTAssertEqual(readable, .landed)
+        XCTAssertEqual(world.library.bookByID(book.id)?.textEncodingRecord, TextEncodingRecord(identifier: "koi8-r", source: .chosen))
     }
 
     /// A book whose tables another device read with commas (B26) takes that reading before it is

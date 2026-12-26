@@ -65,7 +65,9 @@ final class BookInfoRereadUITests: TextMouthUITestCase {
             Bundle(for: BookInfoRereadUITests.self).url(forResource: "grade2-short", withExtension: "brf"), "grade2-short.brf is not in the bundle"
         )
         let app = try launchIntoTheReader(sendingBookAt: sample.path)
-        let elements = try openReaderSheet("Book Info", titled: "Book Information", waitingFor: "Cancel", in: app)
+        _ = try openReaderSheet("Book Info", titled: "Book Information", waitingFor: "Cancel", in: app)
+        // The braille rows are the sheet's last, and the screen ends before them.
+        let elements = try elementsOfSheet(titled: "Book Information", scrolling: true, in: app)
         assertOrder(
             ["Book Information", "Cancel", "Save", "Book title", "Format", "Added", "Braille Code", "Braille File Characters"], in: elements
         )

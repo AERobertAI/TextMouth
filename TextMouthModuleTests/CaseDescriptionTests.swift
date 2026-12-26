@@ -396,6 +396,11 @@ final class CaseDescriptionTests: XCTestCase {
         )
     }
 
+    /// The one case of `FictionBookError`, with its value.
+    func testCasesOfFictionBookError() {
+        assertText(FictionBookError.damaged(reason: "line 7"), "damaged(reason: \"line 7\")", "TextMouthParsers.FictionBookError")
+    }
+
     /// Every case of `PronunciationLexicon.ReadError`, which prints its name.
     func testCasesOfPronunciationLexiconReadError() {
         let qualified = "TextMouthParsers.PronunciationLexicon.ReadError"
@@ -420,6 +425,38 @@ final class CaseDescriptionTests: XCTestCase {
             AudioMediaProblem.unsupportedSamples(AudioSampleForm(bits: 16, isFloat: true)),
             "unsupportedSamples(TextMouthParsers.AudioSampleForm(bits: 16, isFloat: true))",
             "TextMouthParsers.AudioMediaProblem"
+        )
+    }
+
+    /// Every case of `AudioParseError`, by which TextMouth tells one refusal of an audiobook from another (B105); a
+    /// section prints as the struct it is.
+    func testCasesOfAudioParseError() {
+        let qualified = "TextMouthParsers.AudioParseError"
+        let (first, second) = (AudioSectionName(title: "Tide Tables", number: 1), AudioSectionName(title: "", number: 2))
+        let firstText = "TextMouthParsers.AudioSectionName(title: \"Tide Tables\", number: 1)"
+        let secondText = "TextMouthParsers.AudioSectionName(title: \"\", number: 2)"
+        assertText(AudioParseError.invalidDuration, "invalidDuration", qualified)
+        assertText(AudioParseError.noAudioFiles, "noAudioFiles", qualified)
+        assertText(AudioParseError.unsupportedFormat, "unsupportedFormat", qualified)
+        assertText(AudioParseError.invalidSegment, "invalidSegment", qualified)
+        assertText(
+            AudioParseError.unplayableFile(file: "Disc 2/03.mp3", problem: .cannotOpen),
+            "unplayableFile(file: \"Disc 2/03.mp3\", problem: TextMouthParsers.AudioMediaProblem.cannotOpen)", qualified
+        )
+        assertText(
+            AudioParseError.sectionStartsPastEnd(section: first, file: "a.mp3", start: 90, fileDuration: 60),
+            "sectionStartsPastEnd(section: \(firstText), file: \"a.mp3\", start: 90.0, fileDuration: 60.0)", qualified
+        )
+        assertText(
+            AudioParseError.sectionEndsPastEnd(section: second, file: "a.mp3", end: 90.5, fileDuration: 60),
+            "sectionEndsPastEnd(section: \(secondText), file: \"a.mp3\", end: 90.5, fileDuration: 60.0)", qualified
+        )
+        assertText(
+            AudioParseError.sectionStartsBeforeEarlierSection(
+                section: second, file: "a.mp3", start: 5, earlierSection: first, earlierStart: 30
+            ),
+            "sectionStartsBeforeEarlierSection(section: \(secondText), file: \"a.mp3\", start: 5.0, "
+                + "earlierSection: \(firstText), earlierStart: 30.0)", qualified
         )
     }
 
@@ -537,6 +574,12 @@ final class CaseDescriptionTests: XCTestCase {
             )
             XCTAssertTrue(Mirror(reflecting: thrown).children.isEmpty, "the module has its reflection metadata again")
         }
+    }
+
+    /// A reading that recognition stopped (B252) prints what the log says.
+    func testAStoppedRecognitionPrintsItsReason() {
+        let stopped: any Error = TextRecognitionStopped(TextRecognitionStop(freeBytes: nil))
+        XCTAssertEqual(String(describing: stopped), "text recognition stopped")
     }
 
     /// The one case of `SheetCellMap.Refusal`, which prints its name.

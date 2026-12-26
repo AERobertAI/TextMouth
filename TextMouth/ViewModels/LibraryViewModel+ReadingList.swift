@@ -1,4 +1,7 @@
 import SwiftUI
+#if os(macOS)
+import AppKit
+#endif
 
 /// The reading list's part of the library model (FR09): which books the list
 /// holds and in what order, the changes the Library window makes to it, its
@@ -313,6 +316,31 @@ extension LibraryViewModel {
             .sink { [weak self] bookID in self?.bookFinished(bookID) }
             .store(in: &cancellables)
     }
+
+#if os(macOS)
+    /// Lets the finished books that readers still rest on leave the list as
+    /// TextMouth quits, since no window closes then to release them (B217).
+    /// The library starts it once, with its other observers. Heard on the
+    /// posting thread, the main thread, while AppKit quits.
+    func observeQuitting(on center: NotificationCenter) {
+        center.publisher(for: NSApplication.willTerminateNotification)
+            .sink { [weak self] _ in
+                MainActor.assumeIsolated { self?.releaseFinishedBooksForQuit() }
+            }
+            .store(in: &cancellables)
+    }
+
+    /// Takes every finished book that waits for its reader off the list, as
+    /// closing its window would (`removeFinishedBookFromReadingList(_:)`),
+    /// and writes the change at once: TextMouth's own flush at quit may
+    /// already have run. Nothing is waited for but that write, and with no
+    /// book to take off nothing is written.
+    private func releaseFinishedBooksForQuit() {
+        guard readingList.removesFinished, !finishedBooksAwaitingRelease.isEmpty else { return }
+        removeFromReadingList(Array(finishedBooksAwaitingRelease))
+        LibraryPersistenceService.flushPendingSave()
+    }
+#endif
 
     /// Acts on the end of the book `bookID`: when the list says to drop
     /// finished books and holds it, the book leaves the list now, or, while

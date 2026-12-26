@@ -20,7 +20,8 @@ A list's Macs build from nothing once and keep what they built.
    What decides something comes first.
    Long work that can wait comes last: it keeps the Macs busy until more parts are added, since a Mac with nothing to do ends.
    Parts of 25 to 60 minutes bring results early.
-   A VoiceOver part of about 30 windows took 22 to 30 minutes with its build, and 37 with three versions of the app.
+   A VoiceOver part of 30 to 40 windows took 22 to 30 minutes with its build, 37 with three versions of the app, and an hour with five.
+   With versions that the Mac had already built, 10 minutes were enough.
    To learn whether a change made something worse, let one part try the published version and the new one by turns.
 3. **Check and send it.**
    The second command runs for hours, so give it to a background task.
@@ -39,11 +40,13 @@ A list's Macs build from nothing once and keep what they built.
 6. **Read each result as it comes**, in the folder `part-PART…` in `build/lists/NAME/run-1/PART/`; a second run's are in `run-2`.
    `part.json` has the verdict, what ran before it on that Mac (`after`), and what couldn't be put back (`ready`), and `part.log` what its commands said.
    `FAILED: ran no test` means that everything ended well, but no test ran or all were skipped.
+   `FAILED: gave up after N windows` is the VoiceOver bench's: 5 windows in a row told nothing, and `run.log` says what they lacked.
    Beside them are the files of its kind, such as `run-summary.txt` or `ios-ui-summary.txt`.
 
 **When Macs are scarce,** GitHub gives up a job after 15 to 20 minutes without one, and the Macs that came do the whole list.
 What is missing when the run ends is asked for by a new run.
 When there were enough, three Macs came within 5 minutes and did 18 parts in 3 and a half hours, 12 of them added on the way.
+On an evening when one Mac came of three, it did 9 parts in 5 hours, 5 of them added on the way.
 
 ## How fast a GitHub Mac is
 <!-- id: shared-list-mac-speed; keys: M1, 3 cores, 7 GB, slower, benchmark, minutes of a part; src: Scripts/agents/probes/machine-speed.swift -->
@@ -96,7 +99,9 @@ A `voiceover` part's request names the versions of the app to measure, and they 
 
 - The pieces are dealt as a merge gate's shards are: every class once, and about equally long.
 - `"full": true` says the same, but not in every older version: there its pieces ran nothing, and were called `PASSED`.
-- The iPhone's suite in pieces is `iphone-tests` with `{"ios_ui": true}`.
+- The iPhone's suite in pieces is `iphone-tests` with `{"ios_ui": true}`, in **four pieces** of 70 minutes (five on older versions whose runner holds a 1.25 margin for the interface tests ahead of the unit tests).
+  Its runner gives the unit tests their recorded time with a margin before holding back the interface tests' 1.25 margin, keeps the late runs' recorded time and start-up, and stops any run at 40 minutes (`DEFAULT_LIMIT_MINUTES` in `run-ios-ui-tests.py`).
+  `send` and `add` ask the version's runner whether each piece fits, refuse a part whose interface, total, or unit tests would be cut off, and say how many pieces fit (older versions without the limits pass with a warning).
 
 ## How the jobs share a list
 <!-- id: shared-list-marks; keys: mark, artifact name, same name, claim, race, turn, done twice, 330 minutes; src: .github/actions/next-part/action.yml, Scripts/agents/shared_list.py, Scripts/agents/runner_list.py -->
@@ -132,7 +137,7 @@ A Mac takes an added part when it has ended the one it is at, so put it in front
 - The sender mails them: it pushes a commit with the longer list on top of the run's own commit, addressed to that run.
   `[skip ci]` in its message keeps GitHub from starting a run for it, which would cancel the one that goes on.
 - Each job fetches `TestBuild` before it chooses a part, which needs no permission, since the repository is public.
-  A letter that it can't fetch or use changes nothing, and the next part's result says why.
+  A letter that it can't fetch or use changes nothing; the next part's result says why, and the sender's log and `status` name the refused parts.
 - A letter only adds: a part keeps its name, its content and its version for the whole run, so jobs that read it at different times agree.
 - A run keeps the number and the kind of machines it began with, so a short list that is to grow needs `list_jobs`.
   A part that needs a Mac waits for the next run if this one has only practice parts, and so is on Linux.
@@ -142,13 +147,26 @@ A Mac takes an added part when it has ended the one it is at, so put it in front
   Add that one with the copy of `mac-list.py` in a checkout of its version.
 - Parts that come too late for the run are in the next ordinary one.
   If no sender is at work, `add` says so: send the same list again with the same folder.
-- A list has 20 parts at most, the added ones included.
+- A list may hold at most 20 unfinished parts at once: finished parts free their places for added ones, though each job still has 28 rounds in one run.
+  A full list can't take an urgent part, so don't fill it: mail what is needed next, and keep the rest beside it.
+- With `--wait`, `mac-list.py add` takes one or more files and adds them in order as places free up, checking every minute.
+  It puts them before `--before`'s part while that waits, or at the front of the waiting parts after its own if that part has started or ended, and says so.
+  It stops with status 1 and names the files not added if the sender ends or anything other than a full list is refused.
 
 The mail takes no turn in the line of the senders, since the running list has it.
 It is pushed without `--force`, so it can't replace another push.
 
 In the first trial, on Linux, a letter started no run and the list's run went on.
 Only the message of a push's last commit counts, though GitHub's announcement says "any": that run itself had started with such a commit behind its own.
+
+**What to put on a list, and in which order:**
+
+- The merged tree comes before the branches: in the work on 0.6.13 it failed 11 tests after every branch had passed its own checks.
+- A branch's own part can fail in tests that another branch has cured since it was sent.
+  Look at the merged tree before an agent hunts such a failure.
+- A whole suite holds each branch's tests too, so a branch's part that still waits when the suite is sent is only worth its time for what the suite leaves out: VoiceOver, repeats, measurements.
+- A comparison goes in pairs, the new version and the known faulty one, next to each other.
+  Without the second, a test that passes may be one that can't fail.
 
 ## Between two parts
 <!-- id: shared-list-between-parts; keys: VoiceOver, preferences, cfprefsd, simulator, make_ready, after, products; src: Scripts/agents/runner_list.py -->
@@ -173,9 +191,11 @@ It downloads each part's results while the run goes on, about half a minute afte
 - It stops after 12 runs, after two in a row that had a Mac and brought nothing, or when somebody cancelled a run.
 - Each run's results are in a folder of their own, `run-1` and so on.
 - Called again with the same folder, it goes on where it stopped, and collects a run that is still going.
+- To go over to newer tools, send a new list with a new folder while the old run still works.
+  Its sender waits in the line and has the next turn; the old one can be stopped once its run has ended and its last results are there.
 
 ## Known limits
-<!-- id: shared-list-limits; keys: workaround, sent twice, idle, take back, workflow guard, SSH, tmate, terms; src: Scripts/agents/runner_list.py, Scripts/agents/github_run.py; status: incomplete; issues: TL95 -->
+<!-- id: shared-list-limits; keys: workaround, sent twice, idle, take back, workflow guard, SSH, tmate, terms; src: Scripts/agents/runner_list.py, Scripts/agents/github_run.py -->
 
 Each with what it costs, and when it can go.
 
@@ -197,9 +217,17 @@ Each with what it costs, and when it can go.
   GitHub's terms forbid a remote desktop, tmate's public servers are shut down, the log with the address would be public, and a server of one's own needs a secret, which the workflow may not have.
   A part that prints what it saw, and a further part by mail, take its place.
 
-Not seen on a Mac yet, only in the tests or on Linux:
-- a lost Mac's part taken over by another;
-- VoiceOver's permissions and settings put back before the next part.
+- **Permissions aren't all put back** after a VoiceOver part (`not all permissions were put back` in the next part's `ready`).
+  An iPhone part after six VoiceOver parts, and a VoiceOver part after that, went well all the same.
+- **A Mac whose simulator cannot boot** ends its iPhone part as `NO SIMULATOR` and takes no more `iphone-tests` parts in that run.
+  The sender puts a `NO SIMULATOR` part into the next run once, and keeps the verdict if it meets `NO SIMULATOR` a second time.
+- **A Mac wears out after four to five hours of mixed parts** (TL103).
+  In one run, two of three Macs could boot no simulator after 10 and 11 parts, because the sound's service gave it no route.
+  Then `xcodebuild` hung on both in plain Mac parts, without a line in `run.log`, until the parts' limits.
+  The cause isn't known; what is ended between parts since then may help or not.
+  So put what decides something into a run's first three hours, and count a late `NO SIMULATOR`, or a `STOPPED` with an empty `run.log`, as not run.
+
+Not seen on a Mac yet, only in the tests or on Linux: a lost Mac's part taken over by another.
 
 ## Adding a kind of part
 <!-- id: shared-list-new-kind; keys: KINDS, commands_of, new kind; src: Scripts/agents/shared_list.py, Scripts/agents/runner_list.py -->

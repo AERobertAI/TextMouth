@@ -10,8 +10,8 @@ import TextMouthFeeds
 /// The iPhone makes its own (`SyncFolderAccessFactory.make`).
 ///
 /// Every wait is bounded (R2), nothing is ever written over an existing file
-/// but `device.json` (R4), and TextMouth asks iCloud Drive to download only a
-/// file it is about to read (R8).
+/// but `device.json` and a damaged blob (R4, B259), and TextMouth asks
+/// iCloud Drive to download only a file it is about to read (R8).
 struct PlainSyncFolderAccess: SyncFolderAccess {
     /// The folder's bookmark (`SyncPreferences.bookmark`).
     let bookmark: Data
@@ -57,9 +57,11 @@ struct PlainSyncFolderAccess: SyncFolderAccess {
                 } else if name.hasPrefix(".") {
                     return nil
                 }
-                let size = (try? url.resourceValues(forKeys: [.fileSizeKey]))?.fileSize.map(Int64.init)
-                let here = !standIn && items.status(of: url).state != .notDownloaded
-                return SyncFolderItem(name: name, size: size, isOnThisDevice: here)
+                let state = standIn ? .notDownloaded : items.status(of: url).state
+                var size = standIn ? nil : (try? url.resourceValues(forKeys: [.fileSizeKey]))?.fileSize.map(Int64.init)
+                // The stand-in's own size is not the file's, and of a file in the cloud iCloud Drive can report 0 (FR02).
+                if size == 0, state == .notDownloaded || state == .downloading { size = nil }
+                return SyncFolderItem(name: name, size: size, isOnThisDevice: state != .notDownloaded)
             }
         }
     }
@@ -80,9 +82,9 @@ struct PlainSyncFolderAccess: SyncFolderAccess {
         try SyncFolderIO.stagedPlace(at: file, replacing: replacing) { try data.write(to: $0) }
     }
 
-    func copyIn(_ local: URL, to file: URL) throws {
+    func copyIn(_ local: URL, to file: URL, replacing: Bool) throws {
         // A clone where the volume allows, made under a hidden name and moved in whole.
-        try SyncFolderIO.stagedPlace(at: file, replacing: false) { try FileManager.default.copyItem(at: local, to: $0) }
+        try SyncFolderIO.stagedPlace(at: file, replacing: replacing) { try FileManager.default.copyItem(at: local, to: $0) }
     }
 
     // MARK: Cloud states

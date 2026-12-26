@@ -260,6 +260,18 @@ enum SyncWording {
         InterfaceText.line("sync.backingUp", "Backing up books: \(number: done) of \(number: total).")
     }
 
+    /// The reading list stays out of the sync, for something in it that this version can't read (B134).
+    static var unreadableReadingList: String {
+        // Translators: A line of the Sync status, when the reading list holds an entry or a choice that a newer version of TextMouth wrote, so that the list neither sends nor takes changes.
+        InterfaceText.line("sync.status.unreadableReadingList", "The reading list isn't syncing, since this version of TextMouth can't read all of it. Update TextMouth if there is a newer version.")
+    }
+
+    /// Choices or bookmarks of some books, folders, or feeds stay out of the sync the same way (B134).
+    static var unreadableChoices: String {
+        // Translators: A line of the Sync status, when some book, folder, or feed holds a choice or a bookmark that a newer version of TextMouth wrote, so that it neither sends nor takes changes. Choices are settings of one book, folder, or feed, such as its voice.
+        InterfaceText.line("sync.status.unreadableChoices", "Some choices or bookmarks aren't syncing, since this version of TextMouth can't read them. Update TextMouth if there is a newer version.")
+    }
+
     // MARK: - What Sync Now announces
 
     /// Announced when Sync Now starts.
@@ -300,31 +312,54 @@ enum SyncWording {
         InterfaceText.line("sync.fetch.cellularHint", "If iCloud Drive can't use cellular data, connect to Wi-Fi.")
     }
 
+    /// A book's copy in iCloud Drive arrived, but isn't what was sent there.
+    static var fetchDamaged: String {
+        // Translators: Why a book's download from the sync folder stopped, said after "iCloud Drive couldn't download the book:". "Its" and "it" are the book.
+        InterfaceText.line("sync.fetch.damaged", "Its copy in iCloud Drive is damaged. If another of your devices has the book, it may still open there.")
+    }
+
+    /// A file of a book's copy isn't in iCloud Drive.
+    static var fetchIncomplete: String {
+        // Translators: Why a book's download from the sync folder stopped, said after "iCloud Drive couldn't download the book:". "Its" is the book's.
+        InterfaceText.line("sync.fetch.incomplete", "Its copy in iCloud Drive isn't complete. A file is missing, or hasn't arrived there yet.")
+    }
+
     // MARK: - A book's file changed on two devices (B161)
 
     /// Announced once when two devices changed a book's own file before either had the other's, and the file not in use
-    /// was kept beside it, with where to find that one on this device: "“Harbour Pilots” was changed on two devices at
-    /// once. The file not in use is in Book Information, under Kept Copies."
-    static func keptBothFiles(bookTitle: String, isPhone: Bool = ThisDevice.isPhone) -> String {
-        if isPhone {
-            // Translators: Said aloud on the iPhone when a sync finds that two of the listener's devices each changed a book's file before either had the other's change. One file is the book now, and the other was kept. %@ is the book's title. Book Information and Kept Copies are screen names.
-            return InterfaceText.line("sync.bothFiles.kept.phone", "“\(bookTitle)” was changed on two devices at once. The file not in use is in Book Information, under Kept Copies.")
+    /// was kept beside it, with whose file is in use, and where to find the other one (FU104).
+    static func keptBothFiles(bookTitle: String, usesOwnFile: Bool) -> String {
+        if usesOwnFile {
+            // Translators: Said aloud when a sync finds that two of the listener's devices each changed a book's file before either had the other's change. The file of the device that says this is the book now, and the other device's was kept beside it. %@ is the book's title. Book Information and Kept Copies are screen names.
+            return InterfaceText.line("sync.bothFiles.ownInUse", "“\(bookTitle)” was changed on two devices at once. The file from this device is in use. The other one is in Book Information, under Kept Copies.")
         }
-        // Translators: Said aloud on the Mac when a sync finds that two of the listener's devices each changed a book's file before either had the other's change. One file is the book now, and the other was kept. %@ is the book's title. The book's package is the folder that holds its files. storeCopy is the start of a file name and stays as written.
-        return InterfaceText.line("sync.bothFiles.kept.mac", "“\(bookTitle)” was changed on two devices at once. The file not in use was kept in the book's package. Its name begins with storeCopy.")
+        // Translators: Said aloud when a sync finds that two of the listener's devices each changed a book's file before either had the other's change. The other device's file is the book now, and the one that the device that says this had was kept beside it. %@ is the book's title. Book Information and Kept Copies are screen names.
+        return InterfaceText.line("sync.bothFiles.otherInUse", "“\(bookTitle)” was changed on two devices at once. The other device's file is in use now. The one that was here is in Book Information, under Kept Copies.")
+    }
+
+    // MARK: - Rules changed on several devices (FR117)
+
+    /// Says that the rules called `names` stand in more than one version, above the text rules and in the Clean Up
+    /// sheet; nil for none.
+    static func rulesChangedApart(_ names: [String]) -> String? {
+        guard !names.isEmpty else { return nil }
+        // In quotation marks, since most of the standard rules' names end with a period of their own.
+        let list = CountWording.list(names.map(RemovalText.quoted))
+        // Translators: A line above a list of rules (text rules, or the rules of Clean Up Transcript). The listener changed the same rule on two devices before they synced, so TextMouth keeps both versions, one after the other. %@ is the rule's name in quotation marks, such as “Dr.”, or a list of several such names.
+        return InterfaceText.line("sync.rulesChangedApart", "Changed on more than one device before they synced: \(list). TextMouth keeps every version among your rules until you delete or change one.")
     }
 
     // MARK: - A book's edited text (FU26)
 
     /// Announced when a sync replaced text edited on this device with Edit Text, by text edited on another
     /// device or by a choice made there that read the book again, with where the earlier text was kept:
-    /// "A change made on another device replaced the text of “Harbour Pilots”. Its earlier text was kept as
-    /// content.md.edited-20261130T120000Z, in the book's package."
-    static func replacedEditedText(bookTitle: String, keptCopy: URL) -> String {
+    /// "A change made on another device replaced the text of “Harbour Pilots”. A copy of the text was saved in
+    /// Book Information under Kept Copies."
+    static func replacedEditedText(bookTitle: String) -> String {
         SentenceWording.joined([
             // Translators: Said aloud when a sync replaced the text of a book edited on this device with Edit Text, by text edited on another of the listener's devices or by a choice made there. %@ is the book's title. A sentence saying where the earlier text was kept follows.
             InterfaceText.line("sync.editedText.replaced", "A change made on another device replaced the text of “\(bookTitle)”."),
-            BookTextEditWording.earlierTextKept(keptCopy),
+            KeptCopyWording.kept,
         ])
     }
 

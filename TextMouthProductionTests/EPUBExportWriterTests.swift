@@ -249,6 +249,27 @@ final class EPUBExportWriterTests: XCTestCase {
         XCTAssertFalse(package.contains("dc:creator"))
     }
 
+    /// A book's series and its number there are in the package as EPUB 3
+    /// writes them, and TextMouth reads both back from the file (FU100). The
+    /// name is escaped, a number the format can't hold is left out, and a
+    /// book of no series names none.
+    func testTheSeriesIsNamedAndReadsBack() throws {
+        /// What the EPUB of a book numbered `number` in `series` names, read as an import reads it.
+        func named(_ series: String?, _ number: String?) throws -> NamedDetails {
+            let details = ExportBookDetails(title: "T", language: "en", series: series, seriesNumber: number)
+            let document = try XMLDocument(xmlString: package(of: export("Words.", book: details)))
+            return EPUBParser.namedDetails(in: XMLElementIndex(document))
+        }
+        XCTAssertEqual(try named("Tides & <Harbours>", "2.5"), NamedDetails(series: "Tides & <Harbours>", number: "2.5"))
+        XCTAssertEqual(try named("יומני הנמל", "3"), NamedDetails(series: "יומני הנמל", number: "3"))
+        for number in ["1-3", "four", "2.", "٣", nil] {
+            XCTAssertEqual(try named("Harbours", number), NamedDetails(series: "Harbours"), number ?? "none")
+        }
+        for series in [nil, "", " \u{1}"] {
+            XCTAssertEqual(try named(series, "3"), NamedDetails(), series ?? "none")
+        }
+    }
+
     // MARK: - The Identifier and the Date
 
     /// The same book exported twice has the same identifier, and with the

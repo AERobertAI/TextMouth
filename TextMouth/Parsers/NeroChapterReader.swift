@@ -59,12 +59,15 @@ package enum NeroChapterReader {
         return parse(chpl: bytes.readUpTo(at: range.lowerBound, count: range.count))
     }
 
-    /// The Nero chapters of the MPEG-4 file at `url` as a conversion of it
-    /// keeps them (B88): the earliest is taken to begin at 0, as a book's is
-    /// (`bookChapters(from:fileDuration:)`), so the file written has the
-    /// chapters the book has, and none before them.
+    /// The chapters of the MPEG-4 file at `url` as a conversion of it keeps
+    /// them (B88): its chapter track's (`QuickTimeChapterTrack`), or else its
+    /// Nero list's, the order a book's are looked for in
+    /// (`AudioPlaybackService.extractChapters`). The earliest is taken to
+    /// begin at 0, as a book's is (`bookChapters(from:fileDuration:)`), so the
+    /// file written has the chapters the book has, and none before them.
     package static func chaptersToKeep(of url: URL) -> [Chapter] {
-        var chapters = read(at: url)
+        var chapters = QuickTimeChapterTrack.read(at: url)
+        if chapters.isEmpty { chapters = read(at: url) }
         guard let earliest = chapters.indices.min(by: { chapters[$0].start < chapters[$1].start }) else { return [] }
         chapters[earliest] = Chapter(title: chapters[earliest].title, start: 0)
         return chapters
@@ -106,7 +109,7 @@ package enum NeroChapterReader {
     /// bytes are not valid UTF-8 (the shared rule of `TextFileDecoder`, which
     /// gives the curly quotes a Windows tool writes at 0x93 and 0x94), with
     /// white space trimmed from both ends.
-    private static func decodeTitle(_ bytes: ArraySlice<UInt8>) -> String {
+    static func decodeTitle(_ bytes: ArraySlice<UInt8>) -> String {
         // Stop at the first NUL; a title that starts with one is empty.
         let data = Data(bytes.prefix(while: { $0 != 0 }))
         let text = String(data: data, encoding: .utf8) ?? TextFileDecoder.windows1252Text(data)

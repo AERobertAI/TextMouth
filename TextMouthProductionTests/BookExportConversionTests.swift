@@ -308,6 +308,28 @@ final class BookExportConversionTests: XCTestCase {
         XCTAssertEqual(heard.withLock { $0 }, [[1, 2], [2, 2]])
     }
 
+    /// Inside one book's conversion, the export hears each chapter it reaches,
+    /// and then that all are read, so the bar moves before the file is written
+    /// (DR23).
+    func testAConversionHearsEachChapterOfTheBook() throws {
+        let world = try makeIntegrationWorld("Export Chapter Progress")
+        let book = try world.importBook(from: writeSource(named: "Harbour Pilots.md", Self.threeNotes))
+        let destination = try makeSandboxDirectory("Export Chapter Progress Destination")
+        let heard = OSAllocatedUnfairLock<[BookExportProgress]>(initialState: [])
+
+        _ = BookExportService.export(
+            [BookExportService.offer(for: book)],
+            kinds: [.markdown],
+            conversions: [.markdown: Self.html],
+            to: destination,
+            chapters: { progress in heard.withLock { $0.append(progress) } }
+        )
+
+        XCTAssertEqual(heard.withLock { $0 }, (0...3).map {
+            BookExportProgress(done: 0, total: 1, chapter: BookExportChapter(done: $0, total: 3))
+        })
+    }
+
     // MARK: - A Real Book
 
     /// A real book (the EPUB of `TestData/alice.epub`, whose content.md marks

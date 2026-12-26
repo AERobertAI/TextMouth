@@ -153,7 +153,7 @@ Xcode 27's explicit modules add a third failure, "Failed to query serialized dep
   When the build's only errors are cache failures of any kind, the train's summary and its board post say the module cache failed the build, not the branch's code, and that nothing is to fix in any file; a real error beside one is shown as an error.
 - A Mac shard's retry first moves the first try's result bundle to `result.first-try.xcresult` (a number follows when that name is taken), since xcodebuild refuses a `-resultBundlePath` that is already there; the retry writes `result.xcresult`, which the workflow uploads.
 - The iPhone build reads the Swift frontend's `<unknown>:0: error:` lines as errors, so a stale module that fails that way is counted as the stale cache's only error.
-- The iPhone build omits a `fatal error:` after a path, line and column only if `cache_failure` recognizes the message, such as `module file ... not found`.
+- The iPhone build omits a `fatal error:` after a path, line and column only if `cache_failure` recognizes the message, such as `module file ... not found` or `module file ... is out of date and needs to be rebuilt`.
   A missing header on another line still counts against its file.
 
 A script that puts its own folder on `sys.path` sets `sys.dont_write_bytecode = True` first, or importing a sibling leaves a `__pycache__` folder in the repository.
@@ -325,6 +325,8 @@ This is how the iPhone team builds and runs the app there.
     - In the sandbox, `TEXTMOUTH_UI_LARGE_ARCHIVE` gives a file name, and the question about a large archive asks about it, with no archive opened.
     - In the sandbox, `TEXTMOUTH_UI_CONVERSION` gives a book's title, and the Library shows that book's audio being converted, with nothing converted.
     - In the simulator's test sandbox, `TEXTMOUTH_UI_KEYS` names an empty temporary folder by its absolute path; each key going down leaves a file there that says whether it counted as free, and what each screen that takes shortcuts answered before and after.
+    - In the simulator's test sandbox, `TEXTMOUTH_UI_LOG` names an empty temporary folder by its absolute path, which gets a file for each line of the app's log, the seconds since 1970 in front.
+      With `TEXTMOUTH_TRACE_LOG=1` the trace lines come too.
     - In the simulator's test sandbox, `TEXTMOUTH_UI_SHEET_ESCAPES` names an empty temporary folder by its absolute path.
       The three-sheet test counts one file for each Escape action.
       Each file says which route answered, `window` or `application`.

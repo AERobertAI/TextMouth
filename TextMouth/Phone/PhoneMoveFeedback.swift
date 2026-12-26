@@ -61,6 +61,11 @@ struct PhoneMoveFeedback: Equatable {
         /// of its sentence (`PhoneReaderWording.sentence(in:from:)`); nil for
         /// an audiobook, or where only whitespace follows.
         let sentenceAtPlace: String?
+        /// Whether VoiceOver, in formatted text, goes to the new place's
+        /// paragraph and reads it (`FormattedTextCoordinator
+        /// .landsOnAnotherParagraph`): its sentence isn't announced besides,
+        /// unless VoiceOver turns out to be there already.
+        var voiceOverLandsThere = false
         /// An audiobook's time in its recording at the new place; nil for a
         /// text book.
         let timeAtPlace: TimeInterval?
@@ -71,6 +76,10 @@ struct PhoneMoveFeedback: Equatable {
     let playValue: String?
     /// What's announced, in order, each at its priority.
     let announcements: [VoiceOverAnnouncement]
+    /// The sentence left for VoiceOver to read in the text, to be announced if
+    /// VoiceOver was on its paragraph already and so reads nothing
+    /// (`FormattedTextCoordinator.sayIfVoiceOverStays`).
+    var ifVoiceOverStays: VoiceOverAnnouncement?
 
     /// A move's own words as an announcement, at high priority, which the
     /// phone's announcer maps to one a flick can interrupt (the spec, under
@@ -158,7 +167,12 @@ struct PhoneMoveFeedback: Equatable {
         if move.isPlayingAfter {
             return PhoneMoveFeedback(playValue: nil, announcements: passing + [own])
         }
-        let announced = move.source == .command ? passing + [own] : passing
-        return PhoneMoveFeedback(playValue: words, announcements: announced)
+        guard move.source == .command else { return PhoneMoveFeedback(playValue: words, announcements: passing) }
+        let isReadInText = move.voiceOverLandsThere && words == move.sentenceAtPlace
+        return PhoneMoveFeedback(
+            playValue: words,
+            announcements: isReadInText ? passing : passing + [own],
+            ifVoiceOverStays: isReadInText ? own : nil
+        )
     }
 }

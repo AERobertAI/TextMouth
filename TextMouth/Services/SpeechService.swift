@@ -170,30 +170,70 @@ struct DirectSpeechChunk: Equatable {
     /// Where the chunk begins in the text, in UTF-16 units: the offset asked
     /// for, moved back to the start of the character it falls in.
     let start: Int
-    /// Where the chunk ends: just past a word, never inside one, or at the
-    /// end of the text.
+    /// Where the chunk ends: just past a word, never inside one, before the
+    /// mark of a picture's description (`PictureNoteMark`), or at the end of
+    /// the text.
     let end: Int
     /// Whether the rest of the text was longer than one chunk, so speech
     /// goes on from `end`.
     let isPartial: Bool
+    /// Whether the chunk begins with a picture's description that a short
+    /// sound comes before: its first character that isn't white space is
+    /// the mark.
+    var startsDescription = false
 
     /// The chunk of `text` that begins at UTF-16 offset `offset` and holds
     /// at most `maximumLength` units, extended to the end of the word that
     /// limit would cut; the whole rest of the text when that is no longer
-    /// than `maximumLength`.
+    /// than `maximumLength`. It ends sooner before the mark of a picture's
+    /// description, which begins a chunk of its own.
     static func starting(at offset: Int, in text: String, maximumLength: Int) -> DirectSpeechChunk {
         let startIndex = text.index(atUTF16Offset: max(0, min(offset, text.utf16Length)))
         let start = text.utf16Offset(of: startIndex)
-        let length = text.utf16Length
-        guard length - start > maximumLength else {
-            return DirectSpeechChunk(start: start, end: length, isPartial: false)
+        let isLong = text.utf16Length - start > maximumLength
+        // Advance to the next white space so no word is cut. Chinese,
+        // Japanese, and Thai write none between words, so there the chunk
+        // ends with its phrase, or else its word (B164).
+        var endIndex = isLong
+            ? text.endOfPhrase(at: text.index(atUTF16Offset: start + maximumLength))
+            : text.endIndex
+        // The chunk's own mark, if it begins with one, is passed over. A
+        // chunk ends where a character begins, so that the next one begins
+        // right there, and never where it began itself.
+        let scalars = text.unicodeScalars[startIndex..<endIndex]
+        let first = scalars.firstIndex { !$0.properties.isWhitespace }
+        if let first, let mark = scalars[scalars.index(after: first)...].firstIndex(of: PictureNoteMark.character) {
+            let cut = text.characterStart(at: mark)
+            if cut > startIndex { endIndex = cut }
         }
-        var endIndex = text.index(atUTF16Offset: start + maximumLength)
-        // Advance to the end of the current word so no word is cut.
-        while endIndex < text.endIndex && !text[endIndex].isWhitespace {
-            endIndex = text.index(after: endIndex)
+        return DirectSpeechChunk(
+            start: start,
+            end: text.utf16Offset(of: endIndex),
+            isPartial: isLong || endIndex < text.endIndex,
+            startsDescription: first.map { scalars[$0] == PictureNoteMark.character } ?? false
+        )
+    }
+
+    /// Every chunk of `text`, one after the other to its end, each of at
+    /// most `maximumLength` units as `starting(at:in:maximumLength:)` makes
+    /// them.
+    static func all(of text: String, maximumLength: Int) -> [DirectSpeechChunk] {
+        // A limit below 1 could step backwards through the text.
+        let limit = max(1, maximumLength)
+        var chunks: [DirectSpeechChunk] = []
+        var offset = 0
+        while true {
+            let chunk = starting(at: offset, in: text, maximumLength: limit)
+            chunks.append(chunk)
+            guard chunk.isPartial else { return chunks }
+            // A chunk ends where it began only when one white-space
+            // character, such as a line break with marks combined onto it,
+            // is longer than the limit: step past it, as it says nothing,
+            // so the loop always moves on.
+            offset = chunk.end > chunk.start
+                ? chunk.end
+                : text.utf16Offset(of: text.index(after: text.index(atUTF16Offset: chunk.start)))
         }
-        return DirectSpeechChunk(start: start, end: text.utf16Offset(of: endIndex), isPartial: true)
     }
 
     /// The chunk's part of `text`, the text it was made from.
@@ -745,6 +785,11 @@ final class SpeechService: NSObject, ObservableObject, @unchecked Sendable {
     /// legitimate finish (and the next direct-speech chunk) to be discarded.
     private var liveDirectUtterance: AVSpeechUtterance?
 
+    /// The live utterance while the sound before it is heard
+    /// (`handToSynthesizerAfterSound(_:at:)`), when no synthesizer holds it
+    /// yet; nil at any other time.
+    private var utteranceBehindSound: AVSpeechUtterance?
+
     /// Every utterance direct speech handed a synthesizer
     /// (`handToSynthesizer(_:at:)`) that has not reported its end, oldest
     /// first, with when speech let go of each, so that a start of one speech
@@ -841,6 +886,9 @@ final class SpeechService: NSObject, ObservableObject, @unchecked Sendable {
         }
     }
 
+    /// The app's sounds, of which direct speech plays the one before a
+    /// picture's description, and rendered speech has it mixed in.
+    weak var soundEffects: SoundEffectService?
     var onWordSpoken: ((NSRange, String) -> Void)?
     var onUtteranceFinished: (() -> Void)?
     /// Called on the main queue when speech ended because the Mac's speech
@@ -893,7 +941,14 @@ final class SpeechService: NSObject, ObservableObject, @unchecked Sendable {
     private func renderedAudioMatches(text: String) -> Bool {
         // Most direct speech has no rendered audio yet; skip hashing the text.
         guard let rendered = madeAudioEngine?.renderedSignature else { return false }
-        return rendered == SpeechRenderSignature(text: text, voiceIdentifier: currentVoice?.identifier)
+        return rendered == renderRequest(for: text).signature
+    }
+
+    /// What rendering `text` asks of the synthesizer now: its exact text, in
+    /// the voice chosen now, with the sound chosen now before each picture's
+    /// description.
+    func renderRequest(for text: String) -> SpeechRenderRequest {
+        SpeechRenderRequest(text: text, voice: currentVoice, pictureNote: soundEffects?.pictureNote)
     }
 
     /// In direct mode, the character offset into currentText where the trimmed utterance starts.
@@ -1304,7 +1359,7 @@ final class SpeechService: NSObject, ObservableObject, @unchecked Sendable {
         // Pre-render in background so engine is ready for seeks, pauses, or next chapter.
         // We do NOT switch mid-playback — direct mode runs until a natural break.
         SpeechRenderCoordinator.shared.render(
-            SpeechRenderRequest(text: text, voice: currentVoice),
+            renderRequest(for: text),
             engine: audioEngine,
             shouldStart: { [weak self] in self?.renderGeneration == myGeneration },
             completion: { [weak self] success in
@@ -1352,7 +1407,13 @@ final class SpeechService: NSObject, ObservableObject, @unchecked Sendable {
         // The didFinish delegate compares against `liveDirectUtterance`
         // to filter callbacks for previously-stopped utterances.
         liveDirectUtterance = utterance
-        handToSynthesizer(utterance, at: chunk.start)
+        // The sound begins now, and the words once it has been heard: fast speech says a word or two in that time (FR64).
+        if comesAfterSound(chunk) {
+            soundEffects?.play(for: .pictureDescription)
+            handToSynthesizerAfterSound(utterance, at: chunk.start)
+        } else {
+            handToSynthesizer(utterance, at: chunk.start)
+        }
         // Watched until it starts, when the playback watchdog takes over.
         startDirectStartWatchdog(for: utterance)
     }
@@ -1364,7 +1425,9 @@ final class SpeechService: NSObject, ObservableObject, @unchecked Sendable {
     /// mid-sentence, for as long as the main thread was busy; queued, the
     /// next chunk follows after the synthesizer's own pause between
     /// utterances. Nothing is queued after the last chunk, or a second time,
-    /// or during a sleep fade, which queues its own segments.
+    /// or during a sleep fade, which queues its own segments. A description
+    /// that a sound comes before isn't queued either: the end of the chunk
+    /// before it is when that sound begins (`speakDirect(_:fromCharOffset:)`).
     private func queueNextDirectChunk() {
         guard usingDirectMode, directModeChunked, queuedDirectChunk == nil, !isDirectSleepFadeActive,
               directModeChunkEnd < currentText.utf16Length else { return }
@@ -1373,6 +1436,7 @@ final class SpeechService: NSObject, ObservableObject, @unchecked Sendable {
             in: currentText,
             maximumLength: Self.directModeChunkSize
         )
+        guard !comesAfterSound(chunk) else { return }
         let utterance = makeDirectUtterance(speaking: chunk.words(of: currentText), at: chunk.start)
         queuedDirectChunk = QueuedDirectChunk(utterance: utterance, chunk: chunk)
         transitionLog(.trace, "CHUNK_QUEUED: offset=\(chunk.start) len=\(chunk.end - chunk.start) end=\(chunk.end)")
@@ -1388,6 +1452,12 @@ final class SpeechService: NSObject, ObservableObject, @unchecked Sendable {
         directModeBaseOffset = queued.chunk.start
         directModeChunkEnd = queued.chunk.end
         directModeChunked = queued.chunk.isPartial
+    }
+
+    /// Whether `chunk` is a picture's description that a sound comes before
+    /// (FR64), as the settings are now.
+    private func comesAfterSound(_ chunk: DirectSpeechChunk) -> Bool {
+        chunk.startsDescription && soundEffects?.pictureNote != nil
     }
 
     /// An utterance direct speech handed a synthesizer
@@ -1470,6 +1540,25 @@ final class SpeechService: NSObject, ObservableObject, @unchecked Sendable {
             record(utterance)
         } else {
             synthesizerKeeper.speak(utterance, on: directSynth)
+        }
+    }
+
+    /// Hand `utterance`, a description that begins at UTF-16 offset `offset`,
+    /// to the synthesizer once the sound asked for just now has been heard
+    /// (`PictureNoteSound.longestLead`), so that no word of it can fall under
+    /// the sound. Speech keeps the time itself: with the same wait as the
+    /// utterance's `preUtteranceDelay`, the synthesizer reported the first word
+    /// 64 to 97 ms after the sound on GitHub's runner. Speech that stops,
+    /// moves, or pauses meanwhile lets go of the utterance
+    /// (`stopDirectSynthesizer()`), which is then never handed over.
+    private func handToSynthesizerAfterSound(_ utterance: AVSpeechUtterance, at offset: Int) {
+        utteranceBehindSound = utterance
+        // Held for the main queue as a callback's is, so no other utterance is taken for it.
+        let waiting = ReportedUtterance(utterance: utterance)
+        DispatchQueue.main.asyncAfter(deadline: .now() + PictureNoteSound.longestLead) { [weak self] in
+            guard let self, self.utteranceBehindSound === waiting.utterance else { return }
+            self.utteranceBehindSound = nil
+            self.handToSynthesizer(waiting.utterance, at: offset)
         }
     }
 
@@ -2159,6 +2248,7 @@ final class SpeechService: NSObject, ObservableObject, @unchecked Sendable {
             handedUtterances[index].letGoAt = letGoAt
         }
         liveDirectUtterance = nil
+        utteranceBehindSound = nil
         // Stopping the synthesizer drops the chunk queued behind the live
         // one too; any callback for it is then for no chunk at all.
         queuedDirectChunk = nil
@@ -2576,6 +2666,18 @@ final class SpeechService: NSObject, ObservableObject, @unchecked Sendable {
         return true
     }
 
+    /// Pause direct speech where it is. A description that still waits for
+    /// its sound is with no synthesizer that could pause it: Play begins it
+    /// again, with its sound, as when speech pauses just before it.
+    private func pauseDirectSpeech() {
+        if utteranceBehindSound != nil {
+            stopDirectSynthesizer()
+            pendingDirectSeekOffset = directModeBaseOffset
+        } else {
+            directSynth.pauseSpeaking(at: .immediate)
+        }
+    }
+
     func pause() {
         guard isSpeaking && !isPaused else { return }
         #if os(iOS)
@@ -2585,7 +2687,7 @@ final class SpeechService: NSObject, ObservableObject, @unchecked Sendable {
             // The helper stopped the fade queue and retained direct mode so a
             // later resume recreates normal-volume speech at this cursor.
         } else if usingDirectMode {
-            directSynth.pauseSpeaking(at: .immediate)
+            pauseDirectSpeech()
         } else if let engine = madeAudioEngine, engine.isPlaying {
             engine.pause()
         }
@@ -2610,7 +2712,7 @@ final class SpeechService: NSObject, ObservableObject, @unchecked Sendable {
         if stopDirectSleepFadePreservingPosition() {
             // The helper stopped the fade queue before engine volume is reset.
         } else if usingDirectMode {
-            directSynth.pauseSpeaking(at: .immediate)
+            pauseDirectSpeech()
         } else if let engine = madeAudioEngine, engine.isPlaying || engine.isPaused {
             let offset = engine.stopAfterFadePreservingPosition()
             currentWordRange = NSRange(location: offset, length: 0)
@@ -3711,11 +3813,18 @@ extension SpeechService: AVSpeechSynthesizerDelegate {
             }
 
             // A chunked utterance whose successor was never queued, because
-            // its start never reached the main queue, continues with a new
+            // its start never reached the main queue or a sound comes before
+            // that successor (`queueNextDirectChunk()`), continues with a new
             // utterance from where it ended.
             if self.directModeChunked {
                 let nextOffset = self.directModeChunkEnd
                 if nextOffset < self.currentText.utf16Length {
+                    // Paused as the chunk ended: Play speaks the next one, and until then neither it nor its sound is heard.
+                    if self.isPaused {
+                        self.pendingDirectSeekOffset = nextOffset
+                        self.transitionLog(.trace, "CHUNK_CONTINUE: paused, so the chunk at offset \(nextOffset) waits for Play")
+                        return
+                    }
                     // speakDirect assigns a fresh `liveDirectUtterance`
                     // for the new chunk.
                     self.transitionLog(.trace, "CHUNK_CONTINUE: next chunk at offset \(nextOffset)")

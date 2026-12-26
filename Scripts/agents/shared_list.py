@@ -91,6 +91,8 @@ LONGEST_NAME = 40
 MARKS_PATTERN = "mark-*"
 # What a part's results folder says about it: its verdict, its minutes, and what ran before it.
 PART_FILE = "part.json"
+# The verdict when an iPhone part's simulator could not be made ready, so no test ran (TL103).
+NO_SIMULATOR = "NO SIMULATOR"
 # The runners a list's jobs ask for.
 MAC_RUNNER, PRACTICE_RUNNER = "xcode-27", "ubuntu-24.04"
 
@@ -138,14 +140,15 @@ def read_part(entry):
     return Part(name, kind, minutes, request, tuple(share), version)
 
 
-def parts(request):
+def parts(request, most=MOST_PARTS):
     """The parts of the request's list, the most important first; none when it has no list. A list that can't be used raises
-    ValueError, so that a mistyped one stops at the sender or the plan, and not on a Mac."""
+    ValueError, so that a mistyped one stops at the sender or the plan, and not on a Mac. `most` is the upper bound for one
+    run (MOST_PARTS), or None when reading a folder's whole history across runs."""
     if not isinstance(request, dict) or LIST_KEY not in request:
         return ()
     entries = request[LIST_KEY]
-    if not isinstance(entries, list) or not 1 <= len(entries) <= MOST_PARTS:
-        raise ValueError(f"{LIST_KEY} must hold 1 to {MOST_PARTS} parts")
+    if not isinstance(entries, list) or not entries or (most is not None and len(entries) > most):
+        raise ValueError(f"{LIST_KEY} must hold 1 to {most} parts" if most is not None else f"{LIST_KEY} must hold at least 1 part")
     others = set(request) - {LIST_KEY, JOBS_KEY}
     if others:
         raise ValueError(f"a request with a {LIST_KEY} runs nothing else, so it can't have {', '.join(sorted(others))}")
@@ -155,25 +158,30 @@ def parts(request):
     return found
 
 
-def from_letter(letter, run, known):
+def from_letter(letter, run, known, done=()):
     """The list that `letter`, the request file at the mailbox's tip, has for the run with the number `run`, whose jobs have the list
-    `known`; None when it is no letter to that run. ValueError when it can't be used: the list goes on as it is then."""
+    `known` and know the parts in `done` to be finished; None when it is no letter to that run. ValueError when it can't be used:
+    the list goes on as it is then. The letter keeps every part the run has had so jobs agree, and at most MOST_PARTS may remain
+    unfinished."""
     if not isinstance(letter, dict) or letter.get(MAIL_KEY) != str(run):
         return None
     listed = letter.get(LIST_KEY)
-    found = parts({LIST_KEY: listed})
+    found = parts({LIST_KEY: listed}, most=None)
     changed = [entry["name"] for entry in known if entry not in listed]
     if changed:
         raise ValueError(f"it leaves out or changes {', '.join(changed)}")
-    if runner_for(found) != runner_for(parts({LIST_KEY: known})):
+    if runner_for(found) != runner_for(parts({LIST_KEY: known}, most=None)):
         raise ValueError("it has a part that needs a Mac, which only the next run gets")
+    if sum(part.name not in done for part in found) > MOST_PARTS:
+        raise ValueError(f"{LIST_KEY} must hold at most {MOST_PARTS} unfinished parts")
     return listed
 
 
 def commits(request):
     """The commits beside the run's own that the parts of the request's list need on GitHub: the versions that parts are done with, and
-    those of the app that a VoiceOver part measures, which its bench's request names by "commit"."""
-    return set(re.findall(r'"(?:version|commit)": "([0-9a-f]{40})"', json.dumps(request.get(LIST_KEY, []))))
+    those of the app that a VoiceOver part measures, which its bench's request names by "commit" and, for the versions beside that one, by
+    a name of their own under "versions"."""
+    return set(re.findall(r'": "([0-9a-f]{40})"', json.dumps(request.get(LIST_KEY, []))))
 
 
 def job_count(request, listed):
@@ -321,7 +329,8 @@ def choose(listed, marks, now, minutes_left, job, attempt):
 
 def results(folder):
     """What the downloaded results under `folder` say, as {part's name: the content of its PART_FILE}. Of a part that was done
-    twice the first stays, by the folders' order, or the first that didn't pass: a pass must not hide a failure (TL39)."""
+    twice the first stays, by the folders' order, or the first that didn't pass (a pass must not hide a failure, TL39), except
+    that any result that actually ran tests supersedes NO_SIMULATOR and NO_SIMULATOR never hides PASSED (TL103)."""
     found = {}
     for path in sorted(Path(folder).rglob(PART_FILE)):
         try:
@@ -330,9 +339,26 @@ def results(folder):
             continue
         if isinstance(content, dict) and isinstance(content.get("name"), str):
             earlier = found.get(content["name"])
-            if earlier is None or (earlier.get("verdict") == "PASSED" and content.get("verdict") != "PASSED"):
+            if earlier is None or (
+                content.get("verdict") != NO_SIMULATOR
+                and earlier.get("verdict") in ("PASSED", NO_SIMULATOR)
+                and (earlier.get("verdict") == NO_SIMULATOR or content.get("verdict") != "PASSED")
+            ):
                 found[content["name"]] = content
     return found
+
+
+def no_simulator_retries(folder):
+    """The parts in `folder` whose only result so far is a single NO_SIMULATOR (tested nothing, and not yet tried again, TL103)."""
+    counts = {}
+    for path in sorted(Path(folder).rglob(PART_FILE)):
+        try:
+            content = json.loads(path.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            continue
+        if isinstance(content, dict) and isinstance(content.get("name"), str):
+            counts.setdefault(content["name"], []).append(content.get("verdict"))
+    return {name for name, verdicts in counts.items() if verdicts == [NO_SIMULATOR]}
 
 
 def result_line(content):

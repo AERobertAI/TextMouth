@@ -120,10 +120,12 @@ final class SyncBothFilesKeptTests: XCTestCase {
 
             let outcome = try await take(later, on: devices[0], source: other)
             XCTAssertTrue(outcome.keptBothFiles)
+            XCTAssertFalse(outcome.usesOwnFile)
             XCTAssertTrue(outcome.changedContent)
             XCTAssertEqual(outcome.contentPath, minutes)
             XCTAssertEqual(try files(on: devices[0]), [minutes: "The minutes, from the iPhone."])
             XCTAssertEqual(try keptFiles(in: devices[0].package), ["The minutes, from the Mac."])
+            XCTAssertEqual(try keptNames(on: devices[0]), [other])
             // The copy stays on this device, and the same version says nothing twice.
             XCTAssertFalse(hasChange(devices[0], since: later))
             let again = try await take(later, on: devices[0])
@@ -131,6 +133,85 @@ final class SyncBothFilesKeptTests: XCTestCase {
             XCTAssertEqual(try send(from: devices[0]), later)
             XCTAssertEqual(try files(on: devices[1]), [minutes: "The minutes, from the iPhone."])
             XCTAssertEqual(try keptFiles(in: devices[1].package), [])
+        }
+    }
+
+    /// What one device changed, added, or deleted in the version that lost, the later version was made without, and left as
+    /// it was. It stays on each device that has it, no older file comes back, and the next version brings it to all, with
+    /// what the later one changed (FU20).
+    func testWhatTheLaterVersionLeftAloneIsNotTakenBack() async throws {
+        let pictures = TextMouthPaths.pictureDescriptionsFileName, words = TextMouthPaths.transcriptFileName
+        let extra = TextMouthPaths.podcastChaptersFileName
+        let changes: [(path: String, text: String?, opens: String, make: (Device) throws -> Void)] = [
+            (minutes, "The minutes, mended.", minutes, { try self.write("The minutes, mended.", as: self.minutes, on: $0) }),
+            ("report.txt", "Another edition.", "report.txt", { try self.replace(self.minutes, with: "Another edition.", as: "report.txt", on: $0) }),
+            (pictures, "{\"pictures\":2}", minutes, { try self.write("{\"pictures\":2}", as: pictures, on: $0) }),
+            (words, "{\"segments\":[]}", minutes, { try self.write("{\"segments\":[]}", as: words, on: $0) }),
+            (pictures, nil, minutes, { try deleteInTextMouth([pictures], in: $0.package) }),
+        ]
+        for change in changes {
+            let devices = try await makeDevices(3, texts: [minutes: "The first minutes.", pictures: "{\"pictures\":1}"])
+            /// Every file of the book on `device`, by path.
+            func book(on device: Device) -> [String: String] {
+                [minutes, "report.txt", pictures, words, extra].reduce(into: [:]) { found, path in
+                    found[path] = try? String(contentsOf: device.package.appendingPathComponent(path), encoding: .utf8)
+                }
+            }
+            try change.make(devices[0])
+            try await take(try send(from: devices[0], source: change.opens), on: devices[2])
+            try write("From the iPhone.", as: extra, on: devices[1])
+            let later = try send(from: devices[1])
+            for device in [devices[0], devices[2]] {
+                let outcome = try await take(later, on: device, source: change.opens)
+                XCTAssertFalse(outcome.keptBothFiles, change.path)
+                XCTAssertFalse(outcome.changedContent, change.path)
+                XCTAssertEqual(outcome.contentPath, change.opens)
+                XCTAssertFalse(StoreFetch.isMissingFiles(device.package), change.path)
+                XCTAssertEqual(book(on: device)[change.path], change.text)
+                XCTAssertTrue(hasChange(device, since: later), change.path)
+            }
+            let next = try send(from: devices[0], source: change.opens)
+            for device in devices.dropFirst() { try await take(next, on: device, source: device.package == devices[1].package ? minutes : change.opens) }
+            for device in devices {
+                XCTAssertEqual(book(on: device), book(on: devices[0]), change.path)
+                XCTAssertEqual(book(on: device)[extra], "From the iPhone.")
+                XCTAssertEqual(book(on: device)[change.path], change.text)
+                XCTAssertEqual(book(on: device)[minutes] == nil, change.opens != minutes, "the package holds one book")
+                XCTAssertEqual(try keptFiles(in: device.package), [], change.path)
+                XCTAssertFalse(hasChange(device, since: next), change.path)
+            }
+        }
+    }
+
+    /// The version that wins is the very one that this device's was made from, recorded late. What this device has changed
+    /// since stays (FU20).
+    func testAVersionAlreadyLeftDoesNotComeBack() async throws {
+        let devices = try await makeDevices()
+        try write("The second minutes.", as: minutes, on: devices[0])
+        let second = try send(from: devices[0])
+        try write("The third minutes.", as: minutes, on: devices[0])
+        try send(from: devices[0])
+        let outcome = try await take(second, on: devices[0])
+        XCTAssertFalse(outcome.keptBothFiles)
+        XCTAssertEqual(try files(on: devices[0]), [minutes: "The third minutes."])
+        XCTAssertEqual(try keptFiles(in: devices[0].package), [])
+        XCTAssertTrue(hasChange(devices[0], since: second))
+    }
+
+    /// A recording took the place of the text here, sent or not, while the other device only added a file to the text. The
+    /// row stays a recording's (B250).
+    func testARecordingKeepsItsKindWhenATextsVersionComes() async throws {
+        for isSent in [false, true] {
+            let devices = try await makeDevices()
+            try replace(minutes, with: "The minutes, read aloud.", as: "minutes.m4b", on: devices[0])
+            if isSent { try send(from: devices[0], source: "minutes.m4b") }
+            try write("{}", as: TextMouthPaths.pictureDescriptionsFileName, on: devices[1])
+            let outcome = try await devices[0].fetch.update(
+                package: devices[0].package, to: send(from: devices[1]), takesDerivedText: true, changesKind: true, source: "minutes.m4b"
+            )
+            XCTAssertFalse(outcome.changedContent)
+            XCTAssertEqual(outcome.contentPath, "minutes.m4b")
+            XCTAssertEqual(try files(on: devices[0]), ["minutes.m4b": "The minutes, read aloud."])
         }
     }
 
@@ -212,9 +293,9 @@ final class SyncBothFilesKeptTests: XCTestCase {
 
     // MARK: - One change was not sent yet
 
-    /// The other device's version comes before this one sent its own change: the file here stays the book, the other's is
-    /// kept beside it, and what goes up next is an ordinary update for the other device. The package never holds two
-    /// books, whichever names the files have.
+    /// The other device's version comes before this one sent its own change: the file here stays the book, and the other's
+    /// is kept beside it. What goes up next takes that one's place on the other device too, which keeps its own file and
+    /// is told once (FU104). The package never holds two books, whichever names the files have.
     func testAChangeNotSentYetStaysAndTheOthersFileIsKept() async throws {
         for (here, there) in [(minutes, minutes), ("report.txt", minutes), (minutes, "agenda.txt"), ("report.txt", "agenda.txt")] {
             let devices = try await makeDevices()
@@ -224,22 +305,316 @@ final class SyncBothFilesKeptTests: XCTestCase {
 
             let outcome = try await take(first, on: devices[1], source: here)
             XCTAssertTrue(outcome.keptBothFiles, "\(here), \(there)")
+            XCTAssertTrue(outcome.usesOwnFile)
             XCTAssertTrue(outcome.keptLocalChanges)
             XCTAssertFalse(outcome.changedContent, "the row stays as it is")
             XCTAssertEqual(outcome.contentPath, here)
             XCTAssertEqual(try files(on: devices[1]), [here: "The minutes, from the iPhone."])
             XCTAssertEqual(try keptFiles(in: devices[1].package), ["The minutes, from the Mac."])
+            XCTAssertEqual(try keptNames(on: devices[1]), [there])
 
             XCTAssertTrue(hasChange(devices[1], since: first))
             let next = try send(from: devices[1])
+            XCTAssertEqual(try stored(next, devices[1]).madeWithout, [first])
             let update = try await take(next, on: devices[0], source: there)
-            XCTAssertFalse(update.keptBothFiles, "made with the other's version seen")
+            XCTAssertTrue(update.keptBothFiles, "\(here), \(there)")
+            XCTAssertFalse(update.usesOwnFile)
             XCTAssertEqual(update.contentPath, here)
             XCTAssertEqual(try files(on: devices[0]), [here: "The minutes, from the iPhone."])
-            XCTAssertEqual(try keptFiles(in: devices[0].package), [])
+            XCTAssertEqual(try keptFiles(in: devices[0].package), ["The minutes, from the Mac."])
+            XCTAssertEqual(try keptNames(on: devices[0]), [there])
             XCTAssertFalse(hasChange(devices[0], since: next))
             XCTAssertFalse(hasChange(devices[1], since: next))
+
+            // The next change on either device was made with everything seen, and says nothing.
+            try replace(here, with: "The minutes, approved.", as: here, on: devices[0])
+            let last = try send(from: devices[0], source: here)
+            let silent = try await take(last, on: devices[1], source: here)
+            XCTAssertFalse(silent.keptBothFiles)
+            XCTAssertEqual(try keptFiles(in: devices[1].package), ["The minutes, from the Mac."])
         }
+    }
+
+    /// The names that the kept copies on `device` had, in order.
+    private func keptNames(on device: Device) throws -> [String] {
+        try FileManager.default.contentsOfDirectory(atPath: device.package.path).filter(PackageFileNames.isKeptDownload)
+            .compactMap { KeptCopyNote(on: device.package.appendingPathComponent($0))?.path }.sorted()
+    }
+
+    /// A device that was away hears of it from a later version as well: from the next one made on the device whose file is
+    /// in use, and from one that a third device made of that. What the third device had replaced itself, it isn't told.
+    func testADeviceThatWasAwayIsToldByALaterVersion() async throws {
+        let devices = try await makeDevices(3)
+        try replace(minutes, with: "The minutes, from the Mac.", as: minutes, on: devices[0])
+        let first = try send(from: devices[0])
+        try replace(minutes, with: "The minutes, from the iPhone.", as: minutes, on: devices[1])
+        try await take(first, on: devices[1])
+        // The third device takes the version made without the first one's file, and then an ordinary next one.
+        for text in ["The minutes, from the iPhone.", "The minutes, from the iPhone, corrected."] {
+            try replace(minutes, with: text, as: minutes, on: devices[1])
+            let taken = try await take(try send(from: devices[1]), on: devices[2])
+            XCTAssertFalse(taken.keptBothFiles, "it held the version that both began with")
+        }
+        XCTAssertEqual(try keptFiles(in: devices[2].package), [])
+        try replace(minutes, with: "The minutes, from the iPad.", as: minutes, on: devices[2])
+        let third = try send(from: devices[2])
+        XCTAssertEqual(try stored(third, devices[2]).madeWithout, [first])
+
+        let told = try await take(third, on: devices[0])
+        XCTAssertTrue(told.keptBothFiles)
+        XCTAssertFalse(told.usesOwnFile)
+        XCTAssertEqual(try files(on: devices[0]), [minutes: "The minutes, from the iPad."])
+        XCTAssertEqual(try keptFiles(in: devices[0].package), ["The minutes, from the Mac."])
+        let silent = try await take(third, on: devices[1])
+        XCTAssertFalse(silent.keptBothFiles)
+        XCTAssertEqual(try keptFiles(in: devices[1].package), ["The minutes, from the Mac."])
+    }
+
+    /// The Mac sent its file, and then a version with new picture descriptions alone. The iPhone took the second without ever
+    /// having had the first, and went on with a file of its own. The iPad, still at the first, keeps the Mac's file as well.
+    func testADeviceBehindTheVersionSetAsideKeepsItsFileToo() async throws {
+        let devices = try await makeDevices(3)
+        try replace(minutes, with: "The minutes, from the Mac.", as: minutes, on: devices[0])
+        let first = try send(from: devices[0])
+        try await take(first, on: devices[2])
+        try write("{\"pictures\":2}", as: TextMouthPaths.pictureDescriptionsFileName, on: devices[0])
+        let second = try send(from: devices[0])
+        try replace(minutes, with: "The minutes, from the iPhone.", as: minutes, on: devices[1])
+        try await take(second, on: devices[1])
+        let later = try send(from: devices[1])
+        XCTAssertEqual(try stored(later, devices[1]).madeWithout, [second, first])
+
+        let told = try await take(later, on: devices[2])
+        XCTAssertTrue(told.keptBothFiles)
+        XCTAssertFalse(told.usesOwnFile)
+        XCTAssertEqual(try files(on: devices[2]), [minutes: "The minutes, from the iPhone."])
+        XCTAssertEqual(try keptFiles(in: devices[2].package), ["The minutes, from the Mac."])
+    }
+
+    /// The device whose file was set aside has changed it again and not sent that: its new file stays, and now the other
+    /// device is the one that keeps its own and is told.
+    func testEachDeviceIsToldWhereItsOwnFileIsNotInUse() async throws {
+        let devices = try await makeDevices()
+        try replace(minutes, with: "The minutes, from the Mac.", as: minutes, on: devices[0])
+        let first = try send(from: devices[0])
+        try replace(minutes, with: "The minutes, from the iPhone.", as: minutes, on: devices[1])
+        try await take(first, on: devices[1])
+        let second = try send(from: devices[1])
+        try replace(minutes, with: "The minutes, from the Mac, corrected.", as: minutes, on: devices[0])
+
+        let stays = try await take(second, on: devices[0])
+        XCTAssertTrue(stays.keptBothFiles)
+        XCTAssertTrue(stays.usesOwnFile)
+        XCTAssertEqual(try files(on: devices[0]), [minutes: "The minutes, from the Mac, corrected."])
+        XCTAssertEqual(try keptFiles(in: devices[0].package), ["The minutes, from the iPhone."])
+        let goes = try await take(try send(from: devices[0]), on: devices[1])
+        XCTAssertTrue(goes.keptBothFiles)
+        XCTAssertFalse(goes.usesOwnFile)
+        XCTAssertEqual(try files(on: devices[1]), [minutes: "The minutes, from the Mac, corrected."])
+        XCTAssertEqual(try keptFiles(in: devices[1].package), ["The minutes, from the Mac.", "The minutes, from the iPhone."])
+    }
+
+    /// Before this device could send its own file, as in an iCloud that was full, it took two versions: the other device's
+    /// file, and then what that one added beside it. The second changes nothing about the two files. The word came with the
+    /// first, and the other device still keeps its own and is told (FU104).
+    func testASecondVersionTakenBeforeTheOwnFileWentUpSaysNothingAgain() async throws {
+        for (here, there) in [(minutes, minutes), ("report.txt", minutes), (minutes, "agenda.txt"), ("report.txt", "agenda.txt")] {
+            let devices = try await makeDevices(), names = "\(here), \(there)"
+            try replace(minutes, with: "The minutes, from the Mac.", as: there, on: devices[0])
+            let first = try send(from: devices[0])
+            try replace(minutes, with: "The minutes, from the iPhone.", as: here, on: devices[1])
+            let told = try await take(first, on: devices[1], source: here)
+            XCTAssertTrue(told.keptBothFiles, names)
+
+            try write("{\"pictures\":2}", as: TextMouthPaths.pictureDescriptionsFileName, on: devices[0])
+            let second = try send(from: devices[0])
+            let silent = try await take(second, on: devices[1], source: here)
+            XCTAssertFalse(silent.keptBothFiles, names)
+            XCTAssertEqual(try files(on: devices[1]), [here: "The minutes, from the iPhone."])
+            XCTAssertEqual(try keptFiles(in: devices[1].package), ["The minutes, from the Mac."])
+
+            let next = try send(from: devices[1], source: here)
+            XCTAssertEqual(try stored(next, devices[1]).madeWithout, [second, first], names)
+            let update = try await take(next, on: devices[0], source: there)
+            XCTAssertTrue(update.keptBothFiles, names)
+            XCTAssertFalse(update.usesOwnFile)
+            XCTAssertEqual(try files(on: devices[0]), [here: "The minutes, from the iPhone."])
+            XCTAssertEqual(try keptFiles(in: devices[0].package), ["The minutes, from the Mac."])
+        }
+    }
+
+    /// The version that set the Mac's file aside lost against one that the iPad made of the Mac's, with new picture
+    /// descriptions alone. The iPhone's file is in use there still, and goes up again (FU20). The two devices with the
+    /// Mac's file hear of it from that version as they would have from the one that lost (FU104).
+    func testAFileSetAsideByAVersionThatLostIsStillKept() async throws {
+        let devices = try await makeDevices(3)
+        try replace(minutes, with: "The minutes, from the Mac.", as: minutes, on: devices[0])
+        let first = try send(from: devices[0])
+        try replace(minutes, with: "The minutes, from the iPhone.", as: minutes, on: devices[1])
+        for device in devices.dropFirst() { try await take(first, on: device) }
+        try send(from: devices[1])
+        try write("{\"pictures\":2}", as: TextMouthPaths.pictureDescriptionsFileName, on: devices[2])
+        let later = try send(from: devices[2])
+
+        let silent = try await take(later, on: devices[1])
+        XCTAssertFalse(silent.keptBothFiles)
+        XCTAssertEqual(try files(on: devices[1]), [minutes: "The minutes, from the iPhone."])
+        let next = try send(from: devices[1])
+        XCTAssertEqual(try stored(next, devices[1]).madeWithout, [later, first])
+        for device in [devices[0], devices[2]] {
+            let told = try await take(next, on: device)
+            XCTAssertTrue(told.keptBothFiles)
+            XCTAssertFalse(told.usesOwnFile)
+            XCTAssertEqual(try files(on: device), [minutes: "The minutes, from the iPhone."])
+            XCTAssertEqual(try keptFiles(in: device.package), ["The minutes, from the Mac."])
+        }
+    }
+
+    /// The Mac sent its file, and then new picture descriptions. The iPhone had seen the first of the two versions alone as it
+    /// went on with a file of its own, and its version wins. Both were made from the one with the Mac's file, but the iPhone's
+    /// without it: the Mac still keeps its file and is told (FU104), and its descriptions go up again (FU20).
+    func testAFileSetAsideIsKeptWhereItsDeviceHasGoneOn() async throws {
+        for name in [minutes, "report.txt"] {
+            let devices = try await makeDevices(3)
+            try replace(minutes, with: "The minutes, from the Mac.", as: minutes, on: devices[0])
+            let first = try send(from: devices[0])
+            try replace(minutes, with: "The minutes, from the iPhone.", as: name, on: devices[1])
+            try await take(first, on: devices[1], source: name)
+            try write("{\"pictures\":2}", as: TextMouthPaths.pictureDescriptionsFileName, on: devices[0])
+            let second = try send(from: devices[0])
+            // The iPad had the Mac's file with it.
+            try await take(second, on: devices[2])
+            let later = try send(from: devices[1], source: name)
+            XCTAssertEqual(try stored(later, devices[1]).madeWithout, [first])
+
+            for device in [devices[0], devices[2]] {
+                let told = try await take(later, on: device)
+                XCTAssertTrue(told.keptBothFiles, name)
+                XCTAssertFalse(told.usesOwnFile)
+                XCTAssertEqual(try files(on: device), [name: "The minutes, from the iPhone."])
+                XCTAssertEqual(try keptFiles(in: device.package), ["The minutes, from the Mac."])
+            }
+            let next = try send(from: devices[0], source: name)
+            XCTAssertTrue(try stored(next, devices[0]).files.contains { $0.path == TextMouthPaths.pictureDescriptionsFileName })
+            let silent = try await take(next, on: devices[1], source: name)
+            XCTAssertFalse(silent.keptBothFiles)
+        }
+    }
+
+    /// The iPhone's track stayed in the place of the Mac's while another track had yet to be downloaded. That one's download
+    /// changes nothing about the two, and the Mac still keeps its track and is told (FU104).
+    func testADownloadOfTheMissingTrackForgetsNoFileSetAside() async throws {
+        let devices = try await makeDevices(texts: ["Tapes/1.mp3": "Track 1.", "Tapes/2.mp3": "Track 2."], source: "Tapes")
+        var stopped = try XCTUnwrap(StoreFetch.pointer(in: devices[1].package))
+        let missing = try XCTUnwrap(stopped.files.firstIndex { $0.path == "Tapes/1.mp3" })
+        stopped.files[missing].onThisDevice = false
+        try StoreFetch.write(stopped, in: devices[1].package)
+        try FileManager.default.removeItem(at: devices[1].package.appendingPathComponent("Tapes/1.mp3"))
+        for (device, name) in zip(devices, ["the Mac", "the iPhone"]) { try write("Track 2, from \(name).", as: "Tapes/2.mp3", on: device) }
+
+        let first = try send(from: devices[0], source: "Tapes")
+        let own = try await take(first, on: devices[1], source: "Tapes")
+        XCTAssertTrue(own.keptBothFiles)
+        try await devices[1].fetch.fetch(package: devices[1].package)
+        let whole = ["Tapes/1.mp3": "Track 1.", "Tapes/2.mp3": "Track 2, from the iPhone."]
+        XCTAssertEqual(try files(on: devices[1]), whole)
+
+        let next = try send(from: devices[1], source: "Tapes")
+        XCTAssertEqual(try stored(next, devices[1]).madeWithout, [first])
+        let told = try await take(next, on: devices[0], source: "Tapes")
+        XCTAssertTrue(told.keptBothFiles)
+        XCTAssertFalse(told.usesOwnFile)
+        XCTAssertEqual(try files(on: devices[0]), whole)
+        XCTAssertEqual(try keptFiles(in: devices[0].package), ["Track 2, from the Mac."])
+    }
+
+    /// Of a book's two tracks, the Mac's first goes from use for the iPhone's, and its second, changed since and not sent,
+    /// stays in the place of the iPhone's. The Mac is told where its own track is.
+    func testATrackOfEachDeviceGoesFromUse() async throws {
+        let devices = try await makeDevices(texts: ["Tapes/1.mp3": "Track 1.", "Tapes/2.mp3": "Track 2."], source: "Tapes")
+        try write("Track 1, from the Mac.", as: "Tapes/1.mp3", on: devices[0])
+        let first = try send(from: devices[0], source: "Tapes")
+        for number in 1...2 { try write("Track \(number), from the iPhone.", as: "Tapes/\(number).mp3", on: devices[1]) }
+        try await take(first, on: devices[1], source: "Tapes")
+        let next = try send(from: devices[1], source: "Tapes")
+        try write("Track 2, from the Mac.", as: "Tapes/2.mp3", on: devices[0])
+
+        let told = try await take(next, on: devices[0], source: "Tapes")
+        XCTAssertTrue(told.keptBothFiles)
+        XCTAssertFalse(told.usesOwnFile)
+        XCTAssertEqual(try files(on: devices[0]), ["Tapes/1.mp3": "Track 1, from the iPhone.", "Tapes/2.mp3": "Track 2, from the Mac."])
+        XCTAssertEqual(try keptFiles(in: devices[0].package).sorted(), ["Track 1, from the Mac.", "Track 2, from the iPhone."])
+    }
+
+    /// This device changed the file, and the version it then takes left the file as both had it. Nothing is set aside, and
+    /// nobody is told of two files.
+    func testAVersionThatLeftTheFileAloneIsNotSetAside() async throws {
+        let devices = try await makeDevices()
+        try replace(minutes, with: "The minutes, from the iPhone.", as: minutes, on: devices[1])
+        for pictures in 2...3 {
+            try write("{\"pictures\":\(pictures)}", as: TextMouthPaths.pictureDescriptionsFileName, on: devices[0])
+            let outcome = try await take(try send(from: devices[0]), on: devices[1])
+            XCTAssertFalse(outcome.keptBothFiles)
+        }
+        let next = try send(from: devices[1])
+        XCTAssertNil(try stored(next, devices[1]).madeWithout)
+        let outcome = try await take(next, on: devices[0])
+        XCTAssertFalse(outcome.keptBothFiles)
+        XCTAssertEqual(try keptFiles(in: devices[0].package), [])
+    }
+
+    /// After all, the device whose file was in use took the other's. Its version is the other device's then, and a change
+    /// made from there replaces that file knowingly.
+    func testAFileTakenAfterAllWasNotMadeWithoutTheOther() async throws {
+        let devices = try await makeDevices()
+        try replace(minutes, with: "The minutes, from the Mac.", as: minutes, on: devices[0])
+        let first = try send(from: devices[0])
+        try replace(minutes, with: "The minutes, from the iPhone.", as: minutes, on: devices[1])
+        try await take(first, on: devices[1])
+        try replace(minutes, with: "The minutes, from the Mac.", as: minutes, on: devices[1])
+        // Nothing is new then, and nothing is recorded (`SyncCenter`).
+        XCTAssertEqual(try devices[1].backup.back(up: devices[1].package, bookID: bookID).manifestName, first)
+        try replace(minutes, with: "The minutes, approved.", as: minutes, on: devices[1])
+        let next = try send(from: devices[1])
+        XCTAssertNil(try stored(next, devices[1]).madeWithout)
+        let outcome = try await take(next, on: devices[0])
+        XCTAssertFalse(outcome.keptBothFiles)
+        XCTAssertEqual(try keptFiles(in: devices[0].package), [])
+    }
+
+    /// TextMouth 0.6.12 passes over what a version says it was made without. As before, it takes the version, and what it
+    /// makes of it says nothing: the device that comes to that one loses its file from use without a word, and the copy
+    /// on the device whose file is in use is still there.
+    func testAVersionThatPassedThroughAnOlderTextMouthSaysNothing() async throws {
+        let devices = try await makeDevices()
+        try replace(minutes, with: "The minutes, from the Mac.", as: minutes, on: devices[0])
+        let first = try send(from: devices[0])
+        try replace(minutes, with: "The minutes, from the iPhone.", as: minutes, on: devices[1])
+        try await take(first, on: devices[1])
+        var pointer = try XCTUnwrap(StoreFetch.pointer(in: devices[1].package))
+        XCTAssertEqual(pointer.madeWithout, [first])
+        pointer.madeWithout = nil
+        try StoreFetch.write(pointer, in: devices[1].package)
+        let outcome = try await take(try send(from: devices[1]), on: devices[0])
+        XCTAssertFalse(outcome.keptBothFiles)
+        XCTAssertEqual(try files(on: devices[0]), [minutes: "The minutes, from the iPhone."])
+        XCTAssertEqual(try keptFiles(in: devices[1].package), ["The minutes, from the Mac."])
+    }
+
+    /// A copy that TextMouth 0.6.12 kept has no name. Where the same file is to be kept again, it gets the one it has.
+    func testACopyKeptWithoutANameGetsItWithTheSameFile() async throws {
+        let devices = try await makeDevices()
+        try replace(minutes, with: "The minutes, from the Mac.", as: minutes, on: devices[0])
+        try send(from: devices[0])
+        try replace(minutes, with: "The minutes, from the iPhone.", as: minutes, on: devices[1])
+        let later = try send(from: devices[1])
+        let own = devices[0].package.appendingPathComponent(minutes)
+        let copy = devices[0].package.appendingPathComponent(PackageFileNames.keptDownloadPrefix + (try FileDigest.sha256(of: own)))
+        try FileManager.default.copyItem(at: own, to: copy)
+        XCTAssertEqual(try keptNames(on: devices[0]), [])
+        try await take(later, on: devices[0])
+        XCTAssertEqual(try keptFiles(in: devices[0].package), ["The minutes, from the Mac."])
+        XCTAssertEqual(try keptNames(on: devices[0]), [minutes])
     }
 
     /// The other device's file is a download like any other, even where it is only to be a copy: on a connection that
@@ -323,6 +698,15 @@ final class SyncBothFilesKeptTests: XCTestCase {
             "Tapes/4.mp3": "Track 4.", "Tapes/5.mp3": "Track 5, from the Mac.",
         ])
         XCTAssertEqual(try keptFiles(in: devices[1].package), ["Track 2, from the Mac.", "Track 3, from the Mac."])
+        XCTAssertEqual(try keptNames(on: devices[1]), ["Tapes/2.mp3", "Tapes/3.mp3"])
+
+        // The Mac keeps the same two and no other, as one row of its list (FU104).
+        let update = try await take(try send(from: devices[1], source: "Tapes"), on: devices[0], source: "Tapes")
+        XCTAssertTrue(update.keptBothFiles)
+        XCTAssertFalse(update.usesOwnFile)
+        XCTAssertEqual(try files(on: devices[0]), try files(on: devices[1]))
+        XCTAssertEqual(try keptFiles(in: devices[0].package), ["Track 2, from the Mac.", "Track 3, from the Mac."])
+        XCTAssertEqual(try PhoneKeptCopy.list(in: devices[0].package).count, 1)
     }
 
     /// Replace Existing gave a whole audiobook other tracks here, while the other device gave one of its tracks a new name
@@ -400,8 +784,12 @@ final class SyncBothFilesKeptTests: XCTestCase {
     /// A book edited for years names the last versions alone.
     func testAManifestNamesOnlySoManyVersions() {
         let old = (1...StoreManifest.mostVersionsNamed).map { "version \($0)" }
-        let pointer = StorePointer(formatVersion: 1, storeID: bookID, bookID: bookID, manifest: "last", files: [], madeFrom: old)
+        var pointer = StorePointer(formatVersion: 1, storeID: bookID, bookID: bookID, manifest: "last", files: [], madeFrom: old)
         XCTAssertEqual(pointer.versionsSoFar, ["last"] + old.dropLast())
+        // Nor do those a file made here is without grow for ever, while it can't be sent (FU104).
+        pointer.madeWithout = old
+        let next = StoreManifest(formatVersion: 1, bookID: bookID, files: [], madeFrom: ["last"])
+        XCTAssertEqual(pointer.versionsSetAside(taking: next, named: "next"), ["next"] + old.dropLast())
     }
 
     /// A placeholder, which holds none of the book's files, goes on to a later version with that version's list, so a change

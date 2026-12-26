@@ -104,7 +104,8 @@ struct PhoneTextRulesView: View {
         } message: {
             Text(SubstitutionsSettingsView.resetConfirmationMessage(
                 ruleCount: service.rules.count,
-                defaultCount: TextSubstitutionService.defaultRules.count
+                defaultCount: TextSubstitutionService.defaultRules.count,
+                syncIsOn: SyncCenter.shared.status.isOn
             ))
         }
         // The result of an import or an export, which VoiceOver reads as the alert appears.
@@ -193,6 +194,7 @@ struct PhoneTextRulesView: View {
             Text(Words.emptyHeading).phonePrimaryText()
             PhoneReadableCaption(Words.emptyHint)
         } else {
+            RuleVersionsLine(rules: service.rules).phoneWholeWords().phonePrimaryText()
             // Enumerated for each rule's position, but identified by the rule's ID, so a row moves along with its rule.
             ForEach(Array(service.rules.enumerated()), id: \.element.id) { index, rule in
                 PhoneTextRuleRow(

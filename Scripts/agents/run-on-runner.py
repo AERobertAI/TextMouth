@@ -24,9 +24,11 @@ full suite (run_suite.py --remote) asks for "no_warnings" on a build from the ca
 A request sent by hand may carry "update_goldens": true (with "no_skips": true, and the class DocumentGoldenTests), which
 records the document goldens on the runner and prints them into run.log (runner_goldens.py extracts them on the Mac).
 A request sent by hand may carry "type_select_probe": true, which lets LibraryTypeSelectProbeTests run (it skips
-otherwise, since it costs about 72 seconds and its findings are settled). One may also ask for the VoiceOver probe
-(runner_voiceover_probe.py, which names its request key), which the first shard runs before its tests, whatever classes
-the request names: it asks whether VoiceOver starts, moves, and speaks on the runner, and it is no verdict on the tests.
+otherwise, since it costs about 72 seconds and its findings are settled), or "large_benchmarks": true, which lets the
+benchmarks run that no suite waits for (SpeechDirectChunkingTests' measure the synthesizer). One may also ask for the
+VoiceOver probe (runner_voiceover_probe.py, which names its request key), which the first shard runs before its tests,
+whatever classes the request names: it asks whether VoiceOver starts, moves, and speaks on the runner, and it is no
+verdict on the tests.
 And one may ask for a size trial (runner_size_trial.py, which names its key too): the job then builds and measures apps,
 and runs no test.
 
@@ -74,6 +76,7 @@ import ios_ui_tests  # noqa: E402
 import shard  # noqa: E402
 import swift_warnings  # noqa: E402
 import test_command  # noqa: E402
+import test_tries  # noqa: E402
 from runner_skips import (BadSkipLine, SKIPS_FILE, read_skips, selected_skips, skip_arguments)  # noqa: E402,F401
 sys.path.insert(0, str(AGENTS.parent / "test"))
 import testkit  # noqa: E402  (the Mac's test classes and the xcodebuild command)
@@ -127,8 +130,9 @@ def time_scale_problem(request):
 def runner_environment(request):
     """The environment the test command runs in: this process's own, plus TEST_RUNNER_TEXTMOUTH_TEST_TIME_SCALE (the
     runner's time scale), and, for a request that asks for strict performance baselines,
-    TEST_RUNNER_TEXTMOUTH_PERFORMANCE_STRICT=1, or, for one that asks for the type-select probe,
-    TEST_RUNNER_TEXTMOUTH_TYPE_SELECT_PROBE=1. xcodebuild hands each to the test host without its TEST_RUNNER_ prefix
+    TEST_RUNNER_TEXTMOUTH_PERFORMANCE_STRICT=1, for one that asks for the type-select probe,
+    TEST_RUNNER_TEXTMOUTH_TYPE_SELECT_PROBE=1, or, for one that asks for the large benchmarks,
+    TEST_RUNNER_TEXTMOUTH_LARGE_BENCHMARKS=1. xcodebuild hands each to the test host without its TEST_RUNNER_ prefix
     (as `make test PERFORMANCE_STRICT=1` does for the gate on the Mac)."""
     environment = dict(os.environ)
     # main() refuses a request whose scale is no good before it gets here; the default stands in if one gets through.
@@ -138,6 +142,8 @@ def runner_environment(request):
         environment["TEST_RUNNER_TEXTMOUTH_PERFORMANCE_STRICT"] = "1"
     if request.get("type_select_probe"):
         environment["TEST_RUNNER_TEXTMOUTH_TYPE_SELECT_PROBE"] = "1"
+    if request.get("large_benchmarks"):
+        environment["TEST_RUNNER_TEXTMOUTH_LARGE_BENCHMARKS"] = "1"
     if request.get("update_goldens") is True:
         # DocumentGoldenTests records instead of comparing; main() then prints the goldens into the log (runner_goldens.py).
         environment["TEST_RUNNER_TEXTMOUTH_UPDATE_GOLDENS"] = "1"
@@ -445,9 +451,12 @@ def write_results(train, request, out, output, passed, seconds, left_out=0):
              f"- Failures and errors: {len(failed)}", *[f"  - {line}" for line in failed[:40]]]
     # A run that went twice because of a stale module cache says so (run_tests puts the note first in the output).
     lines += [f"- {line.strip()}" for line in output.splitlines() if line.startswith("Module caches:")]
-    # Tests that passed on a later try (test_tries.py): no failure, but listed so that they stay visible.
+    # Tests that passed or skipped on a later try (test_tries.py): no failure, but listed under separate headings (TL78).
     retried = [l.strip() for l in output.splitlines() if l.strip().startswith("RETRIED ")]
-    lines += [f"- Passed on a later try: {len(retried)}", *[f"  - {line}" for line in retried[:40]]]
+    passed_retry, skipped_retry = test_tries.split_retried(retried)
+    lines += [f"- Passed on a later try: {len(passed_retry)}", *[f"  - {line}" for line in passed_retry[:40]]]
+    if skipped_retry:
+        lines += [f"- Skipped on a later try: {len(skipped_retry)}", *[f"  - {line}" for line in skipped_retry[:40]]]
     # A run of iterations (a request's "test_iterations") says so, with its counts, as the merged page does (TL71).
     lines += [f"- {line.strip()}" for line in output.splitlines() if line.strip().startswith("ITERATIONS ")]
     # Why a run with no failed test failed (a host that restarted, a time limit, a Swift warning the gate allows none of),

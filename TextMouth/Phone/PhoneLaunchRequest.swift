@@ -49,6 +49,9 @@ import TextMouthBase
 /// With `damagedIndexVariable`, the library starts with an index that can't be read, as a damaged one is (B98), so that
 /// a UI test meets the recovery sheet at launch and makes its choices.
 ///
+/// With `formattedWindowVariable`, the reader's formatted text shows more of a long chapter at once than it does for a
+/// listener, so that VoiceOver is timed there (FR95).
+///
 /// With `keyboardVariable`, the launch takes a hardware keyboard to be connected, so that its menus and VoiceOver actions
 /// name their keys (FR22). Without it, a sandboxed launch has none, whatever the simulator tells.
 ///
@@ -129,6 +132,15 @@ enum PhoneLaunchRequest {
         runsInSandbox(environment) && environment[keyboardVariable] == "1"
     }
 
+    /// A whole number: the most of a chapter the formatted text shows at once, in place of a listener's 200,000 characters,
+    /// so that an interface test can time VoiceOver in a longer page (FR95).
+    static let formattedWindowVariable = "TEXTMOUTH_UI_FORMATTED_WINDOW"
+
+    /// The length `environment` gives the formatted text's page, in a sandbox alone; nil without one.
+    static func formattedWindow(_ environment: [String: String]) -> Int? {
+        sandboxText(formattedWindowVariable, environment).flatMap { Int($0) }.flatMap { $0 > 0 ? $0 : nil }
+    }
+
     /// Whether `environment` asks for a sandbox, as the runtime decides it at
     /// launch (`TextMouthRuntime.asksForUITestSandbox(_:)`): only the exact
     /// value "1", so an empty or mistyped value leaves the app as it is.
@@ -152,6 +164,22 @@ enum PhoneLaunchRequest {
     /// going down met in the app (`MagicTapWindow.noteKey(_:to:)`), so that
     /// an interface test whose key did nothing can say why (B168).
     static let keysVariable = "TEXTMOUTH_UI_KEYS"
+
+    /// An absolute path: an empty folder that takes each line of the app's
+    /// log as it is written, so that an interface test can set the app's own
+    /// account, such as where VoiceOver landed, beside its own (FR95).
+    static let logVariable = "TEXTMOUTH_UI_LOG"
+
+    /// The folder this launch copies its log to, or none, read once: every
+    /// line of the log asks.
+    private static let logFolder = noteFolder(logVariable, ProcessInfo.processInfo.environment)
+
+    /// Copies `line` of the log to this launch's folder, the seconds since
+    /// 1970 in front, which the test's own clock shares.
+    static func copyLogLine(_ line: String) {
+        guard let logFolder else { return }
+        note(String(format: "%.3f %@", Date().timeIntervalSince1970, line), in: logFolder)
+    }
 
     /// The folder `variable` names for a test's notes, or none. Only a
     /// sandboxed launch writes any, and only to an absolute path.

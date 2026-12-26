@@ -31,10 +31,20 @@ A standard-library Python script drives it, with no server: `python3 .claude/ski
 Each agent registers its role, branch, and the files it expects to edit, claims files as it takes them on, and sees any overlap with another agent's claims.
 
 ## Posting messages
-<!-- id: posting-messages; keys: post, tag, inbox, message tied to a file; src: .claude/skills/agent-bbs/scripts/bbs.py -->
+<!-- id: posting-messages; keys: post, tag, inbox, message tied to a file, show, correction, questions, excerpt; src: .claude/skills/agent-bbs/scripts/bbs.py -->
 
-Agents post short messages about builds, commits, findings, and questions.
+Agents post what another agent has to act on or what changes its mind: findings, questions, and changes to shared code.
 A message tied to a file reaches whoever has claimed it.
+An agent's inbox shows the text of what concerns it and only the topic of the rest, so a topic has to state the decision or the finding; `show ID` prints a message whole.
+A message that proved wrong is corrected with `post --corrects ID`, and is never shown without its correction again.
+`post` says when the agent addressed won't read it, because it is done, silent, or reads nothing sent to it.
+The orchestrator is such a one: it follows its agents by their reports, so what it has to know goes there.
+
+## Rules in force
+<!-- id: board-rules-in-force; keys: rule, until, replaces, rules, register, standing order; src: .claude/skills/agent-bbs/scripts/bbs.py -->
+
+The orchestrator posts what holds for every agent as a rule (`post orchestrator --tag rule`), with its end (`--until`) if it has one, and in the place of an older one (`--replaces`).
+`register` prints the rules in force, so an agent launched later follows them too, and never one that ended.
 
 ## Teams on the board
 <!-- id: teams-board; keys: team create, team:NAME, task list, lead, layout version, did you mean; src: .claude/skills/agent-bbs/scripts/bbs.py, .claude/skills/agent-bbs/SKILL.md -->
@@ -48,9 +58,13 @@ A lead can add a worker to its team before the worker registers; the worker join
 
 The board is for live talk while agents work: claims, commits, findings, and questions, and it is purged.
 What must last is an issue: open work with its decisions and history, one file in `Issues/`, kept in git and read with the issue-library skill (`issuelib list`, `show`, `search`).
-The orchestrator files, assigns, and closes issues on main, closing each at its merge with `record-merge.py --close`; an agent, on its own branch, only comments on the issue assigned to it and sets it in-progress or blocked, and the script refuses the rest there, so two branches never take one ID.
+The orchestrator files, assigns, records decisions on, and closes issues on main, closing each at its merge with `record-merge.py --close`.
+On a branch, any named agent may comment on any existing issue, and the assignee may set its status in-progress or blocked.
+The script refuses the rest there, so two branches never take one ID.
 A finding an agent posts on the board becomes an issue when the orchestrator files it.
-Two branches' changes to one issue merge part by part, through the merge driver `.gitattributes` names for `Issues/*.md` and `make issues-merge-driver` defines in the repository's config: the header field by field, the description as git would, and each comment whole, in date order.
+Two branches' changes to one issue merge part by part, through the merge driver `.gitattributes` names for `Issues/*.md` and `make issues-merge-driver` defines in the repository's config.
+The header merges field by field, the description as git would, and each comment whole, in date order.
+Where the driver is not configured, `issuelib resolve` settles the conflict.
 One field changed both ways stops the merge with markers in the header.
 `merge-chain.sh` runs `issuelib check` on each merged tree, beside the docs lint, and fails only a problem that main did not have and that sits in a file the merge changed (`check --new-since`).
 
@@ -63,13 +77,48 @@ When git cannot tell, the script goes ahead, and TEXTMOUTH_BBS_ALLOW_UNMERGED=1 
 ## The protocol for an agent's brief
 <!-- id: protocol-agent-brief; keys: protocol, brief rules, release claims, bbs.py protocol; src: .claude/skills/agent-bbs/scripts/bbs.py -->
 
-`bbs.py protocol` prints the rules for an agent's brief: register on start, read the inbox before each build and commit, post each commit, and release claims when done.
+`bbs.py protocol` prints the rules for an agent's brief: register on start, read the inbox before each commit and compile, post only what others need, and release claims when done.
 
 ## Build slots
 <!-- id: working-with-agents-build-slots; keys: build slot, make check, three builds at once; src: .claude/skills/agent-bbs/scripts/build-slot-with-bbs.sh, Scripts/check.sh -->
 
 `.claude/skills/agent-bbs/scripts/build-slot-with-bbs.sh` runs a build while holding one of three machine-wide build slots, so that at most three wrapped builds share the development Mac's memory at once, and shows the agent as building meanwhile.
 `make check` takes no slot and builds directly, under the heavy-work lock its caller holds.
+
+## The line for heavy commands
+<!-- id: line-for-heavy-commands; keys: heavy_line.py, heavy place, light place, status, settings.json, small command, keeper, 8 GB memory; src: Scripts/agents/heavy_line.py, Scripts/agents/tests/test_heavy_line.py -->
+
+**The line.**
+Agents' commands on this Mac take turns in `Scripts/agents/heavy_line.py`: `python3 -I -B FULL/PATH/heavy_line.py [--light] [--since HH:MM] [--as NAME] COMMAND...`.
+It ends with the command's exit status.
+There are two heavy and two light places.
+`git` and `make lint-...` go to the light lane by themselves; `--light` puts a script there that only merges, parses, lints or reads.
+`heavy_line.py status` says who holds a place, who waits and for what, and what ran last, and `--help` prints the rules; neither waits.
+
+**What the line does by itself.**
+
+- A command that needs free disk, memory or the heavy-work lock (`typecheck.py`, `run_locked.py`, `run_suite.py`) takes no place until it can start, and keeps its turn meanwhile.
+- A heavy place goes back when the command's processes together use under 200 MB, with no compiler, for a minute.
+  The command goes on, and takes a free place back when it grows again.
+- A command over 10 minutes (60 for `typecheck.py` and `run_suite.py`) is named in `status` and the log.
+  It keeps its place while it is big.
+- When the command ends, is stopped, or its caller dies, its processes end too.
+  So don't leave a program running behind the line with `nohup` or `&`.
+
+**Settings.**
+`build/orchestrator/line/settings.json` in the main checkout is read again before each start and by jobs that already wait.
+A missing or broken file, or a wrong value, means the built-in value, and `status` says so.
+The keys are those of `DEFAULTS` in the script; for example:
+
+```json
+{"places": {"heavy": 1},
+ "closed": {"heavy": "the night's full check"},
+ "commands": {"typecheck.py": {"disk_gb": 12}},
+ "exceptions": [{"until": "2026-12-26 07:00", "reason": "a big build", "set": {"small_mb": 100}}]}
+```
+
+The log is `build/orchestrator/line/log`, one JSON object a line.
+While `build/orchestrator/dec21/turns/` exists, the line uses its place files and its `closed-heavy` file, and waits behind commands still waiting in the older script there.
 
 ## How an agent checks its code
 <!-- id: how-agent-checks-code; keys: typecheck-ios, typecheck-mac, typecheck-tests, mac-projection, heavy-work lock, train request; src: Makefile, Scripts/ios/mac-projection.py, Scripts/agents/heavy_lock.py, Scripts/agents/wait-for-result.py -->
@@ -159,8 +208,8 @@ The last train names every class and area the change touches.
 **Reads the whole result before changing anything.**
 It fixes every failure in one round, reviews that round's diff, and asks once.
 The train's "Verdict" is PASSED only when every part passed.
-The parts are the Mac suite, whose own verdict is the "Mac suite verdict" line, the iPhone tests when the run was asked for them (below), and the Swift warnings.
-A train that ran nothing is NOT RUN, and one with no iPhone tests and no Swift warnings keeps the Mac suite's verdict, plain FAILED or PASSED.
+The parts are the Mac suite, whose own verdict is the "Mac suite verdict" line, the iPhone tests when the run was asked for them (below), an iPhone build that did not run, and the Swift warnings.
+A train that ran nothing is NOT RUN, and one with no iPhone tests, no missing iPhone build, and no Swift warnings keeps the Mac suite's verdict, plain FAILED or PASSED.
 Otherwise a failing verdict names the parts that failed, as "FAILED (Mac suite and Swift warnings)", or "FAILED (Swift warnings unknown)" when the Mac suite passed but its run left no log to read.
 Any Swift warning in the Mac run's log fails the train, as it fails `make check`, by the same rule (`Scripts/agents/swift_warnings.py`): the summary lists each one, and the result those in the files your branch changes.
 The iPhone jobs' logs are not read, since `make check` reads the warnings of the Mac app's builds only.
@@ -175,7 +224,7 @@ The agent's part is the same: one request, one background `wait-for-result.py`.
 What differs is the result.
 Its file in `build/orchestrator/train/results/` carries a line "Run on GitHub" with the run's link, and the log is in the train's folder as `run.log` (the whole `xcodebuild` output) beside `run-summary.txt` (what `summarize` reads).
 The train does not run the iOS census on this Mac: the run builds the iPhone app and its UI tests for the iOS Simulator on GitHub instead.
-Your result lists "iOS errors in files your branch changes" from that build, with the errors themselves (a failed iPhone build is information; it does not change the train's verdict on the tests).
+Your result lists "iOS errors in files your branch changes" from that build, with the errors themselves (a failed iPhone build is information; an iPhone build that did not run fails the train as "FAILED (iPhone build not run)").
 When the run was asked for the iPhone tests, they are a part of the train's verdict, as "FAILED (iPhone tests)" or "FAILED (Mac suite and iPhone tests)".
 The board post says "yours: 0 Mac failures, 1 iPhone failure, 0 compile errors" for a run with iPhone tests, counting the iPhone failures in the classes you asked for.
 When an iPhone job reported nothing, it adds how many of your iPhone classes did not run, or that some may not have (TL92): no failure is then no pass.

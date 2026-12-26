@@ -377,9 +377,9 @@ final class ImportDecisionQueueTests: XCTestCase {
             "Puts the new copy in place of the one already in the library, "
                 + "keeping the existing copy's reading position, bookmarks, and settings."
         )
-        XCTAssertEqual(ImportDecisionChoiceWording.replaceExisting(acrossKinds: false), .replaceExisting)
+        XCTAssertEqual(ImportDecisionChoiceWording.replaceExisting(keeping: .placesAndSettings), .replaceExisting)
         XCTAssertEqual(
-            ImportDecisionChoiceWording.replaceExisting(acrossKinds: true).hint,
+            ImportDecisionChoiceWording.replaceExisting(keeping: .libraryPlace).hint,
             "Puts the new copy in place of the one already in the library, "
                 + "keeping only the existing copy's folder and place on the reading list."
         )
@@ -396,9 +396,9 @@ final class ImportDecisionQueueTests: XCTestCase {
             request: ImportRequest()
         )
 
-        XCTAssertTrue(ImportDecisionWording(for: acrossKinds, position: 1, total: 1, movesToTrash: true).replacesAcrossKinds)
-        XCTAssertFalse(ImportDecisionWording(for: Self.duplicateQuestion(), position: 1, total: 1, movesToTrash: true).replacesAcrossKinds)
-        XCTAssertFalse(ImportDecisionWording(for: Self.originalFileQuestion(), position: 1, total: 1, movesToTrash: true).replacesAcrossKinds)
+        XCTAssertEqual(ImportDecisionWording(for: acrossKinds, position: 1, total: 1, movesToTrash: true).replacingKeeps, .libraryPlace)
+        XCTAssertEqual(ImportDecisionWording(for: Self.duplicateQuestion(), position: 1, total: 1, movesToTrash: true).replacingKeeps, .placesAndSettings)
+        XCTAssertNil(ImportDecisionWording(for: Self.originalFileQuestion(), position: 1, total: 1, movesToTrash: true).replacingKeeps)
     }
 
     /// A request for a working copy TextMouth made itself skips "After
@@ -442,97 +442,13 @@ final class ImportDecisionQueueTests: XCTestCase {
         )
     }
 
-    /// Add from URL's size refusal names a web page as a page and any other
-    /// file as a file (B45). Runs on both Mac and iPhone unit bundles.
-    func testWebFetchSizeRefusalNamesAPageOrAFile() throws {
-        let host = "books.example"
-        XCTAssertEqual(
-            WebFetchError.fetch(.tooLarge(host: host)).message(about: host),
-            "The page at books.example is larger than TextMouth reads."
-        )
-        XCTAssertEqual(
-            WebFetchError.fileTooLarge(host: host).message(about: host),
-            "The file at books.example is larger than TextMouth reads."
-        )
-        let address = try XCTUnwrap(URL(string: "https://\(host)/novel.epub"))
-        let folder = MachineLocalPaths.webDownloads.appendingPathComponent("b45-size", isDirectory: true)
-        var limits = ArchiveLimits.standard
-        limits.freeSpace = { _ in 10 * WebFetcher.maximumFileBytes }
-
-        let pageResponse = try XCTUnwrap(HTTPURLResponse(
-            url: address, statusCode: 200, httpVersion: "HTTP/1.1",
-            headerFields: ["Content-Type": "text/html", "Content-Length": "\(FeedParser.maximumBytes + 1)"]
-        ))
-        if case .admit(_, let overLimit) = WebFetcher.admission(of: pageResponse, savingIn: folder, limits: limits) {
-            XCTAssertNil(overLimit, "a page over the limit uses the feed fetch's page refusal")
-        } else {
-            XCTFail("expected page admission with limit")
-        }
-
-        let fileResponse = try XCTUnwrap(HTTPURLResponse(
-            url: address, statusCode: 200, httpVersion: "HTTP/1.1",
-            headerFields: ["Content-Type": "application/epub+zip", "Content-Length": "\(WebFetcher.maximumFileBytes + 1)"]
-        ))
-        if case .admit(_, let overLimit) = WebFetcher.admission(of: fileResponse, savingIn: folder, limits: limits) {
-            XCTAssertEqual(overLimit as? WebFetchError, .fileTooLarge(host: host))
-        } else {
-            XCTFail("expected file admission with fileTooLarge overLimit")
-        }
-    }
-
-    /// Add from URL's lack-of-room refusal names a known size, and omits
-    /// "(Zero KB)" when the size is unknown and the disk is already inside
-    /// its reserve (B45). Runs on both Mac and iPhone unit bundles.
-    func testWebFetchRoomRefusalOmitsZeroKBWhenSizeIsUnknown() throws {
-        let formatted = ByteCountFormatter.string(fromByteCount: 5_000_000, countStyle: .file)
-        XCTAssertEqual(
-            WebFetchError.noRoom(bytes: 5_000_000).message(about: "x"),
-            "There isn't enough free storage for this file (\(formatted))."
-        )
-        XCTAssertEqual(
-            WebFetchError.noRoom(bytes: nil).message(about: "x"),
-            "There isn't enough free storage for this file."
-        )
-        XCTAssertEqual(
-            WebSourceWording.noRoom(bytes: 0),
-            "There isn't enough free storage for this file."
-        )
-
-        let address = try XCTUnwrap(URL(string: "https://books.example/novel.epub"))
-        let folder = MachineLocalPaths.webDownloads.appendingPathComponent("b45-room", isDirectory: true)
-        var limits = ArchiveLimits.standard
-        limits.freeSpace = { _ in 1_000_000 }
-        limits.freeSpaceReserve = 2_000_000
-
-        let unknownResponse = try XCTUnwrap(HTTPURLResponse(
-            url: address, statusCode: 200, httpVersion: "HTTP/1.1",
-            headerFields: ["Content-Type": "application/epub+zip", "Content-Length": "-1"]
-        ))
-        if case .refuse(let reason) = WebFetcher.admission(of: unknownResponse, savingIn: folder, limits: limits) {
-            XCTAssertEqual(reason as? WebFetchError, .noRoom(bytes: nil))
-        } else {
-            XCTFail("expected immediate noRoom refusal when inside reserve with unknown size")
-        }
-
-        let knownResponse = try XCTUnwrap(HTTPURLResponse(
-            url: address, statusCode: 200, httpVersion: "HTTP/1.1",
-            headerFields: ["Content-Type": "application/epub+zip", "Content-Length": "5000000"]
-        ))
-        if case .refuse(let reason) = WebFetcher.admission(of: knownResponse, savingIn: folder, limits: limits) {
-            XCTAssertEqual(reason as? WebFetchError, .noRoom(bytes: 5_000_000))
-        } else {
-            XCTFail("expected immediate noRoom refusal with known size")
-        }
-    }
-
     // MARK: - What Replacing Keeps, as VoiceOver Reads It
 
     /// What Replace Existing keeps of a text book, and what it does not.
     private static let textKeptWords =
         "Replacing keeps the existing copy's reading position and bookmarks, moved to their words in the new text "
         + "where found, and its settings, folder, and place on the reading list. "
-        + (ThisDevice.isPhone ? "TextMouth saves the edited text in Book Information under Kept Copies. It won’t apply those edits to the new text."
-            : "An edit of its text is kept as a copy beside the new text, not applied.")
+        + "TextMouth saves the edited text in Book Information under Kept Copies. It won’t apply those edits to the new text."
 
     /// What Replace Existing keeps of an audiobook, and what it does not.
     private static let audioKeptWords =

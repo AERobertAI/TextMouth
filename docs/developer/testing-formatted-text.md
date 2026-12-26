@@ -21,7 +21,7 @@ The formatted Book content (FR78) is described in [The formatted Book content](.
   `assertInvariant` holds that each block's text is the reading text at its offsets, and that nothing a person would see or hear lies outside the blocks.
 - The tests that load a page host a real web view in a window (`FormattedTextHostSupport.swift`), and fail rather than wait out their time when a page can't be shown.
 - Some tests print lines that are not log lines, for reading in a train's result:
-  - `FORMATTED_MEASURE`, a line for each of four page sizes (20,000 to 3,400,000 units): the write and load times, a highlight update's median, 95th percentile, and worst time, and the web process's memory.
+  - `FORMATTED_MEASURE`, a line for each of five page sizes (20,000 to 10,000,000 units): the write and load times, a highlight update's median, 95th percentile, and worst time, and the web process's memory.
     `FormattedTextMeasurementTests` runs on GitHub only, so no page of millions of characters loads on this Mac.
     It asserts that each size loads, that its map holds, and that the highlight updates change nothing else in the page, but no time, since a busy runner moves the numbers.
   - `FORMATTED_AX`, from the accessibility tree tests: how many elements and web areas the tree held, and after how many seconds.
@@ -32,7 +32,7 @@ The formatted Book content (FR78) is described in [The formatted Book content](.
   The tree is tested on no machine until FU42 reads it in a Mac UI test.
 - The first responder test for Control-Tab in `FormattedTextCommandsTests` runs only on GitHub because it can move VoiceOver.
 - `FormattedTextVoiceOverUITests` turns VoiceOver on, so no train or suite runs it: [VoiceOver tests on GitHub](testing-voiceover.md#the-formatted-text-tests) says how it is run by hand.
-- `FORMATTED_FOCUS` on the iPhone is logged by no test: the hand test reads it.
+- `FORMATTED_FOCUS` on the iPhone is read by the VoiceOver tests alone.
 - The log lines the app writes (`FORMATTED_RULES_FAILED` and the rest) are in [Logs](../architecture/state/logs.md#log-tags-the-formatted-book-content).
 
 ## Tests of the following settings, parts, and B57
@@ -57,6 +57,28 @@ The classes of the area `formatted` that phase 2 added or grew:
 - `FormattedChapterWriterTests` checks that a window has the part buttons its edges need and the map is as before.
 - `ReaderBookContentTests.testPlayFromVoiceOversPlaceGoesThroughTheReader` runs on GitHub only, since it makes a real reader; it catches the play, so the reader never speaks.
   `PhoneSessionTests` checks that with no formatted text on screen the two-finger double tap plays or pauses as before.
+
+## Tests of one page at a time
+<!-- id: formatted-text-tests-pages; keys: FR95, FormattedTextPagesVoiceOverUITests, FORMATTED_MEASURE, formatted-size, formatted-page-turn, formatted-moves, markdown-corpus, TEXTMOUTH_UI_FORMATTED_WINDOW; src: TextMouthProductionTests/FormattedMarkdownWriterTests.swift, TextMouthProductionTests/FormattedTextFollowTests.swift, TextMouthProductionTests/FormattedTextFollowingTests.swift, TextMouthProductionTests/FormattedTextOwnMarkupTests.swift, TextMouthiOSUITests/FormattedTextPagesVoiceOverUITests.swift, TextMouthiOSUITests/FormattedTextVoiceOverUITests.swift, TextMouthiOSUITests/ReaderUITests.swift -->
+
+- `FormattedMarkdownWriterTests.testThePagesOfEveryDocumentTogetherHoldItsReadingText` cuts every document of `TestData/markdown-corpus/` but the three longest into its pages, and into made-up ones, and holds that together they show its reading text once.
+- `FormattedTextOwnMarkupTests` holds the same for a book's own document in a real web view, and that lists keep their numbers and links find their page.
+- `FormattedTextFollowTests` holds the rules, and `FormattedTextFollowingTests` the coordinator's: turns, the next chapter, a changed choice, a book read again, and where a skip lands.
+  `PageNavigationTests` and `GoToPageTests` hold which commands take VoiceOver along, and `ReaderBookContentTests` that VoiceOver on a control isn't in the text.
+- `ReaderUITests` chooses Page on the iPhone and turns one; no test opens the Mac's Show Text By in a real menu bar.
+- `FormattedTextPagesVoiceOverUITests` and, in the same file, `FormattedTextSkipsVoiceOverUITests` turn VoiceOver on, so they run only when sent by hand: whether VoiceOver stays put as speech turns pages, and whether it goes along with Go to Page, Next page, Previous page, and skips.
+  The Mac has no such test.
+  After each command the log has, with the seconds since its last press, VoiceOver's words and the app's own lines on where it sent VoiceOver and where that landed.
+  The test holds them to each other: VoiceOver stands where the app sent it, landed there once, and said that paragraph and no other.
+  It was there already only if its words before the command were that paragraph's: then it lands nowhere and doesn't say the paragraph again, and a paused skip says the sentence.
+  On a page that has just come in, a landing the app isn't told of is counted and is no failure, since VoiceOver says the paragraph.
+  A try whose key reached the app twice (Q75) is left out and counted.
+  With Play from VoiceOver's place on, each swipe must tell the app its paragraph; the two-finger double tap itself is a hand check.
+  After a wrong try the next ones are still judged by where the speech is, so each failure in the list is one of its own.
+- What a whole book in one page would cost is measured by two tests:
+  - `FormattedTextMeasurementTests` (`FORMATTED_MEASURE`, above), in time and memory;
+  - `FormattedTextVoiceOverUITests` (`VOPROBE formatted-size`), in VoiceOver's moves through 20,000, 200,000, and 1,000,000 characters.
+    It raises the length of a page with `TEXTMOUTH_UI_FORMATTED_WINDOW`, which only a sandboxed launch of the iPhone's debug build reads.
 
 ## Tests of the paragraph marked as current
 <!-- id: formatted-text-tests-current-mark; keys: B58, aria-current, marksSpokenBlock, restingChanged, currentBlocks, hostFormattedReader, run loop, B22; src: TextMouthProductionTests/FormattedTextFollowTests.swift, TextMouthProductionTests/FormattedTextScriptTests.swift, TextMouthProductionTests/FormattedTextHostSupport.swift, TextMouthProductionTests/ReaderBookContentTests.swift, TextMouthProductionTests/RunLoopWaiting.swift -->

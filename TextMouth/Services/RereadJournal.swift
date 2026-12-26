@@ -121,9 +121,11 @@ struct RereadJournal: Sendable {
     /// still using (`inUse`), newest first by `record.takenAt` (ties by
     /// folder name): of two for one book, undoing the older first would put
     /// its text back over an edit saved between them. A folder whose record
-    /// is missing or cannot be read was left before anything of its book was
-    /// replaced, and is removed. A missing `folder` holds no journals, and
-    /// files in it that are not folders are left alone.
+    /// is certainly missing was left before anything of its book was
+    /// replaced, and is removed. One whose record is there but cannot be
+    /// read now stays for a later launch: it may hold the only copy of the
+    /// text a stopped re-read replaced (B253). A missing `folder` holds no
+    /// journals, and files in it that are not folders are left alone.
     static func leftovers(in folder: URL = MachineLocalPaths.rereadJournals) -> [RereadJournal] {
         let fileManager = FileManager.default
         guard let entries = try? fileManager.contentsOfDirectory(
@@ -139,8 +141,10 @@ struct RereadJournal: Sendable {
             if let data = try? Data(contentsOf: recordURL(in: journalFolder)),
                let record = try? JSONDecoder().decode(Record.self, from: data) {
                 finished.append(RereadJournal(folder: journalFolder, record: record))
-            } else {
+            } else if MaintenanceFileAccess.live.isGone(recordURL(in: journalFolder)) {
                 try? fileManager.removeItem(at: journalFolder)
+            } else {
+                DiagnosticLog.event(.storage, "\(logTag): a journal's record can't be read now, so the journal stays")
             }
         }
         return finished.sortedStably {
@@ -207,7 +211,7 @@ struct RereadJournal: Sendable {
                     DiagnosticLog.event(
                         .storage, "\(Self.logTag): \(book.title): left the current text in place, earlier text kept as \(copy.lastPathComponent)"
                     )
-                    VoiceOverAnnouncer.announce(SentenceWording.labelled(book.title, BookTextEditWording.earlierTextKept(copy)))
+                    VoiceOverAnnouncer.announce(SentenceWording.labelled(book.title, KeptCopyWording.kept))
                 }
                 finish()
                 return .whole

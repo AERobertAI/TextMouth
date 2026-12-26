@@ -364,8 +364,10 @@ enum BrailleTranslator {
         checksMacTable: Bool,
         measure: RunMeasure? = nil
     ) throws -> [EmphasizedText] {
-        let isBritish = try requireOfferedTable(table).isContractedBritish && direction == .brailleToPrint
-        let table = isBritish ? BrailleTableGuess.ebaeTableID : table
+        let offered = try requireOfferedTable(table)
+        let ebaeTable = direction == .brailleToPrint ? offered.ebaeTableID : nil
+        let isBritish = ebaeTable != nil
+        let table = ebaeTable ?? table
         #if os(iOS)
         // The iPhone translates in its own process, with no files (DR34).
         return try translateInProcess(texts, table: table, direction: direction, isBritish: isBritish)
@@ -660,7 +662,8 @@ enum BrailleTranslator {
 
     /// `text`'s scalars as the helper takes them: every line break (CR LF as
     /// one, CR, LF, U+0085, U+2028, U+2029) one word break, NUL removed, and
-    /// in braille an ASCII space the blank cell too. `emphasis` keeps each
+    /// in braille an ASCII space the blank cell too; in print also without the
+    /// characters nobody sees (`isInvisible(_:after:)`). `emphasis` keeps each
     /// remaining scalar's emphasis in step (a break takes its line break's;
     /// a CR LF's, its CR's), or is empty when the text has none.
     static func prepared(
@@ -685,6 +688,8 @@ enum BrailleTranslator {
                 kept = direction.inputBreak
             case 0x20 where direction == .brailleToPrint:
                 kept = BrailleCells.blank
+            case _ where direction == .printToBraille && isInvisible(scalar, after: scalars.last):
+                continue
             default:
                 kept = scalar
             }
@@ -692,6 +697,26 @@ enum BrailleTranslator {
             if text.hasEmphasis { emphasis.append(text.emphasis[index]) }
         }
         return (scalars, emphasis)
+    }
+
+    /// Whether `scalar` shows nothing in print, after `previous`: the marks of
+    /// the direction of the text, the hyphen of a word that isn't divided, the
+    /// word joiner, a byte order mark, and the selectors of a picture's look.
+    /// liblouis's tables have no rule for most, and an export had the code of
+    /// each, `'\x200e'`, or a hyphen inside a word (B172). The joiners and the
+    /// space of no width stay after a letter of a writing that uses them, as
+    /// Persian, the Indic ones, and Thai do; others have them by accident.
+    private static func isInvisible(_ scalar: Unicode.Scalar, after previous: Unicode.Scalar?) -> Bool {
+        switch scalar.value {
+        case 0xAD, 0x61C, 0x200E, 0x200F, 0x202A...0x202E, 0x2060, 0x2066...0x2069, 0xFE00...0xFE0F, 0xFEFF:
+            return true
+        case 0x200B...0x200D:
+            // Before Armenian, all are Latin, Greek, or Cyrillic; punctuation is from U+2000.
+            guard let previous else { return true }
+            return previous.value < 0x530 || (0x2000...0x206F).contains(previous.value)
+        default:
+            return false
+        }
     }
 
     /// The string of `scalars`.

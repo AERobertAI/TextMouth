@@ -430,6 +430,14 @@ final class PhoneFileEditorHub: ObservableObject {
     /// by doing nothing.
     private var isOpening = false
 
+    /// Whether the cleanup rules are being read for the editor.
+    private var isReadingCleanupRules = false
+
+    /// Whether the editor holds the cleanup rules, or is about to. Its Save
+    /// writes their whole file, so no other device's rules may come into the
+    /// file meanwhile (FR117).
+    var holdsCleanupRules: Bool { isReadingCleanupRules || screen?.document.kind == .cleanupRules }
+
     /// An editor with nothing open. The app uses `shared`; tests make their
     /// own.
     init() {}
@@ -509,6 +517,8 @@ final class PhoneFileEditorHub: ObservableObject {
     func editCleanupRules(
         _ load: @MainActor () async -> Result<PhoneFileEditorDocument, PhoneFileEditorRefusal> = { await PhoneCleanupRulesEditing.open() }
     ) async -> String? {
+        isReadingCleanupRules = true
+        defer { isReadingCleanupRules = false }
         switch await load() {
         case .failure(let refusal):
             return refusal.message

@@ -103,6 +103,22 @@ class ListSenderTests(remote_case.RemoteTestCase):
         outcome = self.send()
         self.assertEqual((outcome["done"]["a"]["verdict"], len(self.asked)), ("FAILED", 1))
 
+    def test_a_no_simulator_part_is_sent_again_once_and_its_second_result_replaces_it(self):
+        # TL103: a part that ended NO SIMULATOR tested nothing, so the next run asks for it once more.
+        self.github(("failure", [job(1)], {**part("a", "NO SIMULATOR"), **part("b"), **part("c")}),
+                    ("success", [], part("a", "PASSED")))
+        outcome = self.send()
+        self.assertEqual(self.asked, [["a", "b", "c"], ["a"]])
+        self.assertEqual((outcome["done"]["a"]["verdict"], outcome["missing"], len(outcome["runs"])), ("PASSED", [], 2))
+
+    def test_a_part_that_meets_no_simulator_twice_stops_and_stays_no_simulator(self):
+        # TL103: a second NO SIMULATOR stays as it is, so nothing loops forever.
+        self.github(("failure", [job(1)], {**part("a", "NO SIMULATOR"), **part("b"), **part("c")}),
+                    ("failure", [job(1)], part("a", "NO SIMULATOR")))
+        outcome = self.send()
+        self.assertEqual(self.asked, [["a", "b", "c"], ["a"]])
+        self.assertEqual((outcome["done"]["a"]["verdict"], outcome["missing"], len(outcome["runs"])), ("NO SIMULATOR", [], 2))
+
     def test_as_long_as_no_mac_is_free_the_list_is_sent_again_up_to_its_limit(self):
         self.github(("failure", [job(1, lost=True), job(2, lost=True)], {}))
         outcome = self.send()
@@ -173,15 +189,17 @@ class ListSenderTests(remote_case.RemoteTestCase):
 
     def test_the_versions_of_the_app_that_a_part_measures_go_along_so_that_the_macs_can_fetch_them(self):
         self.asked = []
-        app = self.commit("App/New.swift")
+        app, beside = self.commit("App/New.swift"), self.commit("App/Beside.swift")
 
-        def pushed(commit):
-            """What would be pushed for a part that measures `commit`, with its parents."""
-            request = {"a_place": {"candidates": [{"name": "new", "commit": commit}]}}
+        def pushed(commit, **versions):
+            """What would be pushed for a part that measures `commit`, and `versions` beside it, with its parents."""
+            request = {"a_place": {"candidates": [{"name": "new", "commit": commit}], "versions": versions}}
             made = github_run.commit_with_request(self.repo, self.head, {"list": [{"name": "sheets", "kind": "voiceover", "request": request}]}, "run")
             return self.git("rev-list", "--parents", "-n", "1", made).split()
 
         self.assertEqual(pushed(app)[1:], [self.head, app])
+        # A version beside it that was only on this Mac was never built, and its 12 windows told nothing (B249).
+        self.assertEqual({*pushed(app, other=beside)[1:]}, {self.head, app, beside})
         with self.assertRaisesRegex(github_run.RemoteFailure, "rev-parse failed"):
             pushed("0" * 40)
 

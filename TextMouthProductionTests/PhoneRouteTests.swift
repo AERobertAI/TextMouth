@@ -4,6 +4,16 @@ import XCTest
 /// `PhoneRoute`: the reader's screen is on the navigation stack at most once,
 /// so that Back never lands on the screen it left.
 final class PhoneRouteTests: XCTestCase {
+    /// A folder's screen comes with each of its parents under it (FU28), and the Library's top needs no screen.
+    func testShowingAFolderStacksItsParents() {
+        XCTAssertEqual(PhoneRoute.showingFolder("Novels"), [.folder(path: "Novels")])
+        XCTAssertEqual(
+            PhoneRoute.showingFolder("Novels/Sea Stories"),
+            [.folder(path: "Novels"), .folder(path: "Novels/Sea Stories")]
+        )
+        XCTAssertEqual(PhoneRoute.showingFolder(""), [])
+    }
+
     /// From the Library or a folder, the reader's screen is pushed.
     func testTheReadersScreenIsPushed() {
         XCTAssertEqual(PhoneRoute.showingReader(on: []), [.reader])

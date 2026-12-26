@@ -213,7 +213,7 @@ final class TranscriptEditTests: XCTestCase {
         XCTAssertFalse(PackageFileNames.isPackageContentName(copy.lastPathComponent))
         XCTAssertTrue(StoreBackup.isLeftOut(copy.lastPathComponent))
         let heard = await eventuallyHolds {
-            announcements.messages.contains(SentenceWording.labelled(book.title, BookTextEditWording.earlierTextKept(copy)))
+            announcements.messages.contains(SentenceWording.labelled(book.title, KeptCopyWording.kept))
         }
         XCTAssertTrue(heard)
     }

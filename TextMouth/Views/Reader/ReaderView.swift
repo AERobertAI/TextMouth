@@ -77,6 +77,8 @@ struct ReaderView: View {
                     .accessibilityLabel(ReaderViewWording.loading(title: viewModel.book.title))
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
             } else if let error = viewModel.loadErrorMessage {
+                // The conversion that such a load may need (FR118).
+                ReaderConversionStrip(reader: viewModel)
                 ReaderLoadFailureView(message: error)
             } else {
                 // The book's title, the heading being read, and its number.
@@ -89,6 +91,11 @@ struct ReaderView: View {
 
                 // The book's text: plain, formatted, or hidden (FR78).
                 ReaderBookContent(viewModel: viewModel)
+
+                // The conversion Play waits for, with Cancel, while there is
+                // one (FR118). SwiftUI gives Escape to the first control that
+                // asks for it, so an open Go To panel, above, comes first.
+                ReaderConversionStrip(reader: viewModel)
 
                 Divider()
 
@@ -408,9 +415,6 @@ struct ReaderBookContent: View {
     let viewModel: ReaderViewModel
     /// The settings, observed so every open reader follows a switch at once.
     @ObservedObject private var settingsViewModel: SettingsViewModel
-    /// Whether VoiceOver is on the plain text area: read before a switch,
-    /// and set after one to bring VoiceOver to the plain text.
-    @AccessibilityFocusState private var plainTextHasFocus: Bool
     /// Whether the text a switch is about to show takes focus, because the
     /// text it replaces had it.
     @State private var newTextTakesFocus = false
@@ -476,12 +480,11 @@ struct ReaderBookContent: View {
     /// formatted text owes it.
     private var plainText: some View {
         ReaderTextArea(viewModel: viewModel)
-            .accessibilityFocused($plainTextHasFocus)
             .onAppear {
                 guard newTextTakesFocus else { return }
                 newTextTakesFocus = false
                 // On the next turn, when the area is in the window's tree.
-                DispatchQueue.main.async { plainTextHasFocus = true }
+                DispatchQueue.main.async { bringVoiceOverToPlainText() }
             }
     }
 
@@ -520,12 +523,32 @@ struct ReaderBookContent: View {
         if let window = viewModel.hostWindow, VoiceOverLanding.shared.isLeavingText(in: window) { return false }
         #endif
         switch shownMode {
-        case .plain: return plainTextHasFocus
+        case .plain: return voiceOverIsInPlainText
         // A focus that waits for a loading page counts: the person asked
         // for focus in the text (B57).
         case .formatted: return viewModel.formattedText.map { $0.focusIsInView() || $0.owesFocus } ?? false
         case .hidden: return false
         }
+    }
+
+    /// Whether VoiceOver is in the plain text. It lands on the text inside
+    /// the scroll area, never on the area itself, so whether the area has it
+    /// was always answered no, and Control-Tab never led to Play (B249).
+    private var voiceOverIsInPlainText: Bool {
+        #if os(macOS)
+        return viewModel.hostWindow.map { VoiceOverLanding.shared.isInside(ReaderTextArea.accessibilityID, in: $0) } ?? false
+        #else
+        return false
+        #endif
+    }
+
+    /// Brings VoiceOver to the plain text, by the app's own request. SwiftUI's
+    /// focus state brought it too, and had it say "1 updated item" (B243).
+    private func bringVoiceOverToPlainText() {
+        #if os(macOS)
+        guard let window = viewModel.hostWindow else { return }
+        VoiceOverLanding.shared.move(toElement: ReaderTextArea.accessibilityID, in: window)
+        #endif
     }
 
     /// Control-Tab (`ShortcutAction.moveBetweenContentAndControls`): from
@@ -546,7 +569,7 @@ struct ReaderBookContent: View {
         case .intoFormattedText:
             viewModel.formattedText?.focusLastOrSpokenBlock()
         case .intoPlainText:
-            plainTextHasFocus = true
+            bringVoiceOverToPlainText()
         case .sayHidden:
             VoiceOverAnnouncer.announce(BookContentWording.contentIsHidden, from: viewModel.hostWindow)
         }
@@ -585,6 +608,9 @@ struct ReaderTextArea: View {
         InterfaceText.line("readerTextArea.accessibilityLabel", "Book content")
     }
 
+    /// The scroll area's accessibility identifier, by which VoiceOver is known to be in the text and is brought to it.
+    nonisolated static let accessibilityID = "book-plain-text"
+
     var body: some View {
         let _ = ViewBodyCounter.record("ReaderTextArea")
         ScrollView {
@@ -605,6 +631,7 @@ struct ReaderTextArea: View {
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .accessibilityLabel(Self.accessibilityLabel)
+        .accessibilityIdentifier(Self.accessibilityID)
     }
 
     /// The paused reader's text, which can be selected and copied.
@@ -714,6 +741,7 @@ struct ReaderPanelSheets: ViewModifier {
             }
             .sheet(isPresented: $panels.bookInfo) {
                 ReaderBookInfoSheet(viewModel: viewModel)
+                    .offeringKeptCopies(of: viewModel.book, in: viewModel.libraryViewModel)
             }
             .sheet(isPresented: $panels.voice) {
                 BookVoicePickerView(viewModel: viewModel)
@@ -797,15 +825,16 @@ struct ReaderBookInfoSheet: View {
             MetadataEditorView(
                 metadata: metadata,
                 isEPUB: viewModel.book.format == .epub,
-                handEdits: viewModel.book.handEdits,
+                editedByHand: viewModel.book.fieldsEditedByHand,
                 onSave: { edited, opened, writeToFile in
                     viewModel.saveEPUBMetadata(edited, openedAs: opened, writeToFile: writeToFile)
                 }
             )
+            .countingPictures(of: viewModel.book)
         } else if let audioMeta = viewModel.audioMetadata {
             MetadataEditorView(
                 audioMetadata: audioMeta,
-                handEdits: viewModel.book.handEdits,
+                editedByHand: viewModel.book.fieldsEditedByHand,
                 book: viewModel.book,
                 onSave: { edited, opened in
                     viewModel.saveAudioMetadata(edited, openedAs: opened)
@@ -1667,6 +1696,10 @@ struct BookInfoBar: View {
         case time
     }
 
+    /// Whether Go to Page… was asked for from inside formatted text, where a
+    /// jump then takes VoiceOver back (`ReaderViewModel.returnIntoText()`).
+    @State private var pageAskedFromText = false
+
     var body: some View {
         let _ = ViewBodyCounter.record("BookInfoBar")
         VStack(spacing: 0) {
@@ -1684,7 +1717,10 @@ struct BookInfoBar: View {
                 JumpToPagePanel(
                     viewModel: viewModel,
                     focusRequests: viewModel.goToPageRequests,
-                    onJump: { expandedPanel = nil },
+                    onJump: {
+                        expandedPanel = nil
+                        if pageAskedFromText { viewModel.returnIntoText() }
+                    },
                     onCancel: { expandedPanel = nil }
                 )
                 .transition(.opacity.combined(with: .move(edge: .top)))
@@ -1702,6 +1738,8 @@ struct BookInfoBar: View {
         // Go to Page… (PG03): opens the page panel, and never closes it; a
         // request made while it is open puts the keyboard back in its field.
         .onChange(of: viewModel.goToPageRequests) { _, _ in
+            // Asked again from the open panel, it still came from the text.
+            if expandedPanel != .page { pageAskedFromText = viewModel.formattedText?.holdsListener == true }
             withAnimation(.easeInOut(duration: 0.15)) { expandedPanel = .page }
         }
         // A book that no longer has pages to move by has no page panel to
@@ -1816,6 +1854,7 @@ struct BookInfoBar: View {
     /// Mutual-exclusion expand/collapse with a small animation. Tapping
     /// the same panel that's already open collapses it.
     private func togglePanel(_ panel: ExpandedPanel) {
+        pageAskedFromText = false
         withAnimation(.easeInOut(duration: 0.15)) {
             if expandedPanel == panel {
                 expandedPanel = nil

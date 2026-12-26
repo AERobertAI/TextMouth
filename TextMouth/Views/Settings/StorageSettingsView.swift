@@ -401,10 +401,9 @@ enum StorageSettingsWording {
 
     /// What the question before Redo Text Extraction says, in a library
     /// where `editedBooks` books hold text the listener changed with Edit
-    /// Text (`LibraryViewModel.editedBooksRedoReplaces`): the work replaces
-    /// it, and TextMouth keeps a copy of it in the book's package. The Mac's
-    /// question names the package. The iPhone names the list and ends
-    /// with what pauses the work there.
+    /// Text (`LibraryViewModel.editedBooksRedoReplaces(access:)`): the work replaces
+    /// it, and TextMouth keeps a copy of it, which Kept Copies lists. The
+    /// iPhone's question ends with what pauses the work there.
     /// - Parameter isPhone: Which app asks; a test passes each.
     static func redoMessage(editedBooks: Int, isPhone: Bool = ThisDevice.isPhone) -> String {
         var sentences = [
@@ -414,12 +413,7 @@ enum StorageSettingsWording {
         if editedBooks > 0 {
             // Translators: Sentence of the Redo Text Extraction question, said when the user changed the text of some books. Edit Text is the name of the command they used; write it as that command is written in your language. %lld is how many books. A sentence follows that says whether the changes can be had back.
             sentences.append(InterfaceText.line("storageSettings.redoMessage.edited", "The changes you made with Edit Text in \(number: editedBooks) books are replaced by the text of the books' files."))
-            if isPhone {
-                sentences.append(KeptCopyWording.keeps)
-            } else {
-                // Translators: Sentence of the Mac's Redo Text Extraction question, after the one saying that the user's own changes to books' text are replaced. A book's package is the folder in which TextMouth keeps the book.
-                sentences.append(InterfaceText.line("storageSettings.redoMessage.copies", "A copy of each changed text is kept in its book's package."))
-            }
+            sentences.append(KeptCopyWording.keeps)
         }
         // Translators: Last sentence of the Redo Text Extraction question.
         sentences.append(InterfaceText.line("storageSettings.redoMessage.positions", "Reading positions are kept, but character offsets may shift slightly if the text changes."))
@@ -1228,8 +1222,10 @@ private struct StorageExtractionRows: View {
 
     var body: some View {
         Button(StorageSettingsWording.redoExtractionTitle) {
-            editedBooks = library.editedBooksRedoReplaces
-            asking = true
+            Task {
+                editedBooks = await library.editedBooksRedoReplaces()
+                asking = true
+            }
         }
         .disabled(extraction.isExtracting || isMovingLibrary)
         .accessibilityLabel(StorageSettingsWording.redoExtractionLabel)

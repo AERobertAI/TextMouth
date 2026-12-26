@@ -226,7 +226,7 @@ FileImportService adopts the title and author through MOBIParser.readMetadata, w
 - MOBIText, MOBIIndex, MOBIHuffman, and KF8Layout follow foliate-js's mobi.js (MIT) closely; its licence ships in the app (see [Third-party code](../../developer/third-party-code.md)).
 
 ## FictionBook
-<!-- id: fictionbook; keys: FMT26, .fb2, FictionBookParser, com.textmouth.fb2, PreparedBook, encoding declaration, notes, sections; src: TextMouth/Parsers/FictionBookParser.swift, TextMouth/Parsers/FictionBookContentReader.swift, TextMouth/Parsers/MOBIParser.swift, TextMouth/Parsers/BookFormat.swift, TextMouth/Services/FileImportService.swift, TextMouth/Services/MarkdownCacheService.swift, TextMouth/Services/Web/WebContentType.swift, TextMouthModuleTests/FictionBookReaderTests.swift, TextMouthProductionTests/FictionBookImportTests.swift -->
+<!-- id: fictionbook; keys: FMT26, .fb2, FictionBookParser, com.textmouth.fb2, encoding declaration, notes, wrong closing tags, FB2_TAGS_MENDED; src: TextMouth/Parsers/FictionBookParser.swift, TextMouth/Parsers/FictionBookContentReader.swift, TextMouth/Parsers/FictionBookTags.swift, TextMouth/Parsers/MOBIParser.swift, TextMouth/Parsers/BookFormat.swift, TextMouth/Services/FileImportService.swift, TextMouth/Services/MarkdownCacheService.swift, TextMouth/Services/Web/WebContentType.swift, TextMouthModuleTests/FictionBookReaderTests.swift, TextMouthProductionTests/FictionBookImportTests.swift -->
 
 - The format: `BookFormat.fictionBook` (FMT26), extension fb2, a type the app imports as `com.textmouth.fb2`.
   A `.fb2.zip` is an archive of one book, opened as every archive of books is.
@@ -240,6 +240,10 @@ FileImportService adopts the title and author through MOBIParser.readMetadata, w
 - What marks a note is left out: a link of the type `note` whose words are a mark, and a link inside the book in brackets.
 - The series has no place in the library, so the first chapter names it below the title.
 - `withoutOutdatedDeclaration` blanks an XML declaration that names another encoding when the bytes are valid UTF-8 with letters past ASCII, since a converted book may keep its old one.
-- A damaged, unsafe, or too deeply nested file (`PortableXMLDocument.maximumDepth`) is `EPUBParserError.damagedFile` or `.unsafeFile`, naming the book's file.
+- A damaged or too deeply nested file (`PortableXMLDocument.maximumDepth`) is `FictionBookError.damaged`, with the parser's reason, and an unsafe one `EPUBParserError.unsafeFile`.
+- A damaged file is read once more with its closing tags put right (`FictionBookTags.mended`, FU84), logging `FB2_TAGS_MENDED`.
+  Only closing tags are added, exchanged, or taken out, and a lone `&` or `<` is read as itself where it can be nothing else (`XMLTagScanner.escapingLoneSigns(in:)`, FU111), so no word is lost or doubled.
+  A chapter, a note, an annotation, a date, a cover, and any other fact of the description end where the next one begins, so a missing end hides no language or cover and takes in nothing else.
+  Where it isn't clear what a tag was meant to end, as in a file that breaks off, the book is refused with the reason.
 - The metadata read keeps the publisher, year, ISBN, language, and identifier as an EPUB's are (`EPUBMetadata`), and stops where the text begins.
 - Servers agree on no MIME type, so `WebContentType` takes any type that says FB2, but not FictionBook 3.

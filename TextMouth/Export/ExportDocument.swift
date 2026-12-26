@@ -1,5 +1,6 @@
 import Foundation
 import TextMouthBase
+import TextMouthParsers
 
 // MARK: - The Document Every Text Writer Reads (FMT18)
 
@@ -125,7 +126,7 @@ package struct ExportContentsItem: Equatable, Sendable {
 // MARK: - The Book
 
 /// What an exported document says of its book besides its text: the title,
-/// author, and language that writers put in their metadata.
+/// author, language, and series that writers put in their metadata.
 package struct ExportBookDetails: Equatable, Sendable {
     /// The book's title, as the library lists it.
     package var title: String
@@ -139,14 +140,25 @@ package struct ExportBookDetails: Equatable, Sendable {
     /// file an identifier (EPUB) derives it from, so the same book exported
     /// twice has the same one; nil for details made without a book.
     package var identifier: UUID?
+    /// The series the book belongs to, or nil when the library knows none
+    /// (FU100). Only an EPUB has a place for it.
+    package var series: String?
+    /// The book's number in that series as the library shows it, such as
+    /// "2.5", or nil without one.
+    package var seriesNumber: String?
 
     /// The details given, as they are: a test's, or a caller's that has
     /// already checked them.
-    package init(title: String, author: String? = nil, language: String? = nil, identifier: UUID? = nil) {
+    package init(
+        title: String, author: String? = nil, language: String? = nil, identifier: UUID? = nil,
+        series: String? = nil, seriesNumber: String? = nil
+    ) {
         self.title = title
         self.author = author
         self.language = language
         self.identifier = identifier
+        self.series = series
+        self.seriesNumber = seriesNumber
     }
 
     /// The longest language tag accepted, in characters.
@@ -407,10 +419,38 @@ package struct ExportList: Equatable, Sendable {
     package var depth: Int
     /// The items, in order.
     package var items: [ExportListItem]
+
+    /// Each item's number, counted on from `start` and from each item that
+    /// has a number of its own (wrapping, never trapping).
+    package var numbers: [Int] {
+        var next = start
+        return items.map { item in
+            let number = item.number ?? next
+            next = number &+ 1
+            return number
+        }
+    }
+
+    /// Takes the items of `next` as more of this list's own when it is the
+    /// next part of the same numbered list (`NumberedListParts`), and says so.
+    package mutating func join(_ next: ExportList) -> Bool {
+        // Where the part written last begins, and how long it is.
+        let part = items.lastIndex { $0.number != nil } ?? 0
+        let count = items.count - part
+        guard isOrdered, next.isOrdered, count > 0, !next.items.isEmpty,
+              NumberedListParts.goesOn(at: next.start, afterItems: count) else { return false }
+        let following = (items[part].number ?? start) &+ count
+        items += next.items
+        if next.start != following { items[part + count].number = next.start }
+        return true
+    }
 }
 
 /// One item of a list.
 package struct ExportListItem: Equatable, Sendable {
+    /// The number of an item of an ordered list that does not have the one
+    /// after the item before it; nil for every other item.
+    package var number: Int?
     /// The item's blocks, in order: its paragraphs, and any list inside it.
     package var blocks: [ExportBlock]
 

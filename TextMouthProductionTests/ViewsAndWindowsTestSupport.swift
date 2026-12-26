@@ -71,6 +71,21 @@ class SilentTestWindow: NSWindow {
         }
         closesRefused += 1
     }
+
+    /// Whether the window answers a command to cancel as a SwiftUI sheet's
+    /// own window does, which closes the sheet and asks no button: what
+    /// Escape comes to in a text field that keeps it from nobody (B256).
+    var closesOnCancel = false
+
+    /// The commands to cancel that would have closed the sheet.
+    private(set) var cancelsTaken = 0
+
+    /// Counts a command to cancel in a window that `closesOnCancel`. An
+    /// ordinary window's is left to AppKit, which asks the buttons.
+    override func cancelOperation(_ sender: Any?) {
+        guard closesOnCancel else { return super.cancelOperation(sender) }
+        cancelsTaken += 1
+    }
 }
 
 /// The last responder in a `SilentTestWindow`'s chain, after the window: a
@@ -112,6 +127,11 @@ private final class SilentChainEnd: NSResponder {
 /// front of the user or move VoiceOver. A key no view takes in it makes no
 /// sound (`SilentTestWindow`).
 final class OffscreenTestWindow: SilentTestWindow {
+    /// Whether the window says that it is the key window, which off screen it never is: for a view that does something only in the window the
+    /// person works in, as the formatted text takes the keyboard for a page that has just loaded.
+    var saysItIsKey = false
+    override var isKeyWindow: Bool { saysItIsKey || super.isKeyWindow }
+
     override func makeKeyAndOrderFront(_ sender: Any?) {}
     override func orderFront(_ sender: Any?) {}
     override func orderFrontRegardless() {}

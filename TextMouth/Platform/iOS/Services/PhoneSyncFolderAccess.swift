@@ -126,9 +126,9 @@ struct PhoneSyncFolderAccess: SyncFolderAccess {
         }
     }
 
-    func copyIn(_ local: URL, to file: URL) throws {
+    func copyIn(_ local: URL, to file: URL, replacing: Bool) throws {
         do {
-            try plain.copyIn(local, to: file)
+            try plain.copyIn(local, to: file, replacing: replacing)
         } catch {
             throw Self.problem(for: error, missing: .folderMissing)
         }

@@ -32,6 +32,14 @@ struct FormattedTextArea: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         // The question a pressed web link asks (FR78's phase 4).
         .formattedTextLinkQuestion(of: coordinator)
+        // View > Show Text By (FR95): VoiceOver reads the menu's item, so
+        // nothing more is said.
+        .onReceive(NotificationCenter.default.publisher(for: .showBookContentBy)) { notification in
+            guard viewModel.acceptsCommand(notification),
+                  let name = notification.userInfo?[FormattedTextScope.userInfoKey] as? String,
+                  let scope = FormattedTextScope(rawValue: name) else { return }
+            viewModel.showFormattedText(by: scope)
+        }
         .onAppear {
             coordinator.follow(viewModel)
             if takesFocus { coordinator.focusSpokenBlock() }
@@ -48,14 +56,17 @@ enum ReaderControlsFocus {
     /// its view marks for VoiceOver's focus (`voiceOverFocusID`,
     /// `PlaybackControlsView`).
     ///
-    /// The window's text gives up the keyboard first: SwiftUI draws Play
+    /// A formatted text gives up the keyboard first: SwiftUI draws Play
     /// itself, so Play may be no view to hand the keyboard to, and a web
     /// view left as first responder would go on counting as holding focus
     /// (`FormattedTextView.holdsFocus`) and never follow the speech again.
     /// The reader's keys still work: the app's key monitor takes them
     /// whatever the first responder is.
+    ///
+    /// A plain text never has the keyboard, so Play, or another control that
+    /// has it, keeps it. From there VoiceOver has yet to follow (B249).
     static func place(in window: NSWindow) {
-        window.makeFirstResponder(nil)
+        if FormattedTextView.webView(holding: window.firstResponder) != nil { window.makeFirstResponder(nil) }
         VoiceOverLanding.shared.moveToMarkedElement(in: window, leavesText: true)
     }
 }
@@ -70,6 +81,7 @@ struct FormattedTextView: NSViewRepresentable {
 
     func makeNSView(context: Context) -> WKWebView {
         let webView = coordinator.webView
+        coordinator.voiceOverIsElsewhere = { [weak webView] in Self.voiceOverIsOutside(webView) }
         coordinator.focusIsInView = { [weak webView] in Self.holdsFocus(webView) }
         coordinator.takeKeyboardFocus = { [weak webView] in
             guard let webView else { return }
@@ -91,6 +103,22 @@ struct FormattedTextView: NSViewRepresentable {
         return responder === view || responder.isDescendant(of: view)
     }
 
+    /// Whether VoiceOver is on something of `view`'s window outside `view`,
+    /// such as Skip Forward: its own keys take it there, and can leave the
+    /// keyboard in `view`.
+    ///
+    /// Only an element of this window says so. AppKit knows none of a page's
+    /// own elements, and as VoiceOver lands on one it names another of the
+    /// app's: in the runs of December 24 mostly a title-bar button of the
+    /// Library's window, at times that window's whole content. So a landing
+    /// in another window, or on a view that holds `view`, doesn't show that
+    /// VoiceOver has left the page; the keyboard says where it is then.
+    static func voiceOverIsOutside(_ view: NSView?) -> Bool {
+        guard let view, let window = view.window, let landed = VoiceOverLanding.shared.element(in: window) else { return false }
+        guard let landed = landed as? NSView else { return true }
+        return !landed.isDescendant(of: view) && !view.isDescendant(of: landed)
+    }
+
     /// The view that holds the keyboard in `view`'s window, when it is a
     /// view outside `view`; nil when the window itself holds it, or `view`,
     /// or a view inside `view` (`holdsFocus`).
@@ -102,16 +130,22 @@ struct FormattedTextView: NSViewRepresentable {
     /// Whether a Return pressed while `responder` has the keyboard is the
     /// formatted text's: `responder` is a formatted text's web view, or one
     /// of WebKit's views inside it, and the page's focus is on Previous part,
-    /// Next part, or a web link, which WebKit presses with Return
+    /// Next part (or Previous page, Next page), or a web link, which WebKit
+    /// presses with Return
     /// (`FormattedTextCoordinator.pageTakesReturn`). The app's key monitor
     /// then leaves Return to the page (`KeyboardShortcutManager`), though
     /// Open Selected Book has it in every other place.
     static func takesReturn(_ responder: NSResponder?) -> Bool {
+        (webView(holding: responder)?.navigationDelegate as? FormattedTextCoordinator)?.pageTakesReturn == true
+    }
+
+    /// The web view that `responder` is, or is inside of; nil when it is
+    /// anything else, or nothing.
+    static func webView(holding responder: NSResponder?) -> WKWebView? {
         var view = responder as? NSView
         while let inner = view, !(inner is WKWebView) {
             view = inner.superview
         }
-        let coordinator = (view as? WKWebView)?.navigationDelegate as? FormattedTextCoordinator
-        return coordinator?.pageTakesReturn == true
+        return view as? WKWebView
     }
 }

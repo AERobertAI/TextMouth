@@ -33,19 +33,11 @@ package final class FictionBookContentReader: PackageSAXParser {
     private(set) var metadata = EPUBMetadata(
         title: "", author: "", publisher: "", publicationDate: "", isbn: "", language: "", identifier: "", epubVersion: "")
 
-    /// The series the book belongs to, each with the book's number in it,
-    /// in the file's own words: "Harbour Tales, 2".
-    private(set) var series: [String] = []
-
     /// The text, in the sections the chapters are made of.
     var sections: [MOBIBook.Section] {
         pieces.enumerated().map { index, piece in
-            // The library has no place for a series, so the opening chapter
-            // names it below the book's title, where a title page does. A
-            // book of pictures alone has no text, whatever its series.
-            let seriesLines = index == 0 && holdsWords ? series.map { "<p>\(XMLEscaping.markup($0))</p>" }.joined() : ""
-            return MOBIBook.Section(
-                title: piece.label, html: piece.heading + seriesLines + piece.html, headingTargets: [:],
+            MOBIBook.Section(
+                title: piece.label, html: piece.heading + piece.html, headingTargets: [:],
                 untitledTakesBookTitle: index == 0,
                 continuesPrevious: !piece.beginsChapter && hasTitledSection
             )
@@ -85,8 +77,6 @@ package final class FictionBookContentReader: PackageSAXParser {
     /// The text read so far. The first piece is the body's own title,
     /// epigraphs, and pictures, and a first section without a title.
     private var pieces: [Piece] = []
-    /// Whether the text holds any words.
-    private var holdsWords = false
     /// Whether a section of the first body has begun.
     private var hasSection = false
     /// Whether the first body has a section with a title that begins a chapter.
@@ -154,11 +144,11 @@ package final class FictionBookContentReader: PackageSAXParser {
         self.stopsAtText = stopsAtText
         super.init(
             data: data, file: file,
-            malformedXMLError: EPUBParserError.damagedFile, refusedXMLError: EPUBParserError.unsafeFile)
+            malformedXMLError: { _, reason in FictionBookError.damaged(reason: reason) }, refusedXMLError: EPUBParserError.unsafeFile)
     }
 
     /// Reads the file.
-    /// - Throws: `EPUBParserError.damagedFile` and `.unsafeFile`, and
+    /// - Throws: `FictionBookError`, `EPUBParserError.unsafeFile`, and
     ///   `ImportCancelled`.
     func read() throws {
         // The parser reports a stop this reader asked for as damage, so what
@@ -175,7 +165,7 @@ package final class FictionBookContentReader: PackageSAXParser {
 
     /// Ends the read with the refusal of a damaged file, for `reason`.
     private func refuse(_ parser: XMLParser, _ reason: String) {
-        stop(parser, with: .failure(EPUBParserError.damagedFile(file: file, reason: reason)))
+        stop(parser, with: .failure(FictionBookError.damaged(reason: reason)))
     }
 
     func parser(
@@ -228,11 +218,10 @@ package final class FictionBookContentReader: PackageSAXParser {
     /// An element of the description starts.
     private func startInDescription(_ name: String, attributes: [String: String]) {
         value = ""
-        // A series inside another is a part of it, and is named after it.
-        guard name == "sequence", path[2] == "title-info", let title = attributes["name"].map(Self.tidy), !title.isEmpty
-        else { return }
-        let number = Self.tidy(attributes["number"] ?? "")
-        series.append(number.isEmpty ? title : "\(title), \(number)")
+        // The library keeps one series, the first that has a name (FR110). One
+        // inside another is a part of it, and comes after it.
+        guard name == "sequence", path[2] == "title-info", metadata.details.isEmpty else { return }
+        metadata.details = NamedDetails(series: attributes["name"].map(Self.tidy), number: attributes["number"].map(Self.tidy))
     }
 
     /// An element of the description ends: keeps its text if it is one the
@@ -365,7 +354,8 @@ package final class FictionBookContentReader: PackageSAXParser {
     }
 
     /// Writes a picture as its description, or as its title when it has
-    /// none. One that stands between paragraphs is a paragraph, and a title
+    /// none; without either it has no `alt`, unless the book's is empty, which
+    /// calls it decoration. One that stands between paragraphs is a paragraph, and a title
     /// that says more than its description is read after it.
     private func writePicture(_ attributes: [String: String]) {
         let title = Self.tidy(attributes["title"] ?? "")
@@ -374,7 +364,8 @@ package final class FictionBookContentReader: PackageSAXParser {
         let isBlock = ["section", "body"].contains(path[path.count - 2])
         if isBlock { endParagraph() }
         let source = Self.address(in: attributes)
-        line.html += "<img alt=\"\(XMLEscaping.markup(words))\" src=\"\(XMLEscaping.markup(source))\">" // l10n: no (markup)
+        let alt = words.isEmpty && attributes["alt"] == nil ? "" : " alt=\"\(XMLEscaping.markup(words))\"" // l10n: no (markup)
+        line.html += "<img\(alt) src=\"\(XMLEscaping.markup(source))\">" // l10n: no (markup)
         line.words += words
         line.holdsPicture = true
         guard isBlock else { return }
@@ -399,7 +390,6 @@ package final class FictionBookContentReader: PackageSAXParser {
         // open here. It ends with the paragraph, and no word is lost.
         openLinks = []
         while let tag = openStyles.popLast() { line.html += "</\(tag)>" }
-        if line.holdsWords { holdsWords = true }
         if line.holdsWords || line.holdsPicture { lines.append(line) }
         line = Line()
         if openLineBlocks.isEmpty { writeLines() }

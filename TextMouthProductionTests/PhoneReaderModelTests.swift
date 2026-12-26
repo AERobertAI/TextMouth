@@ -111,6 +111,45 @@ final class PhoneReaderModelTests: XCTestCase {
         XCTAssertEqual(engagements, 0)
     }
 
+    /// The keys Next and Previous Bookmark leave VoiceOver where it is in
+    /// formatted text, as on the Mac; a skip by bookmark, and Next Heading,
+    /// take it along (FR95).
+    func testNextBookmarkLeavesVoiceOverInTheText() {
+        for (unit, asSkip, lands) in [(SkipUnit.bookmark, false, false), (.bookmark, true, true), (.heading, false, true)] {
+            let (model, reader) = makeModel()
+            let text = FormattedTextHost(chapters: reader.content?.chapters ?? [])
+            defer { text.takeDown() }
+            text.focusIsInView = true
+            text.coordinator.landingDelay = 3_600
+            reader.formattedText = text.coordinator
+            reader.currentChapterIndex = 1
+            reader.addBookmarkAtCurrentPosition()
+            reader.currentChapterIndex = 0
+            if asSkip { model.choose(unit) }
+            XCTAssertTrue(model.moveOnScreen(forward: true, unit: asSkip ? nil : unit, source: .command), "\(unit)")
+            XCTAssertEqual(text.coordinator.landing != nil, lands, "\(unit), as a skip: \(asSkip)")
+            text.coordinator.focusWentElsewhere()
+        }
+    }
+
+    /// A paused skip in formatted text leaves its sentence to VoiceOver, which
+    /// is on its way to the paragraph, and announces it only once VoiceOver
+    /// turns out to have been there (FR95).
+    func testASentenceLeftToVoiceOverIsAnnouncedWhereItStays() throws {
+        let (model, reader) = makeModel()
+        let text = FormattedTextHost(chapters: reader.content?.chapters ?? [])
+        defer { text.takeDown() }
+        text.focusIsInView = true
+        text.coordinator.landingDelay = 3_600
+        reader.formattedText = text.coordinator
+        XCTAssertTrue(model.moveOnScreen(forward: true, source: .command))
+        XCTAssertEqual(posted, [])
+        try XCTUnwrap(text.coordinator.sayIfVoiceOverStays)()
+        XCTAssertEqual(posted.map(\.message), ["The wind rose at noon."])
+        text.coordinator.focusWentElsewhere()
+        XCTAssertNil(text.coordinator.sayIfVoiceOverStays, "it would be said though the listener went elsewhere")
+    }
+
     /// The reader, including the value read immediately after an edit, uses
     /// the chosen direction. Neither boundary borrows the opposite step.
     func testDifferentStepsOnPlayAndButtons() {
@@ -150,6 +189,24 @@ final class PhoneReaderModelTests: XCTestCase {
         XCTAssertNotEqual(PhoneReaderSnapshot(of: reader), before)
         reader.missingFiles = nil
         XCTAssertEqual(PhoneReaderSnapshot(of: reader), before)
+    }
+
+    /// The note that pages are not read yet (B252) goes when the launch's
+    /// batch gives the open book a text that has them, not before.
+    func testTheNoteOfUnreadPagesGoesWithTheTextThatHasThem() throws {
+        let (_, reader) = makeModel()
+        reader.missingFiles = .pageTexts
+        XCTAssertEqual(
+            reader.savedTextNote,
+            "Some pages of this book haven't been read yet, because text recognition stopped working. "
+                + "TextMouth reads those pages the next time it starts."
+        )
+        let text = try XCTUnwrap(reader.content)
+        for (stamp, note) in [("1.0.0+pages-unread", MissingBookFiles.pageTexts), ("1.0.0", nil)] {
+            reader.book.pageReaderVersion = stamp
+            reader.handleLibraryEvent(.textReplaced(bookID: reader.book.id, content: text, movedPlaces: nil))
+            XCTAssertEqual(reader.missingFiles, note, stamp)
+        }
     }
 
     /// Invoke the actual named actions on a paused book, then replay a
@@ -451,6 +508,30 @@ final class PhoneReaderModelTests: XCTestCase {
         XCTAssertEqual(plays, 1)
     }
 
+    /// The AirPods' restart gesture starts an ended timer again and leaves the
+    /// book for after the words (B131), however long ago the timer ended. With
+    /// none ever set, while one runs, or while the book loads, it returns
+    /// nothing and changes nothing: the reader's own command answers.
+    func testTheRestartGesturesWordsComeBeforeTheBook() throws {
+        preserveSleepTimers()
+        let (model, reader) = makeModel()
+        reader.sleepTimerService._resetForTesting()
+        XCTAssertNil(model.restartEndedSleepTimer(in: reader), "No timer was ever set")
+        _ = try endHeadingTimer(of: reader)
+
+        reader.isLoading = true
+        XCTAssertNil(model.restartEndedSleepTimer(in: reader), "The book has still to load")
+        XCTAssertFalse(reader.sleepTimerService.isActive)
+        reader.isLoading = false
+
+        XCTAssertEqual(model.restartEndedSleepTimer(in: reader), "Timer restarted: End of heading.")
+        XCTAssertEqual(reader.sleepTimerService.duration, .endOfHeading)
+        XCTAssertTrue(reader.sleepTimerService.isActive)
+        XCTAssertEqual(plays, 0, "The book started before the words were said")
+        XCTAssertEqual(posted, [], "The caller says the words, once")
+        XCTAssertNil(model.restartEndedSleepTimer(in: reader), "A running timer is reset, not restarted")
+    }
+
     /// The Sleep Timer sheet's play, which comes once its words have been
     /// said, starts the book the sheet was over and no other: another book may
     /// have taken the screen by then (B148).
@@ -645,6 +726,34 @@ final class PhoneReaderModelTests: XCTestCase {
 
         XCTAssertEqual(settings.bookContentMode, .formatted, "an audiobook's button changed the choice")
         XCTAssertEqual(posted.map(\.message), ["Plain text"])
+    }
+
+    /// Show text by changes this book's choice at each press, its value
+    /// following at once and the screen with it, and says the new one a
+    /// moment later (FR95). A book without several pages has no choice, and a
+    /// press changes and says nothing.
+    func testShowTextByGoesFromChapterToPageAndBackAndSaysEach() throws {
+        let (model, reader) = makeModel()
+        XCTAssertNil(PhoneReaderSnapshot(of: reader).textScope, "a book without pages offers Show text by")
+        model.showTextByTheNextScope()
+        XCTAssertNil(reader.book.formattedTextScope)
+        XCTAssertEqual(posted, [])
+
+        reader.content?.chapters[0].pages = [PageBreak(label: "1", characterOffset: 0), PageBreak(label: "2", characterOffset: 19)]
+        let content = try XCTUnwrap(reader.content)
+        reader.content = DocumentContent(title: content.title, author: content.author, chapters: content.chapters)
+        model.invalidate()
+        XCTAssertEqual(PhoneReaderSnapshot(of: reader).textScope, .chapter)
+        XCTAssertEqual(model.description(of: .showTextBy)?.value, "Chapter")
+        for (scope, words) in [(FormattedTextScope.page, "Page"), (.chapter, "Chapter")] {
+            model.showTextByTheNextScope()
+            XCTAssertEqual(reader.book.formattedTextScope, scope.rawValue)
+            XCTAssertEqual(PhoneReaderSnapshot(of: reader).textScope, scope)
+            XCTAssertEqual(model.description(of: .showTextBy)?.value, words)
+        }
+        XCTAssertEqual(posted.map(\.message), ["Page", "Chapter"])
+        XCTAssertEqual(posted.map(\.priority), [.high, .high])
+        XCTAssertEqual(engagements, 0, "changing how much text is shown is not reading the book")
     }
 
     /// Go to Spoken Passage, with no formatted text on the screen (plain

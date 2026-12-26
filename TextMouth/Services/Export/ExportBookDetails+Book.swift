@@ -8,13 +8,16 @@ import TextMouthExport
 extension ExportBookDetails {
     /// The details of `book` as the library holds them: its title, its
     /// author unless it is the placeholder for none (`Book.isUnknownAuthor`),
-    /// and the language its metadata names when that is a language tag.
+    /// the language its metadata names when that is a language tag, and its
+    /// series with its number there.
     init(_ book: Book) {
         self.init(
             title: book.title,
             author: Book.isUnknownAuthor(book.author) ? nil : book.author,
             language: book.epubLanguage.flatMap(Self.languageTag),
-            identifier: book.id
+            identifier: book.id,
+            series: book.details[.series]?.nonBlank,
+            seriesNumber: book.details[.seriesNumber]?.nonBlank
         )
     }
 }

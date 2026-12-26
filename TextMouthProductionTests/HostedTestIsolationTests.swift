@@ -336,7 +336,8 @@ final class HostedTestIsolationTests: XCTestCase {
 
     /// The sound preferences load from the store the service is given and
     /// save back to it under their original keys; the user's preferences
-    /// stay as they were.
+    /// stay as they were. A picture's description, which saved assignments may
+    /// not name, has its default sound (FR64).
     func testSoundEffectsReadAndWriteTheirStore() throws {
         let store = makeSandboxedPreferences("sound-effects")
         let usersPreferences = UserPreferenceFingerprint()
@@ -348,7 +349,7 @@ final class HostedTestIsolationTests: XCTestCase {
 
         XCTAssertFalse(sounds.soundsEnabled)
         XCTAssertEqual(sounds.volume, 0.25)
-        XCTAssertEqual(sounds.assignments, [.play: "Glass"])
+        XCTAssertEqual(sounds.assignments, [.play: "Glass", .pictureDescription: "tm-highTone"])
 
         sounds.soundsEnabled = true
         sounds.volume = 0.75
@@ -359,7 +360,7 @@ final class HostedTestIsolationTests: XCTestCase {
         let savedAssignments = try XCTUnwrap(store.data(forKey: "soundEffectAssignments"))
         XCTAssertEqual(
             try JSONDecoder().decode([String: String].self, from: savedAssignments),
-            ["Play": "Glass", "Pause": "None"]
+            ["Play": "Glass", "Pause": "None", "Picture Description": "tm-highTone"]
         )
         XCTAssertEqual(UserPreferenceFingerprint(), usersPreferences)
     }

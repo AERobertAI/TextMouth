@@ -947,6 +947,33 @@ final class PhoneListeningFlowTests: XCTestCase {
         XCTAssertFalse(flow.requests.hasRequest(for: flow.second.id))
     }
 
+    /// A finished book that Remove books when finished is to take off the list
+    /// stays the list's through a reset, at its end or gone back over, so Play
+    /// at its end goes on through the list (FU92). It leaves as its new
+    /// reader is left.
+    func testAFinishedBookReopenedAfterAResetIsStillTheLists() throws {
+        let flow = try makeFlow("PhoneListResetFinished")
+        flow.list([flow.first, flow.second], continuation: .stop, removesFinished: true)
+        let list = { flow.world.library.readingList.bookIDs }
+        var reader = try hearToItsEnd(flow.first, in: flow)
+
+        for goingBack in [true, false] {
+            if goingBack {
+                reader.performSkip(unit: .seconds15, forward: false)
+                reader.pause(playingPauseSound: false)
+            }
+            reader = try XCTUnwrap(flow.session.reopenBookHeard(readingListRequests: flow.requests))
+            waitForReaderToLoad(reader)
+            XCTAssertTrue(reader.isOpenedFromReadingList, "The book became an ordinary one, gone back over: \(goingBack)")
+            XCTAssertEqual(list(), [flow.first.id, flow.second.id])
+            reader.handleEndOfBook()
+        }
+
+        flow.session.leaveReader()
+        XCTAssertTrue(reader.hasClosed)
+        XCTAssertEqual(list(), [flow.second.id], "The finished book stayed on the list")
+    }
+
     /// A book read from the Reading List when the app leaves the screen is
     /// kept as one read from the list, and the next launch opens it from the
     /// list again, by the session's one way of opening such a book. Before a

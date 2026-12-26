@@ -44,8 +44,9 @@ final class SheetCellFormatterTests: XCTestCase {
 
     // MARK: - General
 
-    /// With no format a number reads as Excel shows it: whole numbers in
-    /// full, others to ten significant digits without closing zeros.
+    /// With no format a whole number reads in full, one that was worked out
+    /// to ten significant digits, as Excel shows it, and a very large or
+    /// small one in scientific notation.
     func testGeneralWritesANumberAsExcelShowsIt() {
         check([
             (0, "General", "0"),
@@ -57,8 +58,13 @@ final class SheetCellFormatterTests: XCTestCase {
             (-2.25, "General", "-2.25"),
             (123456789012, "General", "123456789012"),
             (1234.5678, "general", "1234.5678"),
-            (1.5e20, "General", "1.5E+20"),
+            (1.0 / 700.0, "General", "0.001428571429"),
+            (1.5e21, "General", "1.5E+21"),
+            (2.0 / 3.0 * 1e30, "General", "6.666666667E+29"),
+            (9.99999999999999e307, "General", "9.99999999999999E+307"),
             (2.5e-12, "General", "2.5E-12"),
+            (0.000000001, "General", "0.000000001"),
+            (0.00012345, "General", "0.00012345"),
             (45356, "", "45356"),
             (12, "@", "12"),
             (3.5, "[$-409]General", "3.5"),
@@ -66,6 +72,56 @@ final class SheetCellFormatterTests: XCTestCase {
             (-7, "General;[Red]-General", "-7"),
             (0.5, " General ", "0.5"),
         ], with: english())
+    }
+
+    /// A telephone, order, or account number is a whole number and is read
+    /// with every digit, never as an exponent, with no format, with one of
+    /// digits, and grouped; and so is every digit of a decimal its author
+    /// typed, which Excel holds up to 15 of (FU16).
+    func testNoDigitTheAuthorTypedIsLost() {
+        check([
+            (15551234567, "General", "15551234567"),
+            (999999999999999, "General", "999999999999999"),
+            (1000000000000000, "General", "1000000000000000"),
+            (4111111111111111, "General", "4111111111111111"),
+            (-4111111111111111, "0", "-4111111111111111"),
+            (4111111111111111, "0000-0000-0000-0000", "4111-1111-1111-1111"),
+            (4111111111111111, "\"No. \"0", "No. 4111111111111111"),
+            (1234567890123456, "#,##0.00", "1,234,567,890,123,456.00"),
+            (120000000000000000000, "General", "120000000000000000000"),
+            (51.4778921234, "General", "51.4778921234"),
+            (1234567.12345, "General", "1234567.12345"),
+            (3.14159265358979, "General", "3.14159265358979"),
+            (-0.000123456789012, "General", "-0.000123456789012"),
+            (1.23456789012345e25, "General", "1.23456789012345E+25"),
+            (2.6749999999999994, "0.00", "2.68"),
+        ], with: english())
+        // A number given digit for digit is not rounded to 15 of them first.
+        let exact = Decimal(string: "12345678901234.567")
+        XCTAssertEqual(english().text(of: 12345678901234.567, exactly: exact, formatCode: "0.00"), "12345678901234.57")
+    }
+
+    /// A whole number that a file writes with more digits than a `Double`
+    /// keeps is read digit for digit, by whichever format, and any other
+    /// text is no such number.
+    func testAWholeNumberLongerThanADoubleKeepsItsDigits() {
+        let formatter = english()
+        /// How the number that a file writes as `text` is read.
+        func read(_ text: String, _ format: String = "General") -> String {
+            formatter.text(of: .number(Double(text) ?? .nan, exactly: SheetCellFormatter.exactWhole(text), formatCode: format))
+        }
+        for text in ["9007199254740993", "-1234567890123456789", "12345678901234567890123456789012345678"] {
+            XCTAssertEqual(read(text), text)
+            XCTAssertEqual(read(text, "0"), text)
+        }
+        XCTAssertEqual(read("1234567890123456789", "#,##0"), "1,234,567,890,123,456,789")
+        // A number of two digits and fifty zeros is one nobody counts out.
+        XCTAssertEqual(read("12" + String(repeating: "0", count: 30)), "1.2E+31")
+        for text in ["123456789012345", "1234567890123456.5", "1.2345678901234568E+18", "12345678901234567٣", "", "-",
+                     String(repeating: "9", count: 39)] {
+            XCTAssertNil(SheetCellFormatter.exactWhole(text), text)
+        }
+        XCTAssertEqual(read(String(repeating: "9", count: 39)), "1E+39")
     }
 
     // MARK: - Pictures of digits
@@ -103,6 +159,8 @@ final class SheetCellFormatterTests: XCTestCase {
             (0.125, "0%", "13%"),
             (0.125, "0.00%", "12.50%"),
             (0.5, "0.##%", "50%"),
+            (0.07, "0.0000%", "7.0000%"),
+            (12, String(repeating: "%", count: 40) + "0", "12"),
             (1234.5, "[$€-407]\\ #,##0.00", "€ 1,234.50"),
             (1234.5, "#,##0.00\\ [$kr-41D]", "1,234.50 kr"),
             (19.99, "\"$\"#,##0.00", "$19.99"),

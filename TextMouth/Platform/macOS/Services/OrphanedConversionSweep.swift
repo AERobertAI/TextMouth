@@ -38,14 +38,86 @@ struct ProcessSnapshot: Equatable {
 /// version used). A converter whose parent is alive, or that belongs to another app or user, is never touched.
 enum OrphanedConversionSweep {
 
-    // MARK: The Rules
-
-    /// The one program the sweep may kill.
-    static let converterPath = "/usr/bin/afconvert"
+    // MARK: What Every Sweep Does (R52)
 
     /// The parent pid of an orphan: launchd adopts a process whose parent
     /// has quit.
     static let launchdPid: pid_t = 1
+
+    /// Whether `process` is the program at `path`, run by `currentUser`, and
+    /// an orphan. Each sweep asks besides whether it writes to a file of
+    /// TextMouth's, without which it is another app's and is never killed.
+    static func isOrphan(_ process: ProcessSnapshot, of path: String, currentUser: uid_t) -> Bool {
+        process.path == path && process.userID == currentUser && process.parentPid == launchdPid
+    }
+
+    /// Kills, with SIGKILL, each process of `processes` that `isDoomed`
+    /// accepts.
+    /// - Parameter kill: What ends a process, given the pid and the signal:
+    ///   `Darwin.kill`, unless a test passes its own.
+    /// - Returns: The pids it killed, in the order of `processes`.
+    static func killEach(
+        of processes: [ProcessSnapshot],
+        where isDoomed: (ProcessSnapshot) -> Bool,
+        kill: (pid_t, Int32) -> Void
+    ) -> [pid_t] {
+        let doomed = processes.filter(isDoomed).map(\.pid)
+        for pid in doomed { kill(pid, SIGKILL) }
+        return doomed
+    }
+
+    /// Removes, from `root`, each real file, or each real folder if `folders`
+    /// says so, whose name `isLeftover` accepts and whose modification time is
+    /// more than `age` seconds before `now`. A newer one (a helper may be
+    /// writing it, here or in another copy of the app), a symbolic link, one
+    /// of the other kind, and everything else in `root` are left alone.
+    /// - Returns: The number removed.
+    static func removeLeftovers(
+        in root: URL,
+        folders: Bool,
+        olderThan age: TimeInterval,
+        now: Date,
+        named isLeftover: (String) -> Bool
+    ) -> Int {
+        let keys: [URLResourceKey] = [.isRegularFileKey, .isDirectoryKey, .isSymbolicLinkKey, .contentModificationDateKey]
+        guard let entries = try? FileManager.default.contentsOfDirectory(
+            at: root, includingPropertiesForKeys: keys) else { return 0 }
+        var removed = 0
+        for entry in entries where isLeftover(entry.lastPathComponent) {
+            guard let values = try? entry.resourceValues(forKeys: Set(keys)),
+                  (folders ? values.isDirectory : values.isRegularFile) == true,
+                  values.isSymbolicLink != true,
+                  let modified = values.contentModificationDate,
+                  now.timeIntervalSince(modified) > age else { continue }
+            // What cannot be removed is simply left for the next launch.
+            if (try? FileManager.default.removeItem(at: entry)) != nil { removed += 1 }
+        }
+        return removed
+    }
+
+    /// Runs `sweep` once, off the main thread at utility priority, and logs
+    /// the line it returns, which is nil when nothing was swept. It does
+    /// nothing in hosted tests.
+    /// - Parameters:
+    ///   - isHostedTest: Whether this is a hosted test run.
+    ///   - completion: Called on the background queue when the sweep has
+    ///     finished (tests wait on it); not called when nothing is run.
+    static func runInBackground(
+        isHostedTest: Bool,
+        completion: (@Sendable () -> Void)?,
+        _ sweep: @escaping @Sendable () -> String?
+    ) {
+        guard !isHostedTest else { return }
+        DispatchQueue.global(qos: .utility).async {
+            if let line = sweep() { DiagnosticLog.event(.storage, line) }
+            completion?()
+        }
+    }
+
+    // MARK: The Rules for afconvert
+
+    /// The one program this sweep may kill.
+    static let converterPath = "/usr/bin/afconvert"
 
     /// Whether `argument` names one of TextMouth's hidden temporary
     /// conversion outputs: a path whose last component starts with "." and
@@ -57,28 +129,19 @@ enum OrphanedConversionSweep {
     /// Whether the sweep must kill `process`: every rule in the type's
     /// description holds.
     static func shouldKill(_ process: ProcessSnapshot, currentUser: uid_t = geteuid()) -> Bool {
-        guard process.path == converterPath,
-              process.userID == currentUser,
-              process.parentPid == launchdPid,
+        guard isOrphan(process, of: converterPath, currentUser: currentUser),
               let output = process.arguments.last else { return false }
         return isTemporaryOutputName(output)
     }
 
-    /// Kills, with SIGKILL, each process of `processes` that `shouldKill`
-    /// accepts, and returns their pids.
-    /// - Parameters:
-    ///   - processes: The running processes.
-    ///   - kill: What ends a process, given the pid and the signal. The real
-    ///     `Darwin.kill` by default.
-    /// - Returns: The pids it killed, in the order of `processes`.
+    /// Kills each process of `processes` that `shouldKill` accepts
+    /// (`killEach`).
     @discardableResult
     static func sweep(
         processes: [ProcessSnapshot],
         kill: (pid_t, Int32) -> Void = { _ = Darwin.kill($0, $1) }
     ) -> [pid_t] {
-        let doomed = processes.filter { shouldKill($0) }.map(\.pid)
-        for pid in doomed { kill(pid, SIGKILL) }
-        return doomed
+        killEach(of: processes, where: { shouldKill($0) }, kill: kill)
     }
 
     /// The log line for a sweep that killed `count` processes.
@@ -86,30 +149,20 @@ enum OrphanedConversionSweep {
         "OGG_ORPHAN_SWEPT: killed \(count) leftover afconvert process(es)"
     }
 
-    // MARK: At Launch
-
-    /// Runs the sweep once, off the main thread at utility priority, and
-    /// logs one line when anything was killed. It does nothing in hosted
-    /// tests.
+    /// Runs the sweep in the background at launch (`runInBackground`), and
+    /// logs one line when anything was killed.
     /// - Parameters:
-    ///   - isHostedTest: Whether this is a hosted test run.
     ///   - lister: Lists the running processes.
     ///   - kill: Ends a process.
-    ///   - completion: Called on the background queue when the sweep has
-    ///     finished (tests wait on it); not called when nothing is run.
     static func sweepInBackground(
         isHostedTest: Bool = TextMouthRuntime.current.isHostedTest,
         lister: @escaping @Sendable () -> [ProcessSnapshot] = { runningProcesses() },
         kill: @escaping @Sendable (pid_t, Int32) -> Void = { _ = Darwin.kill($0, $1) },
         completion: (@Sendable () -> Void)? = nil
     ) {
-        guard !isHostedTest else { return }
-        DispatchQueue.global(qos: .utility).async {
+        runInBackground(isHostedTest: isHostedTest, completion: completion) {
             let killed = sweep(processes: lister(), kill: kill)
-            if !killed.isEmpty {
-                DiagnosticLog.event(.storage, logLine(killedCount: killed.count))
-            }
-            completion?()
+            return killed.isEmpty ? nil : logLine(killedCount: killed.count)
         }
     }
 
@@ -140,55 +193,30 @@ enum OrphanedConversionSweep {
     /// afinfo whose parent lives, that prints elsewhere, or that belongs to
     /// another user or app, is never killed.
     static func shouldKillAfinfo(_ process: ProcessSnapshot, currentUser: uid_t = geteuid()) -> Bool {
-        guard process.path == afinfoPath,
-              process.userID == currentUser,
-              process.parentPid == launchdPid,
+        guard isOrphan(process, of: afinfoPath, currentUser: currentUser),
               let output = process.standardOutputPath else { return false }
         return isCapturedOutputName((output as NSString).lastPathComponent)
     }
 
-    /// Kills, with SIGKILL, each process of `processes` that
-    /// `shouldKillAfinfo` accepts, and returns their pids.
-    /// - Parameters:
-    ///   - processes: The running processes.
-    ///   - kill: What ends a process, given the pid and the signal. The real
-    ///     `Darwin.kill` by default.
-    /// - Returns: The pids it killed, in the order of `processes`.
+    /// Kills each process of `processes` that `shouldKillAfinfo` accepts
+    /// (`killEach`).
     @discardableResult
     static func sweepAfinfo(
         processes: [ProcessSnapshot],
         kill: (pid_t, Int32) -> Void = { _ = Darwin.kill($0, $1) }
     ) -> [pid_t] {
-        let doomed = processes.filter { shouldKillAfinfo($0) }.map(\.pid)
-        for pid in doomed { kill(pid, SIGKILL) }
-        return doomed
+        killEach(of: processes, where: { shouldKillAfinfo($0) }, kill: kill)
     }
 
-    /// Removes, from `root`, each real file named like a captured output
-    /// (`isCapturedOutputName`) whose modification time is more than
-    /// `capturedOutputMinimumAge` before `now`. A newer file (an afinfo may
-    /// be writing it, here or in another copy of the app), a symbolic link
-    /// or folder named like one, and everything else in `root` are left alone.
+    /// Removes, from `root`, each captured output (`isCapturedOutputName`)
+    /// older than `capturedOutputMinimumAge` (`removeLeftovers`).
     /// - Parameters:
     ///   - root: The folder to look in; the temporary directory at launch.
     ///   - now: The current time (tests pass their own).
     /// - Returns: The number of files removed.
     @discardableResult
     static func sweepCapturedOutputFiles(in root: URL, now: Date = Date()) -> Int {
-        let keys: [URLResourceKey] = [.isRegularFileKey, .isSymbolicLinkKey, .contentModificationDateKey]
-        guard let entries = try? FileManager.default.contentsOfDirectory(
-            at: root, includingPropertiesForKeys: keys) else { return 0 }
-        var removed = 0
-        for entry in entries where isCapturedOutputName(entry.lastPathComponent) {
-            guard let values = try? entry.resourceValues(forKeys: Set(keys)),
-                  values.isRegularFile == true,
-                  values.isSymbolicLink != true,
-                  let modified = values.contentModificationDate,
-                  now.timeIntervalSince(modified) > capturedOutputMinimumAge else { continue }
-            // A file that cannot be removed is simply left for the next launch.
-            if (try? FileManager.default.removeItem(at: entry)) != nil { removed += 1 }
-        }
-        return removed
+        removeLeftovers(in: root, folders: false, olderThan: capturedOutputMinimumAge, now: now, named: isCapturedOutputName)
     }
 
     /// The log line for a sweep that killed `killed` afinfo processes and
@@ -198,18 +226,14 @@ enum OrphanedConversionSweep {
             + "removed \(files) old output file(s)"
     }
 
-    /// Runs both afinfo sweeps once, off the main thread at utility
-    /// priority, and logs one line when anything was swept. It does nothing
-    /// in hosted tests.
+    /// Runs both afinfo sweeps in the background at launch
+    /// (`runInBackground`), and logs one line when anything was swept.
     /// - Parameters:
-    ///   - isHostedTest: Whether this is a hosted test run.
     ///   - lister: Lists the running processes.
     ///   - kill: Ends a process.
     ///   - root: The folder holding the output files: the temporary
     ///     directory unless a test passes its own.
     ///   - now: The current time (tests pass their own).
-    ///   - completion: Called on the background queue when the sweep has
-    ///     finished (tests wait on it); not called when nothing is run.
     static func sweepAfinfoInBackground(
         isHostedTest: Bool = TextMouthRuntime.current.isHostedTest,
         lister: @escaping @Sendable () -> [ProcessSnapshot] = { runningProcesses() },
@@ -218,15 +242,12 @@ enum OrphanedConversionSweep {
         now: @escaping @Sendable () -> Date = { Date() },
         completion: (@Sendable () -> Void)? = nil
     ) {
-        guard !isHostedTest else { return }
-        DispatchQueue.global(qos: .utility).async {
+        runInBackground(isHostedTest: isHostedTest, completion: completion) {
             // The process first, so its file is no longer in use when removed.
             let killed = sweepAfinfo(processes: lister(), kill: kill)
             let files = sweepCapturedOutputFiles(in: root, now: now())
-            if !killed.isEmpty || files > 0 {
-                DiagnosticLog.event(.storage, afinfoLogLine(killedCount: killed.count, removedFileCount: files))
-            }
-            completion?()
+            guard !killed.isEmpty || files > 0 else { return nil }
+            return afinfoLogLine(killedCount: killed.count, removedFileCount: files)
         }
     }
 

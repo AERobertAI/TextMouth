@@ -400,7 +400,9 @@ struct StoreRemoval: Sendable {
     /// a transcript, and not sent the deletion yet. It stays listed as here (`StorePointer.deleted`): the next download
     /// leaves it deleted, and the backup after that uploads the deletion (B38).
     private func writePointer(for manifest: StoreManifest, manifestName: String, in package: URL, previous: StorePointer) throws {
-        let files = manifest.files.map { file -> StorePointer.File in
+        let previous = previous.listingFilesThatWaited(in: package)
+        let held = manifest.files.filter { file in previous.unheld?.contains { $0.path == file.path } != true }
+        let files = held.map { file -> StorePointer.File in
             let known = previous.files.first { $0.path == file.path }
             // An older TextMouth lists a source without the mark. The proof
             // found the same bytes here, so one checked here stays checked,
@@ -414,7 +416,7 @@ struct StoreRemoval: Sendable {
         let pointer = StorePointer(
             formatVersion: SyncFormats.currentVersion, storeID: storeID, bookID: manifest.bookID,
             manifest: manifestName, uploaded: manifestName, files: files, deleted: previous.deleted,
-            madeFrom: manifest.madeFrom, madeHere: previous.madeHere
+            madeFrom: manifest.madeFrom, madeWithout: manifest.madeWithout, madeHere: previous.madeHere, unheld: previous.unheld
         )
         try StoreFetch.write(pointer, in: package)
     }

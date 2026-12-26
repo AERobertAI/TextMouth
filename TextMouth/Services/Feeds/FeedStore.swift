@@ -274,8 +274,9 @@ final class FeedStore: ObservableObject {
 
     /// Reads every record in the Feeds folder off the main thread and makes
     /// them the store's. A record added meanwhile, by a subscription made
-    /// before the folder was read, is kept. Records found only in the cloud
-    /// are asked of the sync service.
+    /// before the folder was read, is kept, and so is one read for a change
+    /// (`readNow(_:)`). Records found only in the cloud are asked of the sync
+    /// service.
     func load() async {
         let folder = location.currentFolder()
         let read = await OffMainWork.run(on: .global(qos: .utility)) {
@@ -305,6 +306,17 @@ final class FeedStore: ObservableObject {
         incompleteRead = incompleteRead || read.incomplete
         recordsInCloud = read.inCloud
         requestDownloads(of: read.inCloud, in: folder)
+    }
+
+    /// Reads the record of the feed `feedID` at once, where no read has
+    /// brought it yet, for a change the listener makes to that feed: a speed
+    /// key in an episode as TextMouth opens (FU82). The change is then in the
+    /// record when it is made, and a read of every record under way keeps it
+    /// (`load()`). A record only in the cloud stays there.
+    func readNow(_ feedID: UUID) {
+        guard records[feedID] == nil, !isRemoving(feedID), !hasLoaded || recordsInCloud.contains(feedID) else { return }
+        let read = Self.readRecords(in: location.currentFolder(), only: [feedID])
+        if let record = read.records[feedID] { records[feedID] = record }
     }
 
     /// What reading the Feeds folder found: the records read, and the feeds

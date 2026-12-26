@@ -39,7 +39,8 @@ import TextMouthParsers
 /// it came from. A copy of the other kind (an audiobook for a text book)
 /// keeps only the old copy's ID, its place in the library, and its
 /// hand-edited metadata: a text book's places and speed mean nothing to an
-/// audiobook.
+/// audiobook. One that reads the text's own words, as a narrated EPUB does,
+/// keeps its places too, moved to where it reads them (`NarratedPlaces`).
 ///
 /// A BRF or BRL braille copy of the same file is read in the old copy's
 /// braille file characters, though, not in the Braille setting's its import
@@ -210,15 +211,13 @@ enum DuplicateReplacement {
     }
 
     /// What VoiceOver hears once the new copy took the place of the book
-    /// titled `title` and the old copy's text was kept beside the new text
-    /// as `copy`, naming the copy as Edit Text names the copies it keeps
-    /// (`BookTextEditWording.earlierTextKept(_:)`, which a re-read in another
-    /// encoding says too), so the user knows where the earlier text is.
-    static func keptTextAnnouncement(title: String, copy: URL) -> String {
+    /// titled `title` and the old copy's text was kept beside the new text,
+    /// with where it is, as a re-read in another encoding says it too.
+    static func keptTextAnnouncement(title: String) -> String {
         SentenceWording.joined([
             // Translators: First sentence of the announcement after Replace Existing put the new copy in place of a book and kept the old copy's text beside the new text. %@ is the book's title. A sentence about where the earlier text is kept follows.
             InterfaceText.line("duplicateReplacement.keptTextAnnouncement", "Replaced “\(title)”."),
-            BookTextEditWording.earlierTextKept(copy),
+            KeptCopyWording.kept,
         ])
     }
 
@@ -240,13 +239,15 @@ enum DuplicateReplacement {
     /// The row the new copy `copy` becomes in the library in place of
     /// `existing`: the new copy's file, text, and analysis at `location`,
     /// under `existing`'s ID, with `existing`'s place in the library, its
-    /// hand-edited metadata, and, for a copy of the same kind, its playback
-    /// times, its own settings, and `places`, its places as the new copy
-    /// keeps them (`carriedPlaces`). Pure.
+    /// hand-edited metadata, its playback times and `places`, its places as
+    /// the new copy keeps them (`carriedPlaces`, `NarratedPlaces`), and, for
+    /// a copy of the same kind, its own settings. `places` is nil for a copy
+    /// of the other kind that reads other words, which keeps neither places
+    /// nor playback times. Pure.
     static func carriedBook(
         replacing existing: Book,
         with copy: Book,
-        places: PlaceRelocator.Places,
+        places: PlaceRelocator.Places?,
         location: Book.FileLocation
     ) -> Book {
         var carried = copy.withID(existing.id)
@@ -263,12 +264,13 @@ enum DuplicateReplacement {
         // its package, and the keys only that record held go with it.
         carried.unknownKeys = existing.unknownKeys
         carried.brailleTableOrigin = brailleTableOrigin(replacing: existing, with: copy)
-        // A text book's places and speed mean nothing to an audiobook, and
-        // an audiobook's mean nothing to a text book.
-        guard areSameKind(existing, copy) else { return carried }
+        // A voice and a speed mean nothing to a recording, nor a recording's
+        // to a voice, and neither do places in a text that nothing leads to
+        // places in the other.
+        if areSameKind(existing, copy) { carried.takeOwnSettings(of: existing) }
+        guard let places else { return carried }
         carried.lastPlaybackStarted = existing.lastPlaybackStarted
         carried.lastPlaybackStopped = existing.lastPlaybackStopped
-        carried.takeOwnSettings(of: existing)
         carried.readingPosition = places.position
         carried.bookmarks = places.bookmarks
         carried.setSkippedHeadings(places.skippedHeadings)
@@ -509,6 +511,8 @@ enum DuplicateReplacement {
         /// The copy of the old copy's text kept now beside the new text, when
         /// one was made.
         let keptText: URL?
+        /// The places a recording's words were only near to (`NarratedPlaces`), so the listener can be told.
+        let putNear: NarratedPlaces.PutNear
         /// Where the import published the new package.
         let publishedAt: URL
         /// Where the new package is now: in the old copy's folder.
@@ -516,8 +520,8 @@ enum DuplicateReplacement {
         /// The names at the top of the new package before anything was
         /// carried into it.
         let namesBefore: Set<String>
-        /// The sync version the old package named when its files were checked, which the new one names now; nil for a book
-        /// never sent, and with sync off.
+        /// The sync version the old package named when its files were checked, which the new one names now; nil when it hands
+        /// no pointer on (`OldPackage.pointerForReplacement(in:)`).
         fileprivate let version: String?
         /// Additions below folders the new import already had.
         fileprivate let originalAdditions: [String]
@@ -580,8 +584,11 @@ enum DuplicateReplacement {
         /// The transcript the new copy brought from a file beside its audio,
         /// when the old copy's is carried over it.
         var broughtTranscriptNotUsed: BroughtTranscript?
-        /// The old copy's places as the new copy keeps them.
-        var places = PlaceRelocator.Places()
+        /// The old copy's places as the new copy keeps them; nil when they
+        /// mean nothing to it.
+        var places: PlaceRelocator.Places?
+        /// Those of them that a recording's words are only near to.
+        var putNear = NarratedPlaces.PutNear()
         /// When the old copy's edit that traveled to the listener's other devices (FU26,
         /// `EditedTextTravel`) was dropped: the time of the replacement, or nil when the old package
         /// held none. The new package notes the drop, so no device takes the old edit back over the
@@ -681,7 +688,7 @@ enum DuplicateReplacement {
             // Copying originals can take time. Never adopt a version whose
             // missing files we didn't check, or proceed without its pointer
             // if writing it fails. Do this before replacing any transcript.
-            if SyncActivity.isOn {
+            if SyncActivity.isOn || carried.pointer != nil {
                 guard StoreFetch.pointer(in: existing.tmbDirectory) == carried.pointer else {
                     throw Refusal.filesInCloud(title: existing.title)
                 }
@@ -719,6 +726,7 @@ enum DuplicateReplacement {
                 || FileManager.default.fileExists(atPath: TextMouthPaths.transcriptPath(in: movedTo).path),
             broughtTranscriptNotUsed: carried.broughtTranscriptNotUsed,
             keptText: keptText,
+            putNear: carried.putNear,
             publishedAt: publishedAt,
             movedTo: movedTo,
             namesBefore: namesBefore,
@@ -796,23 +804,39 @@ enum DuplicateReplacement {
             }
         }
 
-        carried.places = carriedPlaces(
-            of: existing,
-            copy: copy,
-            oldText: {
-                // The places are moved from the old text only when it is the
-                // text they were saved in, as Edit Text moves them only then
-                // (`BookTextEditSessions.movedPlaces`): from a save no edit
-                // took, they are found in the new text by their words alone.
-                guard let oldTextBytes, oldTextIsWritten else { throw CocoaError(.fileReadCorruptFile) }
-                return try parsedText(oldTextBytes, at: oldTextURL, of: existing)
-            },
-            newText: { newText(of: copy, carrying: existing) },
-            // An index only in the cloud, or unreadable, moves no place: the
-            // places then stay as they were saved.
-            oldIndex: { try? old.read(old.package) { try BookInfo.load(from: old.package) }.contentIndex },
-            newIndex: { (try? BookInfo.load(from: copy.tmbDirectory))?.contentIndex }
-        )
+        // An index only in the cloud, or unreadable, moves no place: the
+        // places then stay as they were saved.
+        let oldIndex = { try? old.read(old.package) { try BookInfo.load(from: old.package) }.contentIndex }
+        if areSameKind(existing, copy) {
+            carried.places = carriedPlaces(
+                of: existing,
+                copy: copy,
+                oldText: {
+                    // The places are moved from the old text only when it is the
+                    // text they were saved in, as Edit Text moves them only then
+                    // (`BookTextEditSessions.movedPlaces`): from a save no edit
+                    // took, they are found in the new text by their words alone.
+                    guard let oldTextBytes, oldTextIsWritten else { throw CocoaError(.fileReadCorruptFile) }
+                    return try parsedText(oldTextBytes, at: oldTextURL, of: existing)
+                },
+                newText: { newText(of: copy, carrying: existing) },
+                oldIndex: oldIndex,
+                newIndex: { (try? BookInfo.load(from: copy.tmbDirectory))?.contentIndex }
+            )
+        } else if NarratedPlaces.canFollow(from: existing, to: copy) {
+            // The words lead from the text to the recording, so the text is
+            // needed, whoever saved it last: a place is looked for in it by
+            // its words before its numbers (`PlaceRelocator`).
+            if holdsOldText, existing.holdsPlacesToMove { try old.requireOnThisMac(oldTextURL) }
+            let moved = try NarratedPlaces.moved(
+                placesOf: existing,
+                to: { try NarratedPlaces.narration(of: copy) },
+                oldText: oldTextBytes.flatMap { try? parsedText($0, at: oldTextURL, of: existing) },
+                oldIndex: oldIndex()
+            )
+            carried.places = moved.places
+            carried.putNear = moved.putNear
+        }
         // An edit that traveled is the old copy's text, which the new copy replaces on every device.
         if EditedTextTravel.holdsTravelingText(in: old.package) {
             carried.travelingEditDroppedAt = now
@@ -866,29 +890,25 @@ enum DuplicateReplacement {
             if access.isInCloud(url) { throw refusal }
         }
 
-        /// Remove Download leaves the book's own file or tracks away. The
-        /// new copy supplies those, but its first backup would drop any
-        /// other missing file from every device, even a whole originals
-        /// folder that the package listing cannot show (B125, FU76).
+        /// The pointer the new package takes over, or nil for a book that was never synced.
+        ///
+        /// A pointer is handed on with sync off too, or the new copy would never go up once sync is on again (B238). One
+        /// that says of a file the new copy doesn't stand in for that it is away (`StoreFetch.canCarry`) stops the
+        /// replacement while sync is on: the missing files can come first. With sync off nothing can bring them, and they
+        /// stay in the book without being here (`StorePointer.replacementVersion`, B255). A pointer that can't be read
+        /// stops it too; with sync off, the new copy then stays on this device alone, and the other devices lose nothing.
         func pointerForReplacement(in names: [String]) throws -> StorePointer? {
-            // A listed pointer that won't read gives no more proof than
-            // a placeholder whose manifest hasn't supplied its files yet.
-            guard SyncActivity.isOn, names.contains(StorePointer.fileName) else { return nil }
+            guard names.contains(StorePointer.fileName) else { return nil }
             let url = package.appendingPathComponent(StorePointer.fileName)
-            try requireOnThisMac(url)
-            let pointer = try read(url) { StoreFetch.pointer(in: package) }
-            guard let pointer, pointer.bookID == book.id, !pointer.manifest.isEmpty,
-                  !pointer.files.isEmpty else { throw refusal }
-            for file in pointer.files where !file.onThisDevice {
-                guard StoreFetch.isSafePackagePath(file.path), file.role == "content" else { throw refusal }
-                // Only a source named like a kept copy has this exception
-                // (B135). A bad flag must never turn a transcript or an
-                // actual dated safety copy into content.
-                if file.reservedContent == true {
-                    guard PackageFileNames.isKeptCopy(file.path), !StoreFetch.isNamedAsKeptHere(file.path) else { throw refusal }
-                }
+            do {
+                try requireOnThisMac(url)
+                guard let pointer = try read(url, { StoreFetch.pointer(in: package) }),
+                      pointer.bookID == book.id, !pointer.manifest.isEmpty,
+                      !SyncActivity.isOn || StoreFetch.canCarry(pointer, of: book.id) else { throw refusal }
+                return pointer
+            } catch where !SyncActivity.isOn {
+                return nil
             }
-            return pointer
         }
 
         /// What `body` reads at `url`, with dataless files left in the cloud.
@@ -1070,8 +1090,8 @@ enum DuplicateReplacement {
     /// Reads the transcript in the old package `old`, whose names are
     /// `names`, as the replacement by `copy` carries it over: for two
     /// audiobooks, when the transcript describes the new copy's audio
-    /// (`fitted(_:to:index:sourceMatches:access:)`). A transcript TextMouth cannot read,
-    /// or one of a later layout, stays behind with the old package.
+    /// (`fitted(_:to:index:sourceMatches:access:)`). One that can't be used,
+    /// or of a later layout, goes to another audiobook as it is.
     private static func readTranscript(in old: OldPackage, names: [String], for copy: Book) throws -> TranscriptCarried {
         let transcriptURL = TextMouthPaths.transcriptPath(in: old.package)
         guard names.contains(TextMouthPaths.transcriptFileName) else { return TranscriptCarried() }
@@ -1080,17 +1100,19 @@ enum DuplicateReplacement {
         switch TranscriptStore.read(from: old.package) {
         case .found(let found):
             transcript = found
-        case .unsupportedVersion:
+        case .unsupportedVersion, .unusable:
             // A later TextMouth's layout, which this one cannot check against
             // the new copy's audio, never vanishes with the old package: it
             // goes as it is, for that TextMouth to check, and this one
-            // leaves it alone as it leaves any it cannot read.
+            // leaves it alone as it leaves any it cannot read. So does a
+            // damaged one, which may hold the listener's corrections; one
+            // whose bytes can't be read now stops the replacement.
             guard copy.format.isAudio else { return TranscriptCarried() }
             return TranscriptCarried(
                 carried: try old.bytes(at: transcriptURL),
                 beforeCleanup: try beforeCleanupBytes(in: old, names: names)
             )
-        case .missing, .inCloud, .unusable:
+        case .missing, .inCloud:
             return TranscriptCarried()
         }
         var result = TranscriptCarried(wasEdited: transcript.editedAt != nil)
@@ -1642,15 +1664,22 @@ extension Book {
 
     /// Takes `other`'s own settings in place of this book's
     /// (`hasOwnSettings`): its voice, speed, and pitch, what happens at its
-    /// end, and the units of its skips forward and back. Skipped headings
+    /// end, the units of its skips forward and back, and how much of its
+    /// formatted text shows at once. Skipped headings
     /// are places, which move with the text (`setSkippedHeadings(_:)`).
+    ///
+    /// They are set through `readingState`, which leaves alone a setting that
+    /// `other`'s row holds and this TextMouth can't read.
     fileprivate mutating func takeOwnSettings(of other: Book) {
-        localVoiceID = other.localVoiceID
-        localWPM = other.localWPM
-        localPitch = other.localPitch
-        localEndOfBookBehavior = other.localEndOfBookBehavior
-        localSkipForwardUnit = other.localSkipForwardUnit
-        localSkipBackwardUnit = other.localSkipBackwardUnit
+        var state = readingState
+        state.localVoiceID = other.localVoiceID
+        state.localWPM = other.localWPM
+        state.localPitch = other.localPitch
+        state.localEndOfBookBehavior = other.localEndOfBookBehavior
+        state.localSkipForwardUnit = other.localSkipForwardUnit
+        state.localSkipBackwardUnit = other.localSkipBackwardUnit
+        state.formattedTextScope = other.formattedTextScope
+        readingState = state
         // How often the book reloads from the web is the listener's setting too: a new copy
         // of the same address, added again and chosen to replace it, keeps it (FU24).
         if webSource != nil, let hours = other.webSource?.reloadHours {
@@ -1659,18 +1688,18 @@ extension Book {
     }
 
     /// Takes the values of the metadata fields the user edited by hand in
-    /// `other` (`HandEdits`), and records them as edited by hand here too, as
-    /// the launch's metadata refresh never replaces such a field. Fields the
-    /// user did not edit keep this book's values.
+    /// `other` (`Book.fieldsEditedByHand`), and records them as edited by
+    /// hand here too, as the launch's metadata refresh never replaces such a
+    /// field. Fields the user did not edit keep this book's values.
     fileprivate mutating func keepHandEditedMetadata(of other: Book) {
-        guard let edited = other.handEdits?.fields, !edited.isEmpty else { return }
+        let edited = other.fieldsEditedByHand
         let values = other.editableMetadata
         for field in edited {
             if let value = field.value(in: values) {
                 field.set(value, in: &self)
             }
         }
-        markEditedByHand(Set(edited))
+        markEditedByHand(edited)
     }
 }
 

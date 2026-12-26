@@ -34,7 +34,7 @@ When the user asks for a Fable agent to build or review, it hands off before any
 - One brief per task, written to `Scripts/agents/briefs/<date>/` and pointed at from the launch message;
 - it names the branch the agent makes its own from (local main or the team branch, by name), since a worktree starts at origin/main, which can be far behind local main;
 - the user's decisions quoted in the brief in their own words;
-- the issue the agent works on, named in the brief, assigned to it on main and committed before the launch (`issuelib assign ID AGENT --branch BRANCH --as orchestrator`), since a branch made before the assignment may not touch the issue until it rebases;
+- the issue the agent works on, named in the brief, assigned to it on main and committed before the launch (`issuelib assign ID AGENT --branch BRANCH --as orchestrator`), since a branch made before the assignment may not set its status until it rebases;
 - waves of three to five agents whose file regions do not overlap, with a shared contract or a first "core" branch when they must share types.
 
 ## After an agent reports
@@ -76,7 +76,7 @@ The load-sensitive tests are:
 ## When an issue file stops a merge
 <!-- id: issue-file-stops-merge; keys: ISSUES_CHECK_FAILED, merge driver, conflict markers, issues-merge-driver, issuelib check; src: Scripts/agents/merge-chain.sh, .claude/skills/issue-library/scripts/issuemerge.py, Makefile -->
 
-`make issues-merge-driver`, run once in the main checkout, defines the merge driver that every worktree and the train's use for `Issues/*.md`; without it an issue file merges as text.
+`make issues-merge-driver`, run once in the main checkout, defines the merge driver that every worktree and the train's use for `Issues/*.md`; without it they merge as text, and `issuelib resolve` settles a conflict.
 `make project-merge-driver` does so for `project.yml`'s file lists.
 Two things can still stop a merge at an issue file:
 - A conflict: one header field, one description line, or one older comment changed both ways.

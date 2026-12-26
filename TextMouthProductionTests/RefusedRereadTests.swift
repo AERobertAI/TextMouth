@@ -338,6 +338,59 @@ final class RefusedRereadTests: XCTestCase {
         }
     }
 
+    // MARK: - An Audiobook Whose Analysis Fails (B105)
+
+    /// An audiobook the analyzer refuses at three launches in a row, one
+    /// refusal having perhaps come of a passing trouble, is left alone from
+    /// then on, with one line in the log for each refusal, until its file is
+    /// another.
+    @MainActor
+    func testAnAudiobookThatFailsAtThreeLaunchesIsLeftAlone() async throws {
+        let damaged = try makeBook("Damaged Audio", format: .audio, file: Self.garbage, text: nil)
+        LibraryPersistenceService.save(Library(books: [damaged]))
+        func lines(_ next: String) -> Int {
+            debugLogLines(containing: "AUDIO_ANALYSIS_FAILED: \(damaged.title): \(next)").count
+        }
+
+        for launches in 1...AudioAnalysisFailures.launchesBeforeItStands {
+            XCTAssertFalse(AudioAnalysisFailures.stillStands(for: damaged))
+            _ = try await launch()
+            XCTAssertEqual(lines(""), launches, "launch \(launches) did not try")
+        }
+        XCTAssertEqual(lines("not analyzed again"), 1)
+        XCTAssertTrue(AudioAnalysisFailures.stillStands(for: damaged))
+        _ = try await launch()
+        XCTAssertEqual(lines(""), AudioAnalysisFailures.launchesBeforeItStands, "a later launch analyzed it again")
+
+        try (Self.garbage + [0]).write(to: damaged.bookFileURL)
+        XCTAssertFalse(AudioAnalysisFailures.stillStands(for: damaged))
+    }
+
+    /// Only the analyzer's own refusal, the same each time, comes to stand:
+    /// not another error, not a refusal that another came between, not one of
+    /// a file that can't be read, and not another TextMouth's.
+    func testAnAudioFailureThatMayPassIsNotRemembered() throws {
+        let book = try makeBook("Busy Disk", format: .audio, file: Self.garbage, text: nil)
+        let folder = book.tmbDirectory
+        /// Notes `error` at as many launches as it takes, and says whether it stands.
+        func stands(_ error: any Error, launches: Int = AudioAnalysisFailures.launchesBeforeItStands, access: MaintenanceFileAccess = .live) -> Bool {
+            for _ in 0..<launches { AudioAnalysisFailures.note(error, of: book, access: access, in: folder) }
+            return AudioAnalysisFailures.stillStands(for: book, in: folder)
+        }
+        let unplayable = AudioParseError.unplayableFile(file: book.bookFileURL.lastPathComponent, problem: .cannotOpen)
+        let unreadable = MaintenanceFileAccess(isDataless: { _ in false }, refusesRead: { _ in true })
+
+        XCTAssertFalse(stands(CocoaError(.fileReadUnknown)))
+        XCTAssertFalse(stands(unplayable, access: unreadable))
+        XCTAssertFalse(stands(AudioParseError.noAudioFiles, launches: 1))
+        XCTAssertFalse(stands(unplayable, launches: AudioAnalysisFailures.launchesBeforeItStands - 1))
+        XCTAssertTrue(stands(unplayable, launches: 1))
+
+        let memory = folder.appendingPathComponent("\(book.id.uuidString).json")
+        try Data(String(contentsOf: memory, encoding: .utf8).replacingOccurrences(of: "index ", with: "older ").utf8).write(to: memory)
+        XCTAssertFalse(AudioAnalysisFailures.stillStands(for: book, in: folder), "another TextMouth's failure stands")
+    }
+
     // MARK: - A Page Not Read Again (B56)
 
     /// A picture of two pages, whose second one text recognition fails on this time, or finds clearly less on than before, keeps that
@@ -835,18 +888,42 @@ final class RefusedRereadTests: XCTestCase {
         let model = LibraryViewModel(initializeServices: false)
         model.library = try XCTUnwrap(LibraryPersistenceService.load().library)
         let read = OSAllocatedUnfairLock<[UUID]>(initialState: [])
+        let steps = OSAllocatedUnfairLock<[String]>(initialState: [])
+        let began = ContinuousClock.now
+        let slowness = Self.reportSlowness(since: began) { steps.withLock { $0 } }
+        defer { slowness.cancel() }
         MarkdownCacheService.extractionObserver = { book in
             read.withLock { $0.append(book.id) }
+            steps.withLock { $0.append("reads \(book.title) at \(ContinuousClock.now - began)") }
             whileReading?(book)
         }
         defer { MarkdownCacheService.extractionObserver = nil }
         let finished = expectation(description: "The launch's passes finished")
         finished.assertForOverFulfill = false
         model.extractMissingContentCaches(access: access) {
+            steps.withLock { $0.append("texts done at \(ContinuousClock.now - began)") }
             model.calculateMissingBookStats(access: access) { finished.fulfill() }
         }
         await fulfillment(of: [finished], timeout: 120)
         LibraryPersistenceService.flushPendingSave()
         return (model, read.withLock { $0 })
+    }
+
+    /// Prints, every 15 seconds once a launch has taken 30, the `steps` its passes have come to, the processor time this process
+    /// has used, and how busy the machine is. A pass once stood still for two minutes (B167): one that hangs uses no processor
+    /// time from line to line, and one that is only starved uses some.
+    private static func reportSlowness(
+        since began: ContinuousClock.Instant, steps: @escaping @Sendable () -> [String]
+    ) -> Task<Void, any Error> {
+        Task.detached(priority: .userInitiated) {
+            try await Task.sleep(for: .seconds(30))
+            while true {
+                let processorSeconds = Double(clock_gettime_nsec_np(CLOCK_PROCESS_CPUTIME_ID)) / 1e9
+                var load = 0.0
+                getloadavg(&load, 1)
+                print("SLOW_LAUNCH_PASS \(ContinuousClock.now - began): \(steps()), processor \(processorSeconds) s, load \(load)")
+                try await Task.sleep(for: .seconds(15))
+            }
+        }
     }
 }

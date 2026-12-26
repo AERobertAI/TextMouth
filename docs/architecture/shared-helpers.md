@@ -220,6 +220,9 @@ The checksum of a BARD braille ZIP is still made from the former names (`formerP
   `ZipDecryptor.writePlainArchive` refuses a protected collection that holds one.
 - `ZipCentralDirectory` looks for the end record in the last 65,557 bytes, and then back to the file's start a megabyte at a time.
   `hasEndRecord(inFileAt:)`, which a rewrite of the file asks, looks only in the last 65,557.
+  So a book with more bytes after its end record than a comment can hold is read, but a save of its Book Information is refused (B77).
+  A rewrite keeps nothing after the record, and nothing tells whether those bytes are padding or, say, a second archive that was joined on and cut short.
+  Fewer bytes than that may be a comment's, so the save goes ahead without them.
   A short listing throws `ArchiveBudgetError.tooManyEntries` when a 16-bit count wraps, `EncryptedArchiveError` when the first left-out entry is encrypted, `FileImportError.unreadableArchive` for a broken directory, or the reader's damage error.
   Pass `wholeArchive: false` where a damaged archive opens as far as it goes: an EPUB, and a library book's formatted text.
   `ArchiveListing.isEnforced` is false only while a library book with no `content.md` here is opened (`BookContentAnalysisService.load`).
@@ -353,6 +356,7 @@ MachineLocalPaths (Base/MachineLocalPaths.swift): this Mac's own folders, which 
 - the takes being recorded (MachineLocalPaths.recordings, in Services/RecordingTake.swift);
 - the feeds' downloads waiting to be imported (MachineLocalPaths.feedDownloads, in Services/Feeds/FeedStore.swift);
 - the Reread Journals (MachineLocalPaths.rereadJournals): a book's files kept until a re-read's record is written;
+- the notes of a running conversion (`MachineLocalPaths.conversionJournals`);
 - and, in its Caches folder:
   - the kept reading text;
   - the feeds' fetch details and resume data;
@@ -391,5 +395,14 @@ BookTextSearch (Search/BookTextSearch.swift): the one matcher of Search in Book 
 The matcher is NSString's range(of:options:range:) with .caseInsensitive, or none for Match Case, never .literal, so canonically equivalent spellings match; or an NSRegularExpression, case-insensitive unless case must match.
 Matcher.regexMatch(at:in:) is one attempt anchored at a place ([.anchored, .withTransparentBounds, .withoutAnchoringBounds]), which the reader uses to check where a library search's match is.
 BuildIdentity.cacheProducer (Base/BuildIdentity.swift) is the description of the build, version, build number, commit, and date, that ReadingTextCache and LibrarySearchTextStore both key on.
+
+## Safe file and folder deletion
+<!-- id: safe-file-folder-deletion; keys: FolderContents.removeIfEmpty, rmdir, isGone, packageRemovalRefusal, shared package, ejected disk, B253; src: TextMouth/Base/FolderContents.swift, TextMouth/Services/MaintenanceFileAccess.swift, TextMouth/Phone/PhoneLibraryEdit.swift -->
+
+- `FolderContents.removeIfEmpty(_:)` is the one way to remove a folder that should be empty: rmdir(2), which refuses any other.
+  Never list a folder and then remove it with `FileManager.removeItem`: a listing that fails looks like an empty one, and a file may arrive in between (B253).
+- What can't be read is not missing: before deleting what goes with a missing file, ask `MaintenanceFileAccess.live.isGone(_:)`.
+  Nothing inside the data directory is gone while that folder itself isn't there, as on a disk that was ejected.
+- Two rows can name one package: `LibraryViewModel.packageRemovalRefusal(_:shared:)` refuses to delete either, on both apps.
 
 XMLEscaping, MarkdownNesting, and AsyncBridge are in [Shared helpers: values and wording](shared-helpers-values.md#xmlescaping).

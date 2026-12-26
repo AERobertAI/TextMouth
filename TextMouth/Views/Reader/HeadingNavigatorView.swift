@@ -284,8 +284,6 @@ struct HeadingNavigatorView: View {
     /// How often Current Heading was chosen: each time VoiceOver is brought to
     /// that row anew, and the keyboard with it.
     @State private var landingRequest = 0
-    /// The row the keyboard is on, in a list whose rows are all made.
-    @FocusState private var keyboardHeadingID: String?
     /// What each heading's row shows after its name, as the display
     /// picker's segments name it.
     enum HeadingDisplayMode: String, CaseIterable {
@@ -452,12 +450,6 @@ struct HeadingNavigatorView: View {
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
             } else {
                 headingList
-                // The list's name, with how many headings it shows. It was
-                // on the whole sheet, whose controls are no one element, so
-                // the controls in it took the name: the display and level
-                // pickers were each "Headings, 3 headings" to VoiceOver
-                // (TODO A10).
-                .accessibilityLabel(Self.listLabel(headingCount: headingItems.count))
             }
         }
         .frame(width: 550, height: 500)
@@ -567,58 +559,22 @@ struct HeadingNavigatorView: View {
         landingHeadingID = Self.initialFocusHeadingID(currentHeadingID: currentHeadingID, headingItems: headingItems)
     }
 
-    /// The headings the level filter shows, as a list whose rows are all made at once, or, in a book with too many headings for
-    /// that, as one that draws only the rows in view (B221). The filter doesn't change which, so the keys stay the same.
-    @ViewBuilder private var headingList: some View {
-        #if os(macOS)
-        if LongListRule.applies(rows: shown.value.headings.count, controlsInEach: 1) { longList } else { wholeList }
-        #else
-        wholeList
-        #endif
-    }
-
-    /// The headings in rows that all stay alive while the sheet is open. LazyVStack recycles offscreen accessibility elements;
-    /// on long lists that can invalidate VoiceOver's current element and send focus back toward the beginning.
-    private var wholeList: some View {
-        ScrollViewReader { list in
-            ScrollView {
-                VStack(alignment: .leading, spacing: 0) {
-                    ForEach(headingItems) { item in
-                        // `isCurrent` is derived inline, and rows are
-                        // equatable, so a move of the playback cursor into
-                        // another heading redraws only the two rows whose
-                        // speaker badge moves, not the whole list.
-                        HeadingNavigatorRow(
-                            item: item,
-                            isCurrent: item.id == currentHeadingID,
-                            landingRequest: item.id == landingHeadingID ? landingRequest : nil,
-                            goTo: { goTo(item.heading) },
-                            toggleSkip: { viewModel.toggleHeadingSkip(item.heading) },
-                            takeKeyboard: { keyboardHeadingID = item.id }
-                        )
-                        .equatable()
-                        .focused($keyboardHeadingID, equals: item.id)
-                        Divider()
-                    }
-                }
-            }
-            .modifier(ListRotor.headings(headingItems, heading: \.heading, target: { $0 }))
-            .onChange(of: landingRequest) {
-                if let landingHeadingID { list.scrollTo(landingHeadingID, anchor: .center) }
-            }
-        }
-    }
-
     #if os(macOS)
     /// What tells the sheet's window from the reader's other sheets.
     static let windowIdentifier = "headings-sheet"
+    #endif
 
-    /// The headings of a book that has hundreds or thousands, with the same words and commands.
-    private var longList: some View {
+    /// The headings the level filter shows. Each row's commands, as VoiceOver actions and as its context menu, are Go To, and Skip
+    /// Section or Include Section, as a bookmark's row offers its own (TODO A10).
+    ///
+    /// The list has the name that says how many headings it shows. It was on the whole sheet, whose controls are no one element, so
+    /// the display and level pickers were each "Headings, 3 headings" to VoiceOver (TODO A10).
+    @ViewBuilder private var headingList: some View {
+        #if os(macOS)
         LongList(
             items: headingItems,
             id: \.id,
-            rowHeight: 32,
+            name: Self.listLabel(headingCount: headingItems.count),
             landing: LongListLanding(
                 row: landingHeadingID, request: landingRequest, scrollsEachTime: true, takesKeyboard: landingRequest > 0,
                 returnsVoiceOverOnClose: true
@@ -644,13 +600,13 @@ struct HeadingNavigatorView: View {
                     isSkipped: item.isSkipped,
                     infoText: item.infoText
                 )
-                .padding(.horizontal)
-                // Each row is one line high, so a longer heading is cut on the screen.
-                .help(item.heading.text)
             }
         )
+        #else
+        // The iPhone's reader has a sheet of its own for a book's headings (`PhoneHeadingsSheet`): it never draws this view.
+        EmptyView()
+        #endif
     }
-    #endif
 
     /// Goes to `heading` and closes the sheet.
     private func goTo(_ heading: Heading) {
@@ -843,81 +799,6 @@ struct HeadingNavigatorView: View {
 
 }
 
-/// One row of the headings sheet: a button that goes to its heading, whose
-/// VoiceOver label speaks the heading, its level, whether it is skipped or
-/// being read, and its time or percentage. Its VoiceOver actions and its
-/// context menu offer the same commands under the same names: Go To, and
-/// Skip Section or Include Section, as a bookmark's row offers its own
-/// (TODO A10; until then skipping was in the context menu alone).
-///
-/// Equatable on what it shows, never on its actions (PERF30): when the
-/// playback cursor crosses into another heading the sheet draws again, and
-/// of its rows only the two whose badge moves draw again with it.
-private struct HeadingNavigatorRow: View, Equatable {
-    /// The heading and what the row says about it.
-    let item: HeadingNavigatorView.HeadingListItem
-    /// Whether the playback cursor is in this heading.
-    let isCurrent: Bool
-    /// The number of the request that brings VoiceOver to this row: 0 for the
-    /// sheet's opening, and one more each time Current Heading is chosen, when
-    /// the keyboard comes too; nil for a row it isn't brought to.
-    let landingRequest: Int?
-    /// Goes to the heading and closes the sheet.
-    let goTo: () -> Void
-    /// Skips the heading's section, or includes it again.
-    let toggleSkip: () -> Void
-    /// Gives the row the keyboard.
-    let takeKeyboard: @MainActor () -> Void
-
-    /// Whether two rows show the same thing: everything but the actions.
-    nonisolated static func == (lhs: HeadingNavigatorRow, rhs: HeadingNavigatorRow) -> Bool {
-        lhs.item == rhs.item
-            && lhs.isCurrent == rhs.isCurrent
-            && lhs.landingRequest == rhs.landingRequest
-    }
-
-    var body: some View {
-        let _ = ViewBodyCounter.record("HeadingNavigatorRow")
-        let row = HeadingRow(
-            heading: item.heading,
-            isCurrent: isCurrent,
-            isSkipped: item.isSkipped,
-            infoText: item.infoText
-        )
-        Button(action: goTo) {
-            row
-                .padding(.horizontal)
-                .padding(.vertical, 6)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        .accessibilityLabel(item.accessibilityDescription(isCurrent: isCurrent))
-        .accessibilityHint(row.accessibilityHintText)
-        // Preserve the semantic selected state while the label controls
-        // exactly where VoiceOver speaks the human-readable "current heading"
-        // status.
-        .accessibilityAddTraits(isCurrent ? [.isSelected] : [])
-        .voiceOverActions(commands)
-        // The sheet's one VoiceOver target: the current heading when there
-        // is one, and still that row if playback moves on to another.
-        .modifier(InitialVoiceOverFocusModifier(
-            isTarget: landingRequest != nil, returnsVoiceOverOnClose: true, request: landingRequest ?? 0,
-            takesKeyboard: landingRequest == 0 ? nil : takeKeyboard
-        ))
-        .contextMenu {
-            ForEach(Array(commands.enumerated()), id: \.offset) { _, command in
-                Button(command.name, action: command.perform)
-            }
-        }
-    }
-
-    /// The row's commands, its VoiceOver actions and its context menu alike.
-    private var commands: [VoiceOverAction] {
-        HeadingRow.commands(isSkipped: item.isSkipped, goTo: goTo, toggleSkip: toggleSkip)
-    }
-}
-
 /// The headings sheet's only input is its reader (PERF30).
 extension HeadingNavigatorView: SheetOverOneReader {}
 
@@ -928,6 +809,8 @@ struct HeadingRow: View {
     let infoText: String
 
     var body: some View {
+        // Counted, so a test can tell that only the rows whose badge moves draw again as the book goes on (PERF30).
+        let _ = ViewBodyCounter.record("HeadingRow")
         HStack {
             if isSkipped {
                 Image(systemName: "forward.fill")
@@ -964,11 +847,6 @@ struct HeadingRow: View {
     /// the keyboard each do it their own way; skipping is among the row's
     /// VoiceOver actions (TODO A10; it said "Double-tap to navigate. Use
     /// context menu to skip or include this section.").
-    var accessibilityHintText: String {
-        Self.hint
-    }
-
-    /// The row's hint, for a list that asks for it without a row.
     nonisolated static var hint: String {
         // Translators: Hint of a heading's row in the headings list: what choosing it does.
         InterfaceText.line("common.goesToThisHeadingAndCloses", "Goes to this heading and closes the list.")

@@ -146,12 +146,28 @@ extension XCTestCase {
 
     /// Spin the main run loop until `condition` holds or `timeout` passes,
     /// letting SwiftUI apply asynchronous view updates. Returns the outcome.
+    ///
+    /// The time is counted by the turns the app had, not by the clock: one
+    /// pass counts for a quarter of a second at most. XCTest reports a
+    /// runtime warning on the main thread, in the middle of whatever turn it
+    /// comes in, and its first report in a process reads the debug symbols of
+    /// the app and the tests: 3.5 seconds on the developer's Mac, 5.8 on
+    /// GitHub's. A wait of two seconds by the clock was over then before the
+    /// app had its next turn (B296).
     @MainActor
     func waitUntil(timeout: TimeInterval = 2, _ condition: () -> Bool) -> Bool {
-        let deadline = Date().addingTimeInterval(timeout)
+        var timeLeft = timeout
+        var passBegan = ProcessInfo.processInfo.systemUptime
         while !condition() {
-            guard Date() < deadline else { return false }
+            guard timeLeft > 0 else { return false }
             RunLoop.main.run(until: Date().addingTimeInterval(0.02))
+            let now = ProcessInfo.processInfo.systemUptime
+            // Said in the log, so that a stall of the app's own doesn't go by unseen.
+            if now - passBegan > 1 {
+                print("WAIT_HELD: the main thread was busy for \(now - passBegan) seconds in one pass of a wait")
+            }
+            timeLeft -= min(now - passBegan, 0.25)
+            passBegan = now
         }
         return true
     }
@@ -187,6 +203,29 @@ extension XCTestCase {
         return clientElements(in: view).filter { $0.accessibilityIdentifier() == identifier }
     }
 
+    /// The first element at or under `root` that `isWanted` accepts, as the app itself holds it and VoiceOver's landings hand it over. SwiftUI
+    /// has made its elements only once a client has asked for them (`clientElements(in:)`).
+    @MainActor
+    func appElement(under root: NSObject, where isWanted: (AnyObject) -> Bool) -> NSObject? {
+        if isWanted(root) { return root }
+        for case let child as NSObject in (root as AnyObject).accessibilityChildren?() ?? [] {
+            if let found = appElement(under: child, where: isWanted) { return found }
+        }
+        return nil
+    }
+
+    /// Presses the button of `hostingView`'s window called `name` as
+    /// VoiceOver does, through accessibility. What follows can differ from a
+    /// click's (`NSButton.performClick`): a field that the press draws loses
+    /// the keyboard it asks for in `onAppear`, `task` or `onChange`, which a
+    /// click never showed (B251).
+    @MainActor
+    func pressButton(named name: String, in hostingView: NSView, file: StaticString = #filePath, line: UInt = #line) throws {
+        let named = accessibilityElements(labelled: name, in: hostingView).first { $0.accessibilityRole() == .button }
+        let button = try XCTUnwrap(named, "No button is called \(name)", file: file, line: line)
+        XCTAssertTrue(button.accessibilityPerformPress(), "\(name) can't be pressed", file: file, line: line)
+    }
+
     /// Offer `key` to the window hosting `hostingView` as a key equivalent,
     /// as AppKit does with a key pressed in a window, so that the button
     /// with that keyboard shortcut can take it. Returns whether anything
@@ -197,11 +236,12 @@ extension XCTestCase {
         return window.performKeyEquivalent(with: event)
     }
 
-    /// A key-down event for `key` in `window`, as the keyboard sends it; nil
-    /// for a key the tests never press.
+    /// A key-down event for `key` in `window`, with the Shift key when
+    /// `isShifted`, as the keyboard sends it; nil for a key the tests never
+    /// press.
     @MainActor
-    func keyDown(_ key: KeyEquivalent, in window: NSWindow) -> NSEvent? {
-        keyEvent(.keyDown, for: key, in: window)
+    func keyDown(_ key: KeyEquivalent, in window: NSWindow, isShifted: Bool = false) -> NSEvent? {
+        keyEvent(.keyDown, for: key, in: window, isShifted: isShifted)
     }
 
     /// The key-up event that ends a press of `key` in `window`, as the
@@ -217,12 +257,15 @@ extension XCTestCase {
     /// A key event of `type` (key-down or key-up) for `key` in `window`, as
     /// the keyboard sends it; nil for a key the tests never press.
     @MainActor
-    private func keyEvent(_ type: NSEvent.EventType, for key: KeyEquivalent, in window: NSWindow) -> NSEvent? {
+    private func keyEvent(
+        _ type: NSEvent.EventType, for key: KeyEquivalent, in window: NSWindow, isShifted: Bool = false
+    ) -> NSEvent? {
         // Virtual key codes of the keys the tests press.
         let keyCodes: [Character: UInt16] = [
             KeyEquivalent.return.character: 36,
             KeyEquivalent.escape.character: 53,
             KeyEquivalent.space.character: 49,
+            KeyEquivalent.tab.character: 48,
             KeyEquivalent.upArrow.character: 126,
             KeyEquivalent.downArrow.character: 125,
             KeyEquivalent.home.character: 115,
@@ -231,13 +274,15 @@ extension XCTestCase {
             KeyEquivalent.pageDown.character: 121,
         ]
         guard let keyCode = keyCodes[key.character] else { return nil }
-        let characters = String(key.character)
+        // Shift-Tab has a character of its own.
+        let characters = key == .tab && isShifted ? "\u{19}" : String(key.character)
         // The keyboard flags the arrows and the paging keys as function keys, and the arrows as on the numeric pad too.
-        let flags: NSEvent.ModifierFlags = switch key {
+        var flags: NSEvent.ModifierFlags = switch key {
         case .upArrow, .downArrow: [.function, .numericPad]
         case .home, .end, .pageUp, .pageDown: .function
         default: []
         }
+        if isShifted { flags.insert(.shift) }
         return NSEvent.keyEvent(
             with: type,
             location: .zero,
@@ -252,12 +297,13 @@ extension XCTestCase {
         )
     }
 
-    /// Presses `key` in `hostingView`'s window as the app receives a key:
-    /// offered to the window as a key equivalent first, which a button with
-    /// that shortcut takes, as `NSApplication` offers every key to the key
-    /// window before its first responder sees it, and otherwise sent on to
-    /// the control with keyboard focus. Returns whether a key equivalent
-    /// took it; some macOS releases hand an offscreen window none.
+    /// Presses `key` in `hostingView`'s window: offered to the window as a
+    /// key equivalent first, which a button with that shortcut takes, and
+    /// otherwise sent on to the control with keyboard focus. Returns whether
+    /// a key equivalent took it; some macOS releases hand an offscreen window
+    /// none. The keyboard goes the other way round where a text field has the
+    /// focus, and what Escape does there only
+    /// `pressKeyAsInASheet(_:in:)` shows.
     @MainActor
     func pressKey(_ key: KeyEquivalent, in hostingView: NSView) -> Bool {
         guard let window = hostingView.window, let event = keyDown(key, in: window) else { return false }
@@ -266,8 +312,54 @@ extension XCTestCase {
         return false
     }
 
-    /// Presses Return in `hostingView`'s window as the app receives a key
-    /// (`pressKey(_:in:)`). Returns whether a key equivalent took it.
+    /// The app's shortcuts with the keys they have by default, which nobody
+    /// hears: for keys that a test hands to them first, as their event
+    /// monitor does with a listener's. `label` names their preferences.
+    @MainActor
+    func quietShortcuts(_ label: String) -> KeyboardShortcutManager {
+        KeyboardShortcutManager(
+            userDefaults: makeSandboxedPreferences(label), installsEventMonitor: false, notificationCenter: NotificationCenter()
+        )
+    }
+
+    /// Presses `key` in `hostingView`'s window as the keyboard does in a
+    /// SwiftUI sheet: the control with the focus has it first, and the
+    /// buttons with that shortcut only what it leaves them. Returns whether
+    /// the sheet still stands. From a text field Escape closes the whole
+    /// sheet, and no button is asked, unless the view sees to it (B256).
+    /// With `shortcuts` (`quietShortcuts(_:)`) the key passes them first, as a
+    /// listener's does. A key pressed in the turn of the run loop that gave a
+    /// field the keyboard needs that.
+    @MainActor
+    func pressKeyAsInASheet(
+        _ key: KeyEquivalent, in hostingView: NSView, passing shortcuts: KeyboardShortcutManager? = nil,
+        file: StaticString = #filePath, line: UInt = #line
+    ) throws -> Bool {
+        let window = try XCTUnwrap(hostingView.window as? SilentTestWindow, "No window hosts the view", file: file, line: line)
+        window.closesOnCancel = true
+        let cancels = window.cancelsTaken
+        let event = try queuedKeyDown(key, in: window, file: file, line: line)
+        let isTaken = shortcuts?.handleKeyEvent(event, before: nil, in: window) == true
+        XCTAssertFalse(isTaken, "A shortcut took the key", file: file, line: line)
+        window.sendEvent(event)
+        return window.cancelsTaken == cancels
+    }
+
+    /// A key-down for `key` in `window` out of the application's own queue,
+    /// as the keyboard's come. That makes it the current event, which a text
+    /// field hands to the default button at Return.
+    @MainActor
+    func queuedKeyDown(
+        _ key: KeyEquivalent, in window: NSWindow, file: StaticString = #filePath, line: UInt = #line
+    ) throws -> NSEvent {
+        let event = try XCTUnwrap(keyDown(key, in: window), "No key-down for \(key.character)", file: file, line: line)
+        NSApp.postEvent(event, atStart: true)
+        let next = NSApp.nextEvent(matching: .keyDown, until: Date().addingTimeInterval(1), inMode: .default, dequeue: true)
+        return try XCTUnwrap(next, "The key never came out of the queue", file: file, line: line)
+    }
+
+    /// Presses Return in `hostingView`'s window (`pressKey(_:in:)`). Returns
+    /// whether a key equivalent took it.
     @MainActor
     func pressReturnKey(in hostingView: NSView) -> Bool {
         pressKey(.return, in: hostingView)

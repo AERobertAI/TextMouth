@@ -137,9 +137,6 @@ enum IWorkFixture {
     /// The words tests read with: English, written out here so that a test
     /// names what it expects, and the United States' numbers and dates.
     static let labels = IWorkLabels(
-        slide: { "Slide \($0)" },
-        notes: { "Notes: \($0)" },
-        picture: { "Picture: \($0)" },
         tableContinues: "The table continues.",
         sheetContinues: { "Read \($0) rows of the sheet." },
         trueValue: "true",
@@ -156,7 +153,9 @@ enum IWorkFixture {
 
     /// What a document of `objects` reads as, each block on a line: "H2:
     /// text" for a heading, "P: text" for a paragraph (a line break shown
-    /// as " / "), and "page 3" for a page.
+    /// as " / "), "picture: words" for a picture, "picture without words" for
+    /// one its author didn't describe, "slide 3: title" for a slide's
+    /// beginning, and "notes" for its notes'.
     static func lines(_ objects: [IWorkFixtureObject], expecting kind: IWorkKind) throws -> [String] {
         var reader = IWorkContentReader(store: try store(objects), labels: labels)
         return lines(try reader.read(expecting: kind).blocks)
@@ -168,7 +167,9 @@ enum IWorkFixture {
             switch block {
             case .heading(let text, let level): return "H\(level): \(text)"
             case .paragraph(let text): return "P: \(text.replacingOccurrences(of: "\n", with: " / "))"
-            case .page(let number): return "page \(number)"
+            case .slide(let number, let title): return title.isEmpty ? "slide \(number)" : "slide \(number): \(title)"
+            case .speakerNotes: return "notes"
+            case .picture(let words): return PictureMarkdown.isUnsaid(words) ? "picture without words" : "picture: \(words)"
             }
         }
     }

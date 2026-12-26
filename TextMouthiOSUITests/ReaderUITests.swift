@@ -101,6 +101,59 @@ final class ReaderUITests: TextMouthUITestCase {
         XCTAssertGreaterThan(elements[index].frame.height, play.frame.height, "Book content is smaller than Play")
     }
 
+    // MARK: - Show Text By (FR95)
+
+    /// In a book of three pages, Show text by comes after Show text as while
+    /// the text is formatted, and only then. With "Page" the text holds one
+    /// page's words; Next page and Previous page, the page's own buttons, show
+    /// its neighbors, and "Chapter" shows them all again. The book stays paused.
+    func testShowTextByShowsOnePageAtATime() throws {
+        let words = ["The ferry left the north pier at seven.", "Nobody on the far bank looked up.", "The band went home."]
+        // A form feed begins each page after the first.
+        let book = try writeFileToSend(named: "Show Pages Sample.txt", data: Data(words.joined(separator: "\n\n\u{0C}").utf8))
+        let app = try launchIntoTheReader(sendingBookAt: book)
+        let amount = app.buttons["Show text by"]
+        XCTAssertFalse(amount.exists, "Show text by is on the screen with the plain text")
+        try showFormattedText(byPage: true, in: app)
+
+        let web = app.webViews.firstMatch
+        /// Waits for the page of `words[index]`, and checks that no other shows.
+        func assertShows(_ index: Int, _ what: String) {
+            XCTAssertTrue(web.staticTexts[words[index]].waitForExistence(timeout: Self.patience), "\(what):\n\(app.debugDescription)")
+            for (other, text) in words.enumerated() where other != index {
+                XCTAssertFalse(web.staticTexts[text].exists, "\(what), page \(other + 1) shows too")
+            }
+        }
+        /// Taps the page's own button `name`, once, with all of it below the bar. Pressing Show text by scrolls the reader down
+        /// and leaves the page partly under the bar, which took the tap meant for Next page (merged-iphone-1, December 25,
+        /// 2026): XCTest can't tell that something covers a button of a web page.
+        func turnThePage(by name: String) throws {
+            let button = web.buttons[name]
+            try swipe(to: button, towardTheEnd: false, in: app)
+            button.tap()
+        }
+        assertShows(0, "By the page")
+        XCTAssertFalse(web.buttons["Previous page"].exists, "The first page has Previous page")
+        for index in 1...2 {
+            try turnThePage(by: "Next page")
+            assertShows(index, "After Next page")
+        }
+        XCTAssertFalse(web.buttons["Next page"].exists, "The last page has Next page")
+        try turnThePage(by: "Previous page")
+        assertShows(1, "After Previous page")
+        keepScreenshot(of: app, named: "Formatted text, one page")
+
+        try press(amount, expecting: "Chapter", in: app)
+        XCTAssertTrue(web.staticTexts[words[2]].waitForExistence(timeout: Self.patience), "The chapter did not come back")
+        for text in words {
+            XCTAssertTrue(web.staticTexts[text].exists, "The chapter lacks: \(text)")
+        }
+        XCTAssertFalse(web.buttons["Next page"].exists, "A chapter has Next page")
+
+        try press(app.buttons["Show text as"], expecting: "Hidden", in: app)
+        XCTAssertFalse(amount.exists, "Show text by is on the screen with no text")
+    }
+
     // MARK: - Show Text As (FR78)
 
     /// The text book Show text as is tried on, its title its file's name.

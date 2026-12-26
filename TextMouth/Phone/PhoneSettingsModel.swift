@@ -775,8 +775,8 @@ enum PhoneSettingsModel {
 
     /// Settings includes Page for books that have pages. The reader filters
     /// it again against the actual book.
-    static let textNavigationUnits = PhoneNavigationUnits.offered(isAudioBook: false, hasSeveralPages: true)
-    static let audioNavigationUnits = PhoneNavigationUnits.offered(isAudioBook: true, hasSeveralPages: true)
+    static let textNavigationUnits = PlaybackSkipUnitPolicy.offered(isAudioBook: false, hasSeveralPages: true)
+    static let audioNavigationUnits = PlaybackSkipUnitPolicy.offered(isAudioBook: true, hasSeveralPages: true)
 
     /// The two Settings rows and their four choices use the reader's defaults.
     @MainActor

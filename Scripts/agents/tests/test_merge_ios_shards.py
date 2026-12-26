@@ -328,5 +328,66 @@ class SizeJobTests(JoinCase):
                 self.assertEqual(merge_shards.main(["a", "b", "1", "--size"]), 2)
 
 
+class FoldingLogsInTests(unittest.TestCase):
+    """TL45: results read from a job's log are folded into the joined summary, and the verdict stays closed as long as any
+    other job didn't run."""
+
+    PASSED = {"tests": ["iOS UI tests: PASSED",
+                        "Executed 10 tests, with 0 tests skipped and 0 failures (0 unexpected) in 1.000 (1.000) seconds"],
+              "build": ["iOS build: PASSED", "Errors in the app: 0 in 0 files"]}
+    HEAD = {"tests": "iOS UI tests: ", "build": "iOS build: "}
+
+    def folded(self, kind, summaries, recovered):
+        """The verdict line after joining `summaries` ({job: lines or None}) and folding in `recovered`."""
+        expected = len(summaries)
+        if kind == "tests":
+            return merge_ios_shards.fold_tests(merge_ios_shards.join_tests(summaries, expected), recovered, expected)[0]
+        joined, _ = merge_ios_shards.join_build(summaries, {}, expected)
+        return merge_ios_shards.fold_build(joined, recovered, expected)[0]
+
+    def test_the_last_missing_job_makes_the_run_passed(self):
+        for kind, passed in self.PASSED.items():
+            with self.subTest(kind):
+                self.assertEqual(self.folded(kind, {1: passed, 2: None}, {2: passed}), self.HEAD[kind] + "PASSED")
+
+    def test_another_missing_job_keeps_the_run_not_run(self):
+        for kind, passed in self.PASSED.items():
+            with self.subTest(kind):
+                self.assertEqual(self.folded(kind, {1: passed, 2: None, 3: None}, {3: passed}), self.HEAD[kind] + "NOT RUN")
+
+    def test_a_job_that_says_it_did_not_run_keeps_the_run_not_run(self):
+        # With a reason and without one: the second leaves a trace only because the join writes it (reasons_of).
+        for kind, passed in self.PASSED.items():
+            for reasons in (["Reason: the simulator did not boot"], []):
+                with self.subTest(kind, reasons=reasons):
+                    not_run = [self.HEAD[kind] + "NOT RUN", *reasons]
+                    self.assertEqual(self.folded(kind, {1: passed, 2: not_run, 3: None}, {3: passed}), self.HEAD[kind] + "NOT RUN")
+
+    def test_a_failure_stays_one_on_either_side(self):
+        for kind, passed in self.PASSED.items():
+            failed = [self.HEAD[kind] + "FAILED", "Reason: 1 test(s) failed"]
+            with self.subTest(kind):
+                self.assertEqual(self.folded(kind, {1: failed, 2: None}, {2: passed}), self.HEAD[kind] + "FAILED")
+                self.assertEqual(self.folded(kind, {1: passed, 2: None}, {2: failed}), self.HEAD[kind] + "FAILED")
+
+
+class ErrorsByFileTests(unittest.TestCase):
+    """errors_by_file counts ios-errors.txt lines per file and groups unlocated errors under None (TL74)."""
+
+    def test_counts_located_errors_per_file_and_unlocated_under_none(self):
+        errors = [
+            "TextMouth/A.swift:10:2: error: cannot find 'x'",
+            "TextMouth/A.swift:20:4: error: cannot find 'y'",
+            "TextMouthBraille/TextMouthBrailleLibrary.c:12:10: error: 'missing.h' file not found",
+            "error: linker command failed",
+            "error: A.swift:1:2: error: nested prefix is still unlocated",
+        ]
+        self.assertEqual(merge_ios_shards.errors_by_file(errors), {
+            "TextMouth/A.swift": 2,
+            "TextMouthBraille/TextMouthBrailleLibrary.c": 1,
+            None: 2,
+        })
+
+
 if __name__ == "__main__":
     unittest.main()

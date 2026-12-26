@@ -281,7 +281,7 @@ Older versions hide caption books and can undo changes you sync, such as deletin
 - Removed a book by mistake?
   Open [Recently Deleted](settings-storage.md#recently-deleted-on-the-iphone) at the end of the Library and choose Recover on the book.
   In Settings, Removal Behavior lets you choose how long to keep removed books.
-- For earlier versions of a book's text, open [Kept Copies](book-information.md#kept-copies-on-the-iphone) in Book Information.
+- For earlier versions of a book's text, open [Kept Copies](kept-copies.md) in Book Information.
   You can share a copy, delete it or use Put Back… to restore editable text.
 
 ### Recovering a library and syncing changes

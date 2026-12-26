@@ -3,7 +3,8 @@ import TextMouthBase
 
 /// Book Information of an episode or article while it belongs to its feed
 /// (FU62), as the Mac's Library and reader show it (`FeedItemBookInfoSheet`):
-/// its details as the feed gave them, none of which can be edited, so no field
+/// its details, from the feed and from the library (when it was added and last
+/// opened, its format and word count), none of which can be edited, so no field
 /// takes typing, there is no Save, and no switch writes into the book's file.
 ///
 /// A `Form` in a `NavigationStack`, as the phone's own Book Information is,
@@ -44,10 +45,7 @@ struct PhoneFeedItemBookInfo: View {
                 PhoneInfoDetails(book: book, library: library) {
                     ForEach(details, id: \.label) { detail in
                         PhoneValueRow(name: detail.label, value: detail.value)
-                            .accessibilityElement(children: .combine)
-                            // Where the value is said otherwise than shown (a
-                            // duration), the spoken one stands for it.
-                            .accessibilityLabel(SentenceWording.commaJoined([detail.label, detail.spokenValue ?? detail.value]))
+                            .readAsOneElement(spokenValue: detail.spokenValue)
                     }
                 }
             }

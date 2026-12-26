@@ -336,6 +336,27 @@ final class RecordingWindowTests: XCTestCase {
         XCTAssertEqual(harness.openedBooks, [book.id])
     }
 
+    /// A recording whose audiobook lacks some of it is saved, and the
+    /// listener hears that part is missing and that the original stays, with
+    /// the news of the save, not in place of it (B270).
+    func testARecordingSavedInPartSaysSo() async throws {
+        let harness = try RecordingWindowHarness(test: self)
+        harness.model.title = "Kitchen Notes"
+        harness.saver.lacksSound = true
+
+        await harness.model.record()
+        await harness.backend.record(seconds: 1)
+        await harness.model.stop()
+
+        guard case .saved = harness.model.phase else {
+            return XCTFail("not saved: \(harness.model.phase)")
+        }
+        let words = "Saved Recording as Kitchen Notes. Part of the recording is missing from the audiobook. "
+            + "The original audio is kept with the book, and Export offers it."
+        XCTAssertEqual(harness.model.status, words)
+        XCTAssertEqual(harness.announcements.sentences.last, words)
+    }
+
     /// An empty title is saved as "Untitled", as New from Text names one.
     func testAnEmptyTitleIsSavedAsUntitled() async throws {
         let harness = try RecordingWindowHarness(test: self)
@@ -618,12 +639,31 @@ final class RecordingWindowTests: XCTestCase {
     // MARK: - Shortcuts and Menus
 
     /// A synthetic take must go through the ordinary window close
-    /// question on Escape. Nothing is saved or discarded by this key.
-    func testEscapeAsksBeforeClosingARecording() async throws {
+    /// question on Escape, with the keyboard in the title or out of it
+    /// (B256), and again after each Cancel. Nothing is saved or discarded
+    /// by this key, and the window stays.
+    ///
+    /// The test doesn't suspend. The controller carries an answer out in a
+    /// task, and until then the question counts as asked: another Escape
+    /// asks nothing. Inside an async test's own body such a task never runs.
+    func testEscapeAsksBeforeClosingARecording() throws {
         try TestMachine.skipUnlessGitHubRunner("Exercise closing a hosted recording window")
+        /// Runs `work` to its end while the run loop turns.
+        func run(_ name: String, _ work: @escaping @MainActor () async -> Void) {
+            let ended = CallLog<String>()
+            Task {
+                await work()
+                ended.record(name)
+            }
+            XCTAssertTrue(waitUntil(timeout: 10) { !ended.calls.isEmpty }, "\(name) never ended")
+        }
+
         let harness = try RecordingWindowHarness(test: self)
-        await harness.model.record()
-        await harness.backend.record(seconds: 1)
+        run("Recording a second") {
+            await harness.model.record()
+            await harness.backend.record(seconds: 1)
+        }
+        XCTAssertEqual(harness.model.closeNeed, .stopOrDiscard, "No take is under way")
         let controller = RecordingWindowController()
         var questions: [CloseQuestion] = []
         controller.askQuestion = { question, _, answer in
@@ -635,19 +675,28 @@ final class RecordingWindowTests: XCTestCase {
         // it off screen and answer through the controller's test hook.
         let size = NSSize(width: 520, height: 640)
         let view = RecordingWindowView(model: harness.model).frame(width: size.width, height: size.height)
-        try await withHostedView(view, size: size, awaiting: {
-            !self.descendants(of: $0, as: SilentKeyEquivalentView.self).isEmpty
+        try withHostedView(view, size: size, until: {
+            !self.descendants(of: $0, as: SilentKeyEquivalentView.self).isEmpty && !self.editableTextFields(in: $0).isEmpty
         }) { hosting in
             let window = try XCTUnwrap(hosting.window as? SilentTestWindow)
+            let title = try XCTUnwrap(editableTextFields(in: hosting).first)
             window.styleMask.insert(.closable)
             controller.present(harness.model, in: window)
             defer { window.delegate = nil }
-            XCTAssertTrue(pressKeyEquivalent(.escape, in: hosting))
-            XCTAssertEqual(questions, [CloseQuestion(need: .stopOrDiscard)])
+            let shortcuts = quietShortcuts("recording-escape")
+            let places: [(String, NSView?)] = [("in the title", title), ("out of it", nil), ("out of it again", nil), ("in the title again", title)]
+            for (place, holder) in places {
+                questions = []
+                window.makeFirstResponder(holder)
+                _ = try pressKeyAsInASheet(.escape, in: hosting, passing: shortcuts)
+                XCTAssertEqual(questions, [CloseQuestion(need: .stopOrDiscard)], "the keyboard \(place)")
+                XCTAssertTrue(waitUntil(timeout: 10) { !controller.isAsking }, "Cancel was never carried out, the keyboard \(place)")
+                XCTAssertTrue(controller.window === window, "Cancel closed the window, the keyboard \(place)")
+            }
             XCTAssertEqual(harness.model.closeNeed, .stopOrDiscard)
             XCTAssertTrue(harness.saver.calls.isEmpty)
         }
-        await harness.model.discard()
+        run("Discarding the take") { await harness.model.discard() }
     }
 
     /// Escape is the window's own even where the listener gave it to an

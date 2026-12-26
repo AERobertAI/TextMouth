@@ -1,4 +1,5 @@
 import XCTest
+import os
 @testable import TextMouth
 @testable import TextMouthBase
 @testable import TextMouthParsers
@@ -737,6 +738,80 @@ final class TranscriptTextTests: XCTestCase {
         XCTAssertEqual(load.index.transcript?.audioFiles.first?.fingerprint.stamp, FileStamp(of: track))
     }
 
+    /// A track replaced by another of the same size and date is found when
+    /// the book opens (B118): no text is shown, and transcript.json stays.
+    func testAnAudioFileReplacedWithTheSameSizeAndDateMakesTheTranscriptStale() throws {
+        let world = try makeIntegrationWorld("Transcript Replaced")
+        let title = uniqueTitle("Harbor Notes")
+        let book = try world.makeSilentAudioBook(title: title, trackDurations: [9, 6])
+        try TranscriptStore.install(try TranscriptFixtures.transcript(of: book, sentences: Self.sentences), for: book)
+        let index = try savedIndex(of: book)
+        try rewriteKeepingSizeAndDate(URL(fileURLWithPath: book.filePath).appendingPathComponent("02.wav"))
+
+        let load = TranscriptTextLoader.load(for: book, audioIndex: index)
+
+        XCTAssertNil(load.text)
+        XCTAssertEqual(load.withheld, .audioChanged)
+        XCTAssertTrue(FileManager.default.fileExists(atPath: TextMouthPaths.transcriptPath(in: book.tmbDirectory).path))
+        XCTAssertEqual(debugLogLines(containing: "TRANSCRIPT_STALE: \(title): 02.wav changed since it was transcribed").count, 1)
+    }
+
+    /// A track still to be fetched from the sync folder can't be judged, so
+    /// a book that opens without it still shows its text (B223). One that is
+    /// gone for good makes the transcript stale.
+    func testATrackStillToBeFetchedLeavesTheTextShown() throws {
+        let world = try makeIntegrationWorld("Transcript Track Away")
+        let book = try world.makeSilentAudioBook(title: "Harbor Notes", trackDurations: [9, 6])
+        try TranscriptStore.install(try TranscriptFixtures.transcript(of: book, sentences: Self.sentences), for: book)
+        let index = try savedIndex(of: book)
+        let audio = book.bookFileURL
+        try FileManager.default.removeItem(at: audio.appendingPathComponent("02.wav"))
+        XCTAssertEqual(TranscriptTextLoader.load(for: book, audioIndex: index).withheld, .audioChanged)
+
+        let folder = audio.lastPathComponent
+        try book.writeSyncPointer(away: ["\(folder)/02.wav"], here: ["\(folder)/01.wav"])
+
+        let load = TranscriptTextLoader.load(for: book, audioIndex: index)
+        XCTAssertNotNil(load.text)
+        XCTAssertNil(load.withheld)
+    }
+
+    /// An untouched book is opened without reading its audio; a file whose
+    /// status changed, with the same bytes, is read once and then taken on
+    /// trust again, and one with other bytes is read once and then known to
+    /// be other audio (B118).
+    func testOnlyAChangedFileIsReadAgainAndOnce() throws {
+        let world = try makeIntegrationWorld("Transcript Looked")
+        let book = try world.makeSilentAudioBook(title: "Harbor Notes", trackDurations: [9, 6])
+        try TranscriptStore.install(try TranscriptFixtures.transcript(of: book, sentences: Self.sentences), for: book)
+        let index = try savedIndex(of: book)
+        let track = URL(fileURLWithPath: book.filePath).appendingPathComponent("01.wav")
+        let read = OSAllocatedUnfairLock<[String]>(initialState: [])
+        let hasher = FingerprintHasher(
+            digestOfFile: { url in
+                read.withLock { $0.append(url.lastPathComponent) }
+                return try FingerprintHasher.md5.digestOfFile(url)
+            },
+            digestOfData: FingerprintHasher.md5.digestOfData
+        )
+        XCTAssertNotNil(TranscriptTextLoader.load(for: book, audioIndex: index, hasher: hasher).text)
+        XCTAssertEqual(read.withLock { $0 }.filter { $0.hasSuffix(".wav") }, [])
+
+        // Same bytes and date, written again: the status changes.
+        try rewriteKeepingSizeAndDate(track, changing: false)
+        for _ in 0..<2 {
+            XCTAssertNotNil(TranscriptTextLoader.load(for: book, audioIndex: index, hasher: hasher).text)
+        }
+
+        XCTAssertEqual(read.withLock { $0 }.filter { $0.hasSuffix(".wav") }, ["01.wav"])
+
+        try rewriteKeepingSizeAndDate(track)
+        for _ in 0..<2 {
+            XCTAssertNil(TranscriptTextLoader.load(for: book, audioIndex: index, hasher: hasher).text)
+        }
+        XCTAssertEqual(read.withLock { $0 }.filter { $0.hasSuffix(".wav") }, ["01.wav", "01.wav"])
+    }
+
     /// A transcript.json that cannot be used leaves the book without text,
     /// and the index without the layer that describes it.
     func testAnUnusableTranscriptLeavesNoText() throws {
@@ -1229,6 +1304,18 @@ final class TranscriptTextTests: XCTestCase {
             of: MarkdownCacheService.cacheURL(for: book),
             marker: TextMouthPaths.keptTextCopyMarker
         )
+    }
+
+    /// Writes the file at `url` again, its last byte turned when `changing`,
+    /// and puts its modification time back to the nanosecond.
+    private func rewriteKeepingSizeAndDate(_ url: URL, changing: Bool = true) throws {
+        var before = stat()
+        XCTAssertEqual(stat(url.path, &before), 0)
+        var bytes = try Data(contentsOf: url)
+        if changing, let last = bytes.indices.last { bytes[last] ^= 0xFF }
+        try bytes.write(to: url)
+        var times = [before.st_atimespec, before.st_mtimespec]
+        XCTAssertEqual(utimensat(AT_FDCWD, url.path, &times, 0), 0)
     }
 
     /// `base` followed by a few characters no other test's book has, so a

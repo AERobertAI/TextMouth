@@ -226,6 +226,8 @@ final class LibraryListCacheTests: XCTestCase {
             ("folder", { $0.folderPath = "Elsewhere" }),
             ("title", { $0.title += " Revised" }),
             ("author", { $0.author += " Junior" }),
+            ("series", { $0.details[.series] = "Harbour Almanacs" }),
+            ("narrator", { $0.details[.narrator] = "Odile Przybylski" }),
             ("date added", { $0.dateAdded = Date(timeIntervalSince1970: 7) }),
             ("last opened", { $0.lastOpened = Date(timeIntervalSince1970: 8) }),
             ("manual order", { $0.manualSortOrder = 77 }),

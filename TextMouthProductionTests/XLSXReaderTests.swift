@@ -104,6 +104,27 @@ final class XLSXReaderTests: XCTestCase {
         ])
     }
 
+    /// A boolean written out as another program writes it is read as the
+    /// value it is, and one without a value as an empty cell (FU13).
+    func testABooleanWrittenOutIsReadByItsValue() throws {
+        let cells = [("A1", "true"), ("B1", "false"), ("C1", " TRUE "), ("D1", "")].map { "<c r=\"\($0)\" t=\"b\"><v>\($1)</v></c>" }
+        let rows = "<row r=\"1\">\(cells.joined())<c r=\"E1\" t=\"b\"/>\(xlsxText("F1", "end"))</row>"
+        XCTAssertEqual(try xlsxLines(sheets: [XLSXTestSheet(name: "Ticks", rows: rows)]), ["# Ticks", "true, false, true, , , end"])
+    }
+
+    /// A long number has every digit the file writes, whether or not a
+    /// `Double` keeps them all and whatever its format, and a typed decimal
+    /// is not cut, though Excel writes it with seventeen digits (FU16).
+    func testLongNumbersKeepEveryDigit() throws {
+        let cells = [("A1", "15551234567", 0), ("B1", "4111111111111111", 0), ("C1", "9007199254740993", 1), ("D1", "1234567890123456789", 0),
+                     ("E1", "51.477892123399997", 0)]
+        let row = cells.map { xlsxNumber($0.0, $0.1, style: $0.2) }.joined()
+        let lines = try xlsxLines(
+            sheets: [XLSXTestSheet(name: "Orders", rows: "<row r=\"1\">\(row)</row>")], styles: xlsxStyles([.builtIn(0), .builtIn(1)])
+        )
+        XCTAssertEqual(lines, ["# Orders", "15551234567, 4111111111111111, 9007199254740993, 1234567890123456789, 51.4778921234"])
+    }
+
     /// Numbers are read by the number format of their cell's style, so a
     /// date serial is a date, in the workbook's 1900 or 1904 system.
     func testNumbersAreReadByTheirStylesFormat() throws {

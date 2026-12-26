@@ -83,4 +83,22 @@ final class AudioLayoutTests: XCTestCase {
             }
         }
     }
+
+    /// Where the reader starts and seeks its player for the cursor (R87), 5
+    /// seconds into the second chapter: after the whole first chapter, whose
+    /// length counts as 900 seconds, in one file of chapters, and 5 seconds
+    /// into the chapter's own file otherwise.
+    @MainActor
+    func testTheCursorsSeekTimeCountsFromWhereItsPlayerDoes() throws {
+        let reader = RecordingTimeFixtures.makeReader(format: .audio)
+        defer { reader.close() }
+        reader.content = try RecordingTimeFixtures.audioContent(.chapterMarks)
+        reader.currentChapterIndex = 1
+        reader.currentCharacterOffset = 50
+
+        XCTAssertEqual(reader.cursorSeekTime, 905, accuracy: 1e-9)
+
+        reader.audioChapterFiles = ["1.mp3", "2.mp3"]
+        XCTAssertEqual(reader.cursorSeekTime, 5, accuracy: 1e-9)
+    }
 }

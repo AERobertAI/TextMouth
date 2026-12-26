@@ -3,10 +3,10 @@ import TextMouthParsers
 
 // MARK: - Preparation Settings
 
-/// The three settings a chapter's speech is prepared with besides the
-/// chapter itself, as `ChapterSpeechInputs` takes them: how runs of a
-/// repeated symbol are read, the punctuation pause level, and the
-/// substitution rules (FMT43).
+/// The settings a chapter's speech is prepared with besides the chapter
+/// itself, as `ChapterSpeechInputs` takes them: how runs of a repeated
+/// symbol are read, the punctuation pause level, the substitution rules
+/// (FMT43), and what is said of pictures.
 ///
 /// A speech export reads them once, on the main actor, as it is asked for
 /// (`current(substitutions:defaults:)`), then prepares every chapter with
@@ -23,6 +23,9 @@ struct SpeechPreparationSettings: Equatable, Sendable {
     /// Which descriptions of pictures are spoken (the Pictures setting), so
     /// a spoken export says of a picture what the reader would say.
     var pictureReading: PictureReading = .all
+    /// The sound before each description that is spoken, or nil for none, so
+    /// that an export has it where the reader does.
+    var pictureNote: PictureNoteSound?
 
     /// The settings in force now, read as the reader reads them
     /// (`ReaderViewModel.speechInputs(forChapterAt:)`): the repeated-symbol
@@ -45,7 +48,8 @@ struct SpeechPreparationSettings: Equatable, Sendable {
             repeatedSymbolRule: service.repeatedSymbolRule,
             punctuationPauseLevel: SettingsPolicy.punctuationPauseLevel.storedValue(in: defaults),
             substitutions: service.substitutionPass,
-            pictureReading: PicturePreferences.reading.read(from: defaults)
+            pictureReading: PicturePreferences.reading.read(from: defaults),
+            pictureNote: SoundEffectService.pictureNote(in: defaults)
         )
     }
 
@@ -76,6 +80,7 @@ struct SpeechPreparationSettings: Equatable, Sendable {
             bookSkippedHeadingIDs: skippedHeadingIDs,
             pictures: content.chapters[index].pictures,
             pictureReading: pictureReading,
+            notesPictures: pictureNote != nil,
             repeatedSymbolRule: repeatedSymbolRule,
             punctuationPauseLevel: punctuationPauseLevel,
             substitutions: substitutions

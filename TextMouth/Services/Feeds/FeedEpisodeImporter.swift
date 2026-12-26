@@ -4,6 +4,20 @@ import TextMouthBase
 import TextMouthFeeds
 import TextMouthParsers
 
+extension ImportedBook {
+    /// What the listener hears of a feed item's download whose file could not
+    /// all be read (B186): what is missing from the book, then the sound that
+    /// could not be decoded, in the words of any import, with the book's
+    /// title before words that don't name it. Nothing is said of an original,
+    /// since a download leaves none. Nil when all of it was read.
+    var missingFromDownload: String? {
+        guard let words = announcement(warning: report.isComplete ? nil : report.message) else { return nil }
+        return ImportedBookNotice.lines(for: [
+            ImportedBookNotice(bookID: book.id, name: book.title, title: book.title, text: words),
+        ]).first
+    }
+}
+
 // MARK: - A Download Becomes a Book (FR03)
 
 /// How a feed item's download becomes a book of its feed (FR03), through the
@@ -326,6 +340,11 @@ enum FeedEpisodeImporter {
             try FeedItemPackage.recoverSetAside(of: keptPackage)
             let staging = try ImportStaging.makeEmpty(publishingTo: keptPackage)
             defer { staging.discard() }
+            // The kept record whole: its revision, and the keys of it that
+            // this TextMouth does not know, go on into the new record (V04).
+            // A damaged one is set aside, and that copy is copied next (B262).
+            // One that can't be read now fails the download, as below.
+            let keptRecord = try StoredBookRecord.toReplace(in: keptPackage)?.info
             try FeedItemPackage.copyWhatANewDownloadKeeps(from: keptPackage, to: staging.directory, source: kept.bookFileURL.lastPathComponent)
             // An article's text, which the rules keep and may hold an edit,
             // is written anew from the new file: the earlier one is read
@@ -336,9 +355,6 @@ enum FeedEpisodeImporter {
             let earlierText = format.isAudio
                 ? try FeedItemPackage.unrecordedTranscriptText(of: keptPackage)
                 : try FeedItemPackage.keptText(of: keptPackage)
-            // The kept record whole: its revision, and the keys of it that
-            // this TextMouth does not know, go on into the new record (V04).
-            let keptRecord = (try? StoredBookRecord.read(from: keptPackage))?.info
 
             let file = try stageFile(named: fileName, in: staging, run: &run, chapters: chapters, of: item, placeFile: placeFile)
             var staged = kept

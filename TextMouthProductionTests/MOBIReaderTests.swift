@@ -137,10 +137,11 @@ final class MOBIReaderTests: XCTestCase {
             XCTAssertEqual(BookFormat.detect(from: URL(fileURLWithPath: "/tmp/\(name)")), .mobi, name)
         }
         // A MOBI 6 book has print pages only from a page file (.apnx), a KF8 book (FMT48) from its page file
-        // or else its EPUB's page-break elements, and both are the format "mobi": its page reader is 1.1.3, at
+        // or else its EPUB's page-break elements, and both are the format "mobi": its page reader is 1.1.4, at
         // which a page file's pages begin at their words, in Chinese, Japanese, and Thai too (B81), and change
-        // none of the book's text (B73), and a picture alone in a table cell stays in it (B171).
-        XCTAssertEqual(PageReaderVersions.current(for: .mobi), "1.1.3")
+        // none of the book's text (B73), a picture alone in a table cell stays in it (B171), and one above its caption leaves its row whole (B195),
+        // and a page after a space reference, or second in one long run, keeps its own place (B82).
+        XCTAssertEqual(PageReaderVersions.current(for: .mobi), "1.1.4")
     }
 
     func testThePanelOffersKindleBooks() {

@@ -223,7 +223,7 @@ final class PhoneReaderModel {
 
     /// The units `reader`'s book offers.
     func offeredUnits(of reader: ReaderViewModel) -> [SkipUnit] {
-        PhoneNavigationUnits.offered(isAudioBook: reader.isAudioBook, hasSeveralPages: reader.hasSeveralPages)
+        PlaybackSkipUnitPolicy.offered(isAudioBook: reader.isAudioBook, hasSeveralPages: reader.hasSeveralPages)
     }
 
     /// The state of `reader` now, from its real cursor and its services'
@@ -259,6 +259,7 @@ final class PhoneReaderModel {
             goToPage: reader.hasSeveralPages ? reader.currentPagePosition.label : "",
             goToTime: reader.goToTimeStartingText,
             textShownAs: reader.settingsViewModel.bookContentMode.shown(forAudiobook: reader.isAudioBook),
+            textShownBy: reader.formattedTextScope ?? .chapter,
             readingListPlace: reader.readingListPlace,
             hasReadOnlyBookInfo: PhoneBookInfoKind(of: reader.book) == .readOnly,
             liesInAPlace: !reader.playbackLayers.isEmpty,
@@ -328,7 +329,8 @@ final class PhoneReaderModel {
         }
         let before = (reader.currentChapterIndex, reader.currentCharacterOffset)
         let collected = collect {
-            reader.performSkip(unit: unit, forward: forward)
+            // Next and Previous Bookmark leave VoiceOver where it is, as on the Mac; a skip by bookmark takes it along.
+            reader.performSkip(unit: unit, forward: forward, takesVoiceOver: isSkip || unit != .bookmark)
         }
         let after = (reader.currentChapterIndex, reader.currentCharacterOffset)
         // A first move engages the book on screen; the book listened to
@@ -346,6 +348,7 @@ final class PhoneReaderModel {
             isAudioBook: reader.isAudioBook,
             collected: collected,
             sentenceAtPlace: reader.isAudioBook ? nil : sentenceAtPlace(of: reader),
+            voiceOverLandsThere: reader.formattedText?.landsOnAnotherParagraph == true,
             timeAtPlace: reader.isAudioBook
                 ? reader.placeClock?.time(chapterIndex: after.0, characterOffset: after.1)
                 : nil
@@ -356,6 +359,9 @@ final class PhoneReaderModel {
             placeDidMove?()
         }
         announceLater(feedback.announcements)
+        if let sentence = feedback.ifVoiceOverStays {
+            reader.formattedText?.sayIfVoiceOverStays = { [weak self] in self?.announceLater([sentence]) }
+        }
         return before != after
     }
 
@@ -408,6 +414,19 @@ final class PhoneReaderModel {
             guard let self, let reader else { return PhoneSkipPair(forward: .sentence, backward: .sentence) }
             return self.steps(of: reader)
         }
+        // The restart gesture's words come before its book, as a shake's do.
+        // VoiceOver says nothing for an app that isn't in front, so with the
+        // iPhone locked the book plays at once.
+        reader.phoneHooks.restartSleepTimer = { [weak self, weak reader] in
+            guard let self, let reader else { return }
+            guard PlatformApplication.isActive, let words = self.restartEndedSleepTimer(in: reader) else {
+                return reader.restartOrStartLastSleepTimer()
+            }
+            PhoneSheetFarewell.say([words], thenRun: { [weak self, weak reader] in
+                guard let self, let reader else { return }
+                self.playAfterItsWords(reader)
+            })
+        }
         #endif
     }
 
@@ -428,7 +447,7 @@ final class PhoneReaderModel {
     /// "Navigation unit: Sentence" isn't also posted.
     func adjustUnit(up: Bool) {
         guard let reader else { return }
-        choose(PhoneNavigationUnits.unit(after: steps(of: reader).forward, up: up, in: offeredUnits(of: reader)))
+        choose(PlaybackSkipUnitPolicy.unit(after: steps(of: reader).forward, up: up, in: offeredUnits(of: reader)))
     }
 
     /// The original control sets both directions. Its directional choices
@@ -579,6 +598,30 @@ final class PhoneReaderModel {
     /// or waits to.
     func playBookAfterShake() {
         guard let heard = heardReader() else { return }
+        playAfterItsWords(heard)
+    }
+
+    /// The AirPods' restart gesture (FR98) in `reader`'s book: a sleep timer
+    /// that has ended starts again, and the book is left for the caller to
+    /// start once the words have been said (`playAfterItsWords(_:)`). The two
+    /// once began together, which made the words hard to hear (B131).
+    ///
+    /// - Returns: What to say, "Timer restarted: 30 minutes.", or nil, with
+    ///   nothing done, where the reader's own command is to answer
+    ///   (`ReaderViewModel.restartOrStartLastSleepTimer()`): a timer runs or
+    ///   is on its way to the book, the book plays or has still to load, or no
+    ///   timer was ever set.
+    func restartEndedSleepTimer(in reader: ReaderViewModel) -> String? {
+        let timer = reader.sleepTimerService
+        guard !timer.isActive, reader.sleepTimerComingHere == nil,
+              !reader.isPlaybackUnderWay, !reader.isYetToLoad,
+              let last = timer.lastUsedDuration else { return nil }
+        return PhoneAnnouncer.joined(startAgain(last, in: reader).map(\.message))
+    }
+
+    /// Plays `heard`'s book, on the screen or behind it, once the words of its
+    /// timer have been said, unless it plays already or waits to.
+    private func playAfterItsWords(_ heard: ReaderViewModel) {
         if heard === reader { playUnlessUnderWay(heard) } else { heard.playUnlessUnderWay() }
     }
 
@@ -731,6 +774,16 @@ final class PhoneReaderModel {
         invalidate()
         let shown = settings.bookContentMode.shown(forAudiobook: reader.isAudioBook)
         announceLater([VoiceOverAnnouncement(message: BookContentWording.value(for: shown), priority: .high)])
+    }
+
+    /// Show text by was activated (FR95): this book's formatted text shows
+    /// the other amount at once (`FormattedTextScope.next`), and its name is
+    /// said a moment later, as Show text as's is.
+    func showTextByTheNextScope() {
+        guard let reader, let scope = reader.formattedTextScope?.next else { return }
+        reader.showFormattedText(by: scope)
+        invalidate()
+        announceLater([VoiceOverAnnouncement(message: BookContentWording.name(of: scope), priority: .high)])
     }
 
     /// Go to Spoken Passage, from the Book Actions menu (FR78): the Mac's

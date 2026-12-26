@@ -15,6 +15,9 @@ struct PhoneBookInfoSheet: View {
     let library: LibraryViewModel
     /// What was read of the book's file for the sheet.
     let info: LibraryBookInfo
+    /// The reader of the book, when the sheet is over it: Remove Password
+    /// acts on what that reader has unlocked (FU09).
+    var reader: ReaderViewModel?
 
     var body: some View {
         switch PhoneBookInfoKind(of: book) {
@@ -22,6 +25,7 @@ struct PhoneBookInfoSheet: View {
             PhoneFeedItemBookInfo(book: book, library: library, info: info, feedTitle: library.feedTitle(of: book))
         case .editable:
             PhoneEditableBookInfoSheet(book: book, library: library, info: info)
+                .environment(\.bookInfoReader, reader)
         }
     }
 }
@@ -71,6 +75,7 @@ struct PhoneEditableBookInfoSheet: View {
             // What each re-read row shown needs, read off the main actor, so
             // the sheet never waits on a large file.
             .task { await reread.load() }
+            .countingPictures(of: book, isReadingAgain: reread.isReadingAgain)
             // A swipe down does not close the sheet while the book is read again.
             .interactiveDismissDisabled(reread.isReadingAgain)
     }
@@ -92,8 +97,8 @@ struct PhoneEditableBookInfoSheet: View {
 
 // MARK: - The Three Kinds
 
-/// The title and author every book has, saved as the Mac's simple Book
-/// Information sheet saves them.
+/// The title, author, and details every book has, saved as the Mac's simple
+/// Book Information sheet saves them.
 private struct PhoneSimpleBookInfo: View {
     let book: Book
     let library: LibraryViewModel
@@ -103,29 +108,34 @@ private struct PhoneSimpleBookInfo: View {
     @State private var title: String
     /// The author typed.
     @State private var author: String
-    /// The title and author the sheet opened with, as Save stores them.
+    /// The series, its number, and the narrator typed (FR110, FR114).
+    @State private var details: NamedDetails
+    /// The title, author, and details the sheet opened with, as Save stores them.
     @State private var opened: Book.MetadataValues
 
     init(book: Book, library: LibraryViewModel, reread: BookInfoRereadModel) {
         self.book = book
         self.library = library
         self.reread = reread
+        let details = book.namedDetails
         _title = State(initialValue: book.title)
         _author = State(initialValue: book.author)
-        _opened = State(initialValue: LibraryBookInfoSheet.values(title: book.title, author: book.author))
+        _details = State(initialValue: details)
+        _opened = State(initialValue: LibraryBookInfoSheet.values(title: book.title, author: book.author, details: details))
     }
 
     var body: some View {
         PhoneBookInfoForm(canSave: edit != nil, isReadingAgain: reread.isReadingAgain, save: { save($0) }) {
             PhoneBookInfoField(PhoneLibraryVocabulary.titleField, label: PhoneLibraryVocabulary.titleFieldLabel, field: .title, of: book, text: $title)
             PhoneBookInfoField(PhoneLibraryVocabulary.authorField, label: PhoneLibraryVocabulary.authorFieldLabel, field: .author, of: book, text: $author)
+            PhoneBookDetailsFields(details: $details, opened: opened, book: book)
             PhoneBookInfoFacts(book: book, library: library, reread: reread)
         }
     }
 
     /// What Save gives the library, or nil while the title is blank.
     private var edit: Book.MetadataEdit? {
-        LibraryBookInfoSheet.edit(from: opened, title: title, author: author)
+        LibraryBookInfoSheet.edit(from: opened, title: title, author: author, details: details)
     }
 
     /// Closes the sheet, then saves, as the Mac's sheet does.
@@ -180,6 +190,7 @@ private struct PhoneEPUBBookInfo: View {
         ) {
             PhoneBookInfoField(PhoneLibraryVocabulary.titleField, label: PhoneLibraryVocabulary.titleFieldLabel, field: .title, of: book, text: $edited.title)
             PhoneBookInfoField(PhoneLibraryVocabulary.authorField, label: PhoneLibraryVocabulary.authorField, field: .author, of: book, text: $edited.author)
+            PhoneBookDetailsFields(details: $edited.details, opened: Book.MetadataField.values(in: opened), book: book)
             PhoneBookInfoField(PhoneLibraryVocabulary.publisherField, label: PhoneLibraryVocabulary.publisherField, field: .publisher, of: book, text: $edited.publisher)
             PhoneBookInfoField(
                 PhoneLibraryVocabulary.publicationDateField,
@@ -200,7 +211,7 @@ private struct PhoneEPUBBookInfo: View {
         // A reason that no longer applies is never read beside new input, as
         // in the Mac's editor: it goes when the switch or a field changes.
         .clearingFailure($refusal, whenChanged: writesToFile)
-        .clearingFailure($refusal, whenChanged: [edited.title, edited.author, edited.publisher, edited.publicationDate])
+        .clearingFailure($refusal, whenChanged: Book.MetadataField.values(in: edited))
     }
 
     /// Saves through the Mac's EPUB path while the sheet is open, to the
@@ -282,6 +293,7 @@ private struct PhoneAudioBookInfo: View {
         ) {
             PhoneBookInfoField(PhoneLibraryVocabulary.titleField, label: PhoneLibraryVocabulary.titleFieldLabel, field: .title, of: book, text: $edited.title)
             PhoneBookInfoField(PhoneLibraryVocabulary.artistField, label: PhoneLibraryVocabulary.artistFieldLabel, field: .author, of: book, text: $edited.artist)
+            PhoneBookDetailsFields(details: $edited.details, opened: Book.MetadataField.values(in: opened), book: book)
             PhoneBookInfoField(PhoneLibraryVocabulary.albumField, label: PhoneLibraryVocabulary.albumFieldLabel, field: .audioAlbum, of: book, text: $edited.album)
             PhoneBookInfoField(PhoneLibraryVocabulary.genreField, label: PhoneLibraryVocabulary.genreField, field: .audioGenre, of: book, text: $edited.genre)
             PhoneBookInfoField(PhoneLibraryVocabulary.yearField, label: PhoneLibraryVocabulary.yearField, field: .audioYear, of: book, text: $edited.year)
@@ -327,6 +339,8 @@ private struct PhoneBookInfoForm<Fields: View>: View {
     @ViewBuilder let fields: () -> Fields
     /// Closes the sheet.
     @Environment(\.dismiss) private var dismiss
+    /// The reader the sheet is over, or nil.
+    @Environment(\.bookInfoReader) private var reader
 
     var body: some View {
         NavigationStack {
@@ -337,6 +351,9 @@ private struct PhoneBookInfoForm<Fields: View>: View {
                         .phoneWholeWords()
                 }
                 fields()
+                if let reader {
+                    PhoneRemovePasswordSection(reader: reader)
+                }
             }
             .phoneSheetEscape { if !isReadingAgain { dismiss() } }
             .navigationTitle(PhoneLibraryVocabulary.bookInformation)
@@ -352,6 +369,40 @@ private struct PhoneBookInfoForm<Fields: View>: View {
         }
     }
 
+}
+
+private extension EnvironmentValues {
+    /// The reader that Book Information is shown over, or nil.
+    @Entry var bookInfoReader: ReaderViewModel?
+}
+
+/// Remove Password…, for an open book that was protected when the sheet
+/// opened (FU09). It asks first, and then acts at once, not on Save. Once
+/// used it stays, dimmed, so that VoiceOver keeps its place.
+private struct PhoneRemovePasswordSection: View {
+    /// The book's reader, which removes the password and says what came of it.
+    @ObservedObject private var reader: ReaderViewModel
+    /// Whether the button was offered when the sheet opened.
+    @State private var isOffered: Bool
+    /// Whether the question is up.
+    @State private var isAsking = false
+
+    init(reader: ReaderViewModel) {
+        self.reader = reader
+        _isOffered = State(initialValue: reader.canRemovePassword)
+    }
+
+    var body: some View {
+        if isOffered {
+            Section {
+                Button(ProtectionWording.removeCommandTitle) { isAsking = true }
+                    .disabled(!reader.canRemovePassword)
+                    .accessibilityHint(ProtectionWording.removePasswordHint)
+                    .accessibilityIdentifier("bookInfo.removePassword")
+                    .removePasswordQuestion(of: reader, isAsked: $isAsking)
+            }
+        }
+    }
 }
 
 /// What every kind of Book Info shares about saving.
@@ -406,13 +457,32 @@ private struct PhoneBookInfoField: View {
                 guard newText.contains(where: \.isNewline) else { return }
                 text = newText.filter { !$0.isNewline }
             }
-            .accessibilityLabel(MetadataEditorWording.fieldLabel(label, for: field, in: book.handEdits))
+            .accessibilityLabel(MetadataEditorWording.fieldLabel(label, for: field, in: book.fieldsEditedByHand))
+    }
+}
+
+/// The lines of a book's series and narrator (FR110, FR114), the same in all
+/// three kinds of sheet and on the Mac (`BookDetailsFields`), drawn as the
+/// phone's other fields.
+private struct PhoneBookDetailsFields: View {
+    /// The details typed.
+    @Binding var details: NamedDetails
+    /// The values the sheet opened with.
+    let opened: Book.MetadataValues
+    let book: Book
+
+    var body: some View {
+        BookDetailsFields(
+            $details, openedWith: opened, isAudiobook: book.format.isAudio, editedByHand: book.fieldsEditedByHand
+        ) { name, field, text in
+            PhoneBookInfoField(name, label: name, field: field, of: book, text: text)
+        }
     }
 }
 
 /// The read-only rows every book has: Format, Added, Last Opened, and Word
 /// Count, each one element; then the rows only some books have, in the Mac's
-/// order: the re-read rows (Braille Code, Braille File Characters, Text
+/// order: Pictures, the re-read rows (Braille Code, Braille File Characters, Text
 /// Encoding), the web rows, and Kept on all devices.
 private struct PhoneBookInfoFacts: View {
     let book: Book
@@ -420,6 +490,8 @@ private struct PhoneBookInfoFacts: View {
     let library: LibraryViewModel
     /// The book's re-read rows, which the sheet owns.
     @ObservedObject var reread: BookInfoRereadModel
+    /// How many pictures the book has, once they are counted (FR62).
+    @Environment(\.bookPictureCount) private var pictureCount
 
     var body: some View {
         PhoneInfoDetails(book: book, library: library, readingAgain: reread.isReadingAgain) {
@@ -441,6 +513,7 @@ private struct PhoneBookInfoFacts: View {
             if let words = book.totalWordCount {
                 PhoneBookInfoRow(PhoneLibraryVocabulary.wordCountRow, value: words.interfaceFormatted())
             }
+            PhoneBookInfoRow(PictureWording.countRow, value: pictureCount ?? "")
         }
         // A braille book's Braille Code and Braille File Characters, and a
         // text book's Text Encoding, which read the book again with another

@@ -98,8 +98,11 @@ package enum PPTTextRecords {
     /// carriage return; a line break inside one reads as a space, a field's
     /// placeholder character is left out, and so is any other control
     /// character. Each paragraph takes its level and its bullet from the
-    /// text's style record, when that record can be read.
-    package static func paragraphs(of text: PPTRawText, in stream: PPTRecordStream) -> [LegacyPowerPointDeck.Paragraph] {
+    /// text's style record, when that record can be read, and a bullet the
+    /// record does not speak of from `styles`, the slide's master's.
+    package static func paragraphs(
+        of text: PPTRawText, in stream: PPTRecordStream, styles masterStyles: PPTMasterStyles? = nil
+    ) -> [LegacyPowerPointDeck.Paragraph] {
         let styles = text.styleRange.map { paragraphStyles(in: $0, of: stream.bytes, characterCount: text.units.count + 1) } ?? []
         var paragraphs: [LegacyPowerPointDeck.Paragraph] = []
         var styleIndex = 0
@@ -122,7 +125,9 @@ package enum PPTTextRecords {
                 // The style run that covers the paragraph's first character.
                 while styleIndex < styles.count, styles[styleIndex].end <= start { styleIndex += 1 }
                 let style = styleIndex < styles.count ? styles[styleIndex] : nil
-                paragraphs.append(LegacyPowerPointDeck.Paragraph(text: words, level: style?.level ?? 0, hasBullet: style?.hasBullet))
+                let level = style?.level ?? 0
+                let hasBullet = style?.hasBullet ?? masterStyles?.hasBullet(type: text.typeNumber, level: level)
+                paragraphs.append(LegacyPowerPointDeck.Paragraph(text: words, level: level, hasBullet: hasBullet))
             }
             start = end + 1
         }
@@ -179,15 +184,7 @@ package enum PPTTextRecords {
                 let level = try bytes.u16(position + 4)
                 let mask = try bytes.u32(position + 6)
                 position += 10
-                var hasBullet: Bool?
-                if mask & bulletFlagsMask != 0 {
-                    let flags = try bytes.u16(position)
-                    if mask & 0x01 != 0 { hasBullet = flags & 0x01 != 0 }
-                    position += 2
-                }
-                for field in fixedFields where mask & field.mask != 0 { position += field.length }
-                if mask & tabStopsMask != 0 { position += 2 + 4 * (try bytes.u16(position)) }
-                for field in fieldsAfterTabStops where mask & field.mask != 0 { position += field.length }
+                let hasBullet = try passParagraphFields(mask: mask, at: &position, of: bytes)
                 guard position <= range.upperBound, count > 0 else { break }
                 covered += count
                 styles.append(ParagraphStyle(end: covered, level: min(level, 4), hasBullet: hasBullet))
@@ -196,5 +193,106 @@ package enum PPTTextRecords {
             // What was read before the damage stands.
         }
         return styles
+    }
+
+    /// Moves `position` past the fields a paragraph's `mask` announces
+    /// ([MS-PPT] 2.9.19, TextPFException), and returns whether they say the
+    /// paragraph has a bullet, or nil when they do not say.
+    private static func passParagraphFields(mask: Int, at position: inout Int, of bytes: OLEBytes) throws -> Bool? {
+        var hasBullet: Bool?
+        if mask & bulletFlagsMask != 0 {
+            let flags = try bytes.u16(position)
+            if mask & 0x01 != 0 { hasBullet = flags & 0x01 != 0 }
+            position += 2
+        }
+        for field in fixedFields where mask & field.mask != 0 { position += field.length }
+        if mask & tabStopsMask != 0 { position += 2 + 4 * (try bytes.u16(position)) }
+        for field in fieldsAfterTabStops where mask & field.mask != 0 { position += field.length }
+        return hasBullet
+    }
+
+    // MARK: Master Styles
+
+    /// The bits of a character mask ([MS-PPT] 2.9.13 and 2.9.14) that
+    /// announce a field, and the field's length: the style flags (any of
+    /// whose bits announce them), the fonts, the size, the colour, the position.
+    private static let characterFields: [(mask: Int, length: Int)] = [
+        (0x0000_3EB7, 2), (0x0001_0000, 2), (0x0020_0000, 2), (0x0040_0000, 2), (0x0080_0000, 2),
+        (0x0002_0000, 2), (0x0004_0000, 4), (0x0008_0000, 2),
+    ]
+
+    /// The levels a TextMasterStyleAtom ([MS-PPT] 2.9.35) speaks of bullets
+    /// for: whether each has one. The atom's data is `range`, and `type` the
+    /// kind of text it styles. A count of levels, then each level's paragraph
+    /// and character fields; for the kinds past `otherType`, each level says
+    /// its number first. A damaged atom is read as far as it fits.
+    package static func masterBullets(in range: Range<Int>, type: Int, of bytes: OLEBytes) -> [Int: Bool] {
+        var bullets: [Int: Bool] = [:]
+        do {
+            guard range.count >= 2 else { return bullets }
+            var position = range.lowerBound + 2
+            for index in 0..<min(try bytes.u16(range.lowerBound), PPTMasterStyles.levels) {
+                var level = index
+                if type > PPTRawText.otherType {
+                    level = try bytes.u16(position)
+                    position += 2
+                }
+                let mask = try bytes.u32(position)
+                position += 4
+                let hasBullet = try passParagraphFields(mask: mask, at: &position, of: bytes)
+                let characterMask = try bytes.u32(position)
+                position += 4
+                for field in characterFields where characterMask & field.mask != 0 { position += field.length }
+                guard position <= range.upperBound else { break }
+                if let hasBullet { bullets[level] = hasBullet }
+            }
+        } catch {
+            // What was read before the damage stands.
+        }
+        return bullets
+    }
+}
+
+// MARK: - What a Master Says of Bullets
+
+/// Whether paragraphs that say nothing of bullets themselves have one, by
+/// their kind of text and their level: what a slide's main master says, and
+/// past it what the document's environment says.
+package struct PPTMasterStyles: Equatable, Sendable {
+    /// For each kind of text, whether each level that says so has a bullet.
+    package typealias Bullets = [Int: [Int: Bool]]
+
+    package var master: Bullets = [:]
+    package var document: Bullets = [:]
+
+    package init(master: Bullets = [:], document: Bullets = [:]) {
+        self.master = master
+        self.document = document
+    }
+
+    /// The levels a master styles.
+    fileprivate static let levels = 5
+
+    /// Whether a paragraph of the kind `type` at `level` has a bullet, or nil
+    /// when nothing says. A level that says nothing takes the level above it;
+    /// a half or quarter body or a centred one, what none of its own says,
+    /// from the body, and a centred title from the title.
+    package func hasBullet(type: Int, level: Int) -> Bool? {
+        var types = [type]
+        switch type {
+        case PPTRawText.centerBodyType, PPTRawText.halfBodyType, PPTRawText.quarterBodyType: types.append(PPTRawText.bodyType)
+        case PPTRawText.centerTitleType: types.append(PPTRawText.titleType)
+        default: break
+        }
+        // A file may give any number; PowerPoint has five levels.
+        let deepest = min(max(level, 0), Self.levels - 1)
+        for type in types {
+            for styles in [master, document] {
+                for level in stride(from: deepest, through: 0, by: -1) {
+                    if let hasBullet = styles[type]?[level] { return hasBullet }
+                }
+            }
+        }
+        return nil
     }
 }

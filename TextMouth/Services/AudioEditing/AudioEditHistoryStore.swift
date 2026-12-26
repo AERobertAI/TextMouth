@@ -24,6 +24,8 @@ import TextMouthBase
 /// Every change goes through `update`, which reads, changes, and writes the
 /// history under one lock for the whole process, so the editor, a render,
 /// and the original policy's sweep never write over one another's changes.
+/// So does every look at it, since `update` first finds out which file a
+/// save that wasn't finished left in place (`settleSaves(in:of:)`, B260).
 /// Call it off the main thread: it reads and writes files.
 enum AudioEditHistoryStore {
     /// Where a read found the history.
@@ -45,7 +47,7 @@ enum AudioEditHistoryStore {
         case found(AudioEditHistory, Source)
         /// The history, or the origin record that holds a recording's take,
         /// is only in the cloud, so it was not read: reading it would have
-        /// downloaded it first.
+        /// downloaded it first, or the sync has yet to bring it here.
         case inCloud
         /// A history of a layout this TextMouth does not read, as a later
         /// version on another Mac can write: it is left as it is.
@@ -105,6 +107,11 @@ enum AudioEditHistoryStore {
         case .contents(let bytes):
             return lookup(decoding: bytes, at: url)
         case .missing:
+            // A new history started now would count as this device's change,
+            // and take the place of the one still to come on every device.
+            // Without a sync nothing would bring that one, so the audio can
+            // be edited all the same.
+            guard !SyncActivity.isOn || !isStillToBeFetched(in: package) else { return .inCloud }
             let origin: BookOrigin?
             do {
                 origin = try loadOrigin(package)
@@ -119,6 +126,17 @@ enum AudioEditHistoryStore {
         }
     }
 
+    /// Whether the sync has a history of the package at `package` that it has
+    /// not brought to this device, as while the book downloads, or once that
+    /// stopped part way. It says so whether or not the sync is on.
+    static func isStillToBeFetched(in package: URL) -> Bool {
+        let file = AudioEditPackage.historyURL(in: package)
+        guard !DatalessFiles.withoutDownloading({ FileManager.default.fileExists(atPath: file.path) }),
+              let pointer = StoreFetch.storedPointer(in: package) else { return false }
+        let history = "\(AudioEditPackage.folderName)/\(AudioEditPackage.historyFileName)"
+        return pointer.files.contains { $0.path == history && !$0.onThisDevice }
+    }
+
     /// What the bytes `bytes`, read from the history at `url`, hold: a
     /// history of the supported layout, a history of another layout, or,
     /// preserved first, an unusable one.
@@ -126,7 +144,7 @@ enum AudioEditHistoryStore {
         // The layout is read on its own first, so a history a later
         // TextMouth wrote is recognized however the rest of it is laid out.
         if let version = try? decoder.decode(LayoutProbe.self, from: bytes).version,
-           version != AudioEditHistory.currentVersion {
+           version != AudioEditHistory.currentVersion, version != AudioEditHistory.unfinishedSaveVersion {
             guard version > 0 else {
                 let reason = "version \(version) is not a layout any TextMouth writes" // l10n: no (a damage reason for the debug log and the kept copy; the listener hears AudioEditError.historyUnusable)
                 preserveUnusable(url, bytes: bytes, because: reason)
@@ -237,36 +255,150 @@ enum AudioEditHistoryStore {
     /// changed, all under the store's lock; then deletes the takes no edit
     /// can use any more. Returns what `change` returns.
     ///
-    /// With `startingOver`, a history that cannot be used, already preserved
-    /// beside itself, is replaced by an empty one; otherwise it throws.
+    /// The takes are the user's recordings, and only edits.json says which of
+    /// them are used. One goes only when an edit in it named the take. A take
+    /// that it doesn't name stays: another device's edit recorded it, and the
+    /// edits.json that names it has not arrived, or lost to this device's.
+    /// Without edits.json (it was deleted, or has not arrived from the cloud),
+    /// none is deleted until a new history is written, and copies of those
+    /// that one doesn't use are set aside first.
+    ///
+    /// With `startingOver`, a history that cannot be used is replaced by an
+    /// empty one, a copy of it beside it and its takes set aside in the same
+    /// way; otherwise it throws.
+    /// - Parameter keepUnusable: Makes sure of the copy of a history that
+    ///   can't be used; a test makes it fail, as a full disk does.
     /// - Throws: `AudioEditError.missingAudio` when the package is gone;
     ///   `.historyInCloud`, `.historyFromNewerVersion`, or
     ///   `.historyUnusable` when the history cannot be read; whatever
-    ///   `change` throws, writing nothing; or the write's error.
+    ///   `change` throws, writing nothing; or the error of a copy or of the
+    ///   write.
     static func update<Result>(
         package: URL,
         bookFile: String,
         startingOver: Bool = false,
         using reader: SavedFile.Reader = SavedFile.readWithoutDownloading,
         loadOrigin: (URL) throws -> BookOrigin? = BookOrigin.load(fromPackage:),
+        keepingUnusableBy keepUnusable: (URL) throws -> Void = AudioEditPackage.keepUnusableHistory(inPackage:),
         _ change: (inout AudioEditHistory) throws -> Result
     ) throws -> Result {
         lock.lock()
         defer { lock.unlock() }
+        return try updateLocked(
+            package: package, bookFile: bookFile, startingOver: startingOver, using: reader, loadOrigin: loadOrigin,
+            keepingUnusableBy: keepUnusable, change
+        )
+    }
+
+    /// Puts a rendered file in the place of the audio file `audioFile` of the
+    /// package at `package`, whose book's file is `bookFile`, noted before it
+    /// moves (B260): `note` notes the save in the file's list
+    /// (`AudioEditList.beginSave`), the history is put on the disk, and then
+    /// `replace` moves the file, all under the store's lock. So whenever
+    /// TextMouth stops, the history says of either file which edits it holds.
+    ///
+    /// The save is finished once the book's record describes the new file
+    /// (`finishSave(of:inPackage:bookFile:)`).
+    /// - Throws: `update`'s errors and `note`'s, with nothing moved, or
+    ///   `replace`'s, the note taken back. Where it can't be, it does no
+    ///   harm: the file before is found in place.
+    static func replaceAudio(
+        of audioFile: String,
+        inPackage package: URL,
+        bookFile: String,
+        noting note: (inout AudioEditList) throws -> Void,
+        by replace: () throws -> Void
+    ) throws {
+        lock.lock()
+        defer { lock.unlock() }
+        try updateLocked(package: package, bookFile: bookFile) { history in
+            var list = history.listOrNew(for: audioFile)
+            try note(&list)
+            history.setList(list)
+        }
+        do {
+            try SavedFile.flushToDisk(AudioEditPackage.historyURL(in: package))
+            try replace()
+        } catch {
+            try? updateLocked(package: package, bookFile: bookFile) { history in
+                guard var list = history.list(for: audioFile) else { return }
+                list.withdrawSave()
+                history.setList(list)
+            }
+            throw error
+        }
+    }
+
+    /// Notes that the save of `audioFile` is finished: the book's record
+    /// describes the file it put in place. Nothing else changes, and a
+    /// history without such a save stays as it is.
+    /// - Throws: `update`'s errors. The save then stays noted, and the next
+    ///   launch finishes it, or the editor when it next opens the file.
+    static func finishSave(of audioFile: String, inPackage package: URL, bookFile: String) throws {
+        try update(package: package, bookFile: bookFile) { history in
+            guard var list = history.list(for: audioFile) else { return }
+            list.finishSave()
+            history.setList(list)
+        }
+    }
+
+    /// Finds out which audio file is in place for each list of `history`, the
+    /// history of the package at `package`, whose save isn't finished, by the
+    /// file's checksum: its bytes say what no date or size does. Only such a
+    /// list has its file read, which takes about half a second for a
+    /// gigabyte.
+    private static func settleSaves(in history: inout AudioEditHistory, of package: URL) {
+        for var list in history.files where list.needsChecksum {
+            list.settle(on: AudioEditPackage.checksum(of: list.audioFile, in: package))
+            history.setList(list)
+        }
+    }
+
+    /// `update`'s work, which also `replaceAudio` does, under the lock that
+    /// the caller holds.
+    private static func updateLocked<Result>(
+        package: URL,
+        bookFile: String,
+        startingOver: Bool = false,
+        using reader: SavedFile.Reader = SavedFile.readWithoutDownloading,
+        loadOrigin: (URL) throws -> BookOrigin? = BookOrigin.load(fromPackage:),
+        keepingUnusableBy keepUnusable: (URL) throws -> Void = AudioEditPackage.keepUnusableHistory(inPackage:),
+        _ change: (inout AudioEditHistory) throws -> Result
+    ) throws -> Result {
         // An editor stays open while someone deletes the package in Finder.
         // What it keeps next would make the package again, and with no book
         // in it, that neither opens nor counts as lost (B173).
         guard FileManager.default.fileExists(atPath: package.path) else { throw AudioEditError.missingAudio(bookFile) }
         let lookup = read(fromPackage: package, bookFile: bookFile, using: reader, loadOrigin: loadOrigin)
         var (history, source) = try readable(lookup, startingOver: startingOver)
+        settleSaves(in: &history, of: package)
         let before = history
         let result = try change(&history)
         // A history started over is written even unchanged, so the damaged
         // file, already preserved, is replaced and not read again.
         var startedOver = false
         if case .unusable = lookup { startedOver = true }
+        let knowsTakes = source == .editsFile && !startedOver
+        var unused = before.takesNamed.union(history.takesNamed).subtracting(history.takesInUse)
         if history != before || startedOver {
-            try write(history, source: source, toPackage: package, bookFile: bookFile, loadOrigin: loadOrigin)
+            do {
+                if startedOver { try keepUnusable(package) }
+                if !knowsTakes {
+                    unused = try Set(AudioEditPackage.allTakes(inPackage: package)).subtracting(history.takesInUse)
+                    try AudioEditPackage.keepTakes(unused, inPackage: package)
+                }
+                try write(history, source: source, toPackage: package, bookFile: bookFile, loadOrigin: loadOrigin)
+            } catch {
+                // The take of a punch-in that couldn't be recorded goes now:
+                // no history will name it, so nothing would delete it later.
+                if case .found(let stored, _) = read(fromPackage: package, bookFile: bookFile, using: reader, loadOrigin: loadOrigin) {
+                    let added = history.takesNamed.subtracting(before.takesNamed)
+                    AudioEditPackage.removeTakes(added.subtracting(stored.takesNamed), inPackage: package)
+                }
+                throw error
+            }
+        } else if !knowsTakes {
+            return result
         }
         if startedOver {
             // The podcast chapters set aside for the old history's original
@@ -274,7 +406,7 @@ enum AudioEditHistoryStore {
             // edit of the new history must never bring them back.
             AudioEditPackage.discardSetAsidePodcastChapters(inPackage: package)
         }
-        AudioEditPackage.removeUnusedTakes(of: history, inPackage: package)
+        AudioEditPackage.removeTakes(unused, inPackage: package)
         return result
     }
 

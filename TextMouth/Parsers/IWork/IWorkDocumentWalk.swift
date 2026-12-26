@@ -79,10 +79,10 @@ extension IWorkContentReader {
 
     // MARK: Keynote
 
-    /// Reads a Keynote presentation: each slide that is not skipped is a
-    /// page and a heading, its title, or "Slide N" for one without a
-    /// title, then what is on the slide in the order the author placed it,
-    /// then its presenter notes. A skipped slide keeps its number, so the
+    /// Reads a Keynote presentation: each slide that is not skipped gives
+    /// its number and title, then what is on it in the order the author
+    /// placed it, then its presenter notes; `SlideBookWriter` makes the book
+    /// of them, as of any deck. A skipped slide keeps its number, so the
     /// numbers a listener hears are those the presenter sees.
     private mutating func readKeynote(_ document: IWorkMessage) throws {
         // `show` (2) names the `KN.ShowArchive`, whose `slideTree` (3)
@@ -132,8 +132,7 @@ extension IWorkContentReader {
             // The title is the heading, and is not read again in its place.
             markRead(placeholder)
         }
-        try append(.page(number))
-        try append(.heading(title.isEmpty ? labels.slide(number) : title, level: 1))
+        try append(.slide(number: number, title: title))
         for drawable in drawables {
             try appendDrawable(drawable, depth: 1, tableNameLevel: nil)
         }
@@ -141,10 +140,9 @@ extension IWorkContentReader {
         // (1) is the notes' text.
         let noteStorage = store.message(slide.reference(27), of: IWorkType.note)?.reference(1)
         if let storage = store.message(noteStorage, of: IWorkType.storage) {
-            for (position, paragraph) in texts.paragraphs(of: storage).filter({ !$0.text.isEmpty }).enumerated() {
-                // The first paragraph says that notes begin.
-                try append(.paragraph(position == 0 ? labels.notes(paragraph.text) : paragraph.text))
-            }
+            let notes = texts.paragraphs(of: storage).filter { !$0.text.isEmpty }
+            if !notes.isEmpty { try append(.speakerNotes) }
+            for paragraph in notes { try append(.paragraph(paragraph.text)) }
         }
     }
 

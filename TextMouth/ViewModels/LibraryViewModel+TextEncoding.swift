@@ -130,6 +130,9 @@ enum TextRereadWork: Equatable, Sendable {
     /// devices (FU26, `LibraryViewModel.syncReconcileEditedTexts`), or
     /// writing its own edit to travel.
     case travelingEdit
+    /// A book's file being rewritten without its password (FU09,
+    /// `LibraryViewModel.removePassword(of:)`).
+    case passwordRemoval
 
     /// The work a re-read of `choice` is.
     init(_ choice: TextRereadChoice) {
@@ -154,6 +157,7 @@ enum TextRereadWork: Equatable, Sendable {
         // The web page's sentence names no reading ("is reading “…” again"), so it says this too.
         case .tableReading: return HTMLReadingWording.readingAgainRefusal(bookTitle: bookTitle)
         case .travelingEdit: return SyncWording.takingEditedTextRefusal(bookTitle: bookTitle)
+        case .passwordRemoval: return ProtectionWording.removingRefusal(bookTitle: bookTitle)
         }
     }
 }
@@ -167,9 +171,9 @@ enum TextReread: Sendable {
     /// braille file characters' name), or nil when that could not be learnt;
     /// and the copy kept of text TextMouth did not write, if any.
     case readAgain(TextCacheUpdate, reading: String?, keptCopy: URL?)
-    /// Nothing changed, for the reason given, in full. `lasts` when the
-    /// book's own file is why, and would be refused again as it is
-    /// (`RereadFailure.isLasting`).
+    /// Nothing changed, for the reason given, in full. `lasts` when what the
+    /// book holds is why, and would be refused again as it is: its own file
+    /// (`RereadFailure.isLasting`), or text the listener edited.
     case refused(String, lasts: Bool = false)
 }
 
@@ -204,19 +208,23 @@ extension LibraryViewModel {
     /// (`readTextAgain(bookID:choosing:access:)`, review of October 24,
     /// finding 6).
     func textEncodingChangeRefusal(of book: Book) -> String? {
-        if let held = StorageBoundary.shared.heldFor {
-            return StorageBusyError(reason: held).errorDescription
-        }
-        if isExtracting {
-            return TextEncodingWording.extractionRefusal
-        }
-        if let refusal = readingAgainRefusal(of: book.id) {
+        if let refusal = textRewriteRefusal(of: book.id) {
             return refusal
         }
         if BookExportModel.booksBeingExported.contains(book.id) {
             return TextEncodingWording.exportingRefusal(bookTitle: book.title)
         }
         return nil
+    }
+
+    /// The first three of those refusals, which taking a password off waits
+    /// for too (`removePassword(of:)`). An export doesn't stand in its way:
+    /// it reads on from the file or the plain form it has open.
+    func textRewriteRefusal(of bookID: UUID) -> String? {
+        if let held = StorageBoundary.shared.heldFor {
+            return StorageBusyError(reason: held).errorDescription
+        }
+        return isExtracting ? TextEncodingWording.extractionRefusal : readingAgainRefusal(of: bookID)
     }
 
     /// Why text can't be rewritten now because TextMouth is reading a book's
@@ -300,8 +308,9 @@ extension LibraryViewModel {
     ///   only a book of its kind, since a book that arrived by sync has no source file here for Book
     ///   Information to offer the encoding by, and nothing is said aloud, unless a sync replaced text
     ///   edited here: then the listener hears where it was kept (`SyncWording.replacedEditedText`).
-    /// - Parameter notingLastingRefusal: Called before a failure returns when the book's file is why, and
-    ///   would be refused again as it is, for a caller that would otherwise try again by itself.
+    /// - Parameter notingLastingRefusal: Called before a failure returns when what the book holds is why, and
+    ///   would be refused again as it is (`TextReread.refused`), for a caller that would otherwise try again by
+    ///   itself.
     func readTextAgain(
         bookID: UUID,
         choosing choice: TextRereadChoice,
@@ -357,7 +366,7 @@ extension LibraryViewModel {
             // after its own sentence (`reloadInPlace`).
             if choice.reloadedFile != nil {
                 var clauses: [String] = []
-                if let keptCopy { clauses.append(BookTextEditWording.earlierTextKept(keptCopy)) }
+                if keptCopy != nil { clauses.append(KeptCopyWording.kept) }
                 if wasEditing { clauses.append(BookTextEditWording.stoppedBookReadAgain(bookTitle: book.title)) }
                 return .success(clauses.isEmpty ? nil : SentenceWording.joined(clauses))
             }
@@ -366,9 +375,9 @@ extension LibraryViewModel {
             )
             if !quietly {
                 VoiceOverAnnouncer.announce(announcement)
-            } else if let keptCopy {
+            } else if keptCopy != nil {
                 // Nobody asked for it here, but text edited here was replaced: the listener hears where it was kept.
-                VoiceOverAnnouncer.announce(SyncWording.replacedEditedText(bookTitle: book.title, keptCopy: keptCopy))
+                VoiceOverAnnouncer.announce(SyncWording.replacedEditedText(bookTitle: book.title))
             }
             return .success(announcement)
         }
@@ -474,9 +483,10 @@ extension LibraryViewModel {
             // the read guesses as an import does.
             if option != .automatic {
                 guard let validated = try validatedChoice(of: option, for: book) else {
-                    return .refused(TextEncodingWording.notValidRefusal(
-                        bookTitle: book.title, encoding: TextEncodingChoices.name(of: option)
-                    ))
+                    return .refused(
+                        TextEncodingWording.notValidRefusal(bookTitle: book.title, encoding: TextEncodingChoices.name(of: option)),
+                        lasts: true
+                    )
                 }
                 chosen = validated
             }
@@ -505,7 +515,7 @@ extension LibraryViewModel {
         // not made for this book, or kept beside the new text, the copies
         // already there noted first.
         if choice.leavesEditedText(of: book), try unwrittenText(of: book, access: access) != nil {
-            return .refused(BookTextEditWording.keptOnReRead(bookTitle: book.title))
+            return .refused(BookTextEditWording.keptOnReRead(bookTitle: book.title), lasts: true)
         }
         let copiesBefore = Set(keptTextCopies(of: book))
         let keptCopy = try keptUnwrittenText(of: book, access: access)
@@ -667,9 +677,10 @@ extension LibraryViewModel {
         do {
             try BrailleBookReader.requireReadable(book.bookFileURL, as: code)
         } catch let error as BrailleFileError {
-            return .refused(BrailleFileCodeWording.notReadableRefusal(
-                bookTitle: book.title, codeName: code.name, reason: error.localizedDescription
-            ))
+            return .refused(
+                BrailleFileCodeWording.notReadableRefusal(bookTitle: book.title, codeName: code.name, reason: error.localizedDescription),
+                lasts: ReaderRefusal.isLasting(error)
+            )
         }
         updated.brailleFileCode = code.id
         return nil
@@ -955,8 +966,9 @@ final class TextRereads {
             longestWait: longestWait,
             kind: "text re-reads",
             finishing: {
+                if self.works.values.contains(.passwordRemoval) { return ProtectionWording.removingQuitWork }
                 // One whole phrase for each count, as a plural string, that is
-                // true of every kind of re-read (`TextRereadWork`).
+                // true of every other kind of re-read (`TextRereadWork`).
                 let count = self.bookIDs.count
                 // Translators: What the Mac is still doing when the user quits, said after "TextMouth is finishing up before it quits:": books whose text is being read again from their files, such as in another character encoding, or with a spreadsheet's column names. %lld is the number of books. Begins in lower case.
                 return InterfaceText.line("textRereads.quitWork", "reading the text of \(number: count) books again")

@@ -30,14 +30,15 @@ struct MetadataEditorView: View {
     /// The read-only Transcript detail: what the audiobook's transcript came
     /// from, empty until it is read and for a book without a transcript.
     @StateObject private var transcript = TranscriptBookInfoModel()
+    /// The book's kept copies, whose row stands after the read-only details (FU104).
+    @Environment(\.keptCopies) private var keptCopies
     @Environment(\.dismiss) private var dismiss
 
     let isEPUB: Bool
     let isAudio: Bool
     /// Which of the book's fields the user edited by hand, said after the
-    /// label of each such field (`MetadataEditorWording.fieldLabel`); nil
-    /// for a book with no record.
-    let handEdits: Book.HandEdits?
+    /// label of each such field (`MetadataEditorWording.fieldLabel`).
+    let editedByHand: Set<Book.MetadataField>
     /// The audiobook being shown, whose transcript the read-only Transcript
     /// detail tells of; nil for an EPUB and where the book is not known.
     let transcriptBook: Book?
@@ -51,12 +52,12 @@ struct MetadataEditorView: View {
     /// with.
     let onSaveAudio: ((_ edited: AudioMetadata, _ opened: AudioMetadata) -> Void)?
 
-    /// Initialize for an EPUB book. `handEdits` is the book's record of
-    /// hand edits (`Book.handEdits`), which the labels say.
+    /// Initialize for an EPUB book. `editedByHand` is the fields the user
+    /// typed (`Book.fieldsEditedByHand`), which the labels say.
     init(
         metadata: EPUBMetadata,
         isEPUB: Bool,
-        handEdits: Book.HandEdits? = nil,
+        editedByHand: Set<Book.MetadataField> = [],
         onSave: @escaping (_ edited: EPUBMetadata, _ opened: EPUBMetadata, _ writeToFile: Bool) -> OperationOutcome
     ) {
         self._editedEPUBMetadata = State(initialValue: metadata)
@@ -65,19 +66,19 @@ struct MetadataEditorView: View {
         self._openedAudioMetadata = State(initialValue: AudioMetadata())
         self.isEPUB = isEPUB
         self.isAudio = false
-        self.handEdits = handEdits
+        self.editedByHand = editedByHand
         self.transcriptBook = nil
         self.onSaveEPUB = onSave
         self.onSaveAudio = nil
     }
 
-    /// Initialize for an audio book. `handEdits` is the book's record of
-    /// hand edits (`Book.handEdits`), which the labels say. `book`, when
+    /// Initialize for an audio book. `editedByHand` is the fields the user
+    /// typed (`Book.fieldsEditedByHand`), which the labels say. `book`, when
     /// given, is the audiobook itself, whose transcript the Transcript detail
     /// tells of.
     init(
         audioMetadata: AudioMetadata,
-        handEdits: Book.HandEdits? = nil,
+        editedByHand: Set<Book.MetadataField> = [],
         book: Book? = nil,
         onSave: @escaping (_ edited: AudioMetadata, _ opened: AudioMetadata) -> Void
     ) {
@@ -87,7 +88,7 @@ struct MetadataEditorView: View {
         self._openedAudioMetadata = State(initialValue: audioMetadata)
         self.isEPUB = false
         self.isAudio = true
-        self.handEdits = handEdits
+        self.editedByHand = editedByHand
         self.transcriptBook = book
         self.onSaveEPUB = nil
         self.onSaveAudio = onSave
@@ -101,9 +102,18 @@ struct MetadataEditorView: View {
     )
 
     /// The accessibility label of the field `field`, `label` with "edited
-    /// by hand" after it when the book's record says so.
+    /// by hand" after it when the user typed it.
     private func fieldLabel(_ label: String, for field: Book.MetadataField) -> String {
-        MetadataEditorWording.fieldLabel(label, for: field, in: handEdits)
+        MetadataEditorWording.fieldLabel(label, for: field, in: editedByHand)
+    }
+
+    /// The lines of the book's series and narrator (FR110, FR114), after its
+    /// author's, drawn as the other fields are.
+    private func detailsFields(_ details: Binding<NamedDetails>, openedWith opened: Book.MetadataValues) -> some View {
+        BookDetailsFields(details, openedWith: opened, isAudiobook: isAudio, editedByHand: editedByHand) { name, field, text in
+            TextField(name, text: text)
+                .accessibilityLabel(fieldLabel(name, for: field))
+        }
     }
 
     var body: some View {
@@ -150,7 +160,7 @@ struct MetadataEditorView: View {
             }
             .padding()
         }
-        .frame(width: 450, height: 550)
+        .frame(width: 450, height: 640 + keptCopies.height)
         .navigationTitle(MetadataEditorWording.navigationTitle(bookTitle: isAudio ? editedAudioMetadata.title : editedEPUBMetadata.title))
         // The transcript is read off the main thread, without downloading
         // it; the Transcript row shows once it has answered.
@@ -158,7 +168,7 @@ struct MetadataEditorView: View {
             await transcript.load(for: transcriptBook)
         }
         // A reason that no longer applies is never read beside new input.
-        .clearingFailure($failureMessage, whenChanged: editedEPUBFields)
+        .clearingFailure($failureMessage, whenChanged: Book.MetadataField.values(in: editedEPUBMetadata))
         .clearingFailure($failureMessage, whenChanged: editedAudioMetadata.title)
         .clearingFailure($failureMessage, whenChanged: writesToFile)
     }
@@ -226,21 +236,11 @@ struct MetadataEditorView: View {
         isAudio ? MetadataEditorWording.saveAudioLabel : EPUBMetadataSaveWording.saveButtonLabel(writesToFile: writesToFile)
     }
 
-    /// The EPUB edits a failure is about, so its message clears as soon as
-    /// one of them changes.
-    private var editedEPUBFields: [String] {
-        [
-            editedEPUBMetadata.title,
-            editedEPUBMetadata.author,
-            editedEPUBMetadata.publisher,
-            editedEPUBMetadata.publicationDate
-        ]
-    }
-
     // MARK: - Audio Sections
 
-    /// Editable fields for audio books: title, artist, album, genre, year,
-    /// each labeled "edited by hand" when the user typed it.
+    /// Editable fields for audio books: title, artist, the details every
+    /// book may have, album, genre, year, each labeled "edited by hand" when
+    /// the user typed it.
     private var audioEditableSection: some View {
         Section {
             TextField(MetadataEditorWording.titleField, text: $editedAudioMetadata.title)
@@ -248,6 +248,8 @@ struct MetadataEditorView: View {
 
             TextField(MetadataEditorWording.artistField, text: $editedAudioMetadata.artist)
                 .accessibilityLabel(fieldLabel(MetadataEditorWording.artistLabel, for: .author))
+
+            detailsFields($editedAudioMetadata.details, openedWith: Book.MetadataField.values(in: openedAudioMetadata))
 
             TextField(MetadataEditorWording.albumField, text: $editedAudioMetadata.album)
                 .accessibilityLabel(fieldLabel(MetadataEditorWording.albumLabel, for: .audioAlbum))
@@ -288,6 +290,8 @@ struct MetadataEditorView: View {
                 }
                 .accessibilityLabel(TranscriptionWording.bookInfoSpokenDetail(line))
             }
+
+            KeptCopiesRow()
         } header: {
             Text(MetadataEditorWording.readOnlyHeading)
                 .accessibilityAddTraits(.isHeader)
@@ -296,8 +300,9 @@ struct MetadataEditorView: View {
 
     // MARK: - EPUB Sections
 
-    /// Editable fields for EPUBs: title, author, publisher, publication
-    /// date, each labeled "edited by hand" when the user typed it.
+    /// Editable fields for EPUBs: title, author, the details every book may
+    /// have, publisher, publication date, each labeled "edited by hand" when
+    /// the user typed it.
     private var epubEditableSection: some View {
         Section {
             TextField(MetadataEditorWording.titleField, text: $editedEPUBMetadata.title)
@@ -305,6 +310,8 @@ struct MetadataEditorView: View {
 
             TextField(MetadataEditorWording.authorField, text: $editedEPUBMetadata.author)
                 .accessibilityLabel(fieldLabel(MetadataEditorWording.authorField, for: .author))
+
+            detailsFields($editedEPUBMetadata.details, openedWith: Book.MetadataField.values(in: openedEPUBMetadata))
 
             TextField(MetadataEditorWording.publisherField, text: $editedEPUBMetadata.publisher)
                 .accessibilityLabel(fieldLabel(MetadataEditorWording.publisherField, for: .publisher))
@@ -349,6 +356,9 @@ struct MetadataEditorView: View {
                 }
                 .accessibilityLabel(MetadataEditorWording.epubVersionSpoken(editedEPUBMetadata.epubVersion))
             }
+
+            BookPictureCountRow()
+            KeptCopiesRow()
         } header: {
             Text(MetadataEditorWording.readOnlyHeading)
                 .accessibilityAddTraits(.isHeader)
@@ -469,10 +479,12 @@ enum MetadataEditorWording {
         // Translators: What VoiceOver says for the book information sheet's field for the book's title.
         InterfaceText.line("metadataEditor.bookTitleLabel", "Book title")
     }
-    /// What VoiceOver says for an audiobook's artist field.
+    /// What VoiceOver says for an audiobook's artist field, which holds the
+    /// book's author; the narrator has a line of their own
+    /// (`BookDetailsWording.narratorField`).
     static var artistLabel: String {
-        // Translators: What VoiceOver says for the book information sheet's field for an audiobook's artist, who may be its narrator.
-        InterfaceText.line("metadataEditor.artistLabel", "Artist or narrator")
+        // Translators: What VoiceOver says for the book information sheet's field for an audiobook's artist, who is its author. Another field holds its narrator.
+        InterfaceText.line("metadataEditor.artistOrAuthorLabel", "Artist or author")
     }
     /// What VoiceOver says for an audiobook's album field.
     static var albumLabel: String {
@@ -552,17 +564,18 @@ enum MetadataEditorWording {
     // MARK: Hand edits and refusals
 
     /// What VoiceOver reads after the label of a field the user edited by
-    /// hand (`Book.handEdits`), so the user knows which values are their
-    /// own: "Book title, edited by hand".
+    /// hand (`Book.fieldsEditedByHand`), so the user knows which values are
+    /// their own: "Book title, edited by hand".
     static var editedByHand: String {
         // Translators: Words that follow a field's name in what VoiceOver says, when the user typed that field's value themselves. Begins in lower case, as it follows a comma.
         InterfaceText.line("metadataEditor.editedByHand", "edited by hand")
     }
 
     /// The accessibility label of the control for `field`: `label`, with
-    /// `editedByHand` after it when `handEdits` records the field.
-    static func fieldLabel(_ label: String, for field: Book.MetadataField, in handEdits: Book.HandEdits?) -> String {
-        guard handEdits?.contains(field) == true else { return label }
+    /// `editedByHand` after it when `typed`, the fields of the book the user
+    /// edited by hand, has the field.
+    static func fieldLabel(_ label: String, for field: Book.MetadataField, in typed: Set<Book.MetadataField>) -> String {
+        guard typed.contains(field) else { return label }
         // Translators: What VoiceOver says for a field of the book information sheet that the user edited by hand. %@ is the field's name, such as "Book title".
         return InterfaceText.line("metadataEditor.fieldLabel", "\(label), edited by hand")
     }

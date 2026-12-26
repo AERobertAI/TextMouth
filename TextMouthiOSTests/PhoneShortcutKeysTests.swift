@@ -72,6 +72,7 @@ final class PhoneShortcutKeysTests: XCTestCase {
         XCTAssertEqual(words(for: .togglePlayback, on: library), "Space")
         XCTAssertEqual(words(for: .togglePlayback, on: reader), "Space or K")
         XCTAssertEqual(words(for: .whereAmIFull, on: reader), "W twice")
+        XCTAssertEqual(words(for: .goBack, on: reader), "Command + Left Bracket")
         XCTAssertNil(words(for: .whereAmIFull, on: library))
         XCTAssertNil(words(for: .moveBookUp, on: reader))
         // Not a letter alone, which VoiceOver's Quick Nav takes in a list (FR120).
@@ -310,18 +311,10 @@ final class PhoneShortcutKeysTests: XCTestCase {
     /// screen. One pressed while the list still closes is lost, as every key
     /// is while a screen comes or goes, and must not cost the next (B168).
     func testCommandSlashListsTheShortcutsAgainOnceTheListHasGone() throws {
-        let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
-        let former = scene.keyWindow
-        let window = MagicTapWindow(windowScene: scene)
-        window.rootViewController = UIHostingController(rootView: Color.clear.phoneShortcuts(screen(.library, [])))
-        window.makeKeyAndVisible()
-        defer {
-            window.isHidden = true
-            former?.makeKey()
-        }
+        let window = try keyWindow(showing: UIHostingController(rootView: Color.clear.phoneShortcuts(screen(.library, []))))
         /// What decides whether a screen takes keys, for a failure's words.
         func state() -> String {
-            let isActive = scene.activationState == .foregroundActive
+            let isActive = window.windowScene?.activationState == .foregroundActive
             return "scene active \(isActive), key window \(window.isKeyWindow), in front \(String(describing: window.frontController))"
         }
         XCTAssertTrue(
@@ -344,6 +337,42 @@ final class PhoneShortcutKeysTests: XCTestCase {
         XCTAssertTrue(waitUntil(within: 20) { library.acceptsKeys }, "The screen takes no keys after its list: \(state())")
         XCTAssertTrue(library.press(PhoneShortcuts.help, at: 3))
         XCTAssertTrue(waitUntil(within: 20) { wayOut() != nil }, "The second Command-Slash listed nothing")
+    }
+
+    /// While a sheet covers the reader, a key does what the sheet has it do,
+    /// and Play's does nothing. Once the sheet has gone, though no key closed
+    /// it, Play's key is the book's again at its first press (FU89).
+    func testTheReadersKeysComeBackOnceASheetHasGone() throws {
+        var heard: [String] = []
+        /// The commands of a screen of `kind`, each noted under `name`.
+        func commands(_ kind: ShortcutWindowKind, _ name: String) -> PhoneShortcuts {
+            PhoneShortcuts(kind: kind, actions: PhoneShortcuts.reader, available: { true }) { action in
+                { heard.append("\(name): \(action.rawValue)") }
+            }
+        }
+        var reader = commands(.reader, "reader")
+        reader.inSheet = { _ in commands(.readerSheet, "sheet") }
+        let screen = UIHostingController(rootView: Color.clear.phoneShortcuts(reader))
+        let window = try keyWindow(showing: screen)
+        XCTAssertTrue(waitUntil(within: 20) { window.shortcutHosts.anyObject?.acceptsKeys == true }, "The reader took no keys at first")
+        let host = try XCTUnwrap(window.shortcutHosts.anyObject)
+        let play = try XCTUnwrap(ShortcutAction.defaultBindings[.togglePlayback]?.first)
+        let faster = try XCTUnwrap(ShortcutAction.defaultBindings[.increaseSpeed]?.first)
+        XCTAssertTrue(host.press(play, at: 1))
+
+        for turn in 1...2 {
+            let sheet = UIViewController()
+            sheet.view.addSubview(PhoneSheetEscapeHost())
+            screen.present(sheet, animated: false)
+            XCTAssertTrue(waitUntil(within: 20) { sheet.view.belongsToFrontScreen && host.acceptsKeys }, "The sheet took no keys")
+            XCTAssertFalse(host.press(play, at: Double(turn * 10)), "The sheet took Play's key")
+            XCTAssertTrue(host.press(faster, at: Double(turn * 10 + 1)))
+            sheet.dismiss(animated: false)
+            XCTAssertTrue(waitUntil(within: 20) { host.belongsToFrontScreen }, "The sheet stayed")
+            XCTAssertTrue(host.press(play, at: Double(turn * 10 + 2)), "Play's key was dead after sheet \(turn)")
+        }
+        let played = "reader: \(ShortcutAction.togglePlayback.rawValue)", sped = "sheet: \(ShortcutAction.increaseSpeed.rawValue)"
+        XCTAssertEqual(heard, [played, sped, played, sped, played])
     }
 
     // MARK: - Helpers

@@ -128,6 +128,44 @@ final class PlainSyncFolderAccessTests: XCTestCase {
         XCTAssertThrowsError(try access.copyIn(source, to: target)) {
             XCTAssertEqual($0 as? SyncProblem, .exists)
         }
+        // Only a damaged blob's place is taken, in one step (B259).
+        try Data("bl".utf8).write(to: target)
+        try access.copyIn(source, to: target, replacing: true)
+        XCTAssertEqual(try Data(contentsOf: target), Data("blob".utf8))
+        XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: target.deletingLastPathComponent().path), ["blob.bin"])
+    }
+
+    /// The hidden stand-in of a file that is in the cloud is listed by the file's name, and without a size: its own is not
+    /// the file's, which would pass for a damaged one (B259).
+    func testAStandInIsListedWithoutASize() throws {
+        let (access, folder) = try makeAccess()
+        try Data("a stand-in".utf8).write(to: folder.appendingPathComponent(".blob.bin.icloud"))
+        try Data("blob".utf8).write(to: folder.appendingPathComponent("here.bin"))
+        XCTAssertEqual(try access.list(folder).sorted { $0.name < $1.name }, [
+            SyncFolderItem(name: "blob.bin", size: nil, isOnThisDevice: false),
+            SyncFolderItem(name: "here.bin", size: 4, isOnThisDevice: true),
+        ])
+    }
+
+    /// iCloud Drive can report 0 as the size of a file that is only in the cloud (FR02). Such a file is listed without a size,
+    /// or each copy that TextMouth had evicted would pass for a damaged one and be downloaded (B259). A file that is here
+    /// and empty is empty, and a size above 0 is the file's.
+    func testAFileInTheCloudOfSize0IsListedWithoutASize() throws {
+        let (plain, folder) = try makeAccess()
+        for (name, text) in [("away.bin", ""), ("coming.bin", ""), ("cut.bin", "bl"), ("empty.bin", "")] {
+            try Data(text.utf8).write(to: folder.appendingPathComponent(name))
+        }
+        var access = plain
+        access.items = UbiquitousItemStatusProvider(readMetadata: { url, _ in
+            let name = url.lastPathComponent
+            return .init(isUbiquitousItem: true, isDownloading: name == "coming.bin", isDataless: name != "empty.bin")
+        })
+        XCTAssertEqual(try access.list(folder).sorted { $0.name < $1.name }, [
+            SyncFolderItem(name: "away.bin", size: nil, isOnThisDevice: false),
+            SyncFolderItem(name: "coming.bin", size: nil, isOnThisDevice: true),
+            SyncFolderItem(name: "cut.bin", size: 2, isOnThisDevice: false),
+            SyncFolderItem(name: "empty.bin", size: 0, isOnThisDevice: true),
+        ])
     }
 
     /// A fetch copies a file out, leaving the original in place.

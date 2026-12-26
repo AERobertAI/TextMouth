@@ -552,6 +552,7 @@ package struct EPUBPackageBuilder {
             lines.append("<dc:creator>\(XMLEscaping.text(creator))</dc:creator>")
         }
         lines.append("<dc:language>\(languageTag)</dc:language>")
+        lines += Self.seriesLines(of: book)
         lines.append("<meta property=\"dcterms:modified\">\(EPUBExportWriter.timestamp(date))</meta>") // l10n: no (EPUB file syntax)
         lines += accessModes.map { "<meta property=\"schema:accessMode\">\($0)</meta>" } // l10n: no (EPUB file syntax)
         lines.append("<meta property=\"schema:accessModeSufficient\">\(sufficientModes)</meta>") // l10n: no (EPUB file syntax)
@@ -621,6 +622,22 @@ package struct EPUBPackageBuilder {
             sentences.append(InterfaceText.line("epubPackageBuilder.accessibilitySummary.someLack", "Not every picture has alternative text. The book has no sound or video."))
         }
         return SentenceWording.joined(sentences)
+    }
+
+    /// The metadata that names `book`'s series and its number there (EPUB
+    /// 3.3, D.3), as TextMouth and other readers read them (FU100); none for a
+    /// book of no series. A number that `group-position` can't hold, such as
+    /// "1-3", is left out: it takes digits with points between them.
+    private static func seriesLines(of book: ExportBookDetails) -> [String] {
+        guard let series = book.series.flatMap(name) else { return [] }
+        var lines = [
+            "<meta property=\"belongs-to-collection\" id=\"series\">\(XMLEscaping.text(series))</meta>", // l10n: no (EPUB file syntax)
+            "<meta refines=\"#series\" property=\"collection-type\">series</meta>", // l10n: no (EPUB file syntax)
+        ]
+        if let number = book.seriesNumber, number.wholeMatch(of: /[0-9]+(\.[0-9]+)*/) != nil {
+            lines.append("<meta refines=\"#series\" property=\"group-position\">\(number)</meta>") // l10n: no (EPUB file syntax)
+        }
+        return lines
     }
 
     // MARK: Text

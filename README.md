@@ -33,6 +33,7 @@ ARCHITECTURE.md, in the same folder, is the index of the pages explaining how th
 - [The Library window](docs/user/library-window.md): views, folders, sorting, searching, and commands on books.
   - [The Reading List](docs/user/library-reading-list.md): adding, ordering, importing, and options.
   - [Book Information](docs/user/book-information.md): edited details, Text Encoding, and braille pop-ups.
+    - [Kept Copies](docs/user/kept-copies.md): earlier texts and files saved on this device.
   - [Letter keys and Speak Info](docs/user/library-typing-and-speak-info.md): typing a title, leading articles, summaries.
 - [Search Library](docs/user/search-library.md): finding text in every book at once.
 
@@ -40,7 +41,7 @@ ARCHITECTURE.md, in the same folder, is the index of the pages explaining how th
 
 - [Reader windows](docs/user/reader-windows.md): playing, navigating, bookmarks, Where Am I?, and the sleep timer.
   - [Searching in a reader](docs/user/reader-search.md): Search in Book, and what a result opens.
-  - [Pages in a reader](docs/user/reader-pages.md): Go to Page and skipping by page.
+  - [Pages in a reader](docs/user/reader-pages.md): Go to Page, skipping and showing by page.
   - [Media keys and the sleep timer](docs/user/reader-media-and-sleep-timer.md): headphones, AirPods, the timer.
   - [When a book ends, and your saved places](docs/user/reader-book-end.md): what plays next.
   - [Voice and speed by feed and folder](docs/user/own-voice-and-speed.md): switches, and what counts first.

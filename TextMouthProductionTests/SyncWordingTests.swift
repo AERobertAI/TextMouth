@@ -54,15 +54,27 @@ final class SyncWordingTests: XCTestCase {
         XCTAssertEqual(SyncWording.announceMovedToPlace(from: "iPhone"), "Moved to the place saved on iPhone.")
     }
 
+    /// The line above the rules that several devices changed before they synced (FR117). The names are in quotation
+    /// marks, since most of the standard rules' end with a period.
+    func testTheRulesChangedOnSeveralDevicesAreNamed() {
+        XCTAssertNil(SyncWording.rulesChangedApart([]))
+        XCTAssertEqual(
+            SyncWording.rulesChangedApart(["Dr."]),
+            "Changed on more than one device before they synced: “Dr.”. TextMouth keeps every version among your rules until you delete or change one."
+        )
+        XCTAssertEqual(
+            SyncWording.rulesChangedApart(["Dr.", "Bree"]),
+            "Changed on more than one device before they synced: “Dr.” and “Bree”. TextMouth keeps every version among your rules until you delete or change one."
+        )
+    }
+
     /// What VoiceOver hears when a sync replaced text edited here, with where it was kept, and why what
     /// would rewrite a book's text waits while it takes text edited on another device (FU26).
     func testTheEditedTextSentences() {
-        let copy = URL(fileURLWithPath: "/Users/reader/Harbour Pilots.tmb/content.md.edited-20261130T120000Z")
         XCTAssertEqual(
-            SyncWording.replacedEditedText(bookTitle: "Harbour Pilots", keptCopy: copy),
+            SyncWording.replacedEditedText(bookTitle: "Harbour Pilots"),
             "A change made on another device replaced the text of “Harbour Pilots”. "
-                + (ThisDevice.isPhone ? "A copy of the text was saved in Book Information under Kept Copies."
-                    : "Its earlier text was kept as content.md.edited-20261130T120000Z, in the book's package.")
+                + "A copy of the text was saved in Book Information under Kept Copies."
         )
         XCTAssertEqual(
             SyncWording.takingEditedTextRefusal(bookTitle: "Harbour Pilots"),
@@ -70,17 +82,17 @@ final class SyncWordingTests: XCTestCase {
         )
     }
 
-    /// What VoiceOver hears when two devices changed one book's file at once, with where the other file is (B161).
+    /// What VoiceOver hears when two devices changed one book's file at once: whose file is in use, and where the other one
+    /// is, by the names those screens have on both platforms (B161, FU104).
     func testBothFilesKeptSaysWhereTheOtherOneIs() {
         XCTAssertEqual(
-            SyncWording.keptBothFiles(bookTitle: "Harbour Pilots", isPhone: true),
-            "“Harbour Pilots” was changed on two devices at once. The file not in use is in \(LibrarySheetWording.bookInformation), under \(KeptCopyWording.title)."
+            SyncWording.keptBothFiles(bookTitle: "Harbour Pilots", usesOwnFile: true),
+            "“Harbour Pilots” was changed on two devices at once. The file from this device is in use. The other one is in \(LibrarySheetWording.bookInformation), under \(KeptCopyWording.title)."
         )
         XCTAssertEqual(
-            SyncWording.keptBothFiles(bookTitle: "Harbour Pilots", isPhone: false),
-            "“Harbour Pilots” was changed on two devices at once. The file not in use was kept in the book's package. Its name begins with storeCopy."
+            SyncWording.keptBothFiles(bookTitle: "Harbour Pilots", usesOwnFile: false),
+            "“Harbour Pilots” was changed on two devices at once. The other device's file is in use now. The one that was here is in \(LibrarySheetWording.bookInformation), under \(KeptCopyWording.title)."
         )
-        XCTAssertTrue(PackageFileNames.keptDownloadPrefix.hasPrefix("storeCopy."))
     }
 
     /// Keep on All Devices (section 16 of the plan).

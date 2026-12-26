@@ -81,6 +81,7 @@ extension SavedFile {
     /// `reason`, as `preserveUnusable(_:bytes:)` does, and writes one event
     /// line in `category`, beginning with `tag`, that names the file, the
     /// reason, what stands in for the file now (`standIn`), and the copy.
+    /// `marker` is that function's own.
     /// - Returns: The copy, or nil when none could be made.
     @discardableResult
     static func preserveUnusable(
@@ -89,9 +90,10 @@ extension SavedFile {
         because reason: String,
         logging tag: String,
         in category: DiagnosticLog.Category,
-        standIn: String
+        standIn: String,
+        marker: String = LibraryIndexQuarantine.nameMarker
     ) -> URL? {
-        let copy = preserveUnusable(url, bytes: bytes)
+        let copy = preserveUnusable(url, bytes: bytes, marker: marker)
         let preserved = copy.map { "preserved copy: \($0.lastPathComponent)" } ?? "no preserved copy could be made" // l10n: no (debug log text)
         DiagnosticLog.event(
             category,

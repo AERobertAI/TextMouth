@@ -61,7 +61,9 @@ struct WebSource: Codable, Hashable, Sendable, KeepsUnknownKeys {
     /// Whether this device has not fetched the book yet: another device
     /// reloads it on a schedule, so its file is no part of the sync's
     /// backup, and this device's row was made from the synced registers
-    /// alone (`SyncApplication.webBooksToAdd`). Written only while true.
+    /// alone (`SyncApplication.webBooksToAdd`); or the book was here and its
+    /// package is gone (`LibraryViewModel.lookForWebBook(_:)`, B196).
+    /// Written only while true.
     var awaitsFirstLoad = false
     /// The keys of the stored record that this TextMouth does not know
     /// (V04), written back as they were; none in a record made here.

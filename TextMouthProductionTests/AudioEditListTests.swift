@@ -3,6 +3,19 @@ import XCTest
 @testable import TextMouth
 @testable import TextMouthBase
 
+extension AudioEditList {
+    /// Notes, at `date`, a save of the edits `entryIDs` as begun, in place,
+    /// and finished, the file then having the checksum `checksum`; and says
+    /// whether the list knows how many of its edits that file holds.
+    @discardableResult
+    mutating func markRendered(entryIDs: [UUID], at date: Date, checksum: String = UUID().uuidString) -> Bool {
+        beginSave(putting: AudioEditedFile(path: audioFile, checksum: checksum), holding: entryIDs, over: file.checksum ?? "before", at: date)
+        settle(on: checksum)
+        finishSave()
+        return renderedCursor != nil
+    }
+}
+
 /// The audio edit list, the version control of a book's audio (FR04): edits
 /// recorded in order and undone and redone by a cursor, a new edit after an
 /// undo discarding the undone tail; what the book's audio holds as last
@@ -182,6 +195,224 @@ final class AudioEditListTests: XCTestCase {
         XCTAssertNil(list.renderedCursor)
     }
 
+    // MARK: - An Unfinished Save (B260)
+
+    /// While a save isn't finished, the checksum of the file in place says
+    /// which edits it holds: those of the edited file, those of the one
+    /// before, or, for any other, nobody knows which. The original stays
+    /// meanwhile, and so do the takes that either file could need.
+    func testTheFileInPlaceSaysHowFarASaveCame() {
+        let punchIn = AudioEdit.replace(
+            AudioTimeRange(start: 1, end: 2), with: AudioEditTake(file: "takes/one.caf", range: AudioTimeRange(start: 0, end: 1))
+        )
+        var list = AudioEditList(audioFile: "Ferry.m4a")
+        let first = list.record(punchIn, at: moment(1), madeOn: "before")
+        list.beginSave(putting: AudioEditedFile(path: "Ferry.m4a", checksum: "after"), holding: [first.id], over: "before", at: moment(2))
+        XCTAssertFalse(list.isRendered, "nothing has moved yet")
+        XCTAssertEqual(list.renderedCursor, 0)
+
+        list.settle(on: "after")
+        XCTAssertTrue(list.holdsAppliedEdits)
+        XCTAssertFalse(list.isRendered, "the book's record doesn't know it yet")
+        XCTAssertEqual(list.lastRenderedAt, moment(2))
+        XCTAssertEqual(list.takesInUse, ["takes/one.caf"], "the file before may come back")
+
+        list.settle(on: "another")
+        XCTAssertNil(list.renderedCursor)
+        XCTAssertFalse(list.continues(from: "another"))
+        list.settle(on: nil)
+        XCTAssertFalse(list.continues(from: "before"), "a file nobody could read is taken for neither")
+
+        list.settle(on: "before")
+        XCTAssertFalse(list.isRendered)
+        XCTAssertTrue(list.continues(from: "before"))
+        list.finishSave()
+        XCTAssertNotNil(list.unfinishedSave, "with the file before in place, nothing is finished")
+
+        list.settle(on: "after")
+        list.finishSave()
+        XCTAssertNil(list.unfinishedSave)
+        XCTAssertTrue(list.isRendered)
+        XCTAssertEqual(list.takesInUse, [])
+        XCTAssertFalse(list.continues(from: "before"), "the edit would be made twice")
+    }
+
+    /// An original stays while a save isn't finished, even with every edit
+    /// undone that the file in place seems to hold.
+    func testAnUnfinishedSaveKeepsTheOriginal() {
+        var list = AudioEditList(audioFile: "Ferry.m4a", original: AudioOriginal(file: "original-take.caf", lastEditedAt: Self.start))
+        let cut = list.record(.cut(AudioTimeRange(start: 1, end: 2)), at: moment(1))
+        list.beginSave(putting: AudioEditedFile(path: "Ferry.m4a", checksum: "after"), holding: [cut.id], over: "before", at: moment(2))
+        list.settle(on: "before")
+        list.undo(at: moment(3))
+
+        XCTAssertTrue(list.isRendered, "the file before holds no edit")
+        XCTAssertFalse(list.forgetOriginal(at: moment(4)), "the edited file may yet arrive")
+        list.withdrawSave()
+        XCTAssertTrue(list.forgetOriginal(at: moment(5)))
+    }
+
+    /// Edits discarded during an unfinished save leave neither of its files
+    /// holding exactly what the list has.
+    func testDiscardedEditsAreForgottenOfBothFiles() {
+        var list = AudioEditList(audioFile: "Ferry.m4a", original: AudioOriginal(file: "original-take.caf", lastEditedAt: Self.start))
+        let cut = list.record(.cut(AudioTimeRange(start: 1, end: 2)), at: moment(1))
+        list.beginSave(putting: AudioEditedFile(path: "Ferry.m4a", checksum: "after"), holding: [cut.id], over: "before", at: moment(2))
+        list.settle(on: "before")
+        list.undo(at: moment(3))
+        list.record(.cut(AudioTimeRange(start: 5, end: 6)), at: moment(4))
+
+        list.settle(on: "after")
+        XCTAssertNil(list.renderedCursor, "the file holds the cut that was discarded")
+        list.settle(on: "before")
+        XCTAssertEqual(list.renderedCursor, 0)
+    }
+
+    /// A save under a new name is found by both names, each telling of its
+    /// own file, whichever the book's record gives.
+    func testASaveUnderANewNameIsFoundByBothNames() throws {
+        var list = AudioEditList(audioFile: "audio/2.flac")
+        let cut = list.record(.cut(AudioTimeRange(start: 1, end: 2)), at: moment(1), madeOn: "before")
+        list.beginSave(putting: AudioEditedFile(path: "audio/2.m4a", checksum: "after"), holding: [cut.id], over: "before", at: moment(2))
+        var history = AudioEditHistory(files: [AudioEditList(audioFile: "audio/1.wav"), list])
+
+        let old = try XCTUnwrap(history.list(for: "audio/2.flac")), new = try XCTUnwrap(history.list(for: "audio/2.m4a"))
+        XCTAssertEqual([old.renderedCursor, new.renderedCursor], [0, 1])
+        XCTAssertEqual([old.replacedFile, new.replacedFile], [nil, "audio/2.flac"])
+        XCTAssertNil(history.list(for: "audio/3.wav"))
+
+        var finished = new
+        finished.finishSave()
+        history.setList(finished)
+        XCTAssertEqual(history.files.map(\.audioFile), ["audio/1.wav", "audio/2.m4a"], "one list, in its place")
+        XCTAssertNil(history.list(for: "audio/2.flac"))
+    }
+
+    /// The editor's checksum of a file is read once for as long as the file
+    /// keeps its size and date, however often it opens; what replaces or
+    /// deletes audio reads the file itself.
+    func testTheEditorReadsAFileForItsChecksumOnce() throws {
+        let package = try makePackage()
+        let file = package.appendingPathComponent("Ferry.wav")
+        /// Writes `text` as the file, last changed at `date`.
+        func write(_ text: String, at date: Date) throws {
+            try Data(text.utf8).write(to: file)
+            try FileManager.default.setAttributes([.modificationDate: date], ofItemAtPath: file.path)
+        }
+        try write("one take", at: moment(0))
+        let first = AudioEditPackage.knownChecksum(of: "Ferry.wav", in: package)
+        XCTAssertNotNil(first)
+        XCTAssertEqual(first, AudioEditPackage.checksum(of: "Ferry.wav", in: package))
+
+        try write("two take", at: moment(0))
+        XCTAssertEqual(AudioEditPackage.knownChecksum(of: "Ferry.wav", in: package), first, "read again")
+        XCTAssertNotEqual(AudioEditPackage.checksum(of: "Ferry.wav", in: package), first)
+
+        try write("two take", at: moment(1))
+        let second = AudioEditPackage.checksum(of: "Ferry.wav", in: package)
+        XCTAssertEqual(AudioEditPackage.knownChecksum(of: "Ferry.wav", in: package), second)
+        try FileManager.default.removeItem(at: file)
+        XCTAssertNil(AudioEditPackage.knownChecksum(of: "Ferry.wav", in: package))
+    }
+
+    /// A history with an unfinished save is written in a layout that an
+    /// earlier TextMouth leaves alone, and once it is finished in the one it
+    /// reads; both read back exactly. A list of an earlier TextMouth, which
+    /// names no checksum, reads as before.
+    func testAnUnfinishedSaveIsWrittenInALayoutOfItsOwn() throws {
+        let package = try makePackage()
+        var list = AudioEditList(audioFile: "Ferry.m4b")
+        let cut = list.record(.cut(AudioTimeRange(start: 1, end: 2)), at: moment(1), madeOn: "before")
+        let move = move(over: cut)
+        list.beginSave(
+            putting: AudioEditedFile(path: "Ferry.m4b", checksum: "after"), holding: [cut.id], over: "before",
+            moving: move, at: moment(2)
+        )
+        XCTAssertEqual(list.unfinishedSave?.move, move)
+        var history = AudioEditHistory(files: [list])
+        XCTAssertEqual(history.version, 2)
+        try AudioEditHistoryStore.write(history, source: .noRecord, toPackage: package, bookFile: "Ferry.m4b")
+        XCTAssertEqual(AudioEditHistoryStore.read(fromPackage: package, bookFile: "Ferry.m4b"), .found(history, .editsFile))
+
+        list.settle(on: "after")
+        list.finishSave()
+        history.setList(list)
+        XCTAssertEqual(history.version, 1)
+        try AudioEditHistoryStore.write(history, source: .editsFile, toPackage: package, bookFile: "Ferry.m4b")
+        XCTAssertEqual(AudioEditHistoryStore.read(fromPackage: package, bookFile: "Ferry.m4b"), .found(history, .editsFile))
+
+        let older = #"{"audioFile":"Ferry.m4b","entries":[],"cursor":0,"renderedCursor":0}"#
+        let read = try JSONDecoder().decode(AudioEditList.self, from: Data(older.utf8))
+        XCTAssertEqual(read, AudioEditList(audioFile: "Ferry.m4b"))
+        XCTAssertTrue(read.continues(from: "any file"))
+    }
+
+    /// A sweep names each save that was stopped with its audio in place, for
+    /// the library to finish at launch (FU119), and none that would have
+    /// anything rendered or that a book in use still needs: a file that isn't
+    /// the save's, an edit undone since, a book whose record names the file
+    /// before.
+    func testASweepNamesTheSavesThatOnlyLackTheirRecord() throws {
+        for (old, new, bookFile) in [
+            ("Ferry.wav", "Ferry.wav", "Ferry.wav"), ("Ferry.ogg", "Ferry.m4a", "Ferry.m4a"), ("audio/2.ogg", "audio/2.m4a", "audio"),
+        ] {
+            let package = try makePackage(), id = UUID()
+            let file = package.appendingPathComponent(new)
+            try FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
+            try Data("as recorded".utf8).write(to: package.appendingPathComponent(old))
+            let before = try XCTUnwrap(AudioEditPackage.checksum(of: old, in: package))
+            let staged = package.appendingPathComponent("staged")
+            try Data("edited".utf8).write(to: staged)
+            let edited = try XCTUnwrap(AudioEditPackage.checksum(of: "staged", in: package))
+            var noted: AudioEditPlaces.Move?
+            try AudioEditHistoryStore.replaceAudio(of: old, inPackage: package, bookFile: bookFile) { list in
+                let cut = list.record(.cut(AudioTimeRange(start: 1, end: 2)), at: self.moment(1), madeOn: before)
+                let move = self.move(over: cut)
+                noted = move
+                list.beginSave(
+                    putting: AudioEditedFile(path: new, checksum: edited), holding: [cut.id], over: before, moving: move, at: self.moment(2)
+                )
+            } by: {
+                try Data("edited".utf8).write(to: file)
+            }
+            let named = { (bookFile: String, isInUse: Bool) in
+                AudioOriginalSweep.sweep(
+                    packages: [AudioOriginalSweep.Package(bookID: id, url: package, bookFile: bookFile)],
+                    global: .keep, now: self.moment(3), isInUse: { _ in isInUse }
+                ).stoppedSaves
+            }
+
+            let route = try XCTUnwrap(noted?.route, new)
+            XCTAssertEqual(named(bookFile, false), [AudioOriginalSweep.StoppedSave(bookID: id, audioFile: new, route: route)], new)
+            XCTAssertEqual(named(bookFile, true), [], "\(new): the book is in use")
+            if old != new, bookFile == new {
+                XCTAssertEqual(named(old, false), [], "the book's record names the file before")
+            }
+            try Data("half a downl".utf8).write(to: file)
+            XCTAssertEqual(named(bookFile, false), [], "\(new): another file is in its place")
+            try Data("edited".utf8).write(to: file)
+            try AudioEditHistoryStore.update(package: package, bookFile: bookFile) { history in
+                var list = try XCTUnwrap(history.list(for: new))
+                // Without an original, no edit that the file holds can be undone.
+                list.keepOriginal(AudioOriginal(file: "original-take.caf", lastEditedAt: Self.start))
+                XCTAssertNotNil(list.undo(at: self.moment(4)))
+                history.setList(list)
+            }
+            XCTAssertEqual(named(bookFile, false), [], "\(new): the edit was undone since")
+        }
+    }
+
+    /// How a save of `cut`, made on ten seconds of audio, is to move the places
+    /// of a book with one bookmark and a reading position.
+    private func move(over cut: AudioEditEntry) -> AudioEditPlaces.Move {
+        var route = AudioEditorTimeMap.Route()
+        route.make(AudioEditorTimeMap.Crossing(cut, before: 10, after: 9.0625))
+        var book = Book(title: "Ferry", format: .audio, filePath: "", md5Hash: "")
+        book.bookmarks = [Bookmark(number: 1, chapterIndex: 2, characterOffset: 30)]
+        book.readingPosition = ReadingPosition(chapterIndex: 1, characterOffset: 4)
+        return AudioEditPlaces.Move(of: book, along: route)
+    }
+
     // MARK: - Without the Original
 
     /// Once the original is gone, the edits start from the rendered audio:
@@ -248,6 +479,11 @@ final class AudioEditListTests: XCTestCase {
         XCTAssertThrowsError(try JSONDecoder().decode(AudioEditList.self, from: Data(json.utf8)))
         let rendered = #"{"audioFile":"Ferry.m4a","entries":[],"cursor":0,"renderedCursor":5}"#
         XCTAssertThrowsError(try JSONDecoder().decode(AudioEditList.self, from: Data(rendered.utf8)))
+        let unfinished = #"""
+            {"audioFile":"Ferry.m4a","entries":[],"cursor":0,"renderedCursor":0,
+             "unfinishedSave":{"before":{"path":"Ferry.m4a"},"after":{"path":"Ferry.m4a","renderedCursor":1}}}
+            """#
+        XCTAssertThrowsError(try JSONDecoder().decode(AudioEditList.self, from: Data(unfinished.utf8)))
     }
 
     // MARK: - Takes
@@ -270,6 +506,25 @@ final class AudioEditListTests: XCTestCase {
         XCTAssertEqual(list.takesInUse, ["takes/two.caf"], "the rendered audio holds the first take")
     }
 
+    /// The edits of a file follow it to the name its conversion gives it, but
+    /// never over the edits of a file that has that name: both lists stay.
+    func testEditsFollowAConvertedFileButReplaceNoOthers() throws {
+        var converted = AudioEditList(audioFile: "audio/01.ogg"), other = AudioEditList(audioFile: "audio/02.m4a")
+        converted.record(.trimStart(to: 1), at: moment(1))
+        other.record(.trimEnd(at: 9), at: moment(2))
+        var history = AudioEditHistory()
+        history.setList(converted)
+        history.setList(other)
+
+        history.renameFile("audio/01.ogg", to: "audio/02.m4a")
+        XCTAssertEqual(history.list(for: "audio/01.ogg"), converted)
+        XCTAssertEqual(history.list(for: "audio/02.m4a"), other)
+
+        history.renameFile("audio/01.ogg", to: "audio/01.m4a")
+        XCTAssertNil(history.list(for: "audio/01.ogg"))
+        XCTAssertEqual(try XCTUnwrap(history.list(for: "audio/01.m4a")).entries, converted.entries)
+    }
+
     /// A take that no edit uses any more is deleted, and noted, so that a
     /// sync deletes it on the user's other devices too (B203).
     func testATakeNoLongerInUseIsDeletedOnTheOtherDevicesToo() throws {
@@ -278,8 +533,16 @@ final class AudioEditListTests: XCTestCase {
         try FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
         try Data("take".utf8).write(to: file)
         try writeStorePointer(here: [take], in: package)
-        XCTAssertEqual(AudioEditPackage.removeUnusedTakes(of: AudioEditHistory(), inPackage: package), 1)
+        XCTAssertEqual(AudioEditPackage.removeTakes([take], inPackage: package), 1)
         XCTAssertEqual(StoreFetch.pointer(in: package)?.deleted, [take: ""])
+    }
+
+    /// Only a take goes that way: edits.json, which can be edited by hand,
+    /// can name the book itself, or a file outside its package.
+    func testAPathThatNamesNoTakeIsNeverDeleted() throws {
+        let package = try makePackage()
+        XCTAssertEqual(AudioEditPackage.removeTakes(["Ferry.m4b", "audioEdits/takes/../../Ferry.m4b"], inPackage: package), 0)
+        XCTAssertTrue(FileManager.default.fileExists(atPath: package.appendingPathComponent("Ferry.m4b").path))
     }
 
     // MARK: - The History File
@@ -364,20 +627,53 @@ final class AudioEditListTests: XCTestCase {
         XCTAssertEqual(LibraryIndexQuarantine.existingCopies(of: url).count, 1, "the damaged copy stays")
     }
 
+    /// Start Over replaces a damaged history only once a copy of it stands
+    /// beside it. The read that found the damage makes one, but can't while
+    /// the disk is full: then nothing changes, and the takes stay as well.
+    func testADamagedHistoryIsNotReplacedWhileNoCopyOfItCanBeMade() throws {
+        let package = try makePackage(), url = AudioEditPackage.historyURL(in: package)
+        let take = package.appendingPathComponent(AudioEditPackage.takesFolder).appendingPathComponent("\(UUID().uuidString).caf")
+        try FileManager.default.createDirectory(at: take.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try Data("a recording".utf8).write(to: take)
+        let damaged = Data(#"{"version":1,"files":[{"audioFile":"Ferry.m4b""#.utf8)
+        try damaged.write(to: url)
+        /// Starts the history over, as if the read had made no copy.
+        func startOver(keepingUnusableBy keep: (URL) throws -> Void) throws {
+            try AudioEditHistoryStore.update(
+                package: package, bookFile: "Ferry.m4b", startingOver: true, keepingUnusableBy: keep
+            ) { _ in
+                for copy in LibraryIndexQuarantine.existingCopies(of: url) { try FileManager.default.removeItem(at: copy) }
+            }
+        }
+
+        XCTAssertThrowsError(try startOver { _ in throw CocoaError(.fileWriteOutOfSpace) }) { error in
+            XCTAssertEqual((error as? CocoaError)?.code, .fileWriteOutOfSpace)
+        }
+        XCTAssertEqual(try Data(contentsOf: url), damaged)
+        XCTAssertTrue(FileManager.default.fileExists(atPath: take.path))
+
+        // Once there is room, the copy is made before the history goes.
+        try startOver(keepingUnusableBy: AudioEditPackage.keepUnusableHistory(inPackage:))
+        XCTAssertEqual(try LibraryIndexQuarantine.existingCopies(of: url).map { try Data(contentsOf: $0) }, [damaged])
+        guard case .found(AudioEditHistory(), .editsFile) = AudioEditHistoryStore.read(fromPackage: package, bookFile: "Ferry.m4b") else {
+            return XCTFail("The history was not started over")
+        }
+    }
+
     /// A history a later TextMouth wrote is left exactly as it is: not read,
     /// not preserved, not replaced.
     func testAHistoryFromANewerVersionIsLeftAlone() throws {
         let package = try makePackage()
         let url = AudioEditPackage.historyURL(in: package)
         try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
-        let newer = Data(#"{"version":2,"lanes":[]}"#.utf8)
+        let newer = Data(#"{"version":3,"lanes":[]}"#.utf8)
         try newer.write(to: url)
 
-        XCTAssertEqual(AudioEditHistoryStore.read(fromPackage: package, bookFile: "Ferry.m4b"), .unsupportedVersion(2))
+        XCTAssertEqual(AudioEditHistoryStore.read(fromPackage: package, bookFile: "Ferry.m4b"), .unsupportedVersion(3))
         XCTAssertThrowsError(try AudioEditHistoryStore.update(package: package, bookFile: "Ferry.m4b") { history in
             history.policyOverride = .keep
         }) { error in
-            XCTAssertEqual(error as? AudioEditError, .historyFromNewerVersion(2))
+            XCTAssertEqual(error as? AudioEditError, .historyFromNewerVersion(3))
         }
         XCTAssertEqual(try Data(contentsOf: url), newer)
         XCTAssertTrue(LibraryIndexQuarantine.existingCopies(of: url).isEmpty)
@@ -403,6 +699,53 @@ final class AudioEditListTests: XCTestCase {
         ) { _ in }) { error in
             XCTAssertEqual(error as? AudioEditError, .historyInCloud)
         }
+    }
+
+    /// A history the sync has yet to bring, as while a book downloads, is not
+    /// taken for none: a new one would replace it on every device. Once the
+    /// sync is off nothing brings it, and the audio can be edited.
+    func testAHistoryStillToBeFetchedIsNotReplacedByANewOne() throws {
+        let package = try makePackage(), wasOn = SyncActivity.isOn
+        try writeStorePointer(away: ["audioEdits/edits.json"], here: ["Ferry.m4b"], in: package)
+        defer { SyncActivity.set(wasOn) }
+        SyncActivity.set(true)
+
+        XCTAssertEqual(AudioEditHistoryStore.read(fromPackage: package, bookFile: "Ferry.m4b"), .inCloud)
+        XCTAssertThrowsError(try AudioEditHistoryStore.update(package: package, bookFile: "Ferry.m4b") { $0.policyOverride = .delete }) { error in
+            XCTAssertEqual(error as? AudioEditError, .historyInCloud)
+        }
+        XCTAssertFalse(FileManager.default.fileExists(atPath: AudioEditPackage.historyURL(in: package).path))
+        XCTAssertEqual(
+            AudioEditError.historyIsInCloud(isPhone: false),
+            "The edit history is only in the cloud, not on this Mac yet. Try again once the book has downloaded."
+        )
+        XCTAssertEqual(AudioEditError.historyIsInCloud(isPhone: true), "Try again once the book has downloaded.")
+
+        SyncActivity.set(false)
+        XCTAssertEqual(AudioEditHistoryStore.read(fromPackage: package, bookFile: "Ferry.m4b"), .found(AudioEditHistory(), .noRecord))
+    }
+
+    /// A launch sweeps before the sync is on. A recording whose edits have yet
+    /// to arrive keeps its original even so: its older origin record says that
+    /// the time is up, and only the edits say what was decided since.
+    func testALaunchKeepsTheOriginalWhileTheHistoryIsStillToBeFetched() throws {
+        let package = try makePackage(recording: true, takePolicy: .delete), wasOn = SyncActivity.isOn
+        try writeStorePointer(away: ["audioEdits/edits.json"], here: ["Ferry.m4a", BookOrigin.originalTakeFileName], in: package)
+        defer { SyncActivity.set(wasOn) }
+        SyncActivity.set(false)
+        let swept = { AudioOriginalSweep.sweep(
+            packages: [AudioOriginalSweep.Package(bookID: UUID(), url: package, bookFile: "Ferry.m4a")], global: .keep, now: self.moment(1)
+        ) }
+
+        XCTAssertEqual(swept(), AudioOriginalSweep.Result(leftInCloud: 1))
+        let take = package.appendingPathComponent(BookOrigin.originalTakeFileName)
+        XCTAssertTrue(FileManager.default.fileExists(atPath: take.path))
+        XCTAssertFalse(FileManager.default.fileExists(atPath: AudioEditPackage.historyURL(in: package).path))
+
+        // With nothing on its way, the record is all there is, and is followed.
+        try FileManager.default.removeItem(at: package.appendingPathComponent(StorePointer.fileName))
+        XCTAssertEqual(swept().removed, 1)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: take.path))
     }
 
     /// A change that changes nothing writes nothing.
@@ -591,6 +934,33 @@ final class AudioEditListTests: XCTestCase {
         XCTAssertEqual(namesOfFiles(in: package.appendingPathComponent("audio/Disc 2")), ["03.mp3"])
     }
 
+    /// A stop part way through copying a take that a Start Over sets aside
+    /// leaves nothing that the next one takes for the whole (B208).
+    func testATakeWhoseSettingAsideWasStoppedIsCopiedAgain() throws {
+        let package = try makePackage()
+        let name = "\(UUID().uuidString).caf", take = "\(AudioEditPackage.takesFolder)/\(name)"
+        let file = package.appendingPathComponent(take)
+        try FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try Data("the whole take".utf8).write(to: file)
+        let aside = package.appendingPathComponent("audioEdits/takes-set-aside")
+        struct Stopped: Error {}
+        var half = package
+        XCTAssertThrowsError(try AudioEditPackage.keepTakes([take], inPackage: package, copyingBy: { _, copy in
+            half = copy
+            try Data("the wh".utf8).write(to: copy)
+            throw Stopped()
+        })) { XCTAssertTrue($0 is Stopped, "\($0)") }
+        XCTAssertEqual(namesOfFiles(in: aside), [])
+        // A stop of the app clears nothing up, and what it leaves stays on this device.
+        try Data("the wh".utf8).write(to: half)
+        XCTAssertTrue(StoreBackup.isLeftOut(try XCTUnwrap(AudioEditPackage.path(of: half, in: package))))
+
+        try AudioEditPackage.keepTakes([take], inPackage: package)
+
+        XCTAssertEqual(namesOfFiles(in: aside), [name])
+        XCTAssertEqual(try Data(contentsOf: aside.appendingPathComponent(name)), Data("the whole take".utf8))
+    }
+
     /// A take of 16-bit samples is kept as Apple Lossless, smaller and
     /// decoding to the very same samples.
     func testAnIntegerTakeIsKeptLosslesslyCompressed() throws {
@@ -644,6 +1014,85 @@ final class AudioEditListTests: XCTestCase {
 
         XCTAssertTrue(FileManager.default.fileExists(atPath: package.appendingPathComponent(kept).path))
         XCTAssertFalse(FileManager.default.fileExists(atPath: package.appendingPathComponent(discarded).path))
+    }
+
+    /// Without edits.json, which someone deleted or the cloud has not brought
+    /// yet, nothing says which takes are used. The launch's sweep then leaves
+    /// them all, and a new history that doesn't use them has copies of them
+    /// set aside.
+    func testTakesWithoutAHistoryAreNeverLost() throws {
+        let package = try makePackage()
+        let source = package.deletingLastPathComponent().appendingPathComponent("take.caf")
+        try AudioTestFixtures.writeInt16Pattern(to: source, frames: 800)
+        let take = package.appendingPathComponent(try AudioEditPackage.keepTake(from: source, inPackage: package))
+        let sound = try Data(contentsOf: take)
+
+        _ = AudioOriginalSweep.sweep(
+            packages: [AudioOriginalSweep.Package(bookID: UUID(), url: package, bookFile: "Ferry.m4b")], global: .keep, now: moment(1)
+        )
+        XCTAssertEqual(try? Data(contentsOf: take), sound, "a launch deleted a recorded take")
+
+        try AudioEditHistoryStore.update(package: package, bookFile: "Ferry.m4b") { history in
+            var list = history.listOrNew(for: "Ferry.m4b")
+            list.record(.trimEnd(at: 5), at: self.moment(2))
+            history.setList(list)
+        }
+        let kept = package.appendingPathComponent("audioEdits/takes-set-aside").appendingPathComponent(take.lastPathComponent)
+        XCTAssertEqual(try? Data(contentsOf: kept), sound)
+    }
+
+    /// A take that edits.json doesn't name was recorded on another device:
+    /// the edits.json that names it has yet to arrive, or this device's own
+    /// edits were kept over it. Neither a launch nor an edit here deletes it,
+    /// which a sync would do on the other device too.
+    func testATakeOfAnotherDeviceIsNeverDeleted() throws {
+        let package = try makePackage()
+        try AudioEditHistoryStore.update(package: package, bookFile: "Ferry.m4b") { history in
+            var list = history.listOrNew(for: "Ferry.m4b")
+            list.record(.trimEnd(at: 5), at: self.moment(1))
+            history.setList(list)
+        }
+        let source = package.deletingLastPathComponent().appendingPathComponent("take.caf")
+        try AudioTestFixtures.writeInt16Pattern(to: source, frames: 800)
+        let take = try AudioEditPackage.keepTake(from: source, inPackage: package)
+        let sound = try Data(contentsOf: package.appendingPathComponent(take))
+        try writeStorePointer(here: [take], in: package)
+
+        _ = AudioOriginalSweep.sweep(
+            packages: [AudioOriginalSweep.Package(bookID: UUID(), url: package, bookFile: "Ferry.m4b")], global: .keep, now: moment(2)
+        )
+        XCTAssertEqual(try? Data(contentsOf: package.appendingPathComponent(take)), sound, "a launch deleted it")
+
+        try AudioEditHistoryStore.update(package: package, bookFile: "Ferry.m4b") { history in
+            var list = history.listOrNew(for: "Ferry.m4b")
+            list.record(.trimStart(to: 1), at: self.moment(3))
+            history.setList(list)
+        }
+        XCTAssertEqual(try? Data(contentsOf: package.appendingPathComponent(take)), sound, "an edit deleted it")
+        XCTAssertNil(StoreFetch.pointer(in: package)?.deleted)
+    }
+
+    /// A punch-in whose edit can't be written, as on a full disk, leaves no
+    /// take behind: no history will ever name it.
+    func testAPunchInThatCannotBeRecordedLeavesNoTake() throws {
+        let package = try makePackage(), history = AudioEditPackage.historyURL(in: package)
+        try AudioEditHistoryStore.update(package: package, bookFile: "Ferry.m4b") { $0.policyOverride = .keep }
+        let source = package.deletingLastPathComponent().appendingPathComponent("take.caf")
+        try AudioTestFixtures.writeInt16Pattern(to: source, frames: 800)
+        // A locked file can be read, but not replaced.
+        try FileManager.default.setAttributes([.immutable: true], ofItemAtPath: history.path)
+        defer { try? FileManager.default.setAttributes([.immutable: false], ofItemAtPath: history.path) }
+        let range = AudioTimeRange(start: 0, end: 0.1)
+
+        XCTAssertThrowsError(try AudioEditHistoryStore.update(package: package, bookFile: "Ferry.m4b") { history in
+            var list = history.listOrNew(for: "Ferry.m4b")
+            let take = try AudioEditPackage.keepTake(from: source, inPackage: package)
+            list.record(.replace(range, with: AudioEditTake(file: take, range: range)), at: self.moment(1))
+            history.setList(list)
+        })
+
+        XCTAssertEqual(namesOfFiles(in: package.appendingPathComponent(AudioEditPackage.takesFolder)), [])
+        XCTAssertTrue(FileManager.default.fileExists(atPath: source.path), "the recording itself stays")
     }
 
     // MARK: - Wording

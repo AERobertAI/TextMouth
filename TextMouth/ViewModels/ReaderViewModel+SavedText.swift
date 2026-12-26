@@ -5,8 +5,9 @@ import TextMouthParsers
 
 // MARK: - FR115: Reading the Text TextMouth Saved, Without the Book's File
 
-/// What a text book lacks on this device while its reader shows the text
-/// TextMouth saved from its file (FR115).
+/// What a book lacks on this device while a reader has it open: for a text
+/// book, which then reads the text TextMouth saved from its file (FR115), a
+/// file of its own, or the text of some pages.
 enum MissingBookFiles: Equatable, Sendable {
     /// Its file (its EPUB, its PDF), and nothing here could download it: sync
     /// is off, or never knew the book.
@@ -15,6 +16,15 @@ enum MissingBookFiles: Equatable, Sendable {
     case undownloadedFile
     /// Some of its files, which couldn't be downloaded; its own file is here.
     case part
+    /// Some of an audiobook's tracks, which couldn't be downloaded (B223):
+    /// the chapters that play from them, as `chapterList(_:)` writes them.
+    case chapters(String)
+    /// None: the text lacks pages that text recognition stopped before
+    /// (B252), which are read when TextMouth next starts.
+    case pageTexts
+
+    /// Whether the book's own file is on this device.
+    var ownFileIsHere: Bool { self == .part || self == .pageTexts }
 }
 
 /// Why a text book whose file couldn't be downloaded can't be read from its
@@ -41,6 +51,14 @@ enum SavedTextWording {
     /// Shown while the reader does without `missing`, and spoken once as the
     /// book, titled `title`, opens.
     static func note(for missing: MissingBookFiles, title: String, isPhone: Bool = ThisDevice.isPhone) -> String {
+        if case .chapters(let numbers) = missing {
+            return chaptersAway(numbers, title: title, isPhone: isPhone)
+        }
+        if missing == .pageTexts {
+            // Translators: Shown in a book's reader and spoken as the book opens, before "TextMouth reads those pages the next time it starts.": the book is made of pictures of pages, and the system's text recognition (OCR) stopped working before it had read them all.
+            let unread = InterfaceText.line("savedText.pageTexts", "Some pages of this book haven't been read yet, because text recognition stopped working.")
+            return SentenceWording.joined([unread, TextRecognitionStop.readsPagesLater])
+        }
         // Translators: Shown in a book's reader and spoken as the book opens, after the sentence that says the book's file isn't on this device: TextMouth reads the text it saved when the file was here.
         let reading = InterfaceText.line("savedText.reading", "TextMouth is reading the text it saved.")
         return SentenceWording.joined([lacking(missing, title: title, isPhone: isPhone), reading])
@@ -57,9 +75,31 @@ enum SavedTextWording {
                 ? InterfaceText.line("savedText.undownloadedFile.phone", "This book's file isn't on this iPhone and couldn't be downloaded.")
                 // Translators: Shown in a book's reader and spoken as the book opens. The file is the EPUB, PDF or other file the book was added from.
                 : InterfaceText.line("savedText.undownloadedFile.mac", "This book's file isn't on this Mac and couldn't be downloaded.")
-        case .part:
+        case .part, .chapters, .pageTexts:
+            // Chapters and pages have notes of their own (`note`).
             return ReaderCloudWording.partNotOnThisMac(title: title, isPhone: isPhone)
         }
+    }
+
+    /// What an audiobook opened without some of its tracks says: which
+    /// chapters aren't here, and how to get them.
+    private static func chaptersAway(_ numbers: String, title: String, isPhone: Bool) -> String {
+        isPhone
+            // Translators: Shown in an audiobook's reader on an iPhone and spoken as the book opens. The first %@ is the book's title, the second the numbers of the chapters that are missing, such as "2, 5 to 7".
+            ? InterfaceText.line("savedText.chapters.phone", "Part of \(title) isn't on this iPhone and couldn't be downloaded. Chapters not here: \(numbers). Play one of them to try again.")
+            // Translators: Shown in an audiobook's reader and spoken as the book opens. The first %@ is the book's title, the second the numbers of the chapters that are missing, such as "2, 5 to 7".
+            : InterfaceText.line("savedText.chapters.mac", "Part of \(title) isn't on this Mac and couldn't be downloaded. Chapters not here: \(numbers). Play one of them to try again.")
+    }
+
+    /// The chapters at `indexes`, counted from 1, three or more in a row as
+    /// a range: "2, 5 to 7". The range is in words, since VoiceOver can pass
+    /// over a dash.
+    static func chapterList(_ indexes: IndexSet) -> String {
+        SentenceWording.commaJoined(indexes.rangeView.flatMap { run in
+            let numbers = run.map { String($0 + 1) }
+            guard numbers.count > 2, let first = numbers.first, let last = numbers.last else { return numbers }
+            return [SpeechExportWording.rangeName(from: first, through: last)]
+        })
     }
 
     /// That the book's file isn't on this device, where nothing here could
@@ -104,8 +144,10 @@ enum SavedTextWording {
 /// (`BookContentAnalysisService.loadSavedText`). The reading position must be
 /// in it (`PlaceRelocator.relocateForCertain`): another device can have read
 /// the book on in another version of its text. TextMouth says once that the
-/// file isn't here, and the reader's screen says so until it is. An
-/// audiobook plays from its file, so none of this is for one.
+/// file isn't here, and the reader's screen says so until it is.
+///
+/// An audiobook plays from its files, so it opens with the tracks that are
+/// here, if any (B223, `openTracksOnDevice(insteadOf:)`).
 extension ReaderViewModel {
     /// What the reader's screen says of the files it does without; nil while
     /// the book's files are here. Of a book whose own pages the formatted
@@ -114,7 +156,8 @@ extension ReaderViewModel {
     var savedTextNote: String? {
         guard let missingFiles else { return nil }
         let note = SavedTextWording.note(for: missingFiles, title: book.title)
-        guard missingFiles != .part, FormattedBookSource.kind(of: book.format) != nil else { return note }
+        if case .chapters = missingFiles { return note }
+        guard !missingFiles.ownFileIsHere, FormattedBookSource.kind(of: book.format) != nil else { return note }
         return SentenceWording.joined([note, SavedTextWording.picturesNeedTheFile])
     }
 
@@ -146,6 +189,67 @@ extension ReaderViewModel {
                 self?.finishOpeningSavedText(read, insteadOf: error, readFrom: bookCopy.filePath)
             }
         }
+    }
+
+    /// Opens an audiobook with the tracks that are on this device, its
+    /// download having failed with `error` (B223): playing a chapter whose
+    /// track is away tries the download again, as for any book. It opens only
+    /// from its saved index, so the chapters stay as they were and nothing
+    /// is analyzed or saved anew without the missing tracks; otherwise it
+    /// stays closed and says why.
+    func openTracksOnDevice(insteadOf error: BookCloudError) {
+        guard beginReadingForLoad() else {
+            cloudPhase = nil
+            return
+        }
+        let bookCopy = book
+        let isDataless = cloudServices.isDataless
+        let opening = !hasOpened
+        loadQueue.async { [weak self] in
+            let read = Result<LoadedContent?, Error> {
+                try DatalessFiles.withoutDownloading {
+                    guard let away = ReaderViewModel.chaptersAway(from: bookCopy, isDataless: isDataless) else { return nil }
+                    DispatchQueue.main.async { [weak self] in self?.cloudPhase = nil }
+                    var loaded = try ReaderViewModel.readContent(of: bookCopy, weighingRecordedState: opening)
+                    loaded.shouldPersistContentIndex = false
+                    loaded.missingFiles = away.isEmpty ? nil : .chapters(SavedTextWording.chapterList(away))
+                    return loaded
+                }
+            }
+            DispatchQueue.main.async { [weak self] in
+                guard let self, !self.hasClosed else { return }
+                switch read {
+                case .success(let loaded?):
+                    self.showLoadedContent(loaded, readFrom: bookCopy.filePath)
+                case .success(nil):
+                    // Its files may have moved from under the look.
+                    guard !self.loadAgainAfterMove(ofFilesReadAt: bookCopy.filePath) else { return }
+                    self.stopOpening(at: .failed(.download(error)), announcing: error.explanation(in: self.cloudProvider))
+                case .failure(let failure):
+                    self.showLoadFailure(failure, readFrom: bookCopy.filePath)
+                }
+            }
+        }
+    }
+
+    /// The chapters of `book`'s saved index that play from a file not on
+    /// this device; nil when the book can't open so: it has no index to
+    /// trust, its chapters name no files of their own, or none of them is
+    /// here.
+    nonisolated static func chaptersAway(from book: Book, isDataless: (URL) -> Bool) -> IndexSet? {
+        let audio = book.bookFileURL
+        guard let index = book.storedBookInfo()?.contentIndex,
+              index.validationFailure(for: book.format, audioBaseURL: audio) == nil,
+              index.audioLayout?.namesChapterFiles == true else { return nil }
+        var away = IndexSet()
+        for (position, chapter) in index.chapters.enumerated() {
+            let files = chapter.audio?.clips?.compactMap(\.audioFilePath) ?? [chapter.audioFilePath].compactMap { $0 }
+            let isHere = files.allSatisfy {
+                LocalBookFiles.availability(of: audio.appendingPathComponent($0), isDataless: isDataless) == .onThisMac
+            }
+            if !isHere { away.insert(position) }
+        }
+        return away.count < index.chapters.count ? away : nil
     }
 
     /// Shows the book once `openSavedText` has read its saved text, or why it
@@ -181,7 +285,7 @@ extension ReaderViewModel {
         cloudSession.missingFilesWatch = nil
         guard let missing else { return }
         DiagnosticLog.event(.storage, "READER_SAVED_TEXT: \(book.title): missing \(missing)")
-        if missing != .file { watchForMissingFiles() }
+        if missing != .file, missing != .pageTexts { watchForMissingFiles() }
         saySavedTextNote()
     }
 

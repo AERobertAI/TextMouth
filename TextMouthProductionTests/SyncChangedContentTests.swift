@@ -1,5 +1,7 @@
+import os
 import XCTest
 @testable import TextMouth
+@testable import TextMouthBase
 @testable import TextMouthFeeds
 import TextMouthParsers
 
@@ -21,6 +23,11 @@ import TextMouthParsers
     var freeForLooks: Int?
     /// What a person does right after the center has looked up a book, while its next step still waits. Runs once.
     var afterLookup: (@MainActor () -> Void)?
+    /// What happens on the main thread while the package takes an update's files: a person's command that comes in then.
+    /// Called once, right after the sync has asked for the second time whether the book is free, the last thing it does
+    /// there before the files move in.
+    var asFilesMoveIn: (@MainActor () -> Void)?
+    private var looks = 0
     /// Each update the sync reported, in order.
     var updates: [StoreUpdateOutcome] = []
     /// How many books had files away each time the sync had the library look, in order.
@@ -61,6 +68,14 @@ import TextMouthParsers
     }
 
     func isBookBusyForSync(_ id: UUID) -> Bool {
+        if let command = asFilesMoveIn {
+            looks += 1
+            if looks == 2 {
+                asFilesMoveIn = nil
+                // In line ahead of the update's own way back to the main thread.
+                Task { @MainActor in command() }
+            }
+        }
         guard let left = freeForLooks else { return busy.contains(id) }
         guard left > 0 else { return true }
         freeForLooks = left - 1
@@ -73,7 +88,20 @@ import TextMouthParsers
 
     func syncDidUpdateContent(bookID: UUID, content: SyncContent, outcome: StoreUpdateOutcome) {
         updates.append(outcome)
-        if outcome.changedContent { nameFile(of: bookID, outcome.contentPath) }
+        guard outcome.changedContent else { return }
+        library.edit(bookID) { $0.takeFiles(of: content) }
+        nameFile(of: bookID, outcome.contentPath)
+    }
+
+    /// Finds each place as a recording that takes ten tenths of a second for a letter would have it.
+    func syncPlacesInRecording(_ places: [SyncKey: JSONValue], of id: UUID) async -> [SyncKey: JSONValue] {
+        guard let row = library.books.first(where: { $0.id == id }), !StoreFetch.isMissingFiles(syncPackage(of: row).url) else { return [:] }
+        return places.compactMapValues { value in
+            guard case .object(var place) = value, case .integer(let letters)? = place["characterOffset"] else { return nil }
+            place["characterOffset"] = .integer(letters * 10)
+            place["anchor"] = nil
+            return .object(place)
+        }
     }
 
     /// Has the row of the book `id` name `path` in its package. The sync reports a row that names none of the book's
@@ -145,7 +173,8 @@ final class SyncChangedContentTests: XCTestCase {
         _ name: String, in sandbox: URL, drive: URL,
         preferences: UserDefaults? = nil, dataDirectory: URL? = nil, library: Library = Library(),
         makeAccess: @escaping @Sendable @MainActor (Data) -> any SyncFolderAccess = { PlainSyncFolderAccess(bookmark: $0) },
-        connection: NetworkPathReport = NetworkPathReport(isSatisfied: true), freeSpace: Int64 = 100_000_000_000
+        connection: NetworkPathReport = NetworkPathReport(isSatisfied: true), freeSpace: @escaping @Sendable () -> Int64 = { 100_000_000_000 },
+        now: @escaping @Sendable () -> Date = { Date(timeIntervalSince1970: 1_700_000_000) }
     ) throws -> Device {
         let dataDirectory = dataDirectory ?? sandbox.appendingPathComponent(name, isDirectory: true)
         let libraryDirectory = dataDirectory.appendingPathComponent("Library", isDirectory: true)
@@ -159,10 +188,10 @@ final class SyncChangedContentTests: XCTestCase {
             locate: { $0.standardizedFileURL.path.hasPrefix(drivePath) ? .cloud(.iCloudDrive) : .local },
             makeBookmark: { DataDirectoryPreferences.makeBookmark(of: $0) },
             reachability: NetworkReachability(isOnline: { true }, observe: { $0(connection) }),
-            now: { Date(timeIntervalSince1970: 1_700_000_000) },
+            now: now,
             sleep: { _ in try await Task.sleep(for: .seconds(3600)) },
             announce: { _ in },
-            freeSpace: { _ in freeSpace },
+            freeSpace: { _ in freeSpace() },
             pauseWhileJoining: { _ in }
         )
         let center = SyncCenter(environment: environment)
@@ -377,8 +406,8 @@ final class SyncChangedContentTests: XCTestCase {
     /// A listener's own edition can be named as such a copy is. Here it takes the book's place on the Mac, as Replace
     /// Existing does, while the old file is changed on the iPhone. The device that syncs second meets the other's file with
     /// its own change not sent yet, so its file stays the book (B161), and every device opens that one, one that downloads
-    /// the book later too. The other file is a kept copy on that device, which the iPhone's list shows, and which the
-    /// launch's sweep of such copies (B182) leaves alone, as it does the edition.
+    /// the book later too. The other file is a kept copy on both of the first two (FU104), which their lists show, and
+    /// which the launch's sweep of such copies (B182) leaves alone, as it does the edition.
     func testAnEditionNamedLikeSuchACopyIsStillOpened() async throws {
         for isMacFirst in [true, false] {
             let world = try await makeWorld(source: EditionName.old, content: epub(saying: "The first edition."))
@@ -404,12 +433,14 @@ final class SyncChangedContentTests: XCTestCase {
                     EPUBParser.removeLeftovers(among: names, ofSavesOf: package.appendingPathComponent(name), changedBefore: .distantFuture), [], order
                 )
             }
-            // No edition is lost: the one not in use is whole on the device that was asked to take it, which tells of it.
+            // No edition is lost: the one not in use is whole on the device that was asked to take it and on the one that
+            // made it, and each tells of it once.
             let copies = try devices.map { device, package in
                 try PhoneKeptCopy.list(in: package).filter { $0.kind == .download }.map { try Data(contentsOf: $0.id) }
             }
-            XCTAssertEqual(copies, isMacFirst ? [[], [edition], []] : [[mended], [], []], order)
-            XCTAssertEqual(devices.map { $0.0.host.updates.filter(\.keptBothFiles).count }, isMacFirst ? [0, 1, 0] : [1, 0, 0], order)
+            let lost = isMacFirst ? edition : mended
+            XCTAssertEqual(copies, [[lost], [lost], []], order)
+            XCTAssertEqual(devices.map { $0.0.host.updates.filter(\.keptBothFiles).map(\.usesOwnFile) }, isMacFirst ? [[false], [true], []] : [[true], [false], []], order)
         }
     }
 
@@ -491,12 +522,14 @@ final class SyncChangedContentTests: XCTestCase {
     }
 
     /// The Mac's TextMouth of `world`, started again over a stand-in for the same folder that a test can act on.
-    private func restartMac(of world: World) throws -> (mac: Device, folder: SyncTestDrive) {
+    private func restartMac(
+        of world: World, now: @escaping @Sendable () -> Date = { Date(timeIntervalSince1970: 1_700_000_000) }
+    ) throws -> (mac: Device, folder: SyncTestDrive) {
         let folder = SyncTestDrive(root: world.folder)
         let mac = try makeDevice(
             "Mac", in: world.mac.dataDirectory.deletingLastPathComponent(), drive: world.folder.deletingLastPathComponent(),
             preferences: world.mac.preferences, dataDirectory: world.mac.dataDirectory, library: world.mac.host.library,
-            makeAccess: { _ in folder }
+            makeAccess: { _ in folder }, now: now
         )
         return (mac, folder)
     }
@@ -532,12 +565,22 @@ final class SyncChangedContentTests: XCTestCase {
     }
 
     /// Puts the package at `new` in the place of the one of the book `id`, as the library's commit does.
-    private func commitReplacement(of id: UUID, by edition: String, at new: URL, on device: Device) throws {
-        let old = try package(of: id, on: device)
-        try FileManager.default.removeItem(at: old)
+    private func commitReplacement(of id: UUID, by edition: String, at new: URL, on device: Device, removingOld: Bool = true) throws {
+        if removingOld { try FileManager.default.removeItem(at: package(of: id, on: device)) }
         let index = try XCTUnwrap(device.host.library.books.firstIndex { $0.id == id })
         device.host.library.books[index].tmbDirectoryName = new.lastPathComponent
         device.host.library.books[index].filePath = new.appendingPathComponent(edition).path
+    }
+
+    /// Moves the package of the book `id` to the library's folder `folder`, as the Move command does: under its own name.
+    private func move(_ id: UUID, toFolder folder: String, on device: Device) throws {
+        let index = try XCTUnwrap(device.host.library.books.firstIndex { $0.id == id })
+        let old = try package(of: id, on: device), file = device.host.library.books[index].bookFileURL.lastPathComponent
+        device.host.library.books[index].folderPath = folder
+        let new = try package(of: id, on: device)
+        try FileManager.default.createDirectory(at: new.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try FileManager.default.moveItem(at: old, to: new)
+        device.host.library.books[index].filePath = new.appendingPathComponent(file).path
     }
 
     /// Replace Existing while the old files' copy is still on its way up. Recorded once it was there, that copy came
@@ -574,6 +617,141 @@ final class SyncChangedContentTests: XCTestCase {
         XCTAssertEqual(world.phone.host.updates.last?.contentPath, edition)
     }
 
+    /// A book's file is damaged in the sync folder, and the Mac has the book whole. A new device can't download it until the
+    /// Mac has sent the file again, which TextMouth does once after launch and with Sync Now, and not at every sync, which
+    /// would list each book's folder (B259). The book's version stays the same, so no device has anything to take.
+    func testTheMacSendsADamagedCopyAgain() async throws {
+        let world = try await makeWorld(), drive = world.folder.deletingLastPathComponent()
+        let blob = try blobName(of: world.macPackage)
+        let copy = world.folder.appendingPathComponent("Books/\(world.bookID.uuidString.lowercased())/\(blob)")
+        let whole = try Data(contentsOf: copy)
+        let new = try makeDevice("New Mac", in: world.mac.dataDirectory.deletingLastPathComponent(), drive: drive)
+        try await new.center.join(world.folder)
+        await new.center.waitUntilIdle()
+
+        try whole.prefix(9).write(to: copy)
+        do {
+            _ = try await download(world.bookID, on: new, from: world.folder)
+            XCTFail("a damaged file was taken for the book's")
+        } catch { XCTAssertEqual(error as? SyncProblem, .damaged(file: blob)) }
+        await sync(world.mac)
+        XCTAssertEqual(try Data(contentsOf: copy), whole.prefix(9), "looked for at every sync")
+
+        world.mac.center.syncNow()
+        await world.mac.center.waitUntilIdle()
+        await world.mac.center.waitUntilBackupEnds()
+        XCTAssertEqual(try Data(contentsOf: copy), whole)
+        let package = try await download(world.bookID, on: new, from: world.folder)
+        XCTAssertEqual(try Data(contentsOf: package.appendingPathComponent(Name.book)), whole)
+
+        try whole.prefix(9).write(to: copy)
+        let (mac, _) = try restartMac(of: world)
+        await sync(mac)
+        XCTAssertEqual(try Data(contentsOf: copy), whole, "not looked for after launch")
+        await sync(world.phone)
+        XCTAssertEqual(manifests(world).count, 1)
+        XCTAssertTrue(world.phone.host.updates.isEmpty)
+
+        // The backup passes an open book by, and its copy of one with something new leaves out the files there by name.
+        for isOpen in [true, false] {
+            try whole.prefix(9).write(to: copy)
+            try write("{\"segments\":[]}", as: Name.transcript, in: world.macPackage)
+            let (mac, folder) = try restartMac(of: world)
+            mac.host.busy = isOpen ? [world.bookID] : []
+            folder.setArrivesWhenRead(true)
+            await sync(mac)
+            XCTAssertEqual(try Data(contentsOf: copy), whole, "not looked for in \(isOpen ? "an open book" : "a book that changed")")
+        }
+    }
+
+    /// The name of the copy that the sync folder has of the file of the book whose package is `package`.
+    private func blobName(of package: URL) throws -> String {
+        try XCTUnwrap(StoreFetch.pointer(in: package)?.files.first { $0.path == Name.book }).manifestEntry.blob
+    }
+
+    /// A damaged copy that can't be read now is looked at again after ten minutes, then after twenty, however many syncs come
+    /// between: each look waits for that copy and lists every book's folder (B259). Sync Now looks at once.
+    func testADamagedCopyThatCantBeReadIsLookedAtLessAndLess() async throws {
+        let world = try await makeWorld(), blob = try blobName(of: world.macPackage)
+        let copy = world.folder.appendingPathComponent("Books/\(world.bookID.uuidString.lowercased())/\(blob)")
+        let whole = try Data(contentsOf: copy)
+        try whole.prefix(9).write(to: copy)
+        let clock = OSAllocatedUnfairLock(initialState: Date(timeIntervalSince1970: 1_700_000_000))
+        let (mac, folder) = try restartMac(of: world, now: { clock.withLock { $0 } })
+        folder.setBusy(blob)
+        await sync(mac)
+
+        /// How often the copy is read in the syncs `minutes` after the last ones.
+        func looks(after minutes: TimeInterval, asked: Bool = false) async -> Int {
+            let before = folder.readNames.filter { $0 == blob }.count
+            clock.withLock { $0 += minutes * 60 }
+            if asked { mac.center.syncNow() }
+            await sync(mac)
+            return folder.readNames.filter { $0 == blob }.count - before
+        }
+        // Due 10 minutes after the launch, then 20 after minute 11.
+        var made: [Int] = []
+        for minutes: TimeInterval in [3, 8, 3, 18] { made.append(await looks(after: minutes)) }
+        XCTAssertEqual(made, [0, 1, 0, 1])
+        let asked = await looks(after: 1, asked: true)
+        XCTAssertEqual(asked, 1)
+
+        folder.setBusy(blob, false)
+        _ = await looks(after: 24 * 60)
+        XCTAssertEqual(try Data(contentsOf: copy), whole)
+        let done = await looks(after: 24 * 60)
+        XCTAssertEqual(done, 0, "looked at again once it was whole")
+    }
+
+    /// Where the listed sizes are wrong of copies that are whole, one download shows it, and not one for each book (B259).
+    func testAListingWithWrongSizesCostsOneDownload() async throws {
+        let world = try await makeWorld()
+        let second = try importBook("A second book.", on: world.mac)
+        await sync(world.mac)
+        let book = try XCTUnwrap(world.mac.host.library.books.first { $0.id == second })
+        let blobs = try [world.macPackage, world.mac.host.syncPackage(of: book).url].map(blobName)
+        let (mac, folder) = try restartMac(of: world)
+        folder.setArrivesWhenRead(true)
+        for blob in blobs { folder.setListedSize(3, of: blob); folder.setNotDownloaded(blob) }
+
+        await sync(mac)
+        XCTAssertEqual(folder.readNames.filter(blobs.contains).count, 1)
+        XCTAssertEqual(folder.copiedNames.filter(blobs.contains), [])
+    }
+
+    /// Replace Existing on another Mac, which has the book only as a placeholder, while its sync is off. The new file reaches
+    /// the Mac with the next syncs, and the Mac's descriptions stay in the book on both. While the sync folder's own list
+    /// of its files can't be read, the status names the book instead (B255).
+    func testABookReplacedBeforeItsDownloadReachesTheOtherDevice() async throws {
+        let world = try await makeWorld(), id = world.bookID, edition = "Another Edition.txt"
+        let later = try makeDevice(
+            "Another Mac", in: world.mac.dataDirectory.deletingLastPathComponent(), drive: world.folder.deletingLastPathComponent()
+        )
+        try await later.center.join(world.folder)
+        await later.center.waitUntilIdle()
+        XCTAssertTrue(StoreFetch.isMissingFiles(try package(of: id, on: later)))
+        try commitReplacement(of: id, by: edition, at: makeReplacement(of: id, by: edition, on: later), on: later)
+
+        let list = world.folder.appendingPathComponent("Books", isDirectory: true)
+            .appendingPathComponent(id.uuidString.lowercased(), isDirectory: true)
+            .appendingPathComponent(try XCTUnwrap(manifests(world).first))
+        let whole = try Data(contentsOf: list)
+        try FileManager.default.removeItem(at: list)
+        await sync(later)
+        XCTAssertEqual(later.center.status.booksNotCopied, ["A Book"])
+        try whole.write(to: list)
+        for device in [later, world.mac, later] { await sync(device) }
+
+        XCTAssertEqual(later.center.status.booksNotCopied, [])
+        XCTAssertEqual(world.mac.host.bookByID(id)?.bookFileURL.lastPathComponent, edition)
+        XCTAssertEqual(text(of: edition, in: world.macPackage), "Another edition.")
+        XCTAssertNil(text(of: Name.book, in: world.macPackage))
+        XCTAssertEqual(text(of: Name.descriptions, in: world.macPackage), "{\"pictures\":1}")
+        let new = try package(of: id, on: later)
+        XCTAssertEqual(text(of: edition, in: new), "Another edition.")
+        XCTAssertEqual(StoreFetch.pointer(in: new)?.files.filter { !$0.onThisDevice }.map(\.path), [Name.descriptions], "a download brings it")
+    }
+
     /// Replace Existing at the very moment the old files' copy is recorded. The new package named the version before that
     /// copy, so the next sync took the copy for another device's: the old file came back beside the new one on every
     /// device, and the row named the old one (B173). A copy recorded a moment earlier stops the replacement instead
@@ -602,6 +780,144 @@ final class SyncChangedContentTests: XCTestCase {
         XCTAssertFalse(StoreFetch.isMissingFiles(new), "the replaced file counts as missing")
         XCTAssertNil(text(of: Name.book, in: there), "the old file stayed on the other device")
         XCTAssertEqual(text(of: edition, in: there), "Another edition.")
+    }
+
+    /// Replace Existing on the iPhone just as the Mac's version moves into the old package. The row, which named the new
+    /// package by then, was given the name of the Mac's file, which that package lacks: the book could not be opened
+    /// (B227). It keeps its file, and the next sync brings the Mac's version to the new package.
+    func testAReplacementAsAnotherVersionMovesInKeepsItsFile() async throws {
+        let world = try await makeWorld(), id = world.bookID
+        try commitReplacement(of: id, by: "Mac Edition.txt", at: makeReplacement(of: id, by: "Mac Edition.txt", on: world.mac), on: world.mac)
+        await sync(world.mac)
+        let edition = "iPhone Edition.txt"
+        let new = try makeReplacement(of: id, by: edition, on: world.phone)
+        world.phone.host.asFilesMoveIn = {
+            // The old package stays where the update is at work, as one on its way to the Trash does.
+            do { try self.commitReplacement(of: id, by: edition, at: new, on: world.phone, removingOld: false) } catch { XCTFail("\(error)") }
+        }
+        world.phone.center.moment(.active)
+        await world.phone.center.waitUntilIdle()
+        XCTAssertNil(world.phone.host.asFilesMoveIn, "the replacement came as the files moved in")
+        XCTAssertNotNil(text(of: "Mac Edition.txt", in: world.phonePackage), "the update went on in the old package")
+        XCTAssertEqual(world.phone.host.bookByID(id)?.bookFileURL, new.appendingPathComponent(edition))
+
+        for _ in 0..<2 {
+            await sync(world.phone)
+            await sync(world.mac)
+        }
+        let opened = try [world.phone, world.mac].map { device in
+            try String(contentsOf: try XCTUnwrap(device.host.bookByID(id)).bookFileURL, encoding: .utf8)
+        }
+        XCTAssertEqual(opened[0], opened[1], "both devices open the same edition")
+    }
+
+    /// The book is moved to a folder at the moment its new files are all in. Its package is the same one, so the library
+    /// learns of the version: left out, the row would keep the old file's checksum and text for good, since the next sync
+    /// finds the package up to date (B227).
+    func testABookMovedAsAnotherVersionEndsMovingInIsUpdated() async throws {
+        let world = try await makeWorld(), id = world.bookID
+        let newest = "The book, with one chapter more."
+        try write(newest, as: Name.book, in: world.macPackage)
+        await sync(world.mac)
+        let before = StoreFetch.storedPointer(in: world.phonePackage)?.manifest
+        world.phone.host.asFilesMoveIn = {
+            // The files move in off the main thread, which waits here for the pointer that ends the update.
+            let deadline = Date(timeIntervalSinceNow: 20)
+            while StoreFetch.storedPointer(in: world.phonePackage)?.manifest == before, Date() < deadline { usleep(1_000) }
+            do { try self.move(id, toFolder: "Novels", on: world.phone) } catch { XCTFail("\(error)") }
+        }
+        await sync(world.phone)
+        XCTAssertNil(world.phone.host.asFilesMoveIn, "the book moved as the files came in")
+        let moved = try package(of: id, on: world.phone)
+        XCTAssertNotEqual(moved, world.phonePackage)
+        XCTAssertEqual(text(of: Name.book, in: moved), newest)
+        XCTAssertEqual(world.phone.host.updates.map(\.changedContent), [true], "the library was told of the new file, once")
+    }
+
+    /// A book replaced while sync is off goes up once this device joins its folder again: the new package has the old
+    /// one's pointer, as `DuplicateReplacement` hands it on. Without it the other device kept the old file for good (B238).
+    func testABookReplacedWhileSyncIsOffGoesUpOnceItIsOnAgain() async throws {
+        let world = try await makeWorld(), id = world.bookID
+        world.mac.center.stop()
+        XCTAssertFalse(SyncActivity.isOn)
+        let edition = "Another Edition.txt"
+        try commitReplacement(of: id, by: edition, at: makeReplacement(of: id, by: edition, on: world.mac), on: world.mac)
+        try await world.mac.center.join(world.folder)
+        await world.mac.center.waitUntilIdle()
+        await sync(world.mac)
+        await sync(world.phone)
+        XCTAssertEqual(text(of: edition, in: world.phonePackage), "Another edition.")
+        XCTAssertNil(text(of: Name.book, in: world.phonePackage), "the old file went with it")
+        XCTAssertEqual(world.phone.host.bookByID(id)?.bookFileURL.lastPathComponent, edition)
+        let replaced = try package(of: id, on: world.mac)
+        XCTAssertNil(text(of: Name.book, in: replaced), "and never came back")
+        XCTAssertEqual(manifests(world).count, 2)
+    }
+
+    /// TextMouth is stopped right after it recorded the Mac's version, before the package's pointer names it. The book,
+    /// edited again before the next sync, was changed on one device only: nobody is told of two, and no copy is kept (B236).
+    func testAnEditAfterAStopThatCutAnUploadShortIsNoConflict() async throws {
+        let world = try await makeWorld()
+        let (mac, folder) = try restartMac(of: world)
+        try write("The book, with one chapter more.", as: Name.book, in: world.macPackage)
+        folder.setUpload(.uploading)
+        await sync(mac)
+        folder.setUpload(.uploaded)
+        // The step after the record lists the package's files, which it can't while a link is among them.
+        let link = world.macPackage.appendingPathComponent("link.txt")
+        mac.host.afterLookup = {
+            do { try FileManager.default.createSymbolicLink(at: link, withDestinationURL: world.folder) } catch { XCTFail("\(error)") }
+        }
+        mac.center.moment(.active)
+        await mac.center.waitUntilIdle()
+        await mac.center.waitUntilBackupEnds()
+        try FileManager.default.removeItem(at: link)
+        let stopped = StoreFetch.pointer(in: world.macPackage)
+        let recorded = try XCTUnwrap(stopped?.recording?.manifest, "the pointer doesn't say which version was being recorded")
+        XCTAssertNotEqual(stopped?.manifest, recorded, "the pointer still names the version before it")
+        // The version's list left this Mac once it was uploaded. iCloud brings it back when it is read; this drive doesn't.
+        folder.setNotDownloaded(recorded, false)
+
+        let newest = "The book, with two chapters more."
+        try write(newest, as: Name.book, in: world.macPackage)
+        await sync(mac)
+        await sync(mac)
+        await sync(world.phone)
+        XCTAssertEqual(try keptFileNames(in: world.macPackage), [])
+        XCTAssertFalse(mac.host.updates.contains(where: \.keptBothFiles))
+        XCTAssertNil(StoreFetch.pointer(in: world.macPackage)?.recording)
+        XCTAssertEqual(text(of: Name.book, in: world.macPackage), newest)
+        XCTAssertEqual(text(of: Name.book, in: world.phonePackage), newest)
+        XCTAssertEqual(manifests(world).count, 3)
+    }
+
+    /// A book is edited while others are copied before it, which can take hours. The checksum of its new file goes up with
+    /// it: with the old one, Find Duplicate Books would take it on the other device for a copy of a book that holds the
+    /// old file (B218).
+    func testABookEditedBeforeItsTurnGoesUpWithItsNewChecksum() async throws {
+        let world = try await makeWorld()
+        let (mac, folder) = try restartMac(of: world)
+        let first = try importBook("Short.", on: mac)
+        let second = try importBook("A longer book, copied after the short one.", on: mac)
+        let file = try package(of: second, on: mac).appendingPathComponent(Name.book)
+        let host = mac.host
+        folder.atNextListing(of: first.uuidString.lowercased()) {
+            // As in the test below, never on the main thread.
+            guard !Thread.isMainThread else { return }
+            DispatchQueue.main.sync {
+                MainActor.assumeIsolated {
+                    guard let index = host.library.books.firstIndex(where: { $0.id == second }) else { return }
+                    try? Data("The longer book, edited meanwhile.".utf8).write(to: file)
+                    host.library.books[index].md5Hash = "sync-content-edited"
+                }
+            }
+        }
+        await sync(mac)
+        XCTAssertEqual(mac.host.bookByID(second)?.md5Hash, "sync-content-edited", "it was edited while the first book was copied")
+        await sync(world.phone)
+        XCTAssertEqual(world.phone.host.bookByID(second)?.md5Hash, "sync-content-edited")
+        let package = try await download(second, on: world.phone, from: world.folder)
+        XCTAssertEqual(text(of: Name.book, in: package), "The longer book, edited meanwhile.")
     }
 
     /// A book moved to another folder, or replaced, while others are copied before it: its turn finds nothing where the
@@ -729,17 +1045,20 @@ final class SyncChangedContentTests: XCTestCase {
     }
 
     /// A book that a power cut emptied before its first copy doesn't go up: recorded as the book's copy, it would keep
-    /// another device's good one from ever going up. With its file back, it goes up as any book does.
+    /// another device's good one from ever going up. The status names it (FU94). With its file back, it goes up as any
+    /// book does.
     func testABookEmptiedBeforeItsFirstCopyWaitsForItsFile() async throws {
-        let world = try await makeWorld()
-        let package = try package(of: importBook("A book imported a moment ago.", on: world.mac), on: world.mac)
+        let world = try await makeWorld(), id = try importBook("A book imported a moment ago.", on: world.mac)
+        let package = try package(of: id, on: world.mac), title = try XCTUnwrap(world.mac.host.bookByID(id)?.title)
         let file = package.appendingPathComponent(Name.book), whole = try Data(contentsOf: file)
         try PowerCut.emptied.strike(file)
         await sync(world.mac)
         XCTAssertNil(StoreFetch.pointer(in: package), "nothing of it went up")
+        XCTAssertEqual(world.mac.center.status.booksEmptied, [title])
         try whole.write(to: file)
         await sync(world.mac)
         XCTAssertNotNil(StoreFetch.pointer(in: package))
+        XCTAssertEqual(world.mac.center.status.booksEmptied, [])
     }
 
     /// One cut short is whole again after a sync, and nothing goes up. While the book is open, or was opened as the
@@ -752,6 +1071,7 @@ final class SyncChangedContentTests: XCTestCase {
         await sync(world.phone)
         XCTAssertEqual(try Data(contentsOf: file), PowerCut.cutShort.left, "untouched while the book is open")
         XCTAssertEqual(manifests(world).count, 1)
+        XCTAssertEqual(world.phone.center.status.booksNotCopied, [], "an open book only waits until it is closed")
         world.phone.host.freeForLooks = nil
         await sync(world.phone)
         XCTAssertEqual(try Data(contentsOf: file), PowerCut.whole)
@@ -761,7 +1081,7 @@ final class SyncChangedContentTests: XCTestCase {
     }
 
     /// On a connection that costs, or with the disk nearly full, no good copy is fetched unasked. The book waits, and
-    /// nothing of it goes up.
+    /// nothing of it goes up, which the status says (FU94).
     func testAFileCutShortWaitsWhileItsGoodCopyMayNotBeFetched() async throws {
         let world = try await makeWorld(content: PowerCut.whole), file = world.phonePackage.appendingPathComponent(Name.book)
         try PowerCut.cutShort.strike(file)
@@ -771,11 +1091,45 @@ final class SyncChangedContentTests: XCTestCase {
             let phone = try makeDevice(
                 "iPhone", in: world.phone.dataDirectory.deletingLastPathComponent(), drive: world.folder.deletingLastPathComponent(),
                 preferences: world.phone.preferences, dataDirectory: world.phone.dataDirectory, library: world.phone.host.library,
-                connection: connection, freeSpace: freeSpace
+                connection: connection, freeSpace: { freeSpace }
             )
             await sync(phone)
             XCTAssertEqual(try Data(contentsOf: file), isPutBack ? PowerCut.whole : PowerCut.cutShort.left)
             XCTAssertEqual(manifests(world).count, 1, "nothing went up")
+            XCTAssertEqual(phone.center.status.booksNotCopied, isPutBack ? [] : [phone.host.bookByID(world.bookID)?.title])
+        }
+    }
+
+    /// Two books changed on the Mac, and the iPhone's disk has room for either, not for both. One is taken, and the other
+    /// waits until there is room again. Each used to be compared with the room there was before the first (FU21).
+    func testEachUpdateNeedsTheRoomThatTheOnesBeforeItLeft() async throws {
+        let world = try await makeWorld()
+        let other = try importBook("Another book.", on: world.mac)
+        await sync(world.mac)
+        await sync(world.phone)
+        let otherPackage = try await download(other, on: world.phone, from: world.folder)
+        let longer = String(repeating: "A longer edition. ", count: 200)
+        try write(longer, as: Name.book, in: world.macPackage)
+        try write(longer + "The end.", as: Name.book, in: package(of: other, on: world.mac))
+        await sync(world.mac)
+
+        let library = world.phone.host.libraryDirectory
+        /// The bytes of every file in the iPhone's library.
+        @Sendable func used() -> Int64 {
+            let names = FileManager.default.enumerator(atPath: library.path)?.allObjects as? [String] ?? []
+            return names.reduce(0) { $0 + StoreBackup.size(of: library.appendingPathComponent($1)) }
+        }
+        let before = used()
+        for (room, taken) in [(Int64(5_000), 1), (100_000_000_000, 2)] {
+            // The iPhone's TextMouth, started again.
+            let phone = try makeDevice(
+                "iPhone", in: world.phone.dataDirectory.deletingLastPathComponent(), drive: world.folder.deletingLastPathComponent(),
+                preferences: world.phone.preferences, dataDirectory: world.phone.dataDirectory, library: world.phone.host.library,
+                freeSpace: { StoreBackupBudget.reserve + room - (used() - before) }
+            )
+            await sync(phone)
+            let editions = [world.phonePackage, otherPackage].map { text(of: Name.book, in: $0)?.hasPrefix(longer) }
+            XCTAssertEqual(editions.filter { $0 == true }.count, taken)
         }
     }
 
@@ -818,9 +1172,9 @@ final class SyncChangedContentTests: XCTestCase {
     }
 
     /// Both devices changed the book's own file before either had the other's change (B161), and the iPhone sent its change
-    /// before the drive brought it the Mac's, or after. Either way both end with one of the two files, the other is a kept
-    /// copy on the device that had made it or was asked to take it, that device tells of it once, and nothing goes on
-    /// being sent.
+    /// before the drive brought it the Mac's, or after. Either way both end with one of the two files, and the other is a
+    /// kept copy on the device that had made it, which tells of it once. Where the iPhone was asked to take the Mac's while
+    /// its own was in use, it has a copy as well, and tells of that (FU104). Nothing goes on being sent.
     func testBothDevicesChangedTheBooksFile() async throws {
         for isMacsChangeLate in [false, true] {
             let world = try await makeWorld()
@@ -850,8 +1204,11 @@ final class SyncChangedContentTests: XCTestCase {
             let book = try XCTUnwrap(text(of: Name.book, in: world.macPackage))
             XCTAssertEqual(text(of: Name.book, in: world.phonePackage), book)
             XCTAssertTrue(changes.contains(book))
-            XCTAssertEqual(try packages.flatMap(keptFiles(in:)), changes.filter { $0 != book })
-            XCTAssertEqual([world.mac, world.phone].flatMap(\.host.updates).filter(\.keptBothFiles).count, 1)
+            let lost = changes.filter { $0 != book }
+            XCTAssertEqual(try packages.flatMap(keptFiles(in:)), isMacsChangeLate ? lost : lost + lost)
+            XCTAssertEqual(
+                [world.mac, world.phone].flatMap(\.host.updates).filter(\.keptBothFiles).map(\.usesOwnFile), isMacsChangeLate ? [false] : [false, true]
+            )
             XCTAssertEqual(manifests(world).count, 3, "the first copy and each device's version")
             await sync(world.mac)
             await sync(world.phone)
@@ -1011,6 +1368,187 @@ final class SyncChangedContentTests: XCTestCase {
         await sync(world.mac)
         XCTAssertEqual(text(of: Name.descriptions, in: world.macPackage), described, "the restored library's old descriptions never went up")
         XCTAssertEqual(manifests(world).count, 2, "no version of the book was made from the backup")
+    }
+
+    // MARK: - A text replaced by its recording (B250)
+
+    /// A bookmark at the letter `offset` of a text, whose words it holds, or, as a recording's holds none, at a time.
+    private func bookmark(_ number: Int, at offset: Int, inText: Bool = true) -> Bookmark {
+        Bookmark(
+            id: Fixtures.id(number), number: number, chapterIndex: 0, characterOffset: offset, label: "Mark \(number)",
+            dateCreated: Date(timeIntervalSince1970: 1_699_000_000 + TimeInterval(number)),
+            anchor: inText ? TextAnchor(before: "the ferry", after: "at \(offset)", fraction: 0.5) : nil
+        )
+    }
+
+    /// A reading position in the same way, left `minute` minutes after the first.
+    private func position(at offset: Int, inText: Bool = true, minute: TimeInterval) -> ReadingPosition {
+        var place = ReadingPosition(chapterIndex: 0, characterOffset: offset, anchor: bookmark(0, at: offset, inText: inText).anchor)
+        place.lastUpdated = Date(timeIntervalSince1970: 1_699_000_000 + minute * 60)
+        return place
+    }
+
+    /// Puts a recording in the place of the book's text on `device`, as Replace Existing does (FU83): its places are times
+    /// then, and its text's voice and speed go.
+    private func replaceByRecording(_ device: Device, _ world: World, in package: URL) throws {
+        try write("The book, read aloud.", as: "Harbour.m4b", in: package)
+        try deleteInTextMouth([Name.book], replacedBy: "Harbour.m4b", in: package)
+        device.host.library.edit(world.bookID) { row in
+            row.format = .audio
+            row.md5Hash = "harbour-read-aloud"
+            row.filePath = package.appendingPathComponent("Harbour.m4b").path
+            row.localWPM = nil
+            row.bookmarks = row.bookmarks.map { bookmark($0.number, at: $0.characterOffset * 10, inText: false) }
+            row.readingPosition = row.readingPosition.map { saved in
+                var moved = position(at: saved.characterOffset * 10, inText: false, minute: 0)
+                moved.lastUpdated = saved.lastUpdated.addingTimeInterval(0.001)
+                return moved
+            }
+        }
+    }
+
+    /// Puts `text`, as the file `name`, in the place of `old`, the book's file on `device`, as Replace Existing does. The
+    /// row's places stay as they are.
+    private func replaceByText(_ device: Device, _ world: World, in package: URL, old: String, name: String, text: String) throws {
+        try write(text, as: name, in: package)
+        try deleteInTextMouth([old], replacedBy: name, in: package)
+        device.host.library.edit(world.bookID) { row in
+            row.format = .txt
+            row.md5Hash = "text of \(name)"
+            row.filePath = package.appendingPathComponent(name).path
+        }
+    }
+
+    /// A narrated EPUB takes the place of its text on the Mac. The places, now times, reach the iPhone only with the file,
+    /// for the text there would open at a wrong word. What the listener reads and marks on the iPhone meanwhile is found in
+    /// the recording by its words, and both devices end with every bookmark, at the later reading.
+    func testPlacesWaitForTheRecordingThatTookTheirTextsPlace() async throws {
+        let world = try await makeWorld()
+        world.mac.host.library.edit(world.bookID) { row in
+            row.readingPosition = position(at: 100, minute: 1)
+            row.bookmarks = [bookmark(1, at: 40)]
+            row.localWPM = 250
+        }
+        await sync(world.mac)
+        await sync(world.phone)
+        func row(_ device: Device) throws -> Book { try XCTUnwrap(device.host.library.books.first { $0.id == world.bookID }) }
+        func offsets(_ device: Device) throws -> [Int] {
+            try [row(device).readingPosition?.characterOffset ?? -1] + row(device).bookmarks.map(\.characterOffset)
+        }
+        XCTAssertEqual(try offsets(world.phone), [100, 40])
+
+        // The Mac sends its changes, but not yet the file.
+        try replaceByRecording(world.mac, world, in: world.macPackage)
+        world.mac.center.moment(.background)
+        await world.mac.center.waitUntilIdle()
+        XCTAssertEqual(world.mac.center.status.booksAwaitingUpload, ["A Book"], "the status says what waits")
+        await sync(world.phone)
+        XCTAssertEqual(try offsets(world.phone), [100, 40], "no time counts as letters")
+        XCTAssertEqual(try row(world.phone).localWPM, 250)
+
+        // The iPhone reads on in the text, marks a place, and names the first bookmark.
+        world.phone.host.library.edit(world.bookID) { row in
+            row.readingPosition = position(at: 150, minute: 5)
+            row.bookmarks[0].label = "The quay"
+            row.bookmarks.append(bookmark(2, at: 120))
+            row.localWPM = 300
+        }
+        await sync(world.phone)
+        for _ in 0..<2 {
+            await sync(world.mac)
+            await sync(world.phone)
+        }
+        for device in [world.mac, world.phone] {
+            XCTAssertEqual(try row(device).format, .audio)
+            XCTAssertEqual(try offsets(device), [1_500, 400, 1_200])
+            XCTAssertEqual(try row(device).bookmarks.map(\.label), ["The quay", "Mark 2"])
+            XCTAssertNil(try row(device).localWPM, "words a minute are no speed of a recording")
+            XCTAssertEqual(device.center.status.booksAwaitingUpload, [])
+        }
+        XCTAssertEqual(text(of: "Harbour.m4b", in: world.phonePackage), "The book, read aloud.")
+    }
+
+    /// The other device holds the book open for days: its reading goes on in the text, and reaches the recording each time.
+    func testReadingOnInTheTextReachesTheRecording() async throws {
+        let world = try await makeWorld()
+        world.phone.host.busy = [world.bookID]
+        try replaceByRecording(world.mac, world, in: world.macPackage)
+        await sync(world.mac)
+        for minute in 1...3 {
+            world.phone.host.library.edit(world.bookID) { $0.readingPosition = position(at: minute * 100, minute: TimeInterval(minute)) }
+            await sync(world.phone)
+            await sync(world.mac)
+            XCTAssertEqual(world.mac.host.library.books.first?.readingPosition?.characterOffset, minute * 1_000)
+            XCTAssertEqual(world.phone.host.library.books.first?.readingPosition?.characterOffset, minute * 100)
+        }
+        world.phone.host.busy = []
+        await sync(world.phone)
+        XCTAssertEqual(world.phone.host.library.books.first?.format, .audio)
+        XCTAssertEqual(world.phone.host.library.books.first?.readingPosition?.characterOffset, 3_000)
+        // Neither answers the other's places for ever.
+        let settled = [world.mac.host.library, world.phone.host.library]
+        await sync(world.mac)
+        await sync(world.phone)
+        XCTAssertEqual([world.mac.host.library, world.phone.host.library], settled)
+        XCTAssertEqual(world.mac.center.status.pendingChanges, 0)
+    }
+
+    /// A recording replaced by a text that says other words lets its places go. The iPhone keeps its own until that text is
+    /// there, and none of its times then counts as letters.
+    func testATextInPlaceOfARecordingTakesNoTimes() async throws {
+        let world = try await makeWorld()
+        try replaceByRecording(world.mac, world, in: world.macPackage)
+        world.mac.host.library.edit(world.bookID) { row in
+            row.readingPosition = position(at: 9_000, inText: false, minute: 1)
+            row.bookmarks = [bookmark(1, at: 4_000, inText: false)]
+            row.localWPM = 1.5
+        }
+        for device in [world.mac, world.phone, world.mac, world.phone] { await sync(device) }
+        XCTAssertEqual(world.phone.host.library.books.first?.readingPosition?.characterOffset, 9_000)
+        XCTAssertEqual(world.phone.host.library.books.first?.localWPM, 1.5)
+
+        try replaceByText(world.mac, world, in: world.macPackage, old: "Harbour.m4b", name: "Other.txt", text: "Another text.")
+        world.mac.host.library.edit(world.bookID) { row in
+            row.readingPosition = nil
+            row.bookmarks = []
+            row.localWPM = nil
+        }
+        world.mac.center.moment(.background)
+        await world.mac.center.waitUntilIdle()
+        await sync(world.phone)
+        XCTAssertEqual(world.phone.host.library.books.first?.bookmarks.count, 1, "kept until the text is there")
+        world.phone.host.library.edit(world.bookID) { $0.readingPosition = position(at: 9_500, inText: false, minute: 5) }
+        for device in [world.phone, world.mac, world.phone, world.mac, world.phone] { await sync(device) }
+        for device in [world.mac, world.phone] {
+            let row = try XCTUnwrap(device.host.library.books.first)
+            XCTAssertEqual(row.format, .txt)
+            XCTAssertNil(row.readingPosition)
+            XCTAssertNil(row.localWPM)
+            XCTAssertEqual(row.bookmarks, [])
+        }
+    }
+
+    /// On the Mac a text takes the recording's place again. Before it goes up, the iPhone's own new text wins. What the
+    /// listener has saved in the Mac's text fits that one too: it goes out, and the store's older place never replaces it.
+    func testPlacesInATextGoOutOnceAnotherDevicesTextWins() async throws {
+        let world = try await makeWorld()
+        world.mac.host.library.edit(world.bookID) { $0.readingPosition = position(at: 100, minute: 1) }
+        try replaceByRecording(world.mac, world, in: world.macPackage)
+        await sync(world.mac)
+        try replaceByText(world.mac, world, in: world.macPackage, old: "Harbour.m4b", name: "Other.txt", text: "Another text.")
+        world.mac.host.library.edit(world.bookID) { row in
+            row.readingPosition = position(at: 300, minute: 5)
+            row.bookmarks = [bookmark(1, at: 260)]
+        }
+        try replaceByText(world.phone, world, in: world.phonePackage, old: Name.book, name: "Third.txt", text: "A third text.")
+        for device in [world.phone, world.mac, world.phone, world.mac] { await sync(device) }
+        for device in [world.mac, world.phone] {
+            let row = try XCTUnwrap(device.host.library.books.first)
+            XCTAssertEqual(row.format, .txt)
+            XCTAssertEqual(row.readingPosition?.characterOffset, 300)
+            XCTAssertEqual(row.bookmarks.map(\.characterOffset), [260])
+            XCTAssertEqual(device.center.status.booksAwaitingUpload, [])
+        }
     }
 
     // MARK: - What the merge lists

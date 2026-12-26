@@ -95,6 +95,30 @@ enum FerryStory {
     }
 }
 
+/// The mill's report as a Word document whose first page is a picture of its
+/// cover, with a picture in a line and a floating one (DR35).
+enum MillReport {
+    /// The body of the document (`XCTestCase.docxDocumentXML`), its pictures
+    /// described or, as page reader 1.4.0 read any picture, silent.
+    static func body(describesPictures: Bool = true) -> String {
+        func picture(_ words: String, floats: Bool) -> String {
+            let element = floats ? "wp:anchor" : "wp:inline"
+            return "<w:r><w:drawing><\(element)><wp:docPr id=\"1\" name=\"Picture 1\" descr=\"\(describesPictures ? words : "")\"/></\(element)></w:drawing></w:r>"
+        }
+        func run(_ words: String) -> String { "<w:r><w:t xml:space=\"preserve\">\(words)</w:t></w:r>" }
+        func heading(_ words: String, _ properties: String = "") -> String {
+            "<w:p><w:pPr>\(properties)<w:outlineLvl w:val=\"0\"/></w:pPr>\(run(words))</w:p>"
+        }
+        return "<w:p>\(picture("Cover", floats: true))</w:p>" + heading("The Mill Report", "<w:pageBreakBefore/>")
+            + "<w:p>\(run("The volunteers met at the mill on the first dry Saturday of March, with spades and a borrowed pump."))</w:p>"
+            + "<w:p>\(run("Nell measured the fall "))\(picture("A plank by the sluice", floats: false))"
+            + "\(run("with a level and a length of string, and lost the figures by teatime."))</w:p>"
+            + "<w:p>\(run("The wheel itself was oak, eleven feet across."))\(picture("The lane, half in shade", floats: true))</w:p>"
+            + heading("The Stones")
+            + "<w:p>\(run("Nobody knew where the upper millstone had gone. A farmer struck it in June, face down in the clay."))</w:p>"
+    }
+}
+
 /// A test that reads the mill book's chapters by their names (`MillBook`).
 protocol MillBookReading {}
 

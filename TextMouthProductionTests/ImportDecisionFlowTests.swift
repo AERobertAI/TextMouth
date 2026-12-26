@@ -56,6 +56,63 @@ final class ImportDecisionFlowTests: XCTestCase {
         )
     }
 
+    /// The library's row has the checksum of the file imported, and its book another file, as a sync of an older version
+    /// could leave it (B254). The new book passed for one the library has, so its question offered to discard it or to put
+    /// it in the other's place, and an archive's was left out. It is imported now, and the row gets its own checksum.
+    func testABookWhoseRowHasTheFilesChecksumButNotTheFileIsNoDuplicate() throws {
+        for asArchive in [false, true] {
+            let scene = try makeScene()
+            var (existing, _) = try existingBookAndCopy("Bestiary of Knots", in: scene)
+            let itsOwn = existing.md5Hash
+            let name = "Atlas of Tides"
+            let source: URL
+            if asArchive {
+                source = try writeArchive("Shelf", titles: [name, "Primer of Sails"], in: scene)
+                existing.md5Hash = try FileImportService.md5Hash(of: try writeFile("Notes kept for \(name): stow the chart dry.", in: scene))
+            } else {
+                source = try writeSource(name, in: scene)
+                existing.md5Hash = try FileImportService.md5Hash(of: source)
+            }
+            scene.model.library = Library(books: [existing])
+            useAfterImportingBehavior(.keepOriginal)
+
+            scene.model.importFiles(urls: [source], toFolder: scene.folder.path)
+            drainImports(of: scene.model)
+
+            XCTAssertFalse(waitingQuestions(of: scene.model).contains { $0.hasPrefix("duplicate") }, "as an archive: \(asArchive)")
+            XCTAssertTrue(scene.model.library.books.contains { $0.title == name }, "as an archive: \(asArchive)")
+            XCTAssertEqual(scene.model.bookByID(existing.id)?.md5Hash, itsOwn, "as an archive: \(asArchive)")
+        }
+    }
+
+    /// The library's copy of an archive's book is in the cloud, so only its row says that it is the same file. The book is
+    /// skipped as before, and the archive stays, though the preference deletes it after importing: it may hold the only
+    /// copy (B254).
+    func testAnArchiveStaysWhoseSkippedBookIsOnlyInTheCloud() throws {
+        let scene = try makeScene()
+        let archive = try writeArchive("Shelf", titles: ["Atlas of Tides", "Primer of Sails"], in: scene)
+        let known = try writeFile("Notes kept for Atlas of Tides: stow the chart dry.", in: scene)
+        let row = Book(title: "Atlas of Tides", format: .txt, filePath: "", md5Hash: try FileImportService.md5Hash(of: known))
+        let content = SyncContent(
+            manifest: "m.manifest.json", format: row.format, dateAdded: row.dateAdded, md5Hash: row.md5Hash,
+            totalWordCount: nil, audioDuration: nil
+        )
+        let away = try SyncPlaceholder.makePackage(for: SyncNewBook(book: row, content: content), storeID: UUID())
+        addTeardownBlock { try? FileManager.default.removeItem(at: away.tmbDirectory) }
+        scene.model.library = Library(books: [away])
+        useAfterImportingBehavior(.deleteAfterImport)
+
+        scene.model.importFiles(urls: [archive], toFolder: scene.folder.path)
+        drainImports(of: scene.model)
+
+        XCTAssertEqual(scene.model.library.books.map(\.title).sorted(), ["Atlas of Tides", "Primer of Sails"])
+        XCTAssertTrue(FileManager.default.fileExists(atPath: archive.path), "the archive went")
+        XCTAssertEqual(scene.model.errorMessage, """
+            Imported 1 book.
+            The original file was kept, because TextMouth couldn't make sure that your library already has everything in it.
+            """)
+    }
+
     /// While the user reads the first copy's question, a second copy
     /// finishes. The question being asked stays the first copy's, and
     /// Replace replaces the book the first copy matches, never the second's.
@@ -1030,7 +1087,7 @@ final class ImportDecisionFlowTests: XCTestCase {
         XCTAssertEqual(try Data(contentsOf: replaced.tmbDirectory.appendingPathComponent(kept)), edited)
         XCTAssertEqual(
             recorder.announcements.map(\.message),
-            ["Replaced “Earlier Atlas of Tides”. Its earlier text was kept as \(kept), in the book's package. "
+            ["Replaced “Earlier Atlas of Tides”. A copy of the text was saved in Book Information under Kept Copies. "
                 + "Finished importing “Atlas of Tides.txt”."]
         )
     }
@@ -1651,6 +1708,14 @@ final class ImportDecisionFlowTests: XCTestCase {
     private func writeSource(_ title: String, in scene: Scene) throws -> URL {
         let url = scene.sources.appendingPathComponent("\(title).txt")
         try Data("Notes kept for \(title): coil the line and dry it before stowing.".utf8).write(to: url)
+        return url
+    }
+
+    /// A file outside the library that holds `text`, only to be read for its
+    /// checksum.
+    private func writeFile(_ text: String, in scene: Scene) throws -> URL {
+        let url = scene.sources.appendingPathComponent("\(UUID().uuidString).txt")
+        try Data(text.utf8).write(to: url)
         return url
     }
 

@@ -906,6 +906,24 @@ final class ConfigSyncTests: XCTestCase {
         XCTAssertEqual(viewModel.logLocation, .dataDirectory)
     }
 
+    /// A config.json with a slip in a hand edit is no settings TextMouth can take up, and the next save replaces it. What
+    /// the listener wrote stays beside it (B253), once. A file that is as TextMouth reads it leaves no copy.
+    func testAFileWithASlipInItIsKeptBesideTheNextSave() throws {
+        let url = try makeConfigFileURL()
+        let slip = Data(#"{"selectedLanguage": "fr" "confirmBeforeDelete": false}"#.utf8)
+        for contents in [Data(#"{"selectedLanguage": "fr"}"#.utf8), slip, slip] {
+            try contents.write(to: url)
+            let service = makeConfigService(fileURL: url)
+            service.config.confirmBeforeDelete = false
+
+            service.saveToDisk()
+
+            XCTAssertEqual(try jsonObject(from: Data(contentsOf: url))["confirmBeforeDelete"] as? Bool, false)
+            let copies = LibraryIndexQuarantine.existingCopies(of: url)
+            XCTAssertEqual(try copies.map { try Data(contentsOf: $0) }, contents == slip ? [slip] : [])
+        }
+    }
+
     // MARK: - Portability
 
     /// Every portable preference survives config.json (TODO C04): each is
@@ -1175,6 +1193,7 @@ final class ConfigSyncTests: XCTestCase {
         let sounds: [SoundEvent: String] = [
             .play: "Glass", .pause: "None", .skipForward: "Funk",
             .skipBackward: "Bottle", .whereAmIStart: "Hero", .whereAmIEnd: "Purr",
+            .pictureDescription: "None",
         ]
         return [
             // Voice.

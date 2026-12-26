@@ -49,6 +49,25 @@ extension ReaderViewModel {
         bookPages.position(atChapter: displayChapterIndex, offset: displayCharacterOffset)
     }
 
+    // MARK: - The formatted text by pages (FR95)
+
+    /// How much of the formatted text shows at once, as the listener chose
+    /// for this book; nil in a book without several pages, which always shows
+    /// a chapter and offers no choice.
+    var formattedTextScope: FormattedTextScope? {
+        hasSeveralPages ? FormattedTextScope(kept: book.formattedTextScope) : nil
+    }
+
+    /// The listener chose `scope` for this book: it is kept with the book,
+    /// and the formatted text, where it shows, follows. Does nothing for the
+    /// scope in force, and in a book that offers no choice.
+    func showFormattedText(by scope: FormattedTextScope) {
+        guard let current = formattedTextScope, scope != current else { return }
+        book.formattedTextScope = scope.rawValue
+        libraryViewModel.updateFormattedTextScope(bookID: book.id, scope: scope)
+        formattedText?.scopeChanged()
+    }
+
     // MARK: - Choosing the page
 
     /// The first page that starts after a place and is not passed over; nil
@@ -90,30 +109,18 @@ extension ReaderViewModel {
         return nil
     }
 
-    /// The navigation unit after `unit` in the cycle, passing over `.page`
-    /// when the book has no pages: a book without pages has none to move by.
-    nonisolated static func unit(after unit: SkipUnit, bookHasPages: Bool) -> SkipUnit {
-        let next = unit.nextNavigationUnit
-        return next == .page && !bookHasPages ? next.nextNavigationUnit : next
-    }
-
-    /// The units a picker for one book offers, in the order every picker
-    /// shows them: every unit, except Page when the book has no pages to
-    /// move by (an audiobook, a text book whose format or file gives none,
-    /// or a book of only one page). A unit already in force stays in the
-    /// list even then, so the picker always holds the value it shows: a
-    /// global default of Page reaches a book without pages (its skip says
-    /// "This book has no pages."), and a picker whose selection is not among
-    /// its choices shows no value. Settings' own pickers choose the units of
-    /// every book at once and offer them all.
-    nonisolated static func navigationUnitChoices(bookHasPages: Bool, keeping selected: SkipUnit) -> [SkipUnit] {
-        SkipUnit.allCases.filter { $0 != .page || bookHasPages || $0 == selected }
-    }
-
-    /// The units the playback bar's pickers offer for this book, one of
-    /// whose pickers is showing `selected` (`navigationUnitChoices(bookHasPages:keeping:)`).
+    /// The units the playback bar's pickers offer for this book, and the
+    /// cycle steps through, in the order every picker shows them
+    /// (`PlaybackSkipUnitPolicy.offered`): Page only when the book has pages to
+    /// move by, and Sentence and Paragraph for every book but an audiobook.
+    /// Page stays in the list while it is in force, as `selected`, so the
+    /// picker always holds the value it shows: a global default of Page
+    /// reaches a book without pages (its skip says "This book has no
+    /// pages."), and a picker whose selection is not among its choices shows
+    /// no value. Settings' own pickers choose the units of every book at once
+    /// and offer them all.
     func navigationUnitChoices(keeping selected: SkipUnit) -> [SkipUnit] {
-        Self.navigationUnitChoices(bookHasPages: hasSeveralPages, keeping: selected)
+        PlaybackSkipUnitPolicy.offered(isAudioBook: isAudioBook, hasSeveralPages: hasSeveralPages || selected == .page)
     }
 
     // MARK: - Skipped sections

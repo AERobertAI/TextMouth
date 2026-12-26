@@ -45,7 +45,7 @@ package enum MachineLocalPaths {
     /// taken moves them (T06's branch E, `PlaceSnapshot`): this Mac's own,
     /// never in the data directory. It is apart from `placeSnapshots`, whose
     /// launch recovery finishes rebuilds' leftovers and removes any folder
-    /// there it cannot read. Never nest one folder in the other.
+    /// there without a record. Never nest one folder in the other.
     package static var editTextSnapshots: URL {
         root.appendingPathComponent("Edit Text Snapshots", isDirectory: true)
     }
@@ -56,9 +56,17 @@ package enum MachineLocalPaths {
     /// own, never in the data directory. A launch that finds one puts the
     /// book back as it was, so a re-read the system stopped half-way leaves
     /// no new text beside an old record. Apart from `placeSnapshots`, whose
-    /// launch recovery removes any folder there it cannot read.
+    /// launch recovery removes any folder there without its own record.
     package static var rereadJournals: URL {
         root.appendingPathComponent("Reread Journals", isDirectory: true)
+    }
+
+    /// What is noted of the conversion of a library book while its converted
+    /// files lie beside the files they were made from
+    /// (`AudioConversionJournal`, FU107): this device's own, never in the data
+    /// directory. A launch that finds a note removes what a stop left there.
+    package static var conversionJournals: URL {
+        root.appendingPathComponent("Conversion Journals", isDirectory: true)
     }
 
     /// Archives being extracted for import, while the data directory is on
@@ -129,6 +137,23 @@ package enum MachineLocalPaths {
     /// (`ReadingTextCache`), each kept for a day after it was last used.
     package static var readingTextCache: URL {
         caches.appendingPathComponent("Reading Text", isDirectory: true)
+    }
+
+    /// What opening a transcribed audiobook last found each of its audio
+    /// files to be, when it had to read one whole to tell that it still
+    /// holds what was transcribed (`TranscriptAudioSecondLook`, B118): read
+    /// again only after the file changes once more, and made again whenever
+    /// macOS or iOS empties the Caches folder.
+    package static var transcriptAudioChecks: URL {
+        caches.appendingPathComponent("Transcript Audio Checks", isDirectory: true)
+    }
+
+    /// Why the analysis of an audiobook failed, how often, and what its files,
+    /// TextMouth, and the system were then (`AudioAnalysisFailures`, B105):
+    /// after some failures in a row, the launch leaves such a book alone until
+    /// one of them changes.
+    package static var audioAnalysisFailures: URL {
+        caches.appendingPathComponent("Audio Analysis Failures", isDirectory: true)
     }
 
     /// Each EPUB's chapter-to-document map, kept for the formatted Book

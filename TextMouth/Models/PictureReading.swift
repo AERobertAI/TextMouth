@@ -14,11 +14,12 @@ import TextMouthParsers
 /// The raw values are the words config.json and the preferences store hold.
 enum PictureReading: String, CaseIterable, Sendable, Equatable {
     /// Every description: the author's, and the computer's, which is always
-    /// said to be the computer's. The setting TextMouth starts with: a book
-    /// has the computer's descriptions only once the user asked for them.
+    /// said to be the computer's, and each note that a picture has none (FR62).
+    /// The setting TextMouth starts with: a book has the computer's
+    /// descriptions only once the user asked for them.
     case all
     /// The author's own descriptions, and the ones the user changed, which
-    /// they vouched for; never the computer's.
+    /// they vouched for; never the computer's, nor a note that there is none.
     case authorOnly
     /// No description at all.
     case none
@@ -27,7 +28,7 @@ enum PictureReading: String, CaseIterable, Sendable, Equatable {
     func speaks(_ source: PictureDescriptionSource) -> Bool {
         switch self {
         case .all: return true
-        case .authorOnly: return source != .machine
+        case .authorOnly: return source == .author || source == .edited
         case .none: return false
         }
     }

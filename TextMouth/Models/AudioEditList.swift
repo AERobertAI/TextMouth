@@ -4,7 +4,7 @@ import Foundation
 
 /// One edit as the list recorded it: what it changed, when, and an identity
 /// of its own, so a render can tell later whether the list still holds the
-/// edits it rendered (`AudioEditList.markRendered(entryIDs:at:)`).
+/// edits it rendered (`AudioEditList.beginSave`).
 struct AudioEditEntry: Codable, Hashable, Sendable, Identifiable {
     /// The entry's identity, never reused.
     let id: UUID
@@ -48,6 +48,44 @@ struct AudioEditMarker: Codable, Hashable, Sendable, Identifiable {
     var name: String
 }
 
+// MARK: - The File the Edits Are In
+
+/// The book's audio file as an edit list describes it: its name, which file
+/// of that name is meant, and how many of the list's edits its sound holds.
+struct AudioEditedFile: Codable, Hashable, Sendable {
+    /// Its path inside the package.
+    var path: String
+    /// The SHA-256 of all its bytes, which tells it from any other file of
+    /// its name (B260). edits.json and the audio reach another device apart,
+    /// and a backup can bring back one without the other. Its size wouldn't
+    /// do, as a change of volume keeps that; nor its date, which a sync, a
+    /// copy, and a backup change, and some drives keep only to two seconds.
+    /// Nil when nobody has measured it, as in a list of an earlier
+    /// TextMouth: then the file there is taken for the one meant.
+    var checksum: String?
+    /// How many of the list's entries it holds, or nil when it holds edits
+    /// the list no longer has, or when nobody can tell.
+    var renderedCursor: Int?
+    /// When it was rendered; nil for a file no edit was ever rendered into.
+    var renderedAt: Date?
+}
+
+/// A save of the edits that isn't finished (B260): the file it puts in the
+/// place of the book's audio, and the one that was there. The list notes both
+/// before the first is moved, and forgets them once the book's record
+/// describes the new one. TextMouth can stop at any moment between, and the
+/// file that is there then says how far the save came.
+struct AudioEditUnfinishedSave: Codable, Hashable, Sendable {
+    /// The book's audio before the save.
+    var before: AudioEditedFile
+    /// The rendered audio, under another name when its format's extension is
+    /// another.
+    var after: AudioEditedFile
+    /// How the book's bookmarks and reading position are to follow the
+    /// sound; nil when nobody knew, and they stay where they are.
+    var move: AudioEditPlaces.Move?
+}
+
 // MARK: - Why Undo Stops
 
 /// Why the list can undo no further, for the editor to say so.
@@ -82,11 +120,12 @@ enum AudioEditUndoLimit: Equatable, Sendable {
 /// for reference, but undoing past them is impossible (`canUndo`,
 /// `undoLimit`).
 struct AudioEditList: Hashable, Sendable {
-    /// The audio file the list edits, by its path inside the package:
-    /// "Interview.m4a" for a book of one file, "audio/Disc 2/03.mp3" for one
-    /// track of a book of several. It changes only when a render writes the
-    /// file under another name (`renameFile(to:)`).
-    private(set) var audioFile: String
+    /// The audio file the list edits, and which of the edits it holds.
+    private(set) var file: AudioEditedFile
+    /// The save under way, or the one that a stop of TextMouth cut short.
+    /// While it is there, `file` is the one of its two files that is in place
+    /// (`settle(on:)`, `describing(_:)`).
+    private(set) var unfinishedSave: AudioEditUnfinishedSave?
     /// The audio as imported or recorded, while it is kept; nil when the
     /// policy deleted it or never kept one.
     private(set) var original: AudioOriginal?
@@ -96,14 +135,6 @@ struct AudioEditList: Hashable, Sendable {
     private(set) var entries: [AudioEditEntry]
     /// How many of `entries` are applied.
     private(set) var cursor: Int
-    /// How many of `entries` the book's audio file holds, as last rendered:
-    /// 0 before the first render, when the file is still the original. Nil
-    /// when the file holds edits the list no longer has, as after a render,
-    /// an undo past it, and a new edit that discarded the undone tail.
-    private(set) var renderedCursor: Int?
-    /// When the edits were last rendered into the book's audio file; nil
-    /// before the first render.
-    private(set) var lastRenderedAt: Date?
     /// The editor's markers, at their times on the audio as the applied
     /// edits leave it, in the order they were dropped.
     private(set) var markers: [AudioEditMarker]
@@ -111,17 +142,31 @@ struct AudioEditList: Hashable, Sendable {
     /// A list for `audioFile` with no edits yet, whose original, when one is
     /// kept already (a recording's take), is `original`.
     init(audioFile: String, original: AudioOriginal? = nil) {
-        self.audioFile = audioFile
+        file = AudioEditedFile(path: audioFile, renderedCursor: 0)
         self.original = original
         originalDeletedAt = nil
         entries = []
         cursor = 0
-        renderedCursor = 0
-        lastRenderedAt = nil
         markers = []
     }
 
     // MARK: State
+
+    /// The audio file the list edits, by its path inside the package:
+    /// "Interview.m4a" for a book of one file, "audio/Disc 2/03.mp3" for one
+    /// track of a book of several. It changes only when a render or a
+    /// conversion writes the file under another name.
+    var audioFile: String { file.path }
+
+    /// How many of `entries` the book's audio file holds, as last rendered:
+    /// 0 before the first render, when the file is still the original. Nil
+    /// when the file holds edits the list no longer has, as after a render,
+    /// an undo past it, and a new edit that discarded the undone tail.
+    var renderedCursor: Int? { file.renderedCursor }
+
+    /// When the edits were last rendered into the book's audio file; nil
+    /// before the first render.
+    var lastRenderedAt: Date? { file.renderedAt }
 
     /// How many of `entries` the audio the edits start from already holds:
     /// none while the original is kept; otherwise those the book's audio
@@ -167,8 +212,45 @@ struct AudioEditList: Hashable, Sendable {
 
     /// Whether the book's audio file holds exactly the applied edits, so
     /// nothing waits to be rendered.
-    var isRendered: Bool {
+    var holdsAppliedEdits: Bool {
         renderedCursor == cursor
+    }
+
+    /// Whether the book's audio file holds exactly the applied edits, and the
+    /// save that put them there is finished, so nothing waits to be saved.
+    var isRendered: Bool {
+        holdsAppliedEdits && !isSavedOnlyInFile
+    }
+
+    /// Whether the rendered audio of an unfinished save is in place, while
+    /// the book's record may still describe the audio before it: its length,
+    /// its chapters, and the places in it.
+    var isSavedOnlyInFile: Bool {
+        guard let after = unfinishedSave?.after else { return false }
+        return file.path == after.path && file.checksum == after.checksum
+    }
+
+    /// Whether finishing an unfinished save needs only the book's record: its
+    /// rendered audio is in place and holds every applied edit, so that
+    /// nothing would be rendered.
+    var needsOnlyItsRecord: Bool {
+        isSavedOnlyInFile && holdsAppliedEdits
+    }
+
+    /// The file whose place the rendered audio of an unfinished save took
+    /// under another name, by its path; it may still be there. Nil when there
+    /// is none.
+    var replacedFile: String? {
+        guard isSavedOnlyInFile, let before = unfinishedSave?.before.path, before != file.path else { return nil }
+        return before
+    }
+
+    /// Whether the edits can go on from the book's audio file, whose bytes
+    /// have the checksum `checksum`: it is the one the list means, and how
+    /// many of the edits it holds is known. With any other file the edits
+    /// would be made twice, or at the wrong places (B260).
+    func continues(from checksum: String) -> Bool {
+        renderedCursor != nil && (file.checksum ?? checksum) == checksum
     }
 
     /// Why undo stops, or `.canUndo` when it doesn't. When edits are applied
@@ -186,16 +268,25 @@ struct AudioEditList: Hashable, Sendable {
     /// list can still reach: only when the book's audio holds exactly the
     /// applied edits. Then the audio as rendered becomes the start of every
     /// later edit; any other time, an undone edit or one not yet rendered
-    /// could only be made again from the original.
+    /// could only be made again from the original. Nor while a save isn't
+    /// finished, as the file it was to replace may be the book's again.
     var canForgetOriginal: Bool {
-        original != nil && isRendered
+        original != nil && isRendered && unfinishedSave == nil
     }
 
     /// Every take the edits that can still be applied use: those from the
     /// audio the edits start from onward, applied or undone. A take used only
-    /// by edits the base audio already holds is no longer needed.
+    /// by edits the base audio already holds is no longer needed. While a
+    /// save isn't finished, either of its files may turn out to be the base.
     var takesInUse: Set<String> {
-        Set(entries[min(baseCursor, entries.count)...].compactMap { $0.edit.take?.file })
+        let bases = [baseCursor, unfinishedSave?.before.renderedCursor, unfinishedSave?.after.renderedCursor, entries.count]
+        return Set(entries[(bases.compactMap(\.self).min() ?? 0)...].compactMap { $0.edit.take?.file })
+    }
+
+    /// Every take an edit of the list names, whether or not one can still
+    /// use it.
+    var takesNamed: Set<String> {
+        Set(entries.compactMap { $0.edit.take?.file })
     }
 
     // MARK: Changes
@@ -203,19 +294,33 @@ struct AudioEditList: Hashable, Sendable {
     /// Records `edit`, made at `date`, as the newest applied edit, after
     /// discarding any undone edits, and returns its entry. The original, when
     /// kept, counts as edited at `date`.
+    /// - Parameter checksum: The checksum of the audio file the edit was made
+    ///   on, which a list that names none yet keeps.
     @discardableResult
-    mutating func record(_ edit: AudioEdit, id: UUID = UUID(), at date: Date) -> AudioEditEntry {
-        // Discarding an undone edit the book's audio holds leaves that audio
-        // holding edits the list no longer has.
-        if let rendered = renderedCursor, rendered > cursor {
-            renderedCursor = nil
-        }
-        entries.removeSubrange(cursor...)
+    mutating func record(_ edit: AudioEdit, id: UUID = UUID(), at date: Date, madeOn checksum: String? = nil) -> AudioEditEntry {
+        discardUndoneEdits()
+        if file.checksum == nil { file.checksum = checksum }
         let entry = AudioEditEntry(id: id, madeAt: date, edit: edit)
         entries.append(entry)
         cursor += 1
         noteEdited(at: date)
         return entry
+    }
+
+    /// Discards the undone edits. A file holding one of them is left holding
+    /// edits the list no longer has.
+    private mutating func discardUndoneEdits() {
+        entries.removeSubrange(cursor...)
+        func forgetting(_ file: AudioEditedFile) -> AudioEditedFile {
+            var file = file
+            if let rendered = file.renderedCursor, rendered > cursor { file.renderedCursor = nil }
+            return file
+        }
+        file = forgetting(file)
+        if let save = unfinishedSave {
+            unfinishedSave?.before = forgetting(save.before)
+            unfinishedSave?.after = forgetting(save.after)
+        }
     }
 
     /// Undoes the newest applied edit, at `date`, and returns it; nil, with
@@ -238,30 +343,82 @@ struct AudioEditList: Hashable, Sendable {
         return entries[cursor - 1]
     }
 
-    /// Records that the book's audio file was rendered, at `date`, from the
-    /// edits `entryIDs` names: the identities of the applied entries, oldest
-    /// first, when the render began. The list may have changed while it ran.
-    /// When it still begins with exactly those entries, the file holds them
-    /// and the result is true; otherwise the file holds edits the list no
-    /// longer has, and the result is false.
-    @discardableResult
-    mutating func markRendered(entryIDs: [UUID], at date: Date) -> Bool {
-        lastRenderedAt = date
+    /// Notes, at `date`, that a save is about to put `rendered` in the place
+    /// of the book's audio file, whose bytes have the checksum `replaced`
+    /// (B260). It is written before the file moves; the list goes on saying
+    /// what the file there now holds.
+    ///
+    /// `rendered` holds the edits `entryIDs` names: the identities of the
+    /// applied entries, oldest first, when the render began. The list may
+    /// have changed while it ran; then the file holds edits the list no
+    /// longer has. `move` says how the book's places are to follow.
+    mutating func beginSave(
+        putting rendered: AudioEditedFile,
+        holding entryIDs: [UUID],
+        over replaced: String,
+        moving move: AudioEditPlaces.Move? = nil,
+        at date: Date
+    ) {
+        // Another file than the one the list means may hold anything.
+        if !continues(from: replaced) { file.renderedCursor = nil }
+        file.checksum = replaced
+        var rendered = rendered
+        rendered.renderedAt = date
+        rendered.renderedCursor = entries.map(\.id).starts(with: entryIDs) ? entryIDs.count : nil
+        unfinishedSave = AudioEditUnfinishedSave(before: file, after: rendered, move: move)
         noteEdited(at: date)
-        guard entryIDs.count <= entries.count,
-              zip(entries, entryIDs).allSatisfy({ $0.id == $1 }) else {
-            renderedCursor = nil
-            return false
-        }
-        renderedCursor = entryIDs.count
-        return true
     }
 
-    /// Follows the audio file to `path`, its path inside the package once a
-    /// render wrote it in a format of another extension, as an MP3 book's
-    /// file becomes an .m4a one.
+    /// Whether only its checksum tells which file of an unfinished save is in
+    /// place, as both have one name. Of two names, the book's record says
+    /// which file is the book's (`describing(_:)`).
+    var needsChecksum: Bool {
+        unfinishedSave.map { $0.before.path == $0.after.path } ?? false
+    }
+
+    /// Takes the file of an unfinished save that has the checksum `checksum`
+    /// for the one in place. One that is neither of the two, or can't be
+    /// read (nil), holds edits nobody can tell. The save stays noted: the
+    /// other file may still be on its way from another device.
+    mutating func settle(on checksum: String?) {
+        guard needsChecksum, let save = unfinishedSave else { return }
+        if checksum == save.after.checksum {
+            file = save.after
+        } else if checksum == save.before.checksum {
+            file = save.before
+        } else {
+            file = AudioEditedFile(path: file.path, checksum: checksum, renderedAt: save.after.renderedAt)
+        }
+    }
+
+    /// The list as it describes the file at `path`, when that is one of the
+    /// two names of an unfinished save; otherwise nil. The book's record
+    /// names its audio, so whoever asks by that name is told of that file.
+    func describing(_ path: String) -> AudioEditList? {
+        guard let save = unfinishedSave, !needsChecksum,
+              let named = [save.before, save.after].first(where: { $0.path == path }) else { return nil }
+        var list = self
+        list.file = named
+        return list
+    }
+
+    /// Forgets the save once the book's record describes its file. While the
+    /// file before is in place there is nothing to finish.
+    mutating func finishSave() {
+        if isSavedOnlyInFile { unfinishedSave = nil }
+    }
+
+    /// Forgets a save that failed before its file was in place.
+    mutating func withdrawSave() {
+        if !isSavedOnlyInFile { unfinishedSave = nil }
+    }
+
+    /// Follows the audio file to `path`, its path inside the package once the
+    /// library's conversion wrote it in a format of another extension, as an
+    /// Ogg book's file becomes an .m4a one: the same sound in other bytes.
     mutating func renameFile(to path: String) {
-        audioFile = path
+        file = AudioEditedFile(path: path, renderedCursor: renderedCursor, renderedAt: lastRenderedAt)
+        unfinishedSave = nil
     }
 
     /// Keeps `markers` as the editor's markers, at their times on the audio
@@ -300,23 +457,30 @@ struct AudioEditList: Hashable, Sendable {
 
 /// A list is written with its file, its original, its entries, its
 /// cursors, and its markers when it has any, so a list without markers is
-/// written exactly as before they were kept. Reading one checks that the
+/// written exactly as before they were kept. So are the checksum of its file
+/// and an unfinished save, which an earlier TextMouth passes over: it drops
+/// the first when it writes the list, and refuses a history with the second
+/// (`AudioEditHistory.layout(of:)`). Reading one checks that the
 /// cursors lie within the entries: a list that fails is damaged, never
 /// repaired, since a wrong cursor would apply edits the user undid.
 extension AudioEditList: Codable {
     private enum CodingKeys: String, CodingKey {
-        case audioFile, original, originalDeletedAt, entries, cursor, renderedCursor, lastRenderedAt, markers
+        case audioFile, audioChecksum, original, originalDeletedAt, entries, cursor, renderedCursor, lastRenderedAt, markers, unfinishedSave
     }
 
     init(from decoder: Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
-        audioFile = try container.decode(String.self, forKey: .audioFile)
+        file = AudioEditedFile(
+            path: try container.decode(String.self, forKey: .audioFile),
+            checksum: try container.decodeIfPresent(String.self, forKey: .audioChecksum),
+            renderedCursor: try container.decodeIfPresent(Int.self, forKey: .renderedCursor),
+            renderedAt: try container.decodeIfPresent(Date.self, forKey: .lastRenderedAt)
+        )
+        unfinishedSave = try container.decodeIfPresent(AudioEditUnfinishedSave.self, forKey: .unfinishedSave)
         original = try container.decodeIfPresent(AudioOriginal.self, forKey: .original)
         originalDeletedAt = try container.decodeIfPresent(Date.self, forKey: .originalDeletedAt)
         entries = try container.decode([AudioEditEntry].self, forKey: .entries)
         cursor = try container.decode(Int.self, forKey: .cursor)
-        renderedCursor = try container.decodeIfPresent(Int.self, forKey: .renderedCursor)
-        lastRenderedAt = try container.decodeIfPresent(Date.self, forKey: .lastRenderedAt)
         markers = try container.decodeIfPresent([AudioEditMarker].self, forKey: .markers) ?? []
         guard (0...entries.count).contains(cursor) else {
             throw DecodingError.dataCorruptedError(
@@ -325,11 +489,12 @@ extension AudioEditList: Codable {
                 debugDescription: "cursor \(cursor) is outside 0 to \(entries.count)" // l10n: no (a decoding error's debug text, English like a parser's damage reasons)
             )
         }
-        if let renderedCursor, !(0...entries.count).contains(renderedCursor) {
+        let rendered = [renderedCursor, unfinishedSave?.before.renderedCursor, unfinishedSave?.after.renderedCursor].compactMap(\.self)
+        if let outside = rendered.first(where: { !(0...entries.count).contains($0) }) {
             throw DecodingError.dataCorruptedError(
                 forKey: .renderedCursor,
                 in: container,
-                debugDescription: "renderedCursor \(renderedCursor) is outside 0 to \(entries.count)" // l10n: no (a decoding error's debug text, English like a parser's damage reasons)
+                debugDescription: "renderedCursor \(outside) is outside 0 to \(entries.count)" // l10n: no (a decoding error's debug text, English like a parser's damage reasons)
             )
         }
     }
@@ -337,6 +502,7 @@ extension AudioEditList: Codable {
     func encode(to encoder: Encoder) throws {
         var container = encoder.container(keyedBy: CodingKeys.self)
         try container.encode(audioFile, forKey: .audioFile)
+        try container.encodeIfPresent(file.checksum, forKey: .audioChecksum)
         try container.encodeIfPresent(original, forKey: .original)
         try container.encodeIfPresent(originalDeletedAt, forKey: .originalDeletedAt)
         try container.encode(entries, forKey: .entries)
@@ -346,6 +512,7 @@ extension AudioEditList: Codable {
         if !markers.isEmpty {
             try container.encode(markers, forKey: .markers)
         }
+        try container.encodeIfPresent(unfinishedSave, forKey: .unfinishedSave)
     }
 }
 
@@ -360,8 +527,15 @@ struct AudioEditHistory: Codable, Equatable, Sendable {
     /// A history of another layout, as a later TextMouth on another Mac
     /// sharing the library could write, is left as it is and not read.
     static let currentVersion = 1
+    /// The layout of a history in which a save isn't finished
+    /// (`AudioEditUnfinishedSave`), and otherwise the same. An earlier
+    /// TextMouth would pass over the note, take the edits for waiting, and
+    /// make them again in the audio that has them; it leaves a history of
+    /// another layout alone, with the audio and the takes (B260). The save
+    /// that finishes, seconds later as a rule, brings back `currentVersion`.
+    static let unfinishedSaveVersion = 2
 
-    /// The layout this history is written in (`currentVersion`).
+    /// The layout this history is written in.
     private(set) var version: Int
     /// This book's own original policy, which wins over the global setting
     /// for every original the book keeps; nil follows the global setting.
@@ -377,20 +551,34 @@ struct AudioEditHistory: Codable, Equatable, Sendable {
     var policyAtLastEdit: AudioOriginalPolicy?
     /// One list for each audio file edited, in the order they were first
     /// edited.
-    private(set) var files: [AudioEditList]
+    private(set) var files: [AudioEditList] {
+        didSet { version = Self.layout(of: files) }
+    }
+
+    /// The layout a history of `files` is written in.
+    private static func layout(of files: [AudioEditList]) -> Int {
+        files.contains { $0.unfinishedSave != nil } ? unfinishedSaveVersion : currentVersion
+    }
 
     /// A history holding `files`, under the book's own `policyOverride`,
     /// last edited under the setting `policyAtLastEdit`.
     init(policyOverride: AudioOriginalPolicy? = nil, policyAtLastEdit: AudioOriginalPolicy? = nil, files: [AudioEditList] = []) {
-        version = Self.currentVersion
+        version = Self.layout(of: files)
         self.policyOverride = policyOverride
         self.policyAtLastEdit = policyAtLastEdit
         self.files = files
     }
 
-    /// The list of `audioFile`, or nil when it was never edited.
+    /// The list of `audioFile`, or nil when it was never edited. A save that
+    /// isn't finished can have given the file another name; its list answers
+    /// to both, each time as it describes that file.
     func list(for audioFile: String) -> AudioEditList? {
-        files.first { $0.audioFile == audioFile }
+        index(of: audioFile).map { files[$0].describing(audioFile) ?? files[$0] }
+    }
+
+    /// Where the list of `audioFile` is in `files`.
+    private func index(of audioFile: String) -> Int? {
+        files.firstIndex { $0.audioFile == audioFile } ?? files.firstIndex { $0.describing(audioFile) != nil }
     }
 
     /// The list of `audioFile`, or a new one with no edits when it was never
@@ -401,11 +589,25 @@ struct AudioEditHistory: Codable, Equatable, Sendable {
 
     /// Puts `list` in place of the list of the same file, or adds it.
     mutating func setList(_ list: AudioEditList) {
-        if let index = files.firstIndex(where: { $0.audioFile == list.audioFile }) {
+        if let index = index(of: list.audioFile) {
             files[index] = list
         } else {
             files.append(list)
         }
+    }
+
+    /// Takes the list of `audioFile` out, when there is one, so its edits
+    /// begin again from the audio as it is.
+    mutating func removeList(for audioFile: String) {
+        index(of: audioFile).map { _ = files.remove(at: $0) }
+    }
+
+    /// Has the list of `old` follow that file to `new`, its path once it was
+    /// converted, unless a list of `new` is there already.
+    mutating func renameFile(_ old: String, to new: String) {
+        guard list(for: new) == nil, let index = index(of: old), var list = list(for: old) else { return }
+        list.renameFile(to: new)
+        files[index] = list
     }
 
     /// The policy this book's originals are kept under: its own, or else
@@ -418,5 +620,10 @@ struct AudioEditHistory: Codable, Equatable, Sendable {
     /// Every take any list can still use (`AudioEditList.takesInUse`).
     var takesInUse: Set<String> {
         files.reduce(into: Set<String>()) { $0.formUnion($1.takesInUse) }
+    }
+
+    /// Every take any list names (`AudioEditList.takesNamed`).
+    var takesNamed: Set<String> {
+        files.reduce(into: Set<String>()) { $0.formUnion($1.takesNamed) }
     }
 }

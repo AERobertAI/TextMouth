@@ -405,8 +405,10 @@ final class PhoneSession: ObservableObject {
     /// A book that was read from the Reading List is read from it again
     /// (FR88): its new reader would otherwise read it as any book, and the
     /// list's When a book ends, its Remove books when finished, and Next in
-    /// Reading List would stop applying without a word. A sleep timer goes on
-    /// with the new reader too, as with a move, halted until it plays (B148).
+    /// Reading List would stop applying without a word. One that ended, which
+    /// Remove books when finished takes off the list as its last reader
+    /// closes, waits on the list for the new reader (FU92). A sleep timer goes
+    /// on with the new reader too, as with a move, halted until it plays (B148).
     ///
     /// - Returns: The book's new reader, or nil when no book was open or the
     ///   book has left the library.
@@ -415,6 +417,8 @@ final class PhoneSession: ObservableObject {
         guard let heard = listening ?? current else { return nil }
         let book = heard.reader.book
         let wasReadFromReadingList = heard.reader.isOpenedFromReadingList
+        let restedOnList = heard.reader.holdsFinishedBookOnReadingList
+        if restedOnList { library.holdFinishedBookOnReadingList(book.id) }
         // A timer held for a book ends as the book's last reader closes, so it
         // is held for no book until then.
         let noBook = UUID()
@@ -424,7 +428,13 @@ final class PhoneSession: ObservableObject {
            timer.passOnHold(fromBook: noBook, toBook: book.id, isBookOpen: heard.reader.bookIsOpenCheck) {
             timer.markAsked(forBook: book.id)
         }
-        return open(book, readFromReadingList: wasReadFromReadingList, readingListRequests: readingListRequests)
+        let reopened = open(book, readFromReadingList: wasReadFromReadingList, readingListRequests: readingListRequests)
+        if restedOnList {
+            // The new reader's hold first, then the one that bridged the two.
+            reopened?.holdFinishedBookOnReadingList()
+            library.releaseFinishedBookFromReadingList(book.id)
+        }
+        return reopened
     }
 
     /// Goes on from the book `previous` to the book `bookID`, as a finished

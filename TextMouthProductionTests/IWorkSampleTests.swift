@@ -2,6 +2,7 @@ import XCTest
 import ZIPFoundation
 @testable import TextMouth
 @testable import TextMouthArchives
+@testable import TextMouthBase
 @testable import TextMouthParsers
 
 /// Pages documents, Keynote presentations, and Numbers spreadsheets as
@@ -97,7 +98,7 @@ final class IWorkSampleTests: XCTestCase {
             "P: Nothing more was raised.",
             "P: The plumber quoted for a new washer and an hour of work.",
             "P: Seed swap: bring labelled envelopes.",
-            "P: Picture: A hand-drawn map of the plots, numbered one to thirty.",
+            "picture: A hand-drawn map of the plots, numbered one to thirty.",
         ])
     }
 
@@ -107,14 +108,14 @@ final class IWorkSampleTests: XCTestCase {
     /// nothing of the master slide or the slide numbers.
     func testTheKeynoteSampleReadsSlideBySlide() throws {
         let expected = [
-            "page 1", "H1: Reading a Tide Table",
+            "slide 1: Reading a Tide Table",
             "P: High water and low water", "P: Springs and neaps", "P: Why the times drift",
-            "P: Notes: Open with the harbour photograph.", "P: Leave time for questions.",
-            "page 2", "H1: Slide 2",
+            "notes", "P: Open with the harbour photograph.", "P: Leave time for questions.",
+            "slide 2",
             "P: Tuesday", "P: Time, Height", "P: 04:12, 0.8", "P: 10:31, 4.6",
             "P: Heights are in metres above chart datum.",
-            "P: Picture: A graph of one day's tide, two peaks and two troughs.",
-            "page 4", "H1: Questions", "P: Thank you for listening.",
+            "picture: A graph of one day's tide, two peaks and two troughs.",
+            "slide 4: Questions", "P: Thank you for listening.",
         ]
         XCTAssertEqual(try lines(of: formatSampleURL("keynote/tide-table-talk.key"), expecting: .keynote), expected)
         // The same talk kept as a zipped package reads the same.
@@ -171,32 +172,47 @@ final class IWorkSampleTests: XCTestCase {
 
     // MARK: - The HTML and the Markdown
 
-    /// The HTML the Markdown cache reads: headings and paragraphs, every
-    /// text escaped, a line break as `br`, and each page as an empty span
-    /// at the start of the block that begins it, when pages are wanted.
+    /// The HTML of a Pages or Numbers document: headings and paragraphs,
+    /// every text escaped, a line break as `br`, and a picture as every
+    /// reader writes one, so that the Pictures setting applies (B258).
     func testTheHTMLOfBlocks() {
         let blocks: [IWorkBlock] = [
-            .page(1), .heading("Tides & <currents>", level: 1), .paragraph("One line\nand another"),
-            .page(3), .heading("Deep", level: 9), .paragraph("5 < 6"),
+            .heading("Tides & <currents>", level: 1), .paragraph("One line\nand another"),
+            .heading("Deep", level: 9), .picture("A quay."),
         ]
-        XCTAssertEqual(IWorkDocumentReader.html(of: blocks, includesPages: true), """
+        XCTAssertEqual(IWorkDocumentReader.html(of: blocks), """
             <!DOCTYPE html>
             <html>
             <head>
             <meta charset="utf-8">
             </head>
             <body>
-            <h1><span role="doc-pagebreak" aria-label="1"></span>Tides &amp; &lt;currents&gt;</h1>
+            <h1>Tides &amp; &lt;currents&gt;</h1>
             <p>One line<br>and another</p>
-            <h6><span role="doc-pagebreak" aria-label="3"></span>Deep</h6>
-            <p>5 &lt; 6</p>
+            <h6>Deep</h6>
+            <p><img alt="A quay."></p>
             </body>
             </html>
 
             """)
-        let withoutPages = IWorkDocumentReader.html(of: blocks, includesPages: false)
-        XCTAssertFalse(withoutPages.contains("doc-pagebreak"))
-        XCTAssertTrue(withoutPages.contains("<h1>Tides &amp; &lt;currents&gt;</h1>"))
+    }
+
+    /// A presentation's blocks make the deck every slide reader fills: a
+    /// slide for each, what it holds in order, a table's name as a
+    /// paragraph, its notes apart, and a picture as a picture (FU16).
+    func testAPresentationsBlocksMakeADeck() {
+        let blocks: [IWorkBlock] = [
+            .slide(number: 1, title: "Tides"), .paragraph("High"), .heading("Times", level: 2), .picture("A graph"),
+            .speakerNotes, .paragraph("Say this"), .slide(number: 4, title: ""),
+        ]
+        XCTAssertEqual(IWorkDocumentReader.deck(of: blocks), SlideDeck(slides: [
+            Slide(
+                number: 1, title: "Tides",
+                blocks: [slideParagraph("High"), slideParagraph("Times"), .picture(description: "A graph")],
+                notes: [slideParagraph("Say this")]
+            ),
+            Slide(number: 4),
+        ]))
     }
 
     /// The Markdown of the Keynote sample marks each slide's page with the
@@ -210,7 +226,7 @@ final class IWorkSampleTests: XCTestCase {
         assertInOrder(
             ["<!-- page: 1 -->", "Springs and neaps", "<!-- page: 2 -->", "04:12, 0.8", "<!-- page: 4 -->", "Thank you for listening."],
             in: markdown)
-        assertInOrder(["Reading a Tide Table", "Slide 2", "Questions"], in: markdown)
+        assertInOrder(["Reading a Tide Table", "Slide 2", "Questions"], in: markdown) // Each after its "Slide N".
         XCTAssertFalse(markdown.contains("<!-- page: 3 -->"), markdown)
         XCTAssertFalse(markdown.contains("Spare slide"), markdown)
         XCTAssertFalse(markdown.contains("Click to edit the title"), markdown)
@@ -251,7 +267,7 @@ final class IWorkSampleTests: XCTestCase {
         XCTAssertEqual(pages.format, .iworkPages)
         XCTAssertEqual(pages.title, "allotment-minutes")
         XCTAssertEqual(pages.author, Book.unknownAuthor)
-        XCTAssertNil(pages.pageReaderVersion, "a Pages document has no pages")
+        XCTAssertEqual(pages.pageReaderVersion, "1.1.0", "so that a change of the reader reads it again")
         let pagesContent = try openedContent(of: pages)
         XCTAssertEqual(headingLines(of: pagesContent), [
             "1: Minutes of the Plot Holders", "2: Spring meeting, village hall", "1: Present",
@@ -259,7 +275,7 @@ final class IWorkSampleTests: XCTestCase {
         ])
         assertInOrder(
             ["Nine plot holders came", "Week, Watering, Compost", "Two, Bashir, Ingrid", "The shed key is still kept behind",
-             "Nothing more was raised.", "The plumber quoted", "Seed swap", "Picture: A hand-drawn map"],
+             "Nothing more was raised.", "The plumber quoted", "Seed swap", "A hand-drawn map"],
             in: allText(of: pagesContent))
         XCTAssertFalse(allText(of: pagesContent).contains("missing"))
         XCTAssertFalse(allText(of: pagesContent).contains("Plot Holders' Society"), "the header is not read")
@@ -267,12 +283,12 @@ final class IWorkSampleTests: XCTestCase {
         let keynote = try importedForTest(copyOfFormatSample("keynote/tide-table-talk.key")).book
         XCTAssertEqual(keynote.format, .iworkKeynote)
         XCTAssertEqual(keynote.title, "tide-table-talk")
-        XCTAssertEqual(keynote.pageReaderVersion, "1.0.0")
+        XCTAssertEqual(keynote.pageReaderVersion, "1.1.0")
         let keynoteContent = try openedContent(of: keynote)
-        XCTAssertEqual(headingLines(of: keynoteContent), ["1: Reading a Tide Table", "1: Slide 2", "1: Questions"])
+        XCTAssertEqual(headingLines(of: keynoteContent), ["1: Slide 1: Reading a Tide Table", "1: Slide 2", "1: Slide 4: Questions"])
         XCTAssertEqual(keynoteContent.chapters.flatMap { $0.pages.map(\.label) }, ["1", "2", "4"])
         assertInOrder(
-            ["High water and low water", "Notes: Open with the harbour photograph.", "Tuesday", "10:31, 4.6", "Thank you for listening."],
+            ["High water and low water", "Speaker notes:", "Open with the harbour photograph.", "Tuesday", "10:31, 4.6", "Thank you for listening."],
             in: allText(of: keynoteContent))
 
         let numbers = try importedForTest(copyOfFormatSample("numbers/plant-sale.numbers")).book
@@ -429,19 +445,25 @@ final class IWorkSampleTests: XCTestCase {
 
     // MARK: - The Words
 
+    /// A TRUE cell and a ticked checkbox are said in the interface's
+    /// language, by the spreadsheet readers and the Numbers reader alike (FU13).
+    func testTrueAndFalseAreSaidInTheInterfacesLanguage() {
+        InterfaceLanguage.$scopedLanguage.withValue("es") {
+            let formatter = SheetCellFormatter()
+            XCTAssertEqual([true, false].map { formatter.text(of: .boolean($0)) }, ["verdadero", "falso"])
+            XCTAssertEqual([IWorkWording.labels.trueValue, IWorkWording.labels.falseValue], ["verdadero", "falso"])
+        }
+    }
+
     /// The words the reader adds, pinned, and the labels it reads with.
     func testTheWordsTheReaderAdds() {
-        XCTAssertEqual(IWorkWording.slide(7), "Slide 7")
-        XCTAssertEqual(IWorkWording.notes("Begin slowly."), "Notes: Begin slowly.")
-        XCTAssertEqual(IWorkWording.picture("A quay."), "Picture: A quay.")
         XCTAssertEqual(IWorkWording.tableContinues, "The table continues; this reading stops here.")
-        XCTAssertEqual(IWorkWording.trueValue, "true")
-        XCTAssertEqual(IWorkWording.falseValue, "false")
+        XCTAssertEqual(SheetBookWording.trueValue, "true")
+        XCTAssertEqual(SheetBookWording.falseValue, "false")
+        XCTAssertEqual(IWorkWording.labels.trueValue, SheetBookWording.trueValue, "the words every spreadsheet says (FU13)")
+        XCTAssertEqual(IWorkWording.labels.falseValue, SheetBookWording.falseValue)
         XCTAssertEqual(IWorkWording.unreadable, "TextMouth could not read the text of this document.")
         let labels = IWorkWording.labels
-        XCTAssertEqual(labels.slide(2), "Slide 2")
-        XCTAssertEqual(labels.notes("x"), "Notes: x")
-        XCTAssertEqual(labels.picture("y"), "Picture: y")
         XCTAssertEqual(labels.tableContinues, IWorkWording.tableContinues, "a Pages or Keynote table is no sheet")
         XCTAssertEqual(labels.sheetContinues(10_000), SheetBookWording.rowLimitNotice(rows: 10_000), "a long Numbers table ends as a long sheet does")
         XCTAssertEqual(BookFormat.iworkPages.displayName, "Pages Document")

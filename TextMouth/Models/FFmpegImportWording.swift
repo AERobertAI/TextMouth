@@ -315,6 +315,13 @@ enum FFmpegImportWording {
         return InterfaceText.line("ffmpegImport.partlyDecodedNotice.files", "Part of \(number: names.count) files, \(CountWording.quotedNames(names)), could not be decoded and is kept as silence.")
     }
 
+    /// What follows the news that a book lacks some of the sound it was made
+    /// from, when the package keeps the audio that has all of it.
+    static var originalKeptInBook: String {
+        // Translators: Sentence after the news that part of a book's sound is missing: its original audio is not deleted. Export is TextMouth's command that copies a book's files out of the library.
+        InterfaceText.line("ffmpegImport.originalKeptInBook", "The original audio is kept with the book, and Export offers it.")
+    }
+
     // MARK: - Tracks Left Out of a Book
 
     /// `names`, files a book left out, as its notice names them: "“Trailer.avi”",

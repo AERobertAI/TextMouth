@@ -195,7 +195,8 @@ final class IWorkTextTests: XCTestCase {
 
     /// A text box, a group, and a picture anchored in a text are read right
     /// after the paragraph that holds them, a drawable met twice is read
-    /// once, and a group that holds itself ends.
+    /// once, and a group that holds itself ends. A picture without a
+    /// description is there as such (FR62); a movie without one is silent.
     func testDrawablesAnchoredInAText() throws {
         let text = "Before\u{FFFC}\u{FFFC}\u{FFFC}\nAfter"
         let body = IWorkFixture.storage(100, text, attachments: [(6, 301), (7, 302), (8, 301)])
@@ -213,8 +214,23 @@ final class IWorkTextTests: XCTestCase {
                 IWorkFixtureObject(324, 3007, [.message(1, [])]),
                 IWorkFixtureObject(330, 3005, [.message(1, [.string(8, "   ")])]),
             ]),
-            ["P: Before", "P: Box one.", "P: Picture: A lighthouse seen from the pier.", "P: After"]
+            ["P: Before", "P: Box one.", "picture: A lighthouse seen from the pier.", "picture without words", "P: After"]
         )
+    }
+
+    /// A picture without a description is known by the number of its file in
+    /// the document, so one that every page shows is an ornament.
+    func testAPictureWithoutADescriptionIsKnownByItsFile() throws {
+        var reader = IWorkContentReader(
+            store: try IWorkFixture.store([
+                IWorkFixture.pagesDocument(body: 100),
+                IWorkFixture.storage(100, "Before\u{FFFC}", attachments: [(6, 301)]),
+                IWorkFixtureObject(301, 2003, [.reference(1, 320)]),
+                IWorkFixtureObject(320, 3005, [.message(1, []), .reference(11, 57)]),
+            ]),
+            labels: IWorkFixture.labels
+        )
+        XCTAssertEqual(try reader.read(expecting: .pages).blocks.last, .picture(PictureMarkdown.words(description: nil, picture: "data57")))
     }
 
     /// Text boxes nested deeper than the limit stop being read, without a
@@ -318,9 +334,9 @@ final class IWorkTextTests: XCTestCase {
                 IWorkFixture.storage(611, ""),
             ]
         XCTAssertEqual(try IWorkFixture.lines(objects, expecting: .keynote), [
-            "page 1", "H1: Opening remarks", "P: First point", "P: Second point", "P: Notes: Say hello.", "P: Then begin.",
-            "page 2", "H1: Slide 2", "P: Only a body.",
-            "page 4", "H1: Slide 4",
+            "slide 1: Opening remarks", "P: First point", "P: Second point", "notes", "P: Say hello.", "P: Then begin.",
+            "slide 2", "P: Only a body.",
+            "slide 4",
         ])
     }
 
@@ -333,7 +349,7 @@ final class IWorkTextTests: XCTestCase {
             + slide(node: 12, title: "One and a half", children: [10, 11, 12])
             + slide(node: 13, title: "Two")
         XCTAssertEqual(try IWorkFixture.lines(objects, expecting: .keynote), [
-            "page 1", "H1: One", "page 2", "H1: One and a half", "page 3", "H1: Two",
+            "slide 1: One", "slide 2: One and a half", "slide 3: Two",
         ])
     }
 
@@ -349,11 +365,11 @@ final class IWorkTextTests: XCTestCase {
                 IWorkFixtureObject(13, 5, [.reference(2, 1_100)]),
             ]
             + slide(node: 14, title: "Also real")
-        XCTAssertEqual(try IWorkFixture.lines(objects, expecting: .keynote), ["page 1", "H1: Real", "page 4", "H1: Also real"])
+        XCTAssertEqual(try IWorkFixture.lines(objects, expecting: .keynote), ["slide 1: Real", "slide 4: Also real"])
         var limits = IWorkLimits.standard
         limits.slides = 1
         try IWorkLimits.$current.withValue(limits) {
-            XCTAssertEqual(try IWorkFixture.lines(objects, expecting: .keynote), ["page 1", "H1: Real"])
+            XCTAssertEqual(try IWorkFixture.lines(objects, expecting: .keynote), ["slide 1: Real"])
         }
     }
 

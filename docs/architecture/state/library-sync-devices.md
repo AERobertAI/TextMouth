@@ -3,7 +3,8 @@
 
 Part of [TextMouth's architecture](../../../ARCHITECTURE.md).
 
-What puts a synced book's files on a device or takes them off: a package deleted in Finder, a kept book, and Remove Download.
+What puts a synced book's files on a device or takes them off: a package deleted in Finder, Replace Existing over a book that is away, a kept book, and Remove Download.
+Last, how the iPhone stays awake for the sync that sends its changes.
 A book whose files are away is a placeholder ([Library sync: books and rules](library-sync-store.md#placeholders-and-the-pointer)).
 
 ## A book whose whole package is gone
@@ -30,6 +31,15 @@ A folder left empty, or with nothing but the book's record and Finder's own hidd
   One whose disk is away still stops the edit.
 - On a restored iPhone the row of a book that another device has removed since gets no placeholder.
   Its removal names its file anew first (`takePackage`), since such a row names the app's old folder.
+
+## A book replaced before its download
+<!-- id: library-sync-replaced-away; keys: B255, unheld, replacementVersion, learningFiles, listingFilesThatWaited, sync off; src: TextMouth/Services/Sync/StoreFetch.swift, TextMouth/Services/DuplicateReplacement.swift, TextMouth/Models/Sync/SyncFormats.swift -->
+
+With sync off nothing can be fetched, so Replace Existing can meet a book whose files are in the cloud alone.
+The pointer it hands on then has the format `StorePointer.replacementVersion`, and in `unheld` the files it leaves there, such as a transcript.
+The next copy goes up as that book's next version and lists them, so no device loses them.
+Of a book never downloaded nobody here knows the files: `learningFiles(of:in:)` reads them from the manifest the pointer names.
+TextMouth 0.6.12 and earlier read such a pointer as none, and keep the new copy on that device.
 
 ## Keep on All Devices and the downloads after a sync
 <!-- id: library-sync-keep-downloads; keys: SyncBookField.keep, KeptBooks, keptBookIDs, setKeep, downloadEvictedKeptBooks, allowsDownloads, usesAnyConnection, Low Data Mode; src: TextMouth/Services/KeptBooks.swift, TextMouth/ViewModels/LibraryViewModel+Cloud.swift, TextMouth/ViewModels/LibraryViewModel+Sync.swift, TextMouth/Feeds/NetworkReachability.swift -->
@@ -71,3 +81,58 @@ The settings are `SyncPreferences.booksOnThisDevice`, `removeAfterDays`, and `re
 `SyncSpacePolicy` counts days in 24-hour units from the latest of the opening, the play, the pointer's last write, and `removalsBeganAt`.
 `LibraryCloudCommands.removeUnopenedDownloads` is the sweep after each sync: one at a time, at most 25 removals, one summary.
 `downloadMissingBooks` is All books: it checks `pathIsCostly` and the choice before each book, and skips what `BooksFreedOnPurpose` holds, the books that lost files in Finder among them (B149, B203).
+
+## The iPhone's background hold
+<!-- id: library-sync-iphone-hold; keys: beginHold, HoldEnd, didEnterBackground, background task, 20 seconds, PhoneLifeCycle; src: TextMouth/Phone/PhoneSyncLifeCycle.swift, TextMouth/Platform/iOS/App/TextMouthAppDelegate.swift -->
+
+`PhoneSyncLifeCycle.install` joins the moments to the phone's life cycle.
+- On `didBecomeActive` it fires `.active`, except for the first activation of an app launched to the screen, whose launch sync has begun already; an app launched with no screen counts its first.
+- On `didEnterBackground` it begins a background hold named sync, fires `.background`, and ends the hold at whichever comes first: the sync going idle (`waitUntilIdle`), or `backgroundHold`, 20 seconds.
+  `HoldEnd` makes the end run once however many times it is asked, since the idle wait can't be cancelled.
+- With sync off every handler does nothing (R1).
+
+## A file changed on two devices at once
+<!-- id: library-sync-both-files-kept; keys: B161, madeFrom, madeHere, StoreManifest.fork, withoutRivals, keptBothFiles, conflict, Kept Copies; src: TextMouth/Services/Sync/StoreUpdate.swift, TextMouth/Services/Sync/StoreFetch.swift, TextMouth/Services/Sync/StoreBackup.swift, TextMouth/Models/Sync/SyncInterfaces.swift, TextMouth/Models/Sync/SyncWording.swift, TextMouth/ViewModels/LibraryViewModel+Sync.swift, TextMouthProductionTests/SyncBothFilesKeptTests.swift -->
+
+A content register says which version is newest, not what it was made from, so the versions say it themselves (B161).
+A manifest's `madeFrom` names the versions before it, the newest first, at most 100, and `beginning` after the book's first.
+The pointer keeps the list of the version it names, and `madeHere` where this device made that version.
+
+`StoreManifest.fork(named:from:)` finds that the incoming version and the one held here were made at the same time:
+- the incoming one doesn't name the held one, and
+- its list reaches back past it: both name an earlier version, or the list goes to `beginning`.
+
+`StoreUpdatePlan.make` then keeps each of the book's own files that would go, as a kept download, unless the version both were made from had it: that one was replaced knowingly.
+Where that version is damaged or not in the folder, each file that goes is kept.
+Every device that holds such a file keeps it.
+Of a file that Remove Download freed, only the device that made the version (`madeHere`) fetches a copy, since no device may have the file any more.
+
+A change not uploaded yet needs no list, since the pointer already tells it from the version held.
+The file here stays the book, the incoming one becomes the kept download, and the next backup sends the file here to every device.
+Under two names the package would hold two books, so `withoutRivals` leaves the incoming file out and the row keeps its own.
+
+Uploaded or not, what only this device's version changed stays, too (FU20).
+`StorePointer.countingAsUnsent(since:wonBy:)` compares three lists: the version both were made from, the one here, and the later one.
+A file the later version left as it was, and this one changed, added or deleted, counts as a change yet to go up, so the next version has both devices' work.
+A file both changed goes to the later version, and the other is kept as above.
+Without the version both were made from, the later one wins whole.
+Where both versions still share a track of an audiobook, each side's new tracks join as before.
+
+`StoreUpdateOutcome.keptBothFiles` has `syncDidUpdateContent` announce once where the other file is (`SyncWording.keptBothFiles`), with `StoreUpdateOutcome.usesOwnFile` saying which words are said.
+What [a pointer of an older TextMouth leaves unclear](library-sync-store.md#a-book-whose-own-file-has-such-a-name) is kept without that announcement, since there may have been only one change.
+After a [stop](library-sync-store.md#a-stop-between-two-steps) before the last pointer write, the update that goes on from there announces it.
+The copy is a whole file on that device, so nothing in the sync folder has to stay for it, and deleting it frees its space.
+
+TextMouth 0.6.10 and earlier pass over both keys, and leave them out of what they write.
+So a version from them is taken as an ordinary one, and a file it displaces is kept only where the change here wasn't uploaded yet.
+
+### Versions made without another device's file
+<!-- id: library-sync-made-without; keys: FU104, madeWithout, filesBeforeSetAside, newestSeen, usesOwnFile, KeptCopyNote; src: TextMouth/Services/Sync/StoreUpdate.swift, TextMouth/Services/Sync/StoreFetch.swift, TextMouth/Services/Sync/StoreBackup.swift, TextMouth/Services/KeptCopyNote.swift, TextMouth/Models/Sync/SyncInterfaces.swift, TextMouthProductionTests/SyncBothFilesKeptTests.swift -->
+
+A version made while a file of this device stayed in another's place names the versions it was made without (`madeWithout`, a part of `madeFrom`, on both pointer and manifest).
+`filesBeforeSetAside` answers for a device that holds one of those as `beforeFork` does for a fork, so the plan keeps its file and tells it.
+`madeWithout` is handed on by every later version until `madeFrom` no longer reaches it; TextMouth 0.6.12 and earlier drop the key.
+The list is kept up while the file made here has yet to go up, over every version taken meanwhile, including one that won against the version that set the file aside, and the word is said with the first of them alone.
+A backup that finds the version's own file here again trims `madeWithout` back to `madeFrom`.
+Where both devices went on from the version that was set aside, what both had seen is the newest version before the list, for a fork as for a next version (`StoreManifest.newestSeen(from:)`).
+`keep` notes the old path and the version in the extended attribute `com.textmouth.keptCopy` (`KeptCopyNote`), and files of one version appear as one row.

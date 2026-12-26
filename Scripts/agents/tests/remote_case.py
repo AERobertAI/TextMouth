@@ -83,6 +83,14 @@ if arguments[:1] == ["api"]:
     elif "/annotations" in word:
         job_id = word.split("/check-runs/")[1].split("/")[0]
         print(json.dumps([{"message": m} for m in state.get("annotations", {}).get(job_id, [])]))
+    elif "/logs" in word:
+        # `gh api repos/R/actions/jobs/ID/logs`: plain-text job log from state["job_logs"][ID], or 404 when absent.
+        job_id = word.split("/jobs/")[1].split("/")[0]
+        text = state.get("job_logs", {}).get(job_id)
+        if text is None:
+            print("HTTP 404: Not Found", file=sys.stderr)
+            finish(1)
+        print(text, end="")
     else:
         print(json.dumps({"jobs": next_answer("jobs") or []}))
     finish(0)
@@ -224,3 +232,9 @@ class RemoteTestCase(unittest.TestCase):
     def pushed_request(self, commit):
         """The request file in the tree of `commit`, as the fake remote holds it."""
         return json.loads(self.git("show", f"{commit}:{github_run.REQUEST_PATH}", cwd=self.remote))
+
+    def assert_push_blocked(self, limit=0, message="a sender entered while the line was held", progress=None):
+        """Assert that a sender trying to take `push_lock` now is blocked until `limit` seconds pass."""
+        with self.assertRaises(github_run.RemoteFailure):
+            with github_run.push_lock(self.repo, limit, progress):
+                self.fail(message)

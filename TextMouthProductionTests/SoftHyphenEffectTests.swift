@@ -8,8 +8,8 @@ import XCTest
 /// changed how it treats the character and the decision should be looked at again.
 ///
 /// - Search in Book: the word is not found (this class).
-/// - Braille: the soft hyphen becomes a hyphen cell, dots 3-6 (this class, through the real liblouis: the helper on the
-///   Mac, the library in the app on the iPhone).
+/// - Braille: liblouis writes a hyphen cell for it, dots 3-6, "hy-phenation", so the app leaves it out before (B172, this
+///   class, through the real liblouis: the helper on the Mac, the library in the app on the iPhone).
 /// - Speech: the engine reads it as it reads a hyphen, a longer word with a break in it; that was measured offline
 ///   by `Scripts/agents/probes/speech-soft-hyphen-probe.swift`, which renders audio and plays nothing, and its results
 ///   are recorded at the end of that file (no test renders speech here, so the host is never asked to).
@@ -48,9 +48,9 @@ final class SoftHyphenEffectTests: XCTestCase {
         return result
     }
 
-    /// In uncontracted and in contracted English braille, a soft hyphen in a word is written as a hyphen cell,
-    /// and nothing else of the word changes (so a listener of a braille display reads "hy-phenation").
-    func testASoftHyphenInAWordIsAHyphenInBraille() throws {
+    /// In uncontracted and in contracted English braille, a word with a soft hyphen in it is written as the word
+    /// without one, which is what print shows: "hyphenation", and no longer "hy-phenation" (B172).
+    func testASoftHyphenInAWordIsNotWrittenInBraille() throws {
         // Each word with the place a publisher would put the soft hyphen (between syllables, where no contraction spans it).
         let halves = [("hy", "phenation"), ("extra", "ordinary"), ("pro", "duct")]
         let words = halves.map { $0.0 + $0.1 }
@@ -61,10 +61,7 @@ final class SoftHyphenEffectTests: XCTestCase {
             XCTAssertEqual(split.count, words.count, table)
             for (index, word) in words.enumerated() where plain.indices.contains(index) && split.indices.contains(index) {
                 XCTAssertFalse(plain[index].contains(hyphenCell), "\(table) \(word): plain braille \(plain[index]) has a hyphen cell")
-                XCTAssertTrue(split[index].contains(hyphenCell), "\(table) \(word): braille \(split[index]) has no hyphen cell for the soft hyphen")
-                XCTAssertEqual(
-                    split[index].replacingOccurrences(of: hyphenCell, with: ""), plain[index],
-                    "\(table) \(word): braille with the soft hyphen \(split[index]), without \(plain[index])")
+                XCTAssertEqual(split[index], plain[index], "\(table) \(word): braille with the soft hyphen, and without")
             }
         }
     }

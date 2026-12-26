@@ -78,8 +78,8 @@ final class PPTXDeckReaderTests: XCTestCase {
             ]),
             Slide(number: 5, blocks: [
                 slideParagraph("Questions for the harbour master"),
-                slideParagraph("Radio channel", list: .numbered),
-                slideParagraph("Pilot ladder side", list: .numbered),
+                slideParagraph("Radio channel", list: .numbered, number: 1),
+                slideParagraph("Pilot ladder side", list: .numbered, number: 2),
             ]),
         ])
         XCTAssertEqual(deck(at: try copyOfFormatSample("pptx/harbour.pptx")), expected)
@@ -139,6 +139,22 @@ final class PPTXDeckReaderTests: XCTestCase {
         XCTAssertEqual(read.slides.map(\.number), [1, 2, 3])
     }
 
+    /// A deck that begins at another number (`firstSlideNum`) numbers its
+    /// slides as PowerPoint shows them; a number PowerPoint would not write
+    /// counts as none.
+    func testADeckMayBeginAtAnotherNumber() throws {
+        let slides = [pptxSlideXML(pptxTitle("One")), pptxSlideXML(pptxTitle("Two"))]
+        for (stored, numbers) in [("5", [5, 6]), ("0", [0, 1]), ("-3", [1, 2]), ("99999999", [1, 2]), ("x", [1, 2])] {
+            let presentation = """
+                <?xml version="1.0" encoding="UTF-8"?>
+                <p:presentation \(Self.pptxNamespaces) firstSlideNum="\(stored)"><p:sldIdLst><p:sldId id="256" r:id="rId1"/>\
+                <p:sldId id="257" r:id="rId2"/></p:sldIdLst></p:presentation>
+                """
+            let read = try XCTUnwrap(deck(slides: slides, overrides: ["ppt/presentation.xml": presentation]))
+            XCTAssertEqual(read.slides.map(\.number), numbers, stored)
+        }
+    }
+
     /// A slide the list names but the package does not hold is passed over,
     /// and the slides after it keep their numbers.
     func testAMissingSlideKeepsItsNumber() throws {
@@ -184,35 +200,208 @@ final class PPTXDeckReaderTests: XCTestCase {
 
     // MARK: - Text
 
-    /// A paragraph says itself whether it is a list item; one that says
-    /// nothing is an item only in a body or content placeholder that holds
-    /// two or more paragraphs or an indented one.
-    func testListItemsAreDecidedByTheParagraphAndThenThePlaceholder() throws {
+    /// A paragraph says itself whether it is a list item; with no layout or
+    /// master, one that says nothing is no item, however many stand beside
+    /// it (FU17: the file decides, not a guess).
+    func testAParagraphsOwnBulletDecidesAndNothingIsGuessed() throws {
         let explicit = pptxShape(
             pptxParagraph("Plain") + pptxParagraph("Dot", properties: "<a:buChar char=\"•\"/>")
                 + pptxParagraph("Step", level: 2, properties: "<a:buAutoNum type=\"arabicPeriod\"/>")
         )
         XCTAssertEqual(try blocks(ofSlideHolding: explicit), [
-            slideParagraph("Plain"), slideParagraph("Dot", list: .bulleted), slideParagraph("Step", level: 2, list: .numbered),
+            slideParagraph("Plain"), slideParagraph("Dot", list: .bulleted),
+            slideParagraph("Step", level: 2, list: .numbered, number: 1),
         ])
+        let body = pptxShape(pptxParagraph("One") + pptxParagraph("Two", level: 1), placeholder: "idx=\"1\"")
+        XCTAssertEqual(try blocks(ofSlideHolding: body), [slideParagraph("One"), slideParagraph("Two", level: 1)])
+    }
 
-        let body = pptxShape(
-            pptxParagraph("First") + pptxParagraph("Prose", properties: "<a:buNone/>") + pptxParagraph("Third"),
-            placeholder: "type=\"body\" idx=\"1\""
+    // MARK: - What a Paragraph Inherits
+
+    /// The bullet elements the tests of inheritance write.
+    private let dot = "<a:buChar char=\"•\"/>"
+    private let noBullet = "<a:buNone/>"
+    private let count = "<a:buAutoNum type=\"arabicPeriod\"/>"
+
+    /// The blocks of slide 1, holding `shapes`, over the parts `overrides`.
+    private func blocks(of shapes: String, over overrides: [String: String?]) throws -> [SlideBlock]? {
+        try deck(slides: [pptxSlideXML(shapes)], overrides: overrides)?.slides.first?.blocks
+    }
+
+    /// A body placeholder of one paragraph takes its master's body style, at
+    /// the paragraph's level; a title style and another style are not its own.
+    func testAPlaceholderTakesItsBulletFromTheMastersTextStyles() throws {
+        let styles = "<p:titleStyle>\(pptxListStyle([0: noBullet]))</p:titleStyle>"
+            + "<p:bodyStyle>\(pptxListStyle([0: dot, 1: count]))</p:bodyStyle>"
+            + "<p:otherStyle>\(pptxListStyle([0: count]))</p:otherStyle>"
+        let shapes = pptxShape(pptxParagraph("Sole"), placeholder: "idx=\"1\"")
+            + pptxShape(pptxParagraph("Deeper", level: 1), placeholder: "type=\"body\" idx=\"2\"")
+            + pptxShape(pptxParagraph("In a box"))
+        XCTAssertEqual(try blocks(of: shapes, over: pptxInheritance(textStyles: styles)), [
+            slideParagraph("Sole", list: .bulleted),
+            slideParagraph("Deeper", level: 1, list: .numbered, number: 1),
+            slideParagraph("In a box", list: .numbered, number: 1),
+        ])
+    }
+
+    /// The order: the paragraph, the shape's own list style, the layout's
+    /// placeholder, the master's placeholder, the master's text style. "No
+    /// bullet" at any of them ends the search.
+    func testEachStepOverridesTheOnesAfterIt() throws {
+        let textStyles = "<p:bodyStyle>\(pptxListStyle([0: dot, 1: dot, 2: dot, 3: dot, 4: dot]))</p:bodyStyle>"
+        // Each level is decided one step earlier than the level before.
+        let master = pptxShape("", placeholder: "type=\"body\" idx=\"1\"", listStyle: pptxListStyle(
+            [1: noBullet, 2: count, 3: count]
+        ))
+        let layout = pptxShape("", placeholder: "idx=\"1\"", listStyle: pptxListStyle([2: noBullet, 3: noBullet]))
+        let slide = pptxShape(
+            pptxParagraph("Style") + pptxParagraph("Master", level: 1) + pptxParagraph("Layout", level: 2)
+                + pptxParagraph("Shape", level: 3) + pptxParagraph("Own", level: 4, properties: noBullet),
+            placeholder: "idx=\"1\"", listStyle: pptxListStyle([3: dot, 4: dot])
         )
-        XCTAssertEqual(try blocks(ofSlideHolding: body), [
-            slideParagraph("First", list: .bulleted), slideParagraph("Prose"), slideParagraph("Third", list: .bulleted),
+        XCTAssertEqual(try blocks(of: slide, over: pptxInheritance(layout: layout, master: master, textStyles: textStyles)), [
+            slideParagraph("Style", list: .bulleted),
+            slideParagraph("Master", level: 1),
+            slideParagraph("Layout", level: 2),
+            slideParagraph("Shape", level: 3, list: .bulleted),
+            slideParagraph("Own", level: 4),
         ])
+    }
 
-        // One paragraph in a body placeholder is a paragraph, unless it is indented.
-        let single = pptxShape(pptxParagraph("A sentence on its own."), placeholder: "idx=\"1\"")
-        XCTAssertEqual(try blocks(ofSlideHolding: single), [slideParagraph("A sentence on its own.")])
-        let indented = pptxShape(pptxParagraph("Indented", level: 1), placeholder: "idx=\"1\"")
-        XCTAssertEqual(try blocks(ofSlideHolding: indented), [slideParagraph("Indented", level: 1, list: .bulleted)])
+    /// A slide's placeholder takes after the layout's of its index, not the
+    /// first of its type; `a:defPPr` speaks for every level.
+    func testALayoutsPlaceholderIsFoundByItsIndex() throws {
+        let layout = pptxShape("", placeholder: "idx=\"1\"", listStyle: "<a:defPPr>\(noBullet)</a:defPPr>")
+            + pptxShape("", placeholder: "idx=\"2\"", listStyle: "<a:defPPr>\(count)</a:defPPr>")
+        let shapes = pptxShape(pptxParagraph("Right", level: 3), placeholder: "idx=\"2\"")
+        XCTAssertEqual(try blocks(of: shapes, over: pptxInheritance(layout: layout)), [
+            slideParagraph("Right", level: 3, list: .numbered, number: 1),
+        ])
+    }
 
-        // A subtitle's paragraphs have no bullets.
-        let subtitle = pptxShape(pptxParagraph("One") + pptxParagraph("Two"), placeholder: "type=\"subTitle\" idx=\"1\"")
-        XCTAssertEqual(try blocks(ofSlideHolding: subtitle), [slideParagraph("One"), slideParagraph("Two")])
+    /// Numbers count as PowerPoint counts them: from `startAt`, on past a
+    /// deeper level, anew under each item, after a paragraph of the same
+    /// level that has none, at another `startAt`, and in another shape.
+    func testNumbersCountAsPowerPointCounts() throws {
+        /// A paragraph numbered from `start`.
+        func item(_ text: String, level: Int? = nil, start: Int? = nil) -> String {
+            let startAt = start.map { " startAt=\"\($0)\"" } ?? ""
+            return pptxParagraph(text, level: level, properties: "<a:buAutoNum type=\"arabicPeriod\"\(startAt)/>")
+        }
+        let first = pptxShape(
+            item("Five", start: 5) + item("Deep", level: 1) + item("Deeper still", level: 1) + item("Six", start: 5)
+                + item("Again", level: 1) + pptxParagraph("A plain line", properties: noBullet) + item("Anew", start: 5)
+                + item("Restart", start: 9)
+        )
+        let second = pptxShape(item("One"))
+        let numbers = try XCTUnwrap(blocks(of: first + second, over: [:])).map { block -> Int? in
+            guard case .paragraph(let paragraph) = block else { return -1 }
+            return paragraph.number
+        }
+        XCTAssertEqual(numbers, [5, 1, 2, 6, 1, nil, 5, 9, 1])
+    }
+
+    /// PowerPoint shows no number for a paragraph without words. One that
+    /// would have one is passed over by the count, and one that would not ends
+    /// the list, as a plain line with words does; neither is read.
+    func testAnEmptyParagraphIsNotReadAndOnlyAPlainOneEndsTheList() throws {
+        let shape = pptxShape(
+            pptxParagraph("One", properties: count) + "<a:p><a:pPr>\(count)</a:pPr></a:p>" + pptxParagraph("Two", properties: count)
+                + "<a:p/>" + pptxParagraph("Anew", properties: count)
+        )
+        XCTAssertEqual(try blocks(of: shape, over: [:]), [
+            slideParagraph("One", list: .numbered, number: 1), slideParagraph("Two", list: .numbered, number: 2),
+            slideParagraph("Anew", list: .numbered, number: 1),
+        ])
+        // A shape of empty paragraphs has no words, so it is read by its description.
+        let wordless = pptxShape("<a:p/><a:p/>", attributes: " descr=\"An arrow to the quay\"")
+        XCTAssertEqual(try blocks(of: wordless, over: [:]), [.picture(description: "An arrow to the quay")])
+    }
+
+    /// A field, such as a date, may repeat a paragraph's properties
+    /// (ECMA-376 part 1, 21.1.2.2.4): the paragraph keeps its own level and bullet.
+    func testAFieldsPropertiesAreNotItsParagraphs() throws {
+        let field = "<a:fld id=\"{1}\" type=\"datetime1\"><a:rPr/><a:pPr>\(noBullet)</a:pPr><a:t>5 March</a:t></a:fld>"
+        let shape = pptxShape("<a:p><a:pPr lvl=\"2\">\(count)</a:pPr><a:r><a:t>Sails </a:t></a:r>\(field)</a:p>")
+        XCTAssertEqual(try blocks(of: shape, over: [:]), [slideParagraph("Sails 5 March", level: 2, list: .numbered, number: 1)])
+    }
+
+    /// A layout that names itself or its slide as its master ends the search
+    /// there: a slide has one layout, and a layout one master.
+    func testLayoutsThatNameOneAnotherAreReadOnce() throws {
+        let shapes = pptxShape(pptxParagraph("Dotted"), placeholder: "idx=\"1\"")
+        for master in ["../slideLayouts/slideLayout1.xml", "../slides/slide1.xml", "../slideLayouts/nowhere.xml"] {
+            var overrides = pptxInheritance(layout: pptxShape("", placeholder: "idx=\"1\"", listStyle: pptxListStyle([0: dot])))
+            overrides["ppt/slideLayouts/_rels/slideLayout1.xml.rels"] = pptxRelationshipsXML([(id: "rId1", kind: "slideMaster", target: master)])
+            XCTAssertEqual(try blocks(of: shapes, over: overrides), [slideParagraph("Dotted", list: .bulleted)], master)
+        }
+    }
+
+    /// A deck whose every slide has a layout and a master of its own, each of
+    /// many placeholders, is read in good time, and its layouts count against
+    /// the deck's budget as its slides do: the bytes they unpack to, and, of
+    /// one with little in each, the placeholders kept.
+    func testThousandsOfLayoutsAreReadInGoodTime() throws {
+        let placeholders = (1...40).map { pptxShape("", placeholder: "idx=\"\($0)\"", listStyle: pptxListStyle([0: count, 1: dot])) }.joined()
+        let one = pptxInheritance(layout: placeholders, master: placeholders)
+        var overrides: [String: String?] = [:]
+        let slides = (1...1_000).map { number in
+            // Slide 1's parts, under this slide's number.
+            for (path, part) in one {
+                overrides[path.replacingOccurrences(of: "1.xml", with: "\(number).xml")] = part?.replacingOccurrences(of: "1.xml", with: "\(number).xml")
+            }
+            return pptxSlideXML(pptxShape(pptxParagraph("Berth \(number)"), placeholder: "idx=\"40\""))
+        }
+        let many = try makePPTXPackage(slides: slides, overrides: overrides)
+        let bare = (41...20_000).map { "<p:sp><p:ph idx=\"\($0)\"/></p:sp>" }.joined()
+        let wide = try makePPTXPackage(slides: [slides[0]], overrides: pptxInheritance(layout: placeholders + bare))
+        let budgets: [(package: URL, limit: Int64, fits: Bool)] = [
+            (many, 100_000_000, true), (many, 1_000_000, false), (wide, 2_000_000, true), (wide, 1_000_000, false),
+        ]
+        for (package, limit, fits) in budgets {
+            let outcome = finishing(within: 60, "\(package.lastPathComponent) in a budget of \(limit)") {
+                try DocumentByteLimit.$current.withValue(limit) { try SlideDeckReader.deck(at: package) }
+            }
+            switch try XCTUnwrap(outcome) {
+            case .success(let deck):
+                XCTAssertTrue(fits, "read within \(limit) bytes")
+                let last = deck.slides.count
+                XCTAssertEqual(deck.slides.last?.blocks, [slideParagraph("Berth \(last)", list: .numbered, number: 1)])
+            case .failure(let error):
+                XCTAssertFalse(fits, "refused within \(limit) bytes: \(error)")
+                XCTAssertEqual(error as? DocumentTooLargeError, DocumentTooLargeError(limit: limit))
+            }
+        }
+    }
+
+    /// Notes take their bullets from the notes master.
+    func testNotesTakeTheirBulletsFromTheNotesMaster() throws {
+        let overrides = pptxInheritance(notesMaster: "", notesStyle: pptxListStyle([0: dot]))
+        let slide = try deck(
+            slides: [pptxSlideXML(pptxTitle("Tides"))], notes: [1: pptxNotesXML(pptxParagraph("Say this"))],
+            overrides: overrides
+        )?.slides.first
+        XCTAssertEqual(slide?.notes, [slideParagraph("Say this", list: .bulleted)])
+    }
+
+    /// A damaged or missing layout or master costs the paragraphs what it
+    /// gave them, and nothing else: the other's bullets stay.
+    func testADamagedLayoutLosesOnlyWhatItGave() throws {
+        let sound = pptxInheritance(
+            layout: pptxShape("", placeholder: "idx=\"1\"", listStyle: pptxListStyle([0: count])),
+            textStyles: "<p:bodyStyle>\(pptxListStyle([0: dot, 1: dot]))</p:bodyStyle>"
+        )
+        let shapes = pptxShape(pptxParagraph("First") + pptxParagraph("Under", level: 1), placeholder: "idx=\"1\"")
+        let first = slideParagraph("First", list: .numbered, number: 1), under = slideParagraph("Under", level: 1, list: .bulleted)
+        XCTAssertEqual(try blocks(of: shapes, over: sound), [first, under])
+        for damaged in ["<p:sldLayout", nil] {
+            var overrides = sound
+            overrides["ppt/slideLayouts/slideLayout1.xml"] = .some(damaged)
+            XCTAssertEqual(try blocks(of: shapes, over: overrides), [slideParagraph("First", list: .bulleted), under], "layout")
+            overrides = sound
+            overrides["ppt/slideMasters/slideMaster1.xml"] = .some(damaged)
+            XCTAssertEqual(try blocks(of: shapes, over: overrides), [first, slideParagraph("Under", level: 1)], "master")
+        }
     }
 
     /// Runs join without a space of their own, a line break is a space, a
@@ -243,22 +432,65 @@ final class PPTXDeckReaderTests: XCTestCase {
 
     // MARK: - Shapes
 
-    /// A picture is read by its alternative text; one without any, a
-    /// decorative one, and a hidden one say nothing. A shape with words is
-    /// read by them and not by its alternative text; one without, by it.
+    /// A picture is read by its alternative text; a decorative one and a
+    /// hidden one say nothing. A shape with words is read by them and not by
+    /// its alternative text; one without, by it. A picture with a title only is
+    /// read by the title. One without any, or whose description Office wrote
+    /// from its file's name, is there without a description (FR62), whatever
+    /// automatic name it has.
     func testAlternativeTextIsReadForWordlessShapes() throws {
         let decorative = "<p:pic><p:nvPicPr><p:cNvPr id=\"4\" name=\"P\" descr=\"Swirl\"><a:extLst><a:ext uri=\"{X}\">"
             + "<adec:decorative xmlns:adec=\"http://schemas.microsoft.com/office/drawing/2017/decorative\" val=\"1\"/>"
             + "</a:ext></a:extLst></p:cNvPr><p:cNvPicPr/><p:nvPr/></p:nvPicPr><p:blipFill/><p:spPr/></p:pic>"
         let hidden = "<p:pic><p:nvPicPr><p:cNvPr id=\"5\" name=\"P\" descr=\"Hidden chart\" hidden=\"1\"/><p:cNvPicPr/><p:nvPr/>"
             + "</p:nvPicPr><p:blipFill/><p:spPr/></p:pic>"
+        let titled = pptxPicture(description: "").replacingOccurrences(of: " descr=\"\"", with: " title=\"The north mole\"")
+        XCTAssertTrue(titled.contains("title="), "the picture has no title")
         let shapes = pptxPicture(description: "A tug beside the quay") + pptxPicture(description: "") + decorative + hidden
+            + titled + pptxPicture(description: "IMG_0034.JPG")
             + pptxShape(pptxParagraph("Words win"), attributes: " descr=\"Not read\"")
             + pptxShape("<a:p><a:endParaRPr/></a:p>", attributes: " descr=\"An arrow to berth nine\"")
         XCTAssertEqual(try blocks(ofSlideHolding: shapes), [
-            .picture(description: "A tug beside the quay"), slideParagraph("Words win"),
-            .picture(description: "An arrow to berth nine"),
+            .picture(description: "A tug beside the quay"), .undescribedPicture(in: ""), .picture(description: "The north mole"),
+            .undescribedPicture(in: ""), slideParagraph("Words win"), .picture(description: "An arrow to berth nine"),
         ])
+    }
+
+    /// A picture without a description is known by the part that holds its
+    /// file, which two slides name by relationships of their own; one linked
+    /// from outside has no part. What is said of a group holds for the pictures
+    /// in it, the still picture of a film is no picture of its own, and an empty
+    /// shape is none.
+    func testAPictureWithoutADescriptionIsKnownByItsFile() throws {
+        /// A picture of relationship `id`, with `recording` among its properties.
+        func picture(_ id: String, attribute: String = "embed", recording: String = "") -> String {
+            "<p:pic><p:nvPicPr><p:cNvPr id=\"3\" name=\"Picture 3\"/><p:cNvPicPr/><p:nvPr>\(recording)</p:nvPr></p:nvPicPr>"
+                + "<p:blipFill><a:blip r:\(attribute)=\"\(id)\"/></p:blipFill>"
+                + "<p:spPr><a:blipFill><a:blip r:embed=\"rId8\"/></a:blipFill></p:spPr></p:pic>"
+        }
+        /// A group of `shapes`, with `properties` in its `p:cNvPr`.
+        func group(_ shapes: String, attributes: String = "", properties: String = "") -> String {
+            "<p:grpSp><p:nvGrpSpPr><p:cNvPr id=\"9\" name=\"G\"\(attributes)>\(properties)</p:cNvPr><p:cNvGrpSpPr/><p:nvPr/></p:nvGrpSpPr>"
+                + "<p:grpSpPr/>\(shapes)</p:grpSp>"
+        }
+        let decorative = "<a:extLst><a:ext uri=\"{X}\"><adec:decorative "
+            + "xmlns:adec=\"http://schemas.microsoft.com/office/drawing/2017/decorative\" val=\"1\"/></a:ext></a:extLst>"
+        let first = pptxTitle("One") + picture("rId2") + picture("rId5", attribute: "link") + group(picture("rId2"))
+            + group(picture("rId2"), attributes: " descr=\"Two quays\"") + group(picture("rId2"), properties: decorative)
+            + picture("rId2", recording: "<a:videoFile r:link=\"rId6\"/>") + pptxShape("<a:p><a:endParaRPr/></a:p>")
+        let relationships = [
+            (id: "rId2", kind: "image", target: "../media/image1.png"), (id: "rId7", kind: "image", target: "../media/image1.png"),
+            (id: "rId8", kind: "image", target: "../media/frame.png"),
+        ]
+        let read = try XCTUnwrap(deck(
+            slides: [pptxSlideXML(first), pptxSlideXML(pptxTitle("Two") + picture("rId7"))],
+            overrides: [
+                "ppt/slides/_rels/slide1.xml.rels": pptxRelationshipsXML(relationships),
+                "ppt/slides/_rels/slide2.xml.rels": pptxRelationshipsXML(relationships),
+            ]
+        ))
+        let mole = SlideBlock.undescribedPicture(in: "ppt/media/image1.png")
+        XCTAssertEqual(read.slides.map(\.blocks), [[mole, .undescribedPicture(in: ""), mole, .picture(description: "Two quays")], [mole]])
     }
 
     /// A group's shapes are read in the group's place, after its own
@@ -301,6 +533,10 @@ final class PPTXDeckReaderTests: XCTestCase {
 
     /// A chart is read by its own title, from its own part, unless its
     /// author gave it alternative text; the titles of its axes are not read.
+    /// The title is words the slide shows, so the Pictures setting can't silence
+    /// it (B257), and a description that only names a file doesn't replace it.
+    /// One without a title, or whose part is missing, is a picture without a
+    /// description (FR62), unless it is decoration.
     func testAChartIsReadByItsTitle() throws {
         /// A frame holding the chart of relationship `id`, with `attributes` on its `p:cNvPr`.
         func chartFrame(_ id: String, attributes: String = "") -> String {
@@ -326,14 +562,15 @@ final class PPTXDeckReaderTests: XCTestCase {
             (id: "rId1", kind: "chart", target: "../charts/chart1.xml"), (id: "rId2", kind: "chart", target: "../charts/missing.xml"),
         ])
         let shapes = pptxTitle("Depths") + chartFrame("rId1") + chartFrame("rId1", attributes: " descr=\"The author's own words\"")
-            + chartFrame("rId2") + chartFrame("rId9")
+            + chartFrame("rId1", attributes: " descr=\"C:\\Charts\\berths.png\"") + chartFrame("rId2") + chartFrame("rId9")
         let read = try XCTUnwrap(deck(
             slides: [pptxSlideXML(shapes)],
             overrides: ["ppt/charts/chart1.xml": chart, "ppt/slides/_rels/slide1.xml.rels": relationships]
         ))
         XCTAssertEqual(read.slides, [
             Slide(number: 1, title: "Depths", blocks: [
-                .picture(description: "Berth depths by quay"), .picture(description: "The author's own words"),
+                slideParagraph("Berth depths by quay"), .picture(description: "The author's own words"),
+                slideParagraph("Berth depths by quay"), .undescribedPicture(in: "ppt/charts/missing.xml"),
             ]),
         ])
     }

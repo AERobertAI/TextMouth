@@ -159,13 +159,18 @@ RERUN_UPLOAD_STEP = "name: Upload the results"
 # (CLOCK_UPTIME_RAW, mach_absolute_time, which time.monotonic() reads too): it stops while the Mac sleeps, so no run
 # limit or push wait runs out in its sleep (TL07, November 17, 2026), and every process reads it alike, so a push
 # ticket's deadline means the same to the senders behind it (Apple's Python 3.9 counts time.monotonic() from each
-# process's own start).
+# process's own start). Splitting clocks (CLOCK_UPTIME_RAW here vs CLOCK_MONOTONIC in heavy_lock.py) is a
+# guess/convention rather than a measured rule (TL80).
 CLOCK = functools.partial(time.clock_gettime, time.CLOCK_UPTIME_RAW)
 SLEEP = time.sleep
 
 
 class RemoteFailure(Exception):
     """A step of the remote run could not finish; the message says which and why."""
+
+
+class ListFull(ValueError):
+    """The shared list has no room right now for the parts to be added (at most shared_list.MOST_PARTS unfinished)."""
 
 
 def call(command, cwd=None, env=None, input_text=None):
@@ -304,28 +309,35 @@ def check_push(cwd, commit):
     check_remote(cwd)
 
 
+def _branch_runs(fields):
+    """The latest runs of this workflow on TestBuild, asking GitHub for `fields`."""
+    runs = gh_json("run", "list", "-R", REPO, "--branch", BRANCH, "--json", fields, "--limit", "10")
+    return [run for run in runs if run.get("workflowName") == WORKFLOW_NAME]
+
+
 def active_runs():
     """The runs of the workflow on TestBuild that have not completed (queued, waiting, or in progress), as
     {"databaseId", "status", "url"} dictionaries; empty when TestBuild is idle. A push cancels the run before it
     (the workflow's concurrency group), so these are the runs a push now would cut off."""
-    runs = gh_json("run", "list", "-R", REPO, "--branch", BRANCH, "--json", "databaseId,status,url,workflowName",
-                   "--limit", "10")
-    return [run for run in runs if run.get("workflowName") == WORKFLOW_NAME and run.get("status") != "completed"]
+    return [run for run in _branch_runs("databaseId,status,url,workflowName") if run.get("status") != "completed"]
 
 
 def wait_until_idle(limit_minutes=IDLE_WAIT_MINUTES, progress=None):
     """Waits until no run is queued or going on TestBuild, so that a push after it cuts off nobody's run. Asks
     every IDLE_POLL_SECONDS; past `limit_minutes` it raises RemoteFailure that names the run still going, and the
-    caller pushes nothing. `progress`, when given, is told once which run it is waiting for."""
+    caller pushes nothing. `progress`, when given, is told which run it is waiting for, and again whenever that
+    blocker changes (TL81)."""
     started = CLOCK()
-    told = False
+    told = None
     while True:
         busy = active_runs()
         if not busy:
             return
-        if not told and progress:
-            progress(f"waiting for {busy[0].get('url')} to end before pushing")
-            told = True
+        if progress:
+            message = f"waiting for {busy[0].get('url')} to end before pushing"
+            if message != told:
+                progress(message)
+                told = message
         if CLOCK() - started > limit_minutes * 60:
             raise RemoteFailure(f"not pushed: {busy[0].get('url')} was still {busy[0].get('status')} on {BRANCH} "
                                 f"after {limit_minutes} minutes, and a push would cancel it")
@@ -377,15 +389,15 @@ def push_lock(cwd, limit_seconds, progress=None, commit=None, description=None):
     (_push_ahead). The flock alone decides who pushes: a sender running a copy of this script from before the tickets
     takes none and polls the flock directly, so even the head of the line must take it. The ticket stays through the
     whole push, so later senders can name the holder. A waiter looks again every LOCK_POLL_SECONDS and raises
-    RemoteFailure after `limit_seconds`; `progress`, when given, is told once that it is waiting, and whom it waits
-    behind. A waiter past its deadline no longer counts, even if its process is frozen, and one whose ticket was
+    RemoteFailure after `limit_seconds`; `progress`, when given, is told what it waits for, and again whenever that
+    blocker changes (TL81). A waiter past its deadline no longer counts, even if its process is frozen, and one whose ticket was
     dropped so never takes its turn back (_take_turn). Expiring a ticket never releases the exclusive push lock. Both
     locks go when the block ends, including on interruption or failure.
     A process that ends any other way loses both locks with it, and the next sender removes the ticket it left."""
     lock = push_lock_path(cwd)
     deadline = CLOCK() + limit_seconds
     with _push_ticket(lock, commit, deadline, description) as ticket, lock.open("a") as handle:
-        told = False
+        told = None
         while True:
             ahead = _push_ahead(ticket)
             if ahead is None and _take_turn(handle, ticket, deadline):
@@ -395,12 +407,14 @@ def push_lock(cwd, limit_seconds, progress=None, commit=None, description=None):
                 if ahead is None:
                     break
                 fcntl.flock(handle, fcntl.LOCK_UN)
-            if not told and progress:
+            if progress:
                 if ahead:
-                    progress(f"waiting behind {ahead} before pushing to {BRANCH}")
+                    message = f"waiting behind {ahead} before pushing to {BRANCH}"
                 else:
-                    progress("waiting for another push from this Mac to be seen by GitHub before pushing")
-                told = True
+                    message = "waiting for another push from this Mac to be seen by GitHub before pushing"
+                if message != told:
+                    progress(message)
+                    told = message
             # Give up only after a look that found the way still blocked, as main's loop did: the last pause ends at the
             # limit, and the look after it still takes a lock let go during that pause.
             remaining = deadline - CLOCK()
@@ -499,12 +513,13 @@ def _send(cwd, commit, idle_minutes, progress, description, limit_minutes=None, 
     wait = idle_minutes * 60 + REGISTER_SECONDS + 60 + _watch_seconds(LIST_RUN_LIMIT_MINUTES)
     with contextlib.ExitStack() as watching:
         with push_lock(cwd, wait, progress, commit, description) as ticket:
-            if not recorded:
+            if recorded:
+                # A collection's minutes count from its turn; no push is made.
+                began = CLOCK()
+            else:
                 wait_until_idle(idle_minutes, progress)
-            # A push's minutes count from the push itself, not from the wait for the run in front of it (a collection's,
-            # from its turn).
-            began = CLOCK()
-            if not recorded:
+                # A push's minutes count from the push itself, not from the wait for the run in front of it.
+                began = CLOCK()
                 # Only this branch, without any tags even if push.followTags is set.
                 result = call(["git", "push", "--force", "--no-follow-tags", PUSH_REMOTE,
                                f"{commit}:refs/heads/{BRANCH}"], cwd=cwd)
@@ -578,8 +593,7 @@ def cancelling_push(run_id):
     timestamps from the same listing are UTC. A failed lookup must not hide the cancellation.
     """
     try:
-        runs = gh_json("run", "list", "-R", REPO, "--branch", BRANCH, "--json",
-                       "databaseId,url,workflowName,event,startedAt,createdAt,updatedAt", "--limit", "10")
+        runs = _branch_runs("databaseId,url,workflowName,event,startedAt,createdAt,updatedAt")
     except RemoteFailure:
         return None
     ours = next((run for run in runs if run.get("databaseId") == run_id), None)
@@ -588,9 +602,20 @@ def cancelling_push(run_id):
     start = ours.get("startedAt") or ours.get("createdAt")
     if not start:
         return None
-    pushes = (run for run in runs if run.get("workflowName") == WORKFLOW_NAME and run.get("event") == "push"
+    pushes = (run for run in runs if run.get("event") == "push"
               and run.get("databaseId", 0) > run_id and start <= run.get("createdAt", "") <= ours["updatedAt"])
     return min(pushes, key=lambda run: (run["createdAt"], run["databaseId"]), default={}).get("url")
+
+
+def cancelled_message(result):
+    """The reason line when `result` was cancelled and an overlapping push may have cancelled it, or None (TL86).
+
+    Says "possibly" because GitHub's 1-second timestamps cannot distinguish a push that triggered the cancellation
+    from one that arrived in the same second as a re-run's start or during a manual cancellation still tearing down."""
+    if result.get("cancelled_by"):
+        return (f"run {result['url']} was possibly cancelled by a newer push to {BRANCH} "
+                f"after {result['minutes']} minutes (new run {result['cancelled_by']})")
+    return None
 
 
 def wait_for_run(run, limit_minutes=RUN_LIMIT_MINUTES, progress=None, attempt=1, meanwhile=None):
@@ -656,6 +681,12 @@ def is_lost_job(job, annotations, run_conclusion):
 def jobs_of(run_id):
     """The jobs of the run's latest attempt, as `gh api` shows them."""
     return gh_json("api", f"repos/{REPO}/actions/runs/{run_id}/jobs?per_page=100").get("jobs", [])
+
+
+def job_log(job_id):
+    """The plain-text log of one job from `gh api repos/<repo>/actions/jobs/<id>/logs`, or None when unreadable."""
+    result = gh_call(["api", f"repos/{REPO}/actions/jobs/{job_id}/logs"])
+    return result.stdout if result.returncode == 0 else None
 
 
 def failed_jobs(run_id, run_conclusion):
@@ -755,6 +786,9 @@ def rerun_lost_jobs(cwd, commit, run, state, limit_minutes, progress, deadline=N
         state.setdefault("attempt", attempt + 1)
         lost, failed = _lost_and_failed(run, state)
         note["lost_again"] = lost
+    if failed:
+        # Record jobs that began and failed on the last re-run without reusing "failed", which means not re-run.
+        note["failed_after_rerun"] = failed
     return state, note
 
 
@@ -917,8 +951,8 @@ def run_remotely(cwd, parent, request, destination, message, limit_minutes=None,
         write_record(pending, None)
     # From the push to the results in hand, which is what the Mac waits for.
     minutes = round((CLOCK() - started) / 60, 1)
-    result = {"commit": commit, "url": state["url"], "conclusion": state.get("conclusion") or "unknown",
-              "minutes": minutes, "downloaded": downloaded}
+    result = {"commit": commit, "run_id": run["databaseId"], "url": state["url"],
+              "conclusion": state.get("conclusion") or "unknown", "minutes": minutes, "downloaded": downloaded}
     if state.get("lost_minutes"):
         result["lost_minutes"] = state["lost_minutes"]
     if rerun:
@@ -935,7 +969,7 @@ def run_remotely(cwd, parent, request, destination, message, limit_minutes=None,
 def unknown_classes(cwd, commit, request):
     """The test classes that `request`, or a part of its list, names and that no test source of `commit`, or of the part's own version,
     has. A run with such a name would run nothing for it, or fail after its build, so a sender asks before it sends."""
-    asked = [(commit, request), *((part.version or commit, part.request) for part in shared_list.parts(request))]
+    asked = [(commit, request), *((part.version or commit, part.request) for part in shared_list.parts(request, most=None))]
     names = sorted({(str(name).split("/")[0], version) for version, each in asked
                     for name in [*each.get("classes", []), *each.get("ios_ui_classes", [])]})
     return [name for name, version in names
@@ -996,15 +1030,17 @@ def check_bench(cwd, source, listed):
 
 
 def dealt(cwd, source, asked):
-    """Which test classes the parts `asked` would run with the files of `source`, a commit or tree, by its own scripts: {name: [classes]}, or
-    a sentence in place of the classes (dealt_classes.py). They read a copy of the files, so that `cwd` can have others."""
+    """Which test classes the parts `asked` would run with the files of `source`, a commit or tree, by its own scripts: {name: [classes]},
+    a sentence in place of the classes, or a dict for an iPhone time-limit refusal or warning (dealt_classes.py). They read a copy of the
+    files, so that `cwd` can have others."""
     with tempfile.TemporaryDirectory() as folder:
         files = [name for name in git(cwd, "ls-tree", "--name-only", source).splitlines()
                  if name in ("Scripts", "project.yml") or name.endswith("Tests")]
         git(cwd, "archive", "--format=tar", f"--output={folder}/files.tar", source, "--", *files)
         unpacked = call(["tar", "-xf", "files.tar"], cwd=folder)
         parts = {part.name: [part.kind, part.request, *part.slice] for part in asked}
-        said = call([sys.executable, "-I", "-B", str(Path(__file__).resolve().parent / "dealt_classes.py"), folder], input_text=json.dumps(parts))
+        said = call([sys.executable, "-I", "-B", str(Path(__file__).resolve().parent / "dealt_classes.py"), folder, "--check-limits"],
+                    input_text=json.dumps(parts))
     if unpacked.returncode or said.returncode:
         why = (unpacked.stderr or said.stderr).strip().splitlines()[-1:]
         raise RemoteFailure(f"{source[:9]} can't say which tests its parts would run: {' '.join(why)[:300]}")
@@ -1012,27 +1048,48 @@ def dealt(cwd, source, asked):
 
 
 def check_dealt(cwd, source, listed):
-    """Refuses parts among `listed` that would run no test with their own version, or else with `source`, a commit or tree: a Mac would be
-    taken for nothing. Such are a request that names no class of its kind, and a slice with more pieces than there are classes."""
+    """Refuses parts among `listed` that would run no test with their own version, or else with `source`, a commit or tree, or an
+    iPhone part whose tests can't end within that version's runner limits. An older version whose scripts lack what the limit check
+    needs is let through, with a line on stderr saying so."""
     asked = [part for part in listed if part.kind in shared_list.WITH_CLASSES]
-    answers, refused = {}, []
+    answers, empty_refused, limit_refused = {}, [], []
     for version in {part.version or source for part in asked}:
         answers.update(dealt(cwd, version, [part for part in asked if (part.version or source) == version]))
     for part in asked:
-        if isinstance(answers[part.name], str):
-            refused.append(f"{part.name}: {answers[part.name]}")
-        elif not answers[part.name]:
+        answer = answers[part.name]
+        if isinstance(answer, dict):
+            if "unchecked" in answer:
+                print(f"{part.name}: not checked against the iPhone runner's time limits ({answer['unchecked']}).", file=sys.stderr)
+            if "refused" in answer:
+                limit_refused.append(f"{part.name} {answer['refused']}")
+                continue
+            # An older version that could not even list classes leaves "classes" None, so it is not refused as empty.
+            if answer.get("classes") is None:
+                continue
+            answer = answer["classes"]
+        if isinstance(answer, str):
+            empty_refused.append(f"{part.name}: {answer}")
+        elif not answer:
             piece = f"piece {part.slice[0]} of {part.slice[1]} of " if part.slice[1] > 1 else ""
-            refused.append(f"{part.name} would run no test: {piece}its request has no class for {part.kind}")
-    if refused:
-        raise RemoteFailure(f"{'; '.join(refused)}. The whole suite, also in pieces, is \"areas\": [\"all\"] in every version")
+            empty_refused.append(f"{part.name} would run no test: {piece}its request has no class for {part.kind}")
+    if limit_refused:
+        raise RemoteFailure(f"{'; '.join(limit_refused)}.")
+    if empty_refused:
+        raise RemoteFailure(f"{'; '.join(empty_refused)}. The whole suite, also in pieces, is \"areas\": [\"all\"] in every version")
+
+
+def held_parts(destination, listed):
+    """The names of the parts in `listed` that have not ended yet, and so still hold a place against MOST_PARTS."""
+    done = shared_list.results(destination)
+    return [entry["name"] for entry in listed if entry["name"] not in done]
 
 
 def add_parts(cwd, destination, entries, version=None, before=None):
     """Adds the parts `entries` to the list that the folder `destination` belongs to: in front of the part named `before`, or at the end.
     With `version`, a commit, they are done with that one, and without it with the list's own. Refuses, by a RemoteFailure or a ValueError,
-    what couldn't run. Returns whether a sender is at work that will mail them to its run. False says that there is no run yet, or no
-    sender any more: then it must be started again (run_list), and refuses if there was one after all."""
+    what couldn't run, and by ListFull (a ValueError) when the list only lacks free places right now. Returns whether a sender is at work
+    that will mail them to its run. False says that there is no run yet, or no sender any more: then it must be started again (run_list),
+    and refuses if there was one after all."""
     destination = Path(destination)
     if version:
         version = git(cwd, "rev-parse", "--verify", f"{version}^{{commit}}")
@@ -1047,9 +1104,20 @@ def add_parts(cwd, destination, entries, version=None, before=None):
         names = [entry["name"] for entry in listed]
         if before is not None and before not in names:
             raise RemoteFailure(f"the list has no part {before}")
+        if not isinstance(entries, list) or not entries:
+            raise ValueError(f"{shared_list.LIST_KEY} must hold 1 to {shared_list.MOST_PARTS} parts")
         place = len(names) if before is None else names.index(before)
         request = {**content["request"], shared_list.LIST_KEY: [*listed[:place], *entries, *listed[place:]]}
-        added = [part for part in shared_list.parts(request) if part.name not in names]
+        added = [part for part in shared_list.parts(request, most=None) if part.name not in names]
+        held = held_parts(destination, listed)
+        if len(held) + len(entries) > shared_list.MOST_PARTS:
+            free = max(0, shared_list.MOST_PARTS - len(held))
+            places = "1 place is" if free == 1 else f"{free} places are"
+            by = f" ({len(held)} held by {', '.join(held)})" if held else ""
+            # Waiting can only free up to MOST_PARTS places; more entries than that can never fit.
+            refusal = ListFull if len(entries) <= shared_list.MOST_PARTS else ValueError
+            raise refusal(f"{shared_list.LIST_KEY} must hold 1 to {shared_list.MOST_PARTS} parts: "
+                          f"{len(entries)} added, {places} free{by}")
         check_bench(cwd, content["tree"], added)
         # Only the added parts can lack a class now, but the list's own commit isn't known here, only its tree.
         unknown = unknown_classes(cwd, content["tree"], request)
@@ -1091,9 +1159,40 @@ class Collector:
     def __init__(self, cwd, destination, folder, message, mails, progress):
         """The list's folder is `destination`, and this run's results go to `folder`. Without `mails` nothing is mailed."""
         self.cwd, self.destination, self.folder, self.message, self.progress = cwd, destination, folder, message, progress
-        self.mails, self.mailed, self.seen, self.troubles = mails, [], None, set()
-        # What an earlier run brought isn't downloaded again.
-        self.here = set(shared_list.results(destination))
+        self.mails, self.mailed, self.seen, self.troubles, self.refusals = mails, [], None, set(), set()
+        # What an earlier run brought isn't downloaded again, except a NO SIMULATOR part being tried a second time (TL103).
+        self.here = set(shared_list.results(destination)) - shared_list.no_simulator_retries(destination)
+
+    def _check_mail_refusals(self, run_id, collected):
+        """Records and logs any mail refusal seen in `collected` parts, and clears refused parts once they end."""
+        done = shared_list.results(self.destination)
+        pending = read_record(self.destination / PENDING_FILE)
+        same_run = pending is not None and pending.get("run_id") == run_id
+        mailed = list(dict.fromkeys([*(pending.get("mailed", []) if same_run else []), *self.mailed]))
+        if same_run and isinstance(pending.get("mail_refused"), dict):
+            kept = [name for name in pending["mail_refused"].get("parts", []) if name not in done]
+            if kept != pending["mail_refused"].get("parts", []):
+                updated = {**pending}
+                if kept:
+                    updated["mail_refused"] = {**pending["mail_refused"], "parts": kept}
+                else:
+                    updated.pop("mail_refused", None)
+                write_record(self.destination / PENDING_FILE, updated)
+                pending = updated
+        for content in collected:
+            if not content.get("mail"):
+                continue
+            refused = [name for name in mailed if name not in done]
+            if not refused:
+                continue
+            reason = str(content["mail"]).removeprefix("mail not taken: ").rstrip(".")
+            key = (tuple(refused), reason)
+            if key not in self.refusals:
+                self.refusals.add(key)
+                self.progress(f"mail refused by Mac {content.get('job')} for {', '.join(refused)}: {reason}")
+            if same_run:
+                pending = {**pending, "mail_refused": {"parts": refused, "reason": reason, "job": content.get("job")}}
+                write_record(self.destination / PENDING_FILE, pending)
 
     def __call__(self, run, commit, going):
         """Collects what `run` has by now. While it is `going`, trouble is told and tried again at the next call; at the end it is
@@ -1101,14 +1200,22 @@ class Collector:
         try:
             listed = read_list(self.destination)["request"][shared_list.LIST_KEY]
             wanted = {entry["name"] for entry in listed} - self.here
+            collected = []
             for folder in download_parts(run["databaseId"], self.folder, wanted):
                 for content in shared_list.results(folder).values():
                     self.progress(shared_list.result_line(content))
+                    collected.append(content)
+            if collected:
+                self._check_mail_refusals(run["databaseId"], collected)
             if going and self.mails and listed != self.seen:
                 new = mail(self.cwd, run["databaseId"], commit, listed, shared_list.results(self.destination), self.message)
                 self.seen = listed
                 if new:
                     self.mailed += new
+                    pending = read_record(self.destination / PENDING_FILE)
+                    if pending and pending.get("run_id") == run["databaseId"]:
+                        mailed = list(dict.fromkeys([*pending.get("mailed", []), *self.mailed]))
+                        write_record(self.destination / PENDING_FILE, {**pending, "mailed": mailed})
                     self.progress(f"mailed to the run: {', '.join(new)}")
         except (RemoteFailure, ValueError) as trouble:
             if not going:
@@ -1136,7 +1243,7 @@ def run_list(cwd, parent, request, destination, message, progress=print):
     """Has the parts of the request's list done by `parent`'s version on GitHub, and again those that are missing, until each has its
     results in `destination`, one folder for each run. Returns {"done": {part's name: its PART_FILE's content}, "missing": [names],
     "runs": [their urls]}. A part is done once it ran to its end, whatever its verdict: one that failed is not repeated, since a pass
-    on the second try would hide the failure (TL39).
+    on the second try would hide the failure (TL39), except that a NO SIMULATOR part (which tested nothing) is sent again once (TL103).
 
     The results come while the run goes on (Collector). So can new parts: add_parts puts them into the folder's list, from another
     process, and they are mailed to the run, or are part of the next one if it ended first.
@@ -1169,7 +1276,9 @@ def _send_until_done(cwd, parent, request, destination, message, progress):
     while True:
         request = read_list(destination)["request"]
         done = shared_list.results(destination)
-        missing = [entry["name"] for entry in request[shared_list.LIST_KEY] if entry["name"] not in done]
+        retry = shared_list.no_simulator_retries(destination)
+        missing = [entry["name"] for entry in request[shared_list.LIST_KEY]
+                   if entry["name"] not in done or entry["name"] in retry]
         if not missing or stopped or len(runs) == LIST_ROUNDS or fruitless == MOST_FRUITLESS:
             return {"done": done, "missing": missing, "runs": runs}
         rest = {**request, shared_list.LIST_KEY: [entry for entry in request[shared_list.LIST_KEY] if entry["name"] in missing]}

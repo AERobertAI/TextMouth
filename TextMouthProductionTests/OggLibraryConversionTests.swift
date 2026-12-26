@@ -5,9 +5,9 @@ import XCTest
 
 /// The books already in the library have their Ogg audio converted to AAC
 /// once (B06, item 3), each committed on its own with its places kept, while
-/// their readers refuse to play them; and nothing hands Ogg to a player any
-/// more (item 4). No test here plays anything: the Ogg fixtures are only
-/// decoded offline, and a reader is only asked whether it may play.
+/// their readers wait; and nothing hands Ogg to a player any more (item 4).
+/// No test here plays anything: the Ogg fixtures are only decoded offline,
+/// and a reader is only asked whether it may play.
 @MainActor
 final class OggLibraryConversionTests: XCTestCase {
     // MARK: - The Library's Books, Once
@@ -117,10 +117,9 @@ final class OggLibraryConversionTests: XCTestCase {
         XCTAssertEqual(try String(contentsOf: folder.appendingPathComponent("manifest.json"), encoding: .utf8), manifestJSON)
     }
 
-    /// A book whose conversion failed is not tried again before the next
-    /// launch: a request for it starts nothing, and its reader says when
-    /// it will be tried again.
-    func testABookThatFailedIsNotTriedAgainBeforeTheNextLaunch() async throws {
+    /// A book whose conversion failed is tried again when it is next asked
+    /// for, without reopening TextMouth (FU81), and its reader says so.
+    func testABookThatFailedIsTriedAgainWhenAskedFor() async throws {
         try OggTestFixtures.skipUnlessOggDecodes()
         let world = try makeIntegrationWorld("Ogg Library Failed Once")
         let book = try makeOggBook(
@@ -138,16 +137,16 @@ final class OggLibraryConversionTests: XCTestCase {
         guard case .waiting(.failed) = await world.library.convertOggBookAudio(ofBook: book.id) else {
             return XCTFail("The conversion must fail")
         }
-        world.library.requestOggConversion(ofBook: book.id)
 
-        XCTAssertTrue(world.library.oggConversion.hasFailed(book.id))
-        XCTAssertFalse(world.library.oggConversion.isConverting(book.id), "A failed book must not be queued again")
         XCTAssertFalse(reader.chapterAudioIsClearOfOgg())
+        XCTAssertTrue(world.library.oggConversion.isConverting(book.id), "The failed book was not tried again")
+        let ended = await eventually(timeout: 30) { !reader.isWaitingForConversion }
+        XCTAssertTrue(ended, "The reader still waits")
         XCTAssertEqual(
             reader.errorMessage,
-            "This book's audio could not be converted to a format TextMouth plays. To try again, quit and reopen TextMouth, then play the book."
+            "This book's audio could not be converted to a format TextMouth plays. To try again, play the book."
         )
-        XCTAssertFalse(world.library.oggConversion.isConverting(book.id))
+        XCTAssertFalse(reader.isCurrentlyPlaying)
     }
 
     // MARK: - While a Book Converts
@@ -168,8 +167,16 @@ final class OggLibraryConversionTests: XCTestCase {
         XCTAssertEqual(progress.message, "Converting audio: 12 of 176 tracks of “tri-Zone-Radio-Dromas”")
         XCTAssertEqual(progress.current, 12)
         XCTAssertEqual(OggConversionProgress.title, "Converting Audio")
-        XCTAssertEqual(OggConversionProgress.count(done: 12, of: 176), "12 of 176 tracks converted")
-        XCTAssertEqual(OggConversionProgress.count(done: 1, of: 1), "1 of 1 track converted")
+        // Bytes, for a book of one long file; never back, and never done early.
+        progress.reach(bytes: 420, of: 1_000)
+        progress.reach(bytes: 300, of: 1_000)
+        XCTAssertEqual(progress.percent, 42)
+        XCTAssertEqual(
+            progress.spokenProgress,
+            "Converting audio: 12 of 176 tracks of “tri-Zone-Radio-Dromas”; 42 percent converted"
+        )
+        progress.reach(bytes: 1_200, of: 1_000)
+        XCTAssertEqual(progress.percent, 99)
         progress.end(bookID: bookID)
         XCTAssertFalse(progress.isConverting)
         XCTAssertFalse(progress.isConverting(bookID))
@@ -187,10 +194,10 @@ final class OggLibraryConversionTests: XCTestCase {
         )
     }
 
-    /// While its book converts, a reader refuses to play, saying so, and
-    /// hands nothing to the player. The book here is silent WAV, so nothing
-    /// Ogg is near a player even should the refusal fail.
-    func testAReaderRefusesToPlayABookBeingConverted() async throws {
+    /// While its book converts, a reader waits, saying so, and hands nothing
+    /// to the player. The book here is silent WAV, so nothing Ogg is near a
+    /// player even should the wait fail.
+    func testAReaderOfABookBeingConvertedWaits() async throws {
         let world = try makeIntegrationWorld("Ogg Reader Converting")
         let book = try world.makeSilentAudioBook(title: "Quiet Dramas", trackDurations: [0.2, 0.2])
         let reader = world.openReader(for: book)
@@ -200,14 +207,15 @@ final class OggLibraryConversionTests: XCTestCase {
         defer { world.library.oggConversion.end(bookID: book.id) }
 
         XCTAssertFalse(reader.chapterAudioIsClearOfOgg())
-        XCTAssertEqual(reader.errorMessage, ReaderOggWording.beingConverted)
-        XCTAssertEqual(reader.errorMessage, "This book's audio is being converted to a format TextMouth plays. Try again when that finishes.")
-        XCTAssertFalse(reader.isCurrentlyPlaying)
+        XCTAssertTrue(reader.isWaitingForConversion)
+        XCTAssertNil(reader.errorMessage)
+        XCTAssertNil(reader.audioPlaybackService.loadedURL)
+        reader.stop()
     }
 
-    /// A reader of a book still in Ogg refuses to play it, says its audio
-    /// needs converting, and starts its conversion; once that ends, the
-    /// reader's chapters are AAC and clear to play. Play is never pressed.
+    /// A reader of a book still in Ogg starts its conversion, and says so;
+    /// once that ends, the reader's chapters are AAC and clear to play. It is
+    /// paused meanwhile, so the library says that the book is ready.
     func testAReaderOfABookStillInOggStartsItsConversion() async throws {
         try OggTestFixtures.skipUnlessOggDecodes()
         let world = try makeIntegrationWorld("Ogg Reader Request")
@@ -222,10 +230,8 @@ final class OggLibraryConversionTests: XCTestCase {
         XCTAssertTrue(loaded, "The reader never loaded its book")
 
         XCTAssertFalse(reader.chapterAudioIsClearOfOgg())
-        XCTAssertEqual(
-            reader.errorMessage,
-            "This book's audio must be converted to a format TextMouth plays. TextMouth is converting it now. Try again when that finishes."
-        )
+        XCTAssertEqual(reader.lastAnnouncement, "Converting this book's audio. The book starts when that finishes.")
+        reader.pause()
         XCTAssertTrue(world.library.oggConversion.isConverting(book.id))
 
         let converted = await eventually(timeout: 30) {

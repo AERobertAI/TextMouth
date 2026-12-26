@@ -184,6 +184,13 @@ final class FeedDownloadManager {
         let itemID: FeedItem.ID
         var origin: Origin
         var opensWhenDone: Bool
+
+        /// Whether it is for the item `itemID` of the feed `feedID`, whoever
+        /// asked for it: an item's ID is its feed's own, and says nothing
+        /// without it.
+        func matches(feedID: UUID, itemID: FeedItem.ID) -> Bool {
+            self.feedID == feedID && self.itemID == itemID
+        }
     }
 
     /// Where the manager keeps its files, and what it asks of the disk.
@@ -303,7 +310,7 @@ final class FeedDownloadManager {
               let item = store.record(of: feedID)?.item(itemID), item.deletedDate == nil else { return }
         // However it goes, the downloads' progress hears the queue (FR10).
         defer { publishQueue() }
-        putOff.removeAll { $0.feedID == feedID && $0.itemID == itemID }
+        putOff.removeAll { $0.matches(feedID: feedID, itemID: itemID) }
         if let bookID = item.state.bookID, library()?.feedBook(withID: bookID) != nil {
             if opening {
                 library()?.openFeedBook(bookID)
@@ -316,7 +323,7 @@ final class FeedDownloadManager {
         // ended, which would lose the new ask as it ends: that ask is queued
         // afresh below, as for an item not under way, and the stopped
         // download, ending, leaves the item to it (`run(_:)`).
-        if var running = current, running.feedID == feedID, running.itemID == itemID, currentTask?.isCancelled != true {
+        if var running = current, running.matches(feedID: feedID, itemID: itemID), currentTask?.isCancelled != true {
             running.opensWhenDone = running.opensWhenDone || opening
             if origin == .listener {
                 running.origin = .listener
@@ -328,7 +335,7 @@ final class FeedDownloadManager {
         // Opening an item, or going on to it, puts it ahead of the queue.
         let goesFirst = opening || startingNext
         var keptPlace: Int?
-        if let waiting = queue.firstIndex(where: { $0.feedID == feedID && $0.itemID == itemID }) {
+        if let waiting = queue.firstIndex(where: { $0.matches(feedID: feedID, itemID: itemID) }) {
             request.opensWhenDone = request.opensWhenDone || queue[waiting].opensWhenDone
             request.origin = origin == .listener ? .listener : queue[waiting].origin
             queue.remove(at: waiting)
@@ -372,16 +379,16 @@ final class FeedDownloadManager {
     /// - Returns: Whether the download stopped, or finishes all the same.
     @discardableResult
     func cancel(_ itemID: FeedItem.ID, of feedID: UUID) -> CancelOutcome {
-        if isAddingToLibrary, current?.feedID == feedID, current?.itemID == itemID {
+        if isAddingToLibrary, current?.matches(feedID: feedID, itemID: itemID) == true {
             return .finishing
         }
         defer { publishQueue() }
-        putOff.removeAll { $0.feedID == feedID && $0.itemID == itemID }
-        if let waiting = queue.firstIndex(where: { $0.feedID == feedID && $0.itemID == itemID }) {
+        putOff.removeAll { $0.matches(feedID: feedID, itemID: itemID) }
+        if let waiting = queue.firstIndex(where: { $0.matches(feedID: feedID, itemID: itemID) }) {
             let request = queue.remove(at: waiting)
             store.updateItem(itemID, of: feedID) { $0.state = .notDownloaded }
             announceCancelled([request])
-        } else if current?.feedID == feedID, current?.itemID == itemID {
+        } else if current?.matches(feedID: feedID, itemID: itemID) == true {
             // Announced where its task ends (`run(_:)`), unless its item is
             // asked for again before then.
             currentTask?.cancel()
@@ -558,14 +565,14 @@ final class FeedDownloadManager {
 
     /// Whether the item `itemID` waits in the queue or downloads.
     func isDownloading(_ itemID: FeedItem.ID, of feedID: UUID) -> Bool {
-        (current?.feedID == feedID && current?.itemID == itemID)
-            || queue.contains { $0.feedID == feedID && $0.itemID == itemID }
+        current?.matches(feedID: feedID, itemID: itemID) == true
+            || queue.contains { $0.matches(feedID: feedID, itemID: itemID) }
     }
 
     /// Whether the item `itemID`'s download was put off by a network with
     /// data limits, waiting for a refresh to reach one without them (FR11).
     func isPutOff(_ itemID: FeedItem.ID, of feedID: UUID) -> Bool {
-        putOff.contains { $0.feedID == feedID && $0.itemID == itemID }
+        putOff.contains { $0.matches(feedID: feedID, itemID: itemID) }
     }
 
     /// Stops every download of the feed `feedID` for good, as Delete Feed…
@@ -725,7 +732,7 @@ final class FeedDownloadManager {
                 DiagnosticLog.trace(.feeds, "a download under way stopped for quitting, keeping its place")
                 return .stopped
             }
-            if queue.contains(where: { $0.feedID == request.feedID && $0.itemID == request.itemID }) {
+            if queue.contains(where: { $0.matches(feedID: request.feedID, itemID: request.itemID) }) {
                 // Asked for again while it stopped, its task cancelled
                 // (`download(_:of:origin:opening:startingNext:)`): the new
                 // request waits in the queue and speaks for itself, so this
@@ -959,7 +966,9 @@ final class FeedDownloadManager {
     /// Runs `importBook` on the import queue as storage work and, before that
     /// work ends, adds its book to the library and marks the item downloaded
     /// on the main actor, as every import adds its book. The downloads'
-    /// progress says the book is being added (FR10). `restoringKeptPackage`
+    /// progress says the book is being added (FR10). What the import could
+    /// not read of it is told once it is listed, without an alert, since
+    /// downloads come in unasked (B186). `restoringKeptPackage`
     /// says whether the import restores the item's kept package, holding
     /// what was kept for the listener (`FeedEpisodeImporter.restoresKeptPackage(_:)`).
     private func importAndCommit(
@@ -976,8 +985,11 @@ final class FeedDownloadManager {
                     do {
                         let book = try boundary.perform(.importing) { _ -> Book in
                             let imported = try importBook()
+                            let missing = imported.missingFromDownload
                             let listed = DispatchQueue.main.sync {
-                                self.commit(imported.book, for: request, restoredKeptPackage: restoringKeptPackage)
+                                let listed = self.commit(imported.book, for: request, restoredKeptPackage: restoringKeptPackage)
+                                if listed, let missing { self.library()?.tellOfImport(missing) }
+                                return listed
                             }
                             // Its item was deleted while it imported: the
                             // download ends as if stopped.
@@ -1065,7 +1077,7 @@ final class FeedDownloadManager {
     /// same item's, which asking again while it ran may have made the
     /// listener's, or one that opens when done; otherwise as it was asked.
     private func latest(_ request: Request) -> Request {
-        guard let current, current.feedID == request.feedID, current.itemID == request.itemID else { return request }
+        guard let current, current.matches(feedID: request.feedID, itemID: request.itemID) else { return request }
         return current
     }
 

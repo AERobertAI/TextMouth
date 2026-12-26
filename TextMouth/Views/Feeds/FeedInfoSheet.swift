@@ -306,6 +306,8 @@ struct FeedInfoSheet: View {
         .padding()
         .frame(width: 520, height: 600)
         .navigationTitle(FeedWording.feedInfoTitle)
+        // From a number field too, it closes the New Folder fields first.
+        .escapeInFieldsPressesCancel()
         .alert(confirmation?.title ?? "", isPresented: isConfirming, presenting: confirmation) { confirmation in
             Button(confirmation.confirmTitle, role: .destructive) {
                 confirmed(confirmation)

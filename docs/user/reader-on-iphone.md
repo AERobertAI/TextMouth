@@ -22,7 +22,7 @@ If you start at Back and swipe past the title, VoiceOver passes these, one swipe
 - Go To, Return, and Book Actions.
 - Previous in Folder and Next in Folder.
 - Previous in Reading List and Next in Reading List, only for a book opened from the Reading List.
-- Show text as, the last button.
+- Show text as, and after it Show text by while formatted text shows a book with page numbers.
 - Only while the file of the book isn't on this iPhone: "This book's file isn't on this iPhone" and what follows from it (see [A text book without its file](syncing-your-library.md#a-text-book-without-its-file)).
 
 Swipe up on Play for Skip forward or down for Skip backward.
@@ -156,11 +156,12 @@ When the editor closes, VoiceOver's focus returns to where you opened it: Book A
   The iPhone has one editor, so there is nothing to choose.
 
 ## Show text as
-<!-- id: iphone-reader-show-text-as; keys: Formatted text, Plain text, Hidden, web view, paragraph, Go to Spoken Passage, page language; src: TextMouth/Phone/PhoneReaderModel.swift, TextMouth/Phone/PhoneReaderControls.swift, TextMouth/Models/BookContentMode.swift, TextMouth/Models/BookContentWording.swift, TextMouth/Platform/iOS/Views/Reader/PhoneFormattedTextView.swift, TextMouth/Platform/iOS/Views/Reader/PhoneReaderView.swift, TextMouth/Services/FormattedText/FormattedTextFollowPolicy.swift; status: planned; issues: FR95 -->
+<!-- id: iphone-reader-show-text-as; keys: Formatted text, Plain text, Hidden, web view, paragraph, Go to Spoken Passage, page language; src: TextMouth/Phone/PhoneReaderModel.swift, TextMouth/Phone/PhoneReaderControls.swift, TextMouth/Models/BookContentMode.swift, TextMouth/Models/BookContentWording.swift, TextMouth/Platform/iOS/Views/Reader/PhoneFormattedTextView.swift, TextMouth/Platform/iOS/Views/Reader/PhoneReaderView.swift, TextMouth/Services/FormattedText/FormattedTextFollowPolicy.swift -->
 
-Show text as is the last button on the screen, after the buttons that move to another book.
+Show text as is after the buttons that move to another book, and is the last button on the screen unless Show text by follows it.
 VoiceOver reads it as "Show text as, Plain text, button", and each double tap changes the value to the next of three: Plain text, Formatted text, Hidden, and back to Plain text.
 Its choice is kept on this iPhone, not synced, and it is the same for every book.
+Show text by, after it, has formatted text show one page of a book at a time (see [One page at a time](reader-pages.md#one-page-at-a-time-in-formatted-text)).
 Plain text, until you choose, is the text described under Book content above.
 
 - Formatted text takes Book content's place, at the same height.
@@ -178,7 +179,7 @@ Plain text, until you choose, is the text described under Book content above.
   Without VoiceOver, tap a paragraph twice within 0.4 seconds.
 - Go to Spoken Passage, in Book Actions, scrolls the text to the paragraph being spoken and puts VoiceOver on it.
   In plain text or Hidden it says "Go to Spoken Passage works in formatted text."
-  Nothing else moves VoiceOver.
+  With VoiceOver in the text, a skip or heading key and Go to Page [take it along](reader-windows.md#formatted-text-following-the-speech).
 - An audiobook has no text to format: Show text as stays, and pressing it says "Plain text".
 - While a book is loading, or locked behind a password, the plain text's words stand in place of formatted text.
 - If the page can't be shown, it says "Formatted text can't be shown." under Book content, and if its highlight can't follow the speech in a chapter, "Formatted text can't follow the speech in this chapter."
@@ -193,7 +194,7 @@ Formatted text shows how the chapter is laid out as well as its paragraphs, head
 The words are the same as in Plain text, and so are the speech and the highlight that follows it.
 
 - A list is shown as a list, and a list inside a list inside it.
-  A numbered list keeps its own numbers, even in a part of a long chapter that begins partway through the list.
+  A numbered list keeps its own numbers, also one that starts past 1, counts backwards, or skips numbers, and even in a part of a long chapter that begins partway through the list.
 - A table shows its cells without the commas that [new books](reads-pages-and-limits.md#tables) speak between them.
   Its first row is the headers of its columns, which each cell below belongs to.
   A cell that takes more than one column or row covers them, and a cell with no words is empty.
@@ -260,7 +261,7 @@ The words read aloud and the highlight are as in plain text.
 - A picture with no description is called "Picture"; one the book marks as decoration is passed over.
 - A footnote's link says "Footnote 3".
 - A link to another place in the book, such as a contents page's entry or a footnote, moves the text and VoiceOver there, and the speech stays where it was.
-  Return, after Go To ("Return to previous reading position"), brings the text and VoiceOver back to the link.
+  Return, after Go To ("Return to previous reading position"), or Command-Left Bracket on a hardware keyboard, brings the text and VoiceOver back to the link.
 - The book's text follows the iPhone's text size, unless the book's style fixes the size of its text.
 - Use the book's style, under Reading in Settings, turns the publisher's fonts, colors, and layout off, and the text then takes the iPhone's text size in any book.
   In Dark Mode the book's page keeps the book's colors, which are usually dark text on a light page; with the switch off, the text takes the system's colors, as TextMouth's own page does.
@@ -286,6 +287,8 @@ Where Am I? on a playing book adds no mark, since the book plays on as the annou
   It never brings VoiceOver into the text from outside it, and once VoiceOver leaves the text nothing brings it back.
 - With Play from VoiceOver's place on, the book paused, and VoiceOver on a paragraph of the formatted text, VoiceOver's two-finger double tap plays from the start of that paragraph.
   On the paragraph where the speech stopped, it plays on from where it stopped.
+  So it does after a swipe to a heading, or to a paragraph with a link, picture, page number or line break in it: the iPhone doesn't tell TextMouth of those, but a double tap there plays from it.
+  With the setting on, a paragraph with words in italics or bold is one item for VoiceOver, not several.
   Anywhere else it plays or pauses as it always does, and while the book plays it pauses it.
   The Play button, the lock screen, and a headphone's button play as before, from where the speech stopped.
 
@@ -295,12 +298,11 @@ VoiceOver reads each as "Previous part, button", and a double tap shows the part
 After Next part, VoiceOver is on the new part's first paragraph.
 After Previous part, it is on the new part's last paragraph, so you read on backward.
 The text then holds still, as it does for your own scroll, while VoiceOver is in the part and for 5 seconds after, and goes back to the speech after that.
-A chapter just over the limit can end in a short last part.
 
 Today's limits:
-- The "Current location" at a pause was heard in a test in the simulator, not yet on a phone.
-  Moving the book to another paragraph while it is paused, with a skip or Go To, moves the mark too, and whether VoiceOver says it again then has not been heard.
-- Tried only in the simulator, with Xcode's VoiceOver service, which cannot press a paragraph or a part button or make the two-finger double tap, so these are still to be checked by hand on a phone:
+- The "Current location" at a pause was heard in the simulator, not yet on a phone.
+  A skip or Go To in a paused book moves the mark too; whether VoiceOver says it again then has not been heard.
+- A test in the simulator cannot press a paragraph or a part button or make the two-finger double tap, so these are still to be checked on a phone:
   - a double tap on a paragraph playing from it;
   - a two-finger double tap from inside the text with Play from VoiceOver's place on;
   - a double tap on Next part putting VoiceOver on the new part's first paragraph;

@@ -414,6 +414,8 @@ struct JumpFieldPanel: View {
         .padding(.vertical, 6)
         .background(Color.secondary.opacity(0.05))
         .keepsWindowKeys(KeyBinding.buttonKeys)
+        // The keyboard is in the field from the start.
+        .escapeInFieldsPressesCancel()
         .onAppear {
             openingText = startingText()
             text = openingText

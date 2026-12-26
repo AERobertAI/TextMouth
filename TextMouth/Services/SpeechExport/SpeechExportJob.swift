@@ -389,7 +389,8 @@ extension SpeechExportJob {
         /// `voiceIdentifier`, with what `environment` provides.
         ///
         /// The store's key covers the book, the voice, the speed, the pitch,
-        /// and each section as its title then its texts, so kept chapters are
+        /// each section as its title then its texts, and the sound before
+        /// pictures' descriptions where there are any, so kept chapters are
         /// used again only by an export that would speak them alike. The
         /// format is not in it: an export asked again in another format goes
         /// on from the chapters kept.
@@ -411,11 +412,20 @@ extension SpeechExportJob {
                     voiceIdentifier: voiceIdentifier,
                     wordsPerMinute: request.voice.wordsPerMinute,
                     pitch: request.voice.pitch,
-                    sections: sections.map { [$0.title] + $0.texts }
+                    sections: sections.map { [$0.title] + $0.texts } + Self.pictureNoteKey(of: request, sections: sections)
                 )
             )
             synthesizer = environment.synthesizer
             self.cancellation = cancellation
+        }
+
+        /// The sound before pictures' descriptions as one more section of
+        /// the store's key; none for a book in which no sound is heard,
+        /// whose key is what it was.
+        private static func pictureNoteKey(of request: SpeechExportRequest, sections: [SpeechExportSection]) -> [[String]] {
+            guard let note = request.preparation.pictureNote,
+                  sections.contains(where: { $0.texts.contains(where: PictureNoteMark.isIn) }) else { return [] }
+            return [[note.name, String(note.volume)]]
         }
 
         /// How the chapters share the export's speech, for its progress: each
@@ -466,6 +476,7 @@ extension SpeechExportJob {
                 to: store.partURL(index),
                 synthesizer: synthesizer,
                 cancellation: cancellation,
+                pictureNote: request.preparation.pictureNote,
                 framesWritten: framesWritten
             )
             try store.finishChapter(index)

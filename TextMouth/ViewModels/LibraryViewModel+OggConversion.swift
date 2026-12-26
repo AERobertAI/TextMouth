@@ -44,8 +44,17 @@ enum OggBookConversionResult: Equatable, Sendable {
     /// converted ones now. `notice` tells the listener, as an import does, of
     /// sound that could not be decoded; nil when all of it was.
     case converted(tracks: Int, notice: String? = nil)
-    /// The book was left as it was, for a later launch or its next Play.
+    /// The book waits for a later launch or its next Play, as it was, unless
+    /// some of its files were converted before another failed (FU107).
     case waiting(OggConversionWait)
+    /// The conversion was cancelled, and the book left as it was (FR118).
+    case cancelled
+
+    /// Whether files of the book were converted.
+    var isConverted: Bool {
+        if case .converted = self { return true }
+        return false
+    }
 }
 
 /// Why a book's audio can't be opened now: a file of it must be converted
@@ -57,15 +66,11 @@ enum AudioConversionNeeded: LocalizedError, LogDescribing {
     case underWay
     /// The conversion begins now, since the audio was asked for.
     case begun
-    /// The conversion failed since this launch: it is not tried again before
-    /// the next one.
-    case failed
 
     var errorDescription: String? {
         switch self {
         case .underWay: return ReaderOggWording.beingConverted
         case .begun: return ReaderOggWording.needsConverting
-        case .failed: return ReaderOggWording.conversionFailed
         }
     }
 
@@ -73,7 +78,6 @@ enum AudioConversionNeeded: LocalizedError, LogDescribing {
         switch self {
         case .underWay: return "its audio is being converted" // l10n: no (debug log text)
         case .begun: return "its audio must be converted first, which begins now" // l10n: no (debug log text)
-        case .failed: return "its audio must be converted first, which failed since this launch" // l10n: no (debug log text)
         }
     }
 }
@@ -86,6 +90,40 @@ enum OggConversionWording {
     static func ready(title: String) -> String {
         // Translators: What VoiceOver hears once a book's audio, which the person tried to play, has been converted to a format TextMouth plays. %@ is the book's title.
         InterfaceText.line("oggConversion.ready", "“\(title)” is ready to play.")
+    }
+
+    /// Said once the conversion of the book titled `title` was cancelled.
+    static func cancelled(title: String) -> String {
+        // Translators: What VoiceOver hears once the person cancelled the conversion of a book's audio to a format TextMouth plays. %@ is the book's title.
+        InterfaceText.line("oggConversion.cancelled", "Conversion cancelled. “\(title)” is unchanged.")
+    }
+
+    /// Said once the conversion of the book titled `title` was stopped from
+    /// outside TextMouth: by iOS, or by the listener's Cancel on the lock
+    /// screen, which TextMouth can't tell apart, so it names neither (FU110).
+    static func stoppedBySystem(title: String) -> String {
+        // Translators: What VoiceOver hears once the conversion of a book's audio to a format TextMouth plays was stopped from the lock screen, by the person or by the iPhone. %@ is the book's title.
+        InterfaceText.line("oggConversion.stoppedBySystem", "The conversion of the audio of “\(title)” was stopped. The book is unchanged.")
+    }
+
+    /// Said as TextMouth runs again, once it could not for a while and the
+    /// conversion of the book titled `title` stood still with it, as on a Mac
+    /// asleep or an iPhone with another app in front.
+    static func stoodStill(title: String) -> String {
+        // Translators: What VoiceOver hears when TextMouth runs again after the device had it pause, as on a Mac that slept or an iPhone that showed another app, while it converted a book's audio. The book, which the person had tried to play, won't start by itself any more. %@ is the book's title.
+        InterfaceText.line("oggConversion.stoodStill", "TextMouth was paused, and so was the conversion of “\(title)”. It goes on now, but the book won't start by itself.")
+    }
+
+    /// What a reader shows while its book waits for another's conversion.
+    static var inLine: String {
+        // Translators: Shown in place of the percent done while a book waits for another book's audio to be converted to a format TextMouth plays.
+        InterfaceText.line("oggConversion.inLine", "Waiting for another conversion to finish")
+    }
+
+    /// What VoiceOver says the Cancel button of a conversion does.
+    static var cancelHint: String {
+        // Translators: VoiceOver hint of the Cancel button shown while a book's audio is converted to a format TextMouth plays.
+        InterfaceText.line("oggConversion.cancelHint", "Stops converting this book's audio and leaves the book as it was.")
     }
 
     /// The alert's title.
@@ -141,10 +179,12 @@ extension LibraryViewModel {
     /// single Ogg file, or a DAISY package's audio. The books convert one at
     /// a time, off the main thread, each committed on its own
     /// (`convertOggBookAudio(ofBook:holding:access:)`), while the Library window's
-    /// overlay shows how far the book under way has got. A book that waits,
-    /// for the cloud or for disk space, leaves the pass to be made again at
-    /// the next launch; it is recorded as made only once nothing waits. The
-    /// books that wait for space are named in one alert.
+    /// overlay shows how far the book under way has got. Each book takes its
+    /// place in line as the one before it ends, so a book somebody wants to
+    /// play goes ahead of the rest. A book that waits, for the cloud or for
+    /// disk space, leaves the pass to be made again at the next launch, and
+    /// so does Cancel, which ends it; it is recorded as made only once
+    /// nothing waits. The books that wait for space are named in one alert.
     /// - Parameters:
     ///   - preferences: Where the pass is recorded as made.
     ///   - access: How the pass reaches the books' files (FR02).
@@ -161,80 +201,166 @@ extension LibraryViewModel {
             return
         }
         let bookIDs = library.books.filter { $0.format.isAudio && !$0.tmbDirectoryName.isEmpty }.map(\.id)
-        oggConversion.enqueue { [weak self] in
-            guard let self else { return }
-            var outcome = OggConversionOutcome()
-            var waitingForSpace: [(title: String, needed: Int64)] = []
-            for bookID in bookIDs {
-                switch await self.convertOggBookAudio(ofBook: bookID, access: access) {
-                case .noOggAudio:
-                    break
-                case let .converted(_, notice):
-                    outcome.converted += 1
-                    if let notice, let title = self.bookByID(bookID)?.title { self.presentAlert(notice, title: title) }
-                case let .waiting(wait):
-                    outcome.waiting += 1
-                    if case let .space(needed, _) = wait, let title = self.bookByID(bookID)?.title {
-                        waitingForSpace.append((title, needed))
-                    }
-                }
+        convertNextBook(of: OggConversionPass(bookIDs: bookIDs[...], access: access) { [weak self] pass in
+            if !pass.waitingForSpace.isEmpty {
+                self?.presentAlert(OggConversionWording.notEnoughSpace(pass.waitingForSpace), title: OggConversionWording.notEnoughSpaceTitle)
             }
-            if !waitingForSpace.isEmpty {
-                self.presentAlert(OggConversionWording.notEnoughSpace(waitingForSpace), title: OggConversionWording.notEnoughSpaceTitle)
-            }
-            if outcome.waiting == 0 {
+            if pass.outcome.waiting == 0 {
                 preferences.set(Self.oggAudioConvertedVersion, forKey: key)
             }
-            completion?(outcome)
+            completion?(pass.outcome)
+        })
+    }
+
+    /// How far the one-time conversion has come.
+    private struct OggConversionPass {
+        /// The books it has not looked at yet.
+        var bookIDs: ArraySlice<UUID>
+        let access: MaintenanceFileAccess
+        var outcome = OggConversionOutcome()
+        /// The books that wait for disk space, and the bytes each needs free.
+        var waitingForSpace: [(title: String, needed: Int64)] = []
+        /// Told once no book is left.
+        let ended: @MainActor (OggConversionPass) -> Void
+    }
+
+    /// Puts the next book of `pass` in line, and the one after it once that
+    /// has ended, until none is left or one is cancelled.
+    private func convertNextBook(of pass: OggConversionPass) {
+        guard let bookID = pass.bookIDs.first else { return pass.ended(pass) }
+        oggConversion.enqueue(bookID: bookID, asked: false) { [weak self] in
+            await self?.convertOggBookAudio(ofBook: bookID, access: pass.access) ?? .cancelled
+        } then: { [weak self] result in
+            guard let self else { return }
+            var pass = pass
+            pass.bookIDs.removeFirst()
+            let title = self.bookByID(bookID)?.title
+            switch result {
+            case .noOggAudio:
+                break
+            case let .converted(_, notice):
+                pass.outcome.converted += 1
+                if let notice, let title { self.presentAlert(notice, title: title) }
+            case let .waiting(wait):
+                pass.outcome.waiting += 1
+                if case let .space(needed, _) = wait, let title { pass.waitingForSpace.append((title, needed)) }
+            case .cancelled:
+                // This book and those left wait for the next launch.
+                pass.outcome.waiting += 1 + pass.bookIDs.count
+                pass.bookIDs = []
+            }
+            self.convertNextBook(of: pass)
         }
     }
 
     /// Converts every file of the book `bookID` that no reader may open, as
     /// soon as the conversions before it end, as is asked when one is found
     /// just before it would be opened (B06, B88): from now until then, the
-    /// book counts as converting, so its reader refuses to play it. A book
-    /// already converting or in line is left in its place, and one whose
-    /// conversion failed waits for the next launch. A book that moved or
-    /// changed meanwhile is converted once more, as it is then. Whoever tried
-    /// to open the book is told how this ends, however it does: aloud once it
-    /// can be played, and in an alert when it can't.
+    /// book counts as converting, so its reader doesn't play it. A book
+    /// already asked for is left in its place. One whose conversion failed or
+    /// was cancelled before is tried again. A book that moved or changed
+    /// meanwhile is converted once more, as it is then.
+    ///
+    /// The reader whose Play waits for the book is told how this ends
+    /// (`OggConversionProgress.wait(for:until:)`), and starts the book or
+    /// tells the listener why it can't. When none waits any more, the
+    /// listener is told here: aloud once the book can be played, and in an
+    /// alert when it can't.
     func requestOggConversion(ofBook bookID: UUID, access: MaintenanceFileAccess = .live) {
-        guard !oggConversion.isConverting(bookID), !oggConversion.hasFailed(bookID) else { return }
+        guard !oggConversion.isAskedFor(bookID) else { return }
         oggConversion.enqueue(bookID: bookID) { [weak self] in
-            guard let self else { return }
             var result = OggBookConversionResult.waiting(.bookChanged)
             for _ in 1...2 where result == .waiting(.bookChanged) {
+                guard let self, !Task.isCancelled else { break }
                 result = await self.convertOggBookAudio(
                     ofBook: bookID, holding: ImportAudioConverter.mustBeConverted, access: access
                 )
             }
-            guard let title = self.bookByID(bookID)?.title else { return }
-            let ready = OggConversionWording.ready(title: title)
-            switch result {
-            case .converted(_, notice: nil), .noOggAudio:
-                // With nothing to convert, what had to be is gone or replaced.
-                VoiceOverAnnouncer.announceProgress(ready, priority: .high)
-            case let .converted(_, notice?):
+            return result
+        } then: { [weak self] result in
+            // Whoever cancelled it told the reader and the listener then
+            // (`cancelConversion(ofBook:saying:)`). A reader that waits now
+            // was asked to play since, and waits for the next conversion.
+            guard let self, result != .cancelled else { return }
+            guard let title = self.bookByID(bookID)?.title else {
+                // The book was removed: a reader still open waits no more.
+                self.oggConversion.tellWaiting(for: bookID, .cancelled)
+                return
+            }
+            let ending = Self.ending(of: result, title: title)
+            if case .ready = ending { self.oggConversion.converted.send(bookID) }
+            guard !self.oggConversion.tellWaiting(for: bookID, ending) else { return }
+            switch ending {
+            case .ready(notice: nil):
+                self.tellOfImport(OggConversionWording.ready(title: title))
+            case let .ready(notice?):
                 // The alert says both: it would cut an announcement short.
-                self.presentAlert([ready, notice].joined(separator: " "), title: title)
-            case let .waiting(.space(needed, _)):
-                self.presentAlert(OggConversionWording.notEnoughSpace([(title, needed)]), title: OggConversionWording.notEnoughSpaceTitle)
-            case .waiting(.inCloud):
-                self.presentAlert(ReaderCloudWording.partNotOnThisMac(title: title), title: title)
-            case .waiting(.failed), .waiting(.bookChanged):
-                // As the words say, it isn't tried again before the next launch.
-                self.oggConversion.markFailed(bookID)
-                self.presentAlert(ReaderOggWording.conversionFailed, title: title)
+                self.presentAlert(SentenceWording.joined([OggConversionWording.ready(title: title), notice]), title: title)
+            case let .failed(alertTitle, message):
+                self.presentAlert(message, title: alertTitle)
+            case .cancelled, .stoodStill:
+                // Whoever cancelled it is told by `cancelConversion(ofBook:saying:)`.
+                break
             }
         }
     }
 
+    /// What `result`, of the conversion of the book titled `title`, means to
+    /// somebody who wants to open the book.
+    private static func ending(of result: OggBookConversionResult, title: String) -> AudioConversionEnding {
+        switch result {
+        case let .converted(_, notice):
+            return .ready(notice: notice)
+        case .noOggAudio:
+            // What had to be converted is gone or replaced.
+            return .ready(notice: nil)
+        case .cancelled:
+            return .cancelled
+        case let .waiting(.space(needed, _)):
+            return .failed(title: OggConversionWording.notEnoughSpaceTitle, message: OggConversionWording.notEnoughSpace([(title, needed)]))
+        case .waiting(.inCloud):
+            return .failed(title: title, message: ReaderCloudWording.partNotOnThisMac(title: title))
+        case .waiting(.failed), .waiting(.bookChanged):
+            return .failed(title: title, message: ReaderOggWording.conversionFailed)
+        }
+    }
+
+    /// Cancels the conversion of the book `bookID`, under way or in line, as
+    /// its Cancel buttons do (FR118): the reader that waits for it stops
+    /// waiting at once, and the listener hears that the book is unchanged,
+    /// once that is certain. One that has come as far as the book's own files
+    /// is finished instead, and says so as any other does, or that it failed,
+    /// when only some of them are converted (FU107). The next Play converts
+    /// what is left.
+    /// - Parameter words: What the listener hears, given the book's title.
+    func cancelConversion(
+        ofBook bookID: UUID,
+        saying words: @escaping (_ title: String) -> String = OggConversionWording.cancelled(title:)
+    ) {
+        // A book removed meanwhile is known by the conversion alone.
+        let underWay = oggConversion.underWay.flatMap { $0.id == bookID ? $0.title : nil }
+        guard let title = bookByID(bookID)?.title ?? underWay else { return }
+        let isUnchanged = oggConversion.cancel(bookID)
+        oggConversion.tellWaiting(for: bookID, .cancelled)
+        Task {
+            // Played again meanwhile, it is converted anew, as Play said.
+            guard await isUnchanged.value, !oggConversion.isAskedFor(bookID) else { return }
+            VoiceOverAnnouncer.announceAfterReaderCloses(words(title), from: nil)
+        }
+    }
+
+    /// Cancels the conversion under way, whichever book's it is, as the
+    /// Library's Cancel does.
+    func cancelConversionUnderWay() {
+        guard let book = oggConversion.underWay else { return }
+        cancelConversion(ofBook: book.id)
+    }
+
     /// Where the conversion of the book `bookID` stands, now that a file of
     /// it was found that no reader may open: it is asked for, unless it is
-    /// under way or failed since this launch.
+    /// already.
     func askForConversion(ofBook bookID: UUID) -> AudioConversionNeeded {
-        if oggConversion.isConverting(bookID) { return .underWay }
-        if oggConversion.hasFailed(bookID) { return .failed }
+        if oggConversion.isAskedFor(bookID) { return .underWay }
         requestOggConversion(ofBook: bookID)
         return .begun
     }
@@ -273,7 +399,8 @@ extension LibraryViewModel {
     /// (`retireSources(of:from:book:)`). A single file's book takes the .m4a
     /// as its file, as a save in the audio editor does. A conversion stopped
     /// before the commit leaves the book as it was, and the files it left are
-    /// removed when the book is converted again.
+    /// removed when the book is converted again; what a stop during the commit
+    /// leaves is settled at the next launch (`AudioConversionJournal`).
     ///
     /// A file with one of MPEG-4's names keeps it instead (B88): its
     /// converted file takes its place, so nothing about the book changes
@@ -293,6 +420,7 @@ extension LibraryViewModel {
         // first (FR46), so no file going is read or written.
         await booksBeingFreed.waitUntilFreed([bookID])
         guard let book = bookByID(bookID), book.format.isAudio, !book.tmbDirectoryName.isEmpty else { return .noOggAudio }
+        settleStoppedConversions(ofBook: bookID, access: access)
         let started = Date()
         let search = await OffMainWork.run { Self.oggFiles(of: book, holding: mustConvert, access: access) }
         guard let search else { return await wait(.inCloud, for: book) }
@@ -321,12 +449,20 @@ extension LibraryViewModel {
             return await wait(.space(needed: needed, free: free), for: book)
         }
 
+        guard !Task.isCancelled else { return .cancelled }
         oggConversion.begin(bookID: bookID, title: book.title, tracks: found.count)
-        defer { oggConversion.end(bookID: bookID) }
+        let following = followConversion(of: found, expecting: needed - ArchiveLimits.standard.freeSpaceReserve)
+        var isConverted = false
+        defer {
+            following.cancel()
+            // What came of this book is told next, in its own words.
+            endWaitIfConversionStoodStill(endOf: bookID)
+            oggConversion.end(bookID: bookID, isConverted: isConverted)
+        }
         let progress = oggConversion
-        let stamps = await OffMainWork.run { () -> [FileStamp?] in
+        let stamps = await OffMainWork.run { () -> [URL: FileStamp] in
             ImportAudioConverter.removeLeftovers(in: container)
-            return keepingNames.map { FileStamp(of: $0) }
+            return found.reduce(into: [:]) { $0[$1] = FileStamp(of: $1) }
         }
         var renamed: [ImportAudioConverter.Conversion] = []
         var replaced: [ImportAudioConverter.Conversion] = []
@@ -342,16 +478,32 @@ extension LibraryViewModel {
             // The files these were made from go next, and may be the only copies.
             let made = renamed + replaced
             try await OffMainWork.runThrowing { for conversion in made { try SavedFile.flushToDisk(conversion.converted) } }
+            // The last moment to cancel: what follows changes the book, and is finished.
+            try Task.checkCancellation()
         } catch {
             ImportAudioConverter.discard(renamed + replaced)
+            guard !Task.isCancelled else {
+                DiagnosticLog.event(.storage, "OGG_CONVERSION_CANCELLED: \(book.title)")
+                return .cancelled
+            }
             return await wait(.failed(Self.loggable(error)), for: book)
         }
 
+        // What replaced a file meanwhile was not converted, and must not go.
+        guard await OffMainWork.run({ Self.areUnchanged(found, since: stamps) }) else {
+            ImportAudioConverter.discard(renamed + replaced)
+            return await wait(.bookChanged, for: book)
+        }
         var committed = OggBookConversionResult.noOggAudio
         if !renamed.isEmpty {
+            // Noted until only one of each two files is left: TextMouth may end before that (FU107).
+            let journal = await OffMainWork.run { [renamed] in AudioConversionJournal.begin(for: bookID, renamed, in: container) }
             committed = isFolder
                 ? await commitConvertedTracks(renamed, of: book, folder: bookURL)
                 : await commitConvertedFile(renamed, of: book)
+            await OffMainWork.run { journal?.finishIfDone(in: container) }
+            // The files that keep their names may still fail (FU107).
+            if committed.isConverted { oggConversion.noteChange(of: bookID) }
         }
         if case .waiting = committed {
             ImportAudioConverter.discard(replaced)
@@ -359,6 +511,7 @@ extension LibraryViewModel {
             committed = await commitReplacements(replaced, of: book, in: container, unchangedSince: stamps)
         }
         if case let .waiting(wait) = committed { return await self.wait(wait, for: book) }
+        isConverted = true
         let conversions = renamed + replaced
         let before = conversions.reduce(0) { $0 + $1.bytesBefore }
         let after = conversions.reduce(0) { $0 + $1.bytesAfter }
@@ -368,7 +521,63 @@ extension LibraryViewModel {
                 + String(format: "%.1f", Date().timeIntervalSince(started) / 60)
                 + " minute(s), \(before) bytes before, \(after) bytes after"
         )
-        return .converted(tracks: conversions.count, notice: FileImportService.partlyDecodedNotice(of: conversions))
+        return .converted(tracks: conversions.count, notice: Self.notice(of: conversions, isEpisode: book.feedLink != nil))
+    }
+
+    /// What the listener is told of `conversions`, a book's files: which lack
+    /// sound, and that their originals stay in the package
+    /// (`originalsToKeep(of:)`), which a feed's episode's don't. Nil when all
+    /// have all of theirs.
+    private static func notice(of conversions: [ImportAudioConverter.Conversion], isEpisode: Bool) -> String? {
+        guard let lost = FileImportService.partlyDecodedNotice(of: conversions) else { return nil }
+        return isEpisode ? lost : SentenceWording.joined([lost, FFmpegImportWording.originalKeptInBook])
+    }
+
+    /// Whether each of `files` has the size and time that `stamps` gives it.
+    nonisolated private static func areUnchanged(_ files: [URL], since stamps: [URL: FileStamp]) -> Bool {
+        files.allSatisfy { FileStamp(of: $0) == stamps[$0] }
+    }
+
+    /// Follows the conversion under way of `sources`, the files of a book,
+    /// until it is cancelled: every few seconds, how much of the `expected`
+    /// bytes is written, without which a book of one long file would show
+    /// nothing until its end, and whether TextMouth stood still meanwhile.
+    private func followConversion(of sources: [URL], expecting expected: Int64) -> Task<Void, Never> {
+        let progress = oggConversion
+        let folders = Set(sources.map { $0.deletingLastPathComponent() })
+        return Task { [weak self] in
+            while true {
+                try? await Task.sleep(for: progress.lookInterval)
+                guard !Task.isCancelled else { return }
+                self?.endWaitIfConversionStoodStill()
+                let written = await OffMainWork.run { Self.convertedBytes(in: folders) }
+                // The next book may be under way by now.
+                guard !Task.isCancelled else { return }
+                progress.reach(bytes: written, of: expected)
+            }
+        }
+    }
+
+    /// The bytes of the converted files that wait in `folders` under their
+    /// hidden names, whole or still being written.
+    nonisolated private static func convertedBytes(in folders: Set<URL>) -> Int64 {
+        folders.reduce(0) { total, folder in
+            let names = (try? FileManager.default.contentsOfDirectory(atPath: folder.path)) ?? []
+            return names.filter { $0.hasPrefix(".") && $0.hasSuffix(ImportAudioConverter.temporarySuffix) }.reduce(total) {
+                $0 + ImportAudioConverter.fileSize(of: folder.appendingPathComponent($1))
+            }
+        }
+    }
+
+    /// Ends the wait of the reader that waits when TextMouth could not run for
+    /// a while: its book doesn't start by itself any more, and the listener
+    /// hears so, unless the conversion of that very book, `endedBookID`, has
+    /// ended, which is told of by itself.
+    private func endWaitIfConversionStoodStill(endOf endedBookID: UUID? = nil) {
+        guard let bookID = oggConversion.endWaitIfItStoodStill(), let title = bookByID(bookID)?.title else { return }
+        DiagnosticLog.event(.storage, "OGG_CONVERSION_STOOD_STILL: \(title)")
+        guard bookID != endedBookID else { return }
+        tellOfImport(OggConversionWording.stoodStill(title: title))
     }
 
     /// Commits the converted tracks of `book`, a book of tracks in
@@ -421,14 +630,8 @@ extension LibraryViewModel {
         await OffMainWork.run {
             // Each on its own, so one that can't go keeps no other.
             for conversion in conversions {
-                let sources = [conversion.source, OwnAudioConverter.companion(of: conversion.source)].compactMap { file in
-                    file.flatMap { AudioEditPackage.path(of: $0, in: package) }
-                }
-                try? FileImportService.disposeOfSources(
-                    of: [conversion], from: base, inPackage: package, keepingOriginals: keepsOriginal(conversion)
-                )
-                StoreFetch.noteDeleted(
-                    sources, replacedBy: AudioEditPackage.path(of: conversion.converted, in: package) ?? "", in: package
+                try? FileImportService.retireSource(
+                    of: conversion, from: base, inPackage: package, keepingOriginal: keepsOriginal(conversion)
                 )
             }
         }
@@ -445,7 +648,7 @@ extension LibraryViewModel {
         _ conversions: [ImportAudioConverter.Conversion],
         of book: Book,
         in base: URL,
-        unchangedSince stamps: [FileStamp?]
+        unchangedSince stamps: [URL: FileStamp]
     ) async -> OggBookConversionResult {
         // The book may have moved or left the library while it converted.
         guard bookByID(book.id)?.filePath == book.filePath else {
@@ -454,7 +657,7 @@ extension LibraryViewModel {
         }
         let keepsOriginal = originalsToKeep(of: book)
         do {
-            let text = try await OffMainWork.runThrowing {
+            let (text, failure) = try await OffMainWork.runThrowing {
                 try StorageBoundary.shared.perform(.audioEditing) { _ in
                     try Self.replaceSources(
                         of: conversions, in: base, book: book, unchangedSince: stamps, keepsOriginal: keepsOriginal
@@ -462,10 +665,15 @@ extension LibraryViewModel {
                 }
             }
             if let text { bookUpdates.transcriptReplaced(bookID: book.id, with: text) }
+            if let failure { throw failure }
             return .converted(tracks: conversions.count)
         } catch {
             ImportAudioConverter.discard(conversions)
-            return .waiting(error is SourceChanged ? .bookChanged : .failed(Self.loggable(error)))
+            guard !(error is SourceChanged) else { return .waiting(.bookChanged) }
+            // The files before the one that failed are converted (FU107).
+            let isWhole = await OffMainWork.run { Self.areUnchanged(conversions.map(\.source), since: stamps) }
+            if !isWhole { oggConversion.noteChange(of: book.id) }
+            return .waiting(.failed(Self.loggable(error)))
         }
     }
 
@@ -475,34 +683,41 @@ extension LibraryViewModel {
     /// The storage work of `commitReplacements(_:of:in:unchangedSince:)`,
     /// whose parameters it takes.
     /// - Returns: The text of the book's transcript, saved again for the
-    ///   files as they are now; nil when it has none to keep.
-    /// - Throws: `SourceChanged`, with nothing replaced, or the file system's
-    ///   error.
+    ///   files as they are now; nil when it has none to keep. With it, the
+    ///   file system's error that kept a file, and those after it, from
+    ///   being replaced.
+    /// - Throws: `SourceChanged`, with nothing replaced.
     nonisolated private static func replaceSources(
         of conversions: [ImportAudioConverter.Conversion],
         in base: URL,
         book: Book,
-        unchangedSince stamps: [FileStamp?],
+        unchangedSince stamps: [URL: FileStamp],
         keepsOriginal: (ImportAudioConverter.Conversion) -> Bool
-    ) throws -> TranscriptText? {
-        guard conversions.map({ FileStamp(of: $0.source) }) == stamps else { throw SourceChanged() }
+    ) throws -> (transcript: TranscriptText?, failure: Error?) {
+        // Again: whatever held the storage until now may have changed one.
+        guard areUnchanged(conversions.map(\.source), since: stamps) else { throw SourceChanged() }
         // What the transcript is to say of the new files is read while they
         // still wait, so that a kill can hardly come between a file that took
         // its place, which keeps its size and date, and its transcript.
-        let transcript = TranscriptStore.transcriptOfAudioAsItIs(of: book).map { transcript in
-            var transcript = transcript
-            for conversion in conversions {
-                let path = AudioBookParser.relativeName(of: conversion.source, in: base)
-                guard let file = transcript.files.firstIndex(where: { $0.path == path }),
-                      let fingerprint = FileFingerprint(of: conversion.converted, hasher: .md5) else { continue }
-                transcript.files[file].fingerprint = fingerprint
+        let transcript = TranscriptStore.transcriptOfAudioAsItIs(of: book)
+        var following = transcript?.following(conversions, in: base, renaming: false)
+        var failure: Error?
+        do {
+            try ImportAudioConverter.replaceSources(
+                of: conversions, from: base, inPackage: book.tmbDirectory, keepsOriginal: keepsOriginal
+            )
+        } catch {
+            // The files before the one that failed are converted, and the transcript follows those alone (FU107): one
+            // that fits only some of its files would be out of use for good.
+            failure = error
+            let placed = conversions.filter { !areUnchanged([$0.source], since: stamps) }.map { conversion in
+                var inPlace = conversion
+                inPlace.converted = conversion.source
+                return inPlace
             }
-            return transcript
+            following = placed.isEmpty ? nil : transcript?.following(placed, in: base, renaming: false)
         }
-        try ImportAudioConverter.replaceSources(
-            of: conversions, from: base, inPackage: book.tmbDirectory, keepsOriginal: keepsOriginal
-        )
-        return transcript.flatMap { TranscriptStore.install($0, forConvertedBook: book) }
+        return (following.flatMap { TranscriptStore.install($0, forConvertedBook: book)?.text }, failure)
     }
 
     /// The commit's block on the manifest sessions' queue: `conversions`,
@@ -510,7 +725,8 @@ extension LibraryViewModel {
     /// their final names, the manifest and the record's content index
     /// rename them, and the edit an open reader takes is returned. Should
     /// any step fail, the manifest's names are put back and the converted
-    /// files removed, so the book is as it was.
+    /// files removed, so the book is as it was. Once the record names them,
+    /// the book's transcript and edits follow (`haveKeptDataFollow`).
     /// - Returns: The edit, and the conversions with their final names; nil
     ///   when the record could not take it now (it is only in the cloud, or
     ///   the book moved meanwhile).
@@ -530,6 +746,7 @@ extension LibraryViewModel {
             ImportAudioConverter.discard(conversions)
             throw error
         }
+        let transcript = TranscriptStore.transcriptOfAudioAsItIs(of: book)
         var named: [ImportAudioConverter.Conversion] = []
         do {
             for conversion in conversions {
@@ -539,6 +756,9 @@ extension LibraryViewModel {
             ImportAudioConverter.discard(named + conversions.dropFirst(named.count))
             throw error
         }
+        // Each file is read for its checksum, a second or more for a long book, before the record names it: a stop can
+        // then hardly come between the record and the transcript.
+        let following = transcript?.following(named, in: folder, renaming: true)
         let renames = Dictionary(
             named.map { (AudioBookParser.relativeName(of: $0.source, in: folder), AudioBookParser.relativeName(of: $0.converted, in: folder)) },
             uniquingKeysWith: { first, _ in first }
@@ -547,39 +767,77 @@ extension LibraryViewModel {
             try ImportAudioConverter.renameTracks(of: named, inManifestOf: folder, bookID: book.id)
             let index = current.renamingAudioFiles(renames)
             guard let committed = try LibraryPersistenceService.saveContentAnalysis(for: book, index: index, cacheFormatVersion: nil) else {
-                try? ImportAudioConverter.renameTracks(of: named.map(\.reversed), inManifestOf: folder, bookID: book.id)
+                _ = try? ImportAudioConverter.renameTracks(of: named.map(\.reversed), inManifestOf: folder, bookID: book.id)
                 ImportAudioConverter.discard(named)
                 return nil
             }
+            let shown = haveKeptDataFollow(named, of: committed, transcript: following)
             let edit = BookManifestEdit(
-                committed: committed,
-                index: index,
+                committed: shown?.recordedBook ?? committed,
+                index: shown?.index ?? index,
                 pauses: ChapterPauses.betweenTracks(of: index, inAudioFolder: folder),
+                transcript: shown?.text,
                 title: nil,
                 author: nil
             )
             return (edit, named)
         } catch {
-            try? ImportAudioConverter.renameTracks(of: named.map(\.reversed), inManifestOf: folder, bookID: book.id)
+            _ = try? ImportAudioConverter.renameTracks(of: named.map(\.reversed), inManifestOf: folder, bookID: book.id)
             ImportAudioConverter.discard(named)
             throw error
         }
     }
 
+    /// Has what the package of `book` keeps of its audio by name follow the
+    /// files of `conversions` to their new names: the audio editor's edits and
+    /// markers, and `transcript`, which describes them already
+    /// (`Transcript.following(_:in:renaming:)`). The sound is the same, so
+    /// both still fit it. What can't follow stays as it is, with a line in the
+    /// debug log.
+    /// - Returns: The transcript as it is saved now; nil without one.
+    nonisolated private static func haveKeptDataFollow(
+        _ conversions: [ImportAudioConverter.Conversion],
+        of book: Book,
+        transcript: Transcript?
+    ) -> TranscriptInstallation? {
+        let package = book.tmbDirectory
+        do {
+            try StorageBoundary.shared.perform(.audioEditing) { _ in
+                try AudioEditHistoryStore.update(package: package, bookFile: book.fileInPackage) { history in
+                    for conversion in conversions {
+                        guard let old = AudioEditPackage.path(of: conversion.source, in: package),
+                              let new = AudioEditPackage.path(of: conversion.converted, in: package) else { continue }
+                        history.renameFile(old, to: new)
+                    }
+                }
+            }
+        } catch {
+            DiagnosticLog.event(
+                .storage,
+                "AUDIO_EDITS_LEFT_BEHIND: \(book.title): its audio was converted, and its edits could not follow: \(loggable(error))"
+            )
+        }
+        return transcript.flatMap { TranscriptStore.install($0, forConvertedBook: book) }
+    }
+
     /// Commits the converted file of `book`, a book of one file: the
     /// file takes its final name and is read as the reader will, then the
-    /// row and the record name it, as a save in the audio editor does, and
-    /// the old file is retired. An open reader follows the row's new path.
+    /// row and the record name it, as a save in the audio editor does, the
+    /// book's transcript and edits follow it (`haveKeptDataFollow`), and the
+    /// old file is retired. An open reader follows the row's new path.
     private func commitConvertedFile(_ conversions: [ImportAudioConverter.Conversion], of book: Book) async -> OggBookConversionResult {
         guard let conversion = conversions.first else { return .noOggAudio }
-        let analyzed: (named: ImportAudioConverter.Conversion, index: BookContentIndex)
+        let folder = conversion.source.deletingLastPathComponent()
+        let analyzed: (named: ImportAudioConverter.Conversion, index: BookContentIndex, transcript: Transcript?)
         do {
             analyzed = try await OffMainWork.runThrowing {
+                let transcript = TranscriptStore.transcriptOfAudioAsItIs(of: book)
                 let named = try ImportAudioConverter.givingFinalName(conversion)
                 do {
                     var renamed = book
                     renamed.filePath = named.converted.path
-                    return (named, try BookContentAnalysisService.analyzeAudio(book: renamed, url: named.converted).index)
+                    let index = try BookContentAnalysisService.analyzeAudio(book: renamed, url: named.converted).index
+                    return (named, index, transcript?.following([named], in: folder, renaming: true))
                 } catch {
                     ImportAudioConverter.discard([named])
                     throw error
@@ -598,26 +856,32 @@ extension LibraryViewModel {
         library.books[row].filePath = analyzed.named.converted.path
         library.books[row].applyContentAnalysis(analyzed.index, cacheFormatVersion: nil)
         let updated = library.books[row]
-        save()
         LibraryPersistenceService.saveBookInfo(for: updated, contentIndex: analyzed.index)
-        await retireSources(of: [analyzed.named], from: conversion.source.deletingLastPathComponent(), book: updated)
+        // Both are on the disk before the old file goes: should TextMouth end
+        // in between, its next launch finds the file the book names. An index
+        // that can't be written now still names the old file, which stays.
+        LibraryPersistenceService.writePendingBookInfoNow(bookID: book.id)
+        let isSaved = LibraryPersistenceService.saveAndWait(library)
+        let text = await OffMainWork.run {
+            Self.haveKeptDataFollow([analyzed.named], of: updated, transcript: analyzed.transcript)?.text
+        }
+        if let text { bookUpdates.transcriptReplaced(bookID: book.id, with: text) }
+        if isSaved {
+            await retireSources(of: [analyzed.named], from: folder, book: updated)
+        }
         return .converted(tracks: 1)
     }
 
-    /// Logs that `book` waits, for `wait`, and says so. A book that fails
-    /// waits for the next launch: nothing tries it again before (B09). One
-    /// that moved or left the library meanwhile took along the files the
-    /// converter was at, so it hasn't failed: it only changed.
+    /// Logs that `book` waits, for `wait`, and says so. A book that fails is
+    /// tried again only when somebody asks for it, or at the next launch
+    /// (B09). One that moved or left the library meanwhile took along the
+    /// files the converter was at, so it hasn't failed: it only changed.
     private func wait(_ wait: OggConversionWait, for book: Book) async -> OggBookConversionResult {
         var wait = wait
         if case .failed = wait {
             // A move under way ends first: the book's row says where it is then.
             await StorageBoundary.shared.waitForRelease(after: StorageBoundary.shared.releases)
-            if bookByID(book.id)?.filePath == book.filePath {
-                oggConversion.markFailed(book.id)
-            } else {
-                wait = .bookChanged
-            }
+            if bookByID(book.id)?.filePath != book.filePath { wait = .bookChanged }
         }
         DiagnosticLog.event(.storage, "OGG_CONVERSION_WAITS: \(book.title): \(wait.logReason)")
         return .waiting(wait)
@@ -665,6 +929,26 @@ extension LibraryViewModel {
 
 // MARK: - The Transcript of a Converted Book
 
+extension Transcript {
+    /// This transcript as it is to describe the converted files of
+    /// `conversions`, which hold the sound of the files in the folder `base`
+    /// that they were made from. A converted file that can't be read leaves
+    /// its entry as it was.
+    /// - Parameter renaming: Whether each converted file has its own final
+    ///   name; else it is about to take its source's.
+    func following(_ conversions: [ImportAudioConverter.Conversion], in base: URL, renaming: Bool) -> Transcript {
+        var transcript = self
+        for conversion in conversions {
+            let path = AudioBookParser.relativeName(of: conversion.source, in: base)
+            guard let file = transcript.files.firstIndex(where: { $0.path == path }),
+                  let fingerprint = FileFingerprint(of: conversion.converted, hasher: .md5) else { continue }
+            transcript.files[file].fingerprint = fingerprint
+            if renaming { transcript.files[file].path = AudioBookParser.relativeName(of: conversion.converted, in: base) }
+        }
+        return transcript
+    }
+}
+
 extension TranscriptStore {
     /// The transcript of `book` while each file it describes is the one that
     /// was transcribed; nil without one, or once a file has changed.
@@ -678,12 +962,13 @@ extension TranscriptStore {
     }
 
     /// Saves `transcript`, which describes the files `book` has now that some
-    /// of them hold the same sound converted, and returns its text. Nil when
-    /// it can't be saved, as when it is only in the cloud: the book then says
-    /// its audio changed since it was transcribed, and the debug log says why.
-    static func install(_ transcript: Transcript, forConvertedBook book: Book) -> TranscriptText? {
+    /// of them hold the same sound converted, and returns what it saved. Nil
+    /// when it can't be saved, as when it is only in the cloud: the book then
+    /// says its audio changed since it was transcribed, and the debug log says
+    /// why.
+    static func install(_ transcript: Transcript, forConvertedBook book: Book) -> TranscriptInstallation? {
         do {
-            return try install(transcript, for: book).text
+            return try install(transcript, for: book)
         } catch {
             DiagnosticLog.event(
                 .storage,

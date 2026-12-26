@@ -138,6 +138,8 @@ enum SpeechChapterRenderer {
     ///   - maximumUtteranceLength: The most UTF-16 units of an utterance
     ///     before the word that limit would cut; at least 1.
     ///   - cancellation: The export's Stop.
+    ///   - pictureNote: The sound mixed in where each marked description of
+    ///     a picture begins (`PictureNoteMark`); nil for none.
     ///   - framesWritten: Hears the chapter's frames of speech so far after
     ///     each buffer is written, on the thread the synthesizer delivers it
     ///     on, the main thread for the Mac's synthesizer, while the write
@@ -159,6 +161,7 @@ enum SpeechChapterRenderer {
         synthesizer: any SpeechBufferSynthesizing,
         maximumUtteranceLength: Int = SpeechRenderCoordinator.maximumTextLength,
         cancellation: BookExportCancellation,
+        pictureNote: PictureNoteSound? = nil,
         framesWritten: @escaping (Int64) -> Void = { _ in }
     ) throws -> RenderedSpeechChapter {
         let file = ChapterAudioFile(url: url, title: title)
@@ -170,12 +173,13 @@ enum SpeechChapterRenderer {
             synthesizer: synthesizer,
             cancellation: cancellation,
             file: file,
+            mixer: pictureNote.map { PictureNoteMixer($0) },
             framesWritten: framesWritten
         )
         do {
             for text in texts {
-                for words in utterances(in: text, maximumLength: maximumUtteranceLength) {
-                    try speaker.speak(words)
+                for utterance in utterances(in: text, maximumLength: maximumUtteranceLength) {
+                    try speaker.speak(utterance.words, startsDescription: utterance.startsDescription)
                 }
             }
             // `finish` is the one place that refuses a chapter with no sound
@@ -191,30 +195,14 @@ enum SpeechChapterRenderer {
         }
     }
 
-    /// The parts of `text` spoken as one utterance each, in order: the
-    /// reader's chunks of at most `maximumLength` units, each extended to the
-    /// end of the word that limit would cut, going on from each chunk's end
-    /// while the text goes on; a chunk with nothing to say left out.
-    private static func utterances(in text: String, maximumLength: Int) -> [String] {
-        // A limit below 1 could step backwards through the text.
-        let limit = max(1, maximumLength)
-        var parts: [String] = []
-        var offset = 0
-        while true {
-            let chunk = DirectSpeechChunk.starting(at: offset, in: text, maximumLength: limit)
-            let words = chunk.words(of: text)
-            if ReaderViewModel.hasSpeakableText(words) {
-                parts.append(words)
-            }
-            guard chunk.isPartial else { return parts }
-            // A chunk ends where it began only when one white-space
-            // character, such as a line break with marks combined onto it,
-            // is longer than the limit: step past it, as it says nothing,
-            // so the loop always moves on.
-            offset = chunk.end > chunk.start
-                ? chunk.end
-                : text.utf16Offset(of: text.index(after: text.index(atUTF16Offset: chunk.start)))
-        }
+    /// The parts of `text` spoken as one utterance each, in order, and
+    /// whether each begins with a picture's description: the reader's chunks
+    /// of at most `maximumLength` units (`DirectSpeechChunk.all`), a chunk
+    /// with nothing to say left out.
+    private static func utterances(in text: String, maximumLength: Int) -> [(words: String, startsDescription: Bool)] {
+        DirectSpeechChunk.all(of: text, maximumLength: maximumLength)
+            .map { (words: $0.words(of: text), startsDescription: $0.startsDescription) }
+            .filter { ReaderViewModel.hasSpeakableText($0.words) }
     }
 
     /// `error` as the chapter's failure: a synthesizer's stall or unusable
@@ -252,10 +240,14 @@ private struct ChapterSpeaker {
     let cancellation: BookExportCancellation
     /// The file the buffers go into.
     let file: ChapterAudioFile
+    /// Mixes in the sound before each description; nil for none.
+    let mixer: PictureNoteMixer?
     /// Hears the chapter's frames of speech after each buffer.
     let framesWritten: (Int64) -> Void
 
-    /// Speak `words` into the file, guarded as every render begins; when the
+    /// Speak `words` into the file, guarded as every render begins, with the
+    /// sound of a picture's description before them when they begin with
+    /// one; when the
     /// speech engine refuses that before any of its audio is written, once
     /// more with every bracket silent, as `AudioEngineService` retries a
     /// refused render.
@@ -263,8 +255,9 @@ private struct ChapterSpeaker {
     /// - Throws: `SpeechRenderFailure.refused` when the retry is refused too,
     ///   or when the first write was refused after some of its audio was
     ///   written, which cannot be taken back out of the file.
-    func speak(_ words: String) throws {
+    func speak(_ words: String, startsDescription: Bool) throws {
         let framesBefore = file.speechFrameCount
+        if startsDescription { mixer?.begin() }
         if try write(words, guarded: .markup) == .finished {
             return
         }
@@ -289,7 +282,7 @@ private struct ChapterSpeaker {
             pitchMultiplier: pitchMultiplier
         )
         return try synthesizer.write(utterance, cancellation: cancellation) { buffer in
-            try file.append(buffer)
+            try file.append(buffer, mixing: mixer)
             framesWritten(file.speechFrameCount)
         }
     }
@@ -347,12 +340,14 @@ private final class ChapterAudioFile {
 
     /// Write `buffer`'s frames after those written so far, making the file
     /// at the first buffer. A buffer with no frames is passed over, and so
-    /// is anything that comes once the file is closed.
+    /// is anything that comes once the file is closed. What is due of
+    /// `mixer`'s sound is written once the voice's own loudness is known: a
+    /// voice that says nothing is still found silent.
     ///
     /// - Throws: `SpeechRenderFailure.formatChanged` for a buffer of another
     ///   kind than the first, which `AVAudioFile` would write without
     ///   complaint, as if it were of the first's kind; or the file's error.
-    func append(_ buffer: AVAudioPCMBuffer) throws {
+    func append(_ buffer: AVAudioPCMBuffer, mixing mixer: PictureNoteMixer?) throws {
         guard buffer.frameLength > 0 else { return }
         let file: AVAudioFile
         switch state {
@@ -372,9 +367,14 @@ private final class ChapterAudioFile {
         case .closed:
             return
         }
+        loudestSample = max(loudestSample, Self.loudestSample(of: buffer))
+        if let lead = mixer?.lead(before: buffer) {
+            try file.write(from: lead)
+            speechFrameCount += Int64(lead.frameLength)
+        }
+        mixer?.mix(into: buffer)
         try file.write(from: buffer)
         speechFrameCount += Int64(buffer.frameLength)
-        loudestSample = max(loudestSample, Self.loudestSample(of: buffer))
     }
 
     /// The loudest sample of `buffer`'s frames, in any of its channels, as a

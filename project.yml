@@ -1621,6 +1621,7 @@ targets:
       - TextMouthModuleTests/BrailleCellsTests.swift
       - TextMouthProductionTests/BrailleDamagedInputTests.swift
       - TextMouthProductionTests/BrailleDividedWordsTests.swift
+      - TextMouthProductionTests/BrailleDocumentWriterTests.swift
       - TextMouthProductionTests/BrailleEbaeFixesTests.swift
       - TextMouthProductionTests/BrailleEmphasisReadingTests.swift
       - TextMouthProductionTests/BrailleEmphasisRoundTripTests.swift
@@ -1629,6 +1630,7 @@ targets:
       - TextMouthProductionTests/BrailleFileCodeRecordTests.swift
       - TextMouthProductionTests/BrailleFileCodeTests.swift
       - TextMouthModuleTests/BrailleFileReaderTests.swift
+      - TextMouthProductionTests/BrailleFileWriterTests.swift
       - TextMouthProductionTests/BrailleImportTests.swift
       - TextMouthProductionTests/BrailleLayoutTests.swift
       - TextMouthProductionTests/BraillePageAnalyzerTests.swift
@@ -1784,6 +1786,7 @@ targets:
       - TextMouthProductionTests/LogTestSupport.swift
       - TextMouthProductionTests/LongBookSupport.swift
       - TextMouthProductionTests/LostPackageTests.swift
+      - TextMouthProductionTests/LostWebBookTests.swift
       - TextMouthProductionTests/MOBIBookStructureTests.swift
       - TextMouthProductionTests/MOBIFixture.swift
       - TextMouthModuleTests/MPEG4SoundTracksTests.swift
@@ -1805,6 +1808,7 @@ targets:
       - TextMouthProductionTests/MediaGestureDetectorTests.swift
       - TextMouthProductionTests/MediaOverlayImportTests.swift
       - TextMouthProductionTests/NarratedEPUBFixture.swift
+      - TextMouthProductionTests/NarratedPlacesTests.swift
       - TextMouthProductionTests/NarrationTranscriptTests.swift
       - TextMouthProductionTests/NetworkReachabilityTests.swift
       - TextMouthProductionTests/ObjCExceptionTests.swift
@@ -1976,9 +1980,11 @@ targets:
       - TextMouthProductionTests/ToneMeasurement.swift
       - TextMouthProductionTests/ToneWriting.swift
       - TextMouthProductionTests/TranscriptTestSupport.swift
+      - TextMouthModuleTests/UndescribedPictureTests.swift
       - TextMouthProductionTests/UnicodeCoordinateTests.swift
       - TextMouthProductionTests/ViewsAndWindowsCloudStatesTests.swift
       - TextMouthProductionTests/VoiceOverArrivalTests.swift
+      - TextMouthProductionTests/WebAdmissionTests.swift
       - TextMouthProductionTests/WordDocumentComparisonTests.swift
       - TextMouthModuleTests/WordDocumentLegacyComparisonTests.swift
       - TextMouthProductionTests/WordStartTests.swift

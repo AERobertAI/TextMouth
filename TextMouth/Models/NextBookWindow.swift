@@ -58,6 +58,8 @@ struct NextBookWindowStanding: Equatable, Sendable {
     /// Go to Time, or Go to Page, whose panel is inside the window, not a
     /// sheet.
     var fieldIsBeingEdited: Bool
+    /// Whether the Mac's screen is locked, or shows another user's session.
+    var screenIsLocked = false
 
     /// A window that is on screen with nothing open over it, which a
     /// switch may change.
@@ -82,6 +84,13 @@ struct NextBookWindowStanding: Equatable, Sendable {
     /// screen, a sheet is open over it, or a field is being typed in.
     var isBusy: Bool {
         !isOnScreen || hasSheet || fieldIsBeingEdited
+    }
+
+    /// Whether a book that waited must not begin to speak by itself now
+    /// (FU81): over a sheet or typing, which it would talk over, or on a
+    /// locked Mac, whose listener may have gone.
+    var forbidsStartingUnasked: Bool {
+        hasSheet || fieldIsBeingEdited || screenIsLocked
     }
 }
 

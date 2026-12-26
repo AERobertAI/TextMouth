@@ -167,8 +167,8 @@ final class OggAudioConverterTests: XCTestCase {
         XCTAssertFalse(ImportAudioConverter.isTemporaryName(""))
     }
 
-    /// The leftovers of both suffixes are removed, and a visible file with
-    /// the suffix is kept.
+    /// The leftovers of both suffixes are removed, once they are old where
+    /// no mark says who made them, and a visible file with the suffix is kept.
     func testLeftoversOfEitherSuffixAreRemovedAndAVisibleFileIsKept() throws {
         let hidden = [
             ".01.\(UUID().uuidString)\(ImportAudioConverter.temporarySuffix)",
@@ -177,8 +177,26 @@ final class OggAudioConverterTests: XCTestCase {
         for name in hidden + ["03.audio-conversion.m4a"] {
             try Data("x".utf8).write(to: folder.appendingPathComponent(name))
         }
-        ImportAudioConverter.removeLeftovers(in: folder)
+        ImportAudioConverter.removeLeftovers(in: folder, now: .distantFuture)
         XCTAssertEqual(OggTestFixtures.names(in: folder), ["03.audio-conversion.m4a"])
+    }
+
+    /// What this device left goes at once. What another Mac may be writing into the same library stays for a day, and a
+    /// folder with such a name, which no conversion makes, stays for good (B253).
+    func testAnotherMacsConversionStaysAndSoDoesAFolder() throws {
+        let theirs = ".\(UUID().uuidString)\(ImportAudioConverter.temporarySuffix)"
+        let ours = ImportAudioConverter.temporaryURL(beside: folder.appendingPathComponent("01.ogg"))
+        let named = folder.appendingPathComponent(".notes\(ImportAudioConverter.temporarySuffix)", isDirectory: true)
+        try FileManager.default.createDirectory(at: named, withIntermediateDirectories: true)
+        for file in [folder.appendingPathComponent(theirs), ours, named.appendingPathComponent("notes.txt")] {
+            try Data("x".utf8).write(to: file)
+        }
+
+        ImportAudioConverter.removeLeftovers(in: folder)
+        XCTAssertEqual(OggTestFixtures.names(in: folder), [theirs, named.lastPathComponent].sorted())
+        ImportAudioConverter.removeLeftovers(in: folder, now: .distantFuture)
+        XCTAssertEqual(OggTestFixtures.names(in: folder), [named.lastPathComponent])
+        XCTAssertEqual(OggTestFixtures.names(in: named), ["notes.txt"])
     }
 
     // MARK: - Converting a File
@@ -201,6 +219,7 @@ final class OggAudioConverterTests: XCTestCase {
         XCTAssertEqual(conversion.bytesAfter, ImportAudioConverter.fileSize(of: conversion.converted))
         XCTAssertGreaterThan(conversion.bytesAfter, 0)
         XCTAssertEqual(conversion.bitRate, 32_000, "22 kbit/s mono Vorbis rounds up to 32 kbit/s")
+        XCTAssertFalse(conversion.partlyDecoded, "a whole file is not told of as lacking sound")
         let formatID = await OggTestFixtures.formatID(of: conversion.converted)
         XCTAssertEqual(formatID, kAudioFormatMPEG4AAC)
         guard case let .success(seconds) = await AudioMediaProbe.duration(of: conversion.converted) else {
@@ -220,6 +239,7 @@ final class OggAudioConverterTests: XCTestCase {
         let formatID = await OggTestFixtures.formatID(of: conversion.converted)
         XCTAssertEqual(formatID, kAudioFormatMPEG4AAC)
         XCTAssertEqual(conversion.duration, 2, accuracy: 0.05)
+        XCTAssertFalse(conversion.partlyDecoded, "a whole file is not told of as lacking sound")
     }
 
     /// A name already taken is never replaced: the converted file takes

@@ -685,6 +685,20 @@ final class FeedItemRecordTests: XCTestCase {
         XCTAssertTrue(FileManager.default.fileExists(atPath: TextMouthPaths.bookInfoPath(in: article.tmbDirectory).path))
     }
 
+    /// What a refused deletion holds aside goes only once nothing is in it. A folder that can't be looked into may hold an
+    /// article's only file, and passed for an empty one (B253).
+    func testAFolderThatCannotBeLookedIntoIsNotTakenForEmpty() throws {
+        let holder = try makeSandboxDirectory("holder")
+        let inner = holder.appendingPathComponent("Article.html/Inner", isDirectory: true)
+        try FileManager.default.createDirectory(at: inner, withIntermediateDirectories: true)
+        XCTAssertFalse(try FeedItemPackage.holdsFiles(holder))
+        XCTAssertFalse(try FeedItemPackage.holdsFiles(holder.appendingPathComponent("Gone")))
+
+        XCTAssertEqual(chmod(inner.path, 0), 0)
+        defer { _ = chmod(inner.path, 0o755) }
+        XCTAssertThrowsError(try FeedItemPackage.holdsFiles(holder))
+    }
+
     /// A Delete Download refused whose article and text could not go back
     /// into their package, as a permission changed meanwhile can keep them,
     /// leaves both in the hidden holder named for the download, whose row
@@ -814,6 +828,33 @@ final class FeedItemRecordTests: XCTestCase {
         world.center.download("guid:ep-1", of: feed.id)
         let restored = try await downloadedBook(world, feed: feed, item: "guid:ep-1")
         XCTAssertEqual(restored.id, book.id)
+        XCTAssertEqual(try Data(contentsOf: TextMouthPaths.transcriptPath(in: restored.tmbDirectory)), transcript)
+    }
+
+    /// A kept package's damaged record goes along into the new download's package, as a kept copy of the book (B262). One
+    /// that is there and can't be read now fails the download, and the kept package stays as it is.
+    func testADamagedKeptRecordGoesAlongWithTheNewDownload() async throws {
+        let world = try FeedTestWorld(self, label: "FeedRecordDamaged")
+        let (feed, book, transcript) = try await transcribedEpisodeWhoseDownloadWasDeleted(in: world)
+        let record = TextMouthPaths.bookInfoPath(in: book.tmbDirectory)
+        let whole = try Data(contentsOf: record), cutShort = whole.prefix(60)
+        XCTAssertEqual(chmod(record.path, 0o000), 0)
+
+        world.center.download("guid:ep-1", of: feed.id)
+        await waitFor("the download fails") {
+            world.center.store.record(of: feed.id)?.item("guid:ep-1")?.state.failureReason != nil
+                && !world.center.downloads.isDownloading("guid:ep-1", of: feed.id)
+        }
+        XCTAssertEqual(chmod(record.path, 0o644), 0)
+        XCTAssertEqual(try Data(contentsOf: record), whole, "the kept record changed")
+
+        try cutShort.write(to: record)
+        world.center.download("guid:ep-1", of: feed.id)
+        let restored = try await downloadedBook(world, feed: feed, item: "guid:ep-1")
+        XCTAssertEqual(restored.id, book.id)
+        let kept = try FileManager.default.contentsOfDirectory(atPath: restored.tmbDirectory.path).filter(PackageFileNames.isKeptMetadataCopy)
+        XCTAssertEqual(try kept.map { try Data(contentsOf: restored.tmbDirectory.appendingPathComponent($0)) }, [cutShort])
+        XCTAssertNoThrow(try recordedBook(in: restored.tmbDirectory))
         XCTAssertEqual(try Data(contentsOf: TextMouthPaths.transcriptPath(in: restored.tmbDirectory)), transcript)
     }
 
