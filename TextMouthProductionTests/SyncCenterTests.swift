@@ -1215,6 +1215,36 @@ final class SyncCenterTests: XCTestCase {
         return (world, drive)
     }
 
+    /// The drive won't even finish reading the Mac's own last file until the quit has given up. Another quit arrives
+    /// meanwhile. Neither request can take a change for sent early or copy the same batch twice (B299).
+    func testAStuckFolderLetsQuitGoAndTwoRequestsCopyOnce() async throws {
+        let book = SyncTestFixtures.book()
+        let (world, drive) = try await makeDriveWorld(books: [book])
+        let last = try XCTUnwrap(drive.copiedNames.last)
+        let before = drive.copiedPaths
+        var release = false, waited = false, gaveUp = false
+        drive.atNextRead(of: last) { [self] in
+            waited = true
+            XCTAssertTrue(world.center.quitWork().isRunning())
+            world.center.moment(.quit)
+            try? await waitUntil(limit: .seconds(8)) { release }
+        }
+        world.host.library.edit(book.id) { $0.readingPosition = ReadingPosition(characterOffset: 23) }
+        world.center.libraryDidChange()
+        var quit = world.center.quitWork()
+        quit.gaveUp = { gaveUp = true }
+        await QuitHold.end(quit)
+        XCTAssertTrue(waited)
+        XCTAssertTrue(gaveUp)
+        XCTAssertTrue(quit.isRunning())
+        XCTAssertEqual(drive.copiedPaths, before)
+        release = true
+        await world.center.waitUntilIdle()
+        XCTAssertFalse(quit.isRunning())
+        let copied = drive.copiedPaths.dropFirst(before.count).filter { $0.hasSuffix(".changes.json") }
+        XCTAssertEqual(copied.count, 1)
+    }
+
     /// A sync started while the folder refused writes. When it recovers just before quit, the last place must still go,
     /// even if the listener hasn't moved again since the failed attempt.
     func testAQuitRetriesAPlaceThatDidNotReachTheFolder() async throws {
@@ -1271,6 +1301,9 @@ final class SyncCenterTests: XCTestCase {
     func testAQuitWithoutTheSyncFolderLosesNoChange() async throws {
         let (world, drive) = try await makeDriveWorld()
         let work = world.center.quitWork(), before = drive.copiedPaths
+        // Moving the folder alone would let a bookmark follow it to its new address.
+        let away = world.dataDirectory.deletingLastPathComponent().appendingPathComponent("away")
+        try FileManager.default.moveItem(at: world.parent, to: away)
         drive.setFolderLost(true)
         let book = SyncTestFixtures.book(title: "The Mill")
         world.host.library = library([book])
@@ -1278,9 +1311,11 @@ final class SyncCenterTests: XCTestCase {
 
         XCTAssertEqual(work.longestWait, .seconds(2))
         await QuitHold.end(work)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: world.parent.path), "nothing is made where the folder was")
         XCTAssertEqual(drive.copiedPaths, before)
         XCTAssertGreaterThan(world.center.status.pendingChanges, 0)
 
+        try FileManager.default.moveItem(at: away, to: world.parent)
         drive.setFolderLost(false)
         world.center.moment(.active)
         await world.center.waitUntilIdle()
