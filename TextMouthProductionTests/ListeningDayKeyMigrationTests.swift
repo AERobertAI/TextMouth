@@ -203,8 +203,7 @@ final class ListeningDayKeyMigrationTests: XCTestCase {
     /// default-configured "yyyy-MM-dd" formatter, which took its calendar
     /// and digits from the locale. UTC stands in for the user's time zone,
     /// since a key names a calendar day in whatever zone it was taken.
-    /// One formatter writes them all: making one takes longer than reading
-    /// a key back.
+    /// One formatter writes them all, not one made anew for each day.
     private func oldKeys(for days: [Date], locale: Locale) -> [String] {
         let formatter = DateFormatter()
         formatter.locale = locale

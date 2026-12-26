@@ -21,7 +21,7 @@ struct SoupChecksum {
     /// holds, so that adding "ab" then "c" differs from adding "a" then "bc".
     mutating func add(_ text: String) {
         // The bytes themselves, not `text.utf8`, whose every step is a call
-        // in a Debug build: a run of the corpus adds some 70 MB.
+        // in a Debug build.
         var text = text
         value = text.withUTF8 { bytes in
             var sum = value
