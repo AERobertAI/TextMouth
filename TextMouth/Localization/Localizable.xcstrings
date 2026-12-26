@@ -92822,157 +92822,157 @@
       }
     },
     "bookExport.pdfCouldNotBeWritten" : {
-      "comment" : "Why the export of a PDF failed, after the file's name in a failure sentence such as \"Couldn't export Moby-Dick - Text.pdf: ...\". \"Tags\" is PDF's own word for the marks that tell a screen reader what is a heading, a list, or a table.",
+      "comment" : "Why the export of a PDF failed, after the file's name in a failure sentence such as \"Couldn't export Moby-Dick - Text.pdf: ...\". \"Tags\" is PDF's own word for the marks that tell a screen reader what is a heading, a list, or a table. EPUB and Word are choices of the same picker as PDF.",
       "extractionState" : "manual",
       "localizations" : {
         "ar" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "تعذّرت كتابة ملف PDF مع وسومه الخاصة بقارئات الشاشة."
+            "value" : "تعذّرت كتابة ملف PDF مع وسومه الخاصة بقارئات الشاشة. اختر EPUB أو Word بدلاً من ذلك."
           }
         },
         "bn" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "স্ক্রিন রিডারের জন্য ট্যাগসহ PDF লেখা যায়নি।"
+            "value" : "স্ক্রিন রিডারের জন্য ট্যাগসহ PDF লেখা যায়নি। এর বদলে EPUB বা Word বেছে নিন।"
           }
         },
         "de" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Das PDF konnte nicht mit seinen Tags für Screenreader geschrieben werden."
+            "value" : "Das PDF konnte nicht mit seinen Tags für Screenreader geschrieben werden. Wähle stattdessen EPUB oder Word."
           }
         },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "The PDF could not be written with its tags for screen readers."
+            "value" : "The PDF could not be written with its tags for screen readers. Choose EPUB or Word instead."
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "No se pudo escribir el PDF con sus etiquetas para lectores de pantalla."
+            "value" : "No se pudo escribir el PDF con sus etiquetas para lectores de pantalla. Elige EPUB o Word en su lugar."
           }
         },
         "fa" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "PDF با برچسب‌هایش برای صفحه‌خوان‌ها نوشته نشد."
+            "value" : "PDF با برچسب‌هایش برای صفحه‌خوان‌ها نوشته نشد. به‌جای آن EPUB یا Word را انتخاب کنید."
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Le PDF n’a pas pu être écrit avec ses balises pour les lecteurs d’écran."
+            "value" : "Le PDF n’a pas pu être écrit avec ses balises pour les lecteurs d’écran. Choisissez plutôt EPUB ou Word."
           }
         },
         "he" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "לא ניתן היה לכתוב את ה-PDF עם התגים שלו לקוראי מסך."
+            "value" : "לא ניתן היה לכתוב את ה-PDF עם התגים שלו לקוראי מסך. יש לבחור במקום זאת EPUB או Word."
           }
         },
         "hi" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "स्क्रीन रीडर के लिए टैग के साथ PDF लिखा नहीं जा सका।"
+            "value" : "स्क्रीन रीडर के लिए टैग के साथ PDF लिखा नहीं जा सका। इसकी जगह EPUB या Word चुनें।"
           }
         },
         "id" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "PDF tidak dapat ditulis dengan tag untuk pembaca layar."
+            "value" : "PDF tidak dapat ditulis dengan tag untuk pembaca layar. Pilih EPUB atau Word sebagai gantinya."
           }
         },
         "it" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Non è stato possibile scrivere il PDF con i suoi tag per gli screen reader."
+            "value" : "Non è stato possibile scrivere il PDF con i suoi tag per gli screen reader. Scegli invece EPUB o Word."
           }
         },
         "ja" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "スクリーンリーダー用のタグを付けた PDF を書き込めませんでした。"
+            "value" : "スクリーンリーダー用のタグを付けた PDF を書き込めませんでした。代わりに EPUB か Word を選んでください。"
           }
         },
         "ko" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "화면 낭독기용 태그가 있는 PDF를 쓸 수 없습니다."
+            "value" : "화면 낭독기용 태그가 있는 PDF를 쓸 수 없습니다. 대신 EPUB 또는 Word를 선택하십시오."
           }
         },
         "nl" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "De PDF kon niet worden geschreven met zijn tags voor schermlezers."
+            "value" : "De PDF kon niet worden geschreven met zijn tags voor schermlezers. Kies in plaats daarvan EPUB of Word."
           }
         },
         "pl" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Nie udało się zapisać pliku PDF ze znacznikami dla czytników ekranu."
+            "value" : "Nie udało się zapisać pliku PDF ze znacznikami dla czytników ekranu. Zamiast tego wybierz EPUB lub Word."
           }
         },
         "pt-BR" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Não foi possível gravar o PDF com suas tags para leitores de tela."
+            "value" : "Não foi possível gravar o PDF com suas tags para leitores de tela. Em vez disso, escolha EPUB ou Word."
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Не удалось записать PDF с тегами для программ экранного доступа."
+            "value" : "Не удалось записать PDF с тегами для программ экранного доступа. Выберите вместо него EPUB или Word."
           }
         },
         "sv" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "PDF-filen kunde inte skrivas med sina taggar för skärmläsare."
+            "value" : "PDF-filen kunde inte skrivas med sina taggar för skärmläsare. Välj EPUB eller Word i stället."
           }
         },
         "th" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "ไม่สามารถเขียน PDF พร้อมแท็กสำหรับโปรแกรมอ่านหน้าจอได้"
+            "value" : "ไม่สามารถเขียน PDF พร้อมแท็กสำหรับโปรแกรมอ่านหน้าจอได้ ให้เลือก EPUB หรือ Word แทน"
           }
         },
         "tr" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "PDF, ekran okuyucular için etiketleriyle yazılamadı."
+            "value" : "PDF, ekran okuyucular için etiketleriyle yazılamadı. Bunun yerine EPUB veya Word seçin."
           }
         },
         "uk" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Не вдалося записати PDF із тегами для програм екранного доступу."
+            "value" : "Не вдалося записати PDF із тегами для програм екранного доступу. Натомість виберіть EPUB або Word."
           }
         },
         "ur" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "PDF کو اسکرین ریڈرز کے لیے اس کے ٹیگز کے ساتھ لکھا نہیں جا سکا۔"
+            "value" : "PDF کو اسکرین ریڈرز کے لیے اس کے ٹیگز کے ساتھ لکھا نہیں جا سکا۔ اس کے بجائے EPUB یا Word منتخب کریں۔"
           }
         },
         "vi" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Không thể ghi PDF cùng các thẻ dành cho trình đọc màn hình."
+            "value" : "Không thể ghi PDF cùng các thẻ dành cho trình đọc màn hình. Hãy chọn EPUB hoặc Word thay thế."
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "无法写入带有屏幕阅读器标签的 PDF。"
+            "value" : "无法写入带有屏幕阅读器标签的 PDF。请改为选取 EPUB 或 Word。"
           }
         },
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "無法寫入帶有螢幕閱讀器標籤的 PDF。"
+            "value" : "無法寫入帶有螢幕閱讀器標籤的 PDF。請改為選擇 EPUB 或 Word。"
           }
         }
       }
@@ -158438,7 +158438,7 @@
       }
     },
     "common.none" : {
-      "comment" : "A choice of the Rewind on Resume unit picker: playback resumes where it stopped, with no rewinding.\nChoice in a Sound Effects pop-up button of Settings: no sound plays for the event.\nShown in place of a keyboard shortcut when an action has none.",
+      "comment" : "A choice of the Rewind on Resume unit picker: playback resumes where it stopped, with no rewinding.\nChoice in a Sound Effects pop-up button of Settings: no sound plays for the event.",
       "extractionState" : "manual",
       "localizations" : {
         "ar" : {

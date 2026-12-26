@@ -74,10 +74,11 @@ package enum BookExportWording {
 
     /// Why a PDF was not written: the pages Core Graphics drew were not of
     /// the shape TextMouth writes a PDF's tags into, after the file's name in
-    /// the export's failure sentence. No PDF is written without its tags.
+    /// the export's failure sentence. No PDF is written without its tags, and
+    /// EPUB and Word keep the same headings, lists, and tables.
     package static var pdfCouldNotBeWritten: String {
-        // Translators: Why the export of a PDF failed, after the file's name in a failure sentence such as "Couldn't export Moby-Dick - Text.pdf: ...". "Tags" is PDF's own word for the marks that tell a screen reader what is a heading, a list, or a table.
-        InterfaceText.line("bookExport.pdfCouldNotBeWritten", "The PDF could not be written with its tags for screen readers.")
+        // Translators: Why the export of a PDF failed, after the file's name in a failure sentence such as "Couldn't export Moby-Dick - Text.pdf: ...". "Tags" is PDF's own word for the marks that tell a screen reader what is a heading, a list, or a table. EPUB and Word are choices of the same picker as PDF.
+        InterfaceText.line("bookExport.pdfCouldNotBeWritten", "The PDF could not be written with its tags for screen readers. Choose EPUB or Word instead.")
     }
 
     // MARK: Words Written Into an Exported File

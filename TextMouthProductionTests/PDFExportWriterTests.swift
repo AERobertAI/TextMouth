@@ -414,7 +414,7 @@ final class PDFExportWriterTests: XCTestCase {
             XCTAssertThrowsError(try PDFFileRewriter.rewrite(
                 source, structure: structure, details: PDFFileRewriter.Details(language: nil), to: target, cancellation: BookExportCancellation()
             )) { error in
-                XCTAssertEqual(error.localizedDescription, "The PDF could not be written with its tags for screen readers.")
+                XCTAssertEqual(error.localizedDescription, "The PDF could not be written with its tags for screen readers. Choose EPUB or Word instead.")
                 XCTAssertEqual(BookExportFailure.logReason(of: error).hasPrefix("PDF "), true, BookExportFailure.logReason(of: error))
             }
             XCTAssertFalse(FileManager.default.fileExists(atPath: target.path))
