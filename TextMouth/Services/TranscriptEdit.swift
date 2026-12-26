@@ -309,6 +309,14 @@ extension TranscriptStore {
         swap: (URL, URL) -> Int32? = SavedFile.swapItems
     ) throws -> FileStamp? {
         let url = MarkdownCacheService.cacheURL(for: book)
+        /// A stamp follows a symbolic link, but the swap would move the
+        /// link itself. Check both before and after the swap in case an
+        /// editor changed the item while the new bytes were being written.
+        func isRegularFile(_ file: URL) -> Bool {
+            var info = stat()
+            return lstat(file.path, &info) == 0 && info.st_mode & S_IFMT == S_IFREG
+        }
+        guard isRegularFile(url) else { return nil }
         // A stop just after the exchange leaves a normal local kept copy,
         // never a loose file that sync might publish as part of the book.
         let name = url.lastPathComponent + TextMouthPaths.keptTextCopyMarker + UUID().uuidString
@@ -317,7 +325,7 @@ extension TranscriptStore {
         defer {
             // A third save or a failed exchange back must not cost either
             // edit. Remove only a known duplicate or our own staged bytes.
-            if let bytes = try? SavedFile.readWithoutDownloading(staged), bytes == marked || bytes == edit {
+            if isRegularFile(staged), let bytes = try? SavedFile.readWithoutDownloading(staged), bytes == marked || bytes == edit {
                 try? FileManager.default.removeItem(at: staged)
             } else {
                 Task { @MainActor [title = book.title] in
@@ -326,7 +334,7 @@ extension TranscriptStore {
             }
         }
         guard let written = FileStamp(of: staged), FileStamp(of: url) == stamp, swap(staged, url) == nil else { return nil }
-        if (try? SavedFile.readWithoutDownloading(staged)) != edit {
+        if !isRegularFile(staged) || (try? SavedFile.readWithoutDownloading(staged)) != edit {
             guard FileStamp(of: url) == written, swap(staged, url) == nil else { return written }
             return nil
         }

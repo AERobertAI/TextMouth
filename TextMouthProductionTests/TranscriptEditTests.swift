@@ -226,6 +226,23 @@ final class TranscriptEditTests: XCTestCase {
         XCTAssertEqual(TranscriptStore.read(from: book.tmbDirectory), .found(transcript))
     }
 
+    /// The stamp and bytes follow a link. Exchanging its name would leave
+    /// the editor saving to a different file from the one TextMouth reads.
+    func testTimeRefreshNeverDetachesAnEditorsLink() throws {
+        let world = try makeIntegrationWorld("Linked transcript edit")
+        let book = try world.makeSilentAudioBook(title: "Tickets", trackDurations: [3, 2])
+        let cache = MarkdownCacheService.cacheURL(for: book)
+        let target = try makeSandboxDirectory("Editor").appendingPathComponent("Draft.md")
+        let edit = Data("First save".utf8)
+        try edit.write(to: target)
+        try FileManager.default.createSymbolicLink(at: cache, withDestinationURL: target)
+        let stamp = try XCTUnwrap(FileStamp(of: cache))
+        XCTAssertNil(try TranscriptStore.installTimeLines(Data("Marked".utf8), over: edit, stamped: stamp, for: book))
+        let later = Data("Next save".utf8)
+        try later.write(to: target, options: .atomic)
+        XCTAssertEqual(try Data(contentsOf: cache), later)
+    }
+
     /// Even a save racing the rename itself wins. No temporary copy
     /// remains and no marker fingerprint is returned for the newer words.
     func testNewerSaveWinsDuringTimeLineExchange() throws {
