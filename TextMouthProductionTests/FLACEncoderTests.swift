@@ -155,7 +155,56 @@ final class FLACEncoderTests: XCTestCase {
         XCTAssertEqual(tags.details.narrator, "Bram Oduya")
     }
 
+    /// Opening a FLAC file whose STREAMINFO names a block size of 1 or 16
+    /// samples raises an Objective-C exception (`'fmt?'`) inside Core Audio on
+    /// the first `framePosition` access, whereas 192 samples succeeds (B331).
+    /// `ObjCException.openAudioFile(forReading:)` must turn the first two into
+    /// a thrown error and return a readable file for the third, without ending
+    /// the process.
+    ///
+    /// Runs only on GitHub's runner when `TEXTMOUTH_FLAC_BLOCK_SIZE_PROBE` is
+    /// set (request key `"flac_block_size_probe": true`): if the catcher or
+    /// opener broke, opening such a FLAC file would abort the test host and put
+    /// a crash dialog on the user's Mac (as a trial program did on December 26,
+    /// 2026).
+    func testTinyBlockFLACThrowsInsteadOfEndingTheProcess() throws {
+        try TestMachine.skipUnlessGitHubRunner("Opening a tiny-block FLAC raises an Objective-C exception in Core Audio (B331)")
+        guard ProcessInfo.processInfo.environment["TEXTMOUTH_FLAC_BLOCK_SIZE_PROBE"] != nil else {
+            throw XCTSkip("The tiny-block FLAC probe runs only on request: its request says flac_block_size_probe")
+        }
+        let folder = try makeSandboxDirectory("FLAC tiny block")
+        for blockSize in [1, 16] {
+            let url = folder.appendingPathComponent("block-\(blockSize).flac")
+            try Self.syntheticFLAC(blockSize: blockSize).write(to: url)
+            XCTAssertThrowsError(
+                try ObjCException.openAudioFile(forReading: url),
+                "block size \(blockSize) must throw instead of crashing"
+            ) { error in
+                XCTAssertTrue(error is ObjCException.Raised, "expected ObjCException.Raised for block size \(blockSize), got \(error)")
+            }
+        }
+        let okURL = folder.appendingPathComponent("block-192.flac")
+        try Self.syntheticFLAC(blockSize: 192).write(to: okURL)
+        let file = try ObjCException.openAudioFile(forReading: okURL)
+        XCTAssertEqual(file.length, 192)
+        XCTAssertEqual(file.framePosition, 0)
+    }
+
     // MARK: - Helpers
+
+    /// A minimal single-frame 44.1 kHz mono 16-bit silent FLAC file (RFC 9639)
+    /// whose STREAMINFO block size and verbatim frame both hold `blockSize`
+    /// samples, built with `FLACEncoder`'s own block and frame writers.
+    private static func syntheticFLAC(blockSize: Int) -> Data {
+        let samples = Data(count: blockSize * 2)
+        let frame = FLACEncoder.verbatimFrame(samples, channels: 1, width: 2, sampleRate: 44_100)
+        let info = FLACEncoder.streamInfo(
+            blockSize: blockSize, frameSizes: frame.count...frame.count,
+            sampleRate: 44_100, channels: 1, bitsPerSample: 16,
+            frames: Int64(blockSize), checksum: Data(Insecure.MD5.hash(data: samples))
+        )
+        return Data("fLaC".utf8) + FLACEncoder.blockHeader(0, size: info.count, isLast: true) + info + frame
+    }
 
     /// `frames` frames of `channels` channels of a tone with some noise, as
     /// packed integers of `bits` bits, the least byte first.

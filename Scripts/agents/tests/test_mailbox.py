@@ -640,6 +640,48 @@ class RehearsalTests(remote_case.RemoteTestCase):
         self.assertEqual(set(outcome["done"]), {*NAMES[:15], *(entry["name"] for entry in more)})
         self.assertEqual({name: res["mail"] for name, res in outcome["done"].items() if res["mail"]}, {})
 
+    def test_parts_kept_for_the_next_run_are_not_mailed_and_run_in_the_next_run(self):
+        """TL108: when most Macs have ended and keeping is faster, no letter is pushed and the next run takes the parts."""
+        self.github(jobs=1)
+        # Pretend GitHub shows 1 of 5 Macs still at work (started 130m ago, 40m to go on `busy`, 200m left of 330).
+        hub_call = self.hub.call
+        epoch = int(datetime.datetime(2026, 12, 24, tzinfo=datetime.timezone.utc).timestamp())
+
+        def with_jobs(args, final=None):
+            result = hub_call(args, final)
+            if "/runs/7001/jobs" in " ".join(args):
+                now_stamp = self.hub.stamp(self.now - 130 * MINUTE)
+                jobs = [{"name": "tests / work through the list (job 1 of 5)", "id": 1, "status": "in_progress",
+                         "conclusion": None, "started_at": now_stamp, "steps": [{}]}]
+                jobs += [{"name": f"tests / work through the list (job {n} of 5)", "id": n, "status": "completed",
+                          "conclusion": "success" if n < 5 else "cancelled", "steps": [{}] if n < 5 else []}
+                         for n in range(2, 6)]
+                return types.SimpleNamespace(returncode=0, stdout=json.dumps({"jobs": jobs}), stderr="")
+            if "/runs/7001/artifacts" in " ".join(args):
+                data = json.loads(result.stdout)
+                for item in data.get("artifacts", []):
+                    if item["name"].startswith("mark-claim-busy"):
+                        item["created_at"] = self.hub.stamp(self.now - 20 * MINUTE)
+                return types.SimpleNamespace(returncode=0, stdout=json.dumps(data), stderr="")
+            return result
+
+        self.patch_github(gh_call=with_jobs, WALL_TIME=lambda: epoch + self.now)
+        # Keep the 12 parts short in pretend seconds so the rehearsal finishes quickly, with 40m budgets for the decision.
+        twelve = [{"name": f"s{i:02}", "kind": "practice", "minutes": 40, "request": {"seconds": 60}} for i in range(1, 13)]
+        busy = {"name": "busy", "kind": "practice", "minutes": 60, "request": {"seconds": 6 * MINUTE}}
+        self.events = [(3 * MINUTE, lambda: self.assertIs(self.add(*twelve), True))]
+        self.said = []
+        outcome = github_run.run_list(
+            self.repo, self.head, {"list_jobs": 5, "list": [busy]}, self.folder / "results", "Test build: list",
+            progress=lambda text: self.said.append((round(self.now / 60), text)),
+        )
+        self.assertEqual((outcome["missing"], len(self.hub.runs)), ([], 2))
+        self.assertEqual([name for name, *_ in self.hub.runs[0].world.done], ["busy"])
+        self.assertEqual(sorted(name for name, *_ in self.hub.runs[1].world.done), [e["name"] for e in twelve])
+        self.assertEqual([e["name"] for e in json.loads(self.hub.runs[0].world.tip)["list"]], ["busy"],
+                         "no [skip ci] letter was pushed to run 1 for the kept parts")
+        self.assertTrue(any("kept for the next run:" in text and "1 of 5 Macs at work" in text for _, text in self.said), self.said)
+
 
 class VersionTests(remote_case.RemoteTestCase):
     """The commands of the mail and of a part with its own version, run by a real git in a clone like a runner's."""

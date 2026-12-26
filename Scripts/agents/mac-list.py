@@ -7,8 +7,9 @@ Usage:
       background. The same command goes on where it stopped, if it was cut off or parts were added after its end. --dry-run checks all
       that can be checked here, and sends nothing. TEXT is the pushed commit's message, which is public. Exit status: 0 if every
       part passed, 1 if not. With newer tools, use --resume-at with the original commit to continue an existing list.
-  python3 -I -B Scripts/agents/mac-list.py add [--wait] PARTS.json... FOLDER [--before NAME] [--version COMMIT]
-      Adds parts to the list of FOLDER, in front of the part NAME or at the end, done with COMMIT or else the list's own. Without
+  python3 -I -B Scripts/agents/mac-list.py add [--wait] [--now] PARTS.json... FOLDER [--before NAME] [--version COMMIT]
+      Adds parts to the list of FOLDER, in front of the part NAME or at the end, done with COMMIT or else the list's own. When most
+      Macs have ended and a new run would finish sooner, the parts are kept for the next run unless --now is given (TL108). Without
       --wait it takes one file and exits 3 if nobody is at work to send them. With --wait it takes one or more files, adds them in
       order as places free up (checking every 60 seconds), and exits 1 if no sender is at work or another refusal comes up.
   python3 -I -B Scripts/agents/mac-list.py status FOLDER
@@ -23,9 +24,7 @@ it must be one that git ignores, such as build/lists/NAME. docs/developer/testin
 its results. The work is github_run.py's.
 """
 import argparse
-import datetime
 import json
-import re
 import sys
 import time
 from pathlib import Path
@@ -39,8 +38,10 @@ import shared_list  # noqa: E402
 
 # The checkout that this script is in, whose last commit is sent.
 ROOT = Path(__file__).resolve().parents[2]
-# The names of a list's jobs on GitHub (tests.yml), each of which is a Mac of its own.
-JOB_NAME = re.compile(r"work through the list \(job (\d+) of \d+\)$")
+# Shared definitions kept here under their existing names for callers and tests.
+JOB_NAME = shared_list.JOB_NAME
+seconds_of = shared_list.seconds_of
+marks_of = shared_list.marks_of
 # How often `add --wait` looks again when the list has no free place, in seconds; tests replace SLEEP.
 WAIT_POLL_SECONDS = 60
 SLEEP = time.sleep
@@ -49,11 +50,6 @@ SLEEP = time.sleep
 def clock(seconds):
     """The time of day here at `seconds` since 1970."""
     return time.strftime("%H:%M", time.localtime(seconds))
-
-
-def seconds_of(stamp):
-    """The seconds since 1970 of a time as GitHub writes it."""
-    return datetime.datetime.fromisoformat(stamp.replace("Z", "+00:00")).timestamp()
 
 
 def read_request(path):
@@ -110,7 +106,7 @@ def place_for(folder, before, own_added):
     return target, f"{before} has {state}; placing {where}"
 
 
-def add_waiting(files, folder, version=None, before=None, sleep=None):
+def add_waiting(files, folder, version=None, before=None, *, mail_now=False, sleep=None):
     """Adds each file of `files` to the list of `folder` in order, waiting WAIT_POLL_SECONDS whenever the list is full.
     Stops with status 1, leaving earlier files added and naming the files not added, when no sender is at work or any other refusal
     comes up."""
@@ -137,7 +133,7 @@ def add_waiting(files, folder, version=None, before=None, sleep=None):
                 return 1
             try:
                 target, note = place_for(folder, before, own_added)
-                mailed = github_run.add_parts(ROOT, folder, entries, version, target)
+                mailed = github_run.add_parts(ROOT, folder, entries, version, target, mail_now=mail_now)
             except github_run.ListFull:
                 if not waited:
                     github_run.list_progress(f"Waiting for a free place for {', '.join(names)}.")
@@ -162,31 +158,19 @@ def add_waiting(files, folder, version=None, before=None, sleep=None):
 def add(given, sleep=None):
     """Adds parts to a list; returns the exit status."""
     if given.wait:
-        return add_waiting(given.files, given.folder, given.version, given.before, sleep=sleep)
+        return add_waiting(given.files, given.folder, given.version, given.before, mail_now=given.now, sleep=sleep)
     entries = read_request(given.list)[shared_list.LIST_KEY]
-    mailed = github_run.add_parts(ROOT, given.folder, entries, given.version, given.before)
+    mailed = github_run.add_parts(ROOT, given.folder, entries, given.version, given.before, mail_now=given.now)
     print(f"Added: {', '.join(entry['name'] for entry in entries)}.")
     if not mailed and not github_run.has_sender(given.folder):
         print("No sender is at work: send the list again with the same folder.")
         return 3
-    print("The sender mails them to its run." if mailed else "The sender has no run yet, and takes them along in its next one.")
+    if mailed:
+        print("The sender mails them to its run now." if given.now
+              else "The sender mails them to its run, or keeps them for the next one if that is sooner; its log says which.")
+    else:
+        print("The sender has no run yet, and takes them along in its next one.")
     return 0
-
-
-def marks_of(artifacts, listed):
-    """What the names of the run's `artifacts` say of the parts `listed`, as shared_list.Marks. A claim counts from its upload here, some
-    seconds after the time that it holds itself, for which it would have to be downloaded."""
-    minutes = {part.name: part.minutes + shared_list.MARGIN_MINUTES for part in listed}
-    claims, done = set(), set()
-    for artifact in artifacts:
-        found = shared_list.MARK_FILE.fullmatch(artifact["name"] + ".json")
-        if found and found["says"] == "done":
-            done.add(found["part"])
-        elif found and found["part"] in minutes:
-            at = seconds_of(artifact["created_at"])
-            numbers = (int(found[number]) for number in ("turn", "job", "attempt"))
-            claims.add(shared_list.Claim(found["part"], *numbers, at, at + 60 * minutes[found["part"]]))
-    return shared_list.Marks(frozenset(claims), frozenset(done))
 
 
 def of_macs(jobs, lost, marks, now):
@@ -304,6 +288,7 @@ def main(argv):
     adding.add_argument("--before", metavar="NAME")
     adding.add_argument("--version", metavar="COMMIT")
     adding.add_argument("--wait", action="store_true")
+    adding.add_argument("--now", action="store_true")
     given = parser.parse_args(argv)
     if given.command == "add":
         given.files = [given.list, *given.more[:-1]]
