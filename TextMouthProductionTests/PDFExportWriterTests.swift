@@ -176,6 +176,26 @@ final class PDFExportWriterTests: XCTestCase {
         XCTAssertEqual(heads.document.all.last { $0.role == "TR" }?.children.map(\.text), ["knot60", "use60"])
     }
 
+    /// No word of a table is cut in two for the width of its column: that
+    /// column is wider, and where the page is too narrow for all, the type is
+    /// smaller. Cut words are read as two, by Apple's engine too.
+    func testTheWordsOfNarrowColumnsStayWhole() throws {
+        let wide = [
+            "Population", "Administration", "Approximately", "Neighbourhood", "Circumference", "Understanding", "Responsibility", "Characteristics",
+        ]
+        let tables = [
+            ExportTable(rows: [["a", "b", "c", "d", "Administration", "f", "g"], ["1", "2", "3", "4", "5", "6", "Responsibilities"]], hasHeaderRow: true),
+            ExportTable(rows: [wide, wide.reversed()], hasHeaderRow: true),
+        ]
+        let (url, pdf) = try export(ExportDocument(book: ExportBookDetails(title: "Narrow", language: "en"), blocks: tables.map { .table($0) }))
+        XCTAssertEqual(pdf.problems, [])
+        XCTAssertEqual(pdf.document.children.map { $0.children.map { $0.children.map(\.text) } }, tables.map(\.rows))
+        let copied = words(try XCTUnwrap(PDFDocument(url: url)?.string))
+        for word in wide + ["Responsibilities"] {
+            XCTAssertTrue(copied.contains(word), "PDFKit copies \(word) out of: \(copied)")
+        }
+    }
+
     /// A paragraph that goes on over pages, with a link that does too, is one
     /// paragraph and one link, whose words stand in a span on each page: words
     /// that either held itself would not be read on the pages after the first.

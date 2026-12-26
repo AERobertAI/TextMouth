@@ -36,6 +36,8 @@ enum PDFPageLook {
     static let cellPadding: CGFloat = 4
     /// The narrowest a table cell's words are set, however many columns.
     static let narrowestCell: CGFloat = 12
+    /// The smallest type a table is set in, so that its widest words fit.
+    static let smallestCellSize: CGFloat = 5
     /// The tallest header row that is drawn again on every page of its table.
     static let tallestRepeatedHeader = textHeight / 4
     /// The room a thematic break takes.
@@ -554,9 +556,9 @@ final class PDFPageComposer {
 
     // MARK: Tables
 
-    /// Draws `table` under `parent`: a grid of columns of one width, a row
-    /// moving to the next page whole when it fits a page, and going on over the
-    /// page's end as a row of the next page when it does not.
+    /// Draws `table` under `parent`: a grid, a row moving to the next page
+    /// whole when it fits a page, and going on over the page's end as a row of
+    /// the next page when it does not.
     ///
     /// Each page's part of the table is a table element of its own, which
     /// begins with the header row, its cells header cells that head their
@@ -568,7 +570,11 @@ final class PDFPageComposer {
         let columnCount = table.columnCount
         guard columnCount > 0 else { return }
         try drawPendingLabel()
-        let columnWidth = width / CGFloat(columnCount)
+        let (columnWidths, size) = columns(of: table, count: columnCount, width: width)
+        /// The left edge of each column.
+        let edges = columnWidths.indices.map { column in
+            left + (isRightToLeft ? columnWidths[(column + 1)...] : columnWidths[..<column]).reduce(0, +)
+        }
         let padding = PDFPageLook.cellPadding
         // The cells that hold a picture are given as runs; every other as text.
         let pictureCells = Dictionary(table.pictureCells.map { ([$0.row, $0.column], $0.runs) }) { first, _ in first }
@@ -578,19 +584,15 @@ final class PDFPageComposer {
             ExportTable.cells(of: table.rows[row], columns: columnCount).enumerated().map { column, text in
                 inlineItems(
                     of: pictureCells[[row, column]] ?? (text.isEmpty ? [] : [ExportRun(text)]),
-                    style: TextStyle(isStrong: table.hasHeaderRow && row == 0),
-                    width: max(columnWidth - 2 * padding, PDFPageLook.narrowestCell), tallest: tallest
+                    style: TextStyle(size: size, isStrong: table.hasHeaderRow && row == 0),
+                    width: max(columnWidths[column] - 2 * padding, PDFPageLook.narrowestCell), tallest: tallest
                 )[...]
             }
-        }
-        /// The left edge of the column `column`.
-        func edge(of column: Int) -> CGFloat {
-            left + CGFloat(isRightToLeft ? columnCount - 1 - column : column) * columnWidth
         }
         /// The height of a row of `cells`: its tallest cell's, or a line's when they are all empty.
         func rowHeight(of cells: [ArraySlice<Item>]) -> CGFloat {
             let tallest = cells.map { $0.reduce(0) { $0 + $1.height } }.max() ?? 0
-            return (tallest > 0 ? tallest : lineHeight(of: font(TextStyle()))) + 2 * padding
+            return (tallest > 0 ? tallest : lineHeight(of: font(TextStyle(size: size)))) + 2 * padding
         }
         /// Draws `cells` as a row of the table element `part`.
         func drawRow(_ cells: [ArraySlice<Item>], isHeader: Bool, in part: Int) {
@@ -600,15 +602,15 @@ final class PDFPageComposer {
                 let cell = structure.addElement(isHeader ? .headerCell : .dataCell, in: row, attribute: isHeader ? .columnHeader : nil)
                 var top = y - padding
                 for item in items {
-                    draw(item, owner: cell, left: edge(of: column) + padding, top: top)
+                    draw(item, owner: cell, left: edges[column] + padding, top: top)
                     top -= item.height
                 }
             }
             // The rules around the cells are to be seen, not read.
             openArtifact()
             context.setLineWidth(0.5)
-            for column in cells.indices {
-                context.stroke(CGRect(x: edge(of: column), y: y - height, width: columnWidth, height: height))
+            for (edge, width) in zip(edges, columnWidths) {
+                context.stroke(CGRect(x: edge, y: y - height, width: width, height: height))
             }
             closeMark()
             y -= height
@@ -659,6 +661,50 @@ final class PDFPageComposer {
             _ = partOfThisPage()
         }
         addSpace(PDFPageLook.paragraphSpace)
+    }
+
+    /// How `table` is set in `width`: the width of each of its `count` columns,
+    /// and the size of its type. The columns are of one width, in the body's
+    /// type, unless a word is wider than its column: it would be cut in two,
+    /// and read as two words. Then each column has room for its widest word,
+    /// and shares evenly in what is left; and where the widest words together
+    /// are wider than the page, the type is smaller.
+    private func columns(of table: ExportTable, count: Int, width: CGFloat) -> (widths: [CGFloat], size: CGFloat) {
+        var widest = [CGFloat](repeating: 0, count: count)
+        for (row, cells) in table.rows.enumerated() {
+            let font = font(TextStyle(isStrong: table.hasHeaderRow && row == 0))
+            for (column, text) in cells.enumerated() {
+                widest[column] = widestWord(of: text, in: font, widerThan: widest[column])
+            }
+        }
+        let even = width / CGFloat(count)
+        let padding = 2 * PDFPageLook.cellPadding
+        guard widest.contains(where: { $0 + padding > even }) else {
+            return ([CGFloat](repeating: even, count: count), PDFPageLook.bodySize)
+        }
+        // A hair more than each word needs, against rounding.
+        let needed = widest.reduce(0, +) * 1.01
+        let scale = min(1, max((width - padding * CGFloat(count)) / needed, PDFPageLook.smallestCellSize / PDFPageLook.bodySize))
+        let share = (width - needed * scale) / CGFloat(count)
+        guard share > padding - 0.01 else { return ([CGFloat](repeating: even, count: count), PDFPageLook.smallestCellSize) }
+        return (widest.map { $0 * 1.01 * scale + share }, PDFPageLook.bodySize * scale)
+    }
+
+    /// The width in `font` of the widest stretch of `text` that no line may
+    /// break in, a word as a rule, or `known` when none is wider.
+    private func widestWord(of text: String, in font: CTFont, widerThan known: CGFloat) -> CGFloat {
+        let string = NSString(string: text)
+        let words = CFStringTokenizerCreate(nil, string, CFRange(location: 0, length: string.length), kCFStringTokenizerUnitLineBreak, nil)
+        var widest = known
+        while !CFStringTokenizerAdvanceToNextToken(words).isEmpty {
+            let range = CFStringTokenizerGetCurrentTokenRange(words)
+            // Hardly a letter is wider than its type is high, so most words needn't be measured.
+            guard CGFloat(range.length) * CTFontGetSize(font) > widest else { continue }
+            let word = string.substring(with: NSRange(location: range.location, length: range.length))
+            let line = CTLineCreateWithAttributedString(NSAttributedString(string: word, attributes: attributes(font: font, segment: 0)))
+            widest = max(widest, CGFloat(CTLineGetTypographicBounds(line, nil, nil, nil) - CTLineGetTrailingWhitespaceWidth(line)))
+        }
+        return widest
     }
 
     // MARK: Drawing an Item
