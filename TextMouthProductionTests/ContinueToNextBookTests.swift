@@ -273,25 +273,35 @@ final class ContinueToNextBookTests: XCTestCase {
         let finished = try makeAudioBook(title: "First Volume", endOfBook: .continueNext)
         let next = try makeAudioBook(title: "Second Volume")
         let world = try makeWorld(books: [finished, next])
-        // As the app makes a reader: this test alone waits the app's own delay.
-        let delay = ReaderViewModel.continueToNextBookDelay
-        let finishedReader = makeReader(for: finished, in: world, nextBookDelay: delay)
+        // Omit the argument just as the app does. Supplying the constant here
+        // would miss a shorter default on the initializer itself.
+        let finishedReader = ReaderViewModel(
+            book: finished, libraryViewModel: world.library, settingsViewModel: world.settings,
+            autoplayRequests: world.requests, notificationCenter: world.notifications, sleepTimer: SleepTimerService()
+        )
+        finishedReader.silenceSpeechForTesting()
+        addTeardownBlock { finishedReader.close() }
+        let delay: TimeInterval = 0.5
+        XCTAssertEqual(ReaderViewModel.continueToNextBookDelay, delay)
+        XCTAssertEqual(finishedReader.nextBookDelay, delay)
         waitUntilLoaded(finishedReader)
-        let asked = recordContinueRequests(in: world)
+        let announced = ProcessInfo.processInfo.systemUptime
+        let asked = recordContinueRequests(in: world) {
+            XCTAssertGreaterThanOrEqual(
+                ProcessInfo.processInfo.systemUptime - announced, delay, "VoiceOver had no time to say what starts"
+            )
+        }
 
-        let recorder = recordingAnnouncements {
-            let announced = ProcessInfo.processInfo.systemUptime
+        let recorder = recordingAnnouncementsAsHeard { heard in
             finishedReader.handleEndOfBook()
 
+            XCTAssertEqual(heard.announcements.map(\.message), ["Starting: Second Volume"], "The announcement was deferred")
             XCTAssertTrue(asked().isEmpty, "Asked before the announcement had a moment")
             XCTAssertFalse(world.requests.hasRequest(for: next.id), "Requested before asking")
             // The hand-over begins with the announcement, before the next
             // book is asked for.
             XCTAssertFalse(finishedReader.hasFinishedBook, "The book still rests finished as it says Starting")
             XCTAssertTrue(eventually { !asked().isEmpty }, "Never asked for the next book")
-            XCTAssertGreaterThanOrEqual(
-                ProcessInfo.processInfo.systemUptime - announced, delay, "VoiceOver had no time to say what starts"
-            )
             // Long enough for any second request to arrive.
             spinMainRunLoop(for: delay * 2)
         }
@@ -694,7 +704,7 @@ final class ContinueToNextBookTests: XCTestCase {
         )
     }
 
-    /// The timer runs out in the half second between "Starting" and the ask:
+    /// The timer runs out between "Starting" and the ask:
     /// it has ended listening, so the next book is not asked for or started,
     /// and the listener hears the timer's own expiry.
     func testATimerThatRunsOutBeforeTheNextBookIsAskedForEndsListening() throws {
@@ -1201,14 +1211,11 @@ final class ContinueToNextBookTests: XCTestCase {
     ///   - requests: The request store, when not the world's own.
     ///   - nowPlaying: The Now Playing coordinator the reader joins, when
     ///     not the app's shared one.
-    ///   - nextBookDelay: Seconds from announcing the next book to asking for
-    ///     it: the tests' short delay unless given.
     private func makeReader(
         for book: Book,
         in world: World,
         requests: ReaderAutoplayRequests? = nil,
-        nowPlaying: NowPlayingService? = nil,
-        nextBookDelay: TimeInterval = NextBookAsk.delay
+        nowPlaying: NowPlayingService? = nil
     ) -> ReaderViewModel {
         let reader = ReaderViewModel(
             book: book,
@@ -1218,8 +1225,9 @@ final class ContinueToNextBookTests: XCTestCase {
             notificationCenter: world.notifications,
             nowPlaying: nowPlaying,
             sleepTimer: SleepTimerService(),
-            nextBookDelay: nextBookDelay
+            nextBookDelay: NextBookAsk.delay
         )
+        XCTAssertEqual(reader.nextBookDelay, NextBookAsk.delay, "The wait for a stray request assumes this delay")
         reader.silenceSpeechForTesting()
         addTeardownBlock { reader.close() }
         return reader
@@ -1339,13 +1347,16 @@ final class ContinueToNextBookTests: XCTestCase {
     }
 
     /// Record every `.continueToNextBook` posted on `world`'s notification
-    /// center from now on.
+    /// center from now on. Check the time at delivery, before any polling lag.
     ///
     /// - Returns: A function reading the notifications posted so far.
-    private func recordContinueRequests(in world: World) -> () -> [Notification] {
+    private func recordContinueRequests(in world: World, onRequest: @escaping () -> Void = {}) -> () -> [Notification] {
         var posted: [Notification] = []
         world.notifications.publisher(for: .continueToNextBook)
-            .sink { posted.append($0) }
+            .sink { note in
+                posted.append(note)
+                onRequest()
+            }
             .store(in: &subscriptions)
         return { posted }
     }
