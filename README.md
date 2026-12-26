@@ -35,6 +35,7 @@ ARCHITECTURE.md, in the same folder, is the index of the pages explaining how th
   - [Book Information](docs/user/book-information.md): edited details, Text Encoding, and braille pop-ups.
     - [Kept Copies](docs/user/kept-copies.md): earlier texts and files saved on this device.
   - [Letter keys and Speak Info](docs/user/library-typing-and-speak-info.md): typing a title, leading articles, summaries.
+  - [Removing books and folders](docs/user/removing-books.md): deleting, shared files, and what closes.
 - [Search Library](docs/user/search-library.md): finding text in every book at once.
 
 ### Reading, exporting, and transcribing

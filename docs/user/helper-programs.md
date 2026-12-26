@@ -16,7 +16,7 @@ VoiceOver then says "Conversion cancelled.
 “Title” is unchanged."
 A Cancel in the last moment, while the new file takes its place, lets the conversion finish.
 After a Cancel, the books that were still to come wait for the next launch.
-Removing the book stops its conversion too (see [Removing a book that is in use](library-window.md#removing-a-book-that-is-in-use)).
+Removing the book stops its conversion too (see [Removing a book that is in use](removing-books.md#removing-a-book-that-is-in-use)).
 When you leave TextMouth on the iPhone, a conversion that Play asked for can go on, with its progress on the lock screen, on an iOS that allows it.
 Any other pauses after a moment and goes on when you return.
 

@@ -96,7 +96,7 @@ Delete Download, the library's Remove of episodes and articles, Delete Episode�
 Wait until the transcription ends, or cancel it, then try again."; TextMouth's own rules, and a Delete Feed… made on another device, wait for such a download instead.
 They wait too while it is open in a reader, while its text is open in an editor with Edit Text, and while its audio is being converted, which your own deletions don't wait for.
 Your deletions close a download that is open in a reader, and stop the conversion of its audio; Delete Download and Remove keep your place.
-A question that comes first [says so](library-window.md#removing-a-book-that-is-in-use); the row's own Delete Download asks only when the item is open or playing.
+A question that comes first [says so](removing-books.md#removing-a-book-that-is-in-use); the row's own Delete Download asks only when the item is open or playing.
 A downloaded episode's book row offers these beside the book's own commands, less Move to Folder… and Edit Audio…, which an episode or article never offers while it belongs to its feed.
 Edit Text in Default Editor and Edit Text With… are left out too: an article never offers them, and an episode offers them once it is transcribed (see [Transcribing an audiobook](transcribing.md)).
 
