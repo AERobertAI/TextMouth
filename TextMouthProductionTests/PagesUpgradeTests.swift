@@ -91,6 +91,31 @@ final class PagesUpgradeTests: XCTestCase {
         XCTAssertFalse(PageReaderVersions.isOutdated(notes))
     }
 
+    /// Braille's page reader 1.5.1 reads contracted Hungarian alone better than
+    /// 1.5.0 (B317), so the next launch reads a book of 1.5.0 again only when it
+    /// is in that table, TextMouth's own or a Mac's. A book of an earlier page
+    /// reader, and one whose pages could not be read, is read again in any table.
+    func testOnlyContractedHungarianBrailleIsReadAgainForItsWords() {
+        let current = PageReaderVersions.current(for: .braille)
+        for (table, isHungarian) in [
+            ("hu-hu-g2.ctb", true), ("mac:hu-hu-g2.ctb", true),
+            (nil, false), ("en-ueb-g2.ctb", false), ("hu-hu-g1.ctb", false), ("mac:hu.tbl", false), ("mac:en-us-g2.ctb", false),
+        ] as [(String?, Bool)] {
+            for (stamp, isDue) in [
+                ("1.5.0", isHungarian), ("1.5.0+failed", isHungarian), ("1.5.0+failed-once", true),
+                ("1.4.0", true), (nil, true), (current, false),
+            ] as [(String?, Bool)] {
+                let book = Book(
+                    title: "Outdated", format: .braille, filePath: "/tmp/outdated.brf", md5Hash: "m", folderPath: "",
+                    pageReaderVersion: stamp, brailleTable: table
+                )
+                let context = "stored \"\(stamp ?? "none")\", in \(table ?? "no table")"
+                XCTAssertEqual(PageReaderVersions.isOutdated(book), isDue, context)
+                XCTAssertEqual(PageReaderVersions.isDueForPages(book), isDue, context)
+            }
+        }
+    }
+
     /// A stamp's failure note is read with its version (PG16): a first
     /// failure is read once more, by this page reader or a newer one, never
     /// an older; a second is not, until a newer reader comes. A failed run
