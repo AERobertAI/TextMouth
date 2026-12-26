@@ -223,7 +223,9 @@ struct RemovalSharing: Equatable {
     /// A removal that becomes local or keeps more files is safe. The
     /// opposite could take the only copy here or on another device.
     @MainActor func stillHolds(for books: [Book], in library: LibraryViewModel) -> Bool {
-        guard !local.isEmpty else { return true }
+        // Two previously separate books can now have only one recoverable
+        // record. One previously separate book can only gain protection.
+        guard !local.isEmpty || books.count > 1 else { return true }
         let now = library.removalSharing(books)
         return local.isSubset(of: now.local) && staying.isSubset(of: now.staying) && now.earlier.isSubset(of: earlier)
     }

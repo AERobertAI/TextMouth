@@ -288,6 +288,19 @@ final class RemovalOutcomeTests: XCTestCase {
         }
     }
 
+    /// When two files become one while the prompt is open, only the
+    /// final book could come back with it. Ask again before losing places.
+    func testSeparateBooksCannotSilentlyBecomeOneTrashItem() throws {
+        let first = try makePackagedBook("Instructions")
+        let second = try makePackagedBook("Corrections")
+        let model = LibraryViewModel(initializeServices: false)
+        model.library = Library(books: [first, second])
+        let asked = model.removalSharing([first, second])
+        XCTAssertTrue(asked.local.isEmpty)
+        model.library = Library(books: [first, first.withID(second.id)])
+        XCTAssertFalse(asked.stillHolds(for: [first, second], in: model))
+    }
+
     /// The ordinary sync warning would promise to delete every selection
     /// everywhere. Only the separately packaged book sends a receipt.
     func testMixedRemovalNamesOnlyTheBookThatSyncDeletes() throws {
