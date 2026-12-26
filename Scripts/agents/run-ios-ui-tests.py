@@ -1489,6 +1489,7 @@ def status_after_second_try(results, segments, second, passed_again):
     return 0
 
 
+@ios_ui_tests.one_reading()
 def main(argv):
     """Decides whether the tests are asked for, runs them, writes the results, and exits by their verdict."""
     parser = argparse.ArgumentParser(prog="run-ios-ui-tests.py", description=__doc__.splitlines()[0])
@@ -1542,6 +1543,11 @@ def main(argv):
     # The bundles the asked classes are in, and how many tests each must give back.
     expected_by_bundle = ios_ui_tests.counts_by_bundle(classes, ROOT)
     asked = tuple(bundle for bundle in BUNDLES if bundle in expected_by_bundle)
+    # All that is read of the sources is read before the boot: the simulator's first work leaves the runner no time for it.
+    runs = planned_runs(named, asked, out, ROOT)
+    # The time the late runs are left, from their classes (all the interface classes when a run has that bundle whole), each
+    # with its own start-up.
+    need = sum(run_need_seconds(run, ROOT) for run in runs if run.late)
     started = time.monotonic()
     boot_began = time.time()
     # One fresh handle serves the set-up's notes and xcodebuild's output, which writes through the same file. It is opened
@@ -1566,10 +1572,6 @@ def main(argv):
         if left < LEAST_TEST_MINUTES:
             return finish(not_run_lines("FAILED", f"the simulator's set-up took {setup_seconds / 60:.1f} minutes, leaving "
                                         f"{left:.1f} of the step's {STEP_BUDGET_MINUTES} for the tests"), 1)
-        runs = planned_runs(named, asked, out, ROOT)
-        # The time the late runs are left, from their classes (all the interface classes when a run has that bundle whole),
-        # each with its own start-up.
-        need = sum(run_need_seconds(run, ROOT) for run in runs if run.late)
         began = time.monotonic()
         # The runner's load, read while the tests run and written after them, so no line of it lands inside xcodebuild's.
         samples, stop = [], threading.Event()

@@ -2699,6 +2699,32 @@ class ShardedRunTests(unittest.TestCase):
         self.assertTrue(seen[0], "a sharded job always names its classes")
         self.assertIn("Shard: 1 of 2", summary)
 
+    def test_the_sources_are_read_once_and_before_the_simulator_boots(self):
+        # A simulator that has just booted leaves the runner no time: read after it, they cost a job 65 to 90 seconds (TL93).
+        RunningTheScriptTests.add_unit_tests(self)
+        events, runs = [], {}
+        real = uitests.ios_ui_tests._counts_of
+
+        def counts_of(files, base):
+            """Notes a reading of Swift files."""
+            files = list(files)
+            events.append(("read", tuple(sorted(path.name for path in files)), base))
+            return real(files, base)
+
+        with mock.patch.object(uitests, "ROOT", self.root), mock.patch.object(uitests.ios_ui_tests, "_counts_of", counts_of), \
+                mock.patch.object(uitests, "ready_simulator", lambda log, quiet: events.append("boot") or ("U", "sim")), \
+                mock.patch.object(uitests, "run_tests", lambda *_, **__: events.append("tests") or (0, False)), \
+                contextlib.redirect_stdout(io.StringIO()):
+            for shard in ("1", "2"):
+                events.clear()
+                uitests.main(["--out", "out", "--shard", shard, "--of", "2"])
+                boot = events.index("boot")
+                runs[shard] = events[boot + 1:]
+                self.assertEqual(len(events[:boot]), len(set(events[:boot])), "nothing is read twice before the boot")
+                self.assertIn(("read", ("IOSRuntimeTests.swift",), uitests.ios_ui_tests.UNIT_BASE), events[:boot])
+        # One job has the unit class and an interface class, a run for each; the other has an interface class alone.
+        self.assertEqual(sorted(runs.values()), [["tests"], ["tests", "tests"]], "and nothing at all once the simulator is up")
+
     def test_a_job_dealt_no_class_runs_nothing_and_says_not_asked(self):
         # Three jobs for two classes: the third is dealt nothing; no simulator starts for it.
         seen, summary = self.classes_run_by("--shard", "3", "--of", "3")
