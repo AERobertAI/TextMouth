@@ -25,7 +25,8 @@ A request sent by hand may carry "update_goldens": true (with "no_skips": true, 
 records the document goldens on the runner and prints them into run.log (runner_goldens.py extracts them on the Mac).
 A request sent by hand may carry "type_select_probe": true, which lets LibraryTypeSelectProbeTests run (it skips
 otherwise, since it costs about 72 seconds and its findings are settled), "speech_stop_probes": true, which does the same
-for the probes of SpeechStopSameTurnProbeTests (48 seconds), or "large_benchmarks": true, which lets the benchmarks run
+for the probes of SpeechStopSameTurnProbeTests (48 seconds), "flac_block_size_probe": true, which lets the tiny-block
+FLAC test of FLACEncoderTests run (B331), or "large_benchmarks": true, which lets the benchmarks run
 that no suite waits for (SpeechDirectChunkingTests' measure the synthesizer). One may also ask for the
 VoiceOver probe (runner_voiceover_probe.py, which names its request key), which the first shard runs before its tests,
 whatever classes the request names: it asks whether VoiceOver starts, moves, and speaks on the runner, and it is no
@@ -135,7 +136,8 @@ def runner_environment(request):
     runner's time scale), and, for a request that asks for strict performance baselines,
     TEST_RUNNER_TEXTMOUTH_PERFORMANCE_STRICT=1, for one that asks for the type-select probe,
     TEST_RUNNER_TEXTMOUTH_TYPE_SELECT_PROBE=1, for one that asks for the probes of how speech stops,
-    TEST_RUNNER_TEXTMOUTH_SPEECH_STOP_PROBES=1, or, for one that asks for the large benchmarks,
+    TEST_RUNNER_TEXTMOUTH_SPEECH_STOP_PROBES=1, for one that asks for the tiny-block FLAC probe,
+    TEST_RUNNER_TEXTMOUTH_FLAC_BLOCK_SIZE_PROBE=1, or, for one that asks for the large benchmarks,
     TEST_RUNNER_TEXTMOUTH_LARGE_BENCHMARKS=1. xcodebuild hands each to the test host without its TEST_RUNNER_ prefix
     (as `make test PERFORMANCE_STRICT=1` does for the gate on the Mac)."""
     environment = dict(os.environ)
@@ -148,6 +150,8 @@ def runner_environment(request):
         environment["TEST_RUNNER_TEXTMOUTH_TYPE_SELECT_PROBE"] = "1"
     if request.get("speech_stop_probes"):
         environment["TEST_RUNNER_TEXTMOUTH_SPEECH_STOP_PROBES"] = "1"
+    if request.get("flac_block_size_probe"):
+        environment["TEST_RUNNER_TEXTMOUTH_FLAC_BLOCK_SIZE_PROBE"] = "1"
     if request.get("large_benchmarks"):
         environment["TEST_RUNNER_TEXTMOUTH_LARGE_BENCHMARKS"] = "1"
     if request.get("update_goldens") is True:

@@ -39,7 +39,7 @@ The import hears the first seconds of a talking book's chapters to name them (FM
 - The stretch (`SpeechAnalyzerEngine.sentences(inFileAt:from:lasting:locale:)`, macOS 26 or iOS 26) decodes the `duration` seconds from `start` into one buffer in the file's format.
   It converts the buffer to the format the analyzer asks for (SpeechAnalyzer's bestAvailableAudioFormat) and yields it as one input.
   Nothing is written or played, and a stretch past the file's end has nothing to hear and ends with no results.
-  A file `isNeverDecodedInApp` throws `unreadableFile` before Apple's decoder sees it.
+  A file that `ObjCException.openAudioFile(forReading:)` refuses throws `unreadableFile` ([the guard](imports-audio.md#which-files-apples-frameworks-may-open)).
 - `ChapterNameFrames` turns seconds and a sample rate into frame positions and counts, checked as `Double` before the conversion that traps when a number does not fit.
   A SMIL clip time may be "inf", "nan", or "1e400", and a CAF file may claim any rate.
   `stretch(from:lasting:rate:length:)` cuts the count at the file's end and returns nil for no frame; `convertedCapacity(of:from:to:)` sizes the converter's output with 1,024 frames of room.

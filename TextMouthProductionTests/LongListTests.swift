@@ -1541,6 +1541,6 @@ private final class UnseenWindow: SilentTestWindow {
 }
 
 /// A window that says it is on the screen, and never is.
-private final class ShownWindow: NSWindow {
+private final class ShownWindow: SilentTestWindow {
     override var isVisible: Bool { true }
 }

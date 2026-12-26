@@ -2,15 +2,15 @@
 id: FMT29
 title: DOCX and ODT export with real heading styles
 kind: format
-status: open
+status: done
 priority: P2
 platform: mac
 assignee: heading-export
 created: 2026-10-17
-updated: 2026-12-25
+updated: 2026-12-26
 found-by: the user
 branch:
-merged:
+merged: 9c006aea8
 reason:
 related: FMT18
 docs:
@@ -37,3 +37,7 @@ Built on feature/0614-heading-export, for the Mac and the iPhone: "Word (.docx)"
 - **Not checked:** the files in Word, Pages, or LibreOffice, and with VoiceOver there.
 - **Limits by the agent's judgment, not by a rule of Word's:** a link longer than 2,083 characters is written as its words, and past 2,000 numbered lists, or a number over 32,767, the number is plain text.
 - **Seen while reading back, not changed:** TextMouth's own reader of OpenDocument and RTF drops link addresses and reads each table cell as a paragraph. TextEdit shows a bullet for every numbered item of a .docx, also of one that Word made.
+
+### 2026-12-26, orchestrator, 1 line
+
+Closed as done: merged in 9c006aea8.

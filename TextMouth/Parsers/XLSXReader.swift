@@ -95,11 +95,22 @@ package enum XLSXReader {
         if !styles.data.isEmpty { try styles.read() }
         let formatter = SheetCellFormatter(epoch: SheetEpoch(uses1904: workbook.usesDate1904))
 
+        // A book allows the full limit per part. A track list is read
+        // automatically inside another archive, so all its worksheets
+        // share that allowance, even those holding no visible cells.
+        var sheetByteLimit = DocumentByteLimit.current
         for sheet in workbook.sheets where !sheet.isHidden && writer.wantsMoreSheets {
-            // A chart sheet, a dialog sheet, and a macro sheet have no cells,
-            // and a relationship that leads outside the package names no part.
-            guard let path = relationships.part(for: sheet.relationshipID, ofKind: RelationshipType.worksheet),
-                  let data = try package.part(path) else { continue }
+            // Charts, dialogs and macros have no worksheet cells. A broken
+            // reference, though, might hide a second visible track list.
+            guard let path = relationships.part(for: sheet.relationshipID, ofKind: RelationshipType.worksheet) else {
+                if writer.requiresCompleteRows, relationships.part(for: sheet.relationshipID) == nil { throw SheetReadError() }
+                continue
+            }
+            guard let data = try package.part(path, limit: sheetByteLimit) else {
+                if writer.requiresCompleteRows { throw SheetReadError() }
+                continue
+            }
+            if writer.requiresCompleteRows { sheetByteLimit -= Int64(data.count) }
             let layout = XLSXSheetLayoutReader(data: data, file: path)
             try layout.read()
             writer.beginSheet(
@@ -525,8 +536,6 @@ package final class XLSXSheetReader: XLSXPartReader {
     private let formatter: SheetCellFormatter
     /// Takes the rows.
     private let writer: SheetBookWriter
-    /// The most cells of a row that are kept.
-    private let columnLimit = SheetLimits.current.columnsPerRow
     /// The last row a sheet is read to, counted from 0: a thousand times
     /// Excel's own last row (1,048,576). A row number past it is no number,
     /// and a count held under it never overflows.
@@ -535,6 +544,9 @@ package final class XLSXSheetReader: XLSXPartReader {
     /// The row being read, counted from 0; a row without a reference
     /// follows the one before it.
     private var rowIndex = -1
+    /// A row without a number may take it from its first addressed cell.
+    /// The other cells must then agree for a track list to use that row.
+    private var needsRowNumber = false
     /// The column of the cell being read, counted from 0; a cell without a
     /// reference follows the one before it.
     private var columnIndex = -1
@@ -571,18 +583,33 @@ package final class XLSXSheetReader: XLSXPartReader {
             // number follows the one before it, and never counts past
             // `lastRow`: the largest number an Int holds, then two rows
             // without one, would otherwise overflow the count and trap.
-            rowIndex = attributes["r"].flatMap { Int($0) }.flatMap { $0 >= 1 && $0 - 1 <= Self.lastRow ? $0 - 1 : nil }
-                ?? min(rowIndex + 1, Self.lastRow)
+            let explicit = attributes["r"].flatMap { Int($0) }.flatMap { $0 >= 1 && $0 - 1 <= Self.lastRow ? $0 - 1 : nil }
+            needsRowNumber = attributes["r"] == nil
+            // Never infer playing order from a repeated, invalid or
+            // backwards row number. A book can still read the physical rows.
+            if writer.requiresCompleteRows, !needsRowNumber {
+                guard let explicit, explicit > rowIndex else { return fail(unreadable) }
+            }
+            rowIndex = explicit ?? min(rowIndex + 1, Self.lastRow)
             columnIndex = -1
             cells.removeAll(keepingCapacity: true)
             if Self.isTrue(attributes["hidden"]) { skipSubtree() }
         case "c":
-            columnIndex = attributes["r"].flatMap { SheetCellReference.position(of: Substring($0))?.column } ?? columnIndex + 1
+            let address = attributes["r"].flatMap { SheetCellReference.position(of: Substring($0)) }
+            if writer.requiresCompleteRows, attributes["r"] != nil {
+                guard let address else { return fail(unreadable) }
+                if needsRowNumber, address.row >= rowIndex {
+                    rowIndex = address.row
+                    needsRowNumber = false
+                }
+                guard address.row == rowIndex else { return fail(unreadable) }
+            }
+            columnIndex = address?.column ?? columnIndex + 1
             cellType = attributes["t"] ?? "n"
             cellStyle = attributes["s"].flatMap { Int($0) }
             value = ""
             // A cell past the column limit is not read at all.
-            if columnIndex >= columnLimit { skipSubtree() }
+            if !writer.takesColumn(columnIndex) { skipSubtree() }
         case "v":
             isInValue = true
         case "t":
@@ -624,8 +651,10 @@ package final class XLSXSheetReader: XLSXPartReader {
     private func cell() -> SheetCell {
         switch cellType {
         case "s":
-            // An index that names no string is a damaged cell, read as empty.
+            // A book can read a damaged cell as empty. A missing heading
+            // in a track list could conceal the column that orders the files.
             guard let index = Int(value.trimmingCharacters(in: .whitespaces)), strings.indices.contains(index) else {
+                if writer.requiresCompleteRows { fail(unreadable) }
                 return .empty
             }
             return .text(strings[index])

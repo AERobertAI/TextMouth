@@ -150,10 +150,11 @@ package struct FileStamp: Codable, Hashable, Sendable {
     /// The stamp of the RTFD folder at `folder`: the sum of the sizes and
     /// the latest modification time of the files its checksum reads. A file
     /// that vanishes while the folder is measured is left out, as it is
-    /// absent next time; nil when no file is left to measure. The sum
-    /// saturates rather than overflowing.
+    /// absent next time; nil when a folder inside can't be listed or no file
+    /// is left to measure. The sum saturates rather than overflowing.
     private static func stamp(ofFolder folder: URL) -> FileStamp? {
-        let stamps = FolderContents.regularFilePaths(in: folder).compactMap {
+        guard let paths = try? FolderContents.allRegularFilePaths(in: folder) else { return nil }
+        let stamps = paths.compactMap {
             stamp(ofRegularFile: folder.appendingPathComponent($0))
         }
         guard !stamps.isEmpty else { return nil }

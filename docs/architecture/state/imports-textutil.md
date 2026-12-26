@@ -143,6 +143,7 @@ What an import leaves in an archive is ArchiveLeftovers, found by name without e
 The original is kept only when something is left, and the notice is ArchiveLeftoversWording.originalKept(bookTitle:leftovers:).
 ArchiveLeftovers has holdsText, for a DTBook or a text document a SMIL file names other than the navigation file, and otherBooks, the names of the books outside the DAISY folder.
 An audiobook of an archive's tracks has it too (B268): otherBooks then names each book beside the tracks, and a transcript that wasn't attached.
+`trackList` names the spreadsheet that arranged the tracks (FR59), which keeps the archive as any other file does.
 
 ### Refusals
 <!-- id: textutil-refusals; keys: blank document, empty document, No Text to Read, unsupported XML, FileImportError, checkingFormat, docx blank; src: TextMouth/Services/FileImportService.swift, TextMouth/Parsers/XMLDocumentSniffer.swift -->

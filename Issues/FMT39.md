@@ -2,15 +2,15 @@
 id: FMT39
 title: FLAC export with chapters and tags
 kind: format
-status: open
+status: done
 priority: P2
 platform: mac
 assignee: audio-export
 created: 2026-10-17
-updated: 2026-12-25
+updated: 2026-12-26
 found-by: the research of 2026-10-17
 branch:
-merged:
+merged: 9c006aea8
 reason:
 related:
 docs:
@@ -46,3 +46,7 @@ Found beside it, not changed: AVFoundation gives a FLAC file's TITLE and ARTIST 
 ### 2026-12-25, audio-export, at 8321cf990 (feature/0614-audio-export), 1 line
 
 The gap found beside it is B302, cured on this branch. Tried with files written by metaflac and by FFmpeg: they read as TextMouth's own do, so the import was at fault, not the writer. AVFoundation reads the comments, but leaves them out of its common metadata, all the import asked for; it now looks title, author, album, genre, and date up by the comments' own names. The tests have not run yet.
+
+### 2026-12-26, orchestrator, 1 line
+
+Closed as done: merged in 9c006aea8.

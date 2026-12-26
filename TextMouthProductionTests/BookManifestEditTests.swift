@@ -1,6 +1,7 @@
 import AppKit
 import XCTest
 @testable import TextMouth
+@testable import TextMouthBase
 @testable import TextMouthParsers
 
 /// Edit Manifest in Default Editor and Edit Manifest With… (FR17): which
@@ -527,6 +528,53 @@ final class BookManifestEditTests: XCTestCase {
         XCTAssertNil(written.seriesNumber, "A key was added for a number nobody typed")
         XCTAssertEqual(written.narrator, "")
         let row = try XCTUnwrap(world.library.bookByID(book.id))
+        guard case .unchanged = BookManifestEditSessions().look(at: row) else { return XCTFail("TextMouth's own write was taken") }
+    }
+
+    /// An edit that only changes how an accent is stored (decomposed to
+    /// composed) in title, author, or details is written into the audiobook's
+    /// manifest, and `BookManifestFile.holds` distinguishes the stored scalars
+    /// (B339).
+    func testAnAccentFormOnlyMetadataEditIsWrittenIntoTheManifest() async throws {
+        let composedTitle = "Caf\u{00E9}"
+        let decomposedTitle = "Cafe\u{0301}"
+        let composedAuthor = "Ren\u{00E9}"
+        let decomposedAuthor = "Rene\u{0301}"
+        let composedSeries = "S\u{00E9}rie"
+        let decomposedSeries = "Se\u{0301}rie"
+        let composedNarrator = "H\u{00E9}l\u{00E8}ne"
+        let decomposedNarrator = "He\u{0301}le\u{0300}ne"
+        let world = try makeIntegrationWorld("Edit Manifest Accent Form")
+        let book = try world.makeSilentAudioBook(
+            title: decomposedTitle,
+            trackDurations: [0.2, 0.2],
+            manifest: #"{"title": "\#(decomposedTitle)", "author": "\#(decomposedAuthor)", "series": "\#(decomposedSeries)", "narrator": "\#(decomposedNarrator)", "tracks": ["01.wav", "02.wav"]}"#
+        )
+        world.library.updateBook(id: book.id) {
+            $0.author = decomposedAuthor
+            $0.details[.series] = decomposedSeries
+            $0.details[.narrator] = decomposedNarrator
+        }
+        let manifest = try XCTUnwrap(AudioManifestLocation.find(in: book.bookFileURL)).url
+        let beforeRow = try XCTUnwrap(world.library.bookByID(book.id))
+
+        world.library.updateBookMetadata(
+            Book.MetadataEdit(
+                opened: [.title: decomposedTitle, .author: decomposedAuthor, .series: decomposedSeries, .narrator: decomposedNarrator],
+                saved: [.title: composedTitle, .author: composedAuthor, .series: composedSeries, .narrator: composedNarrator]
+            ),
+            of: book.id
+        )
+        await waitForManifestWrites(of: .shared)
+
+        let written = try AudioManifest.decoded(from: Data(contentsOf: manifest))
+        XCTAssertTrue(written.title.hasSameSpelling(as: composedTitle))
+        XCTAssertTrue(written.author.hasSameSpelling(as: composedAuthor))
+        XCTAssertTrue(written.series.hasSameSpelling(as: composedSeries))
+        XCTAssertTrue(written.narrator.hasSameSpelling(as: composedNarrator))
+        let row = try XCTUnwrap(world.library.bookByID(book.id))
+        XCTAssertTrue(BookManifestFile.holds([.title, .author, .series, .narrator], of: row))
+        XCTAssertFalse(BookManifestFile.holds([.title], of: beforeRow))
         guard case .unchanged = BookManifestEditSessions().look(at: row) else { return XCTFail("TextMouth's own write was taken") }
     }
 

@@ -34,7 +34,7 @@ import XCTest
 /// plain window in a file that sends keys. A window the app makes still
 /// sounds, as does one given a window controller, which takes the place
 /// after the window in its chain.
-class SilentTestWindow: NSWindow {
+class SilentTestWindow: NSWindow { // lint-ok: SilentTestWindow itself silences NSWindow's alert sound
     /// The responder after the window, the last in its chain, where what no
     /// responder took ends up (`SilentChainEnd`).
     private let chainEnd = SilentChainEnd()

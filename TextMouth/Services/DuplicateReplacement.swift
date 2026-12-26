@@ -383,7 +383,8 @@ enum DuplicateReplacement {
     /// same recording read with its chapter marks, would be the end of the
     /// first chapter.
     ///
-    /// - The same chapter list: the places stay.
+    /// - The same chapter list: the places stay. A new track list can
+    ///   change the headings alone, so skips may still need new IDs.
     /// - Books of tracks, one track to a chapter, every old track among the
     ///   new copy's: each place follows its track, at the same time into it
     ///   (`TrackPlaces`), whatever order either copy plays them in, as after
@@ -401,7 +402,14 @@ enum DuplicateReplacement {
         to new: BookContentIndex
     ) -> PlaceRelocator.Places {
         let old = old.renamingAudioFiles(rightPaths(of: Set(new.chapters.compactMap(\.audioFilePath))))
-        guard chapterLayout(of: old) != chapterLayout(of: new) else { return places }
+        // An old track's heading ID can now name a whole group (FR59).
+        // Follow the track even when the files still play in the same order.
+        if chapterLayout(of: old) == chapterLayout(of: new) {
+            guard !places.skippedHeadings.isEmpty,
+                  !old.chapters.elementsEqual(new.chapters, by: { $0.headings == $1.headings }),
+                  playsOneTrackPerChapter(old), playsOneTrackPerChapter(new) else { return places }
+            return TrackPlaces.updatingSkips(in: places, from: old, to: new)
+        }
         let oldTracks = old.chapters.compactMap(\.audioFilePath)
         if playsOneTrackPerChapter(old), playsOneTrackPerChapter(new),
            Set(oldTracks).isSubset(of: Set(new.chapters.compactMap(\.audioFilePath))) {

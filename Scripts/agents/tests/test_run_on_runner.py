@@ -228,6 +228,13 @@ class GateRulesTests(RunnerTestCase):
             with self.subTest(request=request):
                 self.assertNotIn(name, runner.runner_environment(request))
 
+    def test_the_flac_block_size_probe_runs_only_when_the_request_asks_for_it(self):
+        name = "TEST_RUNNER_TEXTMOUTH_FLAC_BLOCK_SIZE_PROBE"
+        self.assertEqual(runner.runner_environment({"flac_block_size_probe": True})[name], "1")
+        for request in ({}, {"flac_block_size_probe": False}):
+            with self.subTest(request=request):
+                self.assertNotIn(name, runner.runner_environment(request))
+
     def test_the_large_benchmarks_run_only_when_the_request_asks_for_them(self):
         name = "TEST_RUNNER_TEXTMOUTH_LARGE_BENCHMARKS"
         self.assertEqual(runner.runner_environment({"large_benchmarks": True})[name], "1")

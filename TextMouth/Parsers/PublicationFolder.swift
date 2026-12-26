@@ -240,15 +240,18 @@ package struct PublicationFolder: Equatable, Sendable {
     /// regular file but the hidden ones (Finder's `.DS_Store` and `._`
     /// copies), no symbolic link followed. The one list the checksum reads
     /// and the packer packs.
-    static func filePaths(in folder: URL) -> [String] {
-        FolderContents.regularFilePaths(in: folder, keepsHidden: keepsHidden)
+    /// - Throws: the file system's error where `folder` or a visible folder
+    ///   inside it can't be listed, which names that folder (B341).
+    static func filePaths(in folder: URL) throws -> [String] {
+        try FolderContents.allRegularFilePaths(in: folder, keepsHidden: keepsHidden)
     }
 
-    /// The bytes of the files that make the book (`filePaths(in:)`), by the
-    /// sizes the file system records: about what its packed file takes on
-    /// the disk, which the import asks for before it packs.
+    /// The bytes of the files that make the book, by the sizes the file
+    /// system records: about what its packed file takes on the disk, which
+    /// the import asks for before it packs and which the iPhone's sent-files
+    /// list reads without failing on an unreadable folder (`PhoneSentFiles`).
     package static func byteCount(of folder: URL) -> Int64 {
-        filePaths(in: folder).reduce(Int64(0)) { total, path in
+        FolderContents.regularFilePaths(in: folder, keepsHidden: keepsHidden).reduce(Int64(0)) { total, path in
             let size = (try? folder.appendingPathComponent(path).resourceValues(forKeys: [.fileSizeKey]))?.fileSize ?? 0
             return total.clampedPlus(Int64(size))
         }
@@ -272,8 +275,8 @@ package struct PublicationFolder: Equatable, Sendable {
     /// - Throws: `ImportCancelled` once the import is cancelled, ZIPFoundation's
     ///   errors, or a file that cannot be read.
     package func pack(_ folder: URL, into file: URL) throws {
+        let paths = try Self.filePaths(in: folder)
         let archive = try Archive(url: file, accessMode: .create)
-        let paths = Self.filePaths(in: folder)
         let ordered = paths.filter { $0 == Self.mimetypeName } + paths.filter { $0 != Self.mimetypeName }.sortedStably()
         for path in ordered {
             try ImportCancellation.throwIfCancelled()

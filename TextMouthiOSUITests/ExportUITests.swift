@@ -165,7 +165,7 @@ final class ExportUITests: TextMouthUITestCase {
         XCTAssertTrue(app.buttons["PEF"].appears(within: Self.patience), "No PEF among the choices:\n\(app.debugDescription)")
         let choices = try elementsOfSheet(titled: "Convert to", in: app)
         assertOrder(
-            ["Convert to", "Cancel", "Markdown", "HTML", "RTF", "Word (.docx)", "OpenDocument Text (.odt)", "EPUB", "BRF", "PEF"],
+            ["Convert to", "Cancel", "Markdown", "HTML", "RTF", "Word (.docx)", "OpenDocument Text (.odt)", "EPUB", "PDF", "BRF", "PEF"],
             in: choices
         )
         XCTAssertTrue(app.buttons["Markdown"].isSelected, "Markdown, the current choice, is not marked selected")
@@ -392,7 +392,11 @@ final class ExportUITests: TextMouthUITestCase {
         let convert = app.buttons["Convert to"]
         try scrollTo(convert, in: app)
         tap(convert, until: app.navigationBars["Convert to"], in: app, what: "the Convert to row")
-        app.buttons["BRF"].tap()
+        // The list of formats is longer than the screen at this size, and a row below the screen is made only when the list
+        // is scrolled to it, by a finger or by VoiceOver's swipes.
+        let braille = app.buttons["BRF"]
+        try scrollTo(braille, in: app)
+        braille.tap()
         XCTAssertTrue(app.navigationBars["Convert to"].waitForNonExistence(timeout: Self.patience), "The Convert to sheet stayed open after a choice")
 
         // Scroll down until the last braille row shows and the first has left the list.

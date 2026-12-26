@@ -40,6 +40,9 @@ package enum LegacyExcelSheets {
                 guard writer.wantsMoreSheets else { break }
                 try write(try reader.sheet(at: position), of: workbook, with: formatter, to: writer)
             }
+            // A lost heading can silently reverse a track list, even if
+            // every row the writer received fits its own limits.
+            if writer.requiresCompleteRows, reader.hasSkippedData { throw SheetReadError() }
         } catch is OLEDamage {
             throw SheetReadError()
         }
