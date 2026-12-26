@@ -260,9 +260,16 @@ struct RecentlyDeleted: Sendable {
         let folders: [UUID: String]
         let kept: KeptRowPackages
 
+        /// A launch sets feed items aside before it looks for unanswered
+        /// copies. They and the rows we cannot read still own their IDs,
+        /// both when we offer Recover and when the user chooses it.
+        static func unlistedIDs(in index: Library) -> Set<UUID> {
+            index.unreadableBookIDs.union(index.feedShelf.rows.lazy.map(\.id))
+        }
+
         /// Include rows that are intentionally absent from the book list.
         init(_ index: Library) {
-            ids = Set(index.books.map(\.id)).union(index.unreadableBookIDs).union(index.feedShelf.rows.map(\.id))
+            ids = Self.unlistedIDs(in: index).union(index.books.lazy.map(\.id))
             packages = Set(index.books.lazy.filter { !$0.isFeedItem }.map(Self.key))
             folders = Dictionary(index.folders.map { ($0.id, $0.fullPath) }, uniquingKeysWith: { first, _ in first })
             kept = index.keptRowPackages

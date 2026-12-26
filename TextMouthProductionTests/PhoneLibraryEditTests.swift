@@ -692,13 +692,20 @@ extension PhoneLibraryEditTests {
         return (store, book, folder)
     }
 
+    /// The package and marker a launch finds after a duplicate question
+    /// went unanswered, under the test's temporary library.
+    private func unansweredFixture() throws -> (RecentlyDeleted, Book, BookFolder) {
+        let (store, copy, folder) = try removalFixture(current: true, file: "book.txt")
+        try copy.bookInfo(replacing: nil, contentIndex: nil).save(to: copy.tmbDirectory)
+        try DuplicateQuestionMarker.write(into: copy.tmbDirectory)
+        return (store, copy, folder)
+    }
+
     /// The phone has no Finder Trash. A duplicate nobody agreed to discard
     /// must survive even the shortest retention setting, and Recover must
     /// restore the new package without changing the original row.
     func testRecoverUnansweredDuplicateAfterRelaunch() throws {
-        let (store, copy, folder) = try removalFixture(current: true, file: "book.txt")
-        try copy.bookInfo(replacing: nil, contentIndex: nil).save(to: copy.tmbDirectory)
-        try DuplicateQuestionMarker.write(into: copy.tmbDirectory)
+        let (store, copy, folder) = try unansweredFixture()
         let original = PhoneLibraryFixture.book(copy.title, in: folder.name)
         let host = PhoneLibraryFixture.model(books: [original], folders: [folder])
         host.recentlyDeleted = RecentlyDeletedBooks()
@@ -732,9 +739,7 @@ extension PhoneLibraryEditTests {
     /// A refusal before the rename must leave the marker and book in
     /// place for another launch, without falling back to the Trash.
     func testUnansweredDuplicateStaysWhenRecentlyDeletedIsBlocked() throws {
-        let (store, copy, folder) = try removalFixture(current: true, file: "book.txt")
-        try copy.bookInfo(replacing: nil, contentIndex: nil).save(to: copy.tmbDirectory)
-        try DuplicateQuestionMarker.write(into: copy.tmbDirectory)
+        let (store, copy, folder) = try unansweredFixture()
         let blocker = URL(fileURLWithPath: store.directory.path, isDirectory: false)
         try Data().write(to: blocker, options: .withoutOverwriting)
         let host = PhoneLibraryFixture.model(books: [], folders: [folder])
@@ -745,6 +750,23 @@ extension PhoneLibraryEditTests {
         XCTAssertEqual(host.errorTitle, "Recently Deleted")
         XCTAssertTrue(DuplicateQuestionMarker.isHeld(by: copy.tmbDirectory))
         XCTAssertEqual(try Data(contentsOf: copy.bookFileURL), Data("Edited text".utf8))
+    }
+
+    /// The launch shelves feed items before checking for duplicates.
+    /// Leave a copy with an occupied ID in place until it can be recovered.
+    func testUnansweredDuplicateWaitsForAShelvedOwner() throws {
+        let (store, copy, folder) = try unansweredFixture()
+        var episode = copy
+        episode.feedLink = FeedBookLink(feedID: UUID(), itemID: "discussion")
+        let host = PhoneLibraryFixture.model(books: [])
+        host.library = Library(folders: [folder], feedShelf: FeedShelf(rows: [episode]))
+        host.recentlyDeleted = RecentlyDeletedBooks()
+        let later = Date().addingTimeInterval(2 * 86_400)
+        XCTAssertEqual(host.adoptOrphanedPackages(trashItem: { _ in XCTFail("Used Trash") }, now: later), 0)
+        XCTAssertTrue(try store.entries().isEmpty)
+        XCTAssertTrue(DuplicateQuestionMarker.isHeld(by: copy.tmbDirectory))
+        XCTAssertEqual(try Data(contentsOf: copy.bookFileURL), Data("Edited text".utf8))
+        XCTAssertEqual(host.library.feedShelf.rows, [episode])
     }
 
     /// A directory with the marker's name belongs to the book. Recover

@@ -1341,6 +1341,9 @@ extension LibraryViewModel {
         })
         var moved: [String] = []
         var firstFailure: Error?
+        // Look up hidden owners once, only on a phone with an old copy.
+        // Never promise Recover for a book whose ID it would refuse.
+        lazy var unlistedIDs = RecentlyDeleted.Recovery.unlistedIDs(in: self.library)
         for package in unanswered.packages where !asked.contains(package.lastPathComponent) {
             let named = "DUPLICATE_UNANSWERED: \(DiagnosticLog.loggablePath(package)): "
                 + "the duplicate question about this new copy was never answered" // l10n: no (debug log line)
@@ -1357,7 +1360,7 @@ extension LibraryViewModel {
                     // would adopt. Never send a live row through recovery.
                     guard let book = try FileImportService.orphanedBook(
                         in: package, libraryDirectory: TextMouthPaths.libraryDir, access: access
-                    )?.book, bookByID(book.id) == nil, !library.unreadableBookIDs.contains(book.id) else {
+                    )?.book, bookByID(book.id) == nil, !unlistedIDs.contains(book.id) else {
                         throw CocoaError(.fileReadCorruptFile)
                     }
                     let folderID = library.folders.first { $0.fullPath == book.folderPath }?.id
