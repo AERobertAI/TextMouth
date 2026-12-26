@@ -637,6 +637,14 @@ extension LibraryViewModel {
                     hasher: access.hasher,
                     isDataless: access.isDataless
                 )
+                // A missing track or manifest defers the page check. Leave
+                // a complete old row untouched so a later pass can retry.
+                if book.format.isAudio, analysis.usedPersistedIndex,
+                   analysis.index.version == BookContentIndex.versionBeforeAudioPages,
+                   book.contentIndexVersion == analysis.index.version,
+                   book.totalWordCount != nil, book.totalCharacterCount != nil, book.audioDuration != nil {
+                    return nil
+                }
                 try access.requireOnThisMac(book, reading: .all)
                 // `book` is the row as it was when this pass began. The
                 // result lands on the book's latest state; a dropped one
@@ -738,10 +746,14 @@ extension LibraryViewModel {
 
     /// Whether this row needs an analysis. A compatible older index still
     /// accounts for all of a text book and a recording's measured length.
+    /// Converted DAISY books live in the package's audio folder. A 1.0.0
+    /// index there needs one check for printed pages (PG14).
     nonisolated static func needsContentAnalysis(_ book: Book) -> Bool {
         // The cheap checks first; those that look at the file last: for its
         // protection (FR41), and for a refusal that still stands (B79).
         (!BookContentIndex.supports(book.contentIndexVersion)
+            || (book.contentIndexVersion == BookContentIndex.versionBeforeAudioPages &&
+                book.format.isAudio && book.bookFileURL.lastPathComponent == "audio")
             || book.totalWordCount == nil
             || book.totalCharacterCount == nil
             || (book.format.isAudio && book.audioDuration == nil)

@@ -59,19 +59,18 @@ enum BookContentAnalysisService {
 
         if book.format.isAudio {
             // An audio index's file paths are relative to the book's own path.
-            if let savedIndex = trustedSavedIndex(for: book, audioBaseURL: url),
-               let content = savedIndex.makeAudioDocumentContent(
-                   title: book.title,
-                   author: book.author
-               ) {
-                return Result(
-                    content: content,
-                    index: savedIndex,
-                    audioFilePaths: savedIndex.resolvedAudioFilePaths(relativeTo: url),
-                    audioSegments: savedIndex.restoredAudioSegments(),
-                    usedPersistedIndex: true,
-                    cacheFormatVersion: nil
-                )
+            if let saved = trustedSavedIndex(for: book, audioBaseURL: url) {
+                let index = addingAudioPages(to: saved, of: book, isDataless: isDataless)
+                if let content = index.makeAudioDocumentContent(title: book.title, author: book.author) {
+                    return Result(
+                        content: content,
+                        index: index,
+                        audioFilePaths: index.resolvedAudioFilePaths(relativeTo: url),
+                        audioSegments: index.restoredAudioSegments(),
+                        usedPersistedIndex: index.version == saved.version,
+                        cacheFormatVersion: nil
+                    )
+                }
             }
             return try analyzeAudio(book: book, url: url)
         }
@@ -705,6 +704,69 @@ enum BookContentAnalysisService {
             usedPersistedIndex: false,
             cacheFormatVersion: nil
         )
+    }
+
+    // MARK: - Printed Pages in an Earlier Audio Index (PG14)
+
+    /// A 1.0.0 index still has the recording's clock. Restore only the
+    /// page breaks, leaving every chapter length, heading and transcript
+    /// as saved. This also handles an older app rebuilding the derived
+    /// index from a newer manifest without knowing what its pages mean.
+    private static func addingAudioPages(
+        to saved: BookContentIndex, of book: Book, isDataless: (URL) -> Bool
+    ) -> BookContentIndex {
+        guard saved.version == BookContentIndex.versionBeforeAudioPages,
+              saved.audioLayout != .singleFile else { return saved }
+        var index = saved
+        index.version = BookContentIndex.currentVersion
+        // Only a book with sections has a place for a DAISY page map.
+        guard let measured = saved.restoredAudioSegments() else { return index }
+        let folder = book.bookFileURL
+        return DatalessFiles.withoutDownloading {
+            guard !isDataless(folder), let location = AudioManifestLocation.find(in: folder),
+                  !isDataless(location.url), let data = try? Data(contentsOf: location.url),
+                  let sections = try? AudioManifest.decoded(from: data).segments,
+                  sections.count == measured.count else { return saved }
+            // Do not start a cloud download for a rereading. Check each
+            // track just once even if thousands of sections share it.
+            var checked: Set<String> = []
+            for (section, played) in zip(sections, measured) {
+                guard section.clips.count == played.clips.count else { return saved }
+                for (clip, timed) in zip(section.clips, played.clips) {
+                    guard location.path(ofTrackNamed: clip.file) == timed.file,
+                          clip.startTime == timed.startTime,
+                          fitsRecordedEnd(clip.endTime, measured: timed.endTime) else { return saved }
+                    if checked.insert(timed.file).inserted {
+                        let file = folder.appendingPathComponent(timed.file)
+                        guard !isDataless(file), FileManager.default.fileExists(atPath: file.path) else { return saved }
+                    }
+                }
+            }
+
+            var remaining = MarkdownPageMarker.maximumPagesPerBook
+            for (position, section) in sections.enumerated() where !section.pages.isEmpty {
+                let chapter = index.chapters[position]
+                guard let audio = chapter.audio, audio.pages == nil,
+                      audio.unknownKeys.unreadable["pages"] == nil else { continue }
+                var played = measured[position]
+                played.pages = section.pages
+                let pages = played.pageBreaks(
+                    characterCount: chapter.characterCount, duration: audio.duration, limit: remaining
+                )
+                if !pages.isEmpty {
+                    index.chapters[position].audio?.pages = pages
+                    remaining -= pages.count
+                }
+            }
+            return index
+        }
+    }
+
+    /// A clip may play to the file's end, or the audio parser may have
+    /// shortened it by the encoder's padding. Allow the same tolerance
+    /// here, and the rounding in adding a duration back to its start.
+    private static func fitsRecordedEnd(_ end: TimeInterval, measured: TimeInterval) -> Bool {
+        end == 0 || (end >= measured - 1e-9 && end <= measured + AudioBookParser.endTolerance(forFileLasting: measured))
     }
 
     // MARK: - A Podcast's Chapters (FMT25)

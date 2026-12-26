@@ -441,6 +441,89 @@ final class BookContentIndexTests: XCTestCase {
         XCTAssertNil(emptied.restoredAudioSegments())
     }
 
+    /// A package an older app has indexed, with two stand-in tracks
+    /// (never playable) and a first clip whose end the index measured.
+    private func oldTalkingBook(keepingPages: Bool, source: URL? = nil) throws -> Book {
+        try TextMouthPaths.ensureDirectoryStructure()
+        let name = "PrintedPages-\(UUID().uuidString).tmb"
+        let package = TextMouthPaths.tmbPath(folderPath: "", tmbName: name)
+        let folder = package.appendingPathComponent("audio")
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        addTeardownBlock { try? FileManager.default.removeItem(at: package) }
+        for track in ["a.mp3", "b.mp3"] {
+            try Data(track.utf8).write(to: folder.appendingPathComponent(track))
+        }
+        let measured = try XCTUnwrap(AudioSegment(title: "Sewing", clips: [
+            AudioClip(file: "a.mp3", startTime: 2, endTime: 9),
+            AudioClip(file: "b.mp3", startTime: 5.25, endTime: 12)
+        ]))
+        var index = BookContentIndex.build(
+            fromChapters: [Chapter(title: "Sewing", text: String(repeating: " ", count: 137))],
+            format: .audio, audioSegments: [measured], audioBaseURL: folder
+        )
+        index.version = BookContentIndex.versionBeforeAudioPages
+        let pages = keepingPages ? """
+        ,"pages":[{"label":"iv","clipIndex":0,"startTime":2},{"label":"84","clipIndex":1,"startTime":8.25}]
+        """ : ""
+        let manifest = """
+        {"publisherField":42,"segments":[{
+            "title":"Sewing","file":"a.mp3","startTime":2,"endTime":0,
+            "clips":[{"file":"a.mp3","startTime":2,"endTime":0},{"file":"b.mp3","startTime":5.25,"endTime":12}],
+            "publisherNote":"Revised"\(pages)
+        }]}
+        """
+        try Data(manifest.utf8).write(to: folder.appendingPathComponent(AudioManifest.fileName))
+        var book = Book(
+            title: "Binding", format: .audio, filePath: folder.path, md5Hash: "pages",
+            readingPosition: ReadingPosition(chapterIndex: 0, characterOffset: 115),
+            tmbDirectoryName: name, sourceFilePath: source?.path
+        )
+        book.applyContentIndexSummary(index)
+        try book.saveBookInfoThrowing(contentIndex: index)
+        return book
+    }
+
+    /// A 1.0.0 reader can discard a newer index's pages when rebuilding
+    /// it. The next load puts them back from the manifest without probing
+    /// or changing the recording, even as the listener moves ahead.
+    func testAudioPageUpgradeKeepsTheMeasuredClockAndNewestPlace() throws {
+        let book = try oldTalkingBook(keepingPages: true)
+        XCTAssertTrue(LibraryViewModel.needsContentAnalysis(book))
+        let old = try XCTUnwrap(book.storedBookInfo()?.contentIndex)
+        let result = try BookContentAnalysisService.load(book: book)
+        XCTAssertFalse(result.usedPersistedIndex)
+        XCTAssertNil(result.movedPlaces)
+        XCTAssertEqual(result.content.pages.breaks, [
+            PageBreak(label: "iv", characterOffset: 0), PageBreak(label: "84", characterOffset: 100)
+        ])
+        XCTAssertEqual(result.index.restoredAudioSegments(), old.restoredAudioSegments())
+        XCTAssertEqual(result.index.totalCharacterCount, old.totalCharacterCount)
+        XCTAssertEqual(result.index.totalAudioDuration, old.totalAudioDuration)
+        var newer = book
+        newer.readingPosition = ReadingPosition(chapterIndex: 0, characterOffset: 127)
+        LibraryPersistenceService.saveBookInfo(for: newer)
+        let saved = try XCTUnwrap(LibraryPersistenceService.saveContentAnalysis(
+            for: book, index: result.index, cacheFormatVersion: nil
+        ))
+        XCTAssertEqual(saved.readingPosition?.characterOffset, 127)
+        XCTAssertFalse(LibraryViewModel.needsContentAnalysis(saved))
+        let again = try BookContentAnalysisService.load(book: saved)
+        XCTAssertTrue(again.usedPersistedIndex)
+        XCTAssertEqual(again.content.pages, result.content.pages)
+    }
+
+    /// A cloud-only clip defers the whole rereading. The usual cached
+    /// reading still opens at the old place and a later pass can retry.
+    func testAudioPageUpgradeWaitsForTheLastTrack() throws {
+        let book = try oldTalkingBook(keepingPages: true)
+        let result = try BookContentAnalysisService.load(book: book, isDataless: { $0.lastPathComponent == "b.mp3" })
+        XCTAssertTrue(result.usedPersistedIndex)
+        XCTAssertEqual(result.index.version, BookContentIndex.versionBeforeAudioPages)
+        XCTAssertTrue(result.content.pages.breaks.isEmpty)
+        XCTAssertEqual(book.storedBookInfo()?.state.readingPosition?.characterOffset, 115)
+        XCTAssertTrue(LibraryViewModel.needsContentAnalysis(book))
+    }
+
     func testAudioAnalysisUsesPersistedIndexWithoutOpeningAsset() throws {
         try TextMouthPaths.ensureDirectoryStructure()
         let packageName = "SavedAudioIndex-\(UUID().uuidString).tmb"
