@@ -169,6 +169,48 @@ final class BookExportServiceTests: XCTestCase {
         XCTAssertEqual(listed.file(named: alias), reachesFile ? "track01.mp3" : nil)
     }
 
+    /// The remaining track can still be exported by itself. Once all the
+    /// tracks are gone, keep their names in the notice and in another
+    /// book's export result, even if the folder itself is gone too (B301).
+    func testTheLastAvailableTrackAndAnEmptyAudioFolder() async throws {
+        let world = try makeIntegrationWorld("Export Empty Tracks")
+        let book = try world.makeSilentAudioBook(title: "Fare Tables", trackDurations: [1, 1])
+        let other = try world.makeSilentAudioBook(title: "Port Fees", trackDurations: [1, 1])
+        let folder = try makeSandboxDirectory("Export One Track")
+        let tracks = book.bookFileURL
+        try FileManager.default.removeItem(at: tracks.appendingPathComponent("02.wav"))
+        let model = BookExportModel(books: [book], destination: folder)
+        await model.load()
+        model.setChecked(true, for: .audio)
+        model.setConversionID(AudioExportFormat.wav.choiceID, for: .audio)
+        XCTAssertTrue(model.offersJoiningTracks)
+        model.joinsTracks = false
+        let ended = await model.export()
+        let outcome = try XCTUnwrap(ended)
+        XCTAssertEqual(outcome.exported.count, 1)
+        XCTAssertEqual(outcome.failures.map(\.name), ["02.wav"])
+
+        try FileManager.default.removeItem(at: tracks.appendingPathComponent("01.wav"))
+        let empty = BookExportModel(books: [book], destination: folder)
+        await empty.load()
+        let notice = try XCTUnwrap(empty.notice)
+        XCTAssertTrue(notice.contains("01.wav") && notice.contains("02.wav"), notice)
+        XCTAssertFalse(empty.choices.contains { $0.kind == .audio || $0.kind == .headings })
+
+        try FileManager.default.removeItem(at: tracks)
+        let offers = [book, other].map { BookExportService.offer(for: $0) }
+        let expected = ["Fare Tables/01.wav", "Fare Tables/02.wav"]
+        let plain = BookExportService.export(offers, kinds: [.audio], to: try makeSandboxDirectory("Export Surviving Tracks"))
+        XCTAssertEqual(plain.exported.count, 2)
+        XCTAssertEqual(plain.failures.map(\.name), expected)
+        let joined = BookExportService.export(
+            offers, kinds: [.audio], conversions: [.audio: .audio(AudioExportConversion(format: .flac))],
+            to: try makeSandboxDirectory("Export Surviving Book")
+        )
+        XCTAssertEqual(joined.exported.count, 1)
+        XCTAssertEqual(joined.failures.map(\.name), expected)
+    }
+
     /// A DAISY book kept as loose files offers every file of the book,
     /// laid out as in its own folder, in a folder named after the book,
     /// and none of the files TextMouth keeps beside them.

@@ -53,8 +53,15 @@ extension BookExportService {
         _ offers: [BookExportOffer], kinds: Set<BookExportKind>, conversions: [BookExportKind: BookExportConversion]
     ) -> [BookExportFailure] {
         guard kinds.contains(.audio) else { return [] }
-        if case .audio(let conversion)? = conversions[.audio], conversion.joinsTracks { return [] }
-        return booksMissingTracks(offers).flatMap { book, tracks in
+        // A joined file reports missing tracks as it is written. If the
+        // folder is empty no file was planned, so report those here too.
+        let reporting: [BookExportOffer]
+        if case .audio(let conversion)? = conversions[.audio], conversion.joinsTracks {
+            reporting = offers.filter { $0.item(.audio)?.hasOnlyMissingTracks == true }
+        } else {
+            reporting = offers
+        }
+        return booksMissingTracks(reporting).flatMap { book, tracks in
             tracks.map { track in
                 let error = AudioExportError.missingTrack(track)
                 let name = offers.count > 1 ? "\(fileNameStem(for: book.title))/\(track)" : track

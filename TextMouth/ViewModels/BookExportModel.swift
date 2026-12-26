@@ -119,7 +119,9 @@ struct BookExportChoice: Equatable, Identifiable {
     static func choices(for offers: [BookExportOffer]) -> [BookExportChoice] {
         BookExportKind.allCases.compactMap { kind in
             if kind == .spokenAudio && offers.count != 1 { return nil }
-            let items = offers.compactMap { $0.item(kind) }
+            // An empty folder of tracks contributes to the missing notice,
+            // never to a checkbox that promises a file.
+            let items = offers.compactMap { $0.item(kind) }.filter { !$0.hasOnlyMissingTracks }
             return items.isEmpty ? nil : BookExportChoice(kind: kind, items: items, bookCount: offers.count)
         }
     }
@@ -857,9 +859,12 @@ final class BookExportModel: ObservableObject, Identifiable {
     }
 
     /// Whether the option of joining tracks shows: the audio is converted, and
-    /// a book here has several tracks.
+    /// a book here has several tracks. When only one remains, turning
+    /// joining off still lets the listener convert that track.
     var offersJoiningTracks: Bool {
-        convertsAudio && choices.contains { $0.kind == .audio && $0.availableItems.contains { $0.files.count > 1 } }
+        convertsAudio && choices.contains {
+            $0.kind == .audio && $0.availableItems.contains { $0.files.count > 1 || !$0.missingTracks.isEmpty }
+        }
     }
 
     /// The writer whose `id` is `id` among the picker's writers; nil for

@@ -136,6 +136,12 @@ struct BookExportItem: Equatable, Sendable {
     /// does the end of an export without them (B301).
     var missingTracks: [String] = []
 
+    /// A notice to keep in the offer when none of the tracks can be
+    /// exported. Such an item contributes no checkbox or chapter list.
+    var hasOnlyMissingTracks: Bool {
+        files.isEmpty && !missingTracks.isEmpty
+    }
+
     /// The item's size in bytes: its files' sizes together.
     var byteCount: Int64 {
         files.reduce(0) { $0 + $1.byteCount }
@@ -436,7 +442,7 @@ enum BookExportService {
         var items: [BookExportItem] = []
         if let own = ownFileItem(of: book, stem: stem, access: access) {
             items.append(own)
-            if book.format.isAudio {
+            if book.format.isAudio, !own.hasOnlyMissingTracks {
                 items += chapterListItems(of: book, stem: stem, audioInCloud: own.fileInCloud, access: access)
             }
         }
@@ -489,9 +495,10 @@ enum BookExportService {
     }
 
     /// The book's own content: an audiobook's audio, or a text book's own
-    /// file. Nil when the file is gone, but for one that Download Now brings
-    /// back, which is in the cloud: Remove Download leaves nothing in its
-    /// place (FR115). An audiobook of several files is in the cloud while the
+    /// file. A missing folder may still have a list of missing tracks.
+    /// A file Download Now brings back is in the cloud, even when Remove
+    /// Download leaves nothing in its place (FR115). An audiobook of
+    /// several files is in the cloud while the
     /// sync has any of them still to bring, since the others alone would be a
     /// book with holes (B187).
     private static func ownFileItem(of book: Book, stem: String, access: MaintenanceFileAccess) -> BookExportItem? {
@@ -502,10 +509,10 @@ enum BookExportService {
            let away = SyncPlaceholder.missingContent(at: book.tmbDirectory, contentFile: file) {
             return BookExportItem(kind: isAudio ? .audio : .originalFile, folderName: nil, files: [], fileInCloud: away)
         }
-        guard isHere else { return nil }
         if isAudio {
-            return audioItem(at: file, of: book, stem: stem, access: access)
+            return audioItem(at: file, of: book, stem: stem, isHere: isHere, access: access)
         }
+        guard isHere else { return nil }
         if isLooseDAISYEntry(file, of: book) {
             return looseDAISYItem(entry: file, of: book, stem: stem, access: access)
         }
@@ -584,25 +591,35 @@ enum BookExportService {
     /// after the book, in the order the book plays them, each named for the
     /// first chapter that plays it (`audioFileOrder(listed:index:)`), as in
     /// "01 - The Harbour.mp3".
-    private static func audioItem(at file: URL, of book: Book, stem: String, access: MaintenanceFileAccess) -> BookExportItem? {
-        guard isFolder(file) else {
+    private static func audioItem(
+        at file: URL, of book: Book, stem: String, isHere: Bool, access: MaintenanceFileAccess
+    ) -> BookExportItem? {
+        if isHere, !isFolder(file) {
             return standaloneItem(.audio, files: [copy(file, as: file.lastPathComponent)], access: access)
         }
-        // A folder whose listing is refused, being only in the cloud, is
-        // offered as such, with nothing listed.
-        guard let listed = try? access.read(file, { try audioFiles(in: file) }) else {
-            return BookExportItem(kind: .audio, folderName: stem, files: [], fileInCloud: file)
+        let listed: ListedTracks
+        if isHere {
+            // A cloud folder whose listing was refused stays in the cloud.
+            guard let found = try? access.read(file, { try audioFiles(in: file) }) else {
+                return BookExportItem(kind: .audio, folderName: stem, files: [], fileInCloud: file)
+            }
+            listed = found
+        } else {
+            // The index may still name every missing track (B301).
+            guard !book.tmbDirectoryName.isEmpty else { return nil }
+            listed = ListedTracks([])
         }
         let index = savedContentIndex(inPackage: book.tmbDirectory, access: access)
         let named = exportedTrackNames(listed: listed, index: index)
-        guard !named.isEmpty else { return nil }
+        let missing = missingTracks(listed: listed, index: index)
+        guard !named.isEmpty || !missing.isEmpty else { return nil }
         let files = named.map { copy(file.appendingPathComponent($0.path), as: $0.name) }
         return BookExportItem(
             kind: .audio,
             folderName: stem,
             files: files,
             fileInCloud: files.lazy.compactMap { access.itemInCloud($0.source.url) }.first,
-            missingTracks: missingTracks(listed: listed, index: index)
+            missingTracks: missing
         )
     }
 
