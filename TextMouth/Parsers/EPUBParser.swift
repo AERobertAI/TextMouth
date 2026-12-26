@@ -923,7 +923,7 @@ package enum EPUBParser {
     /// in the app's other XML readers (the feed and OPML readers).
     ///
     /// The document lasts only while `body` runs: then its tree is taken
-    /// apart (`takeApart(_:)`), so `body` finishes all its work with the
+    /// apart (`XMLDocument.takeApart()`), so `body` finishes all its work with the
     /// document, a write of it back into the book included, and returns
     /// none of its nodes.
     /// - Parameters:
@@ -947,7 +947,7 @@ package enum EPUBParser {
             throw EPUBParserError.unsafeFile(file: file, problem: problem)
         }
         let document = try XMLDocument(xmlString: withoutDeclaredEncoding(xml), options: [.nodeLoadExternalEntitiesNever])
-        defer { takeApart(document) }
+        defer { document.takeApart() }
         return try body(document)
     }
 
@@ -961,29 +961,6 @@ package enum EPUBParser {
         var text = xml
         text.removeSubrange(found.output.1.startIndex..<found.output.1.endIndex)
         return text
-    }
-
-    /// Take `document`'s tree apart, deepest nodes first, so that releasing
-    /// it never recurses. Foundation releases a tree one nested call per
-    /// level, about 280 bytes of stack each: an XML file nested 2,000 levels
-    /// deep, which XMLDocument reads without complaint, overflowed the
-    /// 512 KiB stack of the worker thread an import runs on when it was
-    /// released, ending TextMouth.
-    ///
-    /// Every node is gathered with an explicit stack, parents before their
-    /// children; in the reverse of that order each element comes after all
-    /// of its descendants, so emptying the elements in that order leaves
-    /// none holding another by the time the nodes are released.
-    private static func takeApart(_ document: XMLDocument) {
-        var nodes: [XMLNode] = []
-        var stack: [XMLNode] = [document]
-        while let node = stack.popLast() {
-            nodes.append(node)
-            stack += node.children ?? []
-        }
-        for node in nodes.reversed() {
-            (node as? XMLElement)?.setChildren(nil)
-        }
     }
 
     // MARK: - Container Parsing (shared with MarkdownCacheService)
@@ -1157,5 +1134,33 @@ package enum EPUBParser {
             throw EPUBParserError.invalidOPF
         }
         return string
+    }
+}
+
+// MARK: - Releasing an XML Tree
+
+extension XMLDocument {
+    /// Take the tree apart, deepest nodes first, so that releasing it never
+    /// recurses; call it when the document is done with, as every reader of
+    /// an `XMLDocument` does. Foundation releases a tree one nested call per
+    /// level, about 280 bytes of stack each: an XML file nested 2,000 levels
+    /// deep, which XMLDocument reads without complaint, overflowed the
+    /// 512 KiB stack of the worker thread an import runs on when it was
+    /// released, ending TextMouth.
+    ///
+    /// Every node is gathered with an explicit stack, parents before their
+    /// children; in the reverse of that order each element comes after all
+    /// of its descendants, so emptying the elements in that order leaves
+    /// none holding another by the time the nodes are released.
+    package func takeApart() {
+        var nodes: [XMLNode] = []
+        var stack: [XMLNode] = [self]
+        while let node = stack.popLast() {
+            nodes.append(node)
+            stack += node.children ?? []
+        }
+        for node in nodes.reversed() {
+            (node as? XMLElement)?.setChildren(nil)
+        }
     }
 }

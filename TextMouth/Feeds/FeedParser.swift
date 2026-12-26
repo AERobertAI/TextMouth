@@ -255,6 +255,8 @@ package enum FeedParser {
             } catch {
                 throw FeedParseError.damaged(problem: problem, line: line, column: column)
             }
+            // A tidied tree may nest as deeply as the feed does (B300).
+            defer { document.takeApart() }
             guard let root = document.rootElement() else {
                 throw FeedParseError.damaged(problem: problem, line: line, column: column)
             }

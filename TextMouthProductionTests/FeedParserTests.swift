@@ -12,6 +12,32 @@ import XCTest
 /// broken ones.
 final class FeedParserTests: XCTestCase {
 
+    // MARK: - Deep XML
+
+    /// A damaged feed or subscription list nested thousands of elements
+    /// deep, which XMLDocument's tidying reads, is read and released on a
+    /// worker thread's 512 KiB stack (B300). Without the release without
+    /// recursion this ends the test host, so it runs on GitHub alone.
+    func testADamagedFeedNestedThousandsDeepIsReadOnAWorkerStack() throws {
+        try TestMachine.skipUnlessGitHubRunner("A deep XML tree released by recursion ends the test host")
+        let depth = 5_000
+        let nesting = String(repeating: "<x>", count: depth) + String(repeating: "</x>", count: depth)
+        // The bare ampersand is the fault that has the tidying read it.
+        let feed = Data("""
+        <rss version="2.0"><channel><title>Deep Feed</title><description>Bread & butter</description>\(nesting)</channel></rss>
+        """.utf8)
+        let list = Data("""
+        <opml version="2.0"><head><title>Bread & butter</title></head><body>\(nesting)\
+        <outline type="rss" text="Deep" xmlUrl="https://example.com/feed"/></body></opml>
+        """.utf8)
+
+        let title = onWorkerSizedStack { (try? FeedParser.parse(feed, baseURL: nil))?.title ?? "" }
+        let names = onWorkerSizedStack { (try? FeedOPML.subscriptions(in: list))?.map(\.title) ?? [] }
+
+        XCTAssertEqual(title, "Deep Feed")
+        XCTAssertEqual(names, ["Deep"])
+    }
+
     // MARK: - Real Feeds
 
     /// LibriVox's feed, a serial audiobook: 57 chapters with no guid and no
