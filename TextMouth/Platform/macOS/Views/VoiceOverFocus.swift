@@ -568,12 +568,13 @@ final class VoiceOverLanding: NSObject {
                 }
                 self.move(to: found, in: window)
             },
-            finish: { [weak self, weak window] hasLanded in
+            finish: { [weak self, weak window] _ in
                 guard let self, let window else { return }
                 self.endCourse(in: window)
                 self.keyboardComes(to: window, after: Self.keyboardDelay)
-                // SwiftUI tells VoiceOver that a text is back, which could break off the name of the control it has just come to.
-                if hasLanded, let text = self.hiddenTexts[ObjectIdentifier(window)] {
+                // SwiftUI tells VoiceOver that a text is back, which could break off the name of the control it has just come to: Play, or
+                // another one that the listener has gone on to.
+                if let text = self.hiddenTexts[ObjectIdentifier(window)] {
                     DispatchQueue.main.asyncAfter(deadline: .now() + Self.keyboardDelay) { text.show() }
                 }
             },
@@ -916,8 +917,8 @@ final class VoiceOverLanding: NSObject {
     ///
     /// Out of a text that never has the keyboard VoiceOver follows the keyboard to Play, 12 of 12. Where Play has the keyboard already it is asked, and
     /// stayed on the text in each way to ask that was tried, 35 of 35. With the text hidden as it was asked, it was on Play in 0.3 seconds, 12 of 12
-    /// (B249). `hidesText` hides such a text and shows it again: half a second after VoiceOver's landing, at once when something else comes in
-    /// between, and after `longestHiding` at the latest.
+    /// (B249). `hidesText` hides such a text and shows it again: half a second after VoiceOver's landing there or on another control that the
+    /// listener went on to, at once when something else comes in between, and after `longestHiding` at the latest.
     @discardableResult
     func moveToMarkedElement(in window: NSWindow, leavesText: Bool = false, hidesText: TextHider? = nil) -> Bool {
         end(window)

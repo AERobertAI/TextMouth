@@ -400,19 +400,20 @@ final class VoiceOverLandingTests: XCTestCase {
     }
 
     /// VoiceOver leaves a plain text only while it can't see it, so the text is hidden before Play is asked for. It comes back half a second after
-    /// VoiceOver's landing on Play: sooner could break off "Play button". If no landing is told, it comes back all the same, a little later (B249).
+    /// VoiceOver's landing on Play, or on the controls that the listener goes on to: sooner could break off "Play button". If no landing is told, it
+    /// comes back all the same, a little later (B249).
     func testAPlainTextIsHiddenUntilVoiceOverIsOnPlay() {
-        for lands in [true, false] {
-            let place = placeLeftForPlay()
+        for landings in [{ [$0.marked] }, { [$0.another, $0.other] }, { _ in [] }] as [(Place) -> [NSButton]] {
+            let place = placeLeftForPlay(), controls = landings(place), what = "Landings on \(controls.map(\.title))"
             defer { place.window.close() }
-            XCTAssertEqual(steps, ["hidden", "asked"], "VoiceOver lands: \(lands)")
-            if lands { VoiceOverLanding.shared.voiceOverLanded(on: place.marked) }
+            XCTAssertEqual(steps, ["hidden", "asked"], what)
+            controls.forEach(VoiceOverLanding.shared.voiceOverLanded(on:))
             letTheMainQueueRun(for: VoiceOverLanding.keyboardDelay - 0.2)
-            XCTAssertFalse(steps.contains("shown"), "The text came back too soon, VoiceOver lands: \(lands)")
+            XCTAssertFalse(steps.contains("shown"), "The text came back too soon. " + what)
             letTheMainQueueRun(for: 0.4)
-            XCTAssertEqual(steps.contains("shown"), lands, "VoiceOver lands: \(lands)")
+            XCTAssertEqual(steps.contains("shown"), !controls.isEmpty, what)
             letTheMainQueueRun(for: VoiceOverLanding.longestHiding - VoiceOverLanding.keyboardDelay)
-            XCTAssertEqual(steps.filter { $0 != "asked" }, ["hidden", "shown"], "VoiceOver lands: \(lands)")
+            XCTAssertEqual(steps.filter { $0 != "asked" }, ["hidden", "shown"], what)
         }
     }
 

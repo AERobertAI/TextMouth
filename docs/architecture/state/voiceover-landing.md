@@ -122,7 +122,7 @@ The window names the control as its focused element once the app has moved the k
 Plain Text never has the keyboard, so Play mostly has it already, and VoiceOver is asked for Play at once.
 While it could see the text it stayed there, 35 of 35 in three ways to ask, so the text is hidden from it (`accessibilityHidden`) as it is asked (`hidesText`, B249).
 With the text hidden for 1.5 seconds it was on Play after 0.3 and said it once, 12 of 12 (part `b249-ways`).
-The text is back 0.5 seconds after VoiceOver's landing on Play, sooner than was measured.
+The text is back 0.5 seconds after VoiceOver's landing on Play, or on another control that the listener went on to, sooner than was measured.
 It is back at once with a click, Control-Tab into it again, a sheet, another window or another book, and after 1.5 seconds at the latest, by a timer that nothing cancels (`HiddenText`).
 Each window hides its own text.
 Where the keyboard was on another control, VoiceOver follows it to Play, 12 of 12, and nothing is hidden.
