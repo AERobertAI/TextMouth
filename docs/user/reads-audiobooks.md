@@ -40,7 +40,7 @@ Not yet checked:
 - Pitch over AirPlay, and across a switch between AirPods and the Mac, which may skip up to 93 milliseconds and add 93 of silence.
 
 ## Audio that TextMouth converts as it is imported
-<!-- id: audio-that-textmouth-converts-as; keys: afconvert, afinfo, Ogg, AC-3, AMR, MP2, CAF, Wave64; src: TextMouth/Services/ImportAudioConverter.swift, TextMouth/Services/FileImportService+AudioConversion.swift, TextMouth/Models/ConvertedOriginalWording.swift -->
+<!-- id: audio-that-textmouth-converts-as; keys: afconvert, afinfo, Ogg, AC-3, AMR, MP2, CAF, Wave64; src: TextMouth/Services/ImportAudioConverter.swift, TextMouth/Services/FileImportService+AudioConversion.swift, TextMouth/Services/FFmpegAudioConverter.swift, TextMouth/Models/ConvertedOriginalWording.swift -->
 
 - TextMouth converts audio as it is imported, since macOS can decode it but TextMouth does not play it as it is, in these formats:
   - Ogg (.ogg, .oga, or .opus, holding Vorbis, Opus, or FLAC audio).
@@ -54,6 +54,8 @@ Not yet checked:
   - CAF (.caf).
   - Wave64 (.w64).
 - Each file becomes an .m4a file in the book's package, and only that file is played.
+  For the formats above, neither device copies the narrator, series or series number into the .m4a.
+  [Speex in an Ogg file](#formats-only-ffmpeg-reads) keeps those tags.
 - A file is converted wherever it comes from: a single file, a ZIP, a folder, a playlist, or a feed's episode.
 - The book's package keeps only the converted file, unless Keep originals of converted audio is on in the Storage tab of Settings (see [Settings: the Storage tab](settings-storage.md)).
 
@@ -88,7 +90,7 @@ Not yet checked:
 ### Ogg audio
 <!-- id: ogg-audio; keys: Vorbis, Opus, Ogg FLAC, Skeleton, OggHeaderReader, macOS 15.4, hang; src: TextMouth/Parsers/OggHeaderReader.swift, TextMouth/Services/ImportAudioConverter.swift, TextMouth/ViewModels/ReaderViewModel+OggConversion.swift -->
 
-- TextMouth converts Ogg audio on macOS 15.4 and later, which can read it.
+- TextMouth converts Ogg files holding Vorbis, Opus or FLAC on macOS 15.4 and later.
 - It never plays Ogg itself, since macOS's Vorbis decoder can lock up while playing.
 - It does not ask macOS's audio to open an Ogg file for anything else either: it reads the file's title, artist, album, genre, year, and length from the file's own bytes with code of its own, and only afconvert, run as a separate process that TextMouth watches, decodes it.
 - An Ogg file that claims to last more than a year is refused as unreadable.
@@ -147,7 +149,8 @@ Not yet checked:
 - Audio of more than two channels is mixed to stereo, as the other converted audio is.
 - The tags are written into the .m4a: APEv2, ID3v2, and ID3v1, as the file holds them, and the book is named by them.
   The narrator, series, and number in the series are written too, where other audiobook apps look for them.
-  The .m4a holds only a whole number: one such as 2.5 or 1-3 stays in the library and is left out of the file.
+  With a series name, TextMouth writes a whole number from 1 to 32,767 into the .m4a.
+  A number such as 2.5 or 1-3 stays in the library and is left out of the file.
 - A cue sheet kept in a file's APEv2 Cuesheet tag, as WavPack's and Monkey's Audio's encoders write one, gives the book its chapters, a heading for each track of the sheet's first file that begins before the audio ends.
 - A file a reader refuses fails the import with a sentence that says why:
   - "TextMouth can't read the audio file NAME because it is locked with a password." for a True Audio file with a password;
@@ -175,7 +178,8 @@ Not yet checked:
 - The converter is built from FFmpeg, and an ffmpeg installed on the Mac, Homebrew's or any other, is not used for these.
   Musepack's rare .mpp is no longer named, since Microsoft Project uses that extension too, but a Musepack file named so is still told by its bytes.
 - Each file becomes an .m4a file in the book's package, as the other converted audio does (see above): lossless audio becomes Apple Lossless, and any other audio, AAC included, becomes AAC at about its own bit rate, mixed to stereo when it has more channels.
-- The file's tags come along, with the narrator, series, and a whole number in the series, and so do its chapters.
+- The file's chapters and tags come along, including the narrator and series.
+  With a series name, TextMouth keeps a whole number in the series from 1 to 32,767.
   Its sound stream is the one it marks as its default, else its first.
   A video's picture is dropped, and so is cover art.
   A file with no sound stream is refused with "“NAME” holds no sound to import."

@@ -91,7 +91,7 @@ Editing:
 - The main Edit menu's Undo, Redo, Cut, Copy, Paste, and Select All are the editor's own while its window is in front, Undo and Redo named as their buttons are, and each available when its button is; in a sheet over the editor, and in every other window, they keep their usual meaning.
 
 ## Saving and exporting
-<!-- id: audio-editor-saving; keys: save, revert to original, Audio Info, bookmarks move, close window, quit with unsaved edits; src: TextMouth/ViewModels/AudioEditorModel+Saving.swift, TextMouth/Views/AudioEditor/AudioEditorFileSheets.swift, TextMouth/Services/AudioEditing/AudioExportFormat.swift, TextMouth/Views/AudioEditor/AudioEditorWording.swift, TextMouth/ViewModels/LibraryViewModel+AudioEditing.swift -->
+<!-- id: audio-editor-saving; keys: save, revert to original, Audio Info, bookmarks move, close window, quit with unsaved edits; src: TextMouth/ViewModels/AudioEditorModel+Saving.swift, TextMouth/Views/AudioEditor/AudioEditorFileSheets.swift, TextMouth/Services/AudioEditing/AudioExportFormat.swift, TextMouth/Services/AudioEditing/AudioEditRenderer.swift, TextMouth/Services/OwnAudioConverter.swift, TextMouth/Views/AudioEditor/AudioEditorWording.swift, TextMouth/ViewModels/LibraryViewModel+AudioEditing.swift -->
 
 Saving and exporting:
 
@@ -109,6 +109,7 @@ Saving and exporting:
   - If the markers can't be written into the file, the file keeps its audio without them, and the save says "Its 3 chapter markers couldn't be written into the file, so it has none."; the debug log records AUDIO_MARKERS_NOT_WRITTEN.
 - Option-Command-Z, after asking, reverts to the original audio, when the original is kept; Redo brings the edits back.
 - A save or an export into an MPEG-4 file, a FLAC file, or an MP3 keeps the narrator, series, and number in the series that the book's audio file names.
+  In an .m4a or .m4b file, TextMouth writes the number only with a series name and only for whole numbers from 1 to 32,767.
 - Command-I shows Audio Info: the length, the file, the format a save writes, the edits, whether the original is kept, and Original audio for this book, which gives the book a policy of its own (below).
 - Closing the window with edits not saved asks Save, Discard, or Cancel.
   Discard returns to the audio as saved, and the next time you edit the book, Redo brings the edits back.
