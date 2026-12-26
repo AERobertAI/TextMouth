@@ -15,6 +15,7 @@ How books are added is in [Adding books](adding-books.md).
 - It asks the same when a book was added from the very file you chose, though the file has changed since, or from the same web address.
 - A ZIP is kept, whatever After Importing a Book says, when a book in it was skipped and TextMouth couldn't make sure that your library has all of it.
   That holds when the copy in your library is in the cloud or can't be read, or when the ZIP holds a TextMouth package (.tmb), whose place, bookmarks and edits may differ.
+  It holds for a DAISY or BARD braille book too, since TextMouth compares most of its files by name and size only.
   The alert at the end says so.
 - After Keep Both or Replace Existing, VoiceOver waits for the last question to close before saying that the import finished.
   The same announcement includes any details about earlier text kept, a transcript left out or chapters named.

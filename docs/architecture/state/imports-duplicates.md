@@ -269,9 +269,15 @@ Folder-path fixes wait for the walk's end, so the other package is never written
 - The sync leaves out a new book whose checksum a row here has; `lookAtFiles(withChecksums:)` then reads that row's files, once for each checksum in a launch, and a corrected row lets the book come with the next sync.
 - Saved audio edits make a folder of tracks another file than its archive for that look alone (`countsAudioEdits`).
   An import must go on asking about the archive of an edited audiobook, since the question says that the edits would go.
-- `ImportRequest.importing(_:)` stamps the original as its import begins, and `deleteOriginalFile(at:unchangedSince:using:)` deletes nothing whose stamp differs or can't be read.
+- `ImportRequest.importing(_:)` stamps the original as its import begins: the numbers of its volume and file, its size, and its time (`OriginalFileStamp`, B265).
+  `deleteOriginalFile(at:unchangedSince:and:using:)` deletes nothing whose stamp differs or can't be read, at a retry either.
+  It looks at every volume of an archive before the first goes, and all stay when one has changed, is locked, or is missing (FU122).
+  One that the system refuses only as it goes leaves those before it gone, and the retry removes the rest.
 - `importSupportedFiles` asks it through `match:` before it skips a file; `ZipImportResult.skippedUnproven` keeps the archive.
-- `ZipImportResult.skippedUnproven` is also set for a `.tmb` package skipped by its ID or checksum; `mayLetOriginalGo(_:)` is the one place that asks it.
+  A verified copy goes along by its ID (`skippedBookIDs`), and must still be listed when the archive's books are inserted, or the archive stays (B312).
+- `ZipImportResult.skippedUnproven` is also set for a `.tmb` package skipped by its ID or checksum, and for a DAISY or BARD book, whose checksum covers its main file and only the names and sizes of the others (B261).
+- An archive stays, too, when a file beside a book in it wasn't taken in whole, such as a transcript with passages left out (`ImportedBook.leftOutCompanion`, `partialTranscriptNotice`, B268).
+- `mayLetOriginalGo(_:)` says whether After Importing a Book deletes the original or asks, so that the listener is told of one that stays.
 - An audiobook's folder is read through `FolderContents.allRegularFilePaths(in:)`, which throws where a folder inside can't be listed.
 - Find Duplicate Books (`DuplicateFinderModel.compareFiles`) reads the files of the books whose rows match, and asks for their sizes and times again before anything is removed.
 - `ImportStaging.freshName()` ends its UUID with the device's mark (`ImportScratchSpace.deviceMark`); `removeAbandoned(in:)` leaves another device's for a day.
