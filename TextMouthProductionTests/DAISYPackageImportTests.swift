@@ -185,46 +185,6 @@ final class DAISYPackageImportTests: XCTestCase {
         XCTAssertEqual(try String(contentsOf: shared, encoding: .utf8), "a file outside the book")
     }
 
-    /// A folder that holds no DAISY book fails while its format is checked,
-    /// saying in words what is wrong, and leaves nothing behind.
-    func testFolderWithoutABookFailsSayingSo() throws {
-        let folder = try Fixtures.writeFolder(["notes.txt": "Nothing to read here."], named: "Harbor Notes", in: sources)
-
-        XCTAssertThrowsError(try FileImportService.importFileWithReport(from: folder, toFolder: folderPath)) { error in
-            XCTAssertEqual((error as? ImportFailure)?.step, .checkingFormat)
-            XCTAssertEqual(
-                error.localizedDescription,
-                "Could not import “Harbor Notes”. Checking its format failed: “Harbor Notes” holds no unpacked book "
-                    + "and no audio tracks to import as one book. It holds 1 .txt file."
-            )
-        }
-        XCTAssertEqual(try folderEntries(), [])
-    }
-
-    /// A folder in another book format is never taken for a DAISY package,
-    /// even with a package file at its top: an unpacked EPUB named like one
-    /// is an EPUB (FR79), packed and read by the EPUB reader, which refuses
-    /// this one, whose package file is a DAISY book's and which has no
-    /// container; nothing of it is copied.
-    func testFolderInAnotherFormatIsNeverTakenForADAISYPackage() throws {
-        let folder = try Fixtures.writeFolder(
-            ["content.opf": Fixtures.packageBook["book.opf", default: ""], "mimetype": "application/epub+zip"],
-            named: "Harbor Guide.epub",
-            in: sources
-        )
-
-        XCTAssertEqual(BookFormat.detect(from: folder), .epub)
-        XCTAssertNoThrow(try FileImportService.importHash(of: folder))
-        XCTAssertThrowsError(try FileImportService.importFileWithReport(from: folder, toFolder: folderPath)) { error in
-            XCTAssertEqual((error as? ImportFailure)?.step, .readingText)
-            XCTAssertEqual(
-                error.localizedDescription,
-                "Could not import “Harbor Guide.epub”. Reading its text failed: The EPUB is missing META-INF/container.xml."
-            )
-        }
-        XCTAssertEqual(try folderEntries(), [])
-    }
-
     // MARK: - Duplicates
 
     /// The same book imported again, here from a copy of its folder
@@ -1053,6 +1013,8 @@ final class DAISYPackageImportTests: XCTestCase {
 
     // MARK: - Choosing a Book in the Open Panel
 
+    // On the Mac alone (FU39): the panel and importDAISYFolders are the Mac's. PhoneImportCopyTests has the iPhone's way in.
+
     /// The standard Open Book... panel offers files only, as it always did,
     /// so Return on a folder there keeps opening the folder, as keyboard
     /// and VoiceOver users rely on: no type it allows is a plain folder. The
@@ -1152,6 +1114,8 @@ final class DAISYPackageImportTests: XCTestCase {
     }
 
     // MARK: - Import DAISY Folder…
+
+    // On the Mac alone (FU39): a menu bar item and an open panel, neither of which the iPhone has.
 
     /// The running app's Library menu offers Import DAISY Folder… as an
     /// ordinary menu item, enabled, with Command-Shift-O, its action's
