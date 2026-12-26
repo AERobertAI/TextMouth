@@ -60,5 +60,6 @@ What is here is what the options and the decoder do with a choice.
     A file only in the cloud is TextEncodingRowState.unknown with TextEncodingWording.inCloudValue, and one that cannot be read unreadableValue.
   TextEncodingWording.describe(name:basis:) words a reading, the notes being guessNote, chosenNote, byteOrderMarkNote, unmarkedUnicodeNote, declaredNote, and defaultNote, and valid UTF-8 having none.
   Book.offersTextEncodingChoice says which books have the pop-up.
-  A plain text, Markdown, or HTML book (usesTextFileDecoder) that is not a feed's item and either has a sourceFilePath, which an import notes (text typed in, a recording, and a book added back from its removal marker have none), or records an encoding or a decision about one.
+  It is one whose format reads its file's text (usesTextFileDecoder: plain text, Markdown, HTML, CSV, and captions) and that is no feed's item.
+  And it either has a sourceFilePath, which an import notes (text typed in, a recording, and a book added back from its removal marker have none), or records an encoding or a decision about one.
 - Tests: listed in [Tests of the decoder](imports-text-encodings.md).
