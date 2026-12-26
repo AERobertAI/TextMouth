@@ -28,7 +28,7 @@ The repository is public (`github.com/AERobertAI/TextMouth`), the runners are fr
 - **Still on this Mac:** type-checks (`make typecheck-mac`, `make typecheck-ios`), lints, `make check`, anything needing this Mac's voices, accessibility session, or signing identity, and tests the runner leaves out (below).
 
 ## How a run goes
-<!-- id: how-run-goes; keys: CI, matrix, workflow_call, build-for-testing, simulator, artifact, xcresult, xcodegen; src: Scripts/agents/run_suite.py, .github/workflows/tests.yml, .github/workflows/test-build.yml, .github/workflows/check.yml, Scripts/agents/class-times.json, Scripts/agents/plan_shards.py, Scripts/agents/run-on-runner.py, Scripts/agents/test_command.py, Scripts/test/run-area.py -->
+<!-- id: how-run-goes; keys: CI, matrix, workflow_call, build-for-testing, simulator, artifact, xcresult, xcodegen; src: Scripts/agents/run_suite.py, .github/workflows/tests.yml, .github/workflows/test-build.yml, .github/workflows/check.yml, Scripts/agents/class-times.json, Scripts/agents/plan_shards.py, Scripts/agents/run-on-runner.py, Scripts/agents/alert_sounds.py, Scripts/agents/test_command.py, Scripts/test/run-area.py -->
 
 1. **The request.**
    A train or a suite pushes a commit of the tree to test plus `.github/test-request.json`: `areas`, `classes`, `full`, and `shards`.
@@ -48,6 +48,7 @@ The repository is public (`github.com/AERobertAI/TextMouth`), the runners are fr
    In a job with both kinds, a class that was asked for and never ran fails the job, unless a test of it is left out by name.
    Each uploads its log and summary as `shard-results-N`.
    When the request has `"no_warnings": true`, as the merge gate's full suite (`run_suite.py --remote`) and `check.yml` send, a shard whose build shows a Swift warning fails by `make check`'s rule, though every test passed.
+   At the end of a Mac job, `alert_sounds.py` checks `systemsoundserverd`'s log for the test host and fails the run naming the test if it beeped (`"alert_sound_probe": true` plays one beep on purpose to test it, TL105).
 4. **Size** (macOS, beside the shards), when the request asks for `ios_size`, `mac_size`, or both: it measures each app asked for as it ships (see [the iPhone app's size](building-ios.md#the-iphone-apps-size) and [the Mac app's size](building-release.md#the-mac-apps-size-on-github)).
    A measurement that fails is one `Size: not measured:` line, never a failed job.
    It takes a macOS job from the Mac's shards, and is a full suite's sixth, which waits for a runner.
