@@ -3410,23 +3410,29 @@ class StepTimeDivisionTests(unittest.TestCase):
 
     def test_generous_margin_gives_way_so_unit_tests_keep_their_time_with_margin(self):
         # 4-piece numbers of December 25, 2026: 5.52m unit, 35.56m UI, 1 late run, 51.5m remaining.
-        # Old rule left only 3.05m (floored to 5m, cutting off unit tests); new rule gives 5.52 * 1.25 + 1.5 = 8.40m.
+        # Old rule left only 3.05m (floored to 5m, cutting off unit tests); new rule gives 5.52 * 1.25 + 2.25 = 9.15m.
         div = uitests.divide_step_time(5.52 * 60, 35.56 * 60, late_runs=1, remaining_seconds=51.5 * 60)
         self.assertTrue(div.fits)
-        self.assertAlmostEqual(div.unit_minutes, 5.52 * uitests.UNIT_TIME_MARGIN + uitests.UNIT_RUN_START_MINUTES, places=2)
+        self.assertAlmostEqual(div.unit_minutes, 5.52 * uitests.UNIT_TIME_MARGIN + uitests.UNIT_RUN_OVERHEAD_MINUTES, places=2)
         self.assertAlmostEqual(div.late_kept_minutes, 51.5 - div.unit_minutes, places=2)
         self.assertGreaterEqual(div.late_kept_minutes, 35.56 + uitests.INTERFACE_RUN_OVERHEAD_MINUTES)
-        self.assertIn("estimate with 1.25x margin and their start", div.why)
+        self.assertIn("estimate with 1.25x margin, their start and their end", div.why)
+
+    def test_a_unit_run_with_a_failed_test_has_time_to_end(self):
+        # Part wave4b-iphone-4 of December 26, 2026: 4.3m unit, 33.6m UI, 50.2m remaining. Its unit tests took 5.16m and began
+        # 1.4m after the command, and xcodebuild was stopped as it collected the diagnostics, which takes up to 35 seconds.
+        div = uitests.divide_step_time(4.3 * 60, 33.6 * 60, late_runs=1, remaining_seconds=50.2 * 60)
+        self.assertGreater(div.unit_minutes, 1.4 + 5.16 + 35 / 60)
 
     def test_two_late_runs_each_keep_their_start_up_and_recorded_time(self):
         # Piece 3 of 4 on December 25, 2026: 5.51m unit, 31.69m UI + 0.12m voice across 2 late runs (8m start-up).
         div = uitests.divide_step_time(5.51 * 60, 31.81 * 60, late_runs=2, remaining_seconds=51.5 * 60)
         self.assertTrue(div.fits)
-        self.assertAlmostEqual(div.unit_minutes, 5.51 * uitests.UNIT_TIME_MARGIN + uitests.UNIT_RUN_START_MINUTES, places=2)
+        self.assertAlmostEqual(div.unit_minutes, 5.51 * uitests.UNIT_TIME_MARGIN + uitests.UNIT_RUN_OVERHEAD_MINUTES, places=2)
         self.assertGreaterEqual(div.late_kept_minutes, 31.81 + 2 * uitests.INTERFACE_RUN_OVERHEAD_MINUTES)
 
     def test_when_even_bare_late_time_leaves_too_little_for_unit_tests_it_does_not_fit(self):
-        # 10m unit (needs 14m with its start-up) with 38m UI + 4m start-up (42m bare) in 51.5m leaves only 9.5m.
+        # 10m unit (needs 14.75m with its start and end) with 38m UI + 4m start-up (42m bare) in 51.5m leaves only 9.5m.
         div = uitests.divide_step_time(10 * 60, 38 * 60, late_runs=1, remaining_seconds=51.5 * 60)
         self.assertFalse(div.fits)
         self.assertAlmostEqual(div.unit_minutes, 51.5 - 42.0, places=2)
@@ -3451,6 +3457,16 @@ class StepTimeDivisionTests(unittest.TestCase):
         passed, reasons = uitests.judge(-15, True, log, parsed, expected_by_bundle={"TextMouthiOSTests": 5})
         self.assertFalse(passed)
         self.assertEqual(reasons[0], "the run was cut off at its time limit (3 test(s) had not run)")
+        # testB has no result of its own, so nothing says that every test has one.
+        _, reasons = uitests.judge(-15, True, log, parsed, expected_by_bundle={"TextMouthiOSTests": 2})
+        self.assertEqual(reasons[0], "the run was cut off at its time limit")
+
+    def test_a_run_cut_off_after_its_last_test_says_that_none_is_missing(self):
+        log = "Test Case '-[TextMouthiOSTests.IOSRuntimeTests testA]' passed (0.1 seconds).\n"
+        parsed = uitests.parse_results(log, ROOT, run_timed_out=True)
+        passed, reasons = uitests.judge(-15, True, log, parsed, expected_by_bundle={"TextMouthiOSTests": 1})
+        self.assertFalse(passed)
+        self.assertEqual(reasons, ["the run was cut off at its time limit (every test asked for has its result)"])
 
     def test_log_and_summary_hold_one_limit_line_per_run_and_distinguish_cut_off_from_crash(self):
         # Run a two-run job (unit + interface) where the unit run is cut off mid-test and the interface run passes.

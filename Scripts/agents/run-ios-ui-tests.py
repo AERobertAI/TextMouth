@@ -187,9 +187,10 @@ INTERFACE_TIME_MARGIN = 1.25
 # The unit classes' recorded times are multiplied by this for the early unit run's needed share of the step, so that a
 # loaded simulator in its first minutes does not cut the unit tests off before the interface tests' margin gives way.
 UNIT_TIME_MARGIN = 1.25
-# What the early unit run takes before its first test, in minutes: about 1.4 in part iphone-1-of-4 of December 25, 2026
-# (stopped 5 minutes after its command, 3.6 after its first test).
-UNIT_RUN_START_MINUTES = 1.5
+# What the early unit run takes besides its tests, in minutes: about 1.4 before the first (part iphone-1-of-4 of December 25,
+# 2026), and up to 35 seconds after the last where one failed, as xcodebuild collects the simulator's diagnostics. A run
+# stopped at that leaves a result bundle that Xcode can't open (part wave4b-iphone-4 of December 26: no Info.plist).
+UNIT_RUN_OVERHEAD_MINUTES = 2.25
 # The least time worth running the tests in, in minutes: with less left after a slow set-up, the run fails at once, saying so.
 LEAST_TEST_MINUTES = 5
 # How long the first boot of a device is waited for, in seconds: a boot took 1 to 3 minutes in the runs that finished, and four
@@ -811,7 +812,9 @@ def judge(status, timed_out, log_text, parsed, expected=0, expected_by_bundle=No
         # Count how many asked-for tests never started before the time limit cut the run off.
         missing = (sum(max(0, held - len(bundle_results(parsed, bundle))) for bundle, held in expected_by_bundle.items())
                    if expected_by_bundle else max(0, expected - len(parsed["cases"])) if expected else 0)
-        suffix = f" ({missing} test(s) had not run)" if missing else ""
+        cut_off_halfway = any(line.endswith(f": {CUT_OFF}") for line in parsed["failures"])
+        suffix = (f" ({missing} test(s) had not run)" if missing
+                  else " (every test asked for has its result)" if expected_by_bundle and not cut_off_halfway else "")
         reasons.append(f"the run was cut off at its time limit{suffix}")
     if parsed["failures"]:
         reasons.append(f"{len(parsed['failures'])} test(s) failed")
@@ -1126,9 +1129,9 @@ class TimeDivision(NamedTuple):
 def divide_step_time(unit_seconds, late_seconds, late_runs=1, remaining_seconds=None,
                      limit_minutes=DEFAULT_LIMIT_MINUTES, setup_minutes=1.5):
     """Divides a step's remaining time between the early unit run (`unit_seconds`) and the `late_runs` late runs after it
-    (`late_seconds` of voice and interface tests), without side effects. The unit run gets at least its start-up
-    (UNIT_RUN_START_MINUTES) and its recorded time times UNIT_TIME_MARGIN, as long as the late runs keep their recorded time
-    and their start-up (INTERFACE_RUN_OVERHEAD_MINUTES each): their generous INTERFACE_TIME_MARGIN gives way first, never
+    (`late_seconds` of voice and interface tests), without side effects. The unit run gets at least its start and end
+    (UNIT_RUN_OVERHEAD_MINUTES) and its recorded time times UNIT_TIME_MARGIN, as long as the late runs keep their recorded
+    time and their start-up (INTERFACE_RUN_OVERHEAD_MINUTES each): their generous INTERFACE_TIME_MARGIN gives way first, never
     below 1.0 times the recorded time. When even that leaves too little for the unit run, `fits` is False. LEAST_TEST_MINUTES
     stays a floor only for a slow set-up."""
     remaining = (STEP_BUDGET_MINUTES * 60 - setup_minutes * 60 - KILL_GRACE_SECONDS
@@ -1136,7 +1139,7 @@ def divide_step_time(unit_seconds, late_seconds, late_runs=1, remaining_seconds=
     late_overhead = late_runs * INTERFACE_RUN_OVERHEAD_MINUTES * 60 if late_runs > 0 else 0.0
     late_generous = late_seconds * INTERFACE_TIME_MARGIN + late_overhead if late_runs > 0 else 0.0
     late_bare = late_seconds + late_overhead if late_runs > 0 else 0.0
-    unit_need = unit_seconds * UNIT_TIME_MARGIN + UNIT_RUN_START_MINUTES * 60 if unit_seconds > 0 else 0.0
+    unit_need = unit_seconds * UNIT_TIME_MARGIN + UNIT_RUN_OVERHEAD_MINUTES * 60 if unit_seconds > 0 else 0.0
     spare_generous = remaining - late_generous
     spare_bare = remaining - late_bare
     # Plenty of room even with the late runs' generous 1.25x margin.
@@ -1156,8 +1159,8 @@ def divide_step_time(unit_seconds, late_seconds, late_runs=1, remaining_seconds=
         if target / 60 >= limit_minutes:
             why = f"the run's {limit_minutes:g}-minute limit"
         elif target == unit_need:
-            why = (f"the unit tests' {unit_seconds / 60:.1f}-minute estimate with {UNIT_TIME_MARGIN:g}x margin and their start "
-                   f"(leaving {late_kept:.1f} minutes for the late runs, down from {late_generous / 60:.1f})")
+            why = (f"the unit tests' {unit_seconds / 60:.1f}-minute estimate with {UNIT_TIME_MARGIN:g}x margin, their start and "
+                   f"their end (leaving {late_kept:.1f} minutes for the late runs, down from {late_generous / 60:.1f})")
         else:
             why = (f"the {LEAST_TEST_MINUTES}-minute floor "
                    f"(leaving {late_kept:.1f} minutes for the late runs, down from {late_generous / 60:.1f})")
