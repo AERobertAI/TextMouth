@@ -272,6 +272,10 @@ struct PhoneSettingsView: View {
         case .pages:
             switchRow(.showPageInReader, isOn: noted($settings.showsPageInReader))
             switchRow(.sayPageInWhereAmI, isOn: noted($settings.saysPageInWhereAmI))
+        case .documents:
+            switchRow(.readHeadersAndFooters, isOn: noted($settings.readsHeadersAndFooters))
+            switchRow(.readComments, isOn: noted($settings.readsDocumentComments))
+            switchRow(.readSlideNumbers, isOn: noted($settings.readsSlideNumbers))
         case .spreadsheets:
             switchRow(.nameSpreadsheetColumns, isOn: noted($settings.namesSpreadsheetColumns))
         case .pictures:

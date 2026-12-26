@@ -92,10 +92,7 @@ enum TranscriptTextLoader {
         }
 
         var rebuildReason = "the book's index holds no transcript text"  // l10n: no (a reason for the debug log and inside a translated sentence, English by question 3)
-        let secondLook = TranscriptAudioSecondLook(
-            transcriptWritten: FileStamp(of: transcriptURL)?.modificationTimeNanoseconds,
-            memory: audioChecks.appendingPathComponent("\(book.id.uuidString).json", isDirectory: false)
-        )
+        let secondLook = TranscriptAudioSecondLook(for: book, audioChecks: audioChecks)
         if let layer = audioIndex.transcript {
             if let failure = layer.validationFailure(against: audioIndex) {
                 rebuildReason = "its index was set aside: \(failure)"  // l10n: no (a reason for the debug log and inside a translated sentence, English by question 3)
@@ -216,6 +213,18 @@ enum TranscriptTextLoader {
             }
         }
         guard let chapters else { return nil }
+        // An older search could match the generated heading instead of
+        // the same words below it. Reject only that bad alignment so a
+        // shared library keeps valid layers across app versions.
+        if savedLayer.transcript.source?.knownOrigin == .narration {
+            for (chapter, entry) in zip(chapters, savedLayer.chapters) {
+                if let first = entry.sentences.first,
+                   first.characterOffset < TranscriptTextBuilder.bodyStart(in: chapter) {
+                    rebuildReason = "a timed sentence overlaps the chapter heading" // l10n: no (debug log)
+                    return nil
+                }
+            }
+        }
         var index = audioIndex
         index.transcript = savedLayer
         return Load(
@@ -655,6 +664,14 @@ struct TranscriptAudioSecondLook {
     let transcriptWritten: Int64?
     /// Where this device keeps what it found of the book's files.
     let memory: URL
+
+    /// Book Information and the reader must agree about a replacement
+    /// track even when a restore kept the old file's size and date.
+    init(for book: Book, audioChecks: URL = MachineLocalPaths.transcriptAudioChecks) {
+        let url = TextMouthPaths.transcriptPath(in: book.tmbDirectory)
+        transcriptWritten = FileStamp(of: url)?.modificationTimeNanoseconds
+        memory = audioChecks.appendingPathComponent("\(book.id.uuidString).json", isDirectory: false)
+    }
 
     /// Whether the file at `url` is still `file`'s audio.
     func confirms(_ file: TranscriptAudioFile, at url: URL, hasher: FingerprintHasher) -> Bool {

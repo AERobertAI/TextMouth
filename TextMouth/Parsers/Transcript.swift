@@ -506,6 +506,9 @@ package struct TranscriptSource: Codable, Hashable, Sendable, KeepsUnknownKeys {
     /// format is none of `TimedTextFormat`'s, and it names no file.
     package static let narration = TranscriptSource(origin: .narration, formatName: "epub-media-overlays")
 
+    /// Publisher text timed by a DAISY book's own SMIL files (FR113).
+    package static let daisyNarration = TranscriptSource(origin: .narration, formatName: "daisy-smil")
+
     /// The source of a transcript that reached its book by `origin`, whose
     /// stored format is `formatName`.
     private init(origin: Origin, formatName: String) {

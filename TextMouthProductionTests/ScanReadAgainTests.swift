@@ -34,6 +34,15 @@ final class ScanReadAgainTests: ScanReadingTestCase {
 
     // MARK: The Question
 
+    /// The same stamp was used for more than one recognizer. Even the same
+    /// reading can come back with less text, so an improvement is only possible.
+    func testReadingAgainOffersTheChanceOfMoreText() {
+        let message = ScanReadingWording.message(of: .readAgain, bookTitle: "Timetable")
+        XCTAssertTrue(message.contains("It may find more text."), message)
+        XCTAssertFalse(message.contains("reads scans better"), message)
+        XCTAssertTrue(message.contains("You can press Play at once."), message)
+    }
+
     /// The launch leaves such a scan alone. Its reader asks as it opens; left
     /// as it is, the book keeps its text and places, and isn't asked about again.
     func testAScanAnOlderReadingMadeIsAskedAboutOnce() async throws {

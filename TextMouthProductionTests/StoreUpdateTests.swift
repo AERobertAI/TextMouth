@@ -1412,6 +1412,15 @@ final class StoreUpdateTests: XCTestCase {
         let outcome = try await world.fetch.update(package: world.second, to: next.manifestName, takesDerivedText: false)
         XCTAssertTrue(outcome.keptBothFiles)
         XCTAssertNil(StoreFetch.pointer(in: world.second)?.arriving)
+
+        // Stop after the final pointer, before the caller has had a chance to tell the listener (FU109).
+        try StoreFetch.reportedKeptFiles(in: world.second, bookID: bookID, storeID: world.storeID, manifest: world.manifest)
+        let resumed = try await world.fetch.update(package: world.second, to: next.manifestName, takesDerivedText: false)
+        XCTAssertTrue(resumed.keptBothFiles)
+        XCTAssertEqual(resumed.usesOwnFile, outcome.usesOwnFile)
+        try StoreFetch.reportedKeptFiles(in: world.second, bookID: bookID, storeID: world.storeID, manifest: next.manifestName)
+        let again = try await world.fetch.update(package: world.second, to: next.manifestName, takesDerivedText: false)
+        XCTAssertFalse(again.keptBothFiles)
     }
 
     /// TextMouth is stopped between the record of a version made here and the pointer that names it, and the book is

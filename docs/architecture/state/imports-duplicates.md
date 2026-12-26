@@ -64,7 +64,7 @@ For a recording or typed book, `commitOnceSaved` requires a durable index before
 On failure TextMouth tries to remove the new package and logs `AUTHORED_PACKAGE_LEFT` with the path and reason if cleanup fails.
 
 ## Unanswered duplicates
-<!-- id: unanswered-duplicates; keys: duplicate dialog, pending question, hidden marker file, orphaned package, grace period, abandoned import, iCloud; src: TextMouth/Services/DuplicateReplacement.swift, TextMouth/ViewModels/LibraryViewModel+Duplicates.swift, TextMouth/Services/FileImportService+Packages.swift, TextMouth/Services/FileImportService.swift, TextMouth/Models/ImportDecision.swift, TextMouthProductionTests/ImportDecisionFlowTests.swift, TextMouthProductionTests/TMBPackageImportTests.swift -->
+<!-- id: unanswered-duplicates; keys: duplicate dialog, pending question, hidden marker file, orphaned package, grace period, abandoned import, iCloud, Recently Deleted; src: TextMouth/Services/DuplicateReplacement.swift, TextMouth/ViewModels/LibraryViewModel+Duplicates.swift, TextMouth/Services/FileImportService+Packages.swift, TextMouth/Services/FileImportService.swift, TextMouth/Models/ImportDecision.swift, TextMouth/Services/RecentlyDeleted.swift, TextMouth/Phone/RecentlyDeletedWording.swift, TextMouthProductionTests/ImportDecisionFlowTests.swift, TextMouthProductionTests/TMBPackageImportTests.swift, TextMouthProductionTests/PhoneLibraryEditTests.swift -->
 
 Unanswered duplicates: a duplicate's question lives only in memory, and the new copy's package is published before it is asked.
 `ImportProgress.endHoldingAnnouncement(_:chapterNaming:)` returns the finish and chapter naming, and `addBookCheckingDuplicate(_:originalURL:warning:request:finishedWords:)` keeps them in the pending duplicate's `finishedWords`.
@@ -78,17 +78,21 @@ Discarding the copy drops the words.
   The walk adoptOrphanedTMBPackages passes it over before reading its record and records it in an optional collector, UnansweredDuplicates.
   A package whose folder or marker is only in the cloud, where another Mac may still be asking, counts as a cloud skip instead.
   Only the launch repair gives the collector (LibraryViewModel.adoptOrphanedPackages).
-  Then discardUnanswered moves each recorded package whose question this library is not asking to the Trash, whatever the Trash setting says, logging DUPLICATE_UNANSWERED.
-  A package whose marker is less than a day old (unansweredQuestionGrace, by the marker's modification date; a date that cannot be read counts as new) stays, since another Mac may be asking.
+  Then `setAsideUnanswered` moves only copies this library is no longer asking about and logs DUPLICATE_UNANSWERED.
+  The marker must be an empty regular file more than a day old by its modification date (`unansweredQuestionGrace`), since another Mac may be asking.
+  The Mac uses the Trash whatever the Trash setting says.
+  The iPhone puts the copy in `RecentlyDeleted` without a deadline, since nobody chose to delete it.
+  Recover clears the marker before returning the package to the library.
   A rebuild, the provisional library, and a repair run again while a question waits discard nothing.
   A package imported with the marker still on it, as a copy that Cancel or the discard sent to the Trash and Open Book or Finder opens again, has it removed beside the removal marker.
-- How others observe it: one alert after the repair, DuplicateCopyWording.unansweredTrashedTitle, "Duplicate Copies Moved to the Trash", names the titles moved (up to three; more are counted), appended to an alert already showing.
+- One alert names up to three titles moved and gives the count for more.
+  The Mac uses `DuplicateCopyWording.unansweredTrashedTitle` and the iPhone gives the Recover command in `RecentlyDeletedWording.unansweredCopies`.
   Keep Both and Replace Existing say why they cannot keep a copy through DuplicateCopyWording:
   - libraryUnreachable(bookTitle:) while the data directory is unavailable, checked first, and
   - copyGone(bookTitle:) when the package is gone, so the original is never deleted by then.
 
   A marker that stays is logged as DUPLICATE_KEEP_FAILED with the system's reason.
-  Tests: ImportDecisionFlowTests.
+  `ImportDecisionFlowTests` covers the Trash and `PhoneLibraryEditTests` covers recovery on the phone.
 
 ## Replacing a duplicate
 <!-- id: replacing-duplicate; keys: duplicate dialog, swap copies, same ID, reimport, duplicate book; src: TextMouth/Services/DuplicateReplacement.swift, TextMouth/ViewModels/LibraryViewModel+Duplicates.swift, TextMouth/Models/ImportDecision.swift -->
@@ -197,7 +201,7 @@ Only then does the library hold the new row, at the old row's place, and these f
 - the transcript is noted (TranscribedBooks); and
 - DUPLICATE_REPLACED is logged.
 
-Then removeReplacedPackage(of:) removes the old package (DuplicateReplacement.removeReplacedPackage(of:movesToTrash:)):
+Then removeReplacedPackage(of:) removes the old package, unless another row names it (`isPackageNamed(like:besides:)`), by DuplicateReplacement.removeReplacedPackage(of:movesToTrash:):
 
 - to the Trash in one move under its own name, or,
 - with the Trash off, renamed first to a staged package's hidden name in its own folder (ImportStaging.freshName()) and deleted with everything in it (ImportStaging.removeStagedPackage(at:), which gives back the write permission a read-only item took away).

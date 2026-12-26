@@ -27,6 +27,7 @@ It is written so you can also hand it to an assistant, with your list of file na
   Finder's Compress command makes ZIPs like that: put your tracks and manifest.json in a folder, then compress the folder.
   Hidden files and Finder's __MACOSX folder don't count against the one folder; any other file or folder beside it does.
   A manifest at the top level is the one read, even when the one folder holds another.
+- A RAR, 7z, or tar archive of tracks, and a folder of tracks chosen with Import Folder…, take a manifest in the same two places.
 - File names in the manifest are written as seen from the manifest's own folder, exactly, with the letters' case and the extension: "elegy.ogg", or "Disc 2/03.mp3" for a track in a folder beneath it.
 
 ## A complete example
@@ -99,10 +100,12 @@ An entry is one of:
   A group heading takes heading alone: a title or pauseAfterMs on one, an empty heading, and an empty file name are mistakes the import reports.
 
 ### pauseBetweenTracksMs
-<!-- id: manifest-pause-between-tracks; keys: gap between tracks, silence, quarter second, 60000, Where Am I?; src: TextMouth/Parsers/AudioManifest.swift, TextMouth/Parsers/ChapterPauses.swift -->
+<!-- id: manifest-pause-between-tracks; keys: gap between tracks, silence, quarter second, 60000, Where Am I?; src: TextMouth/Parsers/AudioManifest.swift, TextMouth/Parsers/ChapterPauses.swift, TextMouth/Services/FileImportService.swift -->
 The silence between one track's end and the next track's start, in milliseconds, while the book plays on.
 - The default is 250, a quarter of a second, for every book whose ZIP has a manifest, whether it uses tracks or the older order and chapters, and for books imported earlier with a manifest too.
   A ZIP without a manifest plays straight from one track into the next, since many audiobooks split a sentence across two tracks.
+  A [playlist](adding-audio.md#m3u-m3u8-pls-and-xspf-playlists) imported from version 0.6.14 on gets 0.
+  An earlier import keeps the pause it had.
 - Any number from 0 (no pause) to 60000 (one minute).
 - A pause lasts the same real time at every playback speed.
 - There is no pause after the last track, and none when you jump: a pause comes only as one track plays on into the next.
@@ -181,16 +184,16 @@ The import checks:
 - Your place, bookmarks, and skipped headings stay on their tracks, at the same time into each; titles and group headings change only the headings.
 - On the iPhone, the command is Edit Manifest…, in the reader's Book Actions menu and among the book's row's commands in the Library, and the manifest opens in TextMouth's own editor (see [The editor on the iPhone](reader-on-iphone.md#the-editor)).
   Save in the editor is the save: a good manifest closes the editor and rearranges the book, and a mistake stays in the editor with "Manifest not updated" and the mistake above it.
-  Closing the editor after a mistake puts the manifest back as TextMouth last took it.
-  Changes you have not saved are kept, so iOS ending TextMouth in the background loses none of them.
+  TextMouth tries at once to put the manifest back as it last took it, leaving a newer change alone.
+  While some of the book's tracks are only in the cloud, Save says that the book isn't downloaded; press it again once they are here.
+  If iOS ends TextMouth in the background, the editor opens on the draft it could keep the next time.
   The explanation stands above the manifest the first time, and there is no Edit Manifest With….
 - A book open in a reader shows its new headings at once.
   One that is playing plays on without a break, then goes on to the next track in the new order.
 - The manifest's title, author, series, number in series, and narrator are the book's: an edited manifest's become the book's, and any of them you change in Book Info is written into the manifest at once.
-- If the manifest can't take a field you change in Book Info right then, because it is only in the cloud or has a mistake you are midway through fixing, TextMouth keeps it, remembers it on this Mac after you quit, and writes it as soon as it can.
+- If the manifest can't take a field you change in Book Info right then, because it is only in the cloud or has a mistake you are midway through fixing, TextMouth keeps it, remembers it after you quit, on this device alone, and writes it as soon as it can.
   Until then the manifest's older value never replaces yours.
   A field waiting like this wins over the same field edited in the manifest meanwhile.
-  Only this Mac remembers it, so another Mac opening the same library does not know it is waiting.
 - A title or author changed in the manifest outside TextMouth becomes the book's.
   The exception is a title or author you changed in Book Info before 0.2.0, and that is recorded as yours: the first time 0.2.0 opened the library, it was written into the book's manifest, so it stays the book's.
 - A manifest can't add or remove tracks, and can't give segments.

@@ -11,7 +11,7 @@ Its library stays in the app's own folder, which the Files app doesn't show.
 Storage Directory and Import Behavior are not built for it yet, except the switch for originals of converted audio (see Import Behavior, below).
 
 ## Recently Deleted on the iPhone
-<!-- id: iphone-recently-deleted; keys: Recover, Keep Removed Books For, Delete Permanently; src: TextMouth/Platform/iOS/Views/Library/PhoneLibraryEditBar.swift, TextMouth/Platform/iOS/Views/Library/PhoneLibraryView.swift, TextMouth/Platform/iOS/Views/Library/PhoneRecentlyDeleted.swift, TextMouth/Platform/iOS/Views/Settings/PhoneLibraryStorageRows.swift, TextMouth/Platform/iOS/Views/Settings/PhoneSettingsView.swift, TextMouth/Phone/RecentlyDeletedWording.swift, TextMouth/Services/RecentlyDeleted.swift -->
+<!-- id: iphone-recently-deleted; keys: Recover, Keep Removed Books For, Delete Permanently; src: TextMouth/Platform/iOS/Views/Library/PhoneLibraryEditBar.swift, TextMouth/Platform/iOS/Views/Library/PhoneLibraryView.swift, TextMouth/Platform/iOS/Views/Library/PhoneRecentlyDeleted.swift, TextMouth/Platform/iOS/Views/Settings/PhoneLibraryStorageRows.swift, TextMouth/Platform/iOS/Views/Settings/PhoneSettingsView.swift, TextMouth/Phone/RecentlyDeletedWording.swift, TextMouth/Services/RecentlyDeleted.swift, TextMouth/ViewModels/LibraryViewModel+Duplicates.swift -->
 
 - In Settings under Removal Behavior, Confirm before removing a book controls removal from a single book's row.
   Edit Mode and Find Duplicate Books always ask.
@@ -19,6 +19,8 @@ Storage Directory and Import Behavior are not built for it yet, except the switc
   Choose 7, 30 or 90 days, or Until I Delete Them.
   A longer choice also holds for the books already in Recently Deleted.
   A shorter one counts only for books you remove from then on.
+- If TextMouth closed while you were deciding [which copy to keep](duplicate-books.md#a-duplicates-new-copy-waits-in-the-library), the new copy comes here on the first launch more than a day later.
+  It stays until you recover it or delete it yourself.
 - When a book's time is up, TextMouth still keeps it for one more week, and the row counts those days.
   So a wrong date on the iPhone can't empty the list at once.
 - Removed books still take up space.
@@ -72,6 +74,33 @@ On the iPhone, the Storage section of Settings has the same switch and caption, 
 The switch affects future conversions only.
 An original goes with its book's package, so export it first if you will delete the book or replace it with a new copy.
 
+## Removal Behavior and Library Statistics
+<!-- id: removal-behavior-statistics; keys: Confirm before removing a book, Move to Trash instead of deleting, Remove from Library Only, confirmBeforeDelete, moveToTrashInsteadOfDeleting, Library Statistics; src: TextMouth/Views/Settings/StorageSettingsView.swift, TextMouth/Models/RemovalWording.swift -->
+
+On the Mac, the Storage tab's Removal Behavior group has two checkboxes, both on by default:
+
+- Confirm before removing a book asks first, and offers Remove from Library Only, which keeps the files.
+  When it is off, removing a book deletes its files at once, as the next checkbox says.
+- Move to Trash instead of deleting sends a deleted book's files to the Trash.
+  When it is off, they are deleted permanently and cannot be recovered.
+
+Library Statistics, on the Mac and the iPhone, counts the library's books, its feeds, when there are any, its folders, and the books kept in packages.
+
+### When something changes before a removal
+<!-- id: change-before-removal; keys: waiting, unsaved edits, sync turned on, replaced book, B297, B313; src: TextMouth/ViewModels/LibraryViewModel+BookOperations.swift, TextMouth/ViewModels/LibraryViewModel+FolderManagement.swift, TextMouth/ViewModels/LibraryViewModel+RemovalPreparation.swift, TextMouth/Views/Feeds/FeedCommandRunner.swift -->
+
+A removal can wait: for your answer, for unsaved edits, for a conversion to stop, or for an import to end.
+On both apps it removes only what its question named, and only as the question said:
+- If the Trash setting or sync changed since, nothing goes, and you hear "The library changed.
+  Check your selection and try again."
+- A book that Replace Existing gave new files meanwhile stays, and so does an episode you moved into the library.
+  The alert names each that stays.
+- Delete Folder… counts its books when it first asks.
+  A book that came into the folder later stays, and the folder with it.
+  On the iPhone, nothing goes if Keep Removed Books For changed since.
+
+This holds for a feed and its downloads too.
+
 ## Find Duplicate Books
 <!-- id: find-duplicate-books; keys: duplicates, MD5, same ISBN, same title, same author, Scan for Duplicates, Next Groups, skipped in the cloud; src: TextMouth/Views/Settings/DuplicateFinderView.swift, TextMouth/ViewModels/DuplicateFinderModel.swift, TextMouth/ViewModels/LibraryViewModel+Duplicates.swift, TextMouth/Views/Settings/StorageSettingsView.swift -->
 
@@ -92,7 +121,8 @@ That goes for Identical File (MD5) too: a book whose file isn't on this device i
 While it reads the files, the criteria are dimmed.
 Each group's heading names the criteria and what its books share, as in "Same Title and Same Author" over "Moby-Dick by Herman Melville".
 Each row speaks the book's title, author, format, folder, and the date it was added, which tells two copies apart, and the list keeps every row of the page it shows, so VoiceOver's cursor stays put in it.
-A row ends with what only that copy has, such as "2 bookmarks" or "edited text".
+The row goes on with what only that copy has, such as "2 bookmarks" or "edited text".
+It ends with what its row in the Library says: whether it is in the Reading List, new or Now Reading, or in the cloud, and how far you have read it, which tells the copy you are reading from the others.
 The groups are shown a page at a time: whole groups listing at most 40 books in all, or one larger group on a page of its own.
 While there is more than one page, a line above the list, shown and spoken alike, says which groups are shown, as in "Showing groups 1 to 5 of 116", and Previous Groups and Next Groups, each dimmed where there is no page to turn to, turn the page and announce the new line.
 Each page opens at its top.
@@ -125,7 +155,7 @@ On the Mac after a removal, the list shows the page now holding the group that h
 
 On the iPhone, Find Duplicate Books… is in the Storage section of Settings, with the same criteria and the same scan.
 Its list has no pages: each group is a heading, and each book a switch that selects it.
-A book's row says what its row in the Library says: whether it is in the Reading List, new or Now Reading, or in the cloud, and how far you have read it, which tells the copy you are reading from the others.
+A book's row says what the Mac's says.
 The button before the groups is dimmed until you select a book.
 It names what will go, as in "Remove 2 books from the library".
 Each book's row also offers that action.
@@ -137,9 +167,10 @@ Its question ends by saying what [stops or closes](library-window.md#removing-a-
 
 The Storage tab's Redo Text Extraction…, in its Library Maintenance group, and in the Storage section of the iPhone's Settings, reads every text book's file again after asking first.
 When that would replace text you changed with Edit Text, the question says in how many books: "The changes you made with Edit Text in 2 books are replaced by the text of the books' files."
+TextMouth saves your text under [Kept Copies](kept-copies.md) first.
 What it did stays under its button until the next time, also once Settings has been closed.
 On the iPhone, locking it or switching apps may pause the work until you return, and if TextMouth quits, you run it again; the books already done keep their new text.
-It also shows its progress (see [Where TextMouth keeps your library](book-packages.md), under content.md, and [Editing a book's text](editing-book-text.md) for what it does to text you edited).
+It also shows its progress (see [A book's package](book-packages.md), under content.md, and [Editing a book's text](editing-book-text.md) for what it does to text you edited).
 VoiceOver calls the button "Redo text extraction".
 When some pages of a scanned PDF, a picture, or a comic come back with clearly fewer words than before, the book stays as it was until you choose its text.
 TextMouth says how many pages, and in which books, and offers three buttons:
@@ -149,11 +180,12 @@ TextMouth says how many pages, and in which books, and offers three buttons:
 
 If you have left Storage settings by then, VoiceOver says how many books wait, and TextMouth asks when you open one of them or come back to Storage settings.
 Until you answer, the new text waits in [Held Text Readings](this-macs-folders.md#held-text-readings).
+Removing the book, also with Remove from Library Only, throws it away.
 
 If any books couldn't be read again, the status line gives the count, the first three titles at most and how many more there are.
 A title over 60 characters keeps its beginning and end.
 Those books keep their text, and the debug log says why for each.
-It waits while TextMouth reads any book's file again in another encoding, with the Text Encoding pop-up in Book Information (see [The Library window](book-information.md)).
+It waits while TextMouth reads any book's file again in another encoding, with the Text Encoding pop-up in Book Information (see [Book Information](book-information.md)).
 It starts nothing, and the status line under its button says, and VoiceOver announces once, "TextMouth is reading “Moby-Dick” again in another encoding.
 Try again when that finishes.", naming that book.
 Choose it again once the re-read has ended.

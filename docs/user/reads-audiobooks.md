@@ -9,6 +9,7 @@ Every format TextMouth reads, with how well each is tested, is in [the list of f
 
 - TextMouth plays single files in MP3, M4A, M4B, WAV (RF64 and BWF too), AIFF, FLAC, ALAC, or AAC format, and video files in MPEG-4 (.mp4), M4V, or QuickTime (.mov) format, whose sound alone plays.
 - It plays these as they are, except an MPEG-4 or QuickTime file whose sound is not AAC, Apple Lossless, or MP3, which it converts like the audio below.
+- The title and author in a file's tags, a FLAC file's too, become the book's.
 
 ## Speed and pitch
 <!-- id: audiobook-speed-and-pitch; keys: Audio speed, Audio pitch, time-pitch, 93 ms, delay, FR81, AirPlay; status: incomplete; issues: FU47; src: TextMouth/Services/AudioPitch.swift, TextMouth/Services/AudioPitchTap.swift, TextMouth/Services/AudioPlaybackService.swift, TextMouth/ViewModels/ReaderViewModel+Playback.swift -->
@@ -39,7 +40,7 @@ Not yet checked:
 - Pitch over AirPlay, and across a switch between AirPods and the Mac, which may skip up to 93 milliseconds and add 93 of silence.
 
 ## Audio that TextMouth converts as it is imported
-<!-- id: audio-that-textmouth-converts-as; keys: afconvert, afinfo, Ogg, AC-3, AMR, MP2, CAF, Wave64; src: TextMouth/Services/ImportAudioConverter.swift, TextMouth/Services/FileImportService+AudioConversion.swift, TextMouth/Models/ConvertedOriginalWording.swift -->
+<!-- id: audio-that-textmouth-converts-as; keys: afconvert, afinfo, Ogg, AC-3, AMR, MP2, CAF, Wave64; src: TextMouth/Services/ImportAudioConverter.swift, TextMouth/Services/FileImportService+AudioConversion.swift, TextMouth/Services/FFmpegAudioConverter.swift, TextMouth/Models/ConvertedOriginalWording.swift -->
 
 - TextMouth converts audio as it is imported, since macOS can decode it but TextMouth does not play it as it is, in these formats:
   - Ogg (.ogg, .oga, or .opus, holding Vorbis, Opus, or FLAC audio).
@@ -53,8 +54,10 @@ Not yet checked:
   - CAF (.caf).
   - Wave64 (.w64).
 - Each file becomes an .m4a file in the book's package, and only that file is played.
+  For the formats above, neither device copies the narrator, series or series number into the .m4a.
+  [Speex in an Ogg file](#formats-only-ffmpeg-reads) keeps those tags.
 - A file is converted wherever it comes from: a single file, a ZIP, a folder, a playlist, or a feed's episode.
-- The book's package keeps only the converted file, unless Keep originals of converted audio is on in the Storage tab of Settings (see [Settings](settings-storage.md)).
+- The book's package keeps only the converted file, unless Keep originals of converted audio is on in the Storage tab of Settings (see [Settings: the Storage tab](settings-storage.md)).
 
 ### What a file holds decides
 <!-- id: audio-content-decides; keys: sniffing, extension, Ogg named m4a, header length, sample rate, tags; src: TextMouth/Parsers/AudioContentSniffer.swift, TextMouth/Parsers/OggHeaderReader.swift, TextMouth/Parsers/AudioMediaProbe.swift, TextMouth/Parsers/XiphAudio.swift, TextMouth/Parsers/MPEG4SoundTracks.swift, TextMouth/Services/ImportAudioConverter.swift -->
@@ -87,7 +90,7 @@ Not yet checked:
 ### Ogg audio
 <!-- id: ogg-audio; keys: Vorbis, Opus, Ogg FLAC, Skeleton, OggHeaderReader, macOS 15.4, hang; src: TextMouth/Parsers/OggHeaderReader.swift, TextMouth/Services/ImportAudioConverter.swift, TextMouth/ViewModels/ReaderViewModel+OggConversion.swift -->
 
-- TextMouth converts Ogg audio on macOS 15.4 and later, which can read it.
+- TextMouth converts Ogg files holding Vorbis, Opus or FLAC on macOS 15.4 and later.
 - It never plays Ogg itself, since macOS's Vorbis decoder can lock up while playing.
 - It does not ask macOS's audio to open an Ogg file for anything else either: it reads the file's title, artist, album, genre, year, and length from the file's own bytes with code of its own, and only afconvert, run as a separate process that TextMouth watches, decodes it.
 - An Ogg file that claims to last more than a year is refused as unreadable.
@@ -97,10 +100,10 @@ Not yet checked:
 ### Every other converted format
 <!-- id: every-other-converted-format; keys: afinfo, afconvert, WatchedProcess, unreadable, claimed length; src: TextMouth/Services/ImportAudioConverter.swift, TextMouth/Services/AudioFileInfo.swift, TextMouth/Platform/macOS/Services/WatchedProcess.swift -->
 
-- Every other converted format is read by Apple's afinfo tool, which says what the file holds, and then converted by afconvert, each run as a separate process that TextMouth watches (see [Where TextMouth keeps your library](helper-programs.md)).
+- Every other converted format is read by Apple's afinfo tool, which says what the file holds, and then converted by afconvert, each run as a separate process that TextMouth watches (see [Helper programs](helper-programs.md)).
 - A file of one of them that claims to last more than a year, or a length that its size cannot hold, is refused as unreadable.
 - A Mac that can't read or convert a format refuses a file of it by name when it is imported, and nothing is added.
-- A file that is valid, but whose samples are 64-bit integers or another form no decoder reads, is refused with that form and what to convert it to, not as damaged (see [Adding books](import-progress-and-errors.md#audio-whose-samples-textmouth-cant-decode)).
+- A file that is valid, but whose samples are 64-bit integers or another form no decoder reads, is refused with that form and what to convert it to, not as damaged (see [Import progress and errors](import-progress-and-errors.md#audio-whose-samples-textmouth-cant-decode)).
 
 ### Converted audio on the iPhone
 <!-- id: converted-audio-on-iphone; keys: iPhone, Ogg, Opus, AC-3, AMR, CAF, Add it on your Mac, same book; src: TextMouth/Services/ImportAudioConverter.swift, TextMouth/Services/FFmpegAudioConverter.swift, TextMouth/Parsers/FFmpegContainer.swift, TextMouth/Parsers/AIFFMarkerReader.swift, TextMouth/Phone/PhoneImportWording.swift -->
@@ -127,7 +130,7 @@ Not yet checked:
 - A book already in the library whose file holds Ogg, Opus, or Vorbis is converted when you first play it, on the Mac and the iPhone (see [Audio that must be converted before it plays](reader-speech-problems.md#audio-that-must-be-converted-before-it-plays)).
 
 ## True Audio, WavPack, and Monkey's Audio
-<!-- id: true-audio-wavpack-monkeys-audio; keys: TTA, .tta, WavPack, .wv, .wvc, Monkey's Audio, .ape, hybrid; src: TextMouth/Services/OwnAudioConverter.swift, TextMouth/Parsers/OwnAudio/OwnAudioFormat.swift, TextMouth/Parsers/OwnAudio/OwnAudioSource.swift, TextMouth/Parsers/OwnAudio/OwnAudioTags.swift, TextMouth/Services/FileImportService+AudioConversion.swift, TextMouth/Phone/PhoneImportWording.swift; status: incomplete; issues: DR31 -->
+<!-- id: true-audio-wavpack-monkeys-audio; keys: TTA, .tta, WavPack, .wv, .wvc, Monkey's Audio, .ape, hybrid; src: TextMouth/Services/OwnAudioConverter.swift, TextMouth/Parsers/OwnAudio/OwnAudioFormat.swift, TextMouth/Parsers/OwnAudio/OwnAudioSource.swift, TextMouth/Parsers/OwnAudio/OwnAudioTags.swift, TextMouth/Services/FileImportService+AudioConversion.swift, TextMouth/Phone/PhoneImportWording.swift, TextMouth/Services/FileImportService+IndexFiles.swift, TextMouth/Models/ImportProgressWording.swift; status: incomplete; issues: DR31 -->
 
 - TextMouth decodes True Audio (.tta), WavPack (.wv), and Monkey's Audio (.ape, version 3.99 and later) with readers of its own, inside the app, so no program has to be installed for them.
 - Each file becomes an .m4a file in the book's package, as the other converted audio does (see above), and holds the source's samples exactly.
@@ -136,7 +139,8 @@ Not yet checked:
 - A file is known by what it holds, not its name, so a TTA file named .mp3 is read as TTA.
 - A hybrid WavPack recording gives you Apple Lossless when its .wv and its correction file have the same name, as in Part 1.wv and Part 1.wvc, and are in the same folder.
   On the iPhone, choose both files together, send them together from another app or import their folder or ZIP.
-  If you choose only the .wvc on the iPhone, TextMouth asks you to choose the matching .wv with it.
+  On the Mac, you can open the .wv alone or choose both together.
+  If you choose only the .wvc on either device, TextMouth asks you to choose the matching .wv with it.
   TextMouth copies the correction with the recording and keeps both when Keep originals of converted audio is on.
   A lossy .wv alone becomes AAC.
   The iPhone names the correction you can choose if you have it.
@@ -145,7 +149,8 @@ Not yet checked:
 - Audio of more than two channels is mixed to stereo, as the other converted audio is.
 - The tags are written into the .m4a: APEv2, ID3v2, and ID3v1, as the file holds them, and the book is named by them.
   The narrator, series, and number in the series are written too, where other audiobook apps look for them.
-  The .m4a holds only a whole number: one such as 2.5 or 1-3 stays in the library and is left out of the file.
+  With a series name, TextMouth writes a whole number from 1 to 32,767 into the .m4a.
+  A number such as 2.5 or 1-3 stays in the library and is left out of the file.
 - A cue sheet kept in a file's APEv2 Cuesheet tag, as WavPack's and Monkey's Audio's encoders write one, gives the book its chapters, a heading for each track of the sheet's first file that begins before the audio ends.
 - A file a reader refuses fails the import with a sentence that says why:
   - "TextMouth can't read the audio file NAME because it is locked with a password." for a True Audio file with a password;
@@ -173,7 +178,8 @@ Not yet checked:
 - The converter is built from FFmpeg, and an ffmpeg installed on the Mac, Homebrew's or any other, is not used for these.
   Musepack's rare .mpp is no longer named, since Microsoft Project uses that extension too, but a Musepack file named so is still told by its bytes.
 - Each file becomes an .m4a file in the book's package, as the other converted audio does (see above): lossless audio becomes Apple Lossless, and any other audio, AAC included, becomes AAC at about its own bit rate, mixed to stereo when it has more channels.
-- The file's tags come along, with the narrator, series, and a whole number in the series, and so do its chapters.
+- The file's chapters and tags come along, including the narrator and series.
+  With a series name, TextMouth keeps a whole number in the series from 1 to 32,767.
   Its sound stream is the one it marks as its default, else its first.
   A video's picture is dropped, and so is cover art.
   A file with no sound stream is refused with "“NAME” holds no sound to import."
@@ -184,7 +190,7 @@ Not yet checked:
   Only a change by more than TextMouth can follow is refused, with "TextMouth can't convert “NAME”: its sound changes rate or channels partway through, by more than it can follow."
 - A file that makes the converter stop is refused with "TextMouth's converter stopped unexpectedly while reading “NAME”.
   The file may be damaged."
-  The converter confines itself before it reads a file (see [Where TextMouth keeps your library](helper-programs.md)), so a hostile file cannot harm the Mac.
+  Before reading the file, the Mac's converter [shuts off access to other files and the network](helper-programs.md#textmouths-own-converter-for-audio-macos-cannot-read).
 - Copy-protected Windows Media files (including PlayReady's) are refused with "TextMouth cannot open copy-protected files." before the converter runs.
   A Matroska or WebM file whose every sound track is encrypted is told so too, with the same sentence.
   A RealMedia file with copy protection, and a Matroska file that lists its tracks after its sound, are not told so: they are refused as damaged.
@@ -200,16 +206,18 @@ Not yet checked:
 - A feed's episode in one of these formats still fails, as it did before.
 
 ### Sound that is damaged or too large
-<!-- id: ffmpeg-damaged-sound; keys: silence, partly decoded, frame too large, damaged stretch, FU03; src: TextMouth/Services/FFmpegAudioConverter.swift, TextMouth/Models/FFmpegImportWording.swift, TextMouthFFmpeg/Session/session.c -->
+<!-- id: ffmpeg-damaged-sound; keys: silence, partly decoded, frame too large, damaged stretch, FU03; src: TextMouth/Services/FFmpegAudioConverter.swift, TextMouth/Services/ImportAudioConverter.swift, TextMouth/Parsers/FFmpegContainer.swift, TextMouth/Models/FFmpegImportWording.swift, TextMouthFFmpeg/Session/session.c -->
 
 - A file whose sound is partly refused by the decoder imports, with the damaged stretch kept as silence, and the import says so: "Part of “Lecture.wma” could not be decoded and is kept as silence.".
   For several files it says "Part of 2 files, “a.wma” and “b.wma”, could not be decoded and is kept as silence."
   Damage inside a piece that the decoder took leaves no silence, and it then says "Part of “Lecture.wma” could not be decoded."
+  It says so, too, when the converted recording it accepts is more than 0.2 seconds short of the stated length of the sound.
+  An estimate from the file's size, or the length of a film whose sound may end before its picture, gives no such warning.
   Either way TextMouth keeps [the original](adding-books.md#the-original-file-after-an-import) where it is the only copy of that sound.
 - A file with a piece of sound too large for TextMouth to decode, as no good file has, is refused with "TextMouth can't convert “NAME”: part of its sound is in one piece too large to decode."
-- A file that claims no length is limited by its size: its output may be at most 50 times the file's size, and no less than 64 MB.
-  The import refuses it before running when the disk lacks room for that.
-  [Where TextMouth keeps your library](helper-programs.md) lists what else stops the converter.
+- For a file with no length the converter can use, it allows up to 50 times the file's size, or 64 MB if that is more.
+  Before it starts, it checks for that much free space and 512 MB more.
+  [Helper programs](helper-programs.md) lists what else stops the converter.
 
 ### On the iPhone
 <!-- id: ffmpeg-formats-on-iphone; keys: iPhone, FFmpeg, WMA, Matroska, memory, background, switching apps, Ogg; src: TextMouth/Platform/iOS/Services/FFmpegInProcessRun.swift, TextMouth/Services/InProcessEngine.swift, TextMouth/Services/RunningClock.swift, TextMouth/Phone/PhoneImportRefusal+App.swift, TextMouth/Phone/PhoneImportWording.swift, TextMouth/Models/FFmpegImportWording.swift -->
@@ -275,7 +283,8 @@ Not yet checked:
 <!-- id: zip-audio-tracks; keys: manifest.json, Finder Compress, track titles, groups, pauses, ZIP; src: TextMouth/Parsers/AudioManifest.swift, TextMouth/Parsers/AudioBookParser.swift, TextMouth/Services/FileImportService.swift -->
 
 - A ZIP of audio tracks becomes one book with a heading for each track.
-- A manifest.json in the ZIP, at its top level or inside the one folder that holds everything, as Finder's Compress command makes it, can name the book and its author, put the tracks in your order with titles of their own, group them under headings, and set the pauses between them.
+- A manifest.json in the ZIP, at its top level or inside the one folder that holds everything, as Finder's Compress command makes it, can name the book, its author, its series and its narrator.
+  It can also put the tracks in your order with titles of their own, group them under headings, and set the pauses between them.
 - An import whose manifest has a mistake stops and says what is wrong and where (see [The audiobook manifest](audiobook-manifest.md)).
 
 ## A DAISY audio book in a ZIP
@@ -283,6 +292,8 @@ Not yet checked:
 
 - A DAISY audio book in a ZIP becomes one audiobook whose sections are its headings.
 - A section plays all of its heading's narration, even where it runs on into other audio files.
+- Words that the book times to its recording come with it as its transcript, since 0.6.14, and [your own voice can read them](reads-transcripts-and-feeds.md#narrator-or-text).
+  The navigation's headings alone are no transcript.
 - Audio files whose names differ only in capitals are all kept, and a time that names no place in a recording counts as its start.
 - Each section keeps the level of its heading, so a chapter under a part is a level below it in the Headings list.
 - A heading the book gives only as spoken words, with no written name, is called "Section" and its place among the headings, such as "Section 3".

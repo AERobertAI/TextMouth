@@ -5,9 +5,11 @@ Part of [TextMouth's documentation](../../README.md).
 Every format TextMouth reads, with how well each is tested, is in [the list of formats](formats-list.md).
 
 ## DAISY books
-<!-- id: daisy-books; keys: DAISY 2.02, DAISY 3, ncc.html, OPF, SMIL, clock value, reading order; src: TextMouth/Parsers/DAISYParser.swift, TextMouth/Parsers/DAISYParser+SMILParser.swift, TextMouth/Parsers/DAISYParser+OPFParser.swift, TextMouth/Parsers/DAISYParser+TextExtraction.swift, TextMouth/Parsers/DAISYParser+Audio.swift, TextMouth/Parsers/AudioBookParser.swift -->
+<!-- id: daisy-books; keys: DAISY 2.02, DAISY 3, ncc.html, OPF, SMIL, clock value, reading order; src: TextMouth/Parsers/DAISYParser.swift, TextMouth/Parsers/DAISYParser+SMILParser.swift, TextMouth/Parsers/DAISYParser+OPFParser.swift, TextMouth/Parsers/DAISYParser+TextExtraction.swift, TextMouth/Parsers/DAISYParser+Audio.swift, TextMouth/Parsers/AudioBookParser.swift, TextMouth/Services/FileImportService+IndexFiles.swift -->
 
-- TextMouth reads DAISY books, versions 2.02 and 3: a book's folder, its navigation or package file (ncc.html or a .opf file), or a ZIP holding the book.
+- TextMouth reads DAISY books, versions 2.02 and 3, from the book's folder or a ZIP holding the book.
+  On the Mac you can also open the navigation file (ncc.html or ncc.htm) or the package file (.opf) in the book's folder.
+  On the iPhone, opening just the navigation file asks you to choose the folder with Import Folder… instead.
 - If TextMouth can't unpack a text, SMIL or audio file of the book, or an audio file doesn't match the ZIP's checksum, it refuses the book.
   It names the file, as in "The file “text.html” in this book is damaged or incomplete: its compressed data could not be decoded.
   Get a fresh copy of the book, then import it again."
@@ -19,7 +21,7 @@ Every format TextMouth reads, with how well each is tested, is in [the list of f
 - A DTBook file on its own (.xml) imports as a book too, and so does a NIMAS package, which is a DTBook with its package file.
 - A DAISY 3 book that holds several DTBook files is read in one order every time (since version 0.4.7): the package's reading order, else the order its SMIL files point at the files, else the order the package lists them.
   A file that none of these places comes last.
-- In a DAISY 3 book a picture is read by its description, a link by its words, and a caption as a paragraph of its own.
+- In a DAISY 3 book a picture is read by its description or [the note that it has none](describing-pictures.md#where-a-description-shows), a link by its words, and a caption as a paragraph of its own.
 - A DAISY 3 book's words are read as its file has them, so a number or a sign at the start of a paragraph is there.
   A numbered list reads each item's number, letter, or Roman numeral.
 - What a DAISY 3 book's producer added, such as a picture's description, is read where it stands, after the picture and its caption.
@@ -42,11 +44,11 @@ Every format TextMouth reads, with how well each is tested, is in [the list of f
 <!-- id: braille-files-read; keys: BRF, BRL, PEF, liblouis, Braille tab, table changed, Book Information; src: TextMouth/Parsers/BrailleBookReader.swift, TextMouth/Parsers/BrailleFileReader.swift, TextMouth/Services/BrailleTranslator.swift, TextMouth/Parsers/BrailleTableCatalog.swift, TextMouth/Phone/Parsers/PhoneImportRefusal.swift, TextMouth/Services/BrailleTranslator.swift; status: incomplete; issues: FMT40 -->
 
 - TextMouth reads BRF files (.brf), BRL files (.brl), and PEF files (.pef), and BARD braille books of several BRF volumes (see BARD braille books, below).
-- It translates them to print with liblouis, using the braille code chosen in the Braille tab of Settings (see [Settings](settings-braille.md)), and the print becomes a text book like any other, so it reopens, searches, and keeps its place, bookmarks, and skipped headings.
+- It translates them to print with liblouis, using the braille code chosen in the Braille tab of Settings (see [Settings: the Braille tab](settings-braille.md)), and the print becomes a text book like any other, so it reopens, searches, and keeps its place, bookmarks, and skipped headings.
 - A book keeps the code it was imported with, through Remove from Library Only and adding it back too, so changing the setting never changes what an imported book says.
-- A book read with one of this Mac's tables (see [Settings](settings-braille.md)) also keeps the liblouis version of this Mac's tables, and if a macOS update changes them, TextMouth refuses to rebuild that book's text and keeps the text as it was, with this sentence.
-  "This Mac's braille table “mac:fr-bfu-g2.ctb” has changed since the book was read with it, from liblouis 3.34.0 to 3.35.0, so TextMouth keeps the book's text as it was."
-- When this Mac's tables name no version now, it says the table "may have changed since the book was read with liblouis 3.34.0" instead.
+- A book read with one of this Mac's tables (see [Settings: the Braille tab](settings-braille.md)) also keeps the liblouis version of this Mac's tables, and if a macOS update changes them, TextMouth refuses to rebuild that book's text and keeps the text as it was, with this sentence.
+  "This Mac's braille table “mac:fr-bfu-g2.ctb” changed from liblouis 3.34.0 to 3.35.0 since the book was read, so TextMouth keeps the book's text as it was."
+- When this Mac's tables name no version now, it says the table "may have changed since liblouis 3.34.0 read the book" instead.
 - A book that recorded no version is never refused for this.
 - Each device keeps the version of the liblouis it read the book with, and is held to it.
   A table both apps carry, the four English ones, keeps none, and neither does British braille, which is read with one of them (below).
@@ -54,9 +56,9 @@ Every format TextMouth reads, with how well each is tested, is in [the list of f
   When the iPhone reads such a book again and its recorded version is another, as one a Mac read with VoiceOver's 3.34.0 is, it keeps the book's text as it was.
   It says "The braille table “mac:fr-bfu-g2.ctb” on this iPhone is liblouis 3.39.0, not liblouis 3.34.0 as when the book was read, so TextMouth keeps the book's text as it was."
 - A table's stored value goes between a Mac and an iPhone as it is, and each device reads it with its own table of that name (see Braille settings in [Editing settings in config.json](config-json.md)).
-- Book Info and Speak Info name the code, and Book Information's Braille Code pop-up reads one book again with another braille code (see [The Library window](book-information.md)).
+- Book Info and Speak Info name the code, and Book Information's Braille Code pop-up reads one book again with another braille code (see [Book Information](book-information.md)).
 - The iPhone reads BRF, BRL, and PEF books too, with liblouis inside the app, since an iPhone app can start no helper program.
-  It reads with the table chosen in the Braille section of its Settings (see The iPhone's Braille section, in [Settings](settings-braille.md)), which offers the tables the app carries for many languages.
+  It reads with the table chosen in the Braille section of its Settings (see [The iPhone's Braille section](settings-braille.md#the-iphones-braille-section)), which offers the tables the app carries for many languages.
   Its Book Information has the Braille Code and Braille File Characters rows, which read one book again with another choice (see [Book Information](book-information.md#on-the-iphone)).
   A book from a Mac, sent in a TextMouth package or in a shared library, whose stored table is one of the Mac's own, is read with the iPhone's table of the same file name when the iPhone has one.
   When it has none, the iPhone refuses the book with "“NAME” needs “ru.tbl”, one of a Mac's own braille tables, which TextMouth on iPhone doesn't have.
@@ -76,15 +78,15 @@ Every format TextMouth reads, with how well each is tested, is in [the list of f
   - TextMouth counts only signs that Unified English Braille dropped: "to" or "by" joined to the next word, and "ation" or "ally" inside a word.
   - Clearly means at least 40 words with those signs, at least one in 50 of all the book's words, and, of those, at least 5 words joined with "to" and at least 5 joined with "by".
   - Contracted British braille has the same signs, so a British book may be guessed as this code too: its words read, and the numbers that the two codes write differently don't, until you choose its own code in Book Information.
-  - When TextMouth is unsure, nothing changes: the book is read with the Braille tab's code, and Book Information may still suggest English Braille, American Edition (see [The Library window](book-information.md)).
-- The switch "Guess the braille code of new books" in the Braille tab turns the guess off (see [Settings](settings-braille.md)).
+  - When TextMouth is unsure, nothing changes: the book is read with the Braille tab's code, and Book Information may still suggest English Braille, American Edition (see [Book Information](book-information.md)).
+- The switch "Guess the braille code of new books" in the Braille tab turns the guess off (see [Settings: the Braille tab](settings-braille.md)).
   It is on by default.
 - Only a book being added is guessed.
   A book already in the library keeps its code, and the launch's reading again of braille books never guesses.
 - A PEF file is never guessed, and neither is a book read with a code other than contracted Unified English Braille.
 - A guessed book's title and author, read from its title page, are read with the guessed code too.
 - Book Info, Speak Info, and Book Information say the code was guessed: "English Braille, American Edition, contracted (Grade 2), guessed".
-  Book Information can keep the guess or correct it (see [The Library window](book-information.md)).
+  Book Information can keep the guess or correct it (see [Book Information](book-information.md)).
 - A guessed book that you remove with Remove from Library Only and add back keeps its code and the word "guessed", without a new guess.
   A book you chose a code for, in Book Information, is never said to be guessed.
 
@@ -97,7 +99,7 @@ Every format TextMouth reads, with how well each is tested, is in [the list of f
   - Unicode braille patterns write each cell as a character from U+2800 to U+28FF, in UTF-8.
 - TextMouth recognizes Unicode braille patterns by the file's bytes, from the first character after any blank lines in the first 64 KB, and reads such a file as them whatever the Braille tab says.
 - It guesses nothing else, since every printable ASCII character is a cell in every seven-bit code: a file read in the wrong seven-bit code gives wrong numbers and punctuation, with no error.
-- The Braille tab chooses the seven-bit code for the books you add from then on (see [Settings](settings-braille.md)), and Book Information's Braille File Characters pop-up reads one book again with another code (see [The Library window](book-information.md)).
+- The Braille tab chooses the seven-bit code for the books you add from then on (see [Settings: the Braille tab](settings-braille.md)), and Book Information's Braille File Characters pop-up reads one book again with another code (see [Book Information](book-information.md)).
 - A PEF always holds Unicode braille and needs no choice.
 
 ### Books that record no braille code
@@ -105,7 +107,7 @@ Every format TextMouth reads, with how well each is tested, is in [the list of f
 
 - A book that records no code, as every book added before TextMouth recorded them, is read as North American Braille ASCII, unless its first character is a braille pattern, which can only be Unicode braille patterns: such a book is read as them.
 - A BRF or BRL file of Unicode braille patterns that uses dot 7 or 8 is eight-dot braille, which TextMouth refuses.
-  So is a file of eight-bit computer braille, and so is a file in UTF-16, each refused by name (see [Adding books](import-progress-and-errors.md) for the sentences).
+  So is a file of eight-bit computer braille, and so is a file in UTF-16, each refused by name (see [Import progress and errors](import-progress-and-errors.md) for the sentences).
 
 ### What a BRF or BRL file holds
 <!-- id: what-brf-brl-file-holds; keys: CR LF, form feed, 25 lines, tab, eight-dot PEF; src: TextMouth/Parsers/BrailleFileReader.swift, TextMouth/Parsers/BrailleCells.swift, TextMouth/Parsers/BrailleBookReader.swift -->
@@ -165,7 +167,7 @@ These are read in a BRF, a PEF, and a BARD book; an eBraille book says itself wh
 - A contents page is a list, without the row of dots between each title and its page number.
 
 ### Braille emphasis
-<!-- id: braille-emphasis; keys: typeform, italic, bold, UEB, EBAE, emphasis end sign, TextMouthBraille; src: TextMouth/Parsers/BrailleEmphasis.swift, TextMouth/Services/BrailleTranslator.swift, TextMouthBraille/main.c; status: incomplete; issues: DR10 -->
+<!-- id: braille-emphasis; keys: typeform, italic, bold, UEB, EBAE, emphasis end sign, TextMouthBraille; src: TextMouth/Parsers/BrailleEmphasis.swift, TextMouth/Services/BrailleTranslator.swift, TextMouthBraille/TextMouthBrailleLibrary.c; status: incomplete; issues: DR10 -->
 
 - Reading Unified English Braille (UEB) keeps what its emphasis signs say, and reading English Braille, American Edition (EBAE) keeps what its signs say where they are certain.
 - In UEB, italic and bold come into the book's text as italic and bold, and both together as both.
@@ -174,10 +176,12 @@ These are read in a BRF, a PEF, and a BARD book; an eBraille book says itself wh
 - Contracted (Grade 2) UEB reads a whole-word contraction just before an emphasis end sign as the word it is: "people" comes back as "people", not "p", and "his" as "his", not a double quotation mark.
 - In EBAE, italic and bold are read where the sign is certain: words that start with l or with n to z, capitals, numbers, and most contractions.
 - In EBAE, a passage of several words ends where its last sign says.
-- The signs liblouis writes for bold italic, which BANA's EBAE has not got, are not read as bold italic.
+  In a passage of four words or more that sign is certain before the letters a to j too, so its last word has no stray period.
+- Bold italic is read from the sign Braille Formats gives for the two together, italic's before bold's.
+  The signs liblouis writes for it, bold's first, are not read as bold italic.
 - Emphasis changes no word of an EBAE book; the fixes in the next section do.
 - Where a sign cannot be told from print, it is left as it was:
-  - An emphasized word that starts with a to j still reads with a stray period, as in ".cat" for an italic "cat".
+  - An italic word that starts with a to j still reads with a stray period, as in ".cat" for an italic "cat", unless it ends a passage of four words or more.
   - One that starts with k reads with an equals sign, as in "=ite" for "kite".
   - One that starts with m reads with µ, as in "µe" for "me", in uncontracted EBAE.
     In contracted EBAE an italic word that begins with m is read as italic, so "mama" is italic "mama" (see English Braille, American Edition words, below).
@@ -187,7 +191,7 @@ These are read in a BRF, a PEF, and a BARD book; an eBraille book says itself wh
 - The EBAE reading applies to a table of this Mac's that writes EBAE's signs and reads the sign alone as punctuation, as its English EBAE tables do.
 - TextMouth's braille helper tests each table for this when the table is used, so none is picked out by name.
 - Redo Text Extraction reads a book again at any time.
-- Export writes a book's emphasis into braille in UEB, and writes none in EBAE (see [Exporting books](exporting-braille.md)).
+- Export writes a book's emphasis into braille in UEB, and in EBAE where the words read back unchanged (see [Exporting braille files](exporting-braille.md)).
 
 ### English Braille, American Edition words
 <!-- id: english-braille-american-edition-words; keys: EBAE fixes, en_US table, numbers, decimals, initials, St., before, web addresses; src: TextMouth/Services/BrailleTranslator.swift, TextMouthBraille/TextMouthBrailleLibrary.c -->
@@ -310,7 +314,7 @@ Uncontracted British braille is read the same way, with the uncontracted America
 - The braille code comes from the book, whatever the Braille tab says.
   A book that names no code, though eBraille requires one, is read with the table the Braille tab names.
   When the book names its code and grade, that table is used and the book is never said to be guessed.
-  When it names a code but no grade, TextMouth guesses the grade from the braille, and Book Information's Braille Code says "guessed" (see [The Library window](book-information.md)).
+  When it names a code but no grade, TextMouth guesses the grade from the braille, and Book Information's Braille Code says "guessed" (see [Book Information](book-information.md)).
 - Its title, author, publisher, date, language, and identifier come from the book, and its pages are the print pages when the book marks them, or else its braille pages.
 - An eBraille book has no braille file characters to choose.
 - A book that does not read is refused in its own words (see eBraille books that can't be read, below).
@@ -333,10 +337,10 @@ Uncontracted British braille is read the same way, with the uncontracted America
 ### Braille file limits
 <!-- id: braille-file-limits; keys: 32 MB, page limit, row limit, refusal; src: TextMouth/Parsers/BrailleFileReader.swift, TextMouth/Parsers/BrailleBookReader.swift -->
 
-- A braille file of more than 32 MB is refused, and so is one of more than 100,000 pages or 4,000,000 lines (see [Adding books](import-progress-and-errors.md) for the words of each refusal).
+- A braille file of more than 32 MB is refused, and so is one of more than 100,000 pages or 4,000,000 lines (see [Import progress and errors](import-progress-and-errors.md) for the words of each refusal).
 
 ### The braille helper process
 <!-- id: braille-helper-process; keys: TextMouthBraille, helper, separate process, timeout, hang; src: TextMouth/Services/BrailleTranslator.swift, TextMouthBraille/main.c -->
 
-- liblouis runs in a separate process that TextMouth watches, never inside TextMouth, so a hang or a crash in liblouis costs that process and never TextMouth or the import.
-- [Where TextMouth keeps your library](helper-programs.md) gives its limits.
+- On the Mac, liblouis runs in a separate process that TextMouth watches, never inside TextMouth, so a hang or a crash in liblouis costs that process and never TextMouth or the import.
+- [Helper programs](helper-programs.md) gives its limits.

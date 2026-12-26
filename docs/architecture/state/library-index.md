@@ -236,6 +236,7 @@ Retirement markers: books removed with Remove from Library Only.
 
 - Owner: the marker file in the package, removedFromLibrary.json (RemovedFromLibraryMarker), together with LibraryPersistenceService's set of retired packages on its metadata queue.
 - Who may write it: LibraryPersistenceService.retirePackage(of:) writes the marker first.
+  A package that another row names too gets no marker (`leaveSharedPackage(of:)`), and its record becomes that book's (`handOverPackage(of:)`).
   Only once it is on disk does it cancel the writes queued for the book, remember the package, and delete bookInfo.json, a courtesy to older versions of TextMouth. reinstatePackage(of:) deletes the marker when the package is deliberately taken back, by importing it again or adopting it.
   The marker also carries:
   - a braille book's table (RemovedFromLibraryMarker.brailleTable, nil for any other book and absent from a marker written before braille books),
@@ -274,6 +275,7 @@ Duplicate books: what Find Duplicate Books, in Storage settings, groups and remo
   A kept ISBN counts only while the row has the file it was read from, and `syncDidUpdateContent` clears the row's own when a sync replaces the file.
   Two match by `ISBN.canonical(_:)`, the 13 digits of either form; a placeholder (`isPlaceholder(_:)`) matches nothing, and any other text only itself (B179).
 - How others observe it: DuplicateFinderWording makes each row's label and the scan-result phrase (scanResult(groupCount:), through CountWording).
+  Both apps' rows take the copy as the library has it now, with its reading notes (current(_:in:), readingNotes): the reading list, New or Now Reading, the cloud state and the progress.
   The results carry the phrase as their accessibility label, and VoiceOverAnnouncer announces it after a scan the user asks for (runScan()), not after the rescan that follows a removal (runScan(afterRemoval: true)), whose outcome is announced instead.
   On the Mac that rescan keeps the page now holding the group that headed the page shown (DuplicateGroupPages.page(keeping:of:orElse:)).
   The groups are shown a page at a time (DuplicateGroupPages, REV13): whole groups in the scan's order, listing at most rowsPerPage (40) books, or one larger group alone.

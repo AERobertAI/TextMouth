@@ -156,10 +156,31 @@ final class OggConversionProgress: ObservableObject {
         underWay?.id == bookID || line.contains { $0.isAsked && $0.bookID == bookID }
     }
 
-    /// Whether a conversion somebody asked for of the book `bookID` is in
-    /// line or under way, so nobody has to ask again.
+    /// The reader shows its request even while it waits. The Library shows whichever book has begun.
+    /// A cancelled conversion may still be clearing up when a new request arrives for the same book.
+    private func cancellableJob(for readerBookID: UUID?) -> Job? {
+        if let readerBookID {
+            return line.first { $0.isAsked && !$0.isCancelled && $0.bookID == readerBookID }
+        }
+        guard let underWay else { return nil }
+        return line.first { $0.hasBegun && !$0.isCancelled && $0.bookID == underWay.id }
+    }
+
+    /// Whether somebody asked already, so nobody has to ask again.
     func isAskedFor(_ bookID: UUID) -> Bool {
-        line.contains { $0.isAsked && !$0.isCancelled && $0.bookID == bookID }
+        cancellableJob(for: bookID) != nil
+    }
+
+    /// Tie the button to the job it shows. A delayed press must not stop the next book or a retry of this one.
+    func cancelAction(
+        for readerBookID: UUID? = nil,
+        perform cancel: @escaping @MainActor () -> Void
+    ) -> @MainActor () -> Void {
+        let shown = cancellableJob(for: readerBookID)
+        return { [weak self, weak shown] in
+            guard let shown, self?.cancellableJob(for: readerBookID) === shown else { return }
+            cancel()
+        }
     }
 
     /// Whether Play started the conversion of the book `bookID` that is in line

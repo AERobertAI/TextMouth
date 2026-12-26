@@ -106,6 +106,9 @@ It also puts every change of a value this device had, removals too, right after 
 A bookmark or a list of skipped headings can also move by itself (`SyncValueCoding.canMove`), and a move comes right after the entry too.
 So a person's change of one leaves room for 1,024 moves (`SyncStamp.nextChoice`, B278).
 Nothing else has that room: a book removed on one device would come back for its mere opening on another before.
+A removal that has to follow such an entry goes four steps past it (`SyncStamp.nextRemoval`, B285), so up to three edits of the audio on another device can't undo it.
+It goes as far past a reading place, which an edit moves too, and past a title, an author, or a detail that a launch reads anew from the book's file (`SyncKey.isReadFromFile`, B295).
+It goes no further, so that some minutes of listening on another device still bring the book back.
 `latestStamp(answeredBy:)` puts a merge's repair just after what it answers so later choices can still win.
 
 ## Keys, registers, and merging
@@ -186,6 +189,7 @@ A move to a different destination still travels.
 
 With sync active and a device identity on disk, `SyncCenter.removing` asks for a local receipt before each book removal, including books removed with a folder.
 So it does while a launch still looks whether the library may sync (`SyncCenter.installing`, B228).
+Each question about a removal asks `maySendRemovals(from:)`, which is true just when a receipt would be written, and not `status.isOn`, which is false until then (B314).
 A removal from sync already has a stamp and makes no new sync receipt.
 On iPhone, Recently Deleted keeps its own separate receipts for the packages.
 On a syncing Mac, `saveRemoval` waits for the index write before the local command returns.
@@ -204,6 +208,7 @@ The full library baseline must show the book present, the projection must lack i
 For each eligible book the latest request supplies the stamp for the usual null `presence` entry.
 `followingWhatWasHere` moves that stamp past the entries this device wrote for the book, such as a place recorded while removal was under way, and past every value its baseline holds.
 A device whose clock is over a day ahead gives such values stamps that no other clock follows, so without this its books would come back.
+How far past an entry it goes depends on the key ([stamps](#stamps-and-the-clock)).
 At launch a newer live `presence` keeps a leftover receipt at its original time so a recovery still wins, unless that `presence` is over a day ahead of the request.
 A later change on another device can still bring back a book.
 After recording succeeds the engine retires the receipts it read, including those for books still present, except for [held removals](#holding-a-large-removal).
@@ -261,7 +266,7 @@ Applying a merge, on the main actor:
 6. A synced removal follows the local removal path, including Recently Deleted on iPhone.
    A busy book keeps its place on the Reading List until removal succeeds.
 7. `SyncCenter.updateContents` brings each changed book to the other device's version, and its `content` key is applied only once its files are here.
-8. Save the library before acknowledging applied keys.
+8. Save the library before acknowledging applied keys, and again after step 7 (`syncSaveRows`): a stop before that save leaves a row with its file's old checksum, which the next sync puts right (`SyncCenter.isBehind`, FU109).
    The baseline uses `ownValues` for local differences such as a missing voice so the device won't send them back as edits.
 
 A new book joins by `Library.addBook`, which refuses an `md5Hash` this device has, so a book imported on both stays one on each.

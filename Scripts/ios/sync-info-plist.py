@@ -73,14 +73,10 @@ sys.dont_write_bytecode = True
 MAC_PLIST = Path("TextMouth/Resources/Info.plist")
 IOS_PLIST = Path("TextMouth/Platform/iOS/Info.plist")
 
-# Both entry points need declared types for lists with no system type,
-# the correction that travels alongside a hybrid WavPack file, and the later
-# volumes of an older-named RAR set, which another app could send only if a
-# declared type names them (B281).
+# An app can send later volumes of an older-named RAR set to the iPhone
+# only if a declared type names them (B281). Both apps get PLS, XSPF
+# and WavPack corrections from the Mac's plist (B305).
 IOS_COMPANIONS = [
-    ("PLS Playlist", "com.textmouth.pls-playlist", ["pls"], "public.plain-text"),
-    ("XSPF Playlist", "com.textmouth.xspf-playlist", ["xspf"], "public.xml"),
-    ("WavPack Correction", "com.textmouth.wavpack-correction", ["wvc"], "public.data"),
     ("RAR Archive Volume", "com.textmouth.rar-volume",
      [f"{letter}{number:02}" for letter in "rs" for number in range(100)], "public.data"),
 ]
@@ -107,8 +103,7 @@ IOS_ONLY_KEYS = {
     "UIApplicationSceneManifest": {"UIApplicationSupportsMultipleScenes": False},
 }
 
-# The type declarations iOS needs and the Mac's plist leaves out: WebVTT and the additional
-# document types above. IOSInfoPlistTests pins them.
+# The Files picker also needs WebVTT, which macOS declares itself.
 IOS_ONLY_DECLARATIONS = [
     {
         "UTTypeIdentifier": "org.w3.webvtt",

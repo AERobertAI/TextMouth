@@ -48,6 +48,11 @@ extension LibraryViewModel {
     func leaveScan(_ bookID: UUID, access: MaintenanceFileAccess = .live) async {
         guard let book = await beginReadingScan(bookID) else { return }
         defer { textRereads.end(bookID) }
+        await markScanLeft(book, access: access)
+    }
+
+    /// Record the choice while the caller holds this book for a re-read.
+    private func markScanLeft(_ book: Book, access: MaintenanceFileAccess) async {
         guard PageReaderVersions.offersBetterReading(of: book) else { return }
         let settled = await OffMainWork.run {
             Self.holdsItsReading(book, access: access)
@@ -144,15 +149,21 @@ extension LibraryViewModel {
         var rewritten = 0
         var left = TextCachesLeft()
         for scan in question.scans {
-            guard let text else {
-                HeldTextReadings.remove(scan.bookID)
-                await leaveScan(scan.bookID, access: access)
-                continue
-            }
             guard let book = await beginReadingScan(scan.bookID) else { continue }
             defer { textRereads.end(scan.bookID) }
-            let reading = await OffMainWork.run { HeldTextReadings.reading(of: book.id) }
-            // Answered already, in another window.
+            // Wait for any newer redo first, even for Change Nothing. The ID alone names both readings.
+            guard let text else {
+                let discarded = await OffMainWork.run {
+                    guard scan.stillWaits else { return false }
+                    HeldTextReadings.remove(scan.bookID)
+                    return true
+                }
+                if discarded { await markScanLeft(book, access: access) }
+                continue
+            }
+            let reading = await OffMainWork.run {
+                scan.stillWaits ? HeldTextReadings.reading(of: book.id) : nil
+            }
             guard let reading else { continue }
             let written = await write(text, of: reading, report: ExtractionReport(), into: book, access: access)
             rewritten += written.isEmpty ? 1 : 0

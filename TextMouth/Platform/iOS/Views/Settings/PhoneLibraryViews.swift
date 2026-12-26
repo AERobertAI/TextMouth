@@ -52,7 +52,7 @@ private struct PhoneViewsList: View {
                 if store.list.unreadableCount > 0 {
                     Text(Words.unreadableCaption(count: store.list.unreadableCount))
                 }
-                Text(Words.visibilityCaption)
+                Text(Words.phoneVisibilityCaption)
             }
             .navigationTitle(Words.sectionHeader)
             .navigationBarTitleDisplayMode(.inline)
@@ -75,7 +75,7 @@ private struct PhoneViewsList: View {
                 }
                 Button(Words.cancelButton, role: .cancel) { request.cancel() }
             } message: { request in
-                Text(request.operation == .delete ? Words.deleteMessage : Words.restoreMessage)
+                Text(request.operation == .delete ? Words.phoneDeleteMessage : Words.restoreMessage)
             }
             .onReceive(NotificationCenter.default.publisher(for: PlatformApplication.didResignActiveNotification)) { _ in
                 question?.cancel()

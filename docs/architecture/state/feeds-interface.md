@@ -158,7 +158,8 @@ The feed reader's interface in a Library window (FR03).
   And at once when nothing was asked (LibraryFeedsPresenter's say(_:afterAlert:in:), through VoiceOverAnnouncer.afterSheetCloses(_:); REV13 item 1): Unsubscribe, Delete Episode, and Delete Feed….
   Delete Feed…, last among a feed's commands (FeedAction.actions(for:noun:isSubscribed:unsubscribeAsks:)) and in Feed Info, asks first (deleteFeedConfirmation(for:in:)).
   The question and message (FeedWording.deleteFeedQuestion(title:) and deleteFeedMessage(downloads:kept:keptParts:noun:folderPath:mode:syncIsOn:)) name what goes, to the Trash or for good, the folder that goes when nothing else is in it, and Move to Library… for a download to keep.
-  Delete Feed… then runs FeedCenter.deleteFeed(_:) ([Feed records](feeds.md)) through deleteFeed(_:in:), which first closes Feed Info should it show the feed.
+  Delete Feed… then runs FeedCenter.deleteFeed(_:) ([Feed records](feeds.md)) through deleteFeed(_:agreed:in:), which first closes Feed Info should it show the feed.
+  The question's `RemovalTerms` go along, and the engine asks `stillAgreed` after each of its waits.
   Its FeedDeleteOutcome is worded by FeedWording.deletedFeed(_:noun:keptParts:), with keptParts(ofFeed:in:) serving both the question and the announcement, and a FeedDeleteError by deleteFeedRefused(_:title:mode:) in an alert (the presenter's notice) alone.
   Both refuse(message:) and the OPML notices set notice only, as an alert speaks for itself.
   Resubscribe (FeedCenter.resubscribe(_:)) clears the date and checks the feed at once, as Check Feed does (FEED_RESUBSCRIBED, FeedWording.resubscribed(title:)); FeedAction.actions(for:in:) offers one or the other by the feed's state, and Check Feed only while subscribed.

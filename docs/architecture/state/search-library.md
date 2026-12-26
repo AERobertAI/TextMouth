@@ -62,6 +62,16 @@ Opening the book can verify and refresh a track's date.
 Searching only withholds times until then.
 `BookSearchTiming` supplies the same times as Search in Book.
 
+## Texts from the cloud, on request
+<!-- id: search-library-cloud; keys: FR44, DR06, LibrarySearchCloud, includeCloudText, cloudAction, Offer, StorePointer; src: TextMouth/Services/LibrarySearchBook+Book.swift, TextMouth/ViewModels/LibrarySearchModel.swift, TextMouth/Search/LibrarySearchFileAccess.swift, TextMouthProductionTests/LibrarySearchModelTests.swift -->
+
+- `LibrarySearchCloud.offer(for:skipped:files:stopped:)` makes the offer from the books the engine itself skipped (`LibrarySearchTally.cloudOrders`), and `cloudAction` is the button's words in both apps.
+- `includeCloudText()` checks the sizes, or fetches: `width` (3) books at a time, each text at most `maximumBytes` (32 MB), one parse at a time.
+  Only the manifest and the content.md blob are read, checked against the pointer before and after, and no package, pointer or reading date is written.
+- `stopSearch()` cancels a batch too, and `stopTitle` is then Cancel, in the window, on the iPhone's screen, and for its Command-Period (`MagicTapWindow`).
+- A book is counted once: a locked book whose package is here as locked, one in the cloud as in the cloud.
+- `LibrarySearchCloud.expire(_:days:now:store:)` removes the texts with the sweep of unopened downloads, by the date they arrived.
+
 ## Search Library's search texts
 <!-- id: search-library-search-texts; keys: full-text search, find in library, search index, warm-up, searchable text, disk cache; src: TextMouth/Search/LibrarySearchText.swift, TextMouth/Search/LibrarySearchEngine.swift, TextMouth/Search/LibrarySearchPreparer.swift, TextMouth/Models/CloudStorageContract.swift, TextMouth/Base/BuildIdentity.swift, TextMouth/ViewModels/LibraryViewModel.swift, TextMouth/ViewModels/LibrarySearchModel.swift, TextMouth/Services/MaintenanceFileAccess.swift, TextMouth/Archives/ArchiveBudget.swift, TextMouth/Models/LibrarySearchWording.swift, TextMouth/Services/MarkdownCacheService.swift, TextMouthProductionTests/LibrarySearchTextStoreTests.swift, TextMouthProductionTests/LibrarySearchPreparerTests.swift, TextMouthProductionTests/LibrarySearchEngineTests.swift -->
 
@@ -75,12 +85,13 @@ Search Library's search texts (libsearch): this Mac's copy of each book's readin
 - Who may write it: LibrarySearchPreparing (Search/LibrarySearchEngine.swift), whose lookUp(_:fileAccess:) answers for a book from the store (a look for the cloud, a stat, a header read) and whose prepare(...) parses and stores one.
   It stores through store(_:for:key:), which writes a partial file, synchronizes it to the disk, and renames it into place.
   Two callers: a search (LibrarySearchEngine.search, from LibrarySearchModel) for a book it finds missing or unusable, in parallel with DispatchQueue.concurrentPerform and never in Swift's concurrency pool, and the background preparer (below).
-  A book whose package or content.md is only in the cloud is counted and not read (MaintenanceFileAccess.isInCloud, reads with dataless files left in the cloud), so nothing is downloaded.
+  A book whose package or content.md is only in the cloud is counted and not read (MaintenanceFileAccess.isInCloud, reads with dataless files left in the cloud), so nothing is downloaded without the listener's word (below).
   A parse is let in only while the content.md being parsed adds up to at most 32 MB for a search on the Mac, 16 MB for a search on the iPhone and for the preparer (LibrarySearchPreparingGate), a larger book alone, since parsing holds 5 to 22 times the text; a gate wait checks for cancel every 20 ms.
 - When a file is used (open(bookID:key:)): only for exactly its key, which is the content.md's ContentFileIdentity (size, modification and status-change times, inode, taken before the read) and the book's title, and its producer.
   The producer is LibrarySearchTextStore.currentProducer: the layout, BookContentIndex.currentVersion, BuildIdentity.current.cacheProducer (the version, build number, commit, and date, as ReadingTextCache keys on), and parserFingerprint, a digest of the parser's reading of a fixed sample.
   Each new installation therefore reads nothing an earlier one stored (the content index's version was never raised for a parser change, and ST05 changed how a line led by a marker reads); the sample stays for development builds, which carry no commit or date.
   A file for another key, layout, or producer is removed.
+  A synced book without a content.md here is looked up by its pointer's identity instead (LibrarySearchFileAccess.placeholder(of:), LibrarySearchBook.searchPointer()), so a text downloaded for a search is found again until another version arrives.
   When it opens, every length in the header is checked against the file (none below zero, no UTF-16 length above its UTF-8 length, headings within their chapters, the lengths adding up to the file's size exactly): a file that fails is removed and the book made again, never read past its end.
 - Room: a file is kept only while the volume keeps ArchiveLimits.standard.freeSpaceReserve (1 GB) free after it (LibrarySearchTextSpace, which asks for the free space at most every 5 seconds, counting purgeable space as imports do).
   Otherwise a search works from its parse and keeps nothing, and the preparer ends before a parse it could not keep.

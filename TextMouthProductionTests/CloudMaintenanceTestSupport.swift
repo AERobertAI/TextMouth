@@ -1,5 +1,6 @@
 import XCTest
 @testable import TextMouth
+@testable import TextMouthParsers
 
 // MARK: - A Scripted Cloud
 
@@ -168,6 +169,36 @@ class CloudMaintenanceTestCase: XCTestCase {
             tmbDirectoryName: packageName,
             cacheFormatVersion: cacheFormatVersion
         )
+    }
+
+    /// A book of `format` in a package of its own in this test's folder,
+    /// whose file, with the extension `fileExtension`, `write` puts at the
+    /// address it is given; not read yet. Its title begins with `name` and is
+    /// its own, so the debug log's lines that name it are this test's.
+    func makePackagedFile(_ name: String, format: BookFormat, fileExtension: String, _ write: (URL) throws -> Void) throws -> Book {
+        let title = "\(name) \(UUID().uuidString.prefix(8))"
+        let package = TextMouthPaths.tmbPath(folderPath: folderPath, tmbName: "\(title).tmb")
+        try FileManager.default.createDirectory(at: package, withIntermediateDirectories: true)
+        let file = package.appendingPathComponent("\(title).\(fileExtension)")
+        try write(file)
+        return Book(
+            title: title, format: format, filePath: file.path, md5Hash: UUID().uuidString, folderPath: folderPath,
+            tmbDirectoryName: "\(title).tmb", sourceFilePath: "/Users/reader/Documents/\(title).\(fileExtension)", cacheFormatVersion: "3.0.3"
+        )
+    }
+
+    /// The Office file at `url` locked with the password "secret", as a book
+    /// of `format` in a package of its own.
+    func makeLockedBook(of url: URL, format: BookFormat) throws -> Book {
+        let made = TestOfficeEncryptor.agile(
+            package: try Data(contentsOf: url), password: "secret", hash: "SHA512", spinCount: 100, padInfoTo: 4200, padPackageTo: 4200
+        )
+        let locked = TestCompoundFileWriter.file(
+            streams: [("EncryptionInfo", Data(made.info)), ("EncryptedPackage", Data(made.package))]
+        )
+        let book = try makePackagedFile("Locked", format: format, fileExtension: url.pathExtension) { try locked.write(to: $0) }
+        XCTAssertTrue(book.isPasswordProtected, "the file needs no password")
+        return book
     }
 
     /// Writes `book`'s text cache, index, and fingerprints as the cache

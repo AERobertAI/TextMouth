@@ -20,6 +20,7 @@ final class DuplicateFinderModel: ObservableObject {
         let emptied: [DuplicateGroup]
         let wording: RemovalWording
         let syncIsOn: Bool
+        let sharing: RemovalSharing
         /// The question's message.
         let question: String
     }
@@ -111,12 +112,12 @@ final class DuplicateFinderModel: ObservableObject {
     init(
         library: LibraryViewModel,
         sayOutcome: @escaping (String) -> Void = { VoiceOverAnnouncer.announceAfterSheetCloses($0, from: nil) },
-        syncIsOn: @escaping () -> Bool = { SyncCenter.shared.status.isOn },
+        syncIsOn: (() -> Bool)? = nil,
         readFiles: @escaping FileReader = { try BookFileReading.read($0, check: $1) }
     ) {
         self.library = library
         self.sayOutcome = sayOutcome
-        self.syncIsOn = syncIsOn
+        self.syncIsOn = syncIsOn ?? { SyncCenter.shared.maySendRemovals(from: library) }
         self.readFiles = readFiles
     }
 
@@ -432,10 +433,14 @@ final class DuplicateFinderModel: ObservableObject {
         case .confirm(let wording):
             let emptied = emptiedGroups(by: bookIDs)
             let syncIsOn = self.syncIsOn()
-            let question = DuplicateRemoval.question(for: wording, emptying: emptied, syncIsOn: syncIsOn)
+            let sharing = library.removalSharing(books)
+            let choice = sharing.staying.count == books.count ? RemovalWording(.keepFiles, books: books) : wording
+            let question = DuplicateRemoval.question(
+                for: choice, emptying: emptied, syncIsOn: syncIsOn, shared: !sharing.local.isEmpty
+            )
             pendingRemoval = PendingRemoval(
-                bookIDs: bookIDs, emptied: emptied, wording: wording, syncIsOn: syncIsOn,
-                question: library.deletionMessage(question, deleting: books)
+                bookIDs: bookIDs, emptied: emptied, wording: choice, syncIsOn: syncIsOn,
+                sharing: sharing, question: library.deletionMessage(question, deleting: books, sharing: sharing, syncIsOn: syncIsOn)
             )
         case .removeNow:
             // No question names the groups left without a book. The list does, and it still shows a copy that a sync took.
@@ -459,11 +464,7 @@ final class DuplicateFinderModel: ObservableObject {
     /// was given for what the question said of the other devices, so nothing
     /// goes once sync has gone on or off since, as in the Library's Edit Mode.
     func confirm(_ removal: PendingRemoval) {
-        guard removal.syncIsOn == syncIsOn() else {
-            finish(with: .failure(RemovalText.libraryChanged))
-            return
-        }
-        remove(removal.bookIDs, emptying: removal.emptied)
+        remove(removal.bookIDs, emptying: removal.emptied, confirmed: removal)
     }
 
     /// Removes the books, and shows and says what happened. When the library
@@ -471,11 +472,24 @@ final class DuplicateFinderModel: ObservableObject {
     /// and the new scan shows what is left.
     /// - Parameter expected: The groups that keep no book, as the question or
     ///   the list said.
-    private func remove(_ bookIDs: Set<UUID>, emptying expected: [DuplicateGroup]) {
-        library.whenReadyForRemoval(of: library.library.books.filter { bookIDs.contains($0.id) }) { [self] in
-            finish(with: listHolds(for: bookIDs, emptying: expected)
-                ? DuplicateRemoval.remove(bookIDs, from: library)
-                : .failure(RemovalText.libraryChanged))
+    private func remove(_ bookIDs: Set<UUID>, emptying expected: [DuplicateGroup], confirmed: PendingRemoval? = nil) {
+        let books = library.library.books.filter { bookIDs.contains($0.id) }
+        let sync = confirmed?.syncIsOn ?? syncIsOn()
+        let sharing = confirmed?.sharing ?? library.removalSharing(books)
+        // An offer of the Trash never allows a permanent deletion, even
+        // when the preference changes before the removal can finish.
+        let promisedTrash = (confirmed?.wording.mode ?? library.removalPreferences.deletionMode) == .moveToTrash
+        library.whenReadyForRemoval(of: books, checking: { [self] in
+            // A second device can take the other copy before the listener
+            // answers, or sync can start while a conversion finishes.
+            guard sync == syncIsOn(), !promisedTrash || library.removalPreferences.movesToTrash,
+                  sharing.stillHolds(for: books, in: library), listHolds(for: bookIDs, emptying: expected) else {
+                finish(with: .failure(RemovalText.libraryChanged))
+                return false
+            }
+            return true
+        }) { [self] in
+            finish(with: DuplicateRemoval.remove(bookIDs, from: library))
         }
     }
 

@@ -15,7 +15,7 @@ Add to Reading List, in a book's context menu, its actions in VoiceOver's Action
 For several books selected, each command counts them, as in "Add 3 Books to Reading List", and a selection holding books of both kinds offers both.
 VoiceOver says what changed, as in "Added to reading list: Moby-Dick", or why nothing did, as in "Moby-Dick is already in the reading list."
 Neither command has a key until you give it one in the Shortcuts tab of Settings, under Library.
-In every other view, a book in the list says "In reading list" right after its title and author in its row's VoiceOver label, as in "Loose Pages, by Ines Okonkwo-Varga, In reading list, New, Plain Text", so it is in the same place on every row.
+In every other view, a book in the list says "In reading list" right after its title and author, and its narrator where rows name one, in its row's VoiceOver label, as in "Loose Pages, by Ines Okonkwo-Varga, In reading list, New, Plain Text", so it is in the same place on every row.
 On the Mac in edit mode a selected row still begins "Selected", and the row has no VoiceOver value of its own.
 
 On the iPhone, [enter Edit Mode](library-window.md#edit-mode-on-the-iphone), check the books, then open Book Actions.
@@ -45,7 +45,7 @@ Replace on a duplicate gives the new copy the old one's place on the reading lis
 ### The options above the list
 <!-- id: options-above-list; keys: options bar, When a book ends, Skip finished books, EndOfBookRule; src: TextMouth/Views/Library/ReadingListOptionsBar.swift, TextMouth/Models/ReadingListWording.swift, TextMouth/Models/EndOfBookRule.swift -->
 
-Above the list, When a book ends chooses what a book opened from the list does at its end: Play the book below, the default, Play the book above, or Stop (see [Reader windows](reader-book-end.md)).
+Above the list, When a book ends chooses what a book opened from the list does at its end: Play the book below, the default, Play the book above, or Stop (see [When a book ends, and your saved places](reader-book-end.md)).
 Skip finished books, checked unless you clear it, passes over the books Books Finished counts, in the Stats tab of Settings: a book joins them when it is played or read to its end and doesn't start again, and stays when you read it again.
 The list can also have [a voice, speed, and pitch of its own](own-voice-and-speed.md).
 
@@ -64,11 +64,11 @@ Mark Unplayed lets an episode still waiting to leave stay, and puts none back.
 Checking it takes off none of the books already finished; only books finished from then on leave.
 A rewind's replay of a book's end tells nothing, so a book that stayed on the list stays, and Books Finished counts a book only once.
 A book that is not on the list is not touched.
-The sleep timer, Where Am I?, and Next in Reading List are unchanged, though a book that has left the list reads as any book from then on (see [Reader windows](reader-book-end.md)).
+The sleep timer, Where Am I?, and Next in Reading List are unchanged, though a book that has left the list reads as any book from then on (see [When a book ends, and your saved places](reader-book-end.md)).
 
 ### The options bar in a cloud library and a narrow window
 <!-- id: options-bar-cloud-library-narrow; keys: Keep these books on this Mac, kept books, iCloud, narrow window; src: TextMouth/Views/Library/ReadingListOptionsBar.swift, TextMouth/Models/ReadingListWording.swift, TextMouth/ViewModels/LibraryViewModel+ReadingList.swift -->
 
-In a library in the cloud the options bar has a fourth control, the checkbox "Keep these books on this Mac", checked unless you clear it, which keeps every book on the list downloaded on this Mac (see [Cloud libraries](cloud-library.md)).
-It is this Mac's own choice, and it is not there for a library on this Mac or another drive.
+In a library in the cloud, and while [sync](syncing-your-library.md) is on, the options bar has a fourth control, the checkbox "Keep these books on this Mac", checked unless you clear it, which keeps every book on the list downloaded on this Mac (see [Cloud libraries](cloud-library.md)).
+It is this Mac's own choice, and it is not there for a library on this Mac or another drive that does not sync.
 In a window too narrow for all the options on one line, the bar goes on to a second line rather than cutting a label, in the same order.

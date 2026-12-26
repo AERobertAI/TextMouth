@@ -472,14 +472,34 @@ final class VoiceOverLandingTests: XCTestCase {
             let place = placeLedToPlay(), what = "VoiceOver runs: \(runs), and follows: \(follows)"
             defer { place.window.close() }
             VoiceOverLanding.voiceOverRuns = { runs }
-            (steps, keyboardMoves) = ([], [])
-            leaveTheText(of: place)
+            keyboardMoves = []
+            // Check the text at the request itself. The two waits below can run past
+            // the half second after the retry, when the text can already be back.
+            var changes: [Bool] = []
+            var askedAt: DispatchTime?, shownAt: DispatchTime?
+            VoiceOverLanding.mover = { target, _ in
+                guard runs else { return }
+                XCTAssertEqual(changes, [true], what)
+                XCTAssertTrue(target as? NSView === place.marked, what)
+                XCTAssertNil(askedAt, what)
+                askedAt = .now()
+            }
+            VoiceOverLanding.shared.moveToMarkedElement(in: place.window, leavesText: true) { hidden in
+                changes.append(hidden)
+                if !hidden { shownAt = .now() }
+            }
             letTheMainQueueRun(for: VoiceOverLanding.keyboardDelay)
-            XCTAssertEqual(steps, [], what)
+            XCTAssertEqual(changes, [], what)
             XCTAssertEqual(keyboardMoves, runs ? [place.marked] : [], what)
             if follows { VoiceOverLanding.shared.voiceOverLanded(on: place.marked) }
             letTheMainQueueRun(for: VoiceOverArrival.macRetryDelay)
-            XCTAssertEqual(steps, runs && !follows ? ["hidden"] : [], what)
+            XCTAssertEqual(askedAt != nil, runs && !follows, what)
+            if let askedAt, let shownAt {
+                XCTAssertEqual(changes, [true, false], what)
+                XCTAssertGreaterThanOrEqual(shownAt, askedAt + VoiceOverLanding.keyboardDelay, what)
+            } else {
+                XCTAssertEqual(changes, runs && !follows ? [true] : [], what)
+            }
         }
     }
 

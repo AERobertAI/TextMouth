@@ -46,6 +46,8 @@ struct PhoneShortcuts {
     /// What Settings' key does on this screen (FR123), or nil where it has
     /// none, as in a sheet.
     var openSettings: Handler? = nil
+    /// Whether an import or conversion card accepted Cancel. Ask at the press, even if the card has scrolled away.
+    var cancelProgress: (@MainActor () -> Bool)? = nil
     let handler: (ShortcutAction) -> Handler?
 
     /// Finish any outstanding Library scroll before the sheet opens.
@@ -71,9 +73,9 @@ struct PhoneShortcuts {
     /// Settings' key, the Mac's own, which no shortcut can take on either
     /// (`KeyBinding.systemCommands`).
     static let settings = KeyBinding(key: ",", command: true)
-    /// The keys of Stop while Search Library searches, and of Save in Book
-    /// Information: the Mac's own too (`View.phoneButtonKey`).
-    static let stopSearch = KeyBinding(key: ".", command: true)
+    /// Stop in Search Library and Cancel on the Library's import and conversion cards.
+    static let stopProgress = KeyBinding(key: ".", command: true)
+    /// Save in Book Information, even when the field takes the keyboard.
     static let saveBookInformation = KeyBinding(key: "return", command: true)
 
     /// The keys that are no shortcut to change (FR123), as this screen's list
@@ -83,7 +85,7 @@ struct PhoneShortcuts {
         var keys: [(name: String, key: KeyBinding)] = []
         if openSettings != nil { keys.append((PhoneRowWording.settingsTitle, Self.settings)) }
         if actions.contains(.searchLibrary) {
-            keys.append((ShortcutsSettingsWording.labeled(PhoneLibrarySearchVocabulary.title, LibrarySearchWording.stopButton), Self.stopSearch))
+            keys.append((ShortcutsSettingsWording.labeled(PhoneLibrarySearchVocabulary.title, LibrarySearchWording.stopButton), Self.stopProgress))
         }
         if actions.contains(.showBookInfo) {
             keys.append((ShortcutsSettingsWording.labeled(PhoneLibraryVocabulary.bookInformation, PhoneAppWording.save), Self.saveBookInformation))
@@ -308,6 +310,14 @@ final class PhoneShortcutHost: UIView {
             // A menu action can immediately present a different screen.
             self.dispatcher = nil
             run()
+            return true
+        }
+        // These cards can appear on their own. As on the Mac, a shortcut the listener assigned wins (B143).
+        // A sheet keeps Command-Period and a compact menu may still be in the Library's controller.
+        if !isCovered, let cancel = commands.cancelProgress, isPress(of: PhoneShortcuts.stopProgress),
+           dispatcher.index.actions(for: key, in: commands.kind) == nil,
+           (window as? MagicTapWindow)?.menuInFront == false, cancel() {
+            self.dispatcher = nil
             return true
         }
         return dispatcher.handle(.init(stroke: key, time: time,

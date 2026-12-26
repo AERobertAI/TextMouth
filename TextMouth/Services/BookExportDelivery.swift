@@ -47,14 +47,20 @@ struct BookExportDelivery: Sendable {
     /// whose scratch folders are the system's to clear.
     let removeStaleScratchFolders: @Sendable () -> Void
 
+    /// Whether `deliver` always copies, so that a file is on the disk twice for
+    /// a moment, which a check of the disk's room counts (FMT30).
+    let copies: Bool
+
     /// A delivery that makes scratch folders by `makeScratchFolder`, delivers
     /// by `deliver`, and sweeps by `removeStaleScratchFolders`, which a
     /// delivery that leaves nothing behind leaves out.
     init(
+        copies: Bool = false,
         makeScratchFolder: @escaping @Sendable (_ target: URL) throws -> URL,
         deliver: @escaping @Sendable (_ scratch: URL, _ target: URL, _ cancellation: BookExportCancellation) throws -> Void,
         removeStaleScratchFolders: @escaping @Sendable () -> Void = {}
     ) {
+        self.copies = copies
         self.makeScratchFolder = makeScratchFolder
         self.deliver = deliver
         self.removeStaleScratchFolders = removeStaleScratchFolders
@@ -73,6 +79,7 @@ struct BookExportDelivery: Sendable {
     /// The iPhone's way: a scratch folder in the app's temporary folder, and
     /// a copy under a file coordinator (`copyCoordinated(_:to:cancellation:)`).
     static let coordinatedCopy = BookExportDelivery(
+        copies: true,
         makeScratchFolder: { _ in try BookExportService.makeTemporaryScratchFolder() },
         deliver: { try copyCoordinated($0, to: $1, cancellation: $2) },
         removeStaleScratchFolders: { removeStaleScratchFolders() }

@@ -12,7 +12,7 @@ Part of [Import progress and errors](import-progress-and-errors.md).
   Its chapters are read as web pages.
 - A FictionBook is one XML file.
   Damaged, it is refused with "This FictionBook is damaged or incomplete: ...", what is wrong, and "Get a fresh copy, then import it again."
-  A wrong closing tag alone is put right where it is clear what it was meant to end, but a stray "&" or "<" in the text is not.
+  A wrong closing tag alone is put right where it is clear what it was meant to end, and a "&" or "<" that stands for itself, as in "AT&T", is read as itself.
 - The three sentences are:
   - A part with a tag of more than 1,024 attributes is damaged, as in "The file “word/document.xml” in this document is damaged or incomplete: it has a tag with too many attributes for TextMouth to read safely.
     Get a fresh copy of the document, then import it again."
@@ -112,7 +112,7 @@ Part of [Import progress and errors](import-progress-and-errors.md).
   - For a book whose text is compressed in a way TextMouth does not know: "This Kindle book is compressed in a way TextMouth can't read yet."
   - For a book that stops short or contradicts itself, as one whose download broke off does.
     The sentence says what is wrong, as in "This Kindle book is damaged or incomplete: its text records hold 4096 bytes of the 68150 it says the text has.
-    Get a fresh copy of the book, then import it again."
+    Get a fresh copy, then import it again."
   - For a file named as a Kindle book that is not one: "This file is not a Kindle book that TextMouth can read."
   - For a book with no words in it: "This file has no text to read."
 - A KF8 book (an .azw3) imports like any other Kindle book.
@@ -136,6 +136,10 @@ Part of [Import progress and errors](import-progress-and-errors.md).
 
 - A playlist that can't be imported is refused at the step "Reading the file", as in "It is a streaming playlist for web audio, which TextMouth does not import."
 - The other reasons are:
-  - "It lists only web addresses, and TextMouth imports only files on this Mac."
+  - On the Mac, "It lists only web addresses, and TextMouth imports only files on this Mac."
+    On the iPhone, "It lists only web addresses.
+    TextMouth needs audio files in the playlist’s folder."
   - "It names no audio file in its own folder that TextMouth can import.", followed, when entries were skipped, by "It skipped 3 entries: " and the entries, named as the notice in [Adding playlists, CUE sheets, and audio to convert](adding-audio.md) names them.
   - "The playlist “mix.m3u” is too large to read." for a playlist file of more than 4 MiB.
+  - "The playlist “mix.xspf” is not a complete, valid playlist file." for an XSPF playlist that breaks off or is no XML, and "The playlist “mix.xspf” uses XML entities of its own, which TextMouth does not read."
+  - "“names.pls” is a pronunciation lexicon, not a playlist.", followed by where Import Rules… is in Settings.

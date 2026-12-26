@@ -373,10 +373,12 @@ final class ListeningFlowUITests: TextMouthUITestCase {
         let value = try elementsInOrder(of: app).first { $0.label == "Speed" }?.value ?? ""
         XCTAssertTrue(value.hasSuffix(", \(owner)"), "Speed says \"\(value)\"")
     }
+}
 
+extension TextMouthUITestCase {
     /// Shows the Reading List from a Library screen: Library view, then its
     /// Reading List choice, until the Reading List Options row is there.
-    private func showTheReadingList(in app: XCUIApplication) {
+    func showTheReadingList(in app: XCUIApplication) {
         tap(app.buttons["Library view"], until: app.buttons["Reading List"], in: app, what: "Library view")
         tap(app.buttons["Reading List"], until: app.buttons["Reading List Options"], in: app, what: "the Reading List choice")
         // The Library view sheet is still leaving when the row beneath it is found, and a snapshot taken then reads the sheet's choices

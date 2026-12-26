@@ -49,33 +49,6 @@ struct ContentFingerprint: Equatable {
     }
 }
 
-// MARK: - File Identity
-
-/// The device and inode of the file a URL leads to once symbolic links are
-/// followed. Two URLs with the same identity name one file, however they
-/// spell it: through a link, a hard link, or a difference in case on a
-/// case-insensitive volume. A file must not be removed while another
-/// record still reads it, or when it is the copy that replaces it.
-struct FileIdentity: Hashable {
-    /// The device holding the file.
-    let device: UInt64
-    /// The file's inode number on that device.
-    let inode: UInt64
-
-    /// The identity of the file at `url`, or nil when nothing is there.
-    init?(of url: URL) {
-        guard let attributes = try? FileManager.default.attributesOfItem(
-                  atPath: url.resolvingSymlinksInPath().path
-              ),
-              let device = attributes[.systemNumber] as? NSNumber,
-              let inode = attributes[.systemFileNumber] as? NSNumber else {
-            return nil
-        }
-        self.device = device.uint64Value
-        self.inode = inode.uint64Value
-    }
-}
-
 // MARK: - Migration Outcomes
 
 /// Why a book recorded in the layout that predates packages could not be

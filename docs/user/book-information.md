@@ -9,6 +9,7 @@ Part of [TextMouth's documentation](../../README.md).
 - A feed's episode or article has [read-only Book Information on the iPhone](feeds-on-iphone.md#book-information-for-a-feeds-episode-or-article).
 - For your own books, Book Info has the title, author, series and narrator fields, an EPUB's and an audiobook's own fields, then Format, Added, Last Opened, and Word Count.
 - After those come the rows only some books have, in this order: Braille Code, Braille File Characters, Text Encoding, the web address rows, and, while sync is on, the Kept on all devices switch.
+  For an open book you unlocked, [Remove Password…](import-progress-and-errors.md#documents-protected-by-a-password) is the last.
 - An EPUB's Book Info ends with the Mac's switch, Also write to the library's copy of the EPUB file, off each time the sheet opens.
   While it is on, the Mac's warning shows under it.
   Save then writes the title, author, publisher, date, and series into the library's copy, closes the sheet, and VoiceOver says "Metadata saved to the library's copy of “alice.epub”."
@@ -38,7 +39,7 @@ What differs:
   Its hint is the Mac's.
 - The row opens a list of its choices under the row's name, with the choice in use selected.
   Cancel closes the list and changes nothing.
-  Braille Code's list has a heading for each language, English first, as the Braille code list in the iPhone's Settings has (see The iPhone's Braille section, in [Settings](settings-braille.md)).
+  Braille Code's list has a heading for each language, English first, as the list in [the iPhone's Braille section](settings-braille.md#the-iphones-braille-section) has.
 - Choosing another closes the list, puts VoiceOver back on the row, and then asks in the Mac's alert, with Read Again and Cancel.
 - While the book is read again, "Reading the book again..." stands under the rows, Cancel and Save are dimmed, and a swipe down does not close the sheet.
   VoiceOver then says what the book is read in now, once, and stays where it was.
@@ -86,14 +87,14 @@ If that file is missing from the library, nothing is saved, and VoiceOver says "
 Turn off “Also write to the library's copy of the EPUB file” to save the metadata to the library only.
 Nothing was changed."
 A field once marked stays marked, even if you later type back what the file says.
-The metadata refresh after an update never replaces a field edited by hand (see library.json, under [Where TextMouth keeps your library](data-directory-files.md)).
+The metadata refresh after an update never replaces a field edited by hand (see [library.json](data-directory-files.md#the-metadata-reader-and-the-unknown-author-refresh)).
 
 ## Reading an audiobook's tags
 <!-- id: reading-audiobook-tags; keys: audio tags, ID3, hung file, album, artist, cloud only; src: TextMouth/Views/Library/LibraryBookInfoLoader.swift, TextMouth/Base/AsyncBridge.swift, TextMouth/Views/Library/LibrarySheetViews.swift -->
 
 Book Information for an audiobook reads the tags of its audio file when it opens.
 If that read has not finished after 30 seconds, as with a file that hangs the system's audio reader, the sheet stops waiting and shows the details TextMouth keeps for the book, and does not read that file's tags again until TextMouth is closed and opened again, or the file changes.
-It says nothing about a download then, since the file is on this Mac; the message about a book that is only in the cloud is for a book that is.
+It says nothing about a download then, since the file is on this Mac.
 
 ## Text Encoding
 <!-- id: text-encoding; keys: character set, charset, garbled text, mojibake, Read Again; src: TextMouth/Models/LibraryInfoWording.swift, TextMouth/Models/TextEncodingChoice.swift, TextMouth/ViewModels/TextEncodingChoiceModel.swift, TextMouth/ViewModels/LibraryViewModel+TextEncoding.swift -->
@@ -113,10 +114,10 @@ Text you typed or pasted with New from Text…, a feed's article, a book of any 
 ### The Text Encoding items
 <!-- id: text-encoding-items; keys: Automatic, UTF-8, Windows-1252, Shift JIS, GBK, Big5, EUC-KR; src: TextMouth/Parsers/TextEncodingCatalog.swift, TextMouth/Models/TextEncodingChoice.swift -->
 
-Its items are "Automatic", "UTF-8", "Windows-1252 (Western European)", and then the encodings TextMouth guesses among, named and ordered as [What TextMouth reads](reads-text-files.md) lists them.
+Its items are "Automatic", "UTF-8", "UTF-16 (little-endian)", "UTF-16 (big-endian)" (both since 0.6.14), "Windows-1252 (Western European)", and then the encodings TextMouth guesses among, named and ordered as [What TextMouth reads](reads-text-files.md) lists them.
 Automatic reads the file as TextMouth reads a file you add, so it takes back a choice.
-UTF-16 and UTF-32 have no item of their own: Automatic finds them by their byte order mark, and by the pattern of their bytes when they have none (see [What TextMouth reads](reads-text-files.md)).
-A short Chinese, Japanese, or Korean UTF-16 file with few spaces, digits, or line ends is not found that way, and cannot be set right here.
+A UTF-16 item reads the file only when every byte of it is UTF-16 in that order; choose one when Automatic did not find the encoding.
+UTF-32 has no item of its own: Automatic finds it by its byte order mark, or by the pattern of its bytes when it has none.
 Shift JIS, GBK, Big5, and EUC-KR are one item each, though each stands for two encodings, Windows' variant and the standard it extends, and a choice reads the file in whichever of the two reads every byte.
 
 ### What the selected encoding says
@@ -142,7 +143,7 @@ The item selected is the encoding the book is read in now, and its name says wha
 ### When no item names the encoding
 <!-- id: when-no-item-names-encoding; keys: UTF-32, extra item, unknown encoding, Checking the file; src: TextMouth/Models/TextEncodingChoice.swift, TextMouth/ViewModels/TextEncodingChoiceModel.swift -->
 
-When no item names the encoding, as with UTF-16 and UTF-32, or while it is checked or not known, one more item stands last in the list, selected, and says so.
+When no item names the encoding, as with UTF-32, or while it is checked or not known, one more item stands last in the list, selected, and says so.
 Choosing it, or the item already selected, changes nothing.
 
 ### Choosing another encoding
@@ -166,8 +167,8 @@ Choosing another item asks first, in an alert.
 
 Read Again reads the file again, in the encoding chosen or as Automatic reads it.
 - The book's text is replaced.
-  Your reading position, bookmarks, and skipped sections move to their words (see [Reader windows](reader-book-end.md)), and a reader that has the book open shows the new text, its cursor on the same words as near as TextMouth can find them (see [Editing a book's text](editing-book-text.md)).
-- A choice is recorded with the book, and every later reading of its text uses it, whatever its bytes say of themselves (see [What TextMouth reads](reads-text-files.md) and [Where TextMouth keeps your library](book-packages.md)).
+  Your reading position, bookmarks, and skipped sections [move to their words](reader-book-end.md#places-follow-their-words), and a reader that has the book open shows the new text, its cursor on the same words as near as TextMouth can find them (see [Editing a book's text](editing-book-text.md)).
+- A choice is recorded with the book, and every later reading of its text uses it, whatever its bytes say of themselves (see [What TextMouth reads](reads-text-files.md) and [A book's package](book-packages.md)).
 - While it works, the sheet shows "Reading the book again..." with a spinner, and the pop-up, Cancel, and Save are dimmed.
   The sheet stays open until the book has been read again.
 
@@ -243,6 +244,7 @@ The sheet shows why below the form, which VoiceOver reads as "Error: " and the s
   A page added from the web starts on Article only, and begins "From" and the site's name.
   A page in which no article is found is read whole, and the pop-up says "No article was found in this page, so the whole page is read."
   Books of your own HTML files start on Whole page.
+- An audiobook with timed words has a Reading pop-up of its own: [Narrator or Text](reads-transcripts-and-feeds.md#narrator-or-text).
 - Remove from Library Only keeps the web address and the Reading choice, so a book added back can still be reloaded.
 
 ## Braille Code
@@ -256,7 +258,7 @@ On the iPhone it is a row that opens a list of the tables TextMouth carries (see
 ### Which books have a Braille Code pop-up
 <!-- id: which-books-have-braille-code; keys: braille book, PEF, feed item; src: TextMouth/ViewModels/BrailleCodeChoiceModel.swift -->
 
-Which books have it: any braille book, whatever its file (BRF, BRL, PEF, or eBraille), except a feed's item, whose sheet keeps the plain Braille Code row.
+Any braille book (BRF, BRL, PEF, or eBraille) has it, except a feed's item, whose sheet keeps the plain Braille Code row.
 
 ### The Braille Code items
 <!-- id: braille-code-items; keys: braille tables, VoiceOver tables, macOS update, Grade 1, Grade 2; src: TextMouth/Parsers/BrailleTableCatalog.swift, TextMouth/ViewModels/BrailleCodeChoiceModel.swift, TextMouth/Models/LibraryInfoWording.swift, TextMouthProductionTests/BrailleTablePrintOnlyTests.swift -->
@@ -265,7 +267,7 @@ Its items are the braille codes this TextMouth and this Mac offer, each named as
 A book that records no code shows the default one.
 A code this Mac no longer offers, as one of VoiceOver's tables a macOS update removed, shows as the last item, selected, by the name it was recorded under; choosing it changes nothing.
 A book whose table is stored as the other kind of device spells it, such as an iPhone's fr-bfu-g2.ctb on a Mac, has its own item selected, and keeps the value it was stored with.
-The items never include a table that only writes braille (see Tables that only write braille, in [Settings](settings-braille.md)).
+The items never include a table that only writes braille (see [Tables that only write braille](settings-braille.md#tables-that-only-write-braille)).
 A book already read with one keeps its text and its table, and the pop-up shows it as that last item, selected, by its name; choosing it changes nothing.
 Reading this Mac's tables takes a moment, so the pop-up is dimmed until they are listed, showing the book's own code meanwhile.
 
@@ -369,7 +371,7 @@ Read Again records the choice with the book, as the encoding's does, and says "�
 
 A file that is not braille in the code chosen changes nothing, and the sheet says why: "“Ledger” can't be read as Eurobraille, six-dot (German-speaking countries): Line 3 holds “é”, which is not Eurobraille.
 Nothing was changed."
-The reader's sentence inside it is one of those listed in [Adding books](import-progress-and-errors.md).
+The reader's sentence inside it is one of those listed in [Import progress and errors](import-progress-and-errors.md).
 While TextMouth reads a book again with other braille file characters, a second re-read, Edit Text, Redo Text Extraction, and Replace Existing of that book wait and say "TextMouth is reading “Ledger” again with other braille file characters.
 Try again when that finishes."
 The other refusals are the encoding's.

@@ -143,7 +143,13 @@ enum PageReaderVersions {
             // and a table style's symbol font is read as its signs (DR20), so
             // every .docx book is read again once more.
             return "1.5.0"
-        case .rtf, .rtfd:
+        case .rtfd:
+            // A rich text package is read as rich text is (below), and from
+            // "1.4.0" its attachments too: a picture as a picture, and any
+            // other file named at its place (DR17). Only these books are read
+            // again for it.
+            return "1.4.0"
+        case .rtf:
             // TextMouth's own reader reads rich text (FMT47) instead of
             // textutil: headings from the style sheet, bold and italic, and
             // pages at every \page, \pagebb, and page-starting \sect, so the
@@ -276,7 +282,13 @@ enum PageReaderVersions {
             // in contracted American and British braille longer words with
             // a shortform, "armchair" and "aftermath", a word between
             // asterisks or underscores, "a and/or b", and "Ch. 5" (B277,
-            // B282). 1.4.0 shipped in 0.6.13, so every braille book is read
+            // B282); repeated paragraph openings stay, a number of two
+            // pages, "44-45", and a sequence of Roman numerals can name
+            // print pages, and a line of dots 3-6 in a paginated book can
+            // start a page without a number (PG15). American braille's
+            // closing italic sign is known before letters, and its
+            // combined bold italic (DR10).
+            // 1.4.0 shipped in 0.6.13, so every braille book is read
             // again once more; one with none of these reads byte for byte
             // as before.
             return "1.5.0"

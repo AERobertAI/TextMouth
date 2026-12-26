@@ -1,6 +1,6 @@
 # TextMouth
 
-TextMouth is a native macOS application that reads books aloud with the Mac's text-to-speech voices and plays audiobooks.
+TextMouth is a native app for the Mac and the iPhone that reads books aloud with the system's text-to-speech voices and plays audiobooks.
 It is designed for people who read with VoiceOver and a braille display, and its rule is that every control has a spoken label, every value on screen has a spoken equivalent, and every action can be done from the keyboard.
 
 This file is the index of TextMouth's documentation, whose pages are in the docs folder: a page for each part of the app, for the person using it; how to build and test TextMouth; and the notes coding agents work from.
@@ -13,7 +13,7 @@ ARCHITECTURE.md, in the same folder, is the index of the pages explaining how th
 - [Changelog](docs/user/changelog.md): every version, newest first, and what changed.
 - [What TextMouth reads](docs/user/what-textmouth-reads.md): the formats it imports and plays.
   - [Formats list](docs/user/formats-list.md): each format, and how well it is tested.
-  - [Kindle books](docs/user/reads-kindle-books.md): MOBI, KF8, KFX, PalmDOC, and Kindle Create.
+  - [Kindle books](docs/user/reads-kindle-books.md): MOBI, KF8, KFX, and PalmDOC.
   - [DAISY and braille books](docs/user/reads-daisy-and-braille.md): DAISY, XML, BRF, BRL, PEF, and BARD braille.
   - [Text, HTML, and PDF files](docs/user/reads-text-files.md): encodings, web archives, and SSML.
   - [Pages, tables, and limits](docs/user/reads-pages-and-limits.md): page numbering, and the 64 MB limit.
@@ -50,6 +50,7 @@ ARCHITECTURE.md, in the same folder, is the index of the pages explaining how th
 - [Exporting books](docs/user/exporting-books.md): what Export copies, and the Convert to menu.
   - [Exporting on the iPhone](docs/user/exporting-on-iphone.md): the sheet, the kept folder, braille rows.
   - [Exporting braille files](docs/user/exporting-braille.md): BRF and PEF options, layout, and emphasis.
+  - [Exporting an audiobook's audio](docs/user/exporting-audio.md): other formats, tracks joined.
   - [Exporting a transcript as captions](docs/user/exporting-captions.md): WebVTT and SubRip files.
   - [Exporting text as spoken audio](docs/user/exporting-spoken-audio.md): M4B, M4A, and MP3 files.
 - [Editing a book's text](docs/user/editing-book-text.md): Edit Text in your own editor.

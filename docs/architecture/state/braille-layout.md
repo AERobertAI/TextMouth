@@ -22,6 +22,7 @@ It drops the blank rows at a page's top, except in a book of block-style paragra
 It also applies three rules of layout.
 - Running heads (see Running heads, below): extractNumbers(fromPage:width:dropsTopBlankRows:runningHeads:) takes the head's row out of the page's text, and takes its left number word as the braille page number when the page's last row held none.
 - Print-page change lines: a Roman numeral word (isRomanNumeralWord: a letter sign or a capital sign, then one to maxNumberWordLength of i, v, x, l, c, d, and m) ends a change line like a number word, so ------;IX is left out of the text.
+  So is a whole line of dots 3-6, where a page without a number begins (BF 2016, §1.11.6a; `isUnnumberedChangeLine`).
 - Chapter rows: a centered run of at most maxRunOnHeadingRows (3) rows of text that no blank row follows and that runs straight into an indented row (indent 2, cell 3) is a level-1 heading (runsOnIntoIndentedText(_:)), as a transcriber writes "Chapter 1" on the line above its text.
   A rule row (isRule(_:in:): at least minRuleCells (4) of one cell among dots 2, 5, 2-5, 3-6, 4-5-6, and all six) is never part of a heading's text, and a run of rules alone makes no heading.
   British books end a section with a row of ⠂ or ⠒.
@@ -82,6 +83,8 @@ A book is in one of two layouts, and the analyzer reads both numbers where that 
 - `Book.pageNumberAtRight(ofFirstRow:width:)` is the one reading of line 1 for both layouts and for the running heads.
   The word it takes is filed as the braille page number in a book that numbers its pages on line 1, and as the print page number in any other.
   A canonical Roman numeral under 400, after a letter sign or one or two capital signs, is a page number there (as EBAE Rule III §16 numbers preliminary pages), and leaves the text.
+  So is one with no sign, as UEB writes it (BF 2016, Sample 2-12), alone or after a continuation letter up to e; past e, words such as "fix" would be taken (`isUnifiedFrontMatterNumeral`).
+  A number of two pages, "44-45", may have 13 cells, where any other has 8 at most.
 - BRF, PEF, and a BARD package's volumes all go through that reading; a BARD book's volumes are laid out at one width and tallied together, so a short last volume does not decide for itself.
 - `BraillePageNumbers.fillImpliedLabels(in:)` gives a page whose number was left off (BF 2016 §1.15.1f, Appendix E §E.3.4, §E.3.5; BF 2011 §1.14.2) its number in three cases only.
   - A page between two numbers of one kind that differ by exactly the pages between them.

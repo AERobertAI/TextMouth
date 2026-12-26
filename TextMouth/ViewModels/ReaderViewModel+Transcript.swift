@@ -30,7 +30,12 @@ extension ReaderViewModel {
             transcriptWaitingForLoad = TranscriptTextChange(text: text)
             return
         }
+        // Speech owns offsets into the old text. Stop it before replacing
+        // its map, then start the new sentence (or recording) at the same time.
+        let resume = transcriptPlay != nil && isPlaybackUnderWay
+        if transcriptPlay != nil { stopTranscriptPlay() }
         content?.transcript = text
+        if resume { playAudioChapter() }
         // Text now shown has nothing withheld, and a transcript deleted has
         // no text to withhold: either way the reason it was not shown, from
         // the load, no longer applies.
@@ -44,6 +49,99 @@ extension ReaderViewModel {
         guard let change = transcriptWaitingForLoad else { return }
         transcriptWaitingForLoad = nil
         showTranscript(change.text)
+    }
+
+    // MARK: Choosing the narrator or the book's text (FR113)
+
+    /// Change only what produces the sound. A paused play starts fresh on
+    /// resume, including a pause for Where Am I. A stopped book stays stopped.
+    func chooseNarrationText(_ prefersText: Bool) {
+        guard isAudioBook, !hasClosed, prefersNarrationText != prefersText else { return }
+        prefersNarrationText = prefersText
+        guard transcriptPlay != nil || narrationSpeech != nil else { return }
+        if playbackBackendPaused {
+            restartPlaybackBackendOnNextResume = true
+            return
+        }
+        // A chapter downloaded during Where Am I also counts as playing.
+        // Leave it to the announcement's end, which uses the new choice.
+        guard isPlaybackUnderWay, !isWhereAmIUnderWay, !isWhereAmISpeakingOrSoundingItsEnd,
+              !isWaitingOutChapterPause, audioPausedForMove == nil else { return }
+        restartPlaybackAtCursor()
+    }
+
+    /// The service holding a paused play, including a voice reading timed words.
+    var playbackBackendPaused: Bool {
+        usesAudioPlayer ? audioPlaybackService.isPaused : speechService.isPaused
+    }
+
+    /// Speak only the transcript, starting at the timed sentence. Starting
+    /// at the first sentence avoids reading the synthetic chapter label twice.
+    var narrationSpeech: (text: String, offset: Int)? {
+        guard prefersNarrationText, let transcript = content?.transcript,
+              transcript.index.transcript.source?.knownOrigin == .narration,
+              let text = transcript.chapterText(currentChapterIndex),
+              let first = transcript.index.chapter(currentChapterIndex)?.sentences.first else { return nil }
+        let offset = max(first.characterOffset, transcript.textOffset(
+            atAudioOffset: currentCharacterOffset, inChapter: currentChapterIndex
+        ))
+        guard offset >= 0, offset < text.utf16.count else { return nil }
+        return (text, offset)
+    }
+
+    /// A word advances the audiobook cursor to its sentence's time. Never
+    /// rewind within the sentence we joined, even if it began minutes ago.
+    func followNarrationWord(at offset: Int) {
+        guard transcriptPlay == cursorChapterPlay, let content, let transcript = content.transcript,
+              content.chapters.indices.contains(currentChapterIndex) else { return }
+        guard let chapter = transcript.index.chapter(currentChapterIndex) else { return }
+        let tick = Self.narrationTick(
+            at: offset, among: chapter.sentences, from: currentCharacterOffset,
+            length: content.chapters[currentChapterIndex].text.utf16.count
+        )
+        if tick != currentCharacterOffset { currentCharacterOffset = tick }
+    }
+
+    /// Round up to the first tick inside the sentence, so a later Play
+    /// selects the same words. Only the end callback can finish a book.
+    nonisolated static func narrationTick(
+        at offset: Int, among sentences: [BookContentSentenceIndex], from current: Int, length: Int
+    ) -> Int {
+        guard length > 0, !sentences.isEmpty else { return current }
+        let time = TranscriptText.chapterTime(atTextOffset: offset, among: sentences)
+        let milliseconds = Transcript.milliseconds(time)
+        let perTick = Int(1000 / audioCharsPerSecond)
+        let tick = milliseconds / perTick + (milliseconds % perTick == 0 ? 0 : 1)
+        return max(current, min(length - 1, tick))
+    }
+
+    /// The audiobook controls keep their multipliers. At normal speed the
+    /// listener hears the voice at their usual words per minute.
+    func applyNarrationVoiceSettings() {
+        speechService.setSpeedRealtime(settingsViewModel.wordsPerMinute * audioSpeed)
+        speechService.setPitchRealtime(settingsViewModel.pitchMultiplier * audioPitch)
+    }
+
+    /// Invalidate speech before stopping it so a late end cannot turn a page.
+    func stopTranscriptPlay() {
+        guard transcriptPlay != nil else { return }
+        chapterPlaybackGeneration += 1
+        releaseNarrationVoice()
+        isCurrentlyPaused = false
+        isCurrentlyPlaying = false
+    }
+
+    /// Leave the voice ready for Where Am I when playback returns to audio,
+    /// including when a spoken chapter reached its natural end.
+    func releaseNarrationVoice() {
+        transcriptPlay = nil
+        // A plain stop keeps rendered audio for a resume. The next play
+        // here starts from the recording clock and may never use speech
+        // again. Drop both the chapter string and its rendered samples.
+        speechService.releaseSpeech()
+        speechService.restoreEngineVolume()
+        speechService.setSpeedRealtime(settingsViewModel.wordsPerMinute)
+        speechService.setPitchRealtime(settingsViewModel.pitchMultiplier)
     }
 
     // MARK: Places in the Text Shown

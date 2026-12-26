@@ -637,6 +637,24 @@ final class EPUBPackageEditorTests: XCTestCase {
         }
     }
 
+    /// Removing only the number must not strand a link to the removed
+    /// position. A link to the series itself still has its target.
+    func testClearingOnlyTheNumberRemovesItsRefinements() throws {
+        let source = Self.holding(Self.epub3, """
+            <meta property="belongs-to-collection" id="tales">The Tales</meta>
+            <meta refines="#tales" property="collection-type">series</meta>
+            <meta refines="#tales" property="group-position" id="number">7</meta>
+            <link refines="#number" rel="dcterms:source" href="number.xml"/>
+            <link refines="#tales" rel="dcterms:source" href="series.xml"/>
+        """)
+        let wanted = NamedDetails(series: "The Tales")
+        for (writer, package) in try saved(EPUBSeries(name: "The Tales", number: ""), in: source, reads: wanted) {
+            XCTAssertFalse(package.contains("group-position"), writer)
+            XCTAssertFalse(package.contains("#number"), writer)
+            XCTAssertTrue(package.contains("series.xml"), writer)
+        }
+    }
+
     /// Another series in place of the old one doesn't keep what was said of
     /// the old: how its name sorts, its identifier, and the collection it
     /// belongs to. The same series with another number keeps all of it.
@@ -788,6 +806,46 @@ final class EPUBPackageEditorTests: XCTestCase {
         book.details[.series] = nil
         book.details[.seriesNumber] = "4"
         XCTAssertEqual(book.mergingEditableEPUBMetadata(fromFile).seriesToWrite, EPUBSeries(name: "File Tales", number: "4"))
+    }
+
+    // MARK: - Deep Packages (B300)
+
+    /// A package nested as deep as `PortableXMLDocument.maximumDepth`, in its
+    /// title or beside it, is read and saved by each writer; with one level
+    /// more it is neither. Foundation gives an element's text, and writes a
+    /// tree, by one call inside another for each level.
+    func testAPackageIsReadAndSavedAsDeepAsTheLimitAndNoDeeper() throws {
+        /// Each writer's save of `typed` into `source`.
+        func saves(of typed: EPUBMetadata, into source: String) -> [() throws -> Data] {
+            let keepingBytes = { try EPUBPackageEditor.edited(Data(source.utf8), file: "content.opf", taking: typed) }
+#if os(macOS)
+            return [keepingBytes, { Data(try EPUBParser.updateOPFMetadata(opfXML: source, file: "content.opf", metadata: typed).utf8) }]
+#else
+            return [keepingBytes]
+#endif
+        }
+        // Where the nested elements begin, and how many elements hold them.
+        for (place, levelsAround) in [("Mapmakers of Lund", 3), ("<dc:language>sv</dc:language>", 2)] {
+            /// The EPUB 3 package with elements nested to `depth` after `place`.
+            func nested(to depth: Int) -> String {
+                let levels = depth - levelsAround
+                let elements = String(repeating: "<x>", count: levels) + String(repeating: "</x>", count: levels)
+                return Self.epub3.replacingOccurrences(of: place, with: place + elements)
+            }
+            let deepest = nested(to: PortableXMLDocument.maximumDepth)
+            var typed = try metadata(of: deepest)
+            XCTAssertEqual(typed.title, "Mapmakers of Lund", place)
+            typed.publisher = "Harbour Press"
+            for save in saves(of: typed, into: deepest) {
+                XCTAssertEqual(try metadata(of: EPUBParser.decodedText(save())).publisher, "Harbour Press", place)
+            }
+
+            let deeper = nested(to: PortableXMLDocument.maximumDepth + 1)
+            XCTAssertThrowsError(try metadata(of: deeper), place) { XCTAssertEqual($0 as? PortableXMLError, .tooDeep, place) }
+            for save in saves(of: typed, into: deeper) {
+                XCTAssertThrowsError(try save(), place) { XCTAssertEqual($0 as? PortableXMLError, .tooDeep, place) }
+            }
+        }
     }
 
     // MARK: - The Scanner

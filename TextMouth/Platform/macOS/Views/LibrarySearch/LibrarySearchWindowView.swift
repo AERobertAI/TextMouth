@@ -90,10 +90,13 @@ struct LibrarySearchWindowView: View {
                 HStack {
                     ProgressView(value: Double(tally.booksDone), total: Double(tally.booksGiven))
                         .accessibilityLabel(LibrarySearchWording.progressLabel)
-                    Button(LibrarySearchWording.stopButton) { model.stopSearch() }
+                    Button(model.stopTitle) { model.stopSearch() }
                         .keyboardShortcut(".", modifiers: .command)
                         .accessibilityHint(LibrarySearchWording.stopHint)
                 }
+            } else if let action = model.cloudAction {
+                Button(action) { model.includeCloudText() }
+                    .fixedSize(horizontal: false, vertical: true)
             }
 
             Divider()

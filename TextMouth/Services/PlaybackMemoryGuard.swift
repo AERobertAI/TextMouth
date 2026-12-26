@@ -181,10 +181,11 @@ struct MemoryQuitMarker: Codable, Equatable, Sendable {
         wasNothingPlaying = try values.decodeIfPresent(Bool.self, forKey: .wasNothingPlaying) ?? false
     }
 
-    /// Where the marker is kept: beside the library index in the data
-    /// directory.
+    /// The next launch on this Mac alone should explain its quit (B307).
+    /// An older marker beside the library index has no machine identifier.
+    /// Leave it alone, since another Mac may still need it.
     static var url: URL {
-        TextMouthPaths.root.appendingPathComponent("memory-quit.json")
+        MachineLocalPaths.root.appendingPathComponent("memory-quit.json", isDirectory: false)
     }
 
     /// What the next launch says, in an alert:
@@ -220,6 +221,8 @@ struct MemoryQuitMarker: Codable, Equatable, Sendable {
     /// Write the marker to `url`, replacing any there.
     func write(to url: URL = MemoryQuitMarker.url) throws {
         let data = try JSONEncoder().encode(self)
+        // The guard can act before anything else needs Application Support.
+        try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
         try data.write(to: url, options: .atomic)
     }
 

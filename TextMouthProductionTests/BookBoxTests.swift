@@ -246,6 +246,7 @@ final class BookBoxTests: XCTestCase {
             ("textEncodingSource", { $0.textEncodingSource = $1.textEncodingSource }),
             ("htmlReading", { $0.htmlReading = $1.htmlReading }),
             ("tableReading", { $0.tableReading = $1.tableReading }),
+            ("marginReading", { $0.marginReading = $1.marginReading }),
             ("webSource", { $0.webSource = $1.webSource }),
             // The keys a later TextMouth added to the row (V04).
             ("unknownKeys", { $0.unknownKeys = $1.unknownKeys }),

@@ -90,12 +90,12 @@ Reading a book again in another encoding (encodingchoice): the one-book form of 
 - How others observe it: readingAgainRefusal(of:) says "TextMouth is reading “TITLE” again in another encoding.
   Try again when that finishes."
   (TextEncodingWording.readingAgainRefusal(bookTitle:)) for a book in booksBeingReadAgain, or, with no ID, for any, and names the work under way.
-  TextRereads.begin(_:for:) records a TextRereadWork for each book (.encoding, .brailleFileCode, .brailleCode, .replacement, .webPage, .tableReading, or .travelingEdit for a text edited on another device; TextRereads.works, forgotten once the book leaves bookIDs).
+  TextRereads.begin(_:for:) records a TextRereadWork for each book (.encoding, .brailleFileCode, .brailleCode, .replacement, .webPage, .tableReading, .marginReading, or .travelingEdit for a text edited on another device; TextRereads.works, forgotten once the book leaves bookIDs).
   Its refusal(bookTitle:) is the encoding's sentence, "TextMouth is reading “TITLE” again with other braille file characters.
   Try again when that finishes.", "TextMouth is reading “TITLE” again with another braille code.
   Try again when that finishes.", or, for Replace Existing, "TextMouth is replacing “TITLE” with the new copy.
   Try again when that finishes."; a book marked by setting bookIDs directly, with no work, is worded by its format as before.
-  A web page's reading and a spreadsheet's column names share the first sentence without "in another encoding" (`.webPage`, `.tableReading`).
+  Changes to a web page's reading, spreadsheet column names or any of the three Documents settings share the first sentence without "in another encoding" (`.webPage`, `.tableReading`, `.marginReading`).
   The quit panel's sentence names no kind, so it is true of each.
   Four entry points ask it, so each waits in the same words and none leaves a content.md from one run beside the record of another:
   - a second re-read (textEncodingChangeRefusal(of:));

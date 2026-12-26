@@ -770,8 +770,10 @@ final class EPUBExportWriterTests: XCTestCase {
         XCTAssertLessThan(try XCTUnwrap(ids.firstIndex(of: "epub")), try XCTUnwrap(ids.firstIndex(of: "brf")))
         XCTAssertEqual(ids.filter { $0 == "epub" }.count, 1)
         XCTAssertNotEqual(writer.id, TextExportWriters.markdownID)
+        // HTML and braille have a place for the book's pages (PG15); the others ask for the words alone.
         for neighbour in TextExportWriters.all where neighbour.id != "epub" {
-            XCTAssertEqual(neighbour.walkOptions, .plain, "\(neighbour.id) asks the walk for nothing more")
+            let expected: ExportWalkOptions = ["html", "brf", "pef"].contains(neighbour.id) ? .pages : .plain
+            XCTAssertEqual(neighbour.walkOptions, expected, neighbour.id)
         }
     }
 
@@ -779,7 +781,8 @@ final class EPUBExportWriterTests: XCTestCase {
     /// the export hands the walk the right options.
     func testTheConversionCarriesTheWalkOptions() {
         XCTAssertEqual(TextExportConversion(EPUBExportWriter(), options: NoTextExportOptions()).walkOptions, .bookStructure)
-        XCTAssertEqual(TextExportConversion(HTMLExportWriter(), options: NoTextExportOptions()).walkOptions, .plain)
+        XCTAssertEqual(TextExportConversion(HTMLExportWriter(), options: NoTextExportOptions()).walkOptions, .pages)
+        XCTAssertEqual(TextExportConversion(RTFExportWriter(), options: NoTextExportOptions()).walkOptions, .plain)
     }
 }
 

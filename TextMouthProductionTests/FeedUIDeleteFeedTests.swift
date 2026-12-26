@@ -241,6 +241,60 @@ final class FeedUIDeleteFeedTests: XCTestCase {
         XCTAssertNil(harness.presenter.deleteFeedConfirmation(for: harness.feed.id, in: harness.context), "a deleted feed was asked about")
     }
 
+    /// The question said where the files go, and whether other devices
+    /// follow. Once either is no longer so, the feed stays with all it has,
+    /// an alert says why, and the same question asked again is good.
+    func testDeleteFeedHoldsToWhatItsQuestionSaid() async throws {
+        let harness = try await Harness(self, label: "FeedUIDeleteFeedTerms")
+        let (library, center) = (harness.world.library, harness.world.center)
+        let now = library.removalTerms
+        let other = RemovalMode.deleting(movesToTrash: now.mode != .moveToTrash)
+        for terms in [
+            LibraryViewModel.RemovalTerms(mode: other, syncIsOn: now.syncIsOn),
+            LibraryViewModel.RemovalTerms(mode: now.mode, syncIsOn: !now.syncIsOn),
+        ] {
+            var question = try XCTUnwrap(harness.presenter.deleteFeedConfirmation(for: harness.feed.id, in: harness.context))
+            XCTAssertEqual(question.terms, now)
+            question.terms = terms
+            harness.presenter.confirm(question, in: harness.context)
+            await waitFor("the refusal") { harness.presenter.notice != nil }
+            XCTAssertEqual(harness.presenter.notice?.message, RemovalText.libraryChanged)
+            harness.presenter.notice = nil
+            XCTAssertNotNil(center.store.record(of: harness.feed.id))
+            XCTAssertNotNil(library.bookByID(harness.book.id))
+        }
+
+        let question = try XCTUnwrap(harness.presenter.deleteFeedConfirmation(for: harness.feed.id, in: harness.context))
+        harness.presenter.confirm(question, in: harness.context)
+        await waitFor("the feed to go") { center.store.record(of: harness.feed.id) == nil }
+        XCTAssertNil(harness.presenter.notice)
+    }
+
+    /// The deletion waits for imports under way before any file goes. Should
+    /// the Trash setting change then, the feed stays with its files, and an
+    /// alert says why.
+    func testDeleteFeedHoldsToItsQuestionThroughTheEnginesWait() async throws {
+        let service = ConfigService.shared
+        let setting = service.config.moveToTrashInsteadOfDeleting
+        defer { service.config.moveToTrashInsteadOfDeleting = setting }
+        service.config.moveToTrashInsteadOfDeleting = true
+        let harness = try await Harness(self, label: "FeedUIDeleteFeedWait")
+        let center = harness.world.center
+        let imports = await harness.world.holdImports(self)
+        let question = try XCTUnwrap(harness.presenter.deleteFeedConfirmation(for: harness.feed.id, in: harness.context))
+        harness.presenter.confirm(question, in: harness.context)
+        await waitFor("the deletion waits") { center.downloads.isClosed(harness.feed.id) }
+
+        service.config.moveToTrashInsteadOfDeleting = false
+        imports.release()
+
+        await waitFor("the refusal") { harness.presenter.notice != nil }
+        XCTAssertEqual(harness.presenter.notice?.message, RemovalText.libraryChanged)
+        XCTAssertNotNil(center.store.record(of: harness.feed.id))
+        XCTAssertTrue(FileManager.default.fileExists(atPath: harness.book.filePath))
+        await waitFor("the feed downloads again") { !center.downloads.isClosed(harness.feed.id) }
+    }
+
     /// A Delete Feed… refused, as while a download is open in a reader, says
     /// why in an alert, which VoiceOver reads as it appears, with nothing
     /// announced besides, which VoiceOver could read twice (REV14 feeds

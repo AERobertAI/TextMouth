@@ -231,6 +231,28 @@ final class AudioEditorSettingsTests: XCTestCase {
         )
     }
 
+    /// Reset All to Defaults asks first on the Mac, as on the iPhone (B132): Escape and Return keep the presets the
+    /// listener made, and only the answer removes them.
+    func testResetAllAsksBeforeItRemovesTheListenersPresets() throws {
+        try TestMachine.skipUnlessGitHubRunner("The presets sheet opens on screen")
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent("audio-filters-\(UUID().uuidString).json")
+        addTeardownBlock { try? FileManager.default.removeItem(at: url) }
+        let library = AudioFilterPresetLibrary(url: url, reader: SavedFile.readWithoutDownloading)
+        let mine = try library.add(name: "Telephone", chain: "highpass=f=300")
+        let view = AudioFilterPresetsView(library: library, close: {})
+
+        let isShown: (NSView) -> Bool = { !self.accessibilityElements(labelled: "Reset All to Defaults", in: $0).isEmpty }
+        try withHostedView(view, size: NSSize(width: 600, height: 520), until: isShown) { hosting in
+            try assertOnlyTheAnswerActs(
+                "Reset All to Defaults", to: "Reset All to Defaults", over: hosting,
+                isDone: { !library.presets.contains { $0.id == mine.id } }
+            ) {
+                try pressButton(named: "Reset All to Defaults", in: hosting)
+            }
+        }
+        XCTAssertEqual(library.presets.map(\.id), AudioFilterPresetLibrary.standard.map(\.id))
+    }
+
     /// Reset, the moves, and Delete are carried out in one place, for the
     /// Mac's sheet and the iPhone's screen, each returning what to say of it.
     /// A move that can't be made changes nothing, and Edit is the screen's to

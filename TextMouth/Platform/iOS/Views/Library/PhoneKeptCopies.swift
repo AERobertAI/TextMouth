@@ -103,7 +103,7 @@ private struct PhoneKeptCopies: View {
                 PhoneSheetButton(title: FeedItemBookInfoWording.done, isEnabled: !model.isWorking) { dismiss() }
             }
             .task { await reload() }
-            .alert(model.question?.title ?? "", isPresented: Binding(
+            .alert(model.question?.title ?? "", isPresented: .droppingRepeats(
                 get: { model.question != nil }, set: { if !$0 { model.question = nil } }
             ), presenting: model.question) { request in
                 Button(PhoneAppWording.cancel, role: .cancel) {}
@@ -111,7 +111,7 @@ private struct PhoneKeptCopies: View {
             } message: { request in
                 Text(request.message)
             }
-            .alert(PhoneAppWording.errorTitle, isPresented: Binding(
+            .alert(PhoneAppWording.errorTitle, isPresented: .droppingRepeats(
                 get: { model.problem != nil }, set: { if !$0 { model.problem = nil } }
             )) {
                 Button(PhoneAppWording.errorDismiss, role: .cancel) { Task { await reload(returningTo: pressed) } }

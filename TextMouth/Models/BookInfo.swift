@@ -243,6 +243,10 @@ struct BookMetadata: Codable, KeepsUnknownKeysBesideSynthesizedCoding {
     /// out of the file then. A value that cannot be read is
     /// nil, as the row's is, and does not fail the record.
     @LenientOptional var tableReading: TableReading? = nil
+    /// The book's reading of headers, footers, comments and slide numbers
+    /// (DR15, DR16). Keep `Book.marginReading` here for the same reason as
+    /// `tableReading`. A book with no choice on record omits the field.
+    @LenientOptional var marginReading: MarginReading? = nil
     /// The web address the book was added from, and what its server said
     /// of the copy it holds (FR67): the row's field (`Book.webSource`); nil
     /// for every other book, and left out of the file then. A value that

@@ -247,13 +247,9 @@ private struct PhoneDuplicateBookRow: View {
     let ask: () -> Void
 
     var body: some View {
-        let book = library.livePositions.applied(to: library.bookByID(found.id) ?? found)
-        let label = DuplicateFinderWording.phoneBookLabel(
-            book,
-            isTranscribed: TranscribedBooks.shared.contains(book.id),
-            isInReadingList: library.isInReadingList(book.id),
-            isOpen: library.openBookIDs.contains(book.id),
-            cloudState: BookCloudStates.shared.listedState(of: book.id)
+        let current = DuplicateFinderWording.current(found, in: library)
+        let label = DuplicateFinderWording.rowLabel(
+            current.book, isTranscribed: TranscribedBooks.shared.contains(found.id), notes: current.notes
         )
         Toggle(isOn: isSelected) {
             Text(label)

@@ -247,9 +247,8 @@ struct PlaceSnapshot: Equatable, Sendable {
     /// - Otherwise the result holds both sets of places and the snapshot,
     ///   which stays until the book's record holds the moved places.
     func movePlaces(to new: DocumentContent) -> MovedPlaces? {
-        let outcome: PlaceRelocator.Outcome
         do {
-            outcome = try PlaceRelocator.relocate(record.places, from: { try oldText() }, to: new)
+            return try movingPlaces(to: new)
         } catch {
             // A text that is there and can't be read now may be readable at
             // the next launch, which finishes the move from it (B253).
@@ -257,6 +256,12 @@ struct PlaceSnapshot: Equatable, Sendable {
             DiagnosticLog.event(.storage, "PLACES_NOT_MOVED: \(record.title): \(error.localizedDescription)")
             return nil
         }
+    }
+
+    /// Give a caller that can still cancel the replacement the read error.
+    /// A successful move that left the same places still returns nil.
+    func movingPlaces(to new: DocumentContent) throws -> MovedPlaces? {
+        let outcome = try PlaceRelocator.relocate(record.places, from: { try oldText() }, to: new)
         if outcome.counts.anythingMoved {
             DiagnosticLog.event(.storage, outcome.counts.logLine(title: record.title))
         }

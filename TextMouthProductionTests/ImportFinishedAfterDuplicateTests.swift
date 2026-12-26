@@ -2,6 +2,8 @@
 // The Mac's NSAccessibilityPriorityLevel; the iPhone's is the app's own.
 import AppKit
 #endif
+import Combine
+import SwiftUI
 import XCTest
 @testable import TextMouth
 @testable import TextMouthBase
@@ -1992,11 +1994,30 @@ final class ImportFinishedAfterDuplicateTests: XCTestCase {
     }
     #endif
 
+    /// SwiftUI writes false into the alert's binding twice as the alert closes,
+    /// the second time in the middle of updating the views, where nothing may
+    /// be published. The library hears the first alone.
+    func testTheAlertsSecondClosingIsNotPublished() {
+        model.presentAlert("The drive is full.")
+        let alert = Binding.droppingRepeats(model, \.showError)
+        XCTAssertTrue(alert.wrappedValue)
+        var changes = 0
+        let watch = model.objectWillChange.sink { changes += 1 }
+        defer { watch.cancel() }
+
+        alert.wrappedValue = false
+        XCTAssertFalse(model.showError)
+        XCTAssertGreaterThan(changes, 0, "the closing was not published")
+        changes = 0
+        alert.wrappedValue = false
+        XCTAssertEqual(changes, 0, "published though nothing changed")
+    }
+
     /// The question for a protected book's password keeps the iPhone's alert
     /// waiting as the others do.
     func testAMessageWaitsForAPasswordsQuestionOnTheIPhone() {
         let locked = URL(fileURLWithPath: "/Users/reader/Locked.epub")
-        model.importPasswordRequest = ImportPasswordRequest(remaining: [.init(url: locked, format: .epub, key: "locked")], proceed: {})
+        model.importPasswordRequest = ImportPasswordRequest(remaining: [.init(url: locked, format: .epub, title: "Locked")], proceed: {})
 
         model.presentAlert("Broken Log.epub could not be read.")
         waitForWordsAfterAnswers(in: model)
@@ -2245,6 +2266,39 @@ extension ImportFinishedAfterDuplicateTests {
         XCTAssertEqual(result.notice, TranscriptionWording.transcriptNotAttached(
             fileName: "Else.srt", reason: TranscriptionWording.howToAttach()
         ))
+    }
+
+    /// A partially readable transcript still gives the listener its usable
+    /// words. Its archive has the only complete copy of the captions, whether
+    /// the tracks become one audiobook or the archive holds other books too.
+    func testPartialTranscriptKeepsItsArchiveAndNamesWhatWasMissed() throws {
+        let complete = "WEBVTT\n\n00:00.000 --> 00:00.300\nWords kept.\n\n"
+        let damaged = complete + "00:00.600 --> 00:00.100\nWords lost.\n\n"
+            + "00:00.500 --> 00:00.800\n" + String(repeating: "x", count: TimedTextLimits.maximumCueCharacters + 1)
+        let archive = try makeTemporaryZip(prefix: "PartialTranscript", entries: [
+            "Sample.wav": ToneWriting.wave([.silence(1)], sampleRate: 8_000), "Sample.vtt": Data(damaged.utf8)
+        ])
+        defer { try? FileManager.default.removeItem(at: archive) }
+
+        let imported = try FileImportService.importAudioZipWithReport(from: archive, toFolder: folderPath)
+        XCTAssertFalse(imported.mayDeleteOriginal)
+        XCTAssertFalse(imported.holdsAllOfOriginal)
+        let notice = try XCTUnwrap(imported.notice)
+        XCTAssertTrue(notice.contains("Sample.vtt"), notice)
+        XCTAssertTrue(notice.contains("1 timed passage was unreadable and left out."), notice)
+        XCTAssertTrue(notice.contains("1 timed passage was too long and cut short."), notice)
+        guard case .found(let transcript) = TranscriptStore.read(from: imported.book.tmbDirectory) else {
+            return XCTFail("The usable passages were not attached")
+        }
+        XCTAssertEqual(transcript.files.first?.sentences.first?.text, "Words kept.")
+        XCTAssertEqual(transcript.files.first?.sentences.count, 2)
+
+        // Exercise the batch path with exactly the same files and no other
+        // reason to keep the ZIP, even a duplicate in the library.
+        let batch = try FileImportService.importZip(from: archive, toFolder: folderPath)
+        XCTAssertTrue(batch.failures.isEmpty)
+        XCTAssertTrue(batch.keepsOriginal)
+        XCTAssertEqual(batch.notices.map(\.text), [notice])
     }
 
     /// A ZIP of captions is a batch. One beside its audio in a mixed ZIP

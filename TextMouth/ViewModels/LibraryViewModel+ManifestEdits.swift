@@ -30,10 +30,10 @@ extension LibraryViewModel {
         bookUpdates.tracksRearranged(bookID: edit.committed.id, by: edit)
     }
 
-    // MARK: Hand Edits Made Before FR17, Kept Once
+    // MARK: Hand Edits Made Before Manifests Took Them, Kept Once
 
-    /// The preference that records the one-time pass keeping hand-edited
-    /// titles and authors in manifests (`keepHandEditedTitlesInManifestsOnce`)
+    /// The preference that records the one-time pass keeping hand edits
+    /// in manifests (`keepHandEditedTitlesInManifestsOnce`)
     /// as made on this Mac for the library this Mac expects
     /// (`DataDirectoryPreferences.expectedIdentity`), so each library has it
     /// once: its version, `manifestHandEditsKeptVersion`, once made.
@@ -43,13 +43,13 @@ extension LibraryViewModel {
         return base + "." + identity.uuidString
     }
 
-    /// The version of the one-time pass this TextMouth makes.
-    nonisolated static let manifestHandEditsKeptVersion = 1
+    /// The version of the one-time pass this TextMouth makes: the first
+    /// kept titles and authors, and the second keeps the details too.
+    nonisolated static let manifestHandEditsKeptVersion = 2
 
     /// What the one-time pass did, counts alone.
     struct ManifestHandEditsOutcome: Equatable, Sendable {
-        /// The books whose manifests were given their hand-edited title or
-        /// author.
+        /// The books whose manifests were given what was typed for them.
         var kept = 0
         /// The books left for a later launch: files only in the cloud, or a
         /// manifest that could not be written.
@@ -57,17 +57,19 @@ extension LibraryViewModel {
 
         /// The debug log's line for the pass.
         var logLine: String {
-            "MANIFEST_HAND_EDITS_KEPT: wrote the hand-edited title or author of \(kept) book(s) of tracks "
-                + "into their manifests; \(waiting) wait for a later launch"
+            "MANIFEST_HAND_EDITS_KEPT: wrote the hand edits of \(kept) book(s) of tracks into their manifests; "
+                + "\(waiting) wait for a later launch"
         }
     }
 
-    /// Writes, once for each library, the title and the author each book of
-    /// tracks' row records as edited by hand into its manifest, where the
-    /// manifest gives another (`BookManifestFile.keepHandEditedTitleAndAuthor`),
+    /// Writes, once for each library, the title, the author and the details
+    /// each book of tracks' row records as edited by hand into its manifest,
+    /// where the manifest gives another (`BookManifestFile.keepHandEdits`),
     /// before any look takes an edit made outside a session (FR18): since
-    /// FR17 the two change together, so such a disagreement can only be a
-    /// hand edit made before FR17, which must never be lost. After the pass,
+    /// FR17, and for the details since FU100, the two change together, so
+    /// such a disagreement can only be a hand edit made before, which must
+    /// never be lost. Where the pass was made before it kept the details,
+    /// it is made again for them alone. After the pass,
     /// a manifest that disagrees with its book wins, as an edit made outside
     /// TextMouth. A row without a hand edit is left alone, so a title
     /// changed in the manifest is still taken.
@@ -75,7 +77,8 @@ extension LibraryViewModel {
     /// The pass runs on the manifest sessions' queue, so every look waits
     /// for it, and until it is recorded as done each look keeps its book's
     /// hand edits first. A book whose files are only in the cloud waits for
-    /// a later launch, which makes the pass again; nothing is downloaded.
+    /// a later launch, which tries only the waiting books again. Otherwise
+    /// one unavailable book would undo later edits to other manifests.
     /// One `MANIFEST_HAND_EDITS_KEPT` line in the debug log counts what was
     /// done.
     /// - Parameters:
@@ -91,40 +94,54 @@ extension LibraryViewModel {
         then completion: (@MainActor @Sendable (ManifestHandEditsOutcome?) -> Void)? = nil
     ) {
         let key = Self.manifestHandEditsKeptKey(in: preferences)
-        guard preferences.integer(forKey: key) < Self.manifestHandEditsKeptVersion else {
+        let made = preferences.integer(forKey: key)
+        guard made < Self.manifestHandEditsKeptVersion else {
             completion?(nil)
             return
         }
-        sessions.setKeepsHandEditsFirst(true)
+        // The first version kept the others, and an edit of a manifest's
+        // title made since then stands.
+        let fields = made == 0 ? ManifestOwedFields.owable : Set(Book.MetadataField.details)
+        let waitingKey = key + ".waiting.\(Self.manifestHandEditsKeptVersion)"
+        let pending = preferences.stringArray(forKey: waitingKey).map { Set($0.compactMap(UUID.init(uuidString:))) }
         let books = library.books.filter { book in
-            BookManifestEditing.mayHaveTrackFolder(book)
-                && (book.handEdits?.contains(.title) == true || book.handEdits?.contains(.author) == true)
+            pending?.contains(book.id) != false && BookManifestEditing.mayHaveTrackFolder(book)
+                && !book.fieldsEditedByHand.isDisjoint(with: fields)
         }
-        // Recorded back on the main actor: made only once nothing waits.
-        let finish: @MainActor @Sendable (ManifestHandEditsOutcome) -> Void = { done in
-            DiagnosticLog.event(.storage, done.logLine)
-            if done.waiting == 0 {
+        sessions.setHandEditsKeptFirst(fields, for: Set(books.map(\.id)))
+        // The pass and later successful retries share this record. A look
+        // can finish the migration as soon as a file becomes writable.
+        let record: @MainActor @Sendable (Set<UUID>) -> Void = { waiting in
+            if waiting.isEmpty {
                 preferences.set(Self.manifestHandEditsKeptVersion, forKey: key)
-                sessions.setKeepsHandEditsFirst(false)
+                preferences.removeObject(forKey: waitingKey)
+            } else {
+                preferences.set(waiting.map(\.uuidString), forKey: waitingKey)
             }
-            completion?(done)
         }
         let isDataless = access.isDataless
         sessions.queue.async {
             var outcome = ManifestHandEditsOutcome()
+            var waiting = Set<UUID>()
             for book in books {
-                switch BookManifestFile.keepHandEditedTitleAndAuthor(of: book, sessions: sessions, isDataless: isDataless) {
+                switch BookManifestFile.keepHandEdits(fields, of: book, sessions: sessions, isDataless: isDataless) {
                 case .kept:
                     outcome.kept += 1
                 case .waiting:
-                    outcome.waiting += 1
+                    waiting.insert(book.id)
                 case .unchanged:
                     break
                 }
             }
-            let done = outcome
+            // The next look may already be queued. Narrow its work before
+            // yielding this queue, without waiting for the main actor.
+            sessions.setHandEditsKeptFirst(fields, for: waiting, recordRemaining: record)
+            outcome.waiting = waiting.count
+            let done = outcome, remaining = waiting
             DispatchQueue.main.async {
-                finish(done)
+                DiagnosticLog.event(.storage, done.logLine)
+                record(remaining)
+                completion?(done)
             }
         }
     }
@@ -158,8 +175,11 @@ extension LibraryViewModel {
         // Weak here too: a strong capture would hold the library until the
         // looks end, though the closure below is written for its going.
         DispatchQueue.global(qos: .utility).async { [weak self] in
-            let found = books.map { book in
-                (bookID: book.id, found: sessions.look(at: book, isDataless: isDataless))
+            // A changed manifest can trigger the very same track analysis
+            // that ended the previous launch. An explicit open still tries.
+            let found = books.compactMap { book -> (bookID: UUID, found: BookManifestEditCheck)? in
+                guard !ReadingNotes.closedTextMouth(book) else { return nil }
+                return (book.id, sessions.look(at: book, isDataless: isDataless))
             }
             DispatchQueue.main.async { [weak self] in
                 if let self {

@@ -15,6 +15,7 @@ Every format TextMouth reads, with how well each is tested, is in [the list of f
 
 - An EPUB with its publisher's recorded narration (Media Overlays, as in a read-along book) imports as an audiobook, on the Mac and the iPhone.
   It has the book's own headings, and the book's text follows the recording as a transcript does, without speech recognition.
+- Book Information can have your own voice read it instead of the narrator (see [Narrator or Text](reads-transcripts-and-feeds.md#narrator-or-text)).
 - A pause of up to 5 seconds between two phrases is heard, and a longer one is skipped, since it may be a part of the recording that the book leaves out on purpose.
 - A narration that plays its recording out of order is played in the book's order.
 - A recording that reads less than half of the book, and leaves out more than 5,000 letters, isn't used, and the book imports as text.
@@ -56,17 +57,22 @@ Every format TextMouth reads, with how well each is tested, is in [the list of f
 - A line ended with Shift-Return stays a line of its own.
 
 ## Rich text, Word 6 to Word 2003, OpenDocument text, and Word 2003 XML
-<!-- id: rich-text-word-6-word; keys: RTF, RTFD, .doc, .odt, WordML, TXT.rtf, re-read, launch; src: TextMouth/Parsers/OwnDocumentReaders.swift, TextMouth/Parsers/RTFDocumentReader.swift, TextMouth/Parsers/WordDocumentReader.swift, TextMouth/Parsers/ODTDocumentReader.swift, TextMouth/Parsers/WordMLDocumentReader.swift, TextMouth/Models/PageReaderVersions.swift; status: incomplete; issues: DR17 -->
+<!-- id: rich-text-word-6-word; keys: RTF, RTFD, .doc, .odt, WordML, TXT.rtf, re-read, launch; src: TextMouth/Parsers/OwnDocumentReaders.swift, TextMouth/Parsers/RTFDocumentReader.swift, TextMouth/Parsers/RTFInterpreter.swift, TextMouth/Parsers/WordDocumentReader.swift, TextMouth/Parsers/ODTDocumentReader.swift, TextMouth/Parsers/WordMLDocumentReader.swift, TextMouth/Models/PageReaderVersions.swift -->
 
 - Rich text (.rtf), rich text with attachments (.rtfd), Word 6 to Word 2003 documents and templates (.doc, .dot), OpenDocument text, its templates, and flat files (.odt, .ott, .fodt), and Word 2003 XML (.xml, see [XML files](reads-daisy-and-braille.md)), which TextMouth reads with code of its own.
   TextMouth reads them the same on the Mac as on iOS, where Apple's textutil tool does not exist.
 - Word 6 and Word 95 documents, which textutil read on the Mac until version 0.4.1, are described below.
 - Each becomes a text book like any other, so it reopens, searches, and keeps its place, bookmarks, and skipped headings.
-- An .rtfd is a package that the Finder shows as one file, and it imports as one book: TextMouth reads the text file in it, TXT.rtf, and leaves its attachments alone.
+- An .rtfd is a package that the Finder shows as one file, and it imports as one book: TextMouth reads the text file in it, TXT.rtf, and what is attached to it, each at its place (since 0.6.14):
+  - A picture is read as a picture in a Word document is; rich text keeps no description of it, so it reads "Image, no description.", and the Pictures read setting applies.
+  - Any other file is named and not read, as in "Attached file: report.pdf.".
+    To hear such a file, add it to the library by itself.
+  - Before 0.6.14, attachments were left out.
+    At the first launch of 0.6.14 every rich text with attachments book is read again once; your place follows its words, and text you changed with Edit Text is kept.
 - No helper process runs.
 - A rich text or Word 97-2003 book already in your library was read again once, at the first launch of version 0.3.1, so that it gained its headings and pages.
 - Every rich text, rich text with attachments, Word 97-2003, Word, OpenDocument text, and Word 2003 XML book is read again once more, at the first launch of version 0.4.0, for what the readers now find.
-  See What every document reader reads, below, [Pages](reads-pages-and-limits.md), and [Where TextMouth keeps your library](book-packages.md).
+  See What every document reader reads, below, [Pages](reads-pages-and-limits.md), and [A book's package](book-packages.md).
   Your place follows its words, and text you changed with Edit Text is kept as it is.
 - At the first launch of version 0.4.1 every .doc book is read again once more, for Word 6 and Word 95 documents and for symbols, and every .docx and .wordml book once more, for hidden text, in the same way.
 - At the first launch of version 0.4.2 every .docx and .wordml book is read again once more, for the symbols they now read (see Other limits of each, below), in the same way.
@@ -105,7 +111,6 @@ Every format TextMouth reads, with how well each is tested, is in [the list of f
 - In a Word 97-2003 document, a paragraph that begins with a bullet character and a space is a bulleted item (a dash or an asterisk counts only before a tab).
   A paragraph that Word numbers or bullets through its own list definitions is a real list item too, numbered or bulleted as the list says, with its number in the book's stored text, so an export shows it.
 - As in every format, the number is not read aloud, and a numbered heading reads its words alone.
-- Whether Word 97-2003 numbers should be read aloud is a question for you that is still open.
 - A table is a table, read a row at a time (see [Tables](reads-pages-and-limits.md)).
   In a nested table, the words stay in the cell around it.
 - A picture, chart, or shape is read as its description, or its title if it has no description (see What every document reader reads, below).
@@ -113,7 +118,7 @@ Every format TextMouth reads, with how well each is tested, is in [the list of f
 - A field is read for its result, as Word shows it, and never for its instruction: the result of a table of contents or a link is read, and its code (TOC, HYPERLINK, PAGE, MERGEFORMAT) is not.
 
 ### What every document reader reads
-<!-- id: what-every-document-reader-reads; keys: hidden text, vanish, tracked changes, footnotes, text box, comments; src: TextMouth/Parsers/DOCXParser+Converter.swift, TextMouth/Parsers/DOCXParser+Styles.swift, TextMouth/Parsers/WordDocumentNotes.swift, TextMouth/Parsers/ODTContentReader.swift, TextMouth/Parsers/WordMLReader.swift; status: incomplete; issues: DR15, DR16 -->
+<!-- id: what-every-document-reader-reads; keys: hidden text, vanish, tracked changes, footnotes, text box, comments; src: TextMouth/Parsers/DOCXParser+Converter.swift, TextMouth/Parsers/DOCXParser+Styles.swift, TextMouth/Parsers/WordDocumentNotes.swift, TextMouth/Parsers/ODTContentReader.swift, TextMouth/Parsers/WordMLReader.swift -->
 
 Rich text, Word 97-2003, Word, OpenDocument text, and Word 2003 XML documents follow one policy: TextMouth reads what a person reading the document sees in its ordinary view, in reading order.
 
@@ -131,7 +136,7 @@ Rich text, Word 97-2003, Word, OpenDocument text, and Word 2003 XML documents fo
 - Footnotes and endnotes follow the main text, in the order the file keeps them, with no invented heading and without their reference marks, a custom mark included.
 - In a Word 97-2003 document the symbol an author typed in place of a number is read, since the file does not say how long it is.
 - A note is read only if a person would see its reference: a note whose reference is hidden or deleted is left out.
-- Comments, headers, and footers are not read.
+- You can choose whether to hear [headers, footers, and comments](#headers-footers-and-comments).
 - A text box, or a shape that holds text, is read.
 - Word, Word 2003 XML, OpenDocument text, and rich text read a box right after the paragraph that holds its anchor, so a sentence stays whole around it.
 - A Word 97-2003 document keeps its text boxes in a story of their own, and they are read after the notes.
@@ -144,6 +149,34 @@ Rich text, Word 97-2003, Word, OpenDocument text, and Word 2003 XML documents fo
   Word's labels "Title:" and "Description:" are left out.
   In OpenDocument text, a picture, formula, or chart is read as its description (its title, if it has no description), as a paragraph right after the paragraph that holds it, or as "Image, no description." if it has neither; in a flat .fodt file, an ornament is noted every time.
 - The marks that show bold, italic, and strikethrough are never spoken.
+
+### Headers, footers, and comments
+<!-- id: headers-footers-comments; keys: Read headers and footers, Read comments, page header, running head, date, annotation, reviewer, print header; src: TextMouth/Parsers/MarginReading.swift, TextMouth/Parsers/MarginLines.swift, TextMouth/Parsers/BookFormat.swift, TextMouth/Parsers/DOCXParser+Margins.swift, TextMouth/Parsers/WordDocumentMargins.swift, TextMouth/Parsers/WordMLReader.swift, TextMouth/Parsers/ODTMasterPages.swift, TextMouth/Parsers/RTFMargins.swift, TextMouth/Parsers/IWork/IWorkMargins.swift, TextMouthModuleTests/OfficeMarginTests.swift -->
+
+Under Documents in [Settings](settings.md#documents), "Read headers and footers" and "Read comments" start off.
+Both work in Word (.docx), Word 97-2003, Word 2003 XML, OpenDocument text, rich text with or without attachments, and Pages documents from 2013 on.
+
+- Turn on "Read headers and footers" to hear each one where it begins or changes.
+  You might hear "Header: Harbour Report, page 3" and "Footer: Draft for the board" before the words of a chapter.
+  TextMouth says "Header" and "Footer" in the language it used when it read the file.
+- A header repeated on every page is read once.
+  If the first page, left pages, and right pages have different headers, you hear all three where the section begins.
+  A chapter name that Word copies from a heading onto each page is left out.
+- A date is read as the file saved it.
+  A page number is the page where you hear the header or footer, or the number saved in the file if the book has no pages.
+  A number by itself reads as "Page 3" where the section begins, unless another line already names the page.
+  TextMouth leaves out numbers it can't tell.
+- Turn on "Read comments" to hear them after the text and notes, in document order.
+  Each begins with "Comment by Oda Brandt:" or just "Comment:" if the file gives no name.
+  A comment attached to hidden or deleted text is left out when the file identifies it.
+- You can also hear print headers and footers in [Excel and OpenDocument spreadsheets](reads-slides-and-sheets.md#spreadsheets-and-delimited-text) and the dates, headers, and footers saved in [PowerPoint and OpenDocument presentations](reads-slides-and-sheets.md#slide-decks).
+  Slide numbers have their own switch, "Read slide numbers", on by default.
+  The comments switch doesn't apply to slides or sheets.
+
+In PDFs, including the previews in Pages ’09 files, and in scans, TextMouth can't reliably distinguish a running head or page number from a line of text.
+It reads those lines with the page.
+The switches leave Word 6 and Word 95 documents alone.
+The running heads of a braille book are [left out](reads-daisy-and-braille.md) whatever the setting.
 
 ### Other limits of each
 <!-- id: other-limits-each; keys: symbol font, w:sym, Wingdings, Symbol encoding, fontTable, .fodt, .sxw; src: TextMouth/Parsers/WordSymbolFontEncodings.swift, TextMouth/Parsers/AdobeSymbolEncoding.swift, TextMouth/Parsers/WordDocumentFonts.swift, TextMouth/Parsers/DOCXParser+Converter.swift, TextMouth/Parsers/ODTDocumentReader.swift -->
@@ -199,7 +232,7 @@ Rich text, Word 97-2003, Word, OpenDocument text, and Word 2003 XML documents fo
 - A file whose content is rich text is read as rich text whatever its name, so a .doc that Word saved with "Save as RTF" is read as rich text.
 - A .doc that is really a web page is read as what it is, by TextMouth's own HTML reader.
 - A .doc that is really Word 2003 XML is read as that, by TextMouth's own Word 2003 XML reader.
-- A file named .rtf or .doc that is none of these is refused (see [Adding books](import-progress-and-errors.md)).
+- A file named .rtf or .doc that is none of these is refused (see [Import progress and errors](import-progress-and-errors.md)).
 
 ## Word 6 and Word 95 documents
 <!-- id: word-6-word-95-documents; keys: .doc, .dot, WinWord 6, compound file, own reader, textutil; src: TextMouth/Parsers/WordDocumentReader.swift, TextMouth/Parsers/WordDocumentStructure.swift, TextMouth/Parsers/CompoundFile.swift, TextMouth/Parsers/WordDocumentLegacyText.swift -->
@@ -242,14 +275,14 @@ Rich text, Word 97-2003, Word, OpenDocument text, and Word 2003 XML documents fo
 ### What Word 6 and Word 95 reading leaves out
 <!-- id: what-word-6-word-95; keys: headers, footers, comments, pictures, Wingdings, custom note mark; src: TextMouth/Parsers/WordDocumentLegacyText.swift, TextMouth/Parsers/WordDocumentNotes.swift, TextMouth/Parsers/WordDocumentFonts.swift -->
 
-- Headers, footers, comments, and pictures are not read.
+- Headers, footers, comments, and pictures are not read, whatever the [settings for them](#headers-footers-and-comments) say.
 - Text typed in Wingdings reads as the letters of its bytes.
 - A custom note mark (an asterisk, say) is read as typed.
 
 ### Word 1 and Word 2 documents
 <!-- id: word-1-word-2-documents; keys: WinWord 1, WinWord 2, refused, not a compound file, unreadable; src: TextMouth/Parsers/WordDocumentReader.swift, TextMouth/Parsers/OwnDocumentReaders.swift -->
 
-- Word 1 and Word 2 documents are not compound files, and are refused at once with the unreadable sentence of a Word document (see [Adding books](import-progress-and-errors.md)).
+- Word 1 and Word 2 documents are not compound files, and are refused at once with the unreadable sentence of a Word document (see [Import progress and errors](import-progress-and-errors.md)).
 
 ### Word 6 and Word 95 file type
 <!-- id: word-6-word-95-file; keys: file type, bytes, not the name, Word 97-2003; src: TextMouth/Parsers/WordDocumentStructure.swift, TextMouth/Parsers/TextutilSourceCheck.swift -->
@@ -260,7 +293,7 @@ Rich text, Word 97-2003, Word, OpenDocument text, and Word 2003 XML documents fo
 <!-- id: documents-that-apple-textutil-tool; keys: textutil, older than Word 6, Word 2, Mac only, iOS refusal; src: TextMouth/Parsers/TextutilDocumentReader.swift, TextMouth/Parsers/TextutilConverter.swift, TextMouth/Parsers/TextutilSourceCheck.swift -->
 
 - On the Mac only, textutil reads a compound-file Word document older than Word 6, which TextMouth's reader does not know the layout of.
-- On iOS such a document is refused, since iOS runs no helper program (see [Adding books](import-progress-and-errors.md)).
+- On iOS such a document is refused, since iOS runs no helper program (see [Import progress and errors](import-progress-and-errors.md)).
 
 ### How textutil is run
 <!-- id: how-textutil-run; keys: separate process, WatchedProcess, timeout, cancel, second run, page breaks; src: TextMouth/Parsers/TextutilConverter.swift, TextMouth/Platform/macOS/Services/WatchedProcess.swift, TextMouth/Parsers/TextutilPageBreaks.swift -->
@@ -269,8 +302,8 @@ Rich text, Word 97-2003, Word, OpenDocument text, and Word 2003 XML documents fo
 - It loads nothing that the document links to and fetches nothing from the network.
 - It converts the document once for each import, and the book's title and author come from that same run.
   A second run reads the page breaks (see [Pages](reads-pages-and-limits.md)).
-- Cancel in the import overlay stops it at once (see [Adding books](import-progress-and-errors.md)).
-- [Where TextMouth keeps your library](helper-programs.md) gives the limits of time, memory, and processor time at which TextMouth stops it, where it writes, and what stops one that a crash left behind.
+- Cancel in the import overlay stops it at once (see [Import progress and errors](import-progress-and-errors.md)).
+- [Helper programs](helper-programs.md#textutil-for-the-oldest-word-documents) gives the limits of time, memory, and processor time at which TextMouth stops it, where it writes, and what stops one that a crash left behind.
 
 ### Headings in a document textutil reads
 <!-- id: headings-document-textutil-reads; keys: font size, bold, heading guess, textutil HTML; src: TextMouth/Parsers/TextutilHTMLStructure.swift, TextMouth/Parsers/TextutilDocumentReader.swift -->

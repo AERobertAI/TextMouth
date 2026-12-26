@@ -355,7 +355,7 @@ package enum PictureMarkdown {
     /// `words` hold what no file's name can.
     package static func isPictureFileName(_ words: String, at source: String? = nil) -> Bool {
         guard let dot = words.lastIndex(of: "."), dot > words.startIndex,
-              pictureFileExtensions.contains(words[words.index(after: dot)...].lowercased()) else { return false }
+              isPictureFileExtension(String(words[words.index(after: dot)...])) else { return false }
         // Chinese, Japanese and Thai write a sentence without a space.
         let isOneWord = !words.unicodeScalars.contains { $0.properties.isWhitespace || WordScript.script(ofLetter: $0) != nil }
         let folder = words.firstIndex { $0 == "/" || $0 == "\\" }.map { words[..<$0] }
@@ -372,6 +372,12 @@ package enum PictureMarkdown {
         let path = address.prefix { $0 != "?" && $0 != "#" }
         let name = path.split(separator: "/").last.map(String.init) ?? ""
         return (name.removingPercentEncoding ?? name).lowercased().split { " -_+".contains($0) }
+    }
+
+    /// Whether `ext`, a file name's extension in any letter case, names a
+    /// picture file.
+    package static func isPictureFileExtension(_ ext: String) -> Bool {
+        pictureFileExtensions.contains(ext.lowercased())
     }
 
     /// The extensions of picture files, in a document or on the web.
@@ -657,7 +663,8 @@ package enum PictureMarkdown {
         let bytes = Array(markdown.utf8)
         var plain: [UInt8] = []
         var copiedUpTo = 0
-        for image in images(in: markdown) {
+        // A damaged marker that never closes ends at a later picture's ">", and that picture is then part of it.
+        for image in images(in: markdown) where image.range.lowerBound >= copiedUpTo {
             let after = bytes[image.range.upperBound...]
             // A marker holds no ">" but its last byte.
             guard after.starts(with: MarkdownPictureMarker.prefix.utf8), let end = after.firstIndex(of: UInt8(ascii: ">")) else { continue }

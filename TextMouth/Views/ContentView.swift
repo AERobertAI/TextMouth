@@ -88,6 +88,14 @@ struct LibraryWindowView: View {
         // Read while the view is installed, as SwiftUI requires, and lent to
         // the router with this window's way of taking app-wide actions.
         let openReaderWindow = openWindow
+        // Use the same books, sync state and file choice for the words
+        // and the answer, even if another window changes the library.
+        let books = libraryViewModel.pendingRemoveBooks
+        let sharing = libraryViewModel.pendingRemovalSharing
+        let syncWhenAsked = !books.isEmpty && SyncCenter.shared.maySendRemovals(from: libraryViewModel)
+        let removalChoice = RemovalChoiceWording(
+            books: books, movesToTrash: removal.preferences.movesToTrash, filesStay: !books.isEmpty && sharing.staying.count == books.count
+        )
         ZStack {
             // While the data directory can't be used, the whole window says
             // why, with Try Again and Quit, in place of the library (FR02).
@@ -129,40 +137,7 @@ struct LibraryWindowView: View {
                     FeedDownloadProgressObserver(library: libraryViewModel, progress: libraryViewModel.feedDownloadProgress)
                 }
 
-                // Import progress overlay, whose Cancel button stops ZIP
-                // imports, redrawn alone as the imports report (FR10)
-                if libraryViewModel.isImporting {
-                    ProgressObserver(progress: libraryViewModel.importProgress) { progress in
-                        // Ticks in the steps the time on a book moves in,
-                        // counted from when the book under way began, so
-                        // that time keeps up between the import's reports.
-                        TimelineView(.periodic(from: progress.state.book?.startedAt ?? Date(), by: ImportProgressWording.timeOnBookStep)) { context in
-                            LibraryWindowView.importProgressOverlay(for: libraryViewModel, at: context.date)
-                        }
-                    }
-                }
-
-                // Text extraction progress overlay (shown on startup or
-                // re-extraction), redrawn alone as each book finishes (TODO PERF12)
-                ProgressObserver(progress: libraryViewModel.textExtraction) { extraction in
-                    if extraction.isExtracting {
-                        ProgressOverlay(
-                            title: LibraryWindowWording.extractingTextTitle,
-                            current: extraction.current,
-                            total: extraction.total,
-                            message: extraction.message,
-                            count: TextExtractionProgress.count(done:of:)
-                        )
-                    }
-                }
-
-                // The conversion of audio the library already has, a book at
-                // a time, redrawn alone as each track is converted (B06, B88)
-                ProgressObserver(progress: libraryViewModel.oggConversion) { conversion in
-                    if conversion.isConverting {
-                        Self.conversionProgressOverlay(for: conversion, in: libraryViewModel)
-                    }
-                }
+                Self.progressOverlays(for: libraryViewModel)
             }
         }
         .background(WindowAccessor(onWindowFound: { window in
@@ -242,14 +217,11 @@ struct LibraryWindowView: View {
             removalChoice.title,
             isPresented: $libraryViewModel.showRemoveBookDialog
         ) {
-            Button(removalChoice.deleteButtonTitle, role: .destructive) {
-                let books = libraryViewModel.pendingRemoveBooks
-                libraryViewModel.pendingRemoveBooks = []
-                libraryViewModel.whenReadyForRemoval(of: books) {
-                    // Feed items' Delete Download says what it kept once the
-                    // question has closed, so its closing never cuts the
-                    // words off (REV11 F6).
-                    if let report = libraryViewModel.removeBooksAndDelete(books) {
+            if removalChoice.offersDeletion {
+                Button(removalChoice.deleteButtonTitle, role: .destructive) {
+                    libraryViewModel.pendingRemoveBooks = []
+                    libraryViewModel.confirmRemoval(of: books, mode: removalChoice.deletion.mode, sharing: sharing, syncWhenAsked: syncWhenAsked) { report in
+                        // Say what Delete Download kept after the question closes (REV11 F6).
                         VoiceOverAnnouncer.announceAfterSheetCloses(report, from: hostWindow)
                     }
                 }
@@ -258,10 +230,9 @@ struct LibraryWindowView: View {
             // their Remove is Delete Download (FR11).
             if removalChoice.offersLibraryOnly {
                 Button(removalChoice.keepButtonTitle) {
-                    let books = libraryViewModel.pendingRemoveBooks
                     libraryViewModel.pendingRemoveBooks = []
-                    libraryViewModel.whenReadyForRemoval(of: books) {
-                        libraryViewModel.removeBooksFromLibraryOnly(books)
+                    libraryViewModel.confirmRemoval(of: books, mode: .keepFiles, sharing: sharing, syncWhenAsked: syncWhenAsked) { report in
+                        VoiceOverAnnouncer.announceAfterSheetCloses(report, from: hostWindow)
                     }
                 }
             }
@@ -269,10 +240,10 @@ struct LibraryWindowView: View {
                 libraryViewModel.pendingRemoveBooks = []
             }
         } message: {
-            if !libraryViewModel.pendingRemoveBooks.isEmpty {
+            if !books.isEmpty {
                 Text(libraryViewModel.deletionMessage(
-                    removalChoice.message(syncIsOn: SyncCenter.shared.status.isOn),
-                    deleting: libraryViewModel.pendingRemoveBooks
+                    removalChoice.message(syncIsOn: syncWhenAsked && sharing.local.isEmpty), deleting: books,
+                    sharing: sharing, syncIsOn: syncWhenAsked
                 ))
             }
         }
@@ -319,15 +290,6 @@ struct LibraryWindowView: View {
             folderNav.recordVisit(to: newPath)
             announceFolderChange(newPath)
         }
-    }
-
-    /// The words for the Remove Book confirmation, in the mode the Trash
-    /// preference chooses.
-    private var removalChoice: RemovalChoiceWording {
-        RemovalChoiceWording(
-            books: libraryViewModel.pendingRemoveBooks,
-            movesToTrash: removal.preferences.movesToTrash
-        )
     }
 
     /// The window title: the location and the sort it shows, restored from
@@ -610,6 +572,8 @@ struct ProgressOverlay: View {
     /// import's words, unless the caller cancels something else.
     var cancelLabel = Self.cancelButtonLabel
     var cancelHint = Self.cancelButtonHint
+    /// Only the first operation takes Escape and Command-Period when two offer Cancel.
+    var cancelShortcut: KeyboardShortcut? = .cancelAction
 
     /// What VoiceOver calls the import's Cancel button, which says what it
     /// cancels (`ImportProgressWording.cancelButtonLabel`).
@@ -628,16 +592,23 @@ struct ProgressOverlay: View {
                 .font(.headline)
                 .accessibilityAddTraits(.isHeader)
 
-            if total > 0 {
-                ProgressView(value: Double(current), total: Double(total))
-                    .progressViewStyle(.linear)
-                    .frame(width: 300)
+            // VoiceOver can reach a bar directly, without reading the
+            // heading or the status of the group it belongs to.
+            Group {
+                if total > 0 {
+                    ProgressView(value: Double(current), total: Double(total))
+                        .progressViewStyle(.linear)
+                        .frame(width: 300)
+                } else {
+                    ProgressView()
+                        .progressViewStyle(.circular)
+                }
+            }
+            .accessibilityLabel(title)
 
+            if total > 0 {
                 Text(shownCount)
                     .font(.body)
-            } else {
-                ProgressView()
-                    .progressViewStyle(.circular)
             }
 
             if !message.isEmpty {
@@ -656,7 +627,7 @@ struct ProgressOverlay: View {
 
             if let onCancel {
                 Button(LibraryWindowWording.cancel, action: onCancel)
-                    .keyboardShortcut(.cancelAction)
+                    .keyboardShortcut(cancelShortcut)
                     .accessibilityLabel(cancelLabel)
                     .accessibilityHint(cancelHint)
             }
@@ -689,6 +660,52 @@ struct ProgressOverlay: View {
 }
 
 extension LibraryWindowView {
+    /// Independent operations can run together. Stack their progress and keep every button reachable in a small
+    /// window. Only the progress that changes observes its updates, leaving the Library list alone.
+    static func progressOverlays(for libraryViewModel: LibraryViewModel) -> some View {
+        let stack = VStack(spacing: 16) {
+            // Import progress overlay, whose Cancel button stops ZIP
+            // imports, redrawn alone as the imports report (FR10)
+            if libraryViewModel.isImporting {
+                ProgressObserver(progress: libraryViewModel.importProgress) { progress in
+                    // Ticks in the steps the time on a book moves in,
+                    // counted from when the book under way began, so
+                    // that time keeps up between the import's reports.
+                    TimelineView(.periodic(from: progress.state.book?.startedAt ?? Date(), by: ImportProgressWording.timeOnBookStep)) { context in
+                        importProgressOverlay(for: libraryViewModel, at: context.date)
+                    }
+                }
+            }
+
+            // Text extraction progress overlay (shown on startup or
+            // re-extraction), redrawn alone as each book finishes (TODO PERF12)
+            ProgressObserver(progress: libraryViewModel.textExtraction) { extraction in
+                if extraction.isExtracting {
+                    ProgressOverlay(
+                        title: LibraryWindowWording.extractingTextTitle,
+                        current: extraction.current,
+                        total: extraction.total,
+                        message: extraction.message,
+                        count: TextExtractionProgress.count(done:of:)
+                    )
+                }
+            }
+
+            // The conversion of audio the library already has, a book at
+            // a time, redrawn alone as each track is converted (B06, B88)
+            ProgressObserver(progress: libraryViewModel.oggConversion) { conversion in
+                if conversion.isConverting {
+                    Self.conversionProgressOverlay(for: conversion, in: libraryViewModel)
+                }
+            }
+        }
+        return ViewThatFits(in: .vertical) {
+            stack
+            ScrollView { stack.padding(12) }
+                .frame(maxWidth: 520)
+        }
+    }
+
     /// The overlay a Library window shows while imports run, as it is at
     /// `now`: their progress, the time on the book under way and the time
     /// left (FR10), and a Cancel button, which Escape presses too, that
@@ -711,9 +728,8 @@ extension LibraryWindowView {
     }
 
     /// The overlay a Library window shows while a book's audio is converted:
-    /// how much of it is done, and Cancel, which Escape presses too and which
-    /// leaves the book as it was (FR118). Made here for the tests, as the
-    /// import's is.
+    /// how much of it is done, and Cancel, which Escape presses outside an import (FR118).
+    /// Made here for the tests, as the import's is.
     static func conversionProgressOverlay(
         for conversion: OggConversionProgress,
         in libraryViewModel: LibraryViewModel
@@ -724,9 +740,10 @@ extension LibraryWindowView {
             total: 100,
             message: conversion.message,
             count: { percent, _ in OggConversionProgress.percentConverted(percent) },
-            onCancel: libraryViewModel.cancelConversionUnderWay,
-            cancelLabel: LibraryWindowWording.cancel,
-            cancelHint: OggConversionWording.cancelHint
+            onCancel: conversion.cancelAction(perform: libraryViewModel.cancelConversionUnderWay),
+            cancelLabel: OggConversionWording.cancelButtonLabel,
+            cancelHint: OggConversionWording.cancelHint,
+            cancelShortcut: libraryViewModel.isImporting ? nil : .cancelAction
         )
     }
 }

@@ -458,6 +458,17 @@ struct StoreFetch: Sendable {
         }
     }
 
+    /// Finish just the notice the host gave. Another update, replacement or deletion may already have
+    /// changed this package, so read the pointer again under the same lock as every other writer (FU109).
+    static func reportedKeptFiles(in package: URL, bookID: UUID, storeID: UUID, manifest: String) throws {
+        try justDeleted.withLock { noted in
+            guard var pointer = storedPointer(in: package), pointer.storeID == storeID, pointer.bookID == bookID,
+                  pointer.manifest == manifest, pointer.keptBothUsingOwnFile != nil else { return }
+            pointer.keptBothUsingOwnFile = nil
+            try write(pointer, in: package, noting: &noted)
+        }
+    }
+
     /// Writes `pointer` atomically in the package at `package`, with what TextMouth has deleted there meanwhile. It lists
     /// what is there now, or was read by `pointer(in:)`, which has noted what an older TextMouth replaced: from here on a
     /// file that goes without a note is lost (`StorePointer.notesDeletions`). A pointer written again as it was stored,

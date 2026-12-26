@@ -113,6 +113,28 @@ final class ImportDecisionFlowTests: XCTestCase {
             """)
     }
 
+    /// A set of RAR volumes is one book in several files: the question about
+    /// its original names each, and its answer removes each (FU122).
+    func testDeletingTheOriginalOfASetRemovesEveryVolume() throws {
+        let scene = try makeScene()
+        let pieces = RAR5Builder.volumes("Tide Tables.txt", data: Array("High water at noon.\n".utf8), count: 2)
+        let volumes = try pieces.enumerated().map { number, bytes in
+            let url = scene.sources.appendingPathComponent("Tides.part\(number + 1).rar")
+            try Data(bytes).write(to: url)
+            return url
+        }
+        useAfterImportingBehavior(.askEachTime)
+
+        scene.model.importFiles(urls: volumes, toFolder: scene.folder.path)
+        drainImports(of: scene.model)
+
+        let asked = try XCTUnwrap(scene.model.importDecisions.current)
+        XCTAssertEqual(asked.request.laterVolumes.map(\.lastPathComponent), ["Tides.part2.rar"])
+        scene.model.answerCurrentImportDecision(.deleteOriginal)
+
+        XCTAssertEqual(volumes.map { FileManager.default.fileExists(atPath: $0.path) }, [false, false])
+    }
+
     /// While the user reads the first copy's question, a second copy
     /// finishes. The question being asked stays the first copy's, and
     /// Replace replaces the book the first copy matches, never the second's.
@@ -1074,6 +1096,31 @@ final class ImportDecisionFlowTests: XCTestCase {
             "The new copy replaced “Earlier Atlas of Tides”, but the old copy's files could not be deleted "
                 + "and stay in its folder: \(refusal.localizedDescription)"
         )
+    }
+
+    /// Two books of an old library can share one package, which the launch
+    /// leaves shared once the text of one of them was edited
+    /// (`separateSharedTMBPackages`). Replacing one of them gives it the new
+    /// copy's package and leaves the shared one, the other book's only file,
+    /// where it is; the replacement went well, so no alert tells of it.
+    func testReplacingABookLeavesAPackageThatAnotherBookUses() throws {
+        let scene = try makeScene()
+        let atlas = try existingBookAndCopy("Atlas of Tides", in: scene)
+        let neighbor = atlas.existing.withID(UUID())
+        scene.model.library = Library(books: [atlas.existing, neighbor])
+        useAfterImportingBehavior(.keepOriginal)
+        scene.model.importFiles(urls: [atlas.copy], toFolder: scene.folder.path)
+        drainImports(of: scene.model)
+        let copy = try XCTUnwrap(scene.model.importDecisions.current?.duplicate?.book)
+
+        XCTAssertTrue(scene.model.answerCurrentImportDecision(.replaceExisting).succeeded)
+
+        XCTAssertNil(scene.model.errorMessage)
+        let packages = scene.model.library.books.map(\.tmbDirectoryName)
+        XCTAssertEqual(Set(packages), [atlas.existing.tmbDirectoryName, copy.tmbDirectoryName], "one book took the new copy")
+        for book in scene.model.library.books {
+            XCTAssertTrue(FileManager.default.fileExists(atPath: book.bookFileURL.path), "\(book.tmbDirectoryName) lost its file")
+        }
     }
 
     /// With the Trash off, an old package holding a read-only folder, as an

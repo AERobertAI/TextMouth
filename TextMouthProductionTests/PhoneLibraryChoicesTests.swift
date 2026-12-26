@@ -8,7 +8,18 @@ import XCTest
 /// is current, and the Mac's words for each.
 @MainActor
 final class PhoneLibraryChoicesTests: XCTestCase {
-    /// In a folder with subfolders, Sort offers the six fields, the direction,
+    /// The caption names the three actions offered on a phone row.
+    /// The deletion question says what happens to the list and the books.
+    func testViewChoicesDescribeThePhoneScreen() {
+        XCTAssertEqual(LibraryViewsSettingsWording.phoneVisibilityCaption,
+                       "Show Always offers a view even when empty. Show When Applicable offers it only when it lists something. "
+                           + "Hide leaves it out. The current view stays open until you choose another.")
+        XCTAssertEqual(LibraryViewsSettingsWording.phoneDeleteMessage,
+                       "This deletes the view’s conditions and sort. Its books, episodes, articles, and feeds stay in the library. "
+                           + "If this view is open, another takes its place.")
+    }
+
+    /// In a folder with subfolders, Sort offers the Mac's fields, the direction,
     /// and Apply Sort to All Subfolders, with the shown field current.
     func testSortInAFolderWithSubfolders() {
         let location = LibraryLocation(category: .folders, folderPath: "Fiction")
@@ -18,7 +29,8 @@ final class PhoneLibraryChoicesTests: XCTestCase {
 
         XCTAssertEqual(
             choices.map(\.label),
-            ["Title", "Author", "Date Added", "Last Opened", "File Size", "Manual Order", "Sort Descending", "Apply Sort to All Subfolders"]
+            ["Title", "Author", "Series", "Date Added", "Last Opened", "File Size", "Manual Order",
+             "Sort Descending", "Apply Sort to All Subfolders"]
         )
         XCTAssertTrue(choices.allSatisfy(\.isEnabled))
         XCTAssertEqual(PhoneLibraryChoices.currentSortChoice(at: location, sort: sort), .field(.author))
@@ -172,7 +184,7 @@ extension PhoneLibraryChoicesTests {
         XCTAssertFalse(rows.rowIDs.contains(.book(book.id)))
         XCTAssertTrue(list.delete(view.id))
         XCTAssertTrue(list.move(.category(.allItems), by: -1))
-        XCTAssertEqual(rows.followViews(in: list, opening: false), LibraryViewPickerWording.deletedView(nowShowing: "All Items"))
+        XCTAssertEqual(rows.followViews(in: list, opening: false), "This view was deleted. Now showing All Items.")
         XCTAssertEqual(rows.location.view.id, .category(.allItems))
         XCTAssertNil(rows.followViews(in: list, opening: false), "Say the replacement just once")
     }

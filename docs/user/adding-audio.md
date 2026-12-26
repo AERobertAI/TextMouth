@@ -5,12 +5,13 @@ Part of [Adding books](adding-books.md).
 What TextMouth reads in each audio format is in [Audiobooks](reads-audiobooks.md).
 
 ## M3U, M3U8, PLS and XSPF playlists
-<!-- id: adding-m3u-m3u8-playlists; keys: M3U, M3U8, #EXTINF, #PLAYLIST, skipped entries, streaming, HLS; src: TextMouth/Parsers/M3UPlaylist.swift, TextMouth/Parsers/PLSAndXSPFPlaylist.swift, TextMouth/Parsers/PlaylistImportWording.swift -->
+<!-- id: adding-m3u-m3u8-playlists; keys: M3U, M3U8, #EXTINF, #PLAYLIST, skipped entries, streaming, HLS; src: TextMouth/Parsers/M3UPlaylist.swift, TextMouth/Parsers/PLSAndXSPFPlaylist.swift, TextMouth/Parsers/PlaylistImportWording.swift, TextMouth/Services/FileImportService.swift -->
 
 - Open Book… makes one audiobook from an M3U, M3U8, PLS or XSPF playlist.
   In M3U and M3U8, #PLAYLIST names the book and each #EXTINF names a heading in playlist order.
   Without a title, the book takes the playlist's file name without its extension and a track takes its file name.
   TextMouth copies the tracks into the book's package and [converts](reads-audiobooks.md) any that need it.
+  It adds no [pause between tracks](audiobook-manifest.md#pausebetweentracksms).
 - Importing the same playlist again finds a duplicate.
 - Only ordinary audio files in or beneath the playlist's folder count.
   Book Imported lists skipped entries by reason and leaves the book closed.
@@ -53,10 +54,11 @@ What TextMouth reads in each audio format is in [Audiobooks](reads-audiobooks.md
 - The overlay counts the tracks, as in "converting its audio: 12 of 176 tracks".
 - The archive, folder, or file you import from is never changed.
 - A track that can't be converted stops the import, and nothing is added.
+  One whose sound is only [damaged in places](reads-audiobooks.md#sound-that-is-damaged-or-too-large) is added, and the alert Book Imported says so.
 - The alert says which track and why, as in "Could not import “My Tracks.zip”.
   Converting its audio failed: Converting 01.ogg was stopped because it used more than 960 seconds of processor time."
 - That number is four times the converter's time limit, a minute plus a tenth of the track's length, here for a track of 30 minutes.
-  [Where TextMouth keeps your library](helper-programs.md) lists what else stops the converter.
+  [Helper programs](helper-programs.md#afconvert-the-audio-converter) lists what else stops the converter.
 - Cancel kills the conversions at once, and the import ends as a cancelled one.
 - The reasons, with X the track's file name:
   - "“X” uses 64-bit integer samples, which TextMouth can't play.

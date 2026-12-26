@@ -471,6 +471,14 @@ final class ConfigService: ObservableObject {
         /// Whether a spreadsheet's cell is read after its column's name
         /// (`SpreadsheetPreferences.namesColumns`, FR58).
         var namesSpreadsheetColumns: Bool?
+        /// Whether a document's headers and footers are read with its text
+        /// (`DocumentPreferences.readsHeadersAndFooters`, DR16).
+        var readsHeadersAndFooters: Bool?
+        /// Whether the comments on a document are read after its text
+        /// (`DocumentPreferences.readsComments`, DR15).
+        var readsDocumentComments: Bool?
+        /// Whether slide headings say their numbers (DR16). On by default.
+        var readsSlideNumbers: Bool?
         /// Whether audiobooks' Library rows say who narrates them
         /// (`LibraryRowPreferences.showsNarrator`, FR121).
         var showsNarratorInLibraryRows: Bool?
@@ -661,6 +669,9 @@ final class ConfigService: ObservableObject {
                 PictureInstructions.validated(text)
             }
             namesSpreadsheetColumns = fields.optionalFlag(.namesSpreadsheetColumns)
+            readsHeadersAndFooters = fields.optionalFlag(.readsHeadersAndFooters)
+            readsDocumentComments = fields.optionalFlag(.readsDocumentComments)
+            readsSlideNumbers = fields.optionalFlag(.readsSlideNumbers)
             showsNarratorInLibraryRows = fields.optionalFlag(.showsNarratorInLibraryRows)
             // Without reading this Mac's tables (review R3): decoding runs on
             // the main thread at every launch. A bare table name this platform
@@ -773,6 +784,8 @@ final class ConfigService: ObservableObject {
                 mirrored += sameNames(PicturePreferences.keys)
                 // Spreadsheets: whether each cell follows its column's name (FR58).
                 mirrored += sameNames([SpreadsheetPreferences.namesColumns.key, LibraryRowPreferences.showsNarrator.key])
+                // Documents: whether their headers and footers (DR16) and their comments (DR15) are read.
+                mirrored += sameNames(MarginReading.switches.map(\.key))
                 // Braille (FMT21): the table braille files are read and written with.
                 // And the braille file characters a BRF or BRL file is imported in (braillecodes).
                 mirrored += sameNames(["brailleTable", "brailleFileCode"])
@@ -853,10 +866,13 @@ final class ConfigService: ObservableObject {
             ///   library has followed the Spreadsheets switch
             ///   (`SpreadsheetPreferences.progress`, FR58): state, not a
             ///   setting.
+            /// - `documentReadingProgress`: the same for the Documents
+            ///   switches (`DocumentPreferences.progress`, DR15, DR16).
             static let localStoreKeys = DataDirectoryPreferences.keys
                 + [LibrarySessionLease.macIDPreference.key, "sleepTimer.lastUsedDuration", "NSQuitAlwaysKeepsWindows"]
                 + [BookTextEditor.explainedPreference.key, BookManifestEditor.explainedPreference.key]
-                + [LibraryViewModel.finishedBooksAtEndKey, BookContentMode.preference.key, SpreadsheetPreferences.progress.key]
+                + [LibraryViewModel.finishedBooksAtEndKey, BookContentMode.preference.key]
+                + [SpreadsheetPreferences.progress.key, DocumentPreferences.progress.key]
                 + [FormattedTextFollowPolicy.movesVoiceOverPreference.key, AudioOriginalPolicy.olderBooksPreference.key]
                 + [PlaybackFeedPlaces.preference.key]
                 + SyncPreferences.keys

@@ -30,7 +30,7 @@ Each is worded with what the feed's items are called, "episode" here, "article" 
   It is dimmed while the feed's episodes do not go on to another episode when one ends, which is when the pop-up button above says Stop, or says Use the global setting and the global choice is not Continue to Next Book.
   Its hint then is "Available only while this feed's episodes go on to another episode when one ends", and it keeps its choice for when they do.
   A dimmed choice is not in effect: Next in Folder and Previous in Folder then follow the global setting.
-  What the choice does is under Where the next book opens, in [Reader windows](reader-book-end.md).
+  What the choice does is under [Where the next book opens](reader-book-end.md#where-the-next-book-opens).
 - The checkbox "Skip finished episodes", checked unless you clear it, has the hint "Applies when listening goes on to another episode".
 - The checkbox "Download the next episode before this one ends", checked unless you clear it, has the hint "When 10 minutes or less are left, downloads the next episode if it is not on this Mac yet".
   It is dimmed while the feed's episodes do not go on to another episode when one ends, which is when the pop-up button says Stop, or says Use the global setting and the global choice is not Continue to Next Book.
@@ -41,7 +41,7 @@ Each is worded with what the feed's items are called, "episode" here, "article" 
 
 The episode below is the next one down the feed's list as its folder shows it, newest first, so the next older episode, and the episode above is the next newer one.
 An episode you moved into the library is passed over, since it is a book of your own library now.
-Which of the book's own choice, the feed's, and the global setting decides what happens when an episode ends, and what VoiceOver says then, are under When a book ends, in [Reader windows](reader-book-end.md).
+Which of the book's own choice, the feed's, and the global setting decides what happens when an episode ends, and what VoiceOver says then, are under [When a book ends](reader-book-end.md#when-a-book-ends).
 
 ### Skip finished episodes
 <!-- id: feeds-skip-finished; keys: finished, already played, rests at its end; src: TextMouth/Models/EndOfBookRule.swift, TextMouth/Models/ListeningOptionsWording.swift -->
@@ -70,7 +70,7 @@ A book read from the reading list never asks, since the reading list goes on to 
 <!-- id: feeds-settings-refreshing; keys: feedRefreshAtLaunch, refresh interval, feedRefreshIntervalHours, hours, Refresh All Feeds Now; src: TextMouth/Views/Feeds/FeedSettingsView.swift, TextMouth/Models/FeedSettings.swift, TextMouth/Services/Feeds/FeedRefresher.swift, TextMouth/Services/Feeds/FeedCenter.swift, TextMouth/Views/Feeds/FeedThresholdControl.swift -->
 
 Refreshing: Refresh every feed when TextMouth opens, on by default; Refresh feeds every 1 to 168 hours, 1 by default, or Only at launch and when I ask; and Refresh All Feeds Now, also in the Library menu as Refresh All Feeds, which says what came, as in "Refreshed 3 feeds: 2 new episodes."
-Each checks only the feeds you subscribe to; with every feed unsubscribed from, Refresh All Feeds says "Every feed in your library is unsubscribed, so none was checked.
+Each checks only the feeds you subscribe to; with every feed unsubscribed from, Refresh All Feeds says "Every feed is unsubscribed, so none was checked.
 Choose Resubscribe on a feed's row, or in its Feed Info, to check it again."
 
 ### Episodes and Articles

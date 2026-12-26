@@ -24,6 +24,16 @@ enum LibraryViewsSettingsWording {
         // Translators: Text of the Library tab of Settings, a list of the views the Library window offers (built-in views and the listener's own). What the list is, and where a new window opens.
         InterfaceText.line("libraryViewsSettings.orderCaption", "The View pop-up of a Library window offers these views in this order. A new window opens at the first one offered.")
     }
+    /// The phone offers commands on each row. Read their actual names
+    /// here too, even if someone has changed the interface words.
+    static var phoneVisibilityCaption: String {
+        let always = showAction(.always)
+        let applicable = showAction(.whenApplicable)
+        let hide = showAction(.hidden)
+        // Translators: Explanation below the list of Library views on iPhone. %1$@ is Show Always, %2$@ is Show When Applicable, %3$@ is Hide.
+        return InterfaceText.line("libraryViewsSettings.visibilityCaptionPhone", "\(always) offers a view even when empty. \(applicable) offers it only when it lists something. \(hide) leaves it out. The current view stays open until you choose another.")
+    }
+
     /// What the three visibilities do, and that a window keeps its view.
     static var visibilityCaption: String {
         // Translators: Text of the Library tab of Settings, a list of the views the Library window offers (built-in views and the listener's own). What the three visibilities do, and that a window keeps its view.
@@ -238,7 +248,14 @@ enum LibraryViewsSettingsWording {
         // Translators: Text of the Library tab of Settings, a list of the views the Library window offers (built-in views and the listener's own). The question Delete… asks. Placeholders in order: name.
         InterfaceText.line("libraryViewsSettings.deleteTitle", "Delete the view “\(name)”?")
     }
-    /// What the question says Delete does, and what it keeps.
+    /// Deleting the current view changes which view the phone shows,
+    /// without deleting anything the view lists.
+    static var phoneDeleteMessage: String {
+        // Translators: Confirmation on iPhone after choosing Delete on a Library view.
+        InterfaceText.line("libraryViewsSettings.deleteMessagePhone", "This deletes the view’s conditions and sort. Its books, episodes, articles, and feeds stay in the library. If this view is open, another takes its place.")
+    }
+
+    /// What the question says Delete does, and what it keeps on the Mac.
     static var deleteMessage: String {
         // Translators: Text of the Library tab of Settings, a list of the views the Library window offers (built-in views and the listener's own). What the question says Delete does, and what it keeps.
         InterfaceText.line("libraryViewsSettings.deleteMessage", "Its conditions and sort are deleted. The books, episodes, articles, and feeds it lists stay in the library, and a Library window showing it shows another view.")

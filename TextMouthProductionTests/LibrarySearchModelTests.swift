@@ -241,6 +241,340 @@ private final class OpenLog {
 /// runners that report results made up in the test from a search thread.
 @MainActor
 final class LibrarySearchModelTests: XCTestCase {
+    /// A rapid series, one slow book and the final book are all quiet.
+    func testCloudProgressNeedsBothTimeAndMoreThanOneArrival() {
+        XCTAssertFalse(LibrarySearchModel.shouldAnnounceCloudProgress(since: .seconds(9), newBooks: 50, remaining: 1))
+        XCTAssertFalse(LibrarySearchModel.shouldAnnounceCloudProgress(since: .seconds(20), newBooks: 1, remaining: 10))
+        XCTAssertTrue(LibrarySearchModel.shouldAnnounceCloudProgress(since: .seconds(10), newBooks: 2, remaining: 1))
+        XCTAssertFalse(LibrarySearchModel.shouldAnnounceCloudProgress(since: .seconds(30), newBooks: 3, remaining: 0))
+    }
+
+    /// Timing cannot raise the production transfer limit on either device.
+    func testTimingOnlySelectsSerialOrNormalSearches() {
+        let key = "TEXTMOUTH_MEASURE_CLOUD_SEARCH"
+        XCTAssertNil(LibrarySearchCloud.measurementWidth([:]))
+        XCTAssertNil(LibrarySearchCloud.measurementWidth([key: "0"]))
+        XCTAssertNil(LibrarySearchCloud.measurementWidth([key: "772"]))
+        XCTAssertEqual(LibrarySearchCloud.measurementWidth([key: "1"]), 1)
+        XCTAssertEqual(LibrarySearchCloud.measurementWidth([key: "3"]), LibrarySearchCloud.width)
+    }
+
+    /// The bytes that would be expensive or private never have to exist.
+    /// Only the manifest and the text blob can satisfy a read in this drive.
+    private func cloudFixture(
+        space: LibrarySearchTextSpace = .init(), withText: Bool = true, textExtension: String = "md",
+        sharing existing: LibrarySearchCloud? = nil
+    ) throws -> (LibrarySearchCloud, LibrarySearchCloud.Item, SyncTestDrive, String) {
+        let root = try makeSandboxDirectory("CloudSearch")
+        let package = root.appendingPathComponent("Example.tmb", isDirectory: true)
+        try FileManager.default.createDirectory(at: package, withIntermediateDirectories: true)
+        let book = LibrarySearchBook(id: UUID(), title: "Example", author: "", contentURL: package.appendingPathComponent("content.md"),
+                                     packageURL: package, isAudiobook: true)
+        let drive = existing?.access as? SyncTestDrive ?? SyncTestDrive(root: root.appendingPathComponent("Drive"))
+        let path = SyncFolder(root: drive.root, access: drive).bookFolder(book.id)
+        let bytes = Data("one needle".utf8)
+        let sample = root.appendingPathComponent("sample")
+        try bytes.write(to: sample)
+        let digest = try FileDigest.sha256(of: sample)
+        let blob = SyncNames.blobName(sha256: digest, pathExtension: textExtension)
+        let text = StoreManifest.File(path: "content.md", sha256: digest, blob: blob, role: "other", size: Int64(bytes.count))
+        let audio = StoreManifest.File(path: "example.m4b", sha256: digest, blob: digest + ".m4b", role: "content", size: 500_000_000)
+        let data = try SyncFormats.encode(StoreManifest(formatVersion: 1, bookID: book.id, files: withText ? [text, audio] : [audio]))
+        let name = StoreBackup.manifestName(for: data)
+        try drive.write(data, to: path.appendingPathComponent(name), replacing: false)
+        try drive.write(bytes, to: path.appendingPathComponent(blob), replacing: false)
+        let pointer = StorePointer(formatVersion: 1, storeID: existing?.storeID ?? UUID(), bookID: book.id, manifest: name, files: [])
+        try StoreFetch.write(pointer, in: package)
+        let version = try XCTUnwrap(book.searchPointer()?.version)
+        let store = LibrarySearchTextStore(folder: root.appendingPathComponent("Cache"), space: space)
+        let cloud = existing ?? LibrarySearchCloud(store: store, storeID: pointer.storeID, access: drive)
+        return (cloud, .init(book: book, order: 0, version: version), drive, blob)
+    }
+
+    /// Check sizes alone, then download, then expire the search file
+    /// exactly at seven days. Neither operation touches the placeholder.
+    func testOnlyTheTextArrivesAndTheUnopenedRuleCountsFromArrival() async throws {
+        let (cloud, item, drive, blob) = try cloudFixture()
+        let checked = try await cloud.process(item, checking: true)
+        XCTAssertEqual(checked.bytes, 10)
+        XCTAssertEqual(drive.readNames.count, 1)
+        _ = try await cloud.process(checked, checking: false)
+        XCTAssertEqual(drive.readNames.dropFirst().map { $0 }, [blob])
+        XCTAssertEqual(item.book.searchPointer()?.version, item.version)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: item.book.contentURL.path))
+        let file = cloud.store.url(for: item.book.id)
+        let date = try XCTUnwrap(try file.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate)
+        let due = date.addingTimeInterval(7 * SyncSpacePolicy.secondsInDay)
+        LibrarySearchCloud.expire([item.book.id], days: 7, now: due.addingTimeInterval(-1), store: cloud.store)
+        XCTAssertTrue(FileManager.default.fileExists(atPath: file.path))
+        LibrarySearchCloud.expire([item.book.id], days: 7, now: due, store: cloud.store)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: file.path))
+        XCTAssertEqual(item.book.searchPointer()?.version, item.version)
+    }
+
+    /// Turning off sync after consenting must stop later reads through a
+    /// bookmark captured for this batch, even with the manifest in hand.
+    func testLeavingSyncWithdrawsAccessToTheRemainingTexts() async throws {
+        let (cloud, item, drive, blob) = try cloudFixture()
+        let checked = try await cloud.process(item, checking: true)
+        var stopped = cloud
+        stopped.activeStoreID = { nil }
+        do {
+            _ = try await stopped.process(checked, checking: false)
+            XCTFail("A batch continued to use the old sync folder")
+        } catch {
+            let failure = LibrarySearchCloud.Failure.reason(error)
+            XCTAssertTrue(failure.stopsBatch)
+            XCTAssertEqual(LibrarySearchWording.cloudReason(failure), SyncWording.statusOff)
+        }
+        XCTAssertFalse(drive.readNames.contains(blob))
+        XCTAssertEqual(item.book.searchPointer()?.version, item.version)
+    }
+
+    /// A manifest can't substitute the original audio for a text. A
+    /// real content.md that arrives after a check wins without a fetch.
+    func testCloudSearchRejectsAudioAndDefersToANewLocalText() async throws {
+        let (bad, audio, refused, _) = try cloudFixture(textExtension: "m4b")
+        do {
+            _ = try await bad.process(audio, checking: true)
+            XCTFail("An audio blob can't be a search text")
+        } catch {
+            XCTAssertEqual(LibrarySearchCloud.Failure.reason(error), .damaged)
+        }
+        XCTAssertEqual(refused.readNames.count, 1)
+        let (cloud, item, drive, _) = try cloudFixture()
+        let checked = try await cloud.process(item, checking: true)
+        let local = Data("A local revision".utf8)
+        try local.write(to: item.book.contentURL)
+        do {
+            _ = try await cloud.process(checked, checking: false)
+            XCTFail("Local text is already present")
+        } catch {
+            XCTAssertEqual(LibrarySearchCloud.Failure.reason(error), .changed)
+        }
+        XCTAssertEqual(drive.readNames.count, 1)
+        XCTAssertEqual(try Data(contentsOf: item.book.contentURL), local)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: cloud.store.url(for: item.book.id).path))
+    }
+
+    /// A refused transfer or a book without separate text must leave
+    /// neither a partial file nor a downloaded book.
+    func testCloudTextRefusalsKeepThePackageAndCacheUntouched() async throws {
+        let reasons: [LibrarySearchCloud.Failure] = [.full, .offline, .stalled, .noText, .damaged, .busy, .missingFolder]
+        for reason in reasons {
+            let space = LibrarySearchTextSpace(freeSpace: { _ in reason == .full ? 0 : 4_000_000_000 })
+            let (cloud, item, drive, blob) = try cloudFixture(space: space, withText: reason != .noText)
+            drive.setFolderLost(reason == .missingFolder)
+            drive.setBusy(blob, reason == .busy)
+            if reason == .offline || reason == .stalled {
+                drive.setNotDownloaded(blob)
+                drive.setOffline(reason == .offline)
+            }
+            if reason == .damaged {
+                let path = SyncFolder(root: drive.root, access: drive).bookFolder(item.book.id)
+                try drive.write(Data("bad".utf8), to: path.appendingPathComponent(blob), replacing: true)
+            }
+            do {
+                let checked = try await cloud.process(item, checking: true)
+                _ = try await cloud.process(checked, checking: false)
+                XCTFail("Expected \(reason)")
+            } catch {
+                XCTAssertEqual(LibrarySearchCloud.Failure.reason(error), reason)
+            }
+            XCTAssertEqual(item.book.searchPointer()?.version, item.version)
+            XCTAssertTrue(((try? FileManager.default.contentsOfDirectory(atPath: cloud.store.folder.path)) ?? []).isEmpty)
+            XCTAssertTrue(drive.readLimits.allSatisfy { $0 == LibrarySearchCloud.wait })
+            if reason == .full || reason == .noText { XCTAssertFalse(drive.readNames.contains(blob)) }
+        }
+    }
+
+    /// Use the real search engine with a test drive, even on a host
+    /// that hasn't installed the app's search access at launch.
+    private func cloudModel(
+        _ cloud: LibrarySearchCloud, list: BookList, spoken: AnnouncementLog, runner: LibrarySearchModel.Runner? = nil
+    ) -> LibrarySearchModel {
+        let source = LibrarySearchSource(
+            shownPlace: { nil }, books: { _ in list.books },
+            currentBook: { id in list.books.first { $0.id == id } }
+        )
+        return LibrarySearchModel(
+            source: source, cloudService: { cloud },
+            runner: runner ?? LibrarySearchModel.engineRunner(store: cloud.store, preparer: nil, fileAccess: MaintenanceFileAccess.live),
+            sweep: { _ in }, debounceInterval: .zero, announce: spoken.record
+        )
+    }
+
+    /// Local hits are immediately useful. Checking sizes costs no text
+    /// transfer. A requested download adds hits in the original order,
+    /// and another query searches that text without asking the drive.
+    func testSearchCloudTextNeedsConsentAndKeepsLocalHits() async throws {
+        let (cloud, item, drive, blob) = try cloudFixture()
+        let package = try XCTUnwrap(item.book.packageURL).deletingLastPathComponent()
+        let local = LibrarySearchBook(id: UUID(), title: "Local", author: "", contentURL: package.appendingPathComponent("sample"),
+                                      packageURL: package, isAudiobook: false)
+        let wasOn = SyncActivity.isOn
+        SyncActivity.set(true)
+        defer { SyncActivity.set(wasOn) }
+        let spoken = AnnouncementLog()
+        let model = cloudModel(cloud, list: BookList([item.book, local]), spoken: spoken)
+        await searchAndWait(model)
+        XCTAssertEqual(model.groups.map(\.id), [local.id])
+        XCTAssertTrue(model.statusLine.contains("1 book in the cloud wasn't searched"))
+        XCTAssertEqual(model.cloudAction, "Check Text Sizes, 1 book")
+        XCTAssertTrue(drive.readNames.isEmpty)
+        model.includeCloudText()
+        await model.searchTask?.value
+        XCTAssertFalse(drive.readNames.contains(blob))
+        XCTAssertEqual(model.cloudAction, LibrarySearchWording.cloudAction(count: 1, bytes: 10))
+        XCTAssertEqual(spoken.messages.last, model.statusLine)
+        model.includeCloudText()
+        await model.searchTask?.value
+        XCTAssertEqual(model.groups.map(\.id), [item.book.id, local.id])
+        XCTAssertEqual(model.statusLine, "2 matches in 2 books")
+        XCTAssertNil(model.cloudAction)
+        XCTAssertEqual(spoken.messages.count, 5)
+        await searchAndWait(model, "one")
+        XCTAssertEqual(model.groups.count, 2)
+        XCTAssertEqual(drive.readNames.count, 2)
+    }
+
+    /// A sync can replace the pointer without changing any field of the
+    /// library row. Replace it after the engine finds the old match but
+    /// before the model can list it. No obsolete passage should be spoken.
+    func testAnotherVersionDuringTheScanDiscardsTheOldMatch() async throws {
+        let (cloud, item, _, _) = try cloudFixture()
+        let package = try XCTUnwrap(item.book.packageURL)
+        let wasOn = SyncActivity.isOn
+        SyncActivity.set(true)
+        defer { SyncActivity.set(wasOn) }
+        let spoken = AnnouncementLog()
+        let engine = LibrarySearchModel.engineRunner(store: cloud.store, preparer: nil, fileAccess: MaintenanceFileAccess.live)
+        let model = cloudModel(cloud, list: BookList([item.book]), spoken: spoken) { query, options, books, limits, cancelled, report in
+            let outcome = engine(query, options, books, limits, cancelled, report)
+            if case .finished(let tally) = outcome, tally.matches == 1 {
+                do {
+                    var pointer = try XCTUnwrap(StoreFetch.storedPointer(in: package))
+                    pointer.manifest = "replacement"
+                    try StoreFetch.write(pointer, in: package)
+                } catch { XCTFail("Could not replace the pointer: \(error)") }
+            }
+            return outcome
+        }
+        await searchAndWait(model)
+        model.includeCloudText()
+        await model.searchTask?.value
+        model.includeCloudText()
+        await model.searchTask?.value
+        XCTAssertNotEqual(item.book.searchPointer()?.version, item.version)
+        XCTAssertTrue(model.groups.isEmpty)
+        XCTAssertNil(model.cloudAction)
+        XCTAssertTrue(model.statusLine.contains(LibrarySearchWording.bookChanged))
+        XCTAssertEqual(spoken.messages.last, model.statusLine)
+    }
+
+    /// More books than transfer slots, including one with no text.
+    /// A refusal can't block the eligible books, reorder hits or change
+    /// how many bytes the button offers.
+    func testCloudBatchSearchesEveryEligibleTextInLibraryOrder() async throws {
+        let (cloud, item, drive, blob) = try cloudFixture()
+        var books = [item.book]
+        for _ in 0..<LibrarySearchCloud.width {
+            books.append(try cloudFixture(sharing: cloud).1.book)
+        }
+        let missing = try cloudFixture(withText: false, sharing: cloud).1.book
+        let wasOn = SyncActivity.isOn
+        SyncActivity.set(true)
+        defer { SyncActivity.set(wasOn) }
+        let spoken = AnnouncementLog()
+        let model = cloudModel(cloud, list: BookList([missing] + books), spoken: spoken)
+        await searchAndWait(model)
+        model.includeCloudText()
+        await model.searchTask?.value
+        XCTAssertEqual(model.cloudAction, LibrarySearchWording.cloudAction(count: books.count, bytes: Int64(books.count * 10)))
+        XCTAssertTrue(model.statusLine.contains(LibrarySearchWording.noSeparateText))
+        model.includeCloudText()
+        await model.searchTask?.value
+        XCTAssertEqual(model.groups.map(\.id), books.map(\.id))
+        XCTAssertTrue(model.statusLine.contains(LibrarySearchWording.noSeparateText))
+        XCTAssertEqual(drive.readNames.filter { $0 == blob }.count, books.count)
+        XCTAssertNil(model.cloudAction)
+    }
+
+    /// Hold the second search after its download. Stop must show the
+    /// first hit, ignore the late second one, then let a retry search
+    /// what has arrived without downloading the same bytes twice.
+    func testStopDuringAnArrivalKeepsHitsAndReusesCompletedDownloads() async throws {
+        let (cloud, item, drive, blob) = try cloudFixture()
+        let second = try cloudFixture(sharing: cloud).1.book
+        let wasOn = SyncActivity.isOn
+        SyncActivity.set(true)
+        defer { SyncActivity.set(wasOn) }
+        let engine = LibrarySearchModel.engineRunner(store: cloud.store, preparer: nil, fileAccess: MaintenanceFileAccess.live)
+        let log = RunLog()
+        let list = BookList([item.book, second])
+        let model = cloudModel(cloud, list: list, spoken: AnnouncementLog()) { query, options, books, limits, cancelled, report in
+            let outcome = engine(query, options, books, limits, cancelled, report)
+            if books.count == 1 {
+                log.record(query: query, options: options, books: books, limits: limits)
+                if log.calls.count == 2 { log.recordCancellation(waitOnSearchThread(cancelled)) }
+            }
+            return outcome
+        }
+        await searchAndWait(model)
+        model.includeCloudText()
+        await model.searchTask?.value
+        model.includeCloudText()
+        let running = model.searchTask
+        let stillSearching = await eventually { log.calls.count == 2 && model.groups.count == 1 }
+        model.stopSearch()
+        await running?.value
+        XCTAssertTrue(stillSearching)
+        XCTAssertEqual(log.cancellations, [true])
+        XCTAssertEqual(model.groups.map(\.id), log.calls.first?.bookIDs)
+        XCTAssertTrue(model.statusLine.contains(LibrarySearchWording.cloudStopped))
+        model.includeCloudText()
+        await model.searchTask?.value
+        XCTAssertEqual(model.groups.map(\.id), list.books.map(\.id))
+        XCTAssertEqual(drive.readNames.filter { $0 == blob }.count, 2)
+    }
+
+    /// A cancelled check, a backgrounded phone and a deletion before
+    /// transfer cannot start or restart a download without permission.
+    func testStopLeaveAndDeletedBookDuringCloudSearch() async throws {
+        let (cloud, item, drive, blob) = try cloudFixture()
+        let wasOn = SyncActivity.isOn
+        SyncActivity.set(true)
+        defer { SyncActivity.set(wasOn) }
+        let spoken = AnnouncementLog()
+        let list = BookList([item.book])
+        let model = cloudModel(cloud, list: list, spoken: spoken)
+        await searchAndWait(model)
+        model.includeCloudText()
+        XCTAssertEqual(model.stopTitle, "Cancel")
+        let cancelled = model.searchTask
+        model.stopSearch()
+        await cancelled?.value
+        XCTAssertTrue(model.statusLine.contains(LibrarySearchWording.cloudStopped))
+        XCTAssertTrue(drive.readNames.isEmpty)
+        model.includeCloudText()
+        await model.searchTask?.value
+        model.includeCloudText()
+        let closing = model.searchTask
+        let before = spoken.messages.count
+        model.screenClosed()
+        await closing?.value
+        XCTAssertEqual(spoken.messages.count, before)
+        model.screenOpened()
+        XCTAssertEqual(spoken.messages.last, model.statusLine)
+        XCTAssertNil(model.searchTask)
+        list.books = []
+        model.includeCloudText()
+        await model.searchTask?.value
+        XCTAssertTrue(model.statusLine.contains(LibrarySearchWording.bookChanged))
+        XCTAssertFalse(drive.readNames.contains(blob))
+        XCTAssertTrue(model.groups.isEmpty)
+    }
+
     /// Keeps tests fast; tests about debouncing itself choose their own.
     private let quickDebounce: Duration = .milliseconds(10)
 
@@ -1404,6 +1738,11 @@ final class LibrarySearchModelTests: XCTestCase {
 
         XCTAssertEqual(text(inCloud: 1), "5 matches in 2 books; 1 book in the cloud wasn't searched")
         XCTAssertEqual(text(inCloud: 3), "5 matches in 2 books; 3 books in the cloud weren't searched")
+        var protected = found
+        protected.booksLocked = 2
+        XCTAssertEqual(text(tally: protected), "5 matches in 2 books; 2 books with a password weren't searched")
+        protected.booksLocked = 1
+        XCTAssertEqual(text(tally: protected), "5 matches in 2 books; 1 book with a password wasn't searched")
         XCTAssertEqual(text(unreadable: 1), "5 matches in 2 books; 1 book couldn't be read")
         XCTAssertEqual(text(unreadable: 2), "5 matches in 2 books; 2 books couldn't be read")
         XCTAssertEqual(

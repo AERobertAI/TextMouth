@@ -274,6 +274,7 @@ The feed downloads' progress (FR10's feed half): what each Library window's feed
   It deletes under these limits:
   - A book in `FeedLibraryHost.feedBooksInUse` waits for the next pass.
     This covers open readers, exports, transcription, Edit Text and audio conversion, from the queue through cleanup (`OggConversionProgress.pendingBookIDs`).
+    It covers a transcript being changed too: Clean Up, its Undo, and Delete (`TranscriptStore.rewriting`), and Attach Transcript (`TranscriptAttachments.bookIDs`, B293).
     After a day the iPhone can close a finished reader behind the Library (`closeFinishedReader`, B206), only if nothing remains to hear and no other work holds the book.
     Both rules check again after reading cloud state and report busy books in `inUseBookIDs`.
   - never while the library's index is being recovered, never a download made before FR11 that has not moved into its feed's folder,

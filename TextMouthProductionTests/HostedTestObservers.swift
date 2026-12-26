@@ -9,6 +9,7 @@ import XCTest
 final class TextMouthTestBundle: NSObject {
     override init() {
         super.init()
+        XCTestObservationCenter.shared.addTestObserver(SheetAnswerReset.shared)
         XCTestObservationCenter.shared.addTestObserver(ConfigSaveFlush.shared)
         XCTestObservationCenter.shared.addTestObserver(SharedLibraryReset.shared)
         XCTestObservationCenter.shared.addTestObserver(ReaderWindowLeakCheck.shared)
@@ -53,6 +54,23 @@ final class MainLoopTicks: NSObject, XCTestObservation, @unchecked Sendable {
 
     func testBundleDidFinish(_ testBundle: Bundle) {
         timer.cancel()
+    }
+}
+
+/// A sheet's delayed work ends with the test that closed it (B319).
+/// XCTest calls these hooks on the main thread, including after an async test.
+final class SheetAnswerReset: NSObject, XCTestObservation, @unchecked Sendable {
+    static let shared = SheetAnswerReset()
+    /// Proves the bundle registered this observer before the first test.
+    private(set) var sawBundleStart = false
+
+    func testBundleWillStart(_ testBundle: Bundle) {
+        sawBundleStart = true
+    }
+
+    func testCaseDidFinish(_ testCase: XCTestCase) {
+        guard Thread.isMainThread else { return }
+        MainActor.assumeIsolated { VoiceOverAnnouncer.cancelPendingSheetWork() }
     }
 }
 

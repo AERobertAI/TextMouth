@@ -177,7 +177,7 @@ final class PhoneImportCopier: ObservableObject {
         // Each volume of an archive is told of with its first (B281).
         library.importEnded = { [weak self] sources, books in
             guard let self else { return [] }
-            let files = sources.map { sentFiles.ended($0, cameIn: books != nil) }
+            let files = sources.map { sentFiles.ended($0, wholeIn: books) }
             guard let books else { return sentFiles.stillHere(files.compactMap { $0 }) }
             if let source = sources.first, files.first != .some(nil) {
                 PhoneImportRecord.noteWhole(
@@ -490,21 +490,23 @@ final class PhoneImportCopier: ObservableObject {
         _ copies: [URL], protected: [ImportPasswordRequest.File], to destination: Destination,
         into library: LibraryViewModel, starting: @escaping @MainActor () -> Void
     ) {
-        let proceed: @MainActor () -> Void = { [weak library] in
+        let proceed: @MainActor (ImportPasswordAsking) -> Void = { [weak library] passwords in
             guard let library else { return }
             starting()
             switch destination {
             // A question can wait for hours. A book started meanwhile,
             // as from the headphones, plays on like one that was playing.
             case .opened(.importAndOpen) where !library.importProgress.isBookPlaying():
-                library.importAndOpenFiles(urls: copies, from: nil, askingForPasswords: false)
+                library.importAndOpenFiles(urls: copies, from: nil, passwords: passwords)
             case .opened:
-                importWithoutOpening(copies, into: library, for: nil)
+                importWithoutOpening(copies, into: library, for: nil, passwords: passwords)
             case .library(let request):
-                importWithoutOpening(copies, into: library, for: request)
+                importWithoutOpening(copies, into: library, for: request, passwords: passwords)
             }
         }
-        if !library.askForPasswords(of: protected, proceed: proceed) { proceed() }
+        // Asked before only about one protected file (`protectedFiles`):
+        // what else comes in locked is asked about once it is in (FU10).
+        if !library.askForPasswords(of: protected, proceed: { proceed(.never) }) { proceed(.atEnd) }
     }
 
     /// Import the picker's copies without opening a reader. Keep the sheet's
@@ -512,7 +514,10 @@ final class PhoneImportCopier: ObservableObject {
     /// sent by another app has no request and goes to Library Root alone.
     /// `copies` are scratch copies this copier made itself, swept once the
     /// import is over, so they skip "After Importing a Book" (B43).
-    private static func importWithoutOpening(_ copies: [URL], into library: LibraryViewModel, for request: PhoneAddToLibraryRequest?) {
+    private static func importWithoutOpening(
+        _ copies: [URL], into library: LibraryViewModel, for request: PhoneAddToLibraryRequest?,
+        passwords: ImportPasswordAsking
+    ) {
         let folderPath = request?.folderPath ?? ""
         let addingToReadingList = request?.addsToReadingList ?? false
         let packages = copies.filter(FileImportService.isBookPackage)
@@ -527,7 +532,7 @@ final class PhoneImportCopier: ObservableObject {
                 urls: others,
                 toFolder: folderPath,
                 addingToReadingList: addingToReadingList,
-                askingForPasswords: false,
+                passwords: passwords,
                 applyingAfterImportingBehavior: false
             )
         }
@@ -660,7 +665,11 @@ final class PhoneImportCopier: ObservableObject {
     /// files that stay because of Cancel Import or of a question cancelled,
     /// which no alert told of.
     private func sweep() {
-        guard let (whole, untold) = sentFiles.settle(saving: { LibraryPersistenceService.saveAndWait(library.library) }) else { return }
+        guard let (whole, untold) = sentFiles.settle(
+            stillListed: { library.bookByID($0) != nil },
+            importedPaths: Set(library.library.books.compactMap(\.sourceFilePath)),
+            saving: { LibraryPersistenceService.saveAndWait(library.library) }
+        ) else { return }
         let manager = FileManager.default
         try? manager.removeItem(at: Self.recordFile)
         let scratchRoot = PhoneImportCopyPlan.scratchRoot(in: manager.temporaryDirectory)

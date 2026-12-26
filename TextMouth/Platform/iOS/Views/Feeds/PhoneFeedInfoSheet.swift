@@ -52,8 +52,8 @@ struct PhoneFeedInfoSheet: View {
     let onResubscribe: () -> Void
     /// Asks for the Delete Feed question's words for the feed.
     let deleteFeedConfirmation: () -> FeedConfirmation?
-    /// Deletes the feed, once confirmed, which closes the sheet.
-    let onDeleteFeed: () -> Void
+    /// Deletes the feed as the question given said, once confirmed, which closes the sheet.
+    let onDeleteFeed: (FeedConfirmation) -> Void
     /// Closes the sheet.
     let onDone: @MainActor () -> Void
 
@@ -74,7 +74,7 @@ struct PhoneFeedInfoSheet: View {
         onUnsubscribe: @escaping (FeedConfirmation) -> Void,
         onResubscribe: @escaping () -> Void,
         deleteFeedConfirmation: @escaping () -> FeedConfirmation?,
-        onDeleteFeed: @escaping () -> Void,
+        onDeleteFeed: @escaping (FeedConfirmation) -> Void,
         onDone: @escaping @MainActor () -> Void
     ) {
         _model = ObservedObject(wrappedValue: model)
@@ -351,7 +351,7 @@ struct PhoneFeedInfoSheet: View {
         case .unsubscribe:
             onUnsubscribe(asked)
         case .deleteFeed:
-            onDeleteFeed()
+            onDeleteFeed(asked)
         case .deleteItem, .deleteDownload:
             break
         }

@@ -176,6 +176,8 @@ struct WordDocumentBuilder {
     /// index of the paragraph that ends the section before it; nil leaves out
     /// the modifier.
     var sectionBreaks: [(endingParagraph: Int, nextKind: Int?)] = []
+    /// The sections whose first page has its own header and footer (`sprmSFTitlePage`), by number.
+    var titlePageSections: Set<Int> = []
     /// Whether the text is stored one byte per character (it must then be Latin-1).
     var isCompressed = true
     /// How many pieces to split the text into; more than one stores them in
@@ -384,11 +386,13 @@ struct WordDocumentBuilder {
         sectionEnds.append(mainLength)
         var sectionTable = sectionEnds.flatMap { Self.le32($0) }
         sectionTable = Self.le32(0) + sectionTable
-        for kind in sectionKinds {
+        for (section, kind) in sectionKinds.enumerated() {
             var properties = 0xFFFF_FFFF
-            if let kind {
+            let modifiers = (kind.map { Self.modifier(WordSprm.sectionBreakKind, $0) } ?? [])
+                + (titlePageSections.contains(section) ? Self.modifier(WordSprm.titlePage, 1) : [])
+            if !modifiers.isEmpty {
                 properties = word.count
-                word += Self.le16(3) + Self.le16(WordSprm.sectionBreakKind) + [UInt8(kind)]
+                word += Self.le16(modifiers.count) + modifiers
             }
             sectionTable += Self.le16(0) + Self.le32(properties) + Self.le16(0) + Self.le32(0)
         }

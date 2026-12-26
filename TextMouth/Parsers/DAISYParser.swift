@@ -92,6 +92,9 @@ package protocol DAISYFileProvider {
     func listFiles() -> [String]
     /// Read the contents of a file at the given relative path
     func readFile(at path: String) throws -> Data
+    /// Identify a possible loose XML book among the package's files.
+    /// An archive can stop decompressing as soon as it has the prefix.
+    func xmlRootKind(at path: String) throws -> XMLRootKind
     /// Copy the file at the given relative path to `destination`, where
     /// nothing is yet. DAISY audio conversion copies each audio file with it,
     /// so a provider of large files copies one a part at a time.
@@ -105,6 +108,11 @@ package protocol DAISYFileProvider {
 }
 
 extension DAISYFileProvider {
+    /// Small or in-memory providers can use their ordinary read.
+    package func xmlRootKind(at path: String) throws -> XMLRootKind {
+        XMLDocumentSniffer.rootKind(of: try readFile(at: path))
+    }
+
     /// No size is known unless a provider says it.
     package func byteCount(of path: String) -> Int64? { nil }
 
@@ -163,6 +171,11 @@ package class CachingFileProvider: DAISYFileProvider {
         try inner.readFile(at: path)
     }
 
+    /// Caching the listing must not turn a prefix read into a whole-file read.
+    package func xmlRootKind(at path: String) throws -> XMLRootKind {
+        try inner.xmlRootKind(at: path)
+    }
+
     package func copyFile(at path: String, to destination: URL) throws {
         try inner.copyFile(at: path, to: destination)
     }
@@ -209,6 +222,12 @@ package class ArchiveFileProvider: DAISYFileProvider {
     /// Count the entries in hand, including folders and links.
     package var inspection: ArchiveInspection { ArchiveInspection(entries: index.entries) }
 
+    /// The spelling used in the ZIP for the member a reference reads.
+    /// Group aliases before parsing so each document is opened once.
+    func memberPath(for reference: String) -> String? {
+        index.file(at: reference)?.path
+    }
+
     /// A provider of the files of `archive`, which an import takes for the
     /// whole book, held to the archive's sizes as `init(archive:)` says.
     /// - Parameter byFormerPaths: Whether each file goes by the name
@@ -248,6 +267,24 @@ package class ArchiveFileProvider: DAISYFileProvider {
         return try withinBounds(of: entry) {
             try ArchiveEntryReader.read(entry, in: archive, holdingToDeclaredSize: holdsToDeclaredSizes).data
         }
+    }
+
+    /// A loose XML book is identified by its start. Stop there even for a
+    /// large compressed document. This only identifies the file, leaving the
+    /// usual bounds and integrity checks in place when a reader takes it.
+    package func xmlRootKind(at path: String) throws -> XMLRootKind {
+        struct PrefixComplete: Error {}
+        let limit = XMLDocumentSniffer.scanLength
+        var prefix = Data()
+        do {
+            _ = try ArchiveEntryReader.stream(entry(at: path), in: archive) { chunk in
+                prefix.append(chunk.prefix(limit - prefix.count))
+                if prefix.count == limit { throw PrefixComplete() }
+            }
+        } catch is PrefixComplete {
+            // The entry has more data than the sniffer needs.
+        }
+        return XMLDocumentSniffer.rootKind(of: prefix)
     }
 
     /// Copy the file at `path` to `destination` a megabyte at a time, so an
@@ -745,6 +782,26 @@ package enum DAISYParser {
         return allMarkdown.joined(separator: "\n\n")
     }
 
+    /// DTBooks in archive order that the DAISY 3 reader leaves out (B261).
+    /// Without a package, or with no declared text, it reads only the
+    /// first one. Several declared files can be chapters of the same book.
+    /// DAISY 2.02 follows references from its navigation file instead.
+    package static func unselectedDTBooks(
+        _ paths: [String], entry: String, in provider: DAISYFileProvider
+    ) -> Set<String> {
+        guard paths.count > 1 else { return [] }
+        if entry.isEmpty { return Set(paths.dropFirst()) }
+        guard entry.lowercased().hasSuffix(".opf") else { return [] }
+        guard let opf = try? DAISYOPFParser(path: entry, in: provider).parse(),
+              let selected = try? orderedDTBookPaths(of: opf, opfPath: entry, in: provider, orderingBySMIL: false) else {
+            // Without the list we cannot safely let the archive go.
+            return Set(paths)
+        }
+        if selected.isEmpty { return Set(paths.dropFirst()) }
+        let archive = provider as? ArchiveFileProvider
+        return Set(paths).subtracting(selected.map { archive?.memberPath(for: $0) ?? $0 })
+    }
+
     /// The DTBook content files of a DAISY 3 package, in one fixed reading
     /// order that is the same on every launch (the order pages are numbered
     /// through, so a changing order would relabel them from one launch to the next):
@@ -755,10 +812,12 @@ package enum DAISYParser {
     ///    document order. A SMIL file that is missing or damaged only orders
     ///    nothing: the files it would have pointed at come last;
     /// 3. else the manifest's document order, never a dictionary's.
+    /// - Parameter orderingBySMIL: False when only membership matters,
+    ///   to avoid opening every timing file again after an import.
     /// - Returns: The paths, empty when the manifest holds no DTBook file.
     /// - Throws: `ImportCancelled`, and no other error.
     private static func orderedDTBookPaths(
-        of opfResult: DAISYOPFResult, opfPath: String, in provider: DAISYFileProvider
+        of opfResult: DAISYOPFResult, opfPath: String, in provider: DAISYFileProvider, orderingBySMIL: Bool = true
     ) throws -> [String] {
         let opfDir = (opfPath as NSString).deletingLastPathComponent
 
@@ -783,7 +842,7 @@ package enum DAISYParser {
         // 3. The manifest's DTBook files in document order.
         let manifestDTBooks = opfResult.manifestOrder.compactMap { opfResult.manifest[$0] }.filter(isDTBook)
         // One file has no order to find, so no SMIL file is read for it.
-        guard manifestDTBooks.count > 1 else { return manifestDTBooks.map(path(of:)) }
+        guard orderingBySMIL, manifestDTBooks.count > 1 else { return manifestDTBooks.map(path(of:)) }
 
         // 2. The order the spine's SMIL files point at them.
         var itemsByKey: [String: DAISYManifestItem] = [:]

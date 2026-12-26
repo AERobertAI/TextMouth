@@ -315,6 +315,31 @@ final class SyncSharedValueTests: XCTestCase {
         XCTAssertEqual(application.sharedValueUpdates, [SyncSharedValueUpdate(bookID: plain.id, name: "tableReading", value: .string("commas"))])
     }
 
+    /// What is read of a document's margins travels the same way (DR15, DR16): a document read with its
+    /// headers projects it, one that records nothing projects nothing, a reading this TextMouth does not
+    /// know is no reading, and a device that holds the document is handed the other's to read it again
+    /// with. A book of a format without any is never read again for it.
+    func testWhatIsReadOfADocumentsMarginsTravels() {
+        var headed = Fixtures.book(format: .docx)
+        headed.marginReading = .headersAndFooters
+        let plain = Fixtures.book(format: .docx)
+        let key = SyncKey.bookValue(headed.id, name: "marginReading")
+        let projection = SyncProjection.of(Fixtures.library(books: [headed, plain]), contents: [:])
+        XCTAssertEqual(projection.values[key], .string("headersAndFooters"))
+        XCTAssertNil(projection.values[.bookValue(plain.id, name: "marginReading")])
+
+        XCTAssertEqual(BookSharedValues.marginReading.reread(.string("both")), .marginReading(.both))
+        XCTAssertNil(BookSharedValues.marginReading.reread(.string("aLaterReading")))
+        XCTAssertFalse(BookSharedValues.marginReading.isUsableHere(.string("aLaterReading")))
+        XCTAssertTrue(TextRereadChoice.marginReading(.both).fits(plain))
+        XCTAssertFalse(TextRereadChoice.marginReading(.both).fits(Fixtures.book(format: .pdf)))
+        XCTAssertFalse(TextRereadChoice.marginReading(.both).isOffered(to: plain), "Book Information offers no such choice")
+
+        let winners = Fixtures.registers(Fixtures.presence(of: plain, wall: 1) + [Fixtures.entry(.bookValue(plain.id, name: "marginReading"), .string("both"), wall: 5)])
+        let application = SyncMerge.apply(winners, to: Fixtures.library(books: [plain]), voices: nil, held: [plain.id: Fixtures.content(of: plain)])
+        XCTAssertEqual(application.sharedValueUpdates, [SyncSharedValueUpdate(bookID: plain.id, name: "marginReading", value: .string("both"))])
+    }
+
     // MARK: - Two devices
 
     /// Both devices choose for one book while apart: the later choice wins on both, and the device

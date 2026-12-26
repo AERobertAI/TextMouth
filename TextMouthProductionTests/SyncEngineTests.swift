@@ -454,8 +454,7 @@ final class SyncEngineTests: XCTestCase {
         XCTAssertEqual(before?.value, .bool(true))
         let next = await reopened.application(for: recovered, voices: nil)
         XCTAssertTrue(next.addedBookIDs.isEmpty)
-        await reopened.confirmHeldRemovals()
-        let sent = try await reopened.record(library: recovered, removalIDs: files.removalIDs())
+        let sent = try await reopened.record(library: recovered, removalIDs: files.removalIDs(), confirming: waiting.heldKeys)
         XCTAssertEqual(sent.heldRemovals, 0)
         XCTAssertTrue(try files.removalIDs().isEmpty)
         let registers = files.loadRegisters()
@@ -473,7 +472,7 @@ final class SyncEngineTests: XCTestCase {
         let first = try SyncEngine(local: files, identity: identity(), now: { Date(timeIntervalSince1970: 100) })
         try await first.record(library: library, removalIDs: [])
 
-        library.edit(gone.id) { $0.title = "Corrected" }
+        library.edit(gone.id) { $0.applyMetadataEdit(Book.MetadataEdit(opened: [:], saved: [.title: "Corrected"])) }
         let before = try files.removalIDs()
         try files.removing(gone.id, at: Date(timeIntervalSince1970: 200)) {}
         let engine = try SyncEngine(local: files, identity: identity(), now: { Date(timeIntervalSince1970: 300) })
@@ -507,7 +506,7 @@ final class SyncEngineTests: XCTestCase {
         let recovered = await second.entry(for: .book(book.id, .presence))
         XCTAssertEqual(recovered?.value, .bool(true))
         var edited = full
-        edited.edit(book.id) { $0.title = "Corrected" }
+        edited.edit(book.id) { $0.applyMetadataEdit(Book.MetadataEdit(opened: [:], saved: [.title: "Corrected"])) }
         try await second.record(library: edited, removalIDs: files.removalIDs())
 
         try leftover.write(to: receipt)
@@ -555,8 +554,7 @@ final class SyncEngineTests: XCTestCase {
         let engine = try SyncEngine(local: files, identity: identity(), now: { Date(timeIntervalSince1970: 400) })
         let held = try await engine.record(library: Library(), removalIDs: files.removalIDs())
         XCTAssertEqual(held.heldRemovals, books.count)
-        await engine.confirmHeldRemovals()
-        try await engine.record(library: Library(), removalIDs: files.removalIDs())
+        try await engine.record(library: Library(), removalIDs: files.removalIDs(), confirming: held.heldKeys)
 
         let meanwhile = SyncTestFixtures.entry(.book(books[0].id, .title), .string("Corrected"), wall: 300_000, device: "b")
         let presence = await engine.entry(for: .book(books[0].id, .presence))
@@ -625,8 +623,7 @@ final class SyncEngineTests: XCTestCase {
         let still = await engine.entry(for: .feed(first.id, .presence))
         XCTAssertEqual(still?.value, .bool(true), "nothing was sent")
         // Sync Now confirms them.
-        await engine.confirmHeldRemovals()
-        let sent = try await engine.record(library: library, feeds: [])
+        let sent = try await engine.record(library: library, feeds: [], confirming: emptied.heldKeys)
         XCTAssertEqual(sent.heldFeedRemovals, 0)
         XCTAssertEqual(sent.recorded, 6)
     }
@@ -659,27 +656,27 @@ final class SyncEngineTests: XCTestCase {
         let held = try await engine.record(library: SyncTestFixtures.library())
         XCTAssertEqual(held.heldRemovals, 6)
 
-        await engine.confirmHeldRemovals()
-        let sent = try await engine.record(library: SyncTestFixtures.library())
+        let sent = try await engine.record(library: SyncTestFixtures.library(), confirming: held.heldKeys)
         XCTAssertEqual(sent.heldRemovals, 0)
         XCTAssertEqual(sent.recorded, 6, "the confirmed removals were sent")
 
-        // Another mass removal, not the one confirmed, is held although the confirmation is still in force.
+        // Even a queued request with the old confirmation can't send a different batch.
         _ = try await engine.record(library: SyncTestFixtures.library(books: second))
-        let other = try await engine.record(library: SyncTestFixtures.library())
+        let other = try await engine.record(library: SyncTestFixtures.library(), confirming: held.heldKeys)
         XCTAssertEqual(other.heldRemovals, 6, "a removal that was not held when Sync Now was pressed is held again")
     }
 
-    /// The confirmation ends with its run: after it is cleared the same removals are held again.
+    /// Confirming a batch once doesn't confirm a second removal of the very same books.
     func testAConfirmationEndsWithItsRun() async throws {
         let sandbox = try makeSandboxDirectory("sync-engine-confirm-ends")
         let engine = try SyncEngine(local: local(sandbox, "a"), identity: identity())
         let books = (0..<6).map { _ in SyncTestFixtures.book() }
         _ = try await engine.record(library: SyncTestFixtures.library(books: books))
         try await engine.settleLaunch(library: SyncTestFixtures.library(books: books))
-        _ = try await engine.record(library: SyncTestFixtures.library())
-        await engine.confirmHeldRemovals()
-        await engine.clearConfirmation()
+        let held = try await engine.record(library: SyncTestFixtures.library())
+        let sent = try await engine.record(library: SyncTestFixtures.library(), confirming: held.heldKeys)
+        XCTAssertEqual(sent.heldRemovals, 0)
+        _ = try await engine.record(library: SyncTestFixtures.library(books: books))
         let again = try await engine.record(library: SyncTestFixtures.library())
         XCTAssertEqual(again.heldRemovals, 6, "the run ended; nothing is confirmed any more")
         XCTAssertEqual(again.recorded, 0)

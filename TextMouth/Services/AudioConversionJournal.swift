@@ -1,4 +1,5 @@
 import Foundation
+import TextMouthArchives
 import TextMouthBase
 import TextMouthParsers
 
@@ -15,17 +16,45 @@ import TextMouthParsers
 /// Nothing in the package tells such a file from one the listener put there,
 /// so the next launch goes by this note
 /// (`LibraryViewModel.settleStoppedConversions(access:)`): a file counts as
-/// TextMouth's own only while its size and its time, to the nanosecond, are
-/// those of the file TextMouth wrote.
+/// TextMouth's own only while its identity, size and modification time
+/// match the file TextMouth wrote.
 struct AudioConversionJournal: Sendable {
+    /// A conversion may read two files for one track. Both have to be
+    /// the same when we retire them, even if a correction first appeared
+    /// after the conversion and has the expected name.
+    struct Source: Equatable, Sendable {
+        let audio: OriginalFileStamp
+        let correction: OriginalFileStamp?
+
+        /// An unreadable file is never proof that a source is unchanged.
+        init?(of url: URL) {
+            guard let audio = OriginalFileStamp(of: url) else { return nil }
+            self.audio = audio
+            if let companion = OwnAudioConverter.companion(of: url) {
+                guard let correction = OriginalFileStamp(of: companion) else { return nil }
+                self.correction = correction
+            } else {
+                correction = nil
+            }
+        }
+    }
+
     /// One file of the book, and the one made from it.
     struct File: Codable, Equatable, Sendable {
         /// The source's path from the folder of the book's audio.
         var source: String
         /// The source as it was converted.
         var sourceStamp: FileStamp
+        /// An unrelated file can take the source's place with the same stamp.
+        var sourceIdentity: FileIdentity?
+        /// A WavPack correction is moved with its track. Identify it too.
+        var correction: OriginalFileStamp?
         /// The converted file, whose stamp its new name leaves as it is.
         var convertedStamp: FileStamp
+        /// Renaming a track keeps its device and inode. A file already
+        /// there can have the same size and date, even with different
+        /// sound. Older notes lack this proof and leave both files alone.
+        var convertedIdentity: FileIdentity?
     }
 
     /// The note, as it is kept in JSON.
@@ -54,12 +83,16 @@ struct AudioConversionJournal: Sendable {
         for bookID: UUID,
         _ conversions: [ImportAudioConverter.Conversion],
         in base: URL,
+        sources: [URL: Source] = [:],
         folder: URL = MachineLocalPaths.conversionJournals
     ) -> AudioConversionJournal? {
         let files = conversions.compactMap { conversion -> File? in
-            guard let source = FileStamp(of: conversion.source), let converted = FileStamp(of: conversion.converted) else { return nil }
+            guard let source = sources[conversion.source] ?? Source(of: conversion.source),
+                  let converted = OriginalFileStamp(of: conversion.converted) else { return nil }
             return File(
-                source: AudioBookParser.relativeName(of: conversion.source, in: base), sourceStamp: source, convertedStamp: converted
+                source: AudioBookParser.relativeName(of: conversion.source, in: base),
+                sourceStamp: source.audio.stamp, sourceIdentity: source.audio.identity, correction: source.correction,
+                convertedStamp: converted.stamp, convertedIdentity: converted.identity
             )
         }
         let url = folder.appendingPathComponent(UUID().uuidString).appendingPathExtension("json")
@@ -83,15 +116,9 @@ struct AudioConversionJournal: Sendable {
     /// lock is taken as the file is opened or made, so no moment lies between.
     ///
     /// An iPhone runs one TextMouth, which converts one book after another, so
-    /// nothing needs the lock there. iOS also ends an app that holds a file's
-    /// lock while it is suspended, as Apple's page on exit code 0xdead10cc has it.
+    /// nothing needs the lock there (`FileLocks`).
     private static func lock(_ url: URL, creating: Bool = false) -> FileHandle? {
-        #if os(macOS)
-        let alone = O_EXLOCK | O_NONBLOCK
-        #else
-        let alone: Int32 = 0
-        #endif
-        let descriptor = open(url.path, O_RDWR | O_CLOEXEC | alone | (creating ? O_CREAT | O_EXCL : 0), 0o600)
+        let descriptor = open(url.path, O_RDWR | O_CLOEXEC | FileLocks.openFlags | (creating ? O_CREAT | O_EXCL : 0), 0o600)
         return descriptor < 0 ? nil : FileHandle(fileDescriptor: descriptor, closeOnDealloc: true)
     }
 
@@ -123,8 +150,13 @@ struct AudioConversionJournal: Sendable {
     private func pairs(in base: URL) -> [ImportAudioConverter.Conversion] {
         record.files.compactMap { file in
             let source = base.appendingPathComponent(file.source)
-            guard FileStamp(of: source) == file.sourceStamp,
-                  let converted = Self.convertedFile(beside: source, file.convertedStamp) else { return nil }
+            // The note may be read after a restart, which can give the
+            // volume another device number: each file is known by its inode.
+            guard let now = Source(of: source), Self.isNoted(now.correction, as: file.correction),
+                  let noted = file.sourceIdentity, now.audio.identity.isSameFile(asNoted: noted),
+                  now.audio.stamp == file.sourceStamp,
+                  let identity = file.convertedIdentity,
+                  let converted = Self.convertedFile(beside: source, file.convertedStamp, identity: identity) else { return nil }
             return ImportAudioConverter.Conversion(
                 source: source, converted: converted, duration: 0, secondsTaken: 0,
                 bytesBefore: file.sourceStamp.byteCount, bytesAfter: file.convertedStamp.byteCount, bitRate: nil
@@ -132,19 +164,35 @@ struct AudioConversionJournal: Sendable {
         }
     }
 
-    /// The file beside `source` that has the stamp `stamp` under one of the
+    /// The file beside `source` with the noted identity and stamp under one of the
     /// names its converted file can have taken
     /// (`ImportAudioConverter.givingFinalName(_:)`): "03.m4a", or, when others
     /// had that and the next, "03 2.m4a", "03 3.m4a", ….
-    private static func convertedFile(beside source: URL, _ stamp: FileStamp) -> URL? {
+    private static func convertedFile(beside source: URL, _ stamp: FileStamp, identity: FileIdentity) -> URL? {
         let stem = source.deletingPathExtension().lastPathComponent
         var number = 1
         while true {
             let name = ImportAudioConverter.candidateName(stem: stem, number: number)
             let file = source.deletingLastPathComponent().appendingPathComponent(name)
-            guard let found = FileStamp(of: file) else { return nil }
-            if found == stamp { return file }
+            guard let found = OriginalFileStamp(of: file) else { return nil }
+            if found.stamp == stamp, found.identity.isSameFile(asNoted: identity) { return file }
             number += 1
+        }
+    }
+
+    /// Whether the correction file beside a source now is the one the note
+    /// has (`OriginalFileStamp.isSameFile(asNoted:)`), or there is none now.
+    /// One that came since, where none was noted, isn't the conversion's.
+    ///
+    /// One that went since is no change of the track: a correction goes
+    /// before its track does (`ImportAudioConverter.removeSources(of:)`,
+    /// `keepSources(of:from:inPackage:)`), so a stop between the two leaves
+    /// the track without it, and nothing is there for settling to lose.
+    private static func isNoted(_ now: OriginalFileStamp?, as noted: OriginalFileStamp?) -> Bool {
+        switch (now, noted) {
+        case (nil, _): return true
+        case let (now?, noted?): return now.isSameFile(asNoted: noted)
+        case (_?, nil): return false
         }
     }
 
@@ -166,7 +214,8 @@ struct AudioConversionJournal: Sendable {
         let package = book.tmbDirectory
         let isFolder = try book.bookFileURL.resourceValues(forKeys: [.isDirectoryKey]).isDirectory == true
         let base = isFolder ? book.bookFileURL : book.bookFileURL.deletingLastPathComponent()
-        let index = try recorded(package, access).contentIndex
+        let saved = try recorded(package, access)
+        let index = saved.contentIndex
         if isFolder, index == nil { throw CocoaError(.fileReadCorruptFile) }
 
         /// Whether the book plays the file at `url`.
@@ -182,13 +231,15 @@ struct AudioConversionJournal: Sendable {
             guard try ImportAudioConverter.renameTracks(of: strays.map(\.reversed), inManifestOf: base, bookID: book.id) else {
                 throw CocoaError(.fileReadCorruptFile)
             }
-        } else if let stray = strays.first {
-            // The record is written before library.json, which the row is from.
-            if try recorded(package, access).metadata.originalFileName == stray.converted.lastPathComponent {
+        } else if !isFolder, let unused = strays.first?.converted ?? replaced.first?.source {
+            // Either write can fail. The library may still name the source
+            // when the record advanced, or the record may be the one behind.
+            // Both must name the file that will stay in place.
+            if saved.metadata.originalFileName == unused.lastPathComponent {
                 LibraryPersistenceService.saveBookInfo(for: book)
                 LibraryPersistenceService.writePendingBookInfoNow(bookID: book.id)
             }
-            guard try recorded(package, access).metadata.originalFileName != stray.converted.lastPathComponent else {
+            guard try recorded(package, access).metadata.originalFileName == book.bookFileURL.lastPathComponent else {
                 throw CocoaError(.fileWriteUnknown)
             }
         }

@@ -176,6 +176,117 @@ final class TranscriptEditTests: XCTestCase {
         }
     }
 
+    /// An older cache gains comments on its next edit, including a paragraph
+    /// the editor split off. The session and the next open both accept the
+    /// new fingerprint. A marker typed by hand cannot retime the speech.
+    func testEditingAnUnmarkedTranscriptRefreshesOnlyTheTimeLines() throws {
+        let world = try makeIntegrationWorld("Transcript paragraph edit")
+        let book = try world.makeSilentAudioBook(title: "Tickets", trackDurations: [3, 2])
+        try TranscriptStore.install(try TranscriptFixtures.transcript(of: book, sentences: TranscriptionUIScripts.twoTracks), for: book)
+        let cache = MarkdownCacheService.cacheURL(for: book)
+        let original = try String(contentsOf: cache, encoding: .utf8)
+        let plain = original.components(separatedBy: "\n").filter { !$0.hasPrefix("<!-- time: ") }.joined(separator: "\n")
+        try Data(plain.utf8).write(to: cache)
+        let baseline = try BookTextEditSessions.baseline(of: book, access: .live).get()
+        // Keep the editor's exact Markdown, including a soft line break.
+        let wrapped = replacing("Gannet wings fold", with: "**Gannet** wings\nfold", in: plain)
+        let edit = replacing(" Rope coils", with: "\n \n<!-- time: 7ms -->\nRope coils", in: wrapped)
+        try Data(edit.utf8).write(to: cache)
+        let texts = ReadingTextCache(folder: try makeSandboxDirectory("Edited transcript cache"))
+        let checked = BookTextEditSessions.check(book, against: baseline, access: .live, readingTexts: texts)
+        guard case .adopted(let taken) = checked.found else { return XCTFail("Edit refused") }
+        let formatted = replacing("Gannet wings fold", with: "**Gannet** wings\nfold", in: original)
+        let expected = replacing(" Rope coils", with: "\n \n<!-- time: 1500ms -->\nRope coils", in: formatted)
+        XCTAssertEqual(try String(contentsOf: cache, encoding: .utf8), expected)
+        XCTAssertEqual(taken.markedBytes, Data(expected.utf8))
+        let after = try XCTUnwrap(checked.baseline)
+        XCTAssertEqual(after.cache, FileFingerprint(of: cache, hasher: .md5))
+        let index = try XCTUnwrap(BookInfo.load(from: book.tmbDirectory).contentIndex)
+        XCTAssertFalse(TranscriptTextLoader.load(for: book, audioIndex: index).indexChanged)
+        guard case .unchanged = BookTextEditSessions.check(book, against: after, access: .live, readingTexts: texts).found else {
+            return XCTFail("The session mistook its own markers for an edit")
+        }
+    }
+
+    /// Losing just the closing angle bracket makes the rest of the chapter
+    /// an HTML comment. Those sentences must not be taken as deletions.
+    func testUnclosedTimeCommentKeepsTheEditAndTheOriginalSentences() async throws {
+        let world = try makeIntegrationWorld("Damaged transcript time")
+        let book = try world.makeSilentAudioBook(title: "Tickets", trackDurations: [3, 2])
+        let transcript = try TranscriptFixtures.transcript(of: book, sentences: TranscriptionUIScripts.twoTracks)
+        try TranscriptStore.install(transcript, for: book)
+        let original = try String(contentsOf: MarkdownCacheService.cacheURL(for: book), encoding: .utf8)
+        let damaged = replacing("<!-- time: 0ms -->", with: "<!-- time: 0ms --", in: original)
+        let parsed = MarkdownCacheService.parseMultiChapterMarkdown(damaged, bookTitle: book.title, bookAuthor: book.author)
+        XCTAssertEqual(parsed.chapters.first?.text, "01", "The parser alone cannot distinguish hidden words from deletions")
+
+        _ = try await saveAndCheck(
+            damaged, refusal: .failed(BookTextEditWording.transcriptUnindexable), of: book, in: world
+        )
+        XCTAssertEqual(TranscriptStore.read(from: book.tmbDirectory), .found(transcript))
+    }
+
+    /// The stamp and bytes follow a link. Exchanging its name would leave
+    /// the editor saving to a different file from the one TextMouth reads.
+    func testTimeRefreshNeverDetachesAnEditorsLink() throws {
+        let world = try makeIntegrationWorld("Linked transcript edit")
+        let book = try world.makeSilentAudioBook(title: "Tickets", trackDurations: [3, 2])
+        let cache = MarkdownCacheService.cacheURL(for: book)
+        let target = try makeSandboxDirectory("Editor").appendingPathComponent("Draft.md")
+        let edit = Data("First save".utf8)
+        try edit.write(to: target)
+        try FileManager.default.createSymbolicLink(at: cache, withDestinationURL: target)
+        let stamp = try XCTUnwrap(FileStamp(of: cache))
+        XCTAssertNil(try TranscriptStore.installTimeLines(Data("Marked".utf8), over: edit, stamped: stamp, for: book))
+        let later = Data("Next save".utf8)
+        try later.write(to: target, options: .atomic)
+        XCTAssertEqual(try Data(contentsOf: cache), later)
+    }
+
+    /// A disk may report the write failure only at the flush. The editor's
+    /// save must still be in place and the temporary bytes must go.
+    func testTimeRefreshChecksTheStagedWriteBeforeExchangingFiles() throws {
+        let world = try makeIntegrationWorld("Time refresh out of space")
+        let book = try world.makeSilentAudioBook(title: "Tickets", trackDurations: [3, 2])
+        let cache = MarkdownCacheService.cacheURL(for: book)
+        let edit = Data("First save".utf8)
+        let marked = Data("Marked".utf8)
+        try edit.write(to: cache)
+        let stamp = try XCTUnwrap(FileStamp(of: cache))
+        XCTAssertThrowsError(try TranscriptStore.installTimeLines(marked, over: edit, stamped: stamp, for: book, flush: { staged in
+            XCTAssertEqual(try Data(contentsOf: staged), marked)
+            throw POSIXError(.ENOSPC)
+        })) { error in
+            XCTAssertEqual((error as? POSIXError)?.code, .ENOSPC)
+        }
+        XCTAssertEqual(try Data(contentsOf: cache), edit)
+        XCTAssertTrue(LibraryIndexQuarantine.existingCopies(of: cache, marker: TextMouthPaths.keptTextCopyMarker).isEmpty)
+    }
+
+    /// Even a save racing the rename itself wins. No temporary copy
+    /// remains and no marker fingerprint is returned for the newer words.
+    func testNewerSaveWinsDuringTimeLineExchange() throws {
+        let world = try makeIntegrationWorld("Transcript time exchange")
+        let book = try world.makeSilentAudioBook(title: "Tickets", trackDurations: [3, 2])
+        let cache = MarkdownCacheService.cacheURL(for: book)
+        let first = Data("First edit".utf8)
+        let later = Data("Next edit".utf8)
+        try first.write(to: cache)
+        let stamp = try XCTUnwrap(FileStamp(of: cache))
+        var swaps = 0
+        let installed = try TranscriptStore.installTimeLines(Data("Marked".utf8), over: first, stamped: stamp, for: book, swap: { staged, url in
+            if swaps == 0 {
+                do { try later.write(to: url, options: .atomic) } catch { XCTFail(error.localizedDescription) }
+            }
+            swaps += 1
+            return SavedFile.swapItems(staged, url)
+        })
+        XCTAssertEqual(swaps, 2)
+        XCTAssertNil(installed)
+        XCTAssertEqual(try Data(contentsOf: cache), later)
+        XCTAssertTrue(LibraryIndexQuarantine.existingCopies(of: cache, marker: TextMouthPaths.keptTextCopyMarker).isEmpty)
+    }
+
     /// The record goes away after transcript.json was written. A save from
     /// another editor in that gap must survive the failed commit (B124).
     func testRefusedTranscriptEditKeepsALaterSave() async throws {

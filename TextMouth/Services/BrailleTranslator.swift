@@ -293,11 +293,10 @@ enum BrailleTranslator {
     /// keeping the emphasis of the first reading; EBAE's signs, which
     /// liblouis misreads, the helper reads itself where it can tell them
     /// from print, keeping the words liblouis reads (October 24, 2026).
-    /// Forward carries only the classes liblouis reads back exactly with
-    /// this table (`check_readable` in `TextMouthBraille/TextMouthBrailleLibrary.c`): UEB's,
-    /// not EBAE's italic and bold, nor most of this Mac's tables', so with
-    /// them an export is plain and read back keeps its words (review E2,
-    /// October 21, 2026).
+    /// American braille adds whole-word and passage signs after translating
+    /// plain print and reads the result before keeping the signs (DR11).
+    /// Other tables carry the classes liblouis reads back exactly with
+    /// that table (`check_readable`), including UEB's italic and bold.
     ///
     /// Line breaks inside a text become one space (print) or blank cell
     /// (braille), and NUL characters are removed, with their emphasis. A
@@ -331,7 +330,139 @@ enum BrailleTranslator {
         direction: Direction,
         workingIn folder: URL
     ) throws -> [EmphasizedText] {
-        try translate(texts, table: table, direction: direction, workingIn: folder, checksMacTable: true)
+        let cells = try translate(texts, table: table, direction: direction, workingIn: folder, checksMacTable: true)
+        guard direction == .printToBraille, texts.contains(where: \.hasEmphasis),
+              BrailleTableCatalog.table(withID: table)?.englishCode == .american else { return cells }
+        return try checkedAmericanParagraphs(texts, cells: cells, table: table, workingIn: folder)
+    }
+
+    /// BANA II §10b–c counts the words of a passage across paragraphs.
+    /// Four words suffice for a double sign, so longer paragraphs count as four.
+    /// A one-word paragraph can continue a passage but has no separate
+    /// last word for a closing sign. Leave a trailing one independent.
+    private struct AmericanParagraph {
+        let open: String
+        let closed: String?
+        let words: Int
+    }
+
+    /// Only reuse signs already checked by the helper. A paragraph that
+    /// fell back to plain braille must break the passage.
+    private static func continuedParagraph(_ source: EmphasizedText, cells: String) -> AmericanParagraph? {
+        let style = source.firstEmphasis
+        guard !style.isEmpty, source.emphasis.allSatisfy({ $0 == style }) else { return nil }
+        let sign: String
+        switch style {
+        case .italic: sign = "⠨"
+        case .bold: sign = "⠸⠨"
+        case [.italic, .bold]: sign = "⠨⠸⠨"
+        default: return nil
+        }
+        guard cells.hasPrefix(sign) else { return nil }
+        let double = sign + "⠨"
+        if cells.hasPrefix(double) {
+            guard let space = cells.unicodeScalars.lastIndex(of: BrailleCells.blank) else { return nil }
+            let last = cells.unicodeScalars.index(after: space)
+            guard cells[last...].hasPrefix(sign) else { return nil }
+            let open = String(cells[..<last]) + String(cells[last...].dropFirst(sign.count))
+            return AmericanParagraph(open: open, closed: cells, words: 4)
+        }
+
+        // One to three independently marked words. Keep the closing
+        // sign only for the final paragraph, and never split a contraction.
+        let blank = String(BrailleCells.blank)
+        let words = cells.split(separator: Character(blank), maxSplits: 3, omittingEmptySubsequences: false)
+        guard words.count <= 3, words.count == source.text.split(separator: " ", maxSplits: 3).count,
+              words.allSatisfy({ $0.hasPrefix(sign) && $0.count > sign.count }) else { return nil }
+        let bare = words.map { String($0.dropFirst(sign.count)) }
+        let open = double + bare.joined(separator: blank)
+        guard bare.count > 1, let last = words.last else { return AmericanParagraph(open: open, closed: nil, words: 1) }
+        let closed = double + bare.dropLast().joined(separator: blank) + blank + String(last)
+        return AmericanParagraph(open: open, closed: closed, words: bare.count)
+    }
+
+    /// The helper checks each record. Only here do we have both sides of
+    /// an iPhone batch boundary and all the pieces of a long paragraph.
+    /// Read changed paragraphs together, once. On a mismatch keep the
+    /// original checked paragraph, or retranslate a split one plain.
+    private static func checkedAmericanParagraphs(
+        _ texts: [EmphasizedText], cells: [EmphasizedText], table: String, workingIn folder: URL
+    ) throws -> [EmphasizedText] {
+        guard cells.count == texts.count else { throw Failure.failed }
+        var result = cells
+        var groups: [Range<Int>] = []
+        var passage: [AmericanParagraph] = []
+
+        /// Markdown does not link blocks. Join adjacent fully styled
+        /// paragraphs of the same kind only when they form a passage.
+        func finishPassage(before end: Int) {
+            guard !passage.isEmpty else { return }
+            defer { passage.removeAll(keepingCapacity: true) }
+            guard let last = passage.lastIndex(where: { $0.closed != nil }), last > 0,
+                  let closing = passage[last].closed,
+                  passage[...last].reduce(0, { $0 + $1.words }) >= 4 else { return }
+            let start = end - passage.count
+            for offset in 0..<last { result[start + offset] = EmphasizedText(passage[offset].open) }
+            result[start + last] = EmphasizedText(closing)
+            groups.append(start..<(start + last + 1))
+        }
+
+        for index in texts.indices {
+            let source = texts[index]
+            if !passage.isEmpty && texts[index - 1].firstEmphasis != source.firstEmphasis {
+                finishPassage(before: index)
+            }
+            guard source.hasEmphasis else { continue }
+            if source.text.unicodeScalars.count > maximumPieceScalars || cells[index].text.unicodeScalars.count > maximumPieceScalars {
+                finishPassage(before: index)
+                groups.append(index..<(index + 1))
+            } else if let paragraph = continuedParagraph(source, cells: cells[index].text) {
+                passage.append(paragraph)
+            } else {
+                finishPassage(before: index)
+            }
+        }
+        finishPassage(before: texts.count)
+        guard !groups.isEmpty else { return cells }
+        let check = groups.flatMap { $0 }
+        let read = try translate(check.map { result[$0] }, table: table, direction: .brailleToPrint,
+                                 workingIn: folder, checksMacTable: true)
+        guard read.count == check.count else { throw Failure.failed }
+        var plain: [Int] = []
+        var offset = 0
+        for group in groups {
+            defer { offset += group.count }
+            let safe = zip(group, read[offset...]).allSatisfy { index, back in
+                back.text.utf8.elementsEqual(texts[index].text.utf8) && keptAmericanWords(texts[index], back)
+            }
+            if safe { continue }
+            if group.count == 1 {
+                // If one record fell back, avoid marking just the rest
+                // of a split paragraph, even when it reads back intact.
+                plain.append(group.lowerBound)
+            } else {
+                // Never leave an opener without its matching closing sign.
+                result[group] = cells[group]
+            }
+        }
+        if !plain.isEmpty {
+            let fallback = try translate(plain.map { texts[$0].text }, table: table, direction: .printToBraille, workingIn: folder)
+            guard fallback.count == plain.count else { throw Failure.failed }
+            for (index, text) in zip(plain, fallback) { result[index] = EmphasizedText(text) }
+        }
+        return result
+    }
+
+    /// After comparing the text, compare the emphasis of its letters
+    /// and digits. A word sign may also cover punctuation and blanks.
+    private static func keptAmericanWords(_ source: EmphasizedText, _ back: EmphasizedText) -> Bool {
+        let styles: BrailleEmphasis = [.italic, .bold]
+        for (index, scalar) in source.text.unicodeScalars.enumerated() where CharacterSet.alphanumerics.contains(scalar) {
+            let written = source.emphasis[index].intersection(styles)
+            let read = back.hasEmphasis ? back.emphasis[index].intersection(styles) : []
+            if written != read { return false }
+        }
+        return true
     }
 
     /// `translate(_:table:direction:workingIn:)` of words alone, checking

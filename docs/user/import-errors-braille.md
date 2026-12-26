@@ -3,7 +3,7 @@
 
 Part of [Import progress and errors](import-progress-and-errors.md).
 
-The iPhone gives these sentences too, and one more for a book that needs one of a Mac's own braille tables (see [Braille files](reads-daisy-and-braille.md#braille-files)).
+The iPhone gives these sentences too, one more for a book that needs one of a Mac's own braille tables (see [Braille files](reads-daisy-and-braille.md#braille-files)), and two for [a translation that it had to abandon](helper-programs.md#textmouthbraille-the-braille-helper).
 
 ## Braille files that can't be read
 <!-- id: braille-files-that-cant-be; keys: BRF, BRL, PEF, braille ASCII, Eurobraille, Unicode braille patterns, eight-dot, liblouis; src: TextMouth/Parsers/BrailleFileReader.swift, TextMouth/Services/BrailleTranslator.swift -->
@@ -32,13 +32,13 @@ The iPhone gives these sentences too, and one more for a book that needs one of 
     "This braille file holds more than 32 MB, the most TextMouth reads from one braille file.", "This file has more than 100,000 braille pages, the most TextMouth reads.", or "This file has more than 4,000,000 lines of braille, the most TextMouth reads."
   - For an eBraille book: [four of its own](reads-daisy-and-braille.md).
   - For a book that names a braille table this TextMouth does not have, as a library written by a newer TextMouth with more tables can: "TextMouth has no braille table named “en-xx.ctb”."
-    - The same sentence refuses one of this Mac's tables that this Mac no longer has or that its check refused (see [Settings](settings-braille.md)), named with "mac:" before its file name, as in "TextMouth has no braille table named “mac:el.ctb”."
+    - The same sentence refuses one of this Mac's tables that this Mac no longer has or that its check refused (see [Settings: the Braille tab](settings-braille.md)), named with "mac:" before its file name, as in "TextMouth has no braille table named “mac:el.ctb”."
     - A TextMouth from before it offered this Mac's tables reads every "mac:" name so.
   - For one of this Mac's tables that could not be checked, as when the braille helper failed: "TextMouth could not check this Mac's braille table “mac:el.ctb”: the braille helper failed.
     Try again."
     - The table is not refused, and trying again checks it again.
-    - The other reasons are listed in [Settings](settings-braille.md).
-  - For a translation that TextMouth stopped on, for passing one of the helper's limits (see [Where TextMouth keeps your library](helper-programs.md)): "TextMouth stopped the braille translation because it ran longer than 11 seconds."
+    - The other reasons are listed in [Settings: the Braille tab](settings-braille.md).
+  - For a translation that TextMouth stopped on, for passing one of the helper's limits (see [Helper programs](helper-programs.md#textmouthbraille-the-braille-helper)): "TextMouth stopped the braille translation because it ran longer than 11 seconds."
     - The 11 seconds are the 10 allowed plus a share for the book's size.
     - The reasons are the watchdog's, listed under "Converting X was stopped because ..." in [Adding playlists, CUE sheets, and audio to convert](adding-audio.md#importing-audio-that-textmouth-converts).
   - For a translation that failed any other way, because the helper is missing, could not start, ended with an error, or wrote output that does not match what it was given: "TextMouth could not translate this braille."

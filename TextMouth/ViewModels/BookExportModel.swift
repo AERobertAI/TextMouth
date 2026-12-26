@@ -32,18 +32,22 @@ struct BookExportChapter: Equatable, Sendable {
 }
 
 /// How far an export is: `done` of its `total` files written, and, while a
-/// text conversion of several chapters works, its chapter.
+/// text conversion of several chapters works, its chapter, or, while audio is
+/// converted (FMT30), how much of the file under way is, from 0 to 1.
 struct BookExportProgress: Equatable, Sendable {
     let done: Int
     let total: Int
     var chapter: BookExportChapter?
+    var audio: Double?
 
     /// How much of a text file's part of the bar its chapters fill; writing
     /// the file, braille's translation among it, fills the rest.
     static let chapterShare = 0.5
 
-    /// The file under way's part that is done, from 0 to `chapterShare`.
-    static func part(of chapter: BookExportChapter?) -> Double {
+    /// The file under way's part that is done: `audio` of an audio file, or, of
+    /// a text file, from 0 to `chapterShare`.
+    static func part(of chapter: BookExportChapter?, audio: Double? = nil) -> Double {
+        if let audio { return audio }
         guard let chapter, chapter.total > 0 else { return 0 }
         return chapterShare * Double(chapter.done) / Double(chapter.total)
     }
@@ -89,18 +93,20 @@ struct BookExportChoice: Equatable, Identifiable {
     /// `conversionName` (nil: as it is), as in "Text as HTML, about 12 KB",
     /// or while its transcript is written as `transcriptConversionName`, a
     /// format of captions or a text writer (FMT23; nil: as TextMouth keeps
-    /// it), as in "Transcript as WebVTT".
+    /// it), as in "Transcript as WebVTT". `isJoined` is whether an audiobook's
+    /// tracks become one file (FMT30), so that no more is counted.
     func label(
         convertedTo conversionName: String?,
-        transcriptAs transcriptConversionName: String? = nil
+        transcriptAs transcriptConversionName: String? = nil,
+        isJoined: Bool = false
     ) -> String {
         let available = availableItems
         return BookExportWording.choiceLabel(
             kind: kind,
             bookCount: bookCount,
             availableItemCount: available.count,
-            fileCount: available.reduce(0) { $0 + $1.files.count },
-            byteCount: available.reduce(0) { $0 + $1.byteCount },
+            fileCount: isJoined ? available.count : available.reduce(0) { $0 + $1.files.count },
+            byteCount: available.reduce(0) { $0.clampedPlus($1.byteCount) },
             inCloudCount: inCloudCount,
             convertedTo: conversionName,
             transcriptAs: transcriptConversionName
@@ -113,7 +119,9 @@ struct BookExportChoice: Equatable, Identifiable {
     static func choices(for offers: [BookExportOffer]) -> [BookExportChoice] {
         BookExportKind.allCases.compactMap { kind in
             if kind == .spokenAudio && offers.count != 1 { return nil }
-            let items = offers.compactMap { $0.item(kind) }
+            // An empty folder of tracks contributes to the missing notice,
+            // never to a checkbox that promises a file.
+            let items = offers.compactMap { $0.item(kind) }.filter { !$0.hasOnlyMissingTracks }
             return items.isEmpty ? nil : BookExportChoice(kind: kind, items: items, bookCount: offers.count)
         }
     }
@@ -124,11 +132,12 @@ struct BookExportChoice: Equatable, Identifiable {
 /// One choice of the Convert to picker (FMT18): Markdown, the export without
 /// a conversion, or a text writer. Beside the Transcript checkbox (FMT23):
 /// JSON and Markdown, the export without a conversion, a text writer for the
-/// transcript's text, or a format of captions.
+/// transcript's text, or a format of captions. Beside Audio (FMT30): the
+/// audio unchanged, or a format of the audio editor's.
 struct BookExportConversionChoice: Identifiable, Equatable {
     /// The writer's `id`, or `TextExportWriters.markdownID` for Markdown;
     /// beside Transcript, also `TranscriptExportFormat.jsonAndMarkdownChoiceID`
-    /// or a format's `choiceID`.
+    /// or a format's `choiceID`; beside Audio, `AudioExportFormat`'s.
     let id: String
     /// The choice's name, as the picker lists it and VoiceOver speaks it.
     let name: String
@@ -261,6 +270,12 @@ final class BookExportModel: ObservableObject, Identifiable {
     /// The chapter the text file under way has reached (DR23); nil for any
     /// other file, and between files.
     @Published private(set) var chapterReached: BookExportChapter?
+    /// How much of the audio file under way is converted (FMT30), from 0 to 1;
+    /// nil for any other file, and between files.
+    @Published private(set) var audioReached: Double?
+    /// Whether an audiobook's tracks, converted, become one file with the
+    /// headings as chapters, rather than a file each (FMT30).
+    @Published var joinsTracks = true
 
     /// How files are checked and read without downloading (FR02).
     private let access: MaintenanceFileAccess
@@ -656,17 +671,32 @@ final class BookExportModel: ObservableObject, Identifiable {
         }
     }
 
+    /// What the dialog says under the checkboxes before an export:
+    /// `cloudNotice`, then the tracks missing from an audiobook, which an
+    /// export of its audio is without (B301), after the book's title when
+    /// there are several books.
+    var notice: String? {
+        let missing = BookExportService.booksMissingTracks(offers).map { book, tracks in
+            let words = BookExportWording.tracksMissing(tracks)
+            return offers.count > 1 ? SentenceWording.labelled(book.title, words) : words
+        }
+        let sentences = [cloudNotice].compactMap { $0 } + missing
+        return sentences.isEmpty ? nil : SentenceWording.joined(sentences)
+    }
+
     /// Why some of the books' items cannot be exported now, being only in
     /// the cloud (FR02), in the list's words; or, for one book without an
     /// Original file (FR115) or, being an audiobook, without Audio (B187) to
-    /// check, that its file isn't on this device. Nil when neither is so.
+    /// check, that its file isn't on this device; an audiobook that has lost
+    /// every track is without Audio, though its offer keeps their names for
+    /// `notice` (B301). Nil when neither is so.
     var cloudNotice: String? {
         let titles = offers
             .filter { offer in offer.isPackageInCloud || offer.items.contains(where: \.isInCloud) }
             .map(\.book.title)
         guard titles.isEmpty else { return LibraryCloudWording.notDownloaded(titles: titles) }
         guard offers.count == 1, let offer = offers.first,
-              offer.item(offer.book.format.isAudio ? .audio : .originalFile) == nil else { return nil }
+              offer.item(offer.book.format.isAudio ? .audio : .originalFile)?.hasOnlyMissingTracks ?? true else { return nil }
         return SavedTextWording.fileIsNotHere()
     }
 
@@ -680,6 +710,8 @@ final class BookExportModel: ObservableObject, Identifiable {
         if let speechProgress, let words = SpeechExportWording.progress(speechProgress) {
             return words
         }
+        // One file of audio says so; several are counted.
+        if audioReached != nil, total == 1 { return AudioExportWording.converting }
         // Several books are counted by their items, which a chapter would hide.
         if let chapterReached, books.count == 1 {
             guard chapterReached.done < chapterReached.total else { return BookExportWording.writingFile }
@@ -691,14 +723,15 @@ final class BookExportModel: ObservableObject, Identifiable {
     /// How full the progress bar is, from 0 to 1, while an export is under
     /// way: the speech export's own fraction while it works, otherwise the
     /// items done of all, with the chapters done of the text file under way
-    /// (DR23); nil before the items have been counted, when the bar says only
-    /// that something is happening.
+    /// (DR23) or how much of the audio file is converted (FMT30); nil before
+    /// the items have been counted, when the bar says only that something is
+    /// happening.
     var progressFraction: Double? {
         guard case .exporting(let done, let total) = phase else { return nil }
         if let fraction = speechProgress?.fraction {
             return fraction
         }
-        return total > 0 ? (Double(done) + BookExportProgress.part(of: chapterReached)) / Double(total) : nil
+        return total > 0 ? (Double(done) + BookExportProgress.part(of: chapterReached, audio: audioReached)) / Double(total) : nil
     }
 
     /// Whether the export under way takes spoken audio, whose Stop keeps the
@@ -737,10 +770,14 @@ final class BookExportModel: ObservableObject, Identifiable {
     /// Markdown, then each text writer in order, for a kind whose text a
     /// writer can convert; JSON and Markdown, each text writer, then each
     /// format of captions, for the transcript (FMT23,
-    /// `transcriptConversionChoices`); none for any other kind.
+    /// `transcriptConversionChoices`); the audio unchanged, then each format,
+    /// for an audiobook's audio (FMT30); none for any other kind.
     func conversionChoices(for kind: BookExportKind) -> [BookExportConversionChoice] {
         if kind == .transcript {
             return transcriptConversionChoices
+        }
+        if kind == .audio {
+            return audioConversionChoices
         }
         // An audiobook's headings and bookmarks are always written in a
         // format chosen here (FMT24, FMT06), the first until another is. A
@@ -792,13 +829,51 @@ final class BookExportModel: ObservableObject, Identifiable {
                 hint: BookExportWording.transcriptChoiceHint(for: format)
             )
         }
-        return [asKept] + writerChoices + captions
+        let transcriptText = TranscriptTextWriter.allCases.map {
+            BookExportConversionChoice(id: $0.id, name: $0.name, hint: $0.hint)
+        }
+        return [asKept] + transcriptText + writerChoices + captions
+    }
+
+    /// The choices of the Convert audio to picker beside the Audio checkbox
+    /// (FMT30): the audio as it is, the default, then each format TextMouth
+    /// writes itself, in the order the audio editor's Export lists them.
+    private var audioConversionChoices: [BookExportConversionChoice] {
+        let unchanged = BookExportConversionChoice(
+            id: AudioExportFormat.unchangedChoiceID,
+            name: AudioExportWording.unchangedName,
+            hint: AudioExportWording.unchangedHint
+        )
+        return [unchanged] + AudioExportFormat.available(ffmpeg: nil).map { format in
+            BookExportConversionChoice(id: format.choiceID, name: format.title, hint: AudioExportWording.hint(for: format))
+        }
+    }
+
+    /// The format an audiobook's audio is converted to (FMT30): the one chosen
+    /// beside the Audio checkbox; nil while it is copied unchanged.
+    private var audioFormat: AudioExportFormat? {
+        AudioExportFormat(choiceID: conversionID(for: .audio))
+    }
+
+    /// Whether an export now converts audio (FMT30), which can take minutes.
+    var convertsAudio: Bool {
+        isChecked(.audio) && audioFormat != nil
+    }
+
+    /// Whether the option of joining tracks shows: the audio is converted, and
+    /// a book here has several tracks. When only one remains, turning
+    /// joining off still lets the listener convert that track.
+    var offersJoiningTracks: Bool {
+        convertsAudio && choices.contains {
+            $0.kind == .audio && $0.availableItems.contains { $0.files.count > 1 || !$0.missingTracks.isEmpty }
+        }
     }
 
     /// The writer whose `id` is `id` among the picker's writers; nil for
     /// Markdown and for an unknown `id`.
     private func writer(id: String) -> (any TextExportWriter)? {
-        writers.first { $0.id == id }
+        if let transcript = TranscriptTextWriter(rawValue: id) { return transcript }
+        return writers.first { $0.id == id }
     }
 
     /// The `id` of the picker's choice for `kind`: its first choice until
@@ -838,6 +913,7 @@ final class BookExportModel: ObservableObject, Identifiable {
         if let format = chapterListFormat(for: kind) {
             return format.name
         }
+        if kind == .audio { return audioFormat?.title }
         guard kind.convertsText else { return nil }
         return writer(id: conversionID(for: kind))?.name
     }
@@ -870,7 +946,10 @@ final class BookExportModel: ObservableObject, Identifiable {
     /// The label of `choice`'s checkbox, saying the conversion chosen.
     func label(for choice: BookExportChoice) -> String {
         let transcriptConversion = transcriptFormat(for: choice.kind)?.name ?? transcriptWriter(for: choice.kind)?.name
-        return choice.label(convertedTo: conversionName(for: choice.kind), transcriptAs: transcriptConversion)
+        return choice.label(
+            convertedTo: conversionName(for: choice.kind), transcriptAs: transcriptConversion,
+            isJoined: choice.kind == .audio && audioFormat != nil && joinsTracks
+        )
     }
 
     /// The hint of the checkbox of `kind`, saying the conversion chosen.
@@ -884,6 +963,7 @@ final class BookExportModel: ObservableObject, Identifiable {
         if let textWriter = transcriptWriter(for: kind) {
             return BookExportWording.transcriptTextHint(as: textWriter.name)
         }
+        if kind == .audio, let audioFormat { return AudioExportWording.hint(for: audioFormat) }
         return BookExportWording.hint(for: kind, convertedTo: conversionName(for: kind))
     }
 
@@ -892,9 +972,11 @@ final class BookExportModel: ObservableObject, Identifiable {
     /// the kind is unchecked, on Markdown, or when the writer takes no
     /// options. Beside Transcript, the same: nil too on JSON and Markdown and
     /// on captions. A writer chosen beside both checkboxes has one options
-    /// state, which both views set.
+    /// state, which both views set. Under Audio, while it is converted and a
+    /// book has several tracks, whether they are joined (FMT30).
     func optionsView(for kind: BookExportKind) -> AnyView? {
-        optionsState(for: kind)?.makeView() ?? spokenAudioOptionsView(for: kind)
+        if kind == .audio { return offersJoiningTracks ? AnyView(AudioExportOptionsView(model: self)) : nil }
+        return optionsState(for: kind)?.makeView() ?? spokenAudioOptionsView(for: kind)
     }
 
     /// The options of the writer chosen beside the checkbox of `kind`, which
@@ -937,7 +1019,7 @@ final class BookExportModel: ObservableObject, Identifiable {
     /// transcript, checked and on a format of captions, is written as
     /// captions (FMT23), and on a writer, its text by that writer, as a text
     /// book's is (TODO 3984); on JSON and Markdown, it has no conversion
-    /// either.
+    /// either. Audio has one while a format is chosen (FMT30).
     var conversions: [BookExportKind: BookExportConversion] {
         var made: [BookExportKind: BookExportConversion] = [:]
         for kind in checked {
@@ -953,6 +1035,9 @@ final class BookExportModel: ObservableObject, Identifiable {
         }
         if isChecked(.spokenAudio), let request = speechRequest {
             made[.spokenAudio] = .speech(request)
+        }
+        if isChecked(.audio), let audioFormat {
+            made[.audio] = .audio(AudioExportConversion(format: audioFormat, joinsTracks: joinsTracks))
         }
         return made
     }
@@ -1040,6 +1125,9 @@ final class BookExportModel: ObservableObject, Identifiable {
             books = currentBooks(self.books)
         }
         let kinds = checked
+        // Refresh library and cloud state below without substituting
+        // another recording under the name chosen in this dialog.
+        let listed = self.offers
         // The conversions are read here, on the main actor, with the options
         // as they are now; the export takes the copy off the main thread.
         let conversions = self.conversions
@@ -1156,7 +1244,8 @@ final class BookExportModel: ObservableObject, Identifiable {
                 speech: speech,
                 delivery: delivery,
                 memoryGuard: memoryGuard,
-                askAboutDeepChapters: askAboutDeepChapters
+                askAboutDeepChapters: askAboutDeepChapters,
+                asOffered: listed
             )
         }
         if let underWay {
@@ -1165,6 +1254,7 @@ final class BookExportModel: ObservableObject, Identifiable {
         self.cancellation = nil
         speechProgress = nil
         chapterReached = nil
+        audioReached = nil
         phase = .finished(outcome)
         // Share opens the system's sheet with what was written, from a screen still open; else nothing is kept.
         if BookExportSharing.shouldOpenShareSheet(
@@ -1228,6 +1318,7 @@ final class BookExportModel: ObservableObject, Identifiable {
     func showProgress(_ progress: BookExportProgress) {
         guard isExporting else { return }
         if chapterReached != progress.chapter { chapterReached = progress.chapter }
+        if audioReached != progress.audio { audioReached = progress.audio }
         let reached = Phase.exporting(done: progress.done, total: progress.total)
         if phase != reached { phase = reached }
     }
@@ -1270,35 +1361,29 @@ final class BookExportModel: ObservableObject, Identifiable {
 
     // MARK: Books Being Exported
 
-    /// How many exports under way read each book, by ID: every dialog's
-    /// export counts apart, so two exports of one book both end before the
-    /// book is no longer read (REV11 F1).
-    private static var exportsReading: [UUID: Int] = [:]
+    /// The books the exports under way read: every dialog's export counts
+    /// apart (`BookHolds`).
+    private static var exportsReading = BookHolds()
 
     /// The books the exports under way are reading now, by ID. The feed
     /// engine's rules never remove a download one of them reads, leaving it
     /// for their next pass (`LibraryViewModel.feedBooksInUse`), so no
     /// export loses its file partway (REV11 F1).
     static var booksBeingExported: Set<UUID> {
-        Set(exportsReading.keys)
+        exportsReading.bookIDs
     }
 
     /// Notes that an export reads the books `bookIDs` from now until
     /// `noteExportEnded(_:)` says it ended.
     static func noteExportStarted(_ bookIDs: [UUID]) {
-        for bookID in Set(bookIDs) {
-            exportsReading[bookID, default: 0] += 1
-        }
+        exportsReading.hold(bookIDs)
     }
 
     /// Notes that an export of the books `bookIDs`, begun with
     /// `noteExportStarted(_:)`, has ended; a book another export still reads
     /// stays in use.
     static func noteExportEnded(_ bookIDs: [UUID]) {
-        for bookID in Set(bookIDs) {
-            guard let count = exportsReading[bookID] else { continue }
-            exportsReading[bookID] = count > 1 ? count - 1 : nil
-        }
+        exportsReading.release(bookIDs)
     }
 
     /// Whether `folder` is TextMouth's data directory or inside it, where
@@ -1314,12 +1399,12 @@ final class BookExportModel: ObservableObject, Identifiable {
     }
 
     /// Whether `outcome` did everything asked: wrote something, left out no
-    /// picture, and met no failure, no book in the cloud, and no Cancel. The
-    /// dialog then closes; otherwise it stays, with the words that say what
-    /// was not done to read again.
+    /// picture and no chapter, and met no failure, no book in the cloud, and
+    /// no Cancel. The dialog then closes; otherwise it stays, with the words
+    /// that say what was not done to read again.
     static func didEverything(_ outcome: BookExportOutcome) -> Bool {
         !outcome.exported.isEmpty && outcome.failures.isEmpty && outcome.booksInCloud.isEmpty
-            && outcome.pictureLosses.isEmpty && !outcome.wasCancelled
+            && outcome.pictureLosses.isEmpty && outcome.chapterLosses.isEmpty && !outcome.wasCancelled
     }
 
     // MARK: Choosing the Folder

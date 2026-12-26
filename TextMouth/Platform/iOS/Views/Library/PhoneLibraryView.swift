@@ -114,6 +114,8 @@ struct PhoneLibraryView: View {
     /// The Library's alert, if one shows: the removal question about a book, or why Remove Download left a book's
     /// download (FR46). One state and one alert modifier for both (`PhoneLibraryAlert`).
     @State private var alert: PhoneLibraryAlert?
+    /// The reach of a single row's Remove when asked, shared by the message and the button (B313).
+    @State private var rowSyncWhenAsked = false
     /// The row left for a book's, a folder's, or a feed's screen, which focus
     /// returns to, with the rows around it then, for the one that takes its
     /// place if it has gone.
@@ -174,6 +176,7 @@ struct PhoneLibraryView: View {
 
     var body: some View {
         let bar = rows.editBar
+        let syncWhenAsked = rowSyncWhenAsked
         let typedRow = typing.reached
         // Format the count once, even with thousands of book rows.
         let selectionCount = bar?.count
@@ -380,9 +383,9 @@ struct PhoneLibraryView: View {
             presenting: alert
         ) { shown in
             switch shown {
-            case .removal(let book):
+            case .removal(let book, let sharing):
                 Button(PhoneRowWording.removalButton(for: book), role: .destructive) {
-                    remove(book)
+                    remove(book, sharing: sharing, syncWhenAsked: syncWhenAsked)
                 }
                 Button(PhoneAppWording.cancel, role: .cancel) {}
             case .selection(let request):
@@ -394,7 +397,7 @@ struct PhoneLibraryView: View {
                 Button(PhoneAppWording.close, role: .cancel) {}
             }
         } message: { shown in
-            Text(shown.message(syncIsOn: SyncCenter.shared.status.isOn, in: library))
+            Text(shown.message(syncIsOn: syncWhenAsked, in: library))
         }
     }
 
@@ -646,7 +649,9 @@ struct PhoneLibraryView: View {
 
     /// A selection always asks, even with single-row confirmation off.
     func askToRemove(_ books: [Book]) {
-        alert = .selection(rows.removalQuestion(for: books, syncIsOn: SyncCenter.shared.status.isOn))
+        alert = .selection(rows.removalQuestion(
+            for: books, syncIsOn: SyncCenter.shared.maySendRemovals(from: library), sharing: library.removalSharing(books)
+        ))
     }
 
     // MARK: - Sheets
@@ -939,13 +944,12 @@ struct PhoneLibraryView: View {
                     isCurrent: folderHistory.arrivalIsCurrent(at: routeFolder)
                 )
             }
-            // A turn later: before the list has laid out its rows, no scroll reaches one below the screen.
-            if let wanted { DispatchQueue.main.async { requestFocus(.row(wanted)) } }
+            if let wanted { focusAfterLayout(wanted) }
             return
         }
         if let wanted {
             rowLeft = nil
-            requestFocus(.row(wanted))
+            focusAfterLayout(wanted)
             return
         }
         if !isFolderScreen, let number = model.pendingViewNumber {
@@ -976,7 +980,26 @@ struct PhoneLibraryView: View {
         guard let wanted = model.pendingRowFocus,
               PhoneRoute.showsLibrary(at: routeFolder, on: model.path) else { return nil }
         model.pendingRowFocus = nil
-        return rows.rowIDs.contains(wanted) ? wanted : nil
+        return revealEditedRow(wanted) ? wanted : nil
+    }
+
+    /// An unfiled book belongs at the top of Folders. A different view, such as the Reading List, has the same empty
+    /// path but may have no row for that book. Keep the current view whenever it already lists the book.
+    private func revealEditedRow(_ wanted: PhoneRowID) -> Bool {
+        if rows.contains(wanted) { return true }
+        guard !isFolderScreen, case .book(let id) = wanted, library.bookByID(id)?.folderPath == "",
+              let folders = LibraryViewDefinitionStore.shared.list.view(.category(.folders)) else { return false }
+        showLibraryRoot(folders)
+        return rows.contains(wanted)
+    }
+
+    /// Before the new list has laid out its rows, no scroll reaches one below the screen. Only the screen that still
+    /// shows the book when that turn comes can ask for its row.
+    private func focusAfterLayout(_ wanted: PhoneRowID) {
+        DispatchQueue.main.async {
+            guard PhoneRoute.showsLibrary(at: routeFolder, on: model.path), rows.contains(wanted) else { return }
+            requestFocus(.row(wanted))
+        }
     }
 
     /// The audio editor has closed on the book `bookID`. The Library screen on top puts VoiceOver on the book's row; where
@@ -984,14 +1007,20 @@ struct PhoneLibraryView: View {
     /// screen puts VoiceOver on the row there (FU28, the user's answer to question 28). A screen covered by another does
     /// nothing.
     private func returnFromAudioEditor(to bookID: UUID) {
-        guard PhoneRoute.showsLibrary(at: routeFolder, on: model.path) else { return }
-        if rows.rowIDs.contains(.book(bookID)) {
-            requestFocus(.row(.book(bookID)))
+        guard model.pendingRowFocus == nil, PhoneRoute.showsLibrary(at: routeFolder, on: model.path) else { return }
+        let wanted = PhoneRowID.book(bookID)
+        if rows.contains(wanted) {
+            requestFocus(.row(wanted))
             return
         }
-        guard let folder = library.bookByID(bookID)?.folderPath, folder != rows.location.folderPath,
-              library.library.folders.contains(where: { $0.fullPath == folder }) else { return }
-        model.pendingRowFocus = .book(bookID)
+        guard let folder = library.bookByID(bookID)?.folderPath else { return }
+        if folder == rows.location.folderPath {
+            if revealEditedRow(wanted) { focusAfterLayout(wanted) }
+            return
+        }
+        // The top has no BookFolder record. Returning to it pops the folder in which Continue was pressed.
+        guard folder.isEmpty || library.library.folders.contains(where: { $0.fullPath == folder }) else { return }
+        model.pendingRowFocus = wanted
         model.path = PhoneRoute.showingFolder(folder)
     }
 
@@ -1163,8 +1192,22 @@ struct PhoneLibraryView: View {
            endTyping: endTyping, presentingSheet: {
                sheet != nil || PhoneImportCopier.shared.addToLibraryFolder != nil
            }, inSheet: { _ in
-               .overLibrary(library) { PhoneRoute.showsLibrary(at: rows.location.folderPath, on: model.path) }
-           }, openSettings: { model.path.append(.settings) }, handler: libraryHandler)
+               .overLibrary(library) { PhoneRoute.showsLibrary(at: routeFolder, on: model.path) }
+           }, openSettings: { model.path.append(.settings) }, cancelProgress: cancelProgress, handler: libraryHandler)
+    }
+
+    /// Command-Period follows the cards' order, as it does in the Mac's Library. Leave Escape to search and Back.
+    private func cancelProgress() -> Bool {
+        let copier = PhoneImportCopier.shared
+        if copier.isUnderWay {
+            copier.cancelImports()
+            return true
+        }
+        let progress = library.oggConversion
+        guard progress.isConverting else { return false }
+        // Even if the cancelled book is still clearing up, leave a new Play of it alone.
+        progress.cancelAction(perform: library.cancelConversionUnderWay)()
+        return true
     }
 
     /// Keep both reads inside the closure so launch can lay out the
@@ -1228,11 +1271,16 @@ struct PhoneLibraryView: View {
                 model.path = []
                 return
             }
-            searchText = ""
-            rows.search(for: "")
-            rows.show(LibraryLocation(view: view, folderPath: ""))
+            showLibraryRoot(view)
         }
         PhoneAnnouncer.say(result.announcement)
+    }
+
+    /// Reveal the chosen view's own rows, even if the top screen was left showing a search.
+    private func showLibraryRoot(_ view: LibraryViewDefinition) {
+        searchText = ""
+        rows.search(for: "")
+        rows.show(LibraryLocation(view: view, folderPath: ""))
     }
 
     /// Resolve navigation against today's history. Edit Mode's selection
@@ -1407,10 +1455,12 @@ struct PhoneLibraryView: View {
             move(book, direction: action == .moveUp ? -1 : 1)
         case .remove:
             guard !library.refusesRemoval(of: [book]) else { return }
+            let sync = SyncCenter.shared.maySendRemovals(from: library)
             if library.asksBeforeRemoving([book]) {
-                alert = .removal(book)
+                rowSyncWhenAsked = sync
+                alert = .removal(book, sharing: library.removalSharing([book]))
             } else {
-                remove(book)
+                remove(book, syncWhenAsked: sync)
             }
         case .feedItem:
             // The commands of the feed item the book was downloaded from (FR53).
@@ -1492,26 +1542,35 @@ struct PhoneLibraryView: View {
     }
 
     /// Removes the book once nothing writes into it any more.
-    private func remove(_ requested: Book) {
-        library.whenReadyForRemoval(of: [requested]) { removeNow(requested) }
+    private func remove(_ requested: Book, sharing: RemovalSharing? = nil, syncWhenAsked: Bool) {
+        library.whenReadyForPhoneRemoval(
+            of: requested, sharing: sharing, syncWhenAsked: syncWhenAsked, syncIsOn: { SyncCenter.shared.maySendRemovals(from: library) },
+            changed: removalChanged
+        ) { removeNow(requested) }
+    }
+
+    /// The question no longer describes what would be removed or where.
+    private func removalChanged() {
+        rows.rebuild()
+        PhoneLibraryEdit.announceResult(PhoneLibraryEditWording.changed)
     }
 
     /// Move the book to Recently Deleted after the reader saves its place.
     /// A book that stays is named by the library's own alert.
     private func removeNow(_ requested: Book) {
         guard let book = library.confirmedPhoneBook(requested) else {
-            rows.rebuild()
-            PhoneLibraryEdit.announceResult(PhoneLibraryEditWording.changed)
+            removalChanged()
             return
         }
         let neighbor = rows.neighbor(of: .book(book.id))
         let follow = rows.row(.book(book.id)).flatMap {
             PhoneFeedFocusRequest.following(removalOf: book, from: $0, among: rows.rowIDs)
         }
-        if let downloadReport = library.removeBooksAndDelete([book]) {
+        let report = library.removeBooksAndDelete([book])
+        if book.isFeedItem, let report {
             // Command-Delete leaves VoiceOver where the row's own Delete Download does (`feedRowsChanged(to:)`).
             feedFocus = follow
-            PhoneLibraryEdit.announceResult(downloadReport)
+            PhoneLibraryEdit.announceResult(report)
             rows.rebuild()
             return
         }
@@ -1522,7 +1581,8 @@ struct PhoneLibraryView: View {
         } else if rows.continueRow != nil {
             requestFocus(.continueRow)
         }
-        let said = PhoneRowWording.removalDone(title: book.title)
+        // The report is of a book whose files another book uses: it went to no Recently Deleted (B322).
+        let said = report ?? PhoneRowWording.removalDone(title: book.title)
         DispatchQueue.main.asyncAfter(deadline: .now() + VoiceOverAnnouncer.afterSheetDelay) {
             PhoneAnnouncer.sayResult(said)
         }

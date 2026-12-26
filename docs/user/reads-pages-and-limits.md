@@ -8,9 +8,9 @@ The iPhone finds pages and tables, and holds to the limits, as the Mac does, sin
 ## Pages
 <!-- id: pages; keys: Page unit, Go to Page, page labels, re-read, page reader version; src: TextMouth/Parsers/BookPages.swift, TextMouth/Models/PageReaderVersions.swift, TextMouth/Models/ReaderPageWording.swift -->
 
-- Pages, which the Page navigation unit and Go to Page… move by (see [Reader windows](reader-pages.md)), are numbered as each format numbers them.
+- Pages, which the Page navigation unit and Go to Page… move by (see [Pages in a reader](reader-pages.md)), are numbered as each format numbers them.
 - A slide is a page, numbered by its place in the deck with hidden slides counted; a Pages, Numbers, spreadsheet, or CSV book has no pages (see [Slides, sheets, and iWork documents](reads-slides-and-sheets.md)).
-- A book already in your library gains pages when its text is read again (see [Where TextMouth keeps your library](book-packages.md)).
+- A book already in your library gains pages when its text is read again (see [A book's package](book-packages.md)).
 
 ### Pages in EPUB books
 <!-- id: pages-epub-books; keys: page-list, pagebreak, doc-pagebreak, pagenum, aria-label, epub:type; src: TextMouth/Parsers/EPUBParser+Navigation.swift, TextMouth/Parsers/EPUBParser.swift, TextMouth/Parsers/PublicationSemantics.swift -->
@@ -26,7 +26,7 @@ The iPhone finds pages and tables, and holds to the limits, as the Mac does, sin
 <!-- id: pages-html-files-web-archives; keys: pagebreak role, heading page number, page marker; src: TextMouth/Parsers/HTMLToMarkdownConverter.swift, TextMouth/Parsers/MarkdownPageMarker.swift -->
 
 - In HTML files, and in Safari web archives read as HTML files, pages are the page-break marks.
-- In an EPUB and in an HTML book alike, a page break's number inside a heading is left out of the heading's name too (see [Reader windows](reader-pages.md)).
+- In an EPUB and in an HTML book alike, a page break's number inside a heading is left out of the heading's name too (see [Pages in a reader](reader-pages.md)).
 
 ### Pages in PDF files
 <!-- id: pages-pdf-files; keys: PDF page label, PDFPage, blank page, roman page; src: TextMouth/Parsers/PDFTextParser.swift -->
@@ -39,7 +39,8 @@ The iPhone finds pages and tables, and holds to the limits, as the Mac does, sin
 
 - In Word documents, templates, and macro documents, pages are the page breaks the author wrote, paragraphs set to start a page, sections that start a page, and the page breaks Word recorded when it last laid the document out.
 - Pages are numbered from 1.
-- A page that holds only a picture counts when the picture has a description, which is read there (from version 0.6.13); so a cover with a description is page 1, as in Word.
+- A page that holds only a picture counts (from version 0.6.13), unless the picture is marked as decoration; so a cover is page 1, as in Word.
+  The picture's description is read there, or [the note that it has none](describing-pictures.md#where-a-description-shows).
   In a book already in your library, each page after such a cover then has a number one higher than before.
   The pages of a later section that states its own first number keep their numbers.
 - A section can restart the number and set its format (decimal, lower or upper case roman numerals, or lower or upper case letters; any other format counts as decimal).
@@ -179,7 +180,7 @@ The iPhone finds pages and tables, and holds to the limits, as the Mac does, sin
 - In books you add from 0.6.9 on and new feed articles, a comma and a space separate the cells.
   A row with Name and Date reads "Name, Date".
   An empty cell, or one holding only a no-break space, adds nothing.
-  A picture alone in a cell is a paragraph of its own after its row, silent until it has a [description](describing-pictures.md).
+  A picture alone in a cell is a paragraph of its own after its row, read as [any picture is](describing-pictures.md#where-a-description-shows).
   A heading, list, quotation, code block or table in a cell stands apart, except in a heading's label.
 - Books already in the library read their tables as before: cells one space apart, or, in rich text, OpenDocument, Word 97-2003 and web archive books, each cell on its own line.
   To change them, choose [Redo Text Extraction…](settings-storage.md#redo-text-extraction) under Library Maintenance in Storage settings, on the Mac or the iPhone.
@@ -192,11 +193,12 @@ The iPhone finds pages and tables, and holds to the limits, as the Mac does, sin
 
 - A presentation, workbook, or iWork document is held to the same text limit, and a PowerPoint 97-2003 file may be up to 256 MB, since its pictures are read with it.
 - A rich text, Word 97-2003, OpenDocument, or Word 2003 XML document, a web archive, an SSML file, a DTBook on its own, a FictionBook, or a Kindle book that holds more than 64 MB is refused, since that is the most TextMouth reads from one document.
-- For a Kindle book the limit is on its text.
+- For a Kindle book in the MOBI or KF8 format the limit is on its text.
   A hybrid file that holds its pictures twice can be larger than 64 MB, and is read, up to 512 MB in all.
+  A KFX book's pictures count toward the 64 MB; the parts in a .kfx-zip may hold 64 MB each, and 256 MB in all.
 - Each text file of a DAISY book, in a ZIP or in a folder, may hold up to 64 MB.
   An audio file may be of any size: a folder has no limit, and a ZIP that holds audio may unpack to 8 GB in all.
-  In a ZIP that a password protects, each file may hold up to 256 MB.
+  In a ZIP that a password protects, an audio file may hold up to 256 MB, and the whole DAISY book 512 MB.
 - For an .rtfd the limit is on its text file, TXT.rtf, alone: the attachments are not read, and do not count toward it.
 
 ## How the Library window names a format

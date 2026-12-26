@@ -115,11 +115,15 @@ enum MarkdownCacheService {
 
         /// Book Information must keep both files or refuse the re-read.
         private let requiresJournal: Bool
+        /// A change of a library switch must leave a hand edit in place,
+        /// including one saved during extraction. It never drops a synced edit.
+        fileprivate let leavesEditedText: Bool
 
         /// Redo may deliberately replace a dataless cache without downloading it (FR02).
-        init(access: MaintenanceFileAccess, requiresJournal: Bool = false) {
+        init(access: MaintenanceFileAccess, requiresJournal: Bool = false, leavesEditedText: Bool = false) {
             self.access = access
-            self.requiresJournal = requiresJournal
+            self.requiresJournal = requiresJournal || leavesEditedText
+            self.leavesEditedText = leavesEditedText
         }
 
         /// Back up the text at the point of replacement, with the digest the index will use.
@@ -129,6 +133,19 @@ enum MarkdownCacheService {
                 return
             }
             let text = PackageFileBeforeInstall(cache)
+            if leavesEditedText {
+                // Test the very bytes being journaled. The earlier check
+                // predates extraction, and a record can be ahead of its row.
+                guard BookTextEditSessions.recordedEdit(of: book, access: access) == nil else {
+                    throw EditedTextKept(bookTitle: book.title)
+                }
+                if let bytes = text.keptBytes {
+                    let written = BookTextEditSessions.recordedTextCacheFingerprint(of: book, access: access) ?? book.textCacheFingerprint
+                    guard let written, written.cache.digest == access.hasher.digestOfData(bytes) else {
+                        throw EditedTextKept(bookTitle: book.title)
+                    }
+                }
+            }
             let index = PackageFileBeforeInstall(TextMouthPaths.contentIndexPath(in: book.tmbDirectory))
             do {
                 journal = try RereadJournal.begin(for: book, text: text, index: index, batchDigest: digest)
@@ -143,6 +160,30 @@ enum MarkdownCacheService {
             }
             previous = (text, index)
             baseline = BookTextEditSessions.shared.baseline(of: book.id)
+        }
+
+        /// A switch may not leave a place at its old offset in a different
+        /// text. Finish the move before the write, while we still have both
+        /// texts. A missing cache or a failed snapshot waits for a retry.
+        fileprivate func movePlaces(
+            of book: Book, from snapshot: PlaceSnapshot?, to content: DocumentContent, writing bytes: Data
+        ) throws -> MovedPlaces? {
+            guard book.holdsPlacesToMove, previous?.text.keptBytes != bytes else { return nil }
+            guard let snapshot else { throw RereadJournal.NotBegun() }
+            do {
+                return try snapshot.movingPlaces(to: content)
+            } catch {
+                throw RereadJournal.NotBegun()
+            }
+        }
+
+        /// A save during the copies for the journal and the places also
+        /// belongs to the listener. Check again just before the atomic write.
+        fileprivate func checkForLateSave(of book: Book) throws {
+            guard leavesEditedText else { return }
+            guard !BookTextEditSessions.shared.isEditing(book.id), previous?.text.isAsItWas == true else {
+                throw EditedTextKept(bookTitle: book.title)
+            }
         }
 
         /// Our text is in place. The sync drop waits until the record is durable.
@@ -424,14 +465,25 @@ enum MarkdownCacheService {
         // never replaced (FR05). Asked only now, after extraction, so a save
         // made while the source was read is not missed.
         let edits = BookTextEditSessions.shared
-        let dropsEdit = try edits.permitTextRebuild(of: book, writing: bytes)
+        // A switch checks the journal's bytes below instead. Copying an
+        // edit aside is only for a replacement the listener requested.
+        let followsSwitch = batch?.leavesEditedText == true
+        let dropsEdit = followsSwitch ? false : try edits.permitTextRebuild(of: book, writing: bytes)
         // Recovery and the committed index must describe exactly the same bytes.
         let digest = FingerprintHasher.md5.digestOfData(bytes)
         try batch?.begin(book, cache: cachePath, digest: digest)
         // The book's places are copied aside with the old text, so they can
         // be moved to the new one; a failed write leaves no copy behind.
-        let snapshot = keptPlaceSnapshot(of: book, replacing: cachePath, with: bytes)
+        let snapshot = keptPlaceSnapshot(of: book, replacing: cachePath, with: bytes, verifiedText: followsSwitch)
+        var movedPlaces: MovedPlaces?
         do {
+            if let batch, followsSwitch {
+                // Include the cell map in the same move as the words.
+                var next = parsed
+                next.sheetCells = sheetCells
+                movedPlaces = try batch.movePlaces(of: book, from: snapshot, to: next, writing: bytes)
+            }
+            try batch?.checkForLateSave(of: book)
             try bytes.write(to: cachePath, options: .atomic)
         } catch {
             snapshot?.discard()
@@ -458,8 +510,9 @@ enum MarkdownCacheService {
         )
         content.sheetCells = sheetCells
         logIncompleteContent(extracted.report, of: book)
-        // The places move from the copied old text to the text just written.
-        let movedPlaces = snapshot.flatMap { $0.movePlaces(to: content) }
+        // A switch already moved these before writing. An ordinary rebuild
+        // can go ahead even if the old text is unavailable.
+        if !followsSwitch { movedPlaces = snapshot?.movePlaces(to: content) }
         // A run for the pages that failed records no pages as read (PG16),
         // and neither do pictures or a PDF of which a page keeps its earlier
         // text (B56, B225), nor a reading that recognition stopped in (B252).
@@ -512,16 +565,19 @@ enum MarkdownCacheService {
         let keepsRows = keepingSheetRows || (changesRows && cacheExists(for: book))
         let asked = adoptingTableCommas || keepsRows || reading != nil || hasTableMarker(for: book)
         let tables = asked ? TableExtraction(reading: reading ?? .commas, keepingSheetRows: keepsRows) : nil
-        var result = try TableExtraction.$current.withValue(tables) {
-            try extractCache(
-                from: URL(fileURLWithPath: book.filePath), format: book.format, brailleTable: book.brailleTable,
-                brailleTableVersion: book.brailleTableVersion,
-                brailleFileCode: brailleFileCode(of: book, decidingEncoding: decidingEncoding),
-                encodingPolicy: encodingPolicy(of: book, decidingEncoding: decidingEncoding),
-                includesPages: includesPages, kindleHalf: kindleHalf,
-                pictureDescriptions: try pictureDescriptions(of: book), htmlArticle: book.htmlArticleRequest,
-                earlierRecognizedText: earlierRecognizedText
-            )
+        // What is read of its margins is the book's own reading too (DR15, DR16).
+        var result = try MarginReading.$current.withValue(book.marginReadingForReading()) {
+            try TableExtraction.$current.withValue(tables) {
+                try extractCache(
+                    from: URL(fileURLWithPath: book.filePath), format: book.format, brailleTable: book.brailleTable,
+                    brailleTableVersion: book.brailleTableVersion,
+                    brailleFileCode: brailleFileCode(of: book, decidingEncoding: decidingEncoding),
+                    encodingPolicy: encodingPolicy(of: book, decidingEncoding: decidingEncoding),
+                    includesPages: includesPages, kindleHalf: kindleHalf,
+                    pictureDescriptions: try pictureDescriptions(of: book), htmlArticle: book.htmlArticleRequest,
+                    earlierRecognizedText: earlierRecognizedText
+                )
+            }
         }
         /// `markdown` as content.md holds it, and whether a picture's note was written into it.
         func finished(_ markdown: String) -> (markdown: String, wroteNotes: Bool) {
@@ -696,7 +752,9 @@ enum MarkdownCacheService {
     ///   another device (`Book.recordsNoReadingHere`), whose rows may read the
     ///   other way (FR58): lining the two texts up would guess between cells
     ///   that say the same. The places stay as that device saved them, and
-    ///   opening the book finds each in its cell (`sheetCells(of:in:)`);
+    ///   opening the book finds each in its cell (`sheetCells(of:in:)`).
+    ///   A switch has already verified the bytes against a local fingerprint
+    ///   (`BatchWrite.begin`), even when only the package still holds it;
     /// - the book is not held by an Edit Text session, whose places that
     ///   session moves;
     /// - the old content.md exists and is on this Mac: one only in the cloud
@@ -704,11 +762,13 @@ enum MarkdownCacheService {
     /// - the old content.md differs from `newBytes`: an unchanged text moves
     ///   nothing.
     /// A failure to read or copy the old text is logged once as
-    /// `PLACES_NOT_KEPT` and gives nil; the rebuild goes on, and the places
-    /// stay at their numbers, as before branch D.
-    private static func keptPlaceSnapshot(of book: Book, replacing cacheURL: URL, with newBytes: Data) -> PlaceSnapshot? {
+    /// `PLACES_NOT_KEPT` and gives nil. A switch then waits. An ordinary
+    /// rebuild goes on and the places stay at their numbers.
+    private static func keptPlaceSnapshot(
+        of book: Book, replacing cacheURL: URL, with newBytes: Data, verifiedText: Bool
+    ) -> PlaceSnapshot? {
         guard book.holdsPlacesToMove,
-              !(book.format.isSpreadsheet && book.recordsNoReadingHere),
+              verifiedText || !book.format.isSpreadsheet || !book.recordsNoReadingHere,
               !BookTextEditSessions.shared.isEditing(book.id),
               FileManager.default.fileExists(atPath: cacheURL.path),
               !DatalessFiles.isDataless(cacheURL)
@@ -1135,6 +1195,8 @@ enum MarkdownCacheService {
                 url: url, includesPages: includesPages, hybrid: kindleHalf ?? MOBIBook.hybridChoice))
         case .kfx:
             return extractFromKindle(try KFXParser.prepareBook(url: url, includesPages: includesPages))
+        case .email:
+            markdown = try EmailParser.markdown(url: url)
         case .fictionBook:
             // A FictionBook's chapters are kept as a Kindle book's are (FMT26).
             return extractFromKindle(try FictionBookParser.prepareBook(url: url, notesPictures: includesPages))

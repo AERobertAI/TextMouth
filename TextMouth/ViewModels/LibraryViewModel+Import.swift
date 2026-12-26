@@ -135,15 +135,17 @@ extension LibraryViewModel {
     /// questions (TODO I01).
     ///
     /// - Parameter origin: The Library window importing the items.
-    func importAndOpenFiles(urls: [URL], from origin: ImportOrigin? = nil, askingForPasswords: Bool = true) {
-        // Protected books are asked about first (FR41); the import carries on
-        // from the answer.
-        if askingForPasswords,
+    func importAndOpenFiles(urls: [URL], from origin: ImportOrigin? = nil, passwords: ImportPasswordAsking = .whenNeeded) {
+        // A protected book chosen by itself is asked about first (FR41); the
+        // import carries on from the answer. Others are asked about once the
+        // import has ended (FU10).
+        if passwords == .whenNeeded,
            askForPasswordsBeforeImporting(urls, proceed: { [weak self] in
-               self?.importAndOpenFiles(urls: urls, from: origin, askingForPasswords: false)
+               self?.importAndOpenFiles(urls: urls, from: origin, passwords: .never)
            }) {
             return
         }
+        let asks = passwords != .never
         // A transcript file (`TimedTextFormat.cueFileFormats`) opened with its
         // audio is attached to that audio's book as it is imported, and a page
         // file opened with its Kindle book is kept in the book's package (DR13).
@@ -155,9 +157,12 @@ extension LibraryViewModel {
             if FileImportService.isBookPackage(url) {
                 openTMBPackage(from: url)
             } else if Self.importsAsArchive(url) {
-                importZipAsync(from: url, toFolder: "", origin: origin, laterVolumes: sources.laterVolumes[url] ?? [])
+                importZipAsync(
+                    from: url, toFolder: "", origin: origin, laterVolumes: sources.laterVolumes[url] ?? [],
+                    asksAboutLockedBooks: asks
+                )
             } else {
-                importBooks(in: url, toFolder: "", origin: origin, openAfterImport: true)
+                importBooks(in: url, toFolder: "", origin: origin, openAfterImport: true, asksAboutLockedBooks: asks)
             }
         }
     }
@@ -187,11 +192,12 @@ extension LibraryViewModel {
     /// that no audio among them can use.
     typealias ChosenSources = (books: [URL], laterVolumes: [URL: [URL]], unmatched: [URL])
 
-    /// `urls`, sorted. A file that is part of another's book, a transcript or
-    /// a page file, is left out.
+    /// An import takes its transcript, page file or WavPack correction
+    /// with the book. Never queue that same file again as a book.
     nonisolated static func bookSources(_ urls: [URL]) -> ChosenSources {
         let sources = TranscriptPairing.bookSources(urls)
-        let books = KindlePageFile.droppingPageFilesChosenWithTheirBooks(sources.books)
+        let withoutPages = KindlePageFile.droppingPageFilesChosenWithTheirBooks(sources.books)
+        let books = OwnAudioConverter.droppingCorrectionsChosenWithTheirAudio(withoutPages)
         let volumes = RARVolumeNames.laterVolumes(amongFiles: books)
         let later = Set(volumes.values.joined())
         return (books.filter { !later.contains($0) }, volumes, sources.unmatched)
@@ -206,9 +212,20 @@ extension LibraryViewModel {
     /// Word or OpenDocument file, FR79) as that book, whatever package
     /// files it has, a folder of audio tracks as one audiobook (FR17), and
     /// a folder holding none is refused, saying what it holds
-    /// (`FileImportService.importFileWithReport`) (TODO I02).
+    /// (`FileImportService.importFileWithReport`) (TODO I02). A folder that
+    /// Mail exported mailboxes into gives each mailbox, a folder itself
+    /// (`EmailMailbox.exportedMailboxes(in:)`, FMT45).
     nonisolated static func importSources(for url: URL) -> [URL] {
         let packageFiles = DAISYParser.packageEntryPoints(in: url)
+        // A folder that Mail exported mailboxes into gives each of them, a
+        // book of its own (FMT45), after the folder itself when it is an
+        // audiobook's tracks too. Any other folder with them would only be
+        // refused as holding no book. A mailbox chosen by itself is none of
+        // these, and is imported as itself, below.
+        if packageFiles.isEmpty {
+            let mailboxes = EmailMailbox.exportedMailboxes(in: url)
+            if !mailboxes.isEmpty { return (FileImportService.isFolderOfTracks(url) ? [url] : []) + mailboxes }
+        }
         // An unpacked book is one book, however many package files it has.
         // Its marker files are read only when there are several, since this
         // runs on the main thread, where a marker only in iCloud would be
@@ -243,7 +260,8 @@ extension LibraryViewModel {
         origin: ImportOrigin?,
         openAfterImport: Bool = false,
         addingToReadingList: Bool = false,
-        applyingAfterImportingBehavior: Bool = true
+        applyingAfterImportingBehavior: Bool = true,
+        asksAboutLockedBooks: Bool = true
     ) {
         for (source, asksIfIndexFile) in Self.importPlan(for: item) {
             importSingleFileAsync(
@@ -253,7 +271,8 @@ extension LibraryViewModel {
                 origin: origin,
                 addingToReadingList: addingToReadingList,
                 asksIfIndexFile: asksIfIndexFile,
-                applyingAfterImportingBehavior: applyingAfterImportingBehavior
+                applyingAfterImportingBehavior: applyingAfterImportingBehavior,
+                asksAboutLockedBooks: asksAboutLockedBooks
             )
         }
     }
@@ -299,13 +318,15 @@ extension LibraryViewModel {
         from origin: ImportOrigin?,
         opensAfterImport: Bool = false,
         addingToReadingList: Bool = false,
-        appliesAfterImportingBehavior: Bool = true
+        appliesAfterImportingBehavior: Bool = true,
+        asksAboutLockedBooks: Bool = true
     ) -> ImportRequest {
         ImportRequest(
             origin: origin,
             opensAfterImport: opensAfterImport,
             addsToReadingList: addingToReadingList,
             appliesAfterImportingBehavior: appliesAfterImportingBehavior,
+            asksAboutLockedBooks: asksAboutLockedBooks,
             batch: importOperationQueue.currentCancellation
         )
     }
@@ -765,6 +786,7 @@ extension LibraryViewModel {
         importProgress.noteImportsQueued(activeCount)
         if activeCount == 0 {
             importProgress.clear()
+            askAboutLockedArrivals()
             bringWhatWaitsOnceClosed()
         }
     }
@@ -826,12 +848,14 @@ extension LibraryViewModel {
         addingToReadingList: Bool = false,
         applyingAfterImportingBehavior: Bool = true,
         laterVolumes: [URL] = [],
-        leftOutOf wholeArchive: String? = nil
+        leftOutOf wholeArchive: String? = nil,
+        asksAboutLockedBooks: Bool = true
     ) {
         let request = importRequest(
             from: origin,
             addingToReadingList: addingToReadingList,
-            appliesAfterImportingBehavior: applyingAfterImportingBehavior
+            appliesAfterImportingBehavior: applyingAfterImportingBehavior,
+            asksAboutLockedBooks: asksAboutLockedBooks
         )
         let cancellation = request.batch
         let progress = importProgress
@@ -846,7 +870,8 @@ extension LibraryViewModel {
                 importZipAsync(
                     from: file, toFolder: folderPath, origin: origin, addingToReadingList: addingToReadingList,
                     applyingAfterImportingBehavior: applyingAfterImportingBehavior,
-                    leftOutOf: isWhole ? url.lastPathComponent : nil
+                    leftOutOf: isWhole ? url.lastPathComponent : nil,
+                    asksAboutLockedBooks: asksAboutLockedBooks
                 )
             }
         }
@@ -892,7 +917,7 @@ extension LibraryViewModel {
                     chapterNames: chapterNames
                 )
                 if case .book(let imported) = imported { self.lookForFile(withChecksum: imported.book.md5Hash) }
-                let request = request.reading(laterVolumes: collection.laterFiles)
+                let request = request.reading(laterVolumes: collection.laterFiles, stamps: collection.laterFileStamps)
                 let unread = RARVolumeNames.files(laterVolumes, without: collection.laterFiles)
                 DispatchQueue.main.sync {
                     switch imported {
@@ -920,7 +945,7 @@ extension LibraryViewModel {
                 DispatchQueue.main.sync {
                     self.completeZIPImport(
                         ZipImportResult(books: [], failures: [], cancellation: .whileExtracting),
-                        originalURL: url, folderPath: folderPath, request: request.reading(laterVolumes: laterVolumes))
+                        originalURL: url, folderPath: folderPath, request: request.reading(unread: laterVolumes))
                 }
             } catch {
                 // An archive of its own among them didn't fail with this one.
@@ -953,13 +978,15 @@ extension LibraryViewModel {
         origin: ImportOrigin? = nil,
         addingToReadingList: Bool = false,
         asksIfIndexFile: Bool = true,
-        applyingAfterImportingBehavior: Bool = true
+        applyingAfterImportingBehavior: Bool = true,
+        asksAboutLockedBooks: Bool = true
     ) {
         let request = importRequest(
             from: origin,
             opensAfterImport: openAfterImport,
             addingToReadingList: addingToReadingList,
-            appliesAfterImportingBehavior: applyingAfterImportingBehavior
+            appliesAfterImportingBehavior: applyingAfterImportingBehavior,
+            asksAboutLockedBooks: asksAboutLockedBooks
         )
         let queue = importOperationQueue
         let progress = importProgress
@@ -1124,6 +1151,11 @@ extension LibraryViewModel {
         request: ImportRequest = ImportRequest()
     ) {
         let book = imported.book
+        // Noted before the book can open a reader, which waits for the
+        // question about it (FU10).
+        if imported.isLocked && request.asksAboutLockedBooks && !request.isCancelled {
+            lockedArrivals.append(book.id)
+        }
         let kept = endImport(of: [originalURL] + request.laterVolumes, wholeIn: imported.holdsAllOfOriginal ? [book.id] : nil)
         // VoiceOver hears the end of the import (FR10), and how the naming
         // of a talking book's chapters went (FMT63), once the book is in the
@@ -1212,18 +1244,22 @@ extension LibraryViewModel {
             listedIDs.insert(book.id)
             acceptedBooks.append(book)
         }
+        if request.asksAboutLockedBooks && !request.isCancelled {
+            lockedArrivals += acceptedBooks.map(\.id).filter(result.lockedBookIDs.contains)
+        }
         save()
         let acceptedIDs = Set(acceptedBooks.map(\.id))
         // A match at insertion proves nothing about the other copy's
         // files. Its transcript may be only in the package we couldn't
         // list (B284). Keep a sent archive just as we keep a chosen one.
         let lateDuplicates = result.books.count - acceptedBooks.count
-        // A skipped book may have gone since verification. Record one current
-        // copy per checksum for the iPhone's Inbox check after a restart.
+        // A skipped book may have gone since verification. The same row
+        // must still be there at insertion and at the iPhone's Inbox check.
         var missing = result.skippedLibraryHashes
         var wholeIDs = acceptedIDs
         for book in library.books where !book.isFeedItem {
             if missing.isEmpty { break }
+            if let verified = result.skippedBookIDs[book.md5Hash], verified != book.id { continue }
             if missing.remove(book.md5Hash) != nil { wholeIDs.insert(book.id) }
         }
         let unproven = result.skippedUnproven || lateDuplicates > 0 || !missing.isEmpty
@@ -1427,21 +1463,23 @@ extension LibraryViewModel {
         toFolder folderPath: String = "",
         from origin: ImportOrigin? = nil,
         addingToReadingList: Bool = false,
-        askingForPasswords: Bool = true,
+        passwords: ImportPasswordAsking = .whenNeeded,
         applyingAfterImportingBehavior: Bool = true
     ) {
-        // Protected books are asked about first (FR41); the import carries on
-        // from the answer.
-        if askingForPasswords,
+        // A protected book chosen by itself is asked about first (FR41); the
+        // import carries on from the answer. Others are asked about once the
+        // import has ended (FU10).
+        if passwords == .whenNeeded,
            askForPasswordsBeforeImporting(urls, proceed: { [weak self] in
                self?.importFiles(
                    urls: urls, toFolder: folderPath, from: origin,
-                   addingToReadingList: addingToReadingList, askingForPasswords: false,
+                   addingToReadingList: addingToReadingList, passwords: .never,
                    applyingAfterImportingBehavior: applyingAfterImportingBehavior
                )
            }) {
             return
         }
+        let asks = passwords != .never
         // Only the first package opens a window; the others are imported.
         var hasOpenedPackage = false
         // A transcript file (`TimedTextFormat.cueFileFormats`) chosen with its
@@ -1466,7 +1504,8 @@ extension LibraryViewModel {
                     origin: origin,
                     addingToReadingList: addingToReadingList,
                     applyingAfterImportingBehavior: applyingAfterImportingBehavior,
-                    laterVolumes: sources.laterVolumes[url] ?? []
+                    laterVolumes: sources.laterVolumes[url] ?? [],
+                    asksAboutLockedBooks: asks
                 )
             } else {
                 importBooks(
@@ -1474,7 +1513,8 @@ extension LibraryViewModel {
                     toFolder: folderPath,
                     origin: origin,
                     addingToReadingList: addingToReadingList,
-                    applyingAfterImportingBehavior: applyingAfterImportingBehavior
+                    applyingAfterImportingBehavior: applyingAfterImportingBehavior,
+                    asksAboutLockedBooks: asks
                 )
             }
         }

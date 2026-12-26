@@ -10,22 +10,23 @@ final class TextEncodingChoiceTests: XCTestCase {
 
     // MARK: - The Options
 
-    /// Automatic comes first, then UTF-8, then each name of the catalog once,
+    /// Automatic comes first, then the Unicode choices, then each catalog name once,
     /// in the catalog's order and exactly as the catalog names it.
     func testTheOptionsAreAutomaticThenUTF8ThenEachCatalogNameOnce() {
         let options = TextEncodingChoices.options
         XCTAssertEqual(options.first, .automatic)
         XCTAssertEqual(options.dropFirst().first, .encoding("utf-8"))
         let names = options.map(TextEncodingChoices.name(of:))
-        XCTAssertEqual(Array(names.prefix(2)), ["Automatic", "UTF-8"])
+        let first = ["Automatic", "UTF-8", "UTF-16 (little-endian)", "UTF-16 (big-endian)"]
+        XCTAssertEqual(Array(names.prefix(first.count)), first)
 
         var catalogNames: [String] = []
         for entry in TextEncodingCatalog.entries where !catalogNames.contains(entry.name) {
             catalogNames.append(entry.name)
         }
-        XCTAssertEqual(Array(names.dropFirst(2)), catalogNames)
+        XCTAssertEqual(Array(names.dropFirst(first.count)), catalogNames)
         XCTAssertEqual(Set(names).count, names.count, "no name is offered twice: \(names)")
-        XCTAssertEqual(names.dropFirst(2).first, "Windows-1252 (Western European)")
+        XCTAssertEqual(names.dropFirst(first.count).first, "Windows-1252 (Western European)")
         XCTAssertTrue(names.contains("Shift JIS (Japanese)"))
         XCTAssertTrue(names.contains("Big5 (Traditional Chinese)"))
     }
@@ -53,7 +54,15 @@ final class TextEncodingChoiceTests: XCTestCase {
         XCTAssertEqual(TextEncodingChoices.option(for: .utf8), .encoding("utf-8"))
         let cyrillic = try XCTUnwrap(TextFileDecoder.encoding(forLabel: "windows-1251"))
         XCTAssertEqual(TextEncodingChoices.option(for: cyrillic), .encoding("windows-1251"))
-        XCTAssertNil(TextEncodingChoices.option(for: .utf16LittleEndian))
+        XCTAssertEqual(TextEncodingChoices.option(for: .utf16LittleEndian), .encoding("utf-16le"))
+        XCTAssertEqual(TextEncodingChoices.option(for: .utf16BigEndian), .encoding("utf-16be"))
+        XCTAssertNil(TextEncodingChoices.option(for: .utf32LittleEndian))
+    }
+
+    /// Each UTF-16 item stands for just one byte order.
+    func testUTF16ChoicesKeepTheirOrder() {
+        XCTAssertEqual(TextEncodingChoices.identifiers(of: .encoding("utf-16be")), ["utf-16be"])
+        XCTAssertEqual(TextEncodingChoices.option(forIdentifier: "UTF-16LE"), .encoding("utf-16le"))
     }
 
     // MARK: - What a Book Is Read In
@@ -91,7 +100,8 @@ final class TextEncodingChoiceTests: XCTestCase {
         }
         let utf16 = try reading([0xFF, 0xFE, 0x41, 0x00, 0xE9, 0x00])
         XCTAssertEqual(utf16.description, "UTF-16 (little-endian), from its byte order mark")
-        XCTAssertNil(utf16.option, "no option names UTF-16")
+        XCTAssertEqual(utf16.option, .encoding("utf-16le"))
+        XCTAssertNil(try reading([0xFF, 0xFE, 0x00, 0x00, 0x41, 0x00, 0x00, 0x00]).option, "no option names UTF-32")
 
         let markedUTF8 = try reading([0xEF, 0xBB, 0xBF, 0x41])
         XCTAssertEqual(markedUTF8.description, "UTF-8, from its byte order mark")

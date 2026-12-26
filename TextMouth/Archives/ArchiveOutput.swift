@@ -1,4 +1,25 @@
 import Foundation
+import os
+
+// MARK: - A File for One Alone
+
+/// Locks a file while TextMouth holds it open, on a Mac, so that no other
+/// TextMouth takes it.
+///
+/// An iPhone runs one TextMouth and takes no lock: iOS ends an app that holds
+/// a file's lock while it is suspended (Apple's page on exit code 0xdead10cc).
+package enum FileLocks {
+    /// Whether this system keeps a lock on the files TextMouth holds.
+    #if os(macOS)
+    package static let areTaken = true
+    #else
+    package static let areTaken = false
+    #endif
+
+    /// The flags `open` takes for a file for one alone, which never waits
+    /// for one another holds; none of them on an iPhone.
+    package static let openFlags: Int32 = areTaken ? O_EXLOCK | O_NONBLOCK : 0
+}
 
 // MARK: - Where a Written Archive Goes
 
@@ -50,14 +71,22 @@ package struct FileArchiveOutput: ArchiveOutput {
     /// What a stand-in's name ends with until its file is locked.
     static let makingExtension = "making" // l10n: no (temporary file name)
 
-    /// Creates a temporary stand-in exclusively and locks it until the
-    /// writer and the cache both release the handle. A launch sweep must
+    /// The names of the stand-ins this process has made. An iPhone's sweep,
+    /// which has no lock to go by, leaves them all: this one process writes,
+    /// keeps and removes them (B271).
+    static let madeHere = OSAllocatedUnfairLock(initialState: Set<String>())
+
+    /// Creates a temporary stand-in exclusively and, on a Mac, locks it until
+    /// the writer and the cache both release the handle. A launch sweep must
     /// never find an unlocked file of that name, and `open` makes a file
     /// before it locks it, so it is made under a name the sweep leaves alone
     /// while it is new, and renamed once locked (a rename keeps the lock, B89).
+    /// The name is noted as made here before the file is (`madeHere`).
     init(creatingLockedFileAt url: URL) throws {
+        let name = url.lastPathComponent
+        _ = Self.madeHere.withLock { $0.insert(name) }
         let making = url.appendingPathExtension(Self.makingExtension)
-        let descriptor = open(making.path, O_WRONLY | O_CREAT | O_EXCL | O_EXLOCK | O_NONBLOCK | O_CLOEXEC, 0o600)
+        let descriptor = open(making.path, O_WRONLY | O_CREAT | O_EXCL | O_CLOEXEC | FileLocks.openFlags, 0o600)
         guard descriptor >= 0 else { throw Self.lastError() }
         handle = FileHandle(fileDescriptor: descriptor, closeOnDealloc: true)
         guard renamex_np(making.path, url.path, UInt32(RENAME_EXCL)) == 0 else {

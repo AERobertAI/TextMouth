@@ -31,11 +31,12 @@ VoiceOver reads the sheet in this order:
 2. Cancel; or Stop while an export runs; or Close once one has ended.
 3. Export, called "Share…" while the choice below is Share.
 4. "Share or save", a button whose value is Share or Save to a Folder, with the Mac's hint (see [Exporting books](exporting-books.md)); it opens the two choices.
-5. "What to export", a heading, then a switch for each kind the book holds, as the Mac's checkboxes are labelled: "Original file, 1.2 MB", "Text as Markdown, about 12 KB".
+5. "What to export", a heading, then a switch for each kind the book holds, as the Mac's checkboxes are labelled: "Original file, 1.2 MB", "Text as plain text, about 12 KB".
    - While the switch of a kind with choices is on, its Convert to row follows it, a button whose value is the choice and whose hint is that choice's hint (see [Exporting books](exporting-books.md)).
      It opens a list of the choices, with the current one selected.
-   - A text kind's row is "Convert to", with Markdown, HTML, RTF, EPUB, BRF, and PEF.
+   - A text kind's row is "Convert to", with Markdown, HTML, RTF, Word (.docx), OpenDocument Text (.odt), EPUB, BRF, and PEF.
      A transcript's is "Convert transcript to", and an audiobook's headings' is "Convert headings to", each with the Mac's choices (see [Exporting a transcript as captions](exporting-captions.md)).
+     An audiobook's audio's is "Convert audio to", and for a book of several tracks a switch follows it, "Join the tracks into one file" (see [Exporting an audiobook's audio](exporting-audio.md)).
    - While BRF or PEF is the choice, the braille rows follow (below).
    - After the switches comes a line while something isn't on this iPhone: the switch of a kind that is in the cloud is dimmed, and the line names the books, in the Mac's words (see [Books in the cloud](exporting-books.md#books-in-the-cloud)).
 6. The folder row, only for Save to a Folder.
@@ -58,13 +59,14 @@ VoiceOver reads the sheet in this order:
 - Once a folder is chosen the row reads "Export to: Downloads", with the folder's name as the system gives it.
   TextMouth keeps the folder, so every later export, from any book, goes there without asking.
   Press the row to choose another.
-- A folder that has been moved or deleted, or whose provider has gone, is forgotten, and the row reads "Choose Folder…" again.
+- A folder that has been moved is found where it is now.
+  One that has been deleted, or whose provider has gone, is forgotten, and the row reads "Choose Folder…" again.
 - Closing the picker without choosing puts VoiceOver's focus back on the folder row.
 - A name already in the folder gets a number, as on the Mac, so nothing there is replaced.
   Each file is made whole inside TextMouth first and copied in only when it is finished, so Stop or a failure never leaves a half-written file in your folder.
 
 ## The braille rows
-<!-- id: iphone-export-braille-rows; keys: Braille code, Cells per line, Lines per page, Braille page numbers, Line ends, Braille file characters, BRF, PEF; src: TextMouth/Platform/iOS/Views/Export/PhoneBrailleExportRows.swift, TextMouth/Services/Export/BrailleExportWriters.swift -->
+<!-- id: iphone-export-braille-rows; keys: Braille code, Cells per line, Lines per page, Braille page numbers, Print page numbers, Line ends, BRF, PEF; src: TextMouth/Platform/iOS/Views/Export/PhoneBrailleExportRows.swift, TextMouth/Services/Export/BrailleExportWriters.swift -->
 
 While BRF or PEF is chosen, these rows follow Convert to, in the Mac's order and words (see [Exporting braille files](exporting-braille.md)):
 
@@ -73,7 +75,7 @@ While BRF or PEF is chosen, these rows follow Convert to, in the Mac's order and
   One list stands for the Mac's three pop-ups, Language, Braille code, and Contraction.
 - "Cells per line", adjustable, valued "40 cells", from 18 to 80.
 - "Lines per page", adjustable, valued "25 lines", from 4 to 50.
-- "Braille page numbers", a switch.
+- "Braille page numbers" and "Print page numbers", a switch each.
 - For a BRF only, "Line ends", "CR LF" or "LF", and "Braille file characters".
 - The rows start from the Braille setting and keep your choices until the sheet closes.
   When the Braille setting's table can't be used for an export, a line says so and which table the export starts from.
@@ -147,7 +149,7 @@ A Personal Voice, or no voice, is refused before anything is spoken, in sentence
 - Settings' Share Logs… uses the same sheet.
 
 ## What the iPhone doesn't export yet
-<!-- id: iphone-export-not-yet; keys: Word, not yet, .doc, RTF; src: TextMouth/Phone/PhoneExportOffer.swift; status: incomplete; issues: FR47 -->
+<!-- id: iphone-export-not-yet; keys: Word 97-2003, not yet, .doc; src: TextMouth/Phone/PhoneExportOffer.swift; status: incomplete; issues: FR47 -->
 
 - Word 97-2003 (.doc) isn't a Convert to choice, since only the Mac writes it.
-  RTF opens in Word, with its headings at their outline levels.
+  Word (.docx) is one, and it opens in Word with its headings at their outline levels.

@@ -9,8 +9,9 @@ import TextMouthBase
 /// under TextMouth's control: the text, the real heading styles (Heading 1
 /// to 9, and paragraph outline levels, which textutil's reading of a
 /// document loses), bold and italic, hidden text and tracked deletions (not
-/// read), lists, tables, footnotes, endnotes, text boxes, and page breaks. It writes one
-/// HTML document in the form `OwnDocumentReaders` describes, which the shared
+/// read), lists, tables, footnotes, endnotes, text boxes, and page breaks,
+/// and in a Word 97-2003 document, when the listener asks for them, the
+/// headers and footers and the comments (`MarginReading`). It writes one HTML document in the form `OwnDocumentReaders` describes, which the shared
 /// converter turns into the reading text.
 ///
 /// The steps:
@@ -269,16 +270,22 @@ package enum WordDocumentReader {
 
         // Writes the text of the stories `segments` (in order, none going back,
         // each a story of its own for the list numbers and the fields that
-        // are open) and says whether it holds a letter or a digit.
-        func write(_ segments: [(range: Range<Int>, isMain: Bool)]) throws -> (body: String, hasWords: Bool) {
+        // are open), a comment after its lead, and says whether it holds a
+        // letter or a digit. `margins` are the headers and footers of each
+        // section of the main story.
+        typealias Segment = (range: Range<Int>, isMain: Bool, commentLead: String?)
+        func write(
+            _ segments: [Segment], includesPages: Bool, margins: [[MarginText]] = [], previousSize: Int = 0
+        ) throws -> (body: String, hasWords: Bool) {
             var writer = WordHTMLWriter(
                 styles: styles, sections: sections, includesPages: includesPages,
-                outputLimit: Int(DocumentByteLimit.current) * 2, paragraphs: paragraphs, characters: characters,
-                lists: lists, numbersAreWords: speaksListNumbers, fonts: fonts, pictures: pictures
+                outputLimit: Int(DocumentByteLimit.scaled(by: 2)), previousSize: previousSize,
+                paragraphs: paragraphs, characters: characters,
+                lists: lists, numbersAreWords: speaksListNumbers, fonts: fonts, pictures: pictures, margins: margins
             )
             var charactersWritten = 0
             for segment in segments {
-                try writer.beginStory(isMain: segment.isMain)
+                try writer.beginStory(isMain: segment.isMain, commentLead: segment.commentLead)
                 try pieces.forEachCharacter(
                     from: segment.range.lowerBound, upTo: segment.range.upperBound, in: document, codePages: codePages
                 ) { position, unit in
@@ -298,27 +305,61 @@ package enum WordDocumentReader {
         // person reading the document sees them, each note and box as a
         // story of its own. A note is read only if a person would see its
         // reference mark (not when it is in hidden or deleted text). The
-        // headers, the comments, and the text boxes of the headers are left
-        // out, since a header would repeat page furniture at the end of the
-        // book. Only when all of that holds no words (a document whose text
-        // is in a header, say) is every story read, in the order the file
-        // keeps them, as textutil reads them.
+        // comments follow all of these, and a header stands before the words
+        // of the section where it first applies or changes, each only when
+        // the listener asks for it; the text boxes of the headers are left
+        // out. Only when all of that but the comments holds no words (a
+        // document whose text is in a header, say) is every story read, in the
+        // order the file keeps them, as textutil reads them.
         let main = 0..<textEnd
         let stories = try fib.stories(limit: pieces.characterCount)
-        var segments: [(range: Range<Int>, isMain: Bool)] = [(main, true)]
-        for note in shownNotes(of: stories.footnotes, references: .footnoteReferences, texts: .footnoteText) { segments.append((note, false)) }
-        for note in shownNotes(of: stories.endnotes, references: .endnoteReferences, texts: .endnoteText) { segments.append((note, false)) }
+        var segments: [Segment] = [(main, true, nil)]
+        for note in shownNotes(of: stories.footnotes, references: .footnoteReferences, texts: .footnoteText) { segments.append((note, false, nil)) }
+        for note in shownNotes(of: stories.endnotes, references: .endnoteReferences, texts: .endnoteText) { segments.append((note, false, nil)) }
         for box in WordNotes.boxRanges(of: stories.textBoxes, texts: try? fib.range(of: .textBoxText, in: table), in: table) {
-            segments.append((box, false))
+            segments.append((box, false, nil))
         }
-        var written = try write(segments)
+        // The headers and footers of each section, and the comments: a help
+        // to the listener, so tables that do not fit lose them and not the
+        // document.
+        let reading = fib.layout == .modern ? MarginReading.current : .neither
+        var margins: [[MarginText]] = []
+        if reading.readsHeadersAndFooters, !stories.headers.isEmpty {
+            let properties = try? fib.range(of: .documentProperties, in: table)
+            margins = WordHeaders.margins(
+                of: stories.headers, positions: try? fib.range(of: .headerText, in: table), in: table,
+                titlePages: sections.hasTitlePage,
+                // The first bit of the document's properties: its odd and even pages differ.
+                hasEvenPages: properties.flatMap { try? table.u16($0.lowerBound) & 1 == 1 } ?? false,
+                lines: {
+                    WordHeaders.lines(
+                        of: $0, pieces: pieces, document: document, styles: styles, paragraphs: paragraphs, characters: characters
+                    )
+                }
+            )
+        }
+        var comments: [Segment] = []
+        if reading.readsComments {
+            comments = WordComments.shown(
+                of: stories.comments, references: try? fib.range(of: .commentReferences, in: table),
+                texts: try? fib.range(of: .commentText, in: table), authors: try? fib.range(of: .commentAuthors, in: table),
+                in: table, leadForAuthor: MarginWording.comment(by:), isNotShown: isNotShown
+            ).map { comment -> Segment in (comment.range, false, comment.lead) }
+        }
+        var written = try write(segments, includesPages: includesPages, margins: margins)
         if !written.hasWords, pieces.characterCount > textEnd {
             // Every story, and the characters after the last of them (or after the main
             // text, when the file names no story): a length that is too small leaves text
             // no story names, and a document must not lose it.
             let afterStories = stories.inFileOrder.last?.upperBound ?? textEnd
             let everyStory = stories.inFileOrder + (afterStories < pieces.characterCount ? [afterStories..<pieces.characterCount] : [])
-            written = try write([(main, true)] + everyStory.map { ($0, false) })
+            written = try write([(main, true, nil)] + everyStory.map { story -> Segment in (story, false, nil) }, includesPages: includesPages)
+        } else if !comments.isEmpty {
+            // They lie before the endnotes and the text boxes in the file,
+            // and the writer goes forward only. The new writer must count
+            // the main text against the same document limit.
+            let previousSize = written.body.utf8.count
+            written.body += try write(comments, includesPages: false, previousSize: previousSize).body
         }
         let body = written.body
 

@@ -105,8 +105,8 @@ extension LibraryViewModel {
             switch checkChecksum(of: book) {
             case .isTheFiles:
                 // Prefer a recording if another format happens to have the same bytes.
-                if case .heldAudio = match { break }
-                match = book.format.isAudio ? .heldAudio(book) : .held
+                if case .verified(let first) = match, first.format.isAudio || !book.format.isAudio { break }
+                match = .verified(book)
             case .isUnproven, nil: if match == .none { match = .unproven }
             case .isAnothers: break
             }
@@ -202,7 +202,7 @@ extension LibraryViewModel {
                 finishedWords: finishedWords
             )
             // Before the question is queued: a quit or a crash before its
-            // answer then leaves a package the next launch discards, rather
+            // answer then leaves a package the next launch sets aside, rather
             // than one it would take for an interrupted import's.
             markAwaitingAnswer(book)
             ask(ImportDecision(kind: .duplicate(duplicate), request: request))
@@ -323,7 +323,7 @@ extension LibraryViewModel {
         case .keepOriginal:
             return nil
         case .deleteAfterImport:
-            deleteOriginalFile(at: url, unchangedSince: request.originalStamp)
+            deleteOriginalFile(at: url, unchangedSince: request.originalStamp, and: request.laterOriginals)
             return nil
         case .askEachTime:
             return ImportDecision(kind: .originalFile(.init(url: url, bookID: bookID)), request: request)
@@ -1096,7 +1096,15 @@ extension LibraryViewModel {
     /// replacement stands whatever happens: a package that cannot be removed
     /// stays in its folder, and the library's alert says so; it names a
     /// listed book, so no launch adopts it as a second one.
+    ///
+    /// A package that another row still names (`sharedPackages()`) is that
+    /// book's only file, and stays without a word: nothing went wrong, and
+    /// the two books have a package each from now on.
     private func removeReplacedPackage(of existing: Book) {
+        guard !isPackageNamed(like: existing) else {
+            DiagnosticLog.event(.storage, "DUPLICATE_REPLACED_SHARED: another book uses the old package of \(existing.title), so it stays")
+            return
+        }
         let movesToTrash = removalPreferences.movesToTrash
         do {
             try removesReplacedPackage(existing, movesToTrash)
@@ -1149,7 +1157,7 @@ extension LibraryViewModel {
         with answer: ImportDecisionAnswer
     ) -> OperationOutcome {
         if answer == .deleteOriginal {
-            deleteOriginalFile(at: original.url, unchangedSince: decision.request.originalStamp)
+            deleteOriginalFile(at: original.url, unchangedSince: decision.request.originalStamp, and: decision.request.laterOriginals)
         }
         importDecisions.settleCurrent()
         openAfterImport(original.bookID, request: decision.request)
@@ -1257,13 +1265,13 @@ extension LibraryViewModel {
 
     /// The launch repair's adoption of the packages the library does not
     /// list (`FileImportService.adoptOrphanedTMBPackages`), which then
-    /// moves to the Trash each duplicate's new copy the adoption passed over
+    /// sets aside each duplicate's new copy the adoption passed over
     /// whose question this library is not asking: one that a quit, a logout,
     /// or a crash left unanswered (`DuplicateQuestionMarker`). A copy whose
     /// question still waits here, as when the repair runs again once the
     /// data directory is back, stays for its answer, and so does one whose
     /// question is less than a day old, which another Mac sharing the
-    /// library may be asking. Only this repair discards: every other walk
+    /// library may be asking. Only this repair moves copies: every other walk
     /// only passes such copies over.
     ///
     /// - Parameters:
@@ -1290,35 +1298,38 @@ extension LibraryViewModel {
             skips: skips,
             unanswered: unanswered
         )
-        let trashed = discardUnanswered(unanswered, trashItem: trashItem, now: now)
+        guard !unanswered.packages.isEmpty else { return adopted }
+        let store = recentlyDeleted?.store
+        let moved = setAsideUnanswered(unanswered, store: store, access: access, trashItem: trashItem, now: now)
         // Once, after the repair, so one alert covers every copy.
-        if !trashed.isEmpty {
-            presentAlert(
-                DuplicateCopyWording.unansweredTrashed(titles: trashed),
-                title: DuplicateCopyWording.unansweredTrashedTitle
-            )
+        if !moved.isEmpty {
+            if store != nil {
+                presentAlert(RecentlyDeletedWording.unansweredCopies(moved), title: RecentlyDeletedWording.title)
+            } else {
+                presentAlert(
+                    DuplicateCopyWording.unansweredTrashed(titles: moved),
+                    title: DuplicateCopyWording.unansweredTrashedTitle
+                )
+            }
         }
         return adopted
     }
 
     /// How long a duplicate's question must have stood unanswered before
-    /// the launch discards its copy: a day. A question another Mac sharing
+    /// the launch sets its copy aside: a day. A question another Mac sharing
     /// the library is asking has a marker newer than that, and its copy is
     /// there on this Mac too once the library is fully downloaded.
     private static let unansweredQuestionGrace: TimeInterval = 24 * 60 * 60
 
-    /// Moves to the Trash each package in `unanswered` whose question this
-    /// library is not asking and whose marker is older than a day, whatever
-    /// "Move to Trash instead of deleting" says, since no one chose to
-    /// delete it (and, its original file possibly gone, it can be the only
-    /// copy of the new content). One log line each names the package by its
-    /// folder and name in the data directory. Nothing is lost: a copy's
-    /// original file is deleted only once the copy is kept, never while its
-    /// question waits. A package that cannot be moved stays as it is, still
-    /// marked, so no walk adopts it, and the next launch tries again.
+    /// Moves only a package whose question is no longer waiting and whose
+    /// marker is older than a day. Nobody chose to delete it, so the Mac
+    /// always uses the Trash and the phone keeps it without a deadline.
+    /// If the move fails the marked package stays for the next launch.
     /// - Returns: The titles of the copies moved, for the alert.
-    private func discardUnanswered(
+    private func setAsideUnanswered(
         _ unanswered: UnansweredDuplicates,
+        store: RecentlyDeleted?,
+        access: MaintenanceFileAccess,
         trashItem: (URL) throws -> Void,
         now: Date
     ) -> [String] {
@@ -1328,7 +1339,11 @@ extension LibraryViewModel {
             guard case .duplicate(let duplicate) = decision.kind else { return nil }
             return duplicate.book.tmbDirectoryName
         })
-        var trashed: [String] = []
+        var moved: [String] = []
+        var firstFailure: Error?
+        // Look up hidden owners once, only on a phone with an old copy.
+        // Never promise Recover for a book whose ID it would refuse.
+        lazy var unlistedIDs = RecentlyDeleted.Recovery.unlistedIDs(in: self.library)
         for package in unanswered.packages where !asked.contains(package.lastPathComponent) {
             let named = "DUPLICATE_UNANSWERED: \(DiagnosticLog.loggablePath(package)): "
                 + "the duplicate question about this new copy was never answered" // l10n: no (debug log line)
@@ -1339,21 +1354,43 @@ extension LibraryViewModel {
                 )
                 continue
             }
-            // Read before the package goes: the title is in its record.
-            let title = Self.title(ofUnansweredCopy: package)
             do {
-                try trashItem(package)
-                trashed.append(title)
-                DiagnosticLog.event(.storage, "\(named), so the copy was moved to the Trash")
+                if let store {
+                    // Use the same record and on-disk folder the launch
+                    // would adopt. Never send a live row through recovery.
+                    guard let book = try FileImportService.orphanedBook(
+                        in: package, libraryDirectory: TextMouthPaths.libraryDir, access: access
+                    )?.book, bookByID(book.id) == nil, !unlistedIDs.contains(book.id) else {
+                        throw CocoaError(.fileReadCorruptFile)
+                    }
+                    let folderID = library.folders.first { $0.fullPath == book.folderPath }?.id
+                    let id = try store.put(book, folderID: folderID, retention: .indefinitely, now: now)
+                    // The index never listed this package, so the receipt
+                    // can be committed now. A quit here leaves it pending
+                    // for RecentlyDeleted.reconcile at the next launch.
+                    try store.commit(id)
+                    moved.append(book.title)
+                    DiagnosticLog.event(.storage, "\(named), so the copy was moved to Recently Deleted")
+                } else {
+                    guard !ThisDevice.isPhone else { throw CocoaError(.fileWriteUnknown) }
+                    let title = Self.title(ofUnansweredCopy: package)
+                    try trashItem(package)
+                    moved.append(title)
+                    DiagnosticLog.event(.storage, "\(named), so the copy was moved to the Trash")
+                }
             } catch {
+                if firstFailure == nil { firstFailure = error }
                 DiagnosticLog.event(
                     .storage,
-                    "\(named), and the copy could not be moved to the Trash, so the next launch tries again: "
+                    "\(named), and the move did not finish, so the next launch tries again: "
                         + error.localizedDescription
                 )
             }
         }
-        return trashed
+        if let firstFailure, store != nil {
+            presentAlert(RecentlyDeletedWording.problem(firstFailure), title: RecentlyDeletedWording.title)
+        }
+        return moved
     }
 
     /// Whether the duplicate question about the copy in `package` has stood
@@ -1378,6 +1415,10 @@ extension LibraryViewModel {
 
     // MARK: - Deleting an Original
 
+    /// A file an import read, with its stamp from before the read, nil when
+    /// it wasn't looked at.
+    typealias ImportedOriginal = (url: URL, stamp: OriginalFileStamp?)
+
     /// Deletes `url`, the original file of a book just imported, to the
     /// Trash or permanently as "Move to Trash instead of deleting" chooses
     /// (TODO S09). A deletion that fails is reported to the failure center
@@ -1391,30 +1432,88 @@ extension LibraryViewModel {
     /// after. It stays, and is reported with that reason and without a retry
     /// (B265). One that can't be examined now stays too, and can be tried again.
     ///
+    /// The volumes of an archive in several go together or not at all
+    /// (FU122): every file is looked at before any goes, and a set with one
+    /// that changed, that may not be deleted or that was renamed or moved
+    /// away stays whole, which the report says. Each is looked at again as it
+    /// goes. When one is refused only then, those before it are gone, and the
+    /// retry removes the rest.
+    ///
     /// - Parameters:
     ///   - url: The original file.
     ///   - imported: The file's stamp from before its import
     ///     (`ImportRequest.originalStamp`); nil when it isn't known.
-    ///   - delete: Removes the file; tests replace it, so nothing they do
+    ///   - later: The volumes read after `url`
+    ///     (`ImportRequest.laterOriginals`); none for one file.
+    ///   - delete: Removes a file; tests replace it, so nothing they do
     ///     reaches the real Trash. Its retry removes the same way.
     func deleteOriginalFile(
         at url: URL,
-        unchangedSince imported: FileStamp? = nil,
+        unchangedSince imported: OriginalFileStamp? = nil,
+        and later: [ImportedOriginal] = [],
         using delete: @escaping @MainActor @Sendable (URL) throws -> Void = { url in
             try FileImportService.deleteOriginalFile(at: url)
         }
     ) {
-        let subject = PersistenceFailure.Subject.originalFile(path: url.path, movesToTrash: removalPreferences.movesToTrash)
+        let originals: [ImportedOriginal] = [(url, imported)] + later
+        /// What hasn't gone yet, which a retry removes.
+        var left = originals
+        var failing = url
         do {
-            if let imported { try Self.checkOriginal(at: url, isStill: imported) }
-            try delete(url)
-            failureCenter.recordSuccess(.originalFile(url.path))
-        } catch let changed as OriginalFileChanged {
-            failureCenter.recordFailure(subject, path: url.path, error: changed)
-        } catch {
-            failureCenter.recordFailure(subject, path: url.path, error: error) { [weak self] _ in
-                self?.deleteOriginalFile(at: url, unchangedSince: imported, using: delete)
+            let files = MaintenanceFileAccess.live
+            // A set that is gone altogether is removed, as one file is.
+            if !later.isEmpty, !originals.allSatisfy({ files.isGone($0.url) }) {
+                for original in originals {
+                    failing = original.url
+                    // A folder or a file of TextMouth's is never deleted, so then neither is any of its set.
+                    if let reason = FileImportService.reasonToKeepOriginal(at: original.url) {
+                        DiagnosticLog.event(.import, "ORIGINAL_KEPT: \(original.url.lastPathComponent): \(reason), so every volume of its set stays")
+                        return
+                    }
+                    guard !files.isGone(original.url) else { throw OriginalFileMissing() }
+                    try Self.checkOriginal(original)
+                    try Self.checkMayDelete(original.url)
+                }
             }
+            while let original = left.first {
+                failing = original.url
+                try Self.checkOriginal(original)
+                try delete(original.url)
+                left.removeFirst()
+                failureCenter.recordSuccess(.originalFile(original.url.path))
+            }
+        } catch {
+            // A set has one report, of the volume that stops it now, not also of one that stopped it before.
+            for original in left where original.url != failing {
+                failureCenter.withdraw(.originalFile(original.url.path))
+            }
+            let subject = PersistenceFailure.Subject.originalFile(path: failing.path, movesToTrash: removalPreferences.movesToTrash)
+            let isWholeSet = !later.isEmpty && left.count == originals.count
+            let reason: any Error = isWholeSet ? OriginalSetKept(reason: error) : error
+            if error is OriginalFileChanged {
+                failureCenter.recordFailure(subject, path: failing.path, error: reason)
+            } else {
+                failureCenter.recordFailure(subject, path: failing.path, error: reason) { [weak self, left] _ in
+                    self?.deleteOriginalFile(at: left[0].url, unchangedSince: left[0].stamp, and: Array(left.dropFirst()), using: delete)
+                }
+            }
+        }
+    }
+
+    /// Checks `original` as `checkOriginal(at:isStill:)` does, when its stamp is known.
+    private static func checkOriginal(_ original: ImportedOriginal) throws {
+        if let stamp = original.stamp { try checkOriginal(at: original.url, isStill: stamp) }
+    }
+
+    /// Checks that the system would let the file at `url` go, as far as it
+    /// says beforehand: a locked file or a folder that can't be written
+    /// refuses.
+    /// - Throws: `CocoaError(.fileWriteNoPermission)`, naming the file.
+    private static func checkMayDelete(_ url: URL) throws {
+        // A new URL each time: a URL keeps the values it was asked for.
+        let isLocked = (try? URL(fileURLWithPath: url.path).resourceValues(forKeys: [.isUserImmutableKey]))?.isUserImmutable
+        guard isLocked != true, FileManager.default.isDeletableFile(atPath: url.path) else {
+            throw CocoaError(.fileWriteNoPermission, userInfo: [NSFilePathErrorKey: url.path])
         }
     }
 
@@ -1423,12 +1522,12 @@ extension LibraryViewModel {
     /// removed, and so does a folder, which the deletion itself refuses.
     /// - Throws: `OriginalFileChanged` when another file lies there, or the
     ///   system's reason when the file can't be examined.
-    private static func checkOriginal(at url: URL, isStill imported: FileStamp) throws {
+    private static func checkOriginal(at url: URL, isStill imported: OriginalFileStamp) throws {
         guard !MaintenanceFileAccess.live.isGone(url), !FolderContents.isFolder(url) else { return }
-        guard let now = FileStamp(of: url) else {
+        guard let now = OriginalFileStamp(of: url) else {
             _ = try FileManager.default.attributesOfItem(atPath: url.path)
             throw CocoaError(.fileReadUnknown)
         }
-        guard now.byteCount == imported.byteCount, now.hasSameModificationTime(as: imported) else { throw OriginalFileChanged() }
+        guard now.matches(imported) else { throw OriginalFileChanged() }
     }
 }

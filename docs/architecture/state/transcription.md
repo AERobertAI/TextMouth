@@ -173,6 +173,7 @@ Otherwise it is nil, as in every transcript an earlier TextMouth wrote, which ca
 The field knownFormats is nil when a later TextMouth wrote a format this one does not know, and an imported transcript is then worded "Attached from files at import, on …".
 For imported files of several formats it says "Attached from WebVTT and SubRip files at import, on …".
 The text of a narrated EPUB (`TranscriptSource.narration`, FMT46) has the format `epub-media-overlays`, which is no `TimedTextFormat`, and no file name (see [An EPUB's narration](imports-daisy.md#an-epubs-narration)).
+A DAISY audio book's (`daisyNarration`) has `daisy-smil`.
 An origin or a format a later TextMouth wrote, which this one can't name, is read as unknown and worded "Attached on …".
 The files are read by TimedTextReader (one reader for each kind) and PodcastTranscriptReader (Podcasting 2.0 JSON, whose one-word segments of one speaker gather into sentences of at most 60 words, split by a gap of a second), through TimedTextMarkup.
 TimedTextLimits: 20 MB for a file from this Mac, 5 MB for a podcast transcript, 1 MB for chapters, 250,000 cues, and 5 seconds past the audio's end for a last cue.

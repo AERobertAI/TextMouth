@@ -311,6 +311,30 @@ final class LibraryMPEG4ConversionTests: OpusConversionTestCase {
         XCTAssertEqual(hiddenFiles(beside: file), [])
     }
 
+    /// Replacing the file during conversion must stop the commit even
+    /// when the replacement brings the same size and modification date.
+    func testAReplacementWithTheSameSizeAndDateIsNotConvertedAway() async throws {
+        let (world, aac) = try makeWorld("MPEG-4 Replacement")
+        let (book, file) = try makeBook("Slipway.m4a", from: aac, in: world)
+        let other = file.appendingPathExtension("edition")
+        let replacement = Data(repeating: 1, count: Self.opus.count)
+        try Self.opus.write(to: file)
+        try replacement.write(to: other)
+        for url in [file, other] {
+            try FileManager.default.setAttributes(
+                [.modificationDate: Date(timeIntervalSince1970: 1_700_000_000)], ofItemAtPath: url.path
+            )
+        }
+        XCTAssertEqual(FileStamp(of: file), FileStamp(of: other))
+        afterEachCopy(in: world, run: #"mv "$3.edition" "$3""#)
+
+        let result = await convert(book, in: world)
+
+        XCTAssertEqual(result, .waiting(.bookChanged))
+        XCTAssertEqual(try Data(contentsOf: file), replacement)
+        XCTAssertEqual(hiddenFiles(beside: file), [])
+    }
+
     /// Nor does a track that would take a new name go when it changed: what
     /// was converted is no longer what it holds.
     func testATrackThatChangesMeanwhileIsNotDeleted() async throws {
@@ -341,6 +365,32 @@ final class LibraryMPEG4ConversionTests: OpusConversionTestCase {
         XCTAssertEqual(saved?.bookFileURL.lastPathComponent, "Elegy.m4a")
         XCTAssertEqual(try saved.map { try Data(contentsOf: $0.bookFileURL) }, aac)
         XCTAssertEqual(try StoredBookRecord.read(from: book.tmbDirectory).info.metadata.originalFileName, "Elegy.m4a")
+    }
+
+    /// Two books can share one package. The conversion of either gives the
+    /// file a new name and takes the old one away, and the other's row went
+    /// on naming that (B321). Both rows name the new file, in the library
+    /// saved before the old one goes too, and nothing is left to convert.
+    func testBothBooksOfASharedPackageNameTheConvertedFile() async throws {
+        let (world, aac) = try makeWorld("MPEG-4 Shared")
+        let (book, file) = try makeElegy(in: world)
+        var other = book.withID(UUID())
+        other.readingPosition = ReadingPosition(chapterIndex: 0, characterOffset: 3)
+        world.library.library.books.append(other)
+
+        let result = await convert(book, in: world)
+        let saved = LibraryPersistenceService.load().library?.books ?? []
+
+        XCTAssertEqual(result, .converted(tracks: 1))
+        XCTAssertFalse(FileManager.default.fileExists(atPath: file.path))
+        for id in [book.id, other.id] {
+            let row = try XCTUnwrap(saved.first { $0.id == id })
+            XCTAssertEqual(row.bookFileURL.lastPathComponent, "Elegy.m4a")
+            XCTAssertEqual(try Data(contentsOf: row.bookFileURL), aac)
+        }
+        XCTAssertEqual(world.library.bookByID(other.id)?.readingPosition?.characterOffset, 3)
+        let again = await convert(other, in: world)
+        XCTAssertEqual(again, .noOggAudio)
     }
 
     /// Every converted file is put on the disk before a file it was made from
@@ -543,6 +593,23 @@ final class LibraryMPEG4ConversionTests: OpusConversionTestCase {
         }
     }
 
+    /// A restart can mount the library's volume under another device number,
+    /// as a disk attached again gets one. The note still names its files, by
+    /// their inodes, so the launch after settles them as it does after a
+    /// plain stop. Else the note would go and both files stay for good (FU107).
+    func testANoteStillSettlesOnceARestartRenumberedTheVolume() throws {
+        let (world, _) = try makeWorld("MPEG-4 Renumbered")
+        let (book, tracks) = try makeBookOfTracks(endingWith: "03.ogg", holding: Self.ogg, in: world)
+        let named = try stopConversion(of: tracks.appendingPathComponent("03.ogg"), in: tracks, of: book)
+        try renumberDevice(inNoteOf: book)
+
+        world.library.settleStoppedConversions()
+
+        XCTAssertFalse(FileManager.default.fileExists(atPath: named.converted.path), "The converted file a stop left stayed")
+        XCTAssertEqual(OggTestFixtures.names(in: tracks), ["01.wav", "02.m4a", "03.ogg", "manifest.json"])
+        XCTAssertFalse(isNoted(book))
+    }
+
     /// While a conversion goes on, nothing takes its files for a stop's
     /// leftovers, as a second TextMouth that starts then would: the first is
     /// about to delete the files they were made from (FU107).
@@ -585,6 +652,35 @@ final class LibraryMPEG4ConversionTests: OpusConversionTestCase {
         XCTAssertEqual(row.bookFileURL.lastPathComponent, "Elegy.m4a")
         let names = try FileManager.default.contentsOfDirectory(atPath: row.tmbDirectory.path)
         XCTAssertEqual(names.filter { $0.hasPrefix("Elegy") }, ["Elegy.m4a"])
+        XCTAssertFalse(isNoted(book))
+    }
+
+    /// A failed record write must leave its file beside the playable copy.
+    /// Once writing works again, recovery repairs the record before moving
+    /// the original and the listener can still retrieve it.
+    func testTheSourceStaysUntilTheRecordNamesTheConvertedFile() async throws {
+        let (world, _) = try makeWorld("Conversion record locked")
+        let (book, file) = try makeElegy(in: world)
+        let package = book.tmbDirectory
+        let record = TextMouthPaths.bookInfoPath(in: package)
+        let files = FileManager.default
+        try files.setAttributes([.immutable: true], ofItemAtPath: record.path)
+        defer { try? files.setAttributes([.immutable: false], ofItemAtPath: record.path) }
+
+        let result = await convert(book, in: world)
+
+        XCTAssertEqual(result, .converted(tracks: 1))
+        let updated = try XCTUnwrap(world.library.bookByID(book.id))
+        XCTAssertTrue(files.fileExists(atPath: updated.bookFileURL.path))
+        XCTAssertEqual(try Data(contentsOf: file), Self.ogg)
+        XCTAssertEqual(StoredBookRecord.sourceName(in: package), file.lastPathComponent)
+        XCTAssertTrue(isNoted(book))
+
+        try files.setAttributes([.immutable: false], ofItemAtPath: record.path)
+        world.library.settleStoppedConversions()
+        XCTAssertEqual(StoredBookRecord.sourceName(in: package), updated.bookFileURL.lastPathComponent)
+        XCTAssertEqual(try keptOriginals(of: book), [Self.ogg])
+        XCTAssertFalse(files.fileExists(atPath: file.path))
         XCTAssertFalse(isNoted(book))
     }
 
@@ -679,6 +775,32 @@ final class LibraryMPEG4ConversionTests: OpusConversionTestCase {
         XCTAssertFalse(isNoted(book))
     }
 
+    /// The correction beside a converted WavPack file can be replaced
+    /// without touching the audio. Neither source then belongs to this
+    /// recovery, even when the new file has the earlier one's size and date.
+    func testAReplacementCorrectionStaysBesideItsTrackAfterAStop() async throws {
+        let (world, _) = try makeWorld("WavPack correction changed")
+        let sound = Data("lossy".utf8)
+        let (book, file) = try makeElegy(named: "Elegy.wv", holding: sound, in: world)
+        let package = book.tmbDirectory
+        let correction = package.appendingPathComponent("Elegy.wvc")
+        let date = Date(timeIntervalSince1970: 1_700_000_000)
+        let files = FileManager.default
+        try Data("first".utf8).write(to: correction)
+        try files.setAttributes([.modificationDate: date], ofItemAtPath: correction.path)
+        let named = try stopAfterRecording(book, in: world)
+        let replacement = Data("other".utf8)
+        try replacement.write(to: correction, options: .atomic)
+        try files.setAttributes([.modificationDate: date], ofItemAtPath: correction.path)
+
+        world.library.settleStoppedConversions()
+
+        XCTAssertEqual(try Data(contentsOf: file), sound)
+        XCTAssertEqual(try Data(contentsOf: correction), replacement)
+        XCTAssertTrue(files.fileExists(atPath: named.converted.path))
+        XCTAssertFalse(isNoted(book))
+    }
+
     /// A WavPack file's correction file goes along with it, and sync hears of
     /// both (FU107). The book is of one file: a package's list of tracks
     /// leaves WavPack files out (`BookFormat.packageTrackExtensions`), so no
@@ -686,17 +808,11 @@ final class LibraryMPEG4ConversionTests: OpusConversionTestCase {
     func testACorrectionFileThatAStopLeftIsKeptWithItsOriginal() async throws {
         let (world, _) = try makeWorld("MPEG-4 Stopped Correction")
         let (lossy, correction) = (Data("lossy".utf8), Data("correction".utf8))
-        let (book, file) = try makeElegy(named: "Elegy.wv", holding: lossy, in: world)
+        let (book, _) = try makeElegy(named: "Elegy.wv", holding: lossy, in: world)
         let package = book.tmbDirectory
         try correction.write(to: package.appendingPathComponent("Elegy.wvc"))
         try book.writeSyncPointer(away: [], here: ["Elegy.wv", "Elegy.wvc"])
-        let named = try stopConversion(of: file, in: package, of: book)
-        // The record and the library named the converted file before the stop.
-        var renamed = book
-        renamed.filePath = named.converted.path
-        try renamed.saveBookInfoThrowing()
-        let row = try XCTUnwrap(world.library.library.books.firstIndex { $0.id == book.id })
-        world.library.library.books[row] = renamed
+        _ = try stopAfterRecording(book, in: world)
 
         world.library.settleStoppedConversions()
 
@@ -706,7 +822,40 @@ final class LibraryMPEG4ConversionTests: OpusConversionTestCase {
         XCTAssertFalse(isNoted(book))
     }
 
+    /// A WavPack file's correction goes before the file does. A stop between
+    /// the two leaves the file without the correction that was noted. It is
+    /// still the file noted, so the next launch keeps it with the originals,
+    /// and it doesn't stay beside the file made from it for good (FU107).
+    func testAFileWhoseCorrectionWentBeforeAStopIsStillSettled() throws {
+        let (world, _) = try makeWorld("WavPack correction gone")
+        let lossy = Data("lossy".utf8)
+        let (book, file) = try makeElegy(named: "Elegy.wv", holding: lossy, in: world)
+        let correction = book.tmbDirectory.appendingPathComponent("Elegy.wvc")
+        try Data("correction".utf8).write(to: correction)
+        let named = try stopAfterRecording(book, in: world)
+        try FileManager.default.removeItem(at: correction)
+
+        world.library.settleStoppedConversions()
+
+        XCTAssertFalse(FileManager.default.fileExists(atPath: file.path), "The file stayed beside the one made from it")
+        XCTAssertTrue(FileManager.default.fileExists(atPath: named.converted.path))
+        XCTAssertEqual(try keptOriginals(of: book), [lossy])
+        XCTAssertFalse(isNoted(book))
+    }
+
     // MARK: - Fixtures
+
+    /// Leaves both the record and the library naming the converted file
+    /// of this single-file book, with the original still beside it.
+    private func stopAfterRecording(_ book: Book, in world: IntegrationWorld) throws -> ImportAudioConverter.Conversion {
+        let named = try stopConversion(of: book.bookFileURL, in: book.tmbDirectory, of: book)
+        var renamed = book
+        renamed.filePath = named.converted.path
+        try renamed.saveBookInfoThrowing()
+        let row = try XCTUnwrap(world.library.library.books.firstIndex { $0.id == book.id })
+        world.library.library.books[row] = renamed
+        return named
+    }
 
     /// Leaves `book`, whose audio is in `base`, as a stop just after the file
     /// made from `source` took its name does, and returns the two files.
@@ -723,6 +872,40 @@ final class LibraryMPEG4ConversionTests: OpusConversionTestCase {
         return ImportAudioConverter.Conversion(
             source: source, converted: hidden, duration: 1, secondsTaken: 1, bytesBefore: 1, bytesAfter: 1, bitRate: nil
         )
+    }
+
+    /// Gives every file in the note of `book` another device number, as a
+    /// restart that mounts their volume anew may, and leaves the rest of the
+    /// note as it is.
+    private func renumberDevice(inNoteOf book: Book) throws {
+        /// `value` with each number named "device" in it raised by one.
+        func renumbered(_ value: Any) -> Any {
+            if let list = value as? [Any] { return list.map(renumbered) }
+            guard let object = value as? [String: Any] else { return value }
+            return object.reduce(into: [String: Any]()) { result, pair in
+                if pair.key == "device", let number = pair.value as? NSNumber {
+                    result[pair.key] = NSNumber(value: number.uint64Value &+ 1)
+                } else {
+                    result[pair.key] = renumbered(pair.value)
+                }
+            }
+        }
+        let folder = MachineLocalPaths.conversionJournals
+        var renumberedNotes = 0
+        for name in try FileManager.default.contentsOfDirectory(atPath: folder.path) {
+            let url = folder.appendingPathComponent(name)
+            let note = try Data(contentsOf: url)
+            guard String(decoding: note, as: UTF8.self).contains(book.id.uuidString) else { continue }
+            let changed = try JSONSerialization.data(withJSONObject: renumbered(try JSONSerialization.jsonObject(with: note)))
+            XCTAssertNotEqual(
+                try JSONDecoder().decode(AudioConversionJournal.Record.self, from: changed),
+                try JSONDecoder().decode(AudioConversionJournal.Record.self, from: note),
+                "The note names no device"
+            )
+            try changed.write(to: url)
+            renumberedNotes += 1
+        }
+        XCTAssertEqual(renumberedNotes, 1, "The stop left one note of the book")
     }
 
     /// Whether a conversion of `book` is noted for the next launch, though one under way may hold the note.

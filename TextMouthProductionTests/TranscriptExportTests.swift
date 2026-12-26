@@ -2,6 +2,7 @@ import AppKit
 import XCTest
 import ZIPFoundation
 @testable import TextMouth
+@testable import TextMouthBase
 @testable import TextMouthExport
 @testable import TextMouthParsers
 
@@ -441,7 +442,8 @@ final class TranscriptExportTests: XCTestCase {
 
     // MARK: - The Picker
 
-    /// The Transcript checkbox's picker offers JSON and Markdown, then every
+    /// The Transcript checkbox's picker offers JSON and Markdown, the three
+    /// transcript text formats, then every
     /// text writer, then WebVTT, then SubRip, with the hints the user hears.
     /// The first choice and the last two are pinned exactly; the writers are
     /// those of `TextExportWriters.all`, exactly as Text as Markdown's picker
@@ -459,7 +461,7 @@ final class TranscriptExportTests: XCTestCase {
             )
         )
         XCTAssertEqual(
-            Array(choices.dropFirst().dropLast(2)),
+            Array(choices.dropFirst(4).dropLast(2)),
             TextExportWriters.all.map { BookExportConversionChoice(id: $0.id, name: $0.name, hint: $0.hint) }
         )
         XCTAssertEqual(
@@ -481,19 +483,17 @@ final class TranscriptExportTests: XCTestCase {
         )
         let textChoices = model.conversionChoices(for: .markdown)
         XCTAssertEqual(textChoices.first?.id, "markdown")
-        XCTAssertEqual(Array(textChoices.dropFirst()), Array(choices.dropFirst().dropLast(2)), "one list of writers")
+        XCTAssertEqual(Array(textChoices.dropFirst()), Array(choices.dropFirst(4).dropLast(2)), "one list of writers")
     }
 
-    /// The picker beside Transcript is called "Convert transcript to", and
-    /// every other, Text as Markdown's included, keeps "Convert to", so the
-    /// two never sound alike when one export shows both.
+    /// Each picker that can appear beside Transcript has a distinct name
+    /// for VoiceOver, including the audio picker added in FMT30.
     func testThePickersLabels() {
         XCTAssertEqual(BookExportWording.convertToLabel(for: .transcript), "Convert transcript to")
         XCTAssertEqual(BookExportWording.convertToLabel(for: .markdown), "Convert to")
-        // The headings' picker has a name of its own too (FMT24); the
-        // bookmarks, of one format, have no picker (FMT06).
+        XCTAssertEqual(BookExportWording.convertToLabel(for: .audio), "Convert audio to")
         XCTAssertEqual(BookExportWording.convertToLabel(for: .headings), "Convert headings to")
-        for kind in BookExportKind.allCases where kind != .transcript && !kind.writesChapterList {
+        for kind in BookExportKind.allCases where kind != .transcript && kind != .audio && kind != .headings {
             XCTAssertEqual(BookExportWording.convertToLabel(for: kind), BookExportWording.convertToLabel, "\(kind)")
         }
         XCTAssertEqual(BookExportWording.convertToLabel, "Convert to")
@@ -540,11 +540,11 @@ final class TranscriptExportTests: XCTestCase {
             model.setConversionID(id, for: .transcript)
         }
         model.setConversionID("transcript-srt", for: .markdown)
-        model.setConversionID("transcript-srt", for: .audio)
+        model.setConversionID("transcript-srt", for: .originalFile)
 
         XCTAssertEqual(model.conversionID(for: .transcript), "transcript-webvtt")
         XCTAssertEqual(model.conversionID(for: .markdown), "markdown")
-        XCTAssertEqual(model.conversionID(for: .audio), "markdown", "a kind without a picker stays as it was")
+        XCTAssertEqual(model.conversionID(for: .originalFile), "markdown", "a kind without a picker stays as it was")
         XCTAssertEqual(model.conversions, [.transcript: .timedText(.webVTT)])
     }
 
@@ -722,6 +722,63 @@ final class TranscriptExportTests: XCTestCase {
             )]
         )
         XCTAssertEqual(plan.booksInCloud, [])
+    }
+
+    /// A transcript exports as a single Markdown or plain text file with
+    /// visible times only on request. JSON and Markdown stays unchanged.
+    func testParagraphTimesAreAnExportChoice() throws {
+        let world = try makeIntegrationWorld("Transcript export times")
+        let book = try makeTranscribedBook(in: world)
+        let model = BookExportModel(books: [book])
+        model.setChecked(true, for: .transcript)
+        let offer = BookExportService.offer(for: book)
+        for id in ["transcript-json", "transcript-md-times", "transcript-txt", "transcript-txt-times"] {
+            model.setConversionID(id, for: .transcript)
+            let output = try makeSandboxDirectory("Export \(id)")
+            let outcome = BookExportService.export([offer], kinds: [.transcript], conversions: model.conversions, to: output)
+            XCTAssertEqual(outcome.failures, [])
+            let files = outcome.exported.map(\.pathExtension).sorted()
+            let plain = id.hasPrefix("transcript-txt")
+            XCTAssertEqual(files, id == "transcript-json" ? ["json", "md"] : [plain ? "txt" : "md"])
+            let url = try XCTUnwrap(outcome.exported.first { $0.pathExtension != "json" })
+            let text = try String(contentsOf: url, encoding: .utf8)
+            XCTAssertFalse(text.contains("<!--"))
+            XCTAssertTrue(text.contains("The pilot boat ties up at the slip."))
+            XCTAssertEqual(text.contains("# 01"), !plain)
+            XCTAssertEqual(text.contains("00:00:00.000 Gulls"), id.hasSuffix("-times"))
+            XCTAssertEqual(text.contains("00:00:03.000 The pilot"), id.hasSuffix("-times"))
+            XCTAssertFalse(text.contains("00:00:01.500"), "Only paragraph starts are shown")
+        }
+    }
+
+    /// A timed export of a legacy file can use the matching local sentence
+    /// index, without replacing the book's text. A later save that no longer
+    /// matches the index must never be annotated with its old times.
+    func testLegacyExportUsesOnlyAnIndexForTheseWords() throws {
+        let world = try makeIntegrationWorld("Legacy transcript export")
+        let book = try makeTranscribedBook(in: world)
+        let cache = MarkdownCacheService.cacheURL(for: book)
+        let original = try String(contentsOf: cache, encoding: .utf8)
+        let plain = original.components(separatedBy: "\n").filter { !$0.hasPrefix("<!-- time: ") }.joined(separator: "\n")
+        try Data(plain.utf8).write(to: cache, options: .atomic)
+        var index = try XCTUnwrap(BookInfo.load(from: book.tmbDirectory).contentIndex)
+        index.transcript?.textCacheFingerprint.cache = try XCTUnwrap(FileFingerprint(of: cache, hasher: .md5))
+        try book.saveBookInfoThrowing(contentIndex: index)
+        let conversion = TextExportConversion(TranscriptTextWriter.timedPlain, options: NoTextExportOptions())
+        for matches in [true, false] {
+            let expected = matches ? plain : plain + " A correction."
+            if !matches { try Data(expected.utf8).write(to: cache, options: .atomic) }
+            let output = try makeSandboxDirectory("Legacy export \(matches)")
+            let outcome = BookExportService.export(
+                [BookExportService.offer(for: book)], kinds: [.transcript], conversions: [.transcript: .text(conversion)], to: output
+            )
+            XCTAssertEqual(outcome.failures, [])
+            let file = try XCTUnwrap(outcome.exported.first)
+            let text = try String(contentsOf: file, encoding: .utf8)
+            XCTAssertEqual(text.contains("00:00:03.000 The pilot"), matches)
+            XCTAssertEqual(text.contains("A correction."), !matches)
+            XCTAssertEqual(try String(contentsOf: cache, encoding: .utf8), expected)
+        }
     }
 
     /// The Convert transcript to picker offers every text writer, EPUB 3
@@ -1007,31 +1064,42 @@ final class TranscriptExportTests: XCTestCase {
                 3,
                 "Audio, Headings, and Transcript; the dialog is \(model.phase), listing \(model.choices.map(\.kind))"
             )
+            // Audio starts checked. Identify both pickers by their spoken
+            // names, so the first pop-up cannot stand in for Transcript.
+            let audio = "Convert audio to"
+            let transcript = "Convert transcript to"
+            XCTAssertTrue(model.isChecked(.audio))
             XCTAssertFalse(model.isChecked(.transcript))
-            XCTAssertEqual(popUps(in: hostingView).count, 0, "Transcript is unchecked: no picker")
+            let initial = popUps(in: hostingView)
+            XCTAssertEqual(initial.map(\.label), [audio])
+            XCTAssertEqual(initial.first?.titleOfSelectedItem, "Unchanged")
 
             model.setChecked(true, for: .transcript)
             XCTAssertTrue(waitUntil(timeout: 5) {
                 hostingView.layoutSubtreeIfNeeded()
-                return self.popUps(in: hostingView).count == 1
+                return self.popUps(in: hostingView).map(\.label).sorted() == [audio, transcript]
             }, "checking the transcript draws its picker")
-            XCTAssertEqual(popUps(in: hostingView).first?.titleOfSelectedItem, "JSON and Markdown")
+            let picker = popUps(in: hostingView).first { $0.label == transcript }
+            XCTAssertEqual(picker?.titleOfSelectedItem, "JSON and Markdown")
             XCTAssertEqual(
-                popUps(in: hostingView).first?.itemTitles,
-                ["JSON and Markdown"] + TextExportWriters.all.map { $0.name } + ["WebVTT", "SubRip"]
+                picker?.itemTitles,
+                ["JSON and Markdown", "Markdown with times", "Plain Text", "Plain text with times"]
+                    + TextExportWriters.all.map { $0.name } + ["WebVTT", "SubRip"]
             )
 
             model.setConversionID("transcript-srt", for: .transcript)
             XCTAssertTrue(waitUntil(timeout: 5) {
                 hostingView.layoutSubtreeIfNeeded()
-                return self.popUps(in: hostingView).first?.titleOfSelectedItem == "SubRip"
-            }, "the picker shows the format chosen")
+                let pickers = self.popUps(in: hostingView)
+                return pickers.first { $0.label == transcript }?.titleOfSelectedItem == "SubRip"
+                    && pickers.first { $0.label == audio }?.titleOfSelectedItem == "Unchanged"
+            }, "only the transcript format changes")
 
             model.setChecked(false, for: .transcript)
             XCTAssertTrue(waitUntil(timeout: 5) {
                 hostingView.layoutSubtreeIfNeeded()
-                return self.popUps(in: hostingView).isEmpty
-            }, "unchecking the transcript takes its picker away")
+                return self.popUps(in: hostingView).map(\.label) == [audio]
+            }, "unchecking the transcript leaves only the audio picker")
         }
     }
 

@@ -47,11 +47,13 @@ extension ReaderViewModel {
         }
     }
 
-    /// Opens `book` with a remembered password, if one fits: its own first,
+    /// Opens `book` with a password given before, if one fits: the one typed
+    /// as it was added, which serves this once, then its own remembered one,
     /// then every other. Nothing is asked and nothing is said.
     /// - Returns: Whether the book is now unlocked for this reader, holding it once.
     nonisolated static func openWithRememberedPassword(_ book: Book) -> Bool {
-        for var candidate in CredentialStores.current.candidates(forBook: book.md5Hash) {
+        let typed = CredentialStores.takeTyped(forBook: book.md5Hash).map { [$0] } ?? []
+        for var candidate in typed + CredentialStores.current.candidates(forBook: book.md5Hash) {
             defer { candidate.wipe() }
             do {
                 try UnlockedSources.unlock(fileAt: book.bookFileURL, format: book.format, password: candidate)
@@ -59,7 +61,7 @@ extension ReaderViewModel {
             } catch UnlockFailure.wrongPassword, UnlockFailure.wrongPasswordOrDamaged {
                 continue
             } catch {
-                // Damaged, unsupported, or not protected: no password helps.
+                // Too large, damaged, unsupported or not protected: no password helps.
                 return false
             }
         }
@@ -92,9 +94,28 @@ extension ReaderViewModel {
     }
 
     /// What follows an attempt: on success, the password is remembered when
-    /// asked (unless it is being taken off the book), the password is
-    /// removed when asked, and the book loads; on failure, the panel says why.
+    /// asked (unless it is being taken off the book), off the main thread
+    /// since the Keychain may be slow, and the book goes on to open.
     private func finishUnlock(_ outcome: Result<Void, UnlockFailure>, choice: UnlockChoice, book: Book) {
+        guard case .success = outcome, choice.remember, !hasClosed else {
+            return takeUnlockOutcome(outcome, choice: choice, book: book, kept: true)
+        }
+        let store = CredentialStores.current
+        CredentialStores.writes.async { [weak self] in
+            let kept = store.remember(choice.password, forBook: book.md5Hash)
+            DispatchQueue.main.async {
+                guard let self else { return UnlockedSources.release(book.bookFileURL) }
+                self.takeUnlockOutcome(outcome, choice: choice, book: book, kept: kept)
+            }
+        }
+    }
+
+    /// What the attempt leads to, once a password asked to be remembered has
+    /// been (`kept` says whether it was): the password is removed when asked,
+    /// and the book loads; on failure, the panel says why.
+    private func takeUnlockOutcome(
+        _ outcome: Result<Void, UnlockFailure>, choice: UnlockChoice, book: Book, kept: Bool
+    ) {
         var choice = choice
         defer { choice.password.wipe() }
         guard !hasClosed else {
@@ -107,10 +128,6 @@ extension ReaderViewModel {
             unlockPrompt = nil
             // The library's row stops saying "Locked".
             libraryViewModel.objectWillChange.send()
-            // Remembered first, even when the password is about to come off,
-            // so a removal that fails leaves the book with its password saved.
-            var kept = true
-            if choice.remember { kept = CredentialStores.current.remember(choice.password, forBook: book.md5Hash) }
             if choice.removePassword {
                 removePasswordThenLoad()
             } else {
@@ -124,20 +141,10 @@ extension ReaderViewModel {
         case .failure(let failure):
             var prompt = unlockPrompt ?? UnlockPromptState()
             prompt.isWorking = false
-            switch failure {
-            case .wrongPassword:
-                prompt.failure = ProtectionWording.wrongPassword
-                prompt.wrongAttempts += 1
-            case .wrongPasswordOrDamaged:
-                prompt.failure = RARWording.wrongPasswordOrDamaged
-                prompt.wrongAttempts += 1
-            case .unsupported:
-                prompt.failure = ProtectionWording.unsupported
-            case .damaged, .notProtected:
-                prompt.failure = ProtectionWording.damaged
-            }
+            if failure == .wrongPassword || failure == .wrongPasswordOrDamaged { prompt.wrongAttempts += 1 }
+            prompt.failure = failure.words
             unlockPrompt = prompt
-            announceToVoiceOver(prompt.failure ?? "")
+            announceToVoiceOver(failure.words)
         }
     }
 
@@ -203,5 +210,19 @@ extension ReaderViewModel {
         UnlockedSources.release(book.bookFileURL)
         // The row says "Locked" again once the last window lets go.
         libraryViewModel.objectWillChange.send()
+    }
+}
+
+extension UnlockFailure {
+    /// Why the password typed did not open the book, for the panel and VoiceOver.
+    var words: String {
+        switch self {
+        case .wrongPassword: ProtectionWording.wrongPassword
+        case .wrongPasswordOrDamaged: RARWording.wrongPasswordOrDamaged
+        case .unsupported: ProtectionWording.unsupported
+        // The generic size refusal is shared by compressed formats.
+        case .tooLarge: TarWording.tooLarge
+        case .damaged, .notProtected: ProtectionWording.damaged
+        }
     }
 }

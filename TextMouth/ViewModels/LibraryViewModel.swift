@@ -374,6 +374,10 @@ final class LibraryViewModel: ObservableObject {
     /// password, in order (`openReader(afterImportOf:)`).
     var waitingReaders: [UUID] = []
 
+    /// The books imports added locked that no question has asked about yet
+    /// (FU10, `askAboutLockedArrivals()`). Their readers wait too.
+    var lockedArrivals: [UUID] = []
+
     /// The question about protected books being added, while one waits for
     /// its answer (FR41, `ImportPasswordRequest`); each Library window shows it as a sheet.
     @Published var importPasswordRequest: ImportPasswordRequest? {
@@ -393,16 +397,14 @@ final class LibraryViewModel: ObservableObject {
 
     /// Book removal confirmation (supports single or multi-book removal)
     @Published var showRemoveBookDialog = false
-    @Published var pendingRemoveBooks: [Book] = []
+    @Published var pendingRemoveBooks: [Book] = [] {
+        didSet { pendingRemovalSharing = removalSharing(pendingRemoveBooks) }
+    }
+    /// Capture once when the command asks, never on every window redraw.
+    private(set) var pendingRemovalSharing = RemovalSharing()
 
     /// Last folder path a book was moved to, used as default in move sheet
     @Published var lastMovedFolderPath: String = ""
-
-    /// Folder deletion dialogs
-    @Published var showDeleteFolderDialog = false
-    @Published var pendingDeleteFolder: BookFolder?
-    @Published var showDeleteFolderDestinationSheet = false
-    @Published var showDeleteEverythingConfirm = false
 
     /// Whether any import is queued or running, which shows the import
     /// overlay in every Library window.
@@ -532,6 +534,10 @@ final class LibraryViewModel: ObservableObject {
     /// The library's spreadsheets being read again as the switch says, while
     /// they are (`followColumnNamesSwitch(in:atLaunch:access:)`).
     var columnNamesPass: Task<Void, Never>?
+    /// The same for the Documents switches (DR15, DR16,
+    /// `followDocumentSwitches(in:atLaunch:access:)`).
+    var documentSwitchesObserver: PreferenceObserver?
+    var documentSwitchesPass: Task<Void, Never>?
     /// Finished books' analysis summaries, on their way to `library`
     /// together: in one change and one save at most every half second, at
     /// the end of each pass, and at quit (TODO PERF12).
@@ -778,8 +784,9 @@ final class LibraryViewModel: ObservableObject {
         observeImportProgressRequests()
         // Speak Download Progress, from any window (FR10's feed half).
         observeDownloadProgressRequests()
-        // The library's spreadsheets follow the Spreadsheets switch (FR58).
-        observeColumnNamesSwitch()
+        // The library's spreadsheets follow the Spreadsheets switch (FR58),
+        // and its documents the Documents switches (DR15, DR16).
+        observeReadingSwitches()
         // Once the rows are measured, the books Books Finished counts at
         // 100 percent are put at their ends, once (TODO P07), and then
         // Search Library's texts are prepared in the background.
@@ -819,10 +826,12 @@ final class LibraryViewModel: ObservableObject {
     /// the app's unless a test gives its own; the app's prepares nothing in
     /// a process hosting tests.
     ///
-    /// The spreadsheets the switch of FR58 has still to change are read again
-    /// now too: one turned while TextMouth was closed, or what a quit left.
+    /// The books the switches of FR58, DR15, and DR16 have still to change
+    /// are read again now too: one turned while TextMouth was closed, or what
+    /// a quit left.
     func startupMaintenanceDidEnd(preparation: LibrarySearchPreparation = .shared) {
         followColumnNamesSwitch(atLaunch: true)
+        followDocumentSwitches(atLaunch: true)
         preparation.libraryIsReady(
             books: { [weak self] in
                 self.map { LibrarySearchModel.searchableBooks(in: $0.library) } ?? []
@@ -960,6 +969,8 @@ final class LibraryViewModel: ObservableObject {
     /// Never ask for two sheets at once. A request lost behind an editor
     /// would block both the import queue and every subsequent library alert.
     private func importQuestionsChanged() {
+        // The duplicate and folder questions of a batch come first (FU10).
+        askAboutLockedArrivals()
         if Self.alertAndQuestionsTakeTurns {
             switch phoneImportSheet {
             case .decision where !importDecisions.isEmpty, .password where needsPasswordSheet:
@@ -1577,6 +1588,12 @@ enum LibraryViewModelWording {
     static var available: String {
         // Translators: VoiceOver announcement when the library, which had been missing, is found again.
         InterfaceText.line("libraryViewModel.available", "The library is available.")
+    }
+
+    /// Why a launch left a book alone (B298), in an alert under the book's title.
+    static var closedWhileReading: String {
+        // Translators: Message of an alert at launch, whose title is a book's title. The app crashed, or was ended, while it read that book's file by itself, as it does after an update. "It" is the book.
+        InterfaceText.line("libraryViewModel.closedWhileReading", "TextMouth closed while it was bringing this book up to date, so the book stays as it was until the next version of TextMouth. Opening it may close TextMouth again.")
     }
 
     // MARK: Failure contexts

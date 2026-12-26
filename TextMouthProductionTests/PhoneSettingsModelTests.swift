@@ -22,7 +22,7 @@ final class PhoneSettingsModelTests: XCTestCase {
             PhoneSettingsSection.allCases.filter { $0 != .text }.map(\.title),
             [
                 "Voice", "Navigation", "Rewind on Resume", "Punctuation Pauses", "End of Book", "Audiobooks", "Sleep Timer",
-                "Reading", "Braille", "Times", "Pages", "Spreadsheets", "Pictures", "Transcription", "Feeds", "Removal Behavior", "Storage", "Library", "Titles", "Statistics",
+                "Reading", "Braille", "Times", "Pages", "Documents", "Spreadsheets", "Pictures", "Transcription", "Feeds", "Removal Behavior", "Storage", "Library", "Titles", "Statistics",
                 "Interface Language", "About", "Sync",
             ]
         )
@@ -62,7 +62,7 @@ final class PhoneSettingsModelTests: XCTestCase {
             (.bookContentHeight, "Book content height", "Book content height", nil),
             (
                 .interfaceLanguage, "Interface Language", "Interface Language",
-                "Chooses the language of TextMouth's menus, windows, and messages. The change applies at once."
+                "Chooses the language of TextMouth’s controls and messages. The change applies at once."
             ),
             (
                 .exportInterfaceText, "Export Interface Text…", "Export Interface Text…",
@@ -317,6 +317,25 @@ final class PhoneSettingsModelTests: XCTestCase {
                 .nameSpreadsheetColumns, "Say column names before cells", "Say column names before cells",
                 "Reads a row as “Product: Rope, Amount: 40” instead of “Rope, 40”. "
                     + "Changing it reads your spreadsheets again and keeps your places in them.",
+                true
+            ),
+            // The three under Documents (DR15, DR16).
+            (
+                .readHeadersAndFooters, "Read headers and footers", "Read headers and footers",
+                "Reads each one where it begins or changes, including dates and page numbers. "
+                    + "When this changes, TextMouth reads your documents again and keeps your places.",
+                true
+            ),
+            (
+                .readComments, "Read comments", "Read comments",
+                "Reads comments after the text, with the author's name when given. "
+                    + "When this changes, TextMouth reads your documents again and keeps your places.",
+                true
+            ),
+            (
+                .readSlideNumbers, "Read slide numbers", "Read slide numbers",
+                "Adds the slide number to each heading. "
+                    + "When this changes, TextMouth reads your presentations again and keeps your places.",
                 true
             ),
             // The three of formatted text (FR78), the first in Follow in

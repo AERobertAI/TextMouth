@@ -86,6 +86,18 @@ final class PlainSyncFolderAccessTests: XCTestCase {
             XCTAssertEqual(chmod(staged.path, 0o000), 0)
         })
         XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: folder.path), [])
+
+        // A write at quit can fill the disk before it even reaches the flush. The previous version
+        // stays whole throughout the attempt and the unfinished copy gives back its space (B299).
+        let saved = Data("previous version".utf8)
+        try saved.write(to: file)
+        XCTAssertThrowsError(try SyncFolderIO.stagedPlace(at: file, replacing: true) { staged in
+            try Data("unfinished".utf8).write(to: staged)
+            XCTAssertEqual(try Data(contentsOf: file), saved)
+            throw SyncProblem.outOfSpace
+        }) { XCTAssertEqual($0 as? SyncProblem, .outOfSpace) }
+        XCTAssertEqual(try Data(contentsOf: file), saved)
+        XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: folder.path), [file.lastPathComponent])
     }
 
     /// What counts as a deleted folder, and that the access reports one as missing.

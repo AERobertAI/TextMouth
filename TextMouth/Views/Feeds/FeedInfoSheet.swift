@@ -205,8 +205,9 @@ struct FeedInfoSheet: View {
     let onResubscribe: () -> Void
     /// Asks for the Delete Feed confirmation's words for the feed (FR14).
     let deleteFeedConfirmation: () -> FeedConfirmation?
-    /// Deletes the feed, once confirmed, which closes the sheet (FR14).
-    let onDeleteFeed: () -> Void
+    /// Deletes the feed as the question given said, once confirmed, which
+    /// closes the sheet (FR14).
+    let onDeleteFeed: (FeedConfirmation) -> Void
     /// Closes the sheet.
     let onDone: () -> Void
 
@@ -229,7 +230,7 @@ struct FeedInfoSheet: View {
         onUnsubscribe: @escaping (FeedConfirmation) -> Void,
         onResubscribe: @escaping () -> Void = {},
         deleteFeedConfirmation: @escaping () -> FeedConfirmation? = { nil },
-        onDeleteFeed: @escaping () -> Void = {},
+        onDeleteFeed: @escaping (FeedConfirmation) -> Void = { _ in },
         onDone: @escaping () -> Void,
         makingFolder: Bool = false
     ) {
@@ -325,7 +326,7 @@ struct FeedInfoSheet: View {
         case .unsubscribe:
             onUnsubscribe(confirmation)
         case .deleteFeed:
-            onDeleteFeed()
+            onDeleteFeed(confirmation)
         case .deleteItem, .deleteDownload:
             break
         }

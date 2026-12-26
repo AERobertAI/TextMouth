@@ -941,6 +941,15 @@ final class LibraryCloudCommands {
             .filter { SyncSpacePolicy.isDue(lastInUse: $0.1, days: days, now: time) }
             .sorted { $0.1 < $1.1 }
             .map(\.0)
+        // Search downloads leave the whole book In Cloud. Only their
+        // disposable search text is here, so no proof or provider read
+        // is needed. Never include them in the count of books removed.
+        let cached = candidates.filter { states.state(of: $0.id) == .inCloud && !isProtected($0) }.map(\.id)
+        if !cached.isEmpty {
+            await Task.detached(priority: .utility) {
+                LibrarySearchCloud.expire(cached, days: days, now: time)
+            }.value
+        }
         let storage = storage()
         for book in candidates {
             guard report.removed.count < Self.unopenedBooksPerSweep else { break }

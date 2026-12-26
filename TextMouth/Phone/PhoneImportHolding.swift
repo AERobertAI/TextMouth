@@ -1,4 +1,5 @@
 import Foundation
+import TextMouthArchives
 import TextMouthBase
 
 /// What the iPhone's importing holds between the moments it acts (the
@@ -179,7 +180,11 @@ struct PhoneImportRecord: Codable, Equatable {
         /// Whether the library has all that the file of `entry` holds.
         func isIn(_ entry: Entry) -> Bool {
             guard let books = entry.wholeIn else { return false }
-            return listed.isSuperset(of: books) || entry.copyPath.map(importedPaths.contains) == true
+            if listed.isSuperset(of: books) { return true }
+            // Replace Existing takes the old ID and can keep its transcript instead of the one inside an
+            // archive. The source path alone then proves only that the recording came in (B284).
+            guard let path = entry.copyPath, importedPaths.contains(path) else { return false }
+            return !ArchiveInspection.isArchiveOrCompressedFile(named: (path as NSString).lastPathComponent)
         }
         let names = entries.filter(isIn).flatMap { [$0.sentFile].compactMap { $0 } + ($0.laterFiles ?? []) }
         entries.removeAll { isIn($0) && $0.finished == nil }

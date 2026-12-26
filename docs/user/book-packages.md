@@ -18,6 +18,7 @@ A package holds:
 
 The book's own file, under its original name.
 An audiobook made of several tracks keeps them in a folder instead; one converted from a DAISY audio ZIP also has a manifest.json listing its sections and the stretches of audio each one plays.
+A Kindle book added with its [.apnx page file](reads-pages-and-limits.md#pages-in-mobi-books) keeps that file beside it.
 
 ## .convertedOriginals, the originals of converted audio
 <!-- id: convertedoriginals-originals-converted; keys: Keep originals, converted audio, Export originals; src: TextMouth/Services/ImportAudioConverter.swift, TextMouth/Models/ConvertedOriginalWording.swift, TextMouth/Services/FileImportService+AudioConversion.swift, TextMouth/ViewModels/LibraryViewModel+OggConversion.swift -->
@@ -28,12 +29,14 @@ A copy that replaced such an audiobook has the folder too (see [Duplicate books]
 Nothing in TextMouth opens these files; Export copies them out (see [Exporting books](exporting-books.md)).
 
 ## bookInfo.json, the book's record
-<!-- id: bookinfo-json-book-record; keys: book record, metadata, bookmarks, per-book settings, publisher, ISBN; src: TextMouth/Models/BookInfo.swift, TextMouth/Models/Book.swift, TextMouth/Services/LibraryPersistenceService.swift -->
+<!-- id: bookinfo-json-book-record; keys: book record, metadata, bookmarks, per-book settings, publisher, ISBN, marginReading; src: TextMouth/Models/BookInfo.swift, TextMouth/Models/Book.swift, TextMouth/Services/LibraryPersistenceService.swift, TextMouth/Parsers/MarginReading.swift -->
 
 bookInfo.json: the book's record, with its metadata (for an EPUB, its publisher, publication date, ISBN, language, identifier, and EPUB version, read at import or, for a book imported before TextMouth kept them, the first time a reader opens it;
 
 - for a braille book, the braille table it is read with, such as en-ueb-g2.ctb, or "mac:" and the file name of one of this Mac's tables, such as mac:fr-bfu-g2.ctb, with the liblouis version of this Mac's tables, such as 3.34.0, when it is one of them, all of which its row in library.json holds too),
 - how to read tables, `tableReading` set to "commas" for the new reading, or for a spreadsheet to "columnNames", also kept in the library row and removedFromLibrary.json, and kept by an older TextMouth that doesn't know it,
+- which [Documents settings](settings.md#documents) the book uses, in `marginReading`.
+  With no choice recorded, TextMouth skips headers, footers, and comments and includes slide numbers when it rebuilds the text.
 - which of its metadata fields you edited by hand, reading position, bookmarks, and per-book settings, written within half a second of each change, and every 30 seconds while the book plays.
 
 It can rebuild a book's library entry if library.json is lost.
@@ -94,7 +97,7 @@ For the new table reading it begins with `<!-- TextMouth: table commas -->` and 
 TextMouth rebuilds it when the source file changes or when a newer version of TextMouth reads that format better, but these automatic rebuilds keep text you changed with Edit Text.
 Redo Text Extraction, a button in Storage settings on the Mac and the iPhone, rebuilds it on request for every text book (see [Editing a book's text](editing-book-text.md) for what it does to that text).
 If TextMouth needs to move your places and content.md is only in the cloud, it skips that book until the file is on this Mac and you run the command again.
-A choice in a book's Text Encoding pop-up in Book Information rebuilds it for that book alone, in the encoding chosen (see [The Library window](book-information.md)).
+A choice in a book's Text Encoding pop-up in Book Information rebuilds it for that book alone, in the encoding chosen (see [Book Information](book-information.md)).
 
 ### Pages and page markers
 <!-- id: pages-page-markers; keys: page break, page label, page number, pagebreak; src: TextMouth/Parsers/MarkdownPageMarker.swift, TextMouth/Parsers/EPUBParser+Navigation.swift, TextMouth/Parsers/DAISYParser+TextExtraction.swift, TextMouth/Models/PageReaderVersions.swift -->
@@ -147,6 +150,7 @@ At the first launch of version 0.4.1,
 
 Each is kept or replaced by the same rules, so your place follows its words and text you changed with Edit Text is kept.
 The first launch of version 0.6.11 reads a .docx book again only where its Chinese or Japanese lines would run together.
+The first launch of version 0.6.13 reads every book of these formats again once more, for [the descriptions of its pictures](describing-pictures.md#where-a-description-shows).
 
 ### New books, Edit Text, and transcribed audiobooks
 <!-- id: new-books-edit-text-transcribed; keys: new book, your own editor, transcript text; src: TextMouth/Services/BookTextEditing.swift, TextMouth/Platform/macOS/Services/BookTextEditor.swift, TextMouth/Services/TranscriptTextLoader.swift -->
@@ -166,7 +170,7 @@ A book's places follow its words in every case.
 The first launch of version 0.6.11 reads every plain text book again once more, for [its paragraphs and headings](reads-text-files.md#html-markdown-and-plain-text-files).
 
 ### Braille books read again
-<!-- id: braille-books-read-again; keys: braille page reader, 1.3.0, divided words, lists, numbers, British braille, copy of old text; src: TextMouth/Models/PageReaderVersions.swift, TextMouth/ViewModels/LibraryViewModel+Migration.swift -->
+<!-- id: braille-books-read-again; keys: braille page reader, 1.5.0, divided words, lists, numbers, capitals, British braille, copy of old text; src: TextMouth/Models/PageReaderVersions.swift, TextMouth/ViewModels/LibraryViewModel+Migration.swift -->
 
 Every braille book is read again once more at the first launch with a newer braille page reader, and so gains what that reader finds:
 
@@ -174,9 +178,11 @@ Every braille book is read again once more at the first launch with a newer brai
 - 1.3.0 reads
   - [lists, and words divided at a line's end](reads-daisy-and-braille.md#lists-and-divided-words),
   - numbers in [English Braille, American Edition](reads-daisy-and-braille.md#english-braille-american-edition-words), and
-  - [contracted British braille](reads-daisy-and-braille.md#contracted-british-braille).
+  - [contracted British braille](reads-daisy-and-braille.md#contracted-british-braille);
+- 1.4.0 reads capitals over a hyphen or apostrophe, spelled and stammered words, contents pages as lists without their dots, mixed numbers, raised and lowered numbers in UEB, uncontracted British braille, and British times and web addresses;
+- 1.5.0 reads raised and lowered numbers, signs of arithmetic, and words beside a slash in British braille, and longer words that hold a short form, such as "aftermath" and "armchair".
 
-Its places follow their words, and in a contracted British book, where one word in five changes, a place may land a few words off.
+Its places follow their words, and in a contracted British book last read before 1.3.0, where one word in five changes, a place may land a few words off.
 It keeps no copy of its old text, unless that text is from before version 0.2.2 and differs from the new.
 
 ### DAISY books read again
@@ -192,6 +198,14 @@ The first launch of version 0.6.11 reads every picture of a page and every comic
 A comic's words then come in the order of its story, and [lines that text recognition had lost](reads-text-files.md#pictures-of-pages-and-comic-book-archives) are there.
 A page that comes out worse than before keeps the words it had, and the next launch tries it once more.
 It also reads again each EPUB, HTML, and Kindle book whose tables are read with commas, since a picture alone in a table cell had been left out of its text.
+A scanned PDF gains those lines only when you [let TextMouth read its pages again](reads-text-files.md#pdf-files).
+
+### Slides, sheets, and iWork documents read again
+<!-- id: slides-sheets-iwork-read-again; keys: PowerPoint, Keynote, Pages, Numbers, spreadsheet, picture without a description, numbered list; src: TextMouth/Models/PageReaderVersions.swift -->
+
+The first launch of version 0.6.13 reads every slide deck, spreadsheet, and Pages, Keynote, or Numbers document again, once, in the way just described.
+The headings of slides then have their numbers, long numbers have every digit, and pictures [their descriptions](describing-pictures.md#where-a-description-shows).
+That launch reads an EPUB, HTML, Kindle, or DAISY book again only where its text has a picture without a description, a picture above its caption in a table, or a numbered list; a Kindle book with a page file is always read again.
 
 ### Kindle books read again
 <!-- id: kindle-books-read-again; keys: MOBI, KF8, .apnx, AZW3, Kindle pages; src: TextMouth/Models/PageReaderVersions.swift, TextMouth/ViewModels/LibraryViewModel+Migration.swift, TextMouth/Parsers/MOBIParser.swift -->
@@ -207,12 +221,22 @@ A KFX book (.kfx, .kfx-zip or .azw8) keeps its own page list and isn't read agai
 
 content.md.edited- followed by a date and time: a copy of text in content.md that Edit Text couldn't take, or that TextMouth replaced,
 
-- reading the text again from the book's own file (Redo Text Extraction and a choice in a book's Text Encoding pop-up do this over text you changed with Edit Text, after keeping it here,
+- reading the text again from the book's own file (Redo Text Extraction, Replace Existing, a reload from the web, and a choice in Book Information of how the book is read do this over text you changed with Edit Text, after keeping it here,
 - and so does the launch that gives books their pages, over text that differs from the book's file but that no record of Edit Text names)
 - or, for a transcribed audiobook, writing it again from the transcript.
 
 Delete Transcript leaves these copies.
 Open [Kept Copies](kept-copies.md) in Book Information to export (on the iPhone, share), put back, or delete a copy.
+It also lists a damaged or replaced record, index, or transcript, which TextMouth keeps as bookInfo.json.edited-, contentIndex.json.edited-, or transcript.json.edited- followed by a date and time.
+
+## .editedText.json, an edit on its way to your other devices
+<!-- id: editedtext-json-traveling-edit; keys: Edit Text, library sync, edited text, hidden file; src: TextMouth/Services/Sync/EditedTextTravel.swift -->
+
+Sync sends a text book's edits to [your other devices](syncing-your-library.md#when-a-book-changes-later) in .editedText.json.
+It holds the whole text you saved with Edit Text and the date and time TextMouth took it.
+Stopping sync leaves this file in the book's package.
+When you replace the edit with the book's own text, as with Redo Text Extraction, the file records when you did so instead.
+An audiobook's edit travels in transcript.json instead.
 
 ## transcript.json, an audiobook's transcript
 <!-- id: transcript-json-audiobook-transcript; keys: speech recognition, word timings, confidence, Transcribe Audio; src: TextMouth/Parsers/Transcript.swift, TextMouth/Services/TranscriptStore.swift, TextMouth/Services/TranscriptTextLoader.swift, TextMouth/Services/TranscriptInstallation.swift -->
@@ -241,12 +265,20 @@ descriptions.json: the descriptions the computer wrote for the book's pictures, 
 Each picture is found again by its bytes, so a rebuilt text keeps its descriptions.
 It travels with the package, as transcript.json does.
 The book's own file is never changed, and an author's description is never copied here.
+Describing a book again keeps the descriptions it replaced as descriptions.json.before-describing, and descriptions that can't be read are kept as descriptions.json.unreadable- followed by a date and time.
+Sync carries neither copy.
 
 ## transcript.json.before-cleanup
 <!-- id: transcript-json-before-cleanup; keys: Undo Cleanup, Clean Up Transcript, previous transcript; src: TextMouth/Services/TranscriptCleanupStore.swift -->
 
 transcript.json.before-cleanup: the transcript as it was before its last cleanup, which Undo Cleanup puts back and removes.
 The next cleanup replaces it, and Delete Transcript deletes it.
+
+## podcastChapters.json, an episode's chapters
+<!-- id: podcastchapters-json-episode-chapters; keys: podcast chapters, .podcastChapters.unedited.json, set aside, feed episode; src: TextMouth/Services/Feeds/FeedEpisodeImporter.swift, TextMouth/ViewModels/LibraryViewModel+AudioEditing.swift -->
+
+podcastChapters.json: the chapters that came with a downloaded episode.
+While the episode holds saved edits of its audio, they wait as the hidden .podcastChapters.unedited.json (see [Podcast chapters when edits are saved](editing-audio.md#podcast-chapters-when-edits-are-saved)).
 
 ## origin.json, a recording's origin
 <!-- id: origin-json-recording-origin; keys: recording details, microphone, original take, original audio policy; src: TextMouth/Models/BookOrigin.swift, TextMouth/Models/AudioOriginalPolicy.swift -->
@@ -296,7 +328,7 @@ When no copy can be kept, adding the book back stops with "Harbour Pilots was no
 ## .storeCopy.json, a book's pointer to the sync folder
 <!-- id: storecopy-json; keys: placeholder, pointer, In Cloud, library sync, sync folder; src: TextMouth/Services/SyncPlaceholder.swift, TextMouth/Models/Sync/SyncInterfaces.swift -->
 
-.storeCopy.json: present only in a library that syncs (see [Syncing your library between your devices](syncing-your-library.md)).
+.storeCopy.json is written by [sync](syncing-your-library.md) and stays in the package when you stop syncing.
 It names the book's copy in the sync folder and which of its files are on this device.
 A book another device added, and this one hasn't downloaded, is a package of only its record and this pointer, and shows In Cloud.
 So does a book whose package, or any of its files, someone deleted in Finder.
@@ -326,5 +358,5 @@ If another Mac that shares the library made it, it stays until nothing in it has
 ## .awaitingDuplicateAnswer
 <!-- id: awaitingduplicateanswer; keys: duplicate question, Keep Both, Replace Existing; src: TextMouth/Services/DuplicateReplacement.swift -->
 
-A hidden file named .awaitingDuplicateAnswer marks the package of a duplicate's new copy while its question, Keep Both or Replace Existing, waits for an answer (see [Adding books](duplicate-books.md)).
+A hidden file named .awaitingDuplicateAnswer marks the package of a duplicate's new copy while its question, Keep Both or Replace Existing, waits for an answer (see [Duplicate books and Replace Existing](duplicate-books.md)).
 Keep Both and Replace Existing take it off, and no walk of the library adopts a package that holds it; a package copied into the library with the mark still on is imported without it.

@@ -375,7 +375,15 @@ private final class RefusedListing {
 /// are in the cloud (`isInCloud(_:)`) and reads through `read(_:_:)`, so a
 /// search never downloads a book. Each app installs `live` as its access at
 /// launch (`LibrarySearchFiles.install(_:)`).
-extension MaintenanceFileAccess: LibrarySearchFileAccess {}
+extension MaintenanceFileAccess: LibrarySearchFileAccess {
+    /// A missing file in a synced library can be a placeholder with no
+    /// dataless flag. Never ask a library without sync for a pointer.
+    func placeholder(of book: LibrarySearchBook) -> LibrarySearchPlaceholder? {
+        guard SyncActivity.isOn else { return nil }
+        if book.awaitsWebText { return .noSeparateText }
+        return book.searchPointer().map { .pointer($0.version) }
+    }
+}
 
 // MARK: - Whether Two Books Are the Same File (B254)
 
@@ -550,10 +558,11 @@ struct BookFileReading: Equatable, Sendable {
 
 /// What the library's books, looked at as they are on the disk, say of a checksum that an import compares by (B254).
 enum LibraryChecksumMatch: Equatable, Sendable {
-    /// A book holds that very file.
+    /// The caller supplied a known checksum without a library to search.
     case held
-    /// This recording holds it, whose package can show that the transcript beside the file is in the library too (B284).
-    case heldAudio(Book)
+    /// This book's file was checked. For a recording, its package can also
+    /// show whether the library has the transcript beside the file (B284).
+    case verified(Book)
     /// A book's row has the checksum, and its files can't show whether they are that file's: they are in the cloud, can't
     /// be read, or were made from it.
     case unproven

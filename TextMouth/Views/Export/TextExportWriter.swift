@@ -2,6 +2,7 @@ import Combine
 import Foundation
 import SwiftUI
 import TextMouthExport
+import TextMouthParsers
 
 // MARK: - A Writer in the Dialog
 
@@ -116,7 +117,9 @@ enum TextExportWriters {
     static let all: [any TextExportWriter] = [
         HTMLExportWriter(),
         RTFExportWriter(),
+        DOCXExportWriter(),
         WordDocExportWriter(),
+        ODTExportWriter(),
         EPUBExportWriter(),
         BRFExportWriter(),
         PEFExportWriter(),
@@ -126,6 +129,8 @@ enum TextExportWriters {
     static let all: [any TextExportWriter] = [
         HTMLExportWriter(),
         RTFExportWriter(),
+        DOCXExportWriter(),
+        ODTExportWriter(),
         EPUBExportWriter(),
         BRFExportWriter(),
         PEFExportWriter(),
@@ -161,5 +166,55 @@ enum TextExportWriters {
 /// options, so each shows nothing under the picker.
 extension HTMLExportWriter: TextExportWriter {}
 extension RTFExportWriter: TextExportWriter {}
+extension DOCXExportWriter: TextExportWriter {}
+extension ODTExportWriter: TextExportWriter {}
 extension EPUBExportWriter: TextExportWriter {}
 extension MarkdownExportWriter: TextExportWriter {}
+
+/// Choices specific to a transcript. Markdown without times remains part
+/// of the original JSON and Markdown choice. Nothing here affects an
+/// ordinary text book or the options for its writers.
+enum TranscriptTextWriter: String, CaseIterable, TextExportWriter {
+    case timedMarkdown = "transcript-md-times"
+    case plain = "transcript-txt"
+    case timedPlain = "transcript-txt-times"
+
+    var id: String { rawValue }
+    var fileExtension: String { self == .timedMarkdown ? "md" : "txt" }
+    var name: String {
+        switch self {
+        case .plain: return BookFormat.txt.displayName
+        case .timedMarkdown: return BookExportWording.timedMarkdown
+        case .timedPlain: return BookExportWording.timedPlainText
+        }
+    }
+    var hint: String {
+        self == .plain ? BookExportWording.hint(for: .plainText) : BookExportWording.paragraphTimeHint
+    }
+    var walkOptions: ExportWalkOptions {
+        var options = ExportWalkOptions.plain
+        options.showsTranscriptTimes = self != .plain
+        return options
+    }
+
+    /// Both writers receive the same text, with any requested times already
+    /// in the runs. Keep the usual Markdown escaping and cancellation rules.
+    func write(
+        _ document: ExportDocument, options: NoTextExportOptions, to url: URL, cancellation: BookExportCancellation
+    ) throws {
+        if self == .timedMarkdown {
+            return try MarkdownExportWriter().write(document, options: options, to: url, cancellation: cancellation)
+        }
+        try cancellation.checkCancelled()
+        var text = ""
+        for block in document.blocks {
+            try cancellation.checkCancelled()
+            let words = block.plainText
+            guard !words.isEmpty else { continue }
+            if !text.isEmpty { text += "\n\n" }
+            text += words
+        }
+        if !text.isEmpty { text += "\n" }
+        try Data(text.utf8).write(to: url, options: .withoutOverwriting)
+    }
+}

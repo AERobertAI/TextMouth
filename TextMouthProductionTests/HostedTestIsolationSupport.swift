@@ -1,3 +1,4 @@
+import CoreGraphics
 import CryptoKit
 import XCTest
 @testable import TextMouthBase
@@ -122,7 +123,11 @@ struct UserPreferenceFingerprint: Equatable, CustomStringConvertible {
         "pictureDescriptionInstructions",
         "namesSpreadsheetColumns",
         "showsNarratorInLibraryRows",
-        "spreadsheetColumnNamesProgress"
+        "spreadsheetColumnNamesProgress",
+        "readsHeadersAndFooters",
+        "readsDocumentComments",
+        "readsSlideNumbers",
+        "documentReadingProgress"
     ]
 
     /// Each key's digest, or "absent" when the user has no value for it.
@@ -177,6 +182,20 @@ extension XCTestCase {
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         addTeardownBlock { try? FileManager.default.removeItem(at: directory) }
         return directory
+    }
+
+    /// A PDF of one empty page that opens with the password "secret", in a
+    /// sandbox directory of its own. Core Graphics writes it, on the Mac and
+    /// the iPhone alike.
+    func makeLockedPDF() throws -> URL {
+        let file = try makeSandboxDirectory("LockedPDF").appendingPathComponent("Sealed.pdf")
+        var page = CGRect(x: 0, y: 0, width: 300, height: 300)
+        let passwords = [kCGPDFContextUserPassword: "secret", kCGPDFContextOwnerPassword: "owner"] as CFDictionary
+        let context = try XCTUnwrap(CGContext(file as CFURL, mediaBox: &page, passwords))
+        context.beginPDFPage(nil)
+        context.endPDFPage()
+        context.closePDF()
+        return file
     }
 }
 

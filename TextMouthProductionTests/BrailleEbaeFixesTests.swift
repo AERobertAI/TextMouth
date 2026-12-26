@@ -536,6 +536,8 @@ final class BrailleEbaeFixesTests: BrailleReadingTestCase {
         try assertFixed([
             ("AF?\"\\", "afterthought"), (",AFMA?", "Aftermath"), (",,AFMA?", "AFTERMATH"), ("AFLIFE1", "afterlife,"),
             ("AF%OCKS", "aftershocks"), ("AFTA/E", "aftertaste"), ("R.DABS4", "roundabouts."), ("\"H9AF", "hereinafter"), ("2HH&", "behindhand"), ("R.DAB'S", "roundabout's"),
+            (",AF^W", "Afterword"), ("AFLIVES", "afterlives"), ("AFS*OOL", "afterschool"), ("SN[BL", "snowblind"), (",HAPGD'S", "Hapgood's"),
+            ("M/S", "musts"), ("M/I;S", "mustiness"), ("S*LIKE", "suchlike"), ("\"SS*4", "somesuch."),
         ])
         try assertUnchanged([
             ("AFT]E6ECTS", "aftereffects"), (",AF<AN", "Afghan"), ("AFT", "aft"), ("AFLAME", "aflame"), ("SCAB", "scab"), (",,AFL", "AFL"),

@@ -37,6 +37,7 @@ A book added before the import looked inside its files may hold sound that [no r
   A book of one file loses its old file only after `LibraryPersistenceService.saveAndWait` has saved the index that names the new one (`commitConvertedFile`).
   Originals to keep (`originalsToKeep(of:)`) are copied whole before the first file is replaced: all with Settings' switch on, and always one decoded only in part, but for a feed's episode.
 - **The transcript** is saved again with the new files' fingerprints, which are read before the files change places; TRANSCRIPT_LEFT_BEHIND is logged when that fails.
+- **A failed commit** puts the manifest's names and the content index back, since the index is written before the record, which a full disk can still refuse.
 - **The end:** a book that moved or changed meanwhile is converted once more, as it is then.
   A failure isn't marked: the next Play tries again.
   Whoever asked hears how it ended, aloud when the book can play and in an alert when it can't.

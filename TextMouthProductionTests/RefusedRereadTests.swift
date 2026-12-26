@@ -253,7 +253,7 @@ final class RefusedRereadTests: XCTestCase {
         }
         let strict: Set<BookFormat> = [
             .epub, .docx, .odt, .wordml, .webarchive, .ssml, .braille, .daisy, .pdf, .mobi, .kfx, .picture, .comic, .slides,
-            .spreadsheet, .iworkPages, .iworkKeynote, .iworkNumbers, .webVTT, .subRip, .lrc, .ttml, .fictionBook,
+            .spreadsheet, .iworkPages, .iworkKeynote, .iworkNumbers, .webVTT, .subRip, .lrc, .ttml, .fictionBook, .email,
         ]
         XCTAssertEqual(strict.subtracting(refused), [], "these read garbage as a book, so their refusal was not judged")
         #if os(iOS)
@@ -335,6 +335,164 @@ final class RefusedRereadTests: XCTestCase {
             XCTAssertNotNil(text(of: book), "\(book.title): not read once it could be")
             XCTAssertEqual(mended.library.bookByID(book.id)?.pageReaderVersion, PageReaderVersions.current(for: .epub), book.title)
         }
+    }
+
+    // MARK: - A Book That Ended TextMouth as It Was Read (B298)
+
+    /// A book whose reading ended TextMouth is read by none of the next launch's passes, and keeps its text, its version and its
+    /// details; the book beside it is read as ever, with a note while it is. Once its file is another, the launch reads it again.
+    @MainActor
+    func testABookThatClosedTextMouthIsLeftAloneUntilItsFileChanges() async throws {
+        let fatal = try makeBook("Fatal", file: goodFile())
+        let good = try makeBook("Good", file: goodFile())
+        try endTextMouth(whileReading: fatal)
+        LibraryPersistenceService.save(Library(books: [fatal, good]))
+
+        let details = LibraryViewModel(initializeServices: false)
+        details.library = Library(books: [fatal, good])
+        let refreshed = expectation(description: "Launch checked both books for outdated details")
+        refreshed.assertForOverFulfill = false
+        details.refreshOutdatedMetadata { refreshed.fulfill() }
+        await fulfillment(of: [refreshed], timeout: 60)
+        XCTAssertNil(details.bookByID(fatal.id)?.metadataReaderVersion, "its details were read")
+        XCTAssertNotNil(details.bookByID(good.id)?.metadataReaderVersion, "the good book's details were not read")
+
+        LibraryPersistenceService.save(Library(books: [fatal, good]))
+        let isNoted = OSAllocatedUnfairLock(initialState: false)
+        let first = try await launch { book in
+            let isThere = Self.hasNote(book)
+            isNoted.withLock { $0 = isThere }
+        }
+        XCTAssertEqual(first.read, [good.id])
+        XCTAssertTrue(isNoted.withLock { $0 }, "a book is read without a note")
+        XCTAssertFalse(Self.hasNote(good), "the note stayed after the reading")
+        XCTAssertNotEqual(text(of: good), Self.keptText)
+        XCTAssertEqual(text(of: fatal), Self.keptText)
+        XCTAssertEqual(first.library.bookByID(fatal.id)?.cacheFormatVersion, "3.0.3", "the book left alone was stamped")
+        XCTAssertNil(first.library.bookByID(fatal.id)?.totalWordCount, "the book left alone was analyzed")
+
+        try FileManager.default.setAttributes([.modificationDate: Date(timeIntervalSince1970: 100)], ofItemAtPath: fatal.filePath)
+        let second = try await launch()
+        XCTAssertEqual(second.read, [fatal.id])
+        XCTAssertNotEqual(text(of: fatal), Self.keptText)
+        XCTAssertFalse(Self.hasNote(fatal))
+    }
+
+    /// The launch names such a book once, under its title. A note that another TextMouth left names nothing, since this one reads the
+    /// book again.
+    @MainActor
+    func testABookThatClosedTextMouthIsNamedOnce() throws {
+        let fatal = try makeBook("Fatal", file: goodFile())
+        let good = try makeBook("Good", file: goodFile())
+        /// What the library's alert says as a launch begins: its title and its message, both nil without one.
+        func told() -> [String?] {
+            let model = LibraryViewModel(initializeServices: false)
+            model.library = Library(books: [good, fatal])
+            model.tellOfBooksThatClosedTextMouth()
+            return [model.errorTitle, model.errorMessage]
+        }
+        XCTAssertEqual(told(), [nil, nil])
+        try endTextMouth(whileReading: fatal)
+        XCTAssertEqual(told(), [fatal.title, LibraryViewModelWording.closedWhileReading])
+        XCTAssertEqual(told(), [nil, nil], "named again")
+        XCTAssertTrue(ReadingNotes.closedTextMouth(fatal), "forgotten once it was named")
+
+        try endTextMouth(whileReading: fatal)
+        let note = ReadingNotes.url(of: fatal.id)
+        try Data(String(contentsOf: note, encoding: .utf8).replacingOccurrences(of: "index ", with: "older ").utf8).write(to: note)
+        XCTAssertFalse(ReadingNotes.closedTextMouth(fatal))
+        XCTAssertEqual(told(), [nil, nil])
+    }
+
+    /// What nobody asked for, as a sync's choice or the spreadsheets' switch, waits for such a book too. Redo Text Extraction, which
+    /// the listener asks for, reads it, and a reading that ends well clears it.
+    @MainActor
+    func testOnlyTheListenerHasABookThatClosedTextMouthReadAgain() async throws {
+        let sheet = try makeBook("Fatal sheet", format: .csv, file: Data("Town,Trams\nLeeds,7\n".utf8))
+        try endTextMouth(whileReading: sheet)
+        let model = LibraryViewModel(initializeServices: false)
+        model.library = Library(books: [sheet])
+
+        let quiet = await model.readTextAgain(bookID: sheet.id, choosing: .tableReading(.columnNames), quietly: true)
+        XCTAssertEqual(quiet, .failure(TextEncodingWording.failedRefusal(bookTitle: sheet.title, reason: nil)))
+        XCTAssertEqual(text(of: sheet), Self.keptText)
+
+        _ = await model.redoAllTextExtractionReturningOutcome()
+        XCTAssertNotEqual(text(of: sheet), Self.keptText)
+        XCTAssertFalse(ReadingNotes.closedTextMouth(sheet))
+    }
+
+    /// The launch looks for changed manifests before it updates statistics.
+    /// A changed order must not make it retry a track that ended the app.
+    @MainActor
+    func testAnInterruptedTrackReadingWaitsEvenWithANewManifestOrder() async throws {
+        var book = try makeBook("Two tracks", format: .audio, file: nil, text: nil)
+        let tracks = book.tmbDirectory.appendingPathComponent("Tracks", isDirectory: true)
+        book.filePath = tracks.path
+        for name in ["01.wav", "02.wav"] {
+            try ToneWriting.writeWAVE([.silence(0.2)], to: tracks.appendingPathComponent(name), sampleRate: 44_100)
+        }
+        let analysis = try BookContentAnalysisService.load(book: book)
+        try book.saveBookInfoThrowing(contentIndex: analysis.index)
+        let library = LibraryViewModel(initializeServices: false)
+        library.library = Library(books: [book])
+        let manifest = AudioManifestLocation.forNewManifest(in: book.bookFileURL).url
+        try Data(#"{"tracks":["02.wav","01.wav"]}"#.utf8).write(to: manifest)
+        try endTextMouth(whileReading: book)
+        let done = expectation(description: "Launch checked the manifest")
+        done.assertForOverFulfill = false
+        library.takeOutsideManifestEdits { done.fulfill() }
+        await fulfillment(of: [done], timeout: 10)
+        XCTAssertEqual(book.storedBookInfo()?.contentIndex?.chapters.map(\.audioFilePath), ["01.wav", "02.wav"])
+        XCTAssertTrue(ReadingNotes.closedTextMouth(book))
+
+        // The edit really does reorder the book when a reader asks for it.
+        let retry = BookManifestEditSessions.shared.look(at: book)
+        guard case .adopted = retry else { return XCTFail("A requested retry left the order unchanged: \(retry)") }
+        XCTAssertEqual(book.storedBookInfo()?.contentIndex?.chapters.map(\.audioFilePath), ["02.wav", "01.wav"])
+        XCTAssertFalse(ReadingNotes.closedTextMouth(book))
+    }
+
+    /// An RTFD is a folder without tracks. Its document and attachments
+    /// still identify a reading that must wait until its source changes.
+    func testARichTextFolderKeepsItsReadingNoteUntilAnAttachmentChanges() throws {
+        let book = try makeBook("With attachments", format: .rtfd, file: Data("Document".utf8))
+        let attachment = book.bookFileURL.appendingPathComponent("Notes.txt")
+        try Data("Notes".utf8).write(to: attachment)
+        try endTextMouth(whileReading: book)
+        XCTAssertTrue(ReadingNotes.closedTextMouth(book))
+        try Data("More notes".utf8).write(to: attachment)
+        XCTAssertFalse(ReadingNotes.closedTextMouth(book))
+    }
+
+    /// A quit, or the iPhone app leaving the screen, takes the notes away, and writes none until the app is back: the system may end
+    /// it then, which is no book's fault.
+    func testLeavingTextMouthBlamesNoBook() throws {
+        let book = try makeBook("Read as TextMouth quits", file: goodFile())
+        defer { ReadingNotes.comeBack() }
+        ReadingNotes.whileReading(book) {
+            XCTAssertTrue(Self.hasNote(book))
+            XCTAssertFalse(ReadingNotes.closedTextMouth(book), "a book being read now is blamed")
+            ReadingNotes.leave()
+            XCTAssertFalse(Self.hasNote(book))
+        }
+        ReadingNotes.whileReading(book) { XCTAssertFalse(Self.hasNote(book)) }
+        ReadingNotes.comeBack()
+        ReadingNotes.whileReading(book) { XCTAssertTrue(Self.hasNote(book)) }
+        XCTAssertFalse(Self.hasNote(book))
+    }
+
+    /// Whether there is a note of `book` on the disk.
+    private static func hasNote(_ book: Book) -> Bool {
+        FileManager.default.fileExists(atPath: ReadingNotes.url(of: book.id).path)
+    }
+
+    /// Leaves what a TextMouth that ended as it read `book` leaves: the note it had written, which goes when the test ends.
+    private func endTextMouth(whileReading book: Book) throws {
+        let note = ReadingNotes.url(of: book.id)
+        let written = try ReadingNotes.whileReading(book) { try Data(contentsOf: note) }
+        try written.write(to: note)
+        addTeardownBlock { try? FileManager.default.removeItem(at: note) }
     }
 
     // MARK: - An Audiobook Whose Analysis Fails (B105)

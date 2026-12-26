@@ -277,9 +277,13 @@ final class ReaderConversionWaitTests: OpusConversionTestCase {
         scene.reader.play()
         try await scene.waitUntilConverting()
         scene.conversion.reach(bytes: 420, of: 1_000)
+        let overlay = LibraryWindowView.conversionProgressOverlay(for: scene.conversion, in: scene.world.library)
+        let cancel = try XCTUnwrap(overlay.onCancel)
 
-        scene.world.library.cancelConversionUnderWay()
+        cancel()
         scene.reader.play()
+        // A second press on the departing overlay must not reach the new Play, even for the very same book.
+        cancel()
 
         XCTAssertTrue(scene.reader.isWaitingForConversion)
         try scene.finishConversion()
@@ -438,12 +442,36 @@ final class ReaderConversionWaitTests: OpusConversionTestCase {
 
         XCTAssertEqual(overlay.title, "Converting Audio")
         XCTAssertEqual(overlay.shownCount, "42 percent converted")
-        XCTAssertEqual(overlay.cancelLabel, "Cancel")
-        XCTAssertEqual(overlay.cancelHint, "Stops converting this book's audio and leaves the book as it was.")
+        // The Library can also be importing or downloading. And a converted track may already be in use (FU107).
+        XCTAssertEqual(overlay.cancelLabel, "Cancel Audio Conversion")
+        XCTAssertEqual(overlay.cancelHint, "Stops converting this book's audio.")
         try XCTUnwrap(overlay.onCancel)()
         XCTAssertFalse(scene.conversion.isAskedFor(scene.book.id))
         await waitForConversion(of: scene.book, in: scene.world)
         await waitUntilHeard(Self.cancelled, after: scene.mark)
+    }
+
+    /// A queued command for the old overlay must not cancel the book that just took its place. No files or sound.
+    func testTheLibrarysCancelOnlyAnswersForTheConversionItShowed() async throws {
+        let library = LibraryViewModel(initializeServices: false)
+        let progress = library.oggConversion
+        progress.beginHold = { _ in {} }
+        let first = UUID(), second = UUID()
+        var latePress: (@MainActor () -> Void)?
+        await progress.enqueue(bookID: first, asked: false) {
+            progress.begin(bookID: first, title: "First", tracks: 1)
+            latePress = LibraryWindowView.conversionProgressOverlay(for: progress, in: library).onCancel
+            progress.end(bookID: first)
+            return .cancelled
+        }.value
+        let press = try XCTUnwrap(latePress)
+        await progress.enqueue(bookID: second) {
+            progress.begin(bookID: second, title: "Second", tracks: 1)
+            press()
+            XCTAssertTrue(progress.isAskedFor(second), "The first book's Cancel stopped the second book")
+            progress.end(bookID: second)
+            return .cancelled
+        }.value
     }
 
     /// The reader shows, above its controls, how far the conversion is, and
@@ -463,7 +491,7 @@ final class ReaderConversionWaitTests: OpusConversionTestCase {
             XCTAssertEqual(found.map(\.label), ["Cancel"])
             XCTAssertEqual(found.first?.hint, OggConversionWording.cancelHint)
 
-            XCTAssertTrue(found[0].element.accessibilityPerformPress())
+            XCTAssertEqual(found.first?.element.accessibilityPerformPress(), true)
 
             XCTAssertTrue(waitUntil { self.buttons(in: hostingView).isEmpty }, "The strip stayed after Cancel")
         }

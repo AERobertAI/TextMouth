@@ -29,7 +29,7 @@ struct PhoneBookmarksSheet: View {
     /// The Add or Edit sheet open over this one, if any.
     @State private var noteSheet: NoteSheet?
     /// The bookmark whose removal is being asked about, if any.
-    @State private var removing: Bookmark?
+    @State private var removing: PhoneBookmarkRemoval?
     /// What the Add or Edit sheet leaves to say once it has closed.
     @State private var noteFarewell = PhoneSheetFarewell()
     /// Where focus goes once the Add or Edit sheet has closed.
@@ -132,14 +132,14 @@ struct PhoneBookmarksSheet: View {
                 }
             }
             .alert(
-                removeQuestionTitle,
+                removing?.title ?? "",
                 isPresented: isAskingToRemove,
                 presenting: removing
-            ) { bookmark in
-                Button(PhoneBookmarksWording.removeButton, role: .destructive) { delete(bookmark) }
+            ) { question in
+                Button(PhoneBookmarksWording.removeButton, role: .destructive) { delete(question) }
                 Button(PhoneBookmarksVocabulary.cancel, role: .cancel) {}
-            } message: { bookmark in
-                Text(bookmark.label)
+            } message: { question in
+                Text(question.bookmark.label)
             }
         }
         .phoneSheetEscape { dismiss() }
@@ -170,13 +170,6 @@ struct PhoneBookmarksSheet: View {
     }
 
     // MARK: The removal question
-
-    /// The removal question's title, or "" while no bookmark is being removed.
-    /// Held apart from `body` so the compiler type-checks each piece alone.
-    private var removeQuestionTitle: String {
-        guard let bookmark = removing else { return "" }
-        return PhoneBookmarksWording.removeQuestion(number: bookmark.number)
-    }
 
     /// Whether the removal question shows: while a bookmark is being removed,
     /// and cleared when the question is answered or dismissed.
@@ -232,19 +225,22 @@ struct PhoneBookmarksSheet: View {
 
     /// Deletes `bookmark` at once, or asks first when it has a note.
     private func askToDelete(_ bookmark: Bookmark) {
+        let question = PhoneBookmarkRemoval(bookID: reader.book.id, bookmark: bookmark)
         if PhoneBookmarksModel.asksBeforeRemoving(bookmark) {
-            removing = bookmark
+            removing = question
         } else {
-            delete(bookmark)
+            delete(question)
         }
     }
 
-    /// Deletes `bookmark`, and moves focus by the Mac's rule: to the row
-    /// after it, else the row before, else Add Bookmark.
-    private func delete(_ bookmark: Bookmark) {
+    /// Only a successful removal moves focus to the next row, the previous
+    /// one or Add Bookmark. A later edit from sync stays in place.
+    private func delete(_ question: PhoneBookmarkRemoval) {
         // Decided first, while the list still holds the bookmark's neighbors.
-        let target = Focus(model.focus(after: .delete(bookmark.id)))
-        reader.removeBookmark(bookmark)
+        let target = Focus(model.focus(after: .delete(question.bookmark.id)))
+        guard question.remove(from: reader) else {
+            return PhoneAnnouncer.say(question.refusal, after: VoiceOverAnnouncer.afterSheetDelay)
+        }
         model = PhoneBookmarksModel(reader: reader)
         returnFocus(to: target)
     }

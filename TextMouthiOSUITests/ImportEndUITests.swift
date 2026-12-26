@@ -5,12 +5,17 @@ import XCTest
 extension TextMouthUITestCase {
     /// Launches the app, sending it an archive of `files` named `name`, as another app would.
     func launch(sendingArchiveOf files: [(name: String, text: String)], named name: String) throws -> XCUIApplication {
+        try launch(sendingArchiveOf: files.map { (name: $0.name, data: Data($0.text.utf8)) }, named: name)
+    }
+
+    /// Launches as `launch(sendingArchiveOf:named:)` does, for files that are not words.
+    func launch(sendingArchiveOf files: [(name: String, data: Data)], named name: String) throws -> XCUIApplication {
         try launch(sendingBookAt: writeFileToSend(named: name, data: Self.tarArchive(of: files)))
     }
 
-    /// A tar archive of `files`, each a text under its name: a block of 512 bytes that says what the file is, then its
-    /// words, filled up to the next block.
-    private static func tarArchive(of files: [(name: String, text: String)]) -> Data {
+    /// A tar archive of `files`, each under its name: a block of 512 bytes that says what the file is, then its
+    /// bytes, filled up to the next block.
+    private static func tarArchive(of files: [(name: String, data: Data)]) -> Data {
         var archive = Data()
         for file in files {
             var header = [UInt8](repeating: 0, count: 512)
@@ -23,7 +28,7 @@ extension TextMouthUITestCase {
             }
             put(file.name, at: 0)
             put("0000644", at: 100)
-            put(String(format: "%011lo", file.text.utf8.count), at: 124)
+            put(String(format: "%011lo", file.data.count), at: 124)
             put("00000000000", at: 136)
             put("0", at: 156)
             put("ustar", at: 257)
@@ -33,8 +38,8 @@ extension TextMouthUITestCase {
             put(String(format: "%06lo", header.reduce(0) { $0 + Int($1) }), at: 148)
             put("\0", at: 154)
             archive += header
-            archive += Data(file.text.utf8)
-            archive += Data(count: (512 - file.text.utf8.count % 512) % 512)
+            archive += file.data
+            archive += Data(count: (512 - file.data.count % 512) % 512)
         }
         // Two empty blocks end it.
         return archive + Data(count: 1024)
@@ -96,15 +101,24 @@ final class ImportEndUITests: TextMouthUITestCase {
         let file = URL(fileURLWithPath: try writeFileToSend(named: name, data: Data("This is no EPUB.".utf8)))
         let app = try launch(sendingBookAt: file.path, environment: Self.inbox(of: file))
         let alert = app.alerts["Nothing Imported"]
-        for answer in ["Try Again", "Keep"] {
-            XCTAssertTrue(alert.appears(within: Self.patience), "No alert before \(answer):\n\(app.debugDescription)")
-            let stays = NSPredicate(format: "label CONTAINS %@", "“\(name)” stays on this iPhone")
-            XCTAssertTrue(alert.staticTexts.matching(stays).firstMatch.exists, "The alert never says that the file stays")
+        /// The words of the alert that says the file stays, once it is up and says something else than `heard`.
+        func words(after heard: String = "") -> String {
+            let stays = NSPredicate(format: "label CONTAINS %@ AND label != %@", "“\(name)” stays on this iPhone", heard)
+            let message = alert.staticTexts.matching(stays).firstMatch
+            XCTAssertTrue(message.appears(within: Self.patience), "No such alert after “\(heard)”:\n\(app.debugDescription)")
             XCTAssertEqual(alert.buttons.allElementsBoundByIndex.map(\.label).sorted(), ["Keep", "Remove", "Try Again"])
-            keepScreenshot(of: app, named: "A sent file that failed, before \(answer)")
-            alert.buttons[answer].tap()
-            XCTAssertTrue(alert.disappears(within: Self.patience), "\(answer) left the alert up")
+            return message.label
         }
+        let first = words()
+        keepScreenshot(of: app, named: "A sent file that failed, before Try Again")
+        // So short a file fails again within a moment: the next alert is up before a look for the first one's going, once a
+        // second, finds none. The file now has another fault, an archive that holds nothing, which only a retry can tell of.
+        try (Data("PK\u{5}\u{6}".utf8) + Data(count: 18)).write(to: file)
+        alert.buttons["Try Again"].tap()
+        _ = words(after: first)
+        keepScreenshot(of: app, named: "A sent file that failed, before Keep")
+        alert.buttons["Keep"].tap()
+        XCTAssertTrue(alert.waitForNonExistence(timeout: Self.patience), "Keep left the alert up")
         XCTAssertTrue(FileManager.default.fileExists(atPath: file.path), "The file is gone after Keep")
 
         openSettings(in: app)

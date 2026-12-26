@@ -1,5 +1,48 @@
 import Foundation
 
+/// A paragraph's start on the book's playback timeline (FR27). A whole
+/// comment on its own line is silent even in readers predating the marker.
+/// Keep integer milliseconds, as in the sentence index and transcript.json.
+package enum MarkdownTranscriptTime {
+    package static let prefix = "<!-- time: "
+    private static let suffix = "ms -->"
+
+    /// The line immediately before a paragraph of transcript text.
+    package static func marker(_ milliseconds: Int) -> String {
+        prefix + String(milliseconds) + suffix
+    }
+
+    /// An HTML comment missing its closing bracket can swallow every
+    /// sentence up to the next marker. Check the source before the edit
+    /// treats those missing words as deliberate deletions.
+    package static func hasUnclosedMarker(in markdown: String) -> Bool {
+        markdown.utf8.split(whereSeparator: { $0 == 10 || $0 == 13 }).contains { line in
+            let start = line.drop(while: { $0 == 32 || $0 == 9 })
+            return start.starts(with: prefix.utf8) && start.firstRange(of: "-->".utf8) == nil
+        }
+    }
+
+    /// Undo one generated prefix, keeping any words that an editor has
+    /// joined to its line. Drop only a line holding just the comment.
+    package static func contentLine(_ line: String) -> String? {
+        guard line.hasPrefix(prefix), let close = line.firstRange(of: "-->"),
+              milliseconds(in: String(line[..<close.upperBound])) != nil else { return line }
+        let rest = line[close.upperBound...]
+        return rest.isEmpty ? nil : String(rest)
+    }
+
+    /// Accept just the writer's spelling, including zero. A hand-written
+    /// comment, an overflow or a line with words after it is no time.
+    package static func milliseconds(in line: String) -> Int? {
+        guard line.hasPrefix(prefix) else { return nil }
+        let comment = line.trimmingCharacters(in: .newlines)
+        guard comment.hasSuffix(suffix),
+              let value = Int(comment.dropFirst(prefix.count).dropLast(suffix.count)),
+              value >= 0, marker(value) == comment else { return nil }
+        return value
+    }
+}
+
 // MARK: - The Transcript Text in a Content Index
 
 /// A transcribed audiobook's transcript text, as its content index records
@@ -19,11 +62,13 @@ import Foundation
 /// (TODO T07), and either can be written again from the transcript.
 package struct BookContentTranscriptIndex: Codable, Hashable, Sendable {
     /// How the text is written from a transcript and aligned with the audio.
-    /// A change to either changes this version, and each transcribed book's
+    /// A change to the reading text or alignment changes this version, and each transcribed book's
     /// text is then written again from its transcript.json as it opens.
     /// 1.1.0 (October 23, 2026) escapes only what the reader needs, so a
     /// transcript's text reads in an editor as it was heard; every
     /// transcribed book's text is written again once as it opens.
+    /// FR27 deliberately keeps this version. The optional time comments
+    /// change neither and must not cause a rebuild on either device.
     package static let currentVersion = "1.1.0"
 
     /// The version of the writing and alignment this index was made by.

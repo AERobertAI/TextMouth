@@ -80,6 +80,52 @@ private let regexQueries = ["fox\\b", "qu?ick", "caf.", "\\p{M}", "fox\\s+jumps"
 /// or read from the store; what it does with books it cannot search; and
 /// that it stops when cancelled.
 final class LibrarySearchEngineTests: XCTestCase {
+    /// A web book awaiting its first load also says In Cloud. There
+    /// is no text blob, and a search must never fetch its web address.
+    func testWebPlaceholderCountsAsAwayWithoutOfferingTheOriginal() throws {
+        let library = try makeLibrary([("Web", "sample")])
+        let book = try library.book(0)
+        let package = try XCTUnwrap(book.packageURL)
+        try FileManager.default.removeItem(at: book.contentURL)
+        try Data().write(to: package.appendingPathComponent(SyncPlaceholder.webMarkerName))
+        let wasOn = SyncActivity.isOn
+        SyncActivity.set(true)
+        defer { SyncActivity.set(wasOn) }
+        XCTAssertTrue(SyncPlaceholder.filesAreAway(package))
+        let tally = try XCTUnwrap(search("sample", .init(), in: library).tally)
+        XCTAssertEqual(tally.booksInCloud, 1)
+        XCTAssertEqual(tally.booksWithoutText, 0)
+        let offer = LibrarySearchCloud.offer(for: library.books, skipped: tally.cloudOrders, files: MaintenanceFileAccess.live) { false }
+        XCTAssertTrue(offer.items.isEmpty)
+        XCTAssertEqual(offer.failures, [.noText])
+    }
+
+    /// A local pointer identifies a cached download while content.md is
+    /// away. A changed pointer invalidates it and local text always wins.
+    func testSearchDownloadFollowsThePointerAndNeverReplacesLocalText() throws {
+        let library = try makeLibrary([("Example", "a needle")])
+        let book = try library.book(0)
+        let package = try XCTUnwrap(book.packageURL)
+        let staged = package.appendingPathComponent("staged")
+        try FileManager.default.moveItem(at: book.contentURL, to: staged)
+        var pointer = StorePointer(formatVersion: SyncFormats.currentVersion, storeID: UUID(),
+                                   bookID: book.id, manifest: "first", files: [])
+        try StoreFetch.write(pointer, in: package)
+        let wasOn = SyncActivity.isOn
+        SyncActivity.set(true)
+        defer { SyncActivity.set(wasOn) }
+        XCTAssertEqual(search("needle", .init(), in: library).tally?.booksInCloud, 1)
+        let version = try XCTUnwrap(book.searchPointer()?.version)
+        try library.store.cacheDownload(at: staged, for: book, version: version)
+        XCTAssertEqual(search("needle", .init(), in: library).tally?.matches, 1)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: book.contentURL.path))
+        pointer.manifest = "second"
+        try StoreFetch.write(pointer, in: package)
+        XCTAssertEqual(search("needle", .init(), in: library).tally?.booksInCloud, 1)
+        try Data("other".utf8).write(to: book.contentURL)
+        XCTAssertEqual(search("other", .init(), in: library).tally?.matches, 1)
+    }
+
 
     /// Limits high enough that nothing is cut, so every match is compared.
     private let everything = LibrarySearchLimits(keptPerBook: 100_000, countedPerBook: 100_000)
@@ -201,6 +247,26 @@ final class LibrarySearchEngineTests: XCTestCase {
         XCTAssertEqual(found.results[(try library.book(1)).id]?.matchCount, 1)
     }
 
+    /// A book without a text whose file has a password is counted as locked,
+    /// not as one that was never read, so the listener hears why it wasn't
+    /// searched (FU10). The search takes the answer an earlier look kept.
+    func testABookWithAPasswordIsCountedAsLocked() throws {
+        let made = try makeLibrary([("Words", "a fox"), ("Missing", "x"), ("Sealed", "x")])
+        for book in made.books.dropFirst() { try FileManager.default.removeItem(at: book.contentURL) }
+        let row = Book(title: "Sealed", format: .pdf, filePath: try makeLockedPDF().path, md5Hash: "sealed")
+        var sealed = try made.book(2)
+        sealed.ownFileURL = LibrarySearchBook(row).ownFileURL
+        let library = Library(books: made.books.dropLast() + [sealed], store: made.store)
+        XCTAssertEqual(search("fox", TextSearchOptions(), in: library).tally?.booksLocked, 0, "the search read the file itself")
+
+        XCTAssertNotNil(row.protectionScheme, "the launch's look found no password")
+        let tally = try XCTUnwrap(search("fox", TextSearchOptions(), in: library).tally)
+        XCTAssertEqual(tally.booksLocked, 1, "\(tally)")
+        XCTAssertEqual(tally.booksWithoutText, 1, "\(tally)")
+        XCTAssertEqual(tally.booksSearched, 1, "\(tally)")
+        XCTAssertEqual(tally.booksDone, 3, "\(tally)")
+    }
+
     /// A book whose content.md, or whose package, is only in the cloud is
     /// counted and never read: nothing of it reaches the store, so no search
     /// downloads it.
@@ -215,6 +281,11 @@ final class LibrarySearchEngineTests: XCTestCase {
         let found = search("fox", TextSearchOptions(), in: library, fileAccess: access)
         let tally = try XCTUnwrap(found.tally)
         XCTAssertEqual(tally.booksInCloud, 2, "\(tally)")
+        XCTAssertEqual(tally.cloudOrders, [1, 2])
+        let offer = LibrarySearchCloud.offer(for: library.books, skipped: tally.cloudOrders, files: access) { false }
+        XCTAssertEqual(offer.items.map(\.order), [1])
+        XCTAssertEqual(offer.bytes, 7)
+        XCTAssertEqual(offer.failures, [.noText], "a dataless package cannot promise a text-only download")
         XCTAssertEqual(tally.booksSearched, 1, "\(tally)")
         XCTAssertEqual(Set(found.results.keys), [(try library.book(0)).id])
         for book in library.books.dropFirst() {

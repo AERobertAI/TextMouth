@@ -241,6 +241,7 @@ final class ProtectedBookReaderTests: XCTestCase {
         XCTAssertEqual(try listing(), listingAtStart, "the same one file, and no copy")
         XCTAssertNil(ProtectionDetector.scheme(ofFileAt: book.bookFileURL, format: .pdf))
         XCTAssertFalse(book.isPasswordProtected)
+        CredentialStores.waitForWrites()
         XCTAssertNil(store.password(forBook: book.md5Hash), "a book with no password has none to remember")
         // The book is a new file now: known by its new checksum, with its metadata to be read afresh.
         XCTAssertNotEqual(reader.book.md5Hash, book.md5Hash)
@@ -266,6 +267,7 @@ final class ProtectedBookReaderTests: XCTestCase {
         XCTAssertFalse(reader.canRemovePassword)
         XCTAssertFalse(book.isPasswordProtected)
         XCTAssertEqual(try listing(), listingAtStart, "the same one file, and no copy")
+        CredentialStores.waitForWrites()
         XCTAssertNil(store.password(forBook: book.md5Hash))
         XCTAssertEqual(reader.libraryViewModel.bookByID(book.id)?.md5Hash, try FileImportService.importHash(of: book.bookFileURL))
         XCTAssertEqual(reader.libraryViewModel.textRereads.begun, 1, "nothing else was kept off the book meanwhile")

@@ -75,7 +75,7 @@ TextMouth remembers both, and config.json keeps them too.
 ### A recording with no sound
 <!-- id: new-recording-no-sound; keys: muted microphone, silence, warning, no signal; src: TextMouth/Views/Recording/RecordingWording.swift, TextMouth/ViewModels/RecordingWindowModel.swift -->
 
-When a recording has held no sound at all for five seconds, as a muted microphone gives, the window says once, "No sound is reaching TextMouth from" the microphone's name, "Check that the microphone is on and not muted."
+When a recording has held no sound at all for five seconds, as a muted microphone gives, the window says once "No sound from", the microphone's name, and "Check that the microphone is on and not muted."
 
 ## Saving
 <!-- id: new-recording-saving; keys: save recording, M4A, audiobook, Stop; src: TextMouth/Services/RecordingEncoder.swift, TextMouth/Services/FileImportService+Recording.swift, TextMouth/ViewModels/RecordingWindowModel.swift -->
@@ -85,6 +85,7 @@ When a recording has held no sound at all for five seconds, as a muted microphon
 
 Stop saves without asking: an M4A audiobook (AAC, one channel, at most 64 kilobits a second, tagged with its title, its author Unknown) in the chosen folder.
 VoiceOver says "Saved Recording as" and the title, after "Saving the recording…" when saving takes more than a second, and Open in Reader opens the book.
+If part of the recording is missing from the audiobook, VoiceOver says so, and the original take stays with the book, whatever the original audio policy.
 It plays, keeps its place and bookmarks, and syncs like any other audiobook.
 
 ### A recording that stops on its own
@@ -102,7 +103,7 @@ A recording your library already has counts as saved only after Keep Both or Rep
 ### Closing the window
 <!-- id: new-recording-closing-window; keys: close window, unsaved recording, Stop and Save, Discard, Cancel; src: TextMouth/Platform/macOS/Views/Recording/RecordingWindowController.swift, TextMouth/Views/Recording/RecordingWording.swift, TextMouth/ViewModels/RecordingWindowModel.swift -->
 
-On the Mac, Escape asks to close the Record window, just as Command-W does.
+On the Mac, Escape closes the New Recording window, just as Command-W does.
 Closing the window while recording asks "Stop and save the recording?", with Stop and Save, which Return presses, Discard, and Cancel, which Escape presses.
 Closing it while a recording waits unsaved asks "Save the recording?", with Save, Discard, and Cancel.
 
@@ -119,7 +120,7 @@ A save that fails keeps TextMouth open, the window saying why, and the next quit
 <!-- id: new-recording-recovered-list; keys: crash recovery, leftover take, forced quit, Recordings folder; src: TextMouth/Services/RecordingTake.swift, TextMouth/ViewModels/RecordingWindowModel.swift, TextMouth/Views/Recording/RecordingWording.swift, TextMouth/Platform/macOS/Views/Recording/RecordingWindowController.swift -->
 
 A recording cut off by a crash, a forced quit, or a power cut stays in this Mac's Recordings folder, readable up to where it stopped, as does one whose save failed after its window closed.
-The New Recording window lists them first, under Recovered recordings, each by when it was recorded and how long it lasts, as in "Recording of", the date and time, and the length, "1 minute, 4 seconds", and says how many it kept when it first lists them.
+The New Recording window lists them first, under Recovered recordings, each by when it was recorded and how long it lasts, as in "Recording of", the date and time, and the length, "1 minute, 4 seconds", and says how many it found when it first lists them.
 When TextMouth starts and finds any, it opens the window on them, VoiceOver starting on the first one's Save as Audiobook.
 A recording an audio editor is making is never listed.
 
@@ -219,3 +220,4 @@ The recordings are listed again whenever the screen opens, until each is saved o
 
 Close asks the Mac's questions while a recording is under way ("Stop and save the recording?") or waiting unsaved ("Save the recording?"), and the screen can't be swiped away then; otherwise Close takes it away.
 Close is dimmed while a recording is starting or being saved.
+When your library already has the recording, the screen closes for the question, so after Cancel there is no Save Again: the recording waits under Recovered recordings.

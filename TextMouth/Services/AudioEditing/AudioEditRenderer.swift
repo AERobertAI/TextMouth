@@ -6,9 +6,9 @@ import TextMouthParsers
 
 /// A format the audio editor writes (FR04): AAC or Apple Lossless in an
 /// MPEG-4 file, which holds chapter markers the way TextMouth's parser
-/// reads them, linear PCM in a CAF, WAVE, or AIFF file, or MP3, which Core
-/// Audio can't encode, with the LAME encoder built into TextMouth
-/// (`MP3Route`).
+/// reads them, linear PCM in a CAF, WAVE, or AIFF file, FLAC, whose tags
+/// TextMouth writes itself (`FLACEncoder`), or MP3, which Core Audio can't
+/// encode, with the LAME encoder built into TextMouth (`MP3Route`).
 enum AudioRenderFormat: String, CaseIterable, Sendable {
     /// AAC in an MPEG-4 audio file (.m4a).
     case aacM4A
@@ -16,6 +16,8 @@ enum AudioRenderFormat: String, CaseIterable, Sendable {
     case aacM4B
     /// Apple Lossless in an MPEG-4 audio file (.m4a).
     case alacM4A
+    /// FLAC (.flac).
+    case flac
     /// Linear PCM in a Core Audio file (.caf).
     case pcmCAF
     /// Linear PCM in a WAVE file (.wav).
@@ -31,6 +33,7 @@ enum AudioRenderFormat: String, CaseIterable, Sendable {
         switch self {
         case .aacM4A, .alacM4A: return "m4a"
         case .aacM4B: return "m4b"
+        case .flac: return "flac"
         case .pcmCAF: return "caf"
         case .pcmWAV: return "wav"
         case .pcmAIFF: return "aiff"
@@ -45,10 +48,12 @@ enum AudioRenderFormat: String, CaseIterable, Sendable {
     }
 
     /// The file type AVFoundation writes it as. An .m4b is an MPEG-4 audio
-    /// file under the audiobook extension.
+    /// file under the audiobook extension. No writer of AVFoundation's takes
+    /// MP3 or FLAC.
     var fileType: AVFileType {
         switch self {
         case .aacM4A, .aacM4B, .alacM4A: return .m4a
+        case .flac: return AVFileType("org.xiph.flac")
         case .pcmCAF: return .caf
         case .pcmWAV: return .wav
         case .pcmAIFF: return .aiff
@@ -61,7 +66,7 @@ enum AudioRenderFormat: String, CaseIterable, Sendable {
     var isMPEG4: Bool {
         switch self {
         case .aacM4A, .aacM4B, .alacM4A: return true
-        case .pcmCAF, .pcmWAV, .pcmAIFF, .mp3: return false
+        case .flac, .pcmCAF, .pcmWAV, .pcmAIFF, .mp3: return false
         }
     }
 
@@ -69,7 +74,17 @@ enum AudioRenderFormat: String, CaseIterable, Sendable {
     var isPCM: Bool {
         switch self {
         case .pcmCAF, .pcmWAV, .pcmAIFF: return true
-        case .aacM4A, .aacM4B, .alacM4A, .mp3: return false
+        case .aacM4A, .aacM4B, .alacM4A, .flac, .mp3: return false
+        }
+    }
+
+    /// The largest file of it, in bytes: WAVE counts its size in 32 bits, and
+    /// AIFF in 31. Nil for a format whose files grow past any book.
+    var largestFile: Int64? {
+        switch self {
+        case .pcmWAV: return Int64(UInt32.max)
+        case .pcmAIFF: return Int64(Int32.max)
+        case .aacM4A, .aacM4B, .alacM4A, .flac, .pcmCAF, .mp3: return nil
         }
     }
 
@@ -78,6 +93,7 @@ enum AudioRenderFormat: String, CaseIterable, Sendable {
         switch self {
         case .aacM4A, .aacM4B: return kAudioFormatMPEG4AAC
         case .alacM4A: return kAudioFormatAppleLossless
+        case .flac: return kAudioFormatFLAC
         case .pcmCAF, .pcmWAV, .pcmAIFF: return kAudioFormatLinearPCM
         case .mp3: return kAudioFormatMPEGLayer3
         }
@@ -87,8 +103,8 @@ enum AudioRenderFormat: String, CaseIterable, Sendable {
     /// `stored`, is written back in when its edits are rendered: its own,
     /// wherever TextMouth can write it, so the file keeps its name; MP3 with
     /// the LAME built into TextMouth, or, when `builtInMP3` says that is
-    /// unavailable, with `ffmpeg` (`MP3Route`). A lossless file without a
-    /// writer of its kind (FLAC) becomes Apple Lossless; any other becomes
+    /// unavailable, with `ffmpeg` (`MP3Route`). A FLAC file becomes Apple
+    /// Lossless, as it did before TextMouth wrote FLAC; any other becomes
     /// AAC in an .m4a file (MP3 with neither encoder, since Core Audio cannot
     /// encode it, and raw AAC), as the research recommended.
     static func inPlace(
@@ -194,6 +210,14 @@ struct AudioRenderSettings: Equatable, Sendable {
                 format: format, sampleRate: base.sampleRate, channels: base.channelCount,
                 bitRate: nil, bitsPerSample: depth, isFloat: false
             )
+        case .flac:
+            // The source's depth, or the next one the encoder takes: 16 bits
+            // for lossy audio, as on a CD, and 24 for floats and deeper samples.
+            let depth = storedIntegerDepth(of: stored) ?? (isFloat ? 24 : 16)
+            return AudioRenderSettings(
+                format: format, sampleRate: base.sampleRate, channels: min(base.channelCount, FLACEncoder.maximumChannels),
+                bitRate: nil, bitsPerSample: depth > 16 ? 24 : 16, isFloat: false
+            )
         case .pcmCAF:
             // A CAF file holds any PCM, and compressed audio is decoded to
             // floats, which lose nothing more.
@@ -296,6 +320,24 @@ struct AudioRenderSettings: Equatable, Sendable {
             .min { abs(Double($0) - target) < abs(Double($1) - target) }
     }
 
+    /// What part of its PCM's size a lossless file is taken to have when its
+    /// size is estimated: a guess on the safe side, not measured. How much is
+    /// saved depends on the sound.
+    private static let losslessShare = 0.7
+
+    /// About how many bytes a second of sound takes in a file of these
+    /// settings, by which an export asks for room on the disk (FMT30): the bit
+    /// rate of AAC or MP3, the samples of PCM, and `losslessShare` of them for
+    /// a lossless file.
+    var estimatedBytesPerSecond: Double {
+        let samples = sampleRate * Double(channels * bitsPerSample) / 8
+        switch format {
+        case .aacM4A, .aacM4B, .mp3: return Double(bitRate ?? Self.bitRatePerChannel * channels) / 8
+        case .alacM4A, .flac: return samples * Self.losslessShare
+        case .pcmCAF, .pcmWAV, .pcmAIFF: return samples
+        }
+    }
+
     /// The settings of the writer's input.
     var outputSettings: [String: Any] {
         var settings: [String: Any] = [
@@ -306,7 +348,7 @@ struct AudioRenderSettings: Equatable, Sendable {
         switch format {
         case .aacM4A, .aacM4B, .mp3:
             if let bitRate { settings[AVEncoderBitRateKey] = bitRate }
-        case .alacM4A:
+        case .alacM4A, .flac:
             settings[AVEncoderBitDepthHintKey] = bitsPerSample
         case .pcmCAF, .pcmWAV, .pcmAIFF:
             settings.merge(pcmKeys) { _, new in new }
@@ -316,15 +358,15 @@ struct AudioRenderSettings: Equatable, Sendable {
     }
 
     /// The linear PCM the reader decodes the composition to: exactly the
-    /// samples written, for a PCM format; floats, which the encoders take,
-    /// for the others.
+    /// samples written, for a PCM format and FLAC; floats, which the encoders
+    /// take, for the others.
     var readerSettings: [String: Any] {
         var settings: [String: Any] = [
             AVFormatIDKey: kAudioFormatLinearPCM,
             AVSampleRateKey: sampleRate,
             AVNumberOfChannelsKey: channels,
         ]
-        if format.isPCM {
+        if format.isPCM || format == .flac {
             settings.merge(pcmKeys) { _, new in new }
         } else {
             settings[AVLinearPCMBitDepthKey] = 32
@@ -369,14 +411,16 @@ struct AudioRenderMetadata: Equatable, Sendable {
     var title: String
     /// The book's author, or nil to keep the file's own.
     var author: String?
-    /// The narrator, series, and number the file names, which every render
-    /// takes from its base itself (FU121).
-    fileprivate(set) var details = NamedDetails()
+    /// The narrator, series, and number the file names: the ones given, and
+    /// what they leave out from the render's base (FU121).
+    fileprivate(set) var details: NamedDetails
 
-    /// The tags of a book called `title`, by `author`.
-    init(title: String, author: String?) {
+    /// The tags of a book called `title`, by `author`, with the `details` the
+    /// library knows of it; none for a render that keeps its base's.
+    init(title: String, author: String?, details: NamedDetails = NamedDetails()) {
         self.title = title
         self.author = author
+        self.details = details
     }
 }
 
@@ -528,7 +572,10 @@ enum AudioEditRenderer {
     /// its stretch to floats; samples are copied as stored only under the
     /// format's own. A file already at `destination` is replaced. MP3 is
     /// written with the LAME built into TextMouth, or, should that be
-    /// unavailable, with `ffmpeg` (`renderMP3(_:sources:to:metadata:route:progress:)`).
+    /// unavailable, with `ffmpeg` (`renderMP3(_:sources:to:metadata:route:fillingUpTo:progress:)`).
+    /// `shortfall` limits the seconds of missing sound that may be made up
+    /// with silence across an exported book (FMT30). With nil the editor
+    /// allows `fillableShortfall` for each stretch.
     /// - Throws: the sources' errors (`AudioEditStretchSound.pieces(of:sources:)`),
     ///   `AudioEditError.renderFailed`, `.mp3NeedsFFmpeg` for MP3 with
     ///   neither encoder, or `CancellationError` when the task is
@@ -543,11 +590,14 @@ enum AudioEditRenderer {
         settings requested: AudioRenderSettings? = nil,
         metadata: AudioRenderMetadata,
         ffmpeg: FFmpeg? = nil,
+        fillingUpTo shortfall: TimeInterval? = nil,
         progress: (@Sendable (Double) -> Void)? = nil
     ) async throws -> Outcome {
         var metadata = metadata
-        if format.isMPEG4 || format == .mp3 {
-            metadata.details = await AudioPlaybackService.extractFullMetadata(from: sources.base.url).details
+        if format.isMPEG4 || format == .mp3 || format == .flac {
+            metadata.details = metadata.details.filling(
+                from: await AudioPlaybackService.extractFullMetadata(from: sources.base.url).details
+            )
         }
         if format == .mp3 {
             return try await renderMP3(
@@ -556,7 +606,13 @@ enum AudioEditRenderer {
                 to: destination,
                 metadata: metadata,
                 route: MP3Route.preferred(ffmpeg: ffmpeg),
+                fillingUpTo: shortfall,
                 progress: progress
+            )
+        }
+        if format == .flac {
+            return try await renderFLAC(
+                timeline, sources: sources, to: destination, metadata: metadata, fillingUpTo: shortfall, progress: progress
             )
         }
         let standard = AudioRenderSettings.make(format, for: sources.base)
@@ -567,13 +623,8 @@ enum AudioEditRenderer {
         // filter's stretch, MP3's intermediate file) is no file anyone keeps,
         // and gets none.
         let markers = format.isPCM && requested == nil ? chapterList(of: timeline, leadingTitle: metadata.title) : []
-        let tags = format.isMPEG4 ? await metadataItems(from: sources.base.url, overriding: metadata) : []
-        // Every source is opened, and every stretch checked against it,
-        // before the file a render replaces is removed, so a render that
-        // can't read its sources leaves that file as it was. Samples copied
-        // as stored are read through the timeline's composition, whole
-        // packets, never decoded.
-        let pieces = try await AudioEditStretchSound.pieces(of: timeline, sources: sources)
+        let tags = format.isMPEG4 ? try await metadataItems(from: sources.base.url, overriding: metadata) : []
+        let pieces = try await RenderInput(timeline, sources: sources, to: destination, bookLimit: shortfall)
         // Samples are copied only under the format's own settings, never under
         // those a caller asked for (a filter's input, a copy's stretch, MP3's
         // intermediate file): since depths AVFoundation refuses are stored
@@ -581,7 +632,14 @@ enum AudioEditRenderer {
         // settings of a 64-bit float book, whose samples would be copied
         // at twice the size they ask for.
         let copied = requested == nil && canCopySamples(of: timeline, base: sources.base, into: format)
-        let composition: AudioEditComposition? = try copied ? AudioEditComposition.make(pieces, sampleRate: timeline.sampleRate) : nil
+        // Only the base can be copied as stored. Such a timeline is
+        // always open and can supply the composition with whole packets.
+        let composition: AudioEditComposition?
+        if copied, case .opened(let opened) = pieces {
+            composition = try AudioEditComposition.make(opened, sampleRate: timeline.sampleRate)
+        } else {
+            composition = nil
+        }
         try? FileManager.default.removeItem(at: destination)
 
         if let made = composition {
@@ -601,7 +659,10 @@ enum AudioEditRenderer {
             }
         }
         try await write(.decoded, to: destination, settings: settings, chapters: chapters, tags: tags) { consume in
-            try await readStretches(pieces, timelineRate: timeline.sampleRate, settings: settings, progress: progress, consume: consume)
+            try await readStretches(
+                pieces, timelineRate: timeline.sampleRate, settings: settings,
+                fillingUpTo: shortfall, progress: progress, consume: consume
+            )
         }
         let keptMarkers = writeMarkers(markers, to: destination)
         return Outcome(frames: timeline.length, copiedSamples: false, chapterMarkersLeftOut: !keptMarkers)
@@ -679,7 +740,8 @@ enum AudioEditRenderer {
     static func canCopySamples(of timeline: AudioEditTimeline, base: AudioEditBase, into format: AudioRenderFormat) -> Bool {
         let stored = base.format
         guard format.isPCM else {
-            return stored.mFormatID == format.codec && timeline.isUnchangedBase(baseFrames: base.frames)
+            // A FLAC file's samples are always encoded again, by its own encoder, and lose nothing.
+            return format != .flac && stored.mFormatID == format.codec && timeline.isUnchangedBase(baseFrames: base.frames)
         }
         guard base.isLinearPCM, timeline.isOnlyBase else { return false }
         let isFloat = stored.mFormatFlags & kAudioFormatFlagIsFloat != 0
@@ -688,7 +750,7 @@ enum AudioEditRenderer {
         case .pcmCAF: return true
         case .pcmWAV: return !isBigEndian
         case .pcmAIFF: return isBigEndian && !isFloat
-        case .aacM4A, .aacM4B, .alacM4A, .mp3: return false
+        case .aacM4A, .aacM4B, .alacM4A, .flac, .mp3: return false
         }
     }
 
@@ -715,11 +777,12 @@ enum AudioEditRenderer {
     /// The tags of the file at `base`, as common metadata, with the title
     /// and, when given, the author of `metadata` in place of its own, and the
     /// narrator, series, and number, which have no common name (FU121).
-    private static func metadataItems(from base: URL, overriding metadata: AudioRenderMetadata) async -> [AVMetadataItem] {
+    static func metadataItems(from base: URL, overriding metadata: AudioRenderMetadata) async throws -> [AVMetadataItem] {
         var replaced: Set<AVMetadataKey> = [.commonKeyTitle]
         if metadata.author != nil { replaced.insert(.commonKeyArtist) }
         var items: [AVMetadataItem] = []
-        let common = (try? await AVURLAsset(url: base).load(.commonMetadata)) ?? []
+        let asset = try AudioEditBase.checkedAsset(at: base, name: base.lastPathComponent, preciseTiming: false)
+        let common = (try? await asset.load(.commonMetadata)) ?? []
         for item in common {
             guard let key = item.commonKey, !replaced.contains(key),
                   let value = try? await item.load(.value) else { continue }
@@ -917,16 +980,63 @@ enum AudioEditRenderer {
     /// short.
     static let readRunPast: TimeInterval = 0.25
 
+    /// The editor checks all its sources before replacing a file. For
+    /// a book joining tracks into a new scratch file the export has
+    /// already measured them all. Keep only the current track open then.
+    /// Each piece otherwise keeps both its asset and its track alive.
+    enum RenderInput {
+        case opened([AudioEditStretchSound.Piece])
+        case joining(AudioEditTimeline, AudioEditComposition.Sources)
+
+        /// A book limit is supplied only for an audiobook export. A
+        /// single file can use the composition to copy its samples.
+        init(
+            _ timeline: AudioEditTimeline, sources: AudioEditComposition.Sources,
+            to destination: URL, bookLimit: TimeInterval?
+        ) async throws {
+            try Task.checkCancellation()
+            if bookLimit != nil, timeline.segments.count > 1, !FileManager.default.fileExists(atPath: destination.path) {
+                self = .joining(timeline, sources)
+            } else {
+                self = .opened(try await AudioEditStretchSound.pieces(of: timeline, sources: sources))
+            }
+        }
+
+        /// All frames at the timeline's rate, including unopened tracks.
+        var length: Int64 {
+            switch self {
+            case .opened(let pieces): pieces.reduce(0) { $0 + $1.length }
+            case .joining(let timeline, _): timeline.length
+            }
+        }
+
+        /// Decode each piece before opening the next track. A fresh
+        /// stretch reader per track also releases its cache of assets.
+        func forEach(_ read: (AudioEditStretchSound.Piece) async throws -> Void) async throws {
+            switch self {
+            case .opened(let pieces):
+                for piece in pieces { try await read(piece) }
+            case .joining(let timeline, let sources):
+                for segment in timeline.segments {
+                    try Task.checkCancellation()
+                    var sound = AudioEditStretchSound(sampleRate: timeline.sampleRate, sources: sources)
+                    for piece in try await sound.pieces(of: segment) {
+                        try await read(piece)
+                    }
+                }
+            }
+        }
+    }
+
     /// Reads the sound of `pieces`, every piece of the stretches of a
-    /// timeline at `timelineRate`, their files opened and their ranges
-    /// checked (`AudioEditStretchSound.pieces(of:sources:)`), piece by
-    /// piece: each from its own file, by an asset reader of its own over
+    /// timeline at `timelineRate`, piece by piece. Each file is read
+    /// by an asset reader of its own over
     /// that piece and a little either side of it (`readRunUp`,
     /// `readRunPast`), decoded to `settings.readerSettings`, cut to the
     /// piece's own frames, and handed to `consume` buffer by buffer, timed
-    /// at its place in the edits; telling `progress` how far it is. Memory
-    /// stays flat however many pieces there are (`read`'s autorelease
-    /// pools, and a pause after each piece).
+    /// at its place in the edits, telling `progress` how far it is. The
+    /// renderer releases the buffers as it goes (`read`'s autorelease
+    /// pools and a pause after each piece).
     ///
     /// Every render that decodes reads so, not through the timeline's
     /// composition (`AudioEditComposition`): AVFoundation decodes an MP3
@@ -941,24 +1051,28 @@ enum AudioEditRenderer {
     /// decoded as its file does whole; read over just its range, as at
     /// first, a piece of an MP3 at 22.05 or 44.1 kHz began wrong.
     /// - Throws: `CancellationError`, what `consume` throws, or
-    ///   `AudioEditError.renderFailed` when a reader fails or a piece
-    ///   decodes short by more than `fillableShortfall`.
+    ///   `AudioEditError.renderFailed` when a reader fails or too much
+    ///   sound is missing (`DecodeShortfall`).
     static func readStretches(
-        _ pieces: [AudioEditStretchSound.Piece],
+        _ pieces: RenderInput,
         timelineRate: Double,
         settings: AudioRenderSettings,
+        fillingUpTo shortfall: TimeInterval? = nil,
         progress: (@Sendable (Double) -> Void)?,
         consume: (CMSampleBuffer) async throws -> Void
     ) async throws {
         // Frames at the render's rate for each frame of the edits.
         let ratio = settings.sampleRate / timelineRate
-        let total = Int((Double(pieces.reduce(0) { $0 + $1.length }) * ratio).rounded())
+        guard let total = Int(exactly: (Double(pieces.length) * ratio).rounded()), total > 0 else {
+            throw AudioEditError.unreadableAudio
+        }
         var position: Int64 = 0
         var written = 0
+        var allowance = DecodeShortfall(bookLimit: shortfall)
         // The format the readers decode to, as the last buffer read was:
         // silence making up a piece is made in it.
         var format: CMFormatDescription?
-        for piece in pieces {
+        try await pieces.forEach { piece in
             position += piece.length
             // Each piece ends where the edits so far end at the render's
             // rate, so rounding never adds up from piece to piece.
@@ -970,6 +1084,7 @@ enum AudioEditRenderer {
                 from: written,
                 of: total,
                 format: &format,
+                allowance: &allowance,
                 progress: progress,
                 consume: consume
             )
@@ -989,14 +1104,39 @@ enum AudioEditRenderer {
     /// there.
     static let fillableShortfall = AudioEditBookRender.lengthTolerance
 
+    /// A render may need a few frames of silence at the end of a stretch.
+    /// The editor allows for resampling each edit. A book export has one
+    /// limit for all its tracks (B266), and none can go missing altogether.
+    struct DecodeShortfall {
+        let bookLimit: TimeInterval?
+        private(set) var filled = 0
+
+        /// The frames of silence to append, or a failure before the file
+        /// can appear complete just because the renderer filled every gap.
+        mutating func padding(for frames: Int, decoded: Int, rate: Double) throws -> Int {
+            let missing = frames - decoded
+            let allowed: Bool
+            if let bookLimit {
+                allowed = decoded > 0 && Double(filled + missing) <= rate * bookLimit
+            } else {
+                allowed = Double(missing) <= rate * fillableShortfall
+            }
+            guard allowed else {
+                throw AudioEditError.renderFailed("decoded \(decoded) of \(frames) frames after filling \(filled)") // l10n: no (debug log)
+            }
+            filled += missing
+            return missing
+        }
+    }
+
     /// Reads `piece` with an asset reader of its own, decoded to
     /// `settings.readerSettings`, from `readRunUp` before it to
     /// `readRunPast` past it, as far as its file goes either way, and hands
     /// `consume` exactly `frames` frames of the piece's own, buffer by
     /// buffer, each timed as following the `start` frames handed over
     /// before it, telling `progress` how far the render's `total` frames it
-    /// has come. Frames the read comes up short of, at most
-    /// `fillableShortfall`, are made up with silence in `format`, the
+    /// has come. Frames the read comes up short of, within `allowance`,
+    /// are made up with silence in `format`, the
     /// format the readers decode to, which each buffer read updates.
     /// - Throws: `CancellationError`, what `consume` throws, or
     ///   `AudioEditError.renderFailed` when AVFoundation refuses or fails the
@@ -1008,6 +1148,7 @@ enum AudioEditRenderer {
         from start: Int,
         of total: Int,
         format: inout CMFormatDescription?,
+        allowance: inout DecodeShortfall,
         progress: (@Sendable (Double) -> Void)?,
         consume: (CMSampleBuffer) async throws -> Void
     ) async throws {
@@ -1060,11 +1201,8 @@ enum AudioEditRenderer {
             throw error
         }
         guard reader.status == .completed else { throw failure(reader.error) }
-        let missing = frames - handed
+        let missing = try allowance.padding(for: frames, decoded: handed, rate: settings.sampleRate)
         guard missing > 0 else { return }
-        guard Double(missing) <= settings.sampleRate * fillableShortfall else {
-            throw AudioEditError.renderFailed("a stretch of the edits decoded to \(handed) of \(frames) frames") // l10n: no (a technical reason for the debug log (AudioEditError.renderFailed); the listener hears its fixed sentence)
-        }
         // Should no buffer have been read yet, the format is the one the
         // settings describe, which differs from the readers' only in making
         // 8-bit integers unsigned (`silence` fills those with their middle).

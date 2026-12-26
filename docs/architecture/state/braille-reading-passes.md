@@ -29,15 +29,20 @@ So "can" in "can't", which contracted EBAE reads as one rule from ⠉⠄⠞, is 
   - the termination sign ⠠⠄, and
   - liblouis's own end signs.
   Next, may_strip leaves a sign out only where liblouis drops it anyway (find_strippable_signs: liblouis reads the sign and the cell after it, standing alone, exactly as it reads that cell alone).
-  So the words stay those liblouis read before the pass and only emphasis is added.
-  A sign before a to j, k, or m is left, and is the period, the "=", or the "µ" it always was, though a passage's last sign there still ends the passage.
-  BANA's EBAE has no sign for bold italic, and liblouis's, bold's sign before italic's, is not read: more ⠨ after a word's sign than a passage's is left to liblouis.
+  So the words stay those liblouis read before the pass and only emphasis is added, but for the signs the context makes certain (sure_signs, which the safety net leaves out too).
+  A sign before a to j, k, or m is otherwise left, and is the period, the "=", or the "µ" it always was, though a passage's last sign there still ends the passage.
+  Two are certain (ebae_signs_at):
+  - in contracted EBAE, italic's sign before a word that begins with m (below);
+  - a single ⠨ before two or more letters, the first a to j, at the fourth or a later word of an open italic passage (DR10, BANA's Rule II.10.b).
+  counts_in_italic_passage counts those words: a dash or an ellipsis alone is none, and a joined "to the" is two.
+  Bold italic is ⠨⠸⠨, italic's sign before bold's (Braille Formats 2011, 5.1.4); liblouis's, bold's before italic's, is not read: more ⠨ after a word's sign than a passage's is left to liblouis.
   A bold passage is counted in print's words, since contracted EBAE joins "to", "into", and "by" to the word after them (joined_word in TextMouthBraille/TextMouthBrailleLibrary.c), and "and", "for", "of", "the", "with", and "a" to one another.
   It leaves to liblouis a ⠨ inside a number (the decimal point) or a contraction, ⠨⠅ or ⠨⠂ standing alone (liblouis's "=" and ">"; but in contracted EBAE ⠨⠅ ends an open italic passage as its last word, "knowledge").
   It also leaves to liblouis computer braille between ⠸⠬ and ⠸⠱ (a web or mail address, whose ⠨ is a period).
   It runs only for a table that reads ⠨ alone as punctuation (reads_cell_as_punctuation, in detect_codes): the Bharati tables, which also write italic as ⠨ before a word but read it as a letter, are read as before.
 - The safety net (keep_liblouis_words): leaving a sign out can still change how liblouis reads the cells around it, as "(" ⠶ and "be" ⠆ read together as "}" once the sign between them was gone ("(before" came back "}from").
-  A record the pass left a cell out of is therefore also read by liblouis alone, and wherever the two readings differ in any character, liblouis's is the record's, with only its own emphasis: the words are liblouis's by construction, and a paragraph where the net fires has no emphasis from the pass.
+  A record the pass left a cell out of is therefore also read by liblouis alone, but for the certain signs.
+  Wherever the two readings differ in any character, liblouis's is the record's, with only its own emphasis: the words are liblouis's by construction, and a paragraph where the net fires has no emphasis from the pass.
   Double capitals are found anywhere in a word, and the termination sign is kept for liblouis, which reads it as nothing and keeps a word's parts apart.
 
 ## The UEB reading pass
@@ -145,7 +150,7 @@ The code shares its contractions, punctuation, and letter sign with EBAE, so `Br
   - read italic and bold in 79 percent (uncontracted) and 81 percent (contracted) of its seeded BANA-style sentences, where liblouis alone reads none.
   The net fired in 13 of 9,000.
 - Limits:
-  - an emphasized word that starts with a to j or k keeps liblouis's period or "=" and loses its emphasis, and one that starts with m does as well in uncontracted EBAE.
+  - an italic word that starts with a to j or k keeps liblouis's period or "=" and loses its emphasis (but a to j not as the last of four or more, DR10), and one that starts with m does as well in uncontracted EBAE.
     (in contracted EBAE it is read as emphasis, except where it follows a number or is a unit written with a sign, the micro sign above);
   - liblouis writes a period before a word as ⠨ wherever the word begins and reads it back as nothing before a capital or a letter past j, as it reads a sign there, so such a period is read as a sign (".NET" is italic "NET", the words being liblouis's, which lose the period too);
   - liblouis's other misreadings of contracted EBAE are kept (DR12); and

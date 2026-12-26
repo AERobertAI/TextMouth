@@ -10,6 +10,7 @@ The reader window itself and its menus are in [Reader windows](reader-windows.md
 
 Headphone and media keys control the reader that is playing, or, when none is, whichever came last of the reader window you used and the book that paused, or reached its end, while playing.
 A Play command, which some headphones send apart from Play/Pause, goes to that last one even while another book plays.
+Next Track and Previous Track skip in the book, by the unit you chose for each direction.
 On the iPhone, the same commands come from the Lock Screen and from headphones such as AirPods.
 
 ### A book that pauses behind another window
@@ -64,6 +65,7 @@ So a save never takes the AirPods from the app or the book you were listening to
 <!-- id: reader-windows-sleep-timer; keys: sleep timer sheet, Stop At, presets, minutes, SleepTimerService, SleepTimerView; src: TextMouth/Services/SleepTimerService.swift, TextMouth/Views/Reader/SleepTimerView.swift, TextMouth/Models/SleepTimerDuration.swift -->
 
 The sleep timer runs for a set number of minutes, a preset or typed, or stops at a place in the book: its sheet's Stop At section sets one that stops at the end of the heading, or at the end of the book, for text books and audiobooks alike.
+On the Mac VoiceOver says when 5 minutes, 1 minute, 30 seconds, and 10 seconds are left, as in "Sleep timer: 5 minutes remaining"; the iPhone doesn't.
 On the iPhone it is in Book Actions, and shaking the iPhone within a minute after a timer ends by itself starts it again (see [The reader on the iPhone](reader-on-iphone.md#book-actions-and-the-sleep-timer)).
 Headings are one concept for any book: where the next heading of any level begins, as Next Heading finds it, or the book ends, in a text book of any format or an audiobook, whose chapters, tracks, and chapter markers are its headings.
 
@@ -115,7 +117,7 @@ The iPhone has one timer, which goes with the book you play (see [Moving to anot
 
 Each window's Sleep Timer sheet shows, sets, restarts, and cancels that window's timer, and the sheets of two windows can be open at once.
 Show Sleep Timer and Restart Sleep Timer from the menu or the keyboard act in the window in front.
-On the Mac with VoiceOver, [Space presses the button you are on](settings-shortcuts.md#keys-while-a-sheet-is-open) in the sheet: on "10 minutes" it sets that timer and plays the book, as a click does.
+On the Mac with VoiceOver, [Space presses the button you are on](settings-shortcuts.md#keys-while-a-sheet-is-open) in the sheet: on "Set timer for 10 minutes" it sets that timer and plays the book, as a click does.
 On the iPhone, Restart Sleep Timer's key acts on the book on the screen.
 Restart Sleep Timer from the AirPods or the media gesture acts on the book you are hearing: the window of the book that is playing or, while none plays, of the book whose window you used last.
 A restart in a window with no timer running starts a timer there, with the duration last started in any window, and VoiceOver says "Timer restarted: 10 minutes."; with a timer running it says "Timer reset.", and on the iPhone the time left too.
@@ -133,6 +135,7 @@ If your headphones take three presses for Previous track, that is nine presses.
 The earlier commands work as usual.
 The command that finishes the pattern only restarts the timer.
 If you have never set one, you hear "No previous sleep timer to restart."
+On the iPhone with TextMouth in front, VoiceOver says that the timer started again before the book plays.
 With the iPhone locked, or another app in front, VoiceOver says nothing for TextMouth: the book's voice says "Timer restarted: 30 minutes." between the sounds of Where Am I?, and then the book plays.
 
 ### The custom timer's minutes
@@ -147,4 +150,4 @@ Its hint, "Plays the book.", says that it also starts the book.
 Stop, and Release Media Controls, which stops the book, end the wait of a chapter downloading from the cloud, and Play then waits for the chapter again.
 A sleep timer of minutes stops counting down at every stop, as it does at a pause, and counts on only when playback does.
 A voice that reports a word past the end of its text is ignored, with the cursor staying where it was.
-The iPhone has no Release Media Controls yet.
+The iPhone has no button for Release Media Controls: give it a key in Shortcuts, which works on a hardware keyboard while the book on the screen holds the media controls.

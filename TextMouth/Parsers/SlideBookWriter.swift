@@ -10,8 +10,8 @@ import Foundation
 /// document is.
 ///
 /// What a listener hears:
-/// - each slide that is shown is a heading of level 1 that says its number
-///   and its title (`SlideWording.heading(number:title:)`). A hidden slide is left out, as the show
+/// - each slide that is shown is a heading of level 1 with its title and,
+///   by default, its number. A hidden slide is left out, as the show
 ///   leaves it out;
 /// - each slide is a page, labelled with its number in the deck (hidden
 ///   slides counted), so Go to Page 12 is "slide 12" as the lecturer says
@@ -26,6 +26,8 @@ import Foundation
 ///   one is there as such, and says so once the book is read whole (FR62,
 ///   `PictureMarkdown.notingUndescribed`); what Office writes there by itself
 ///   is left out (`PictureMarkdown.words`);
+/// - the header and footer, when they are read, follow the text of the slide
+///   where they first apply or have changed (`MarginTracker`);
 /// - the speaker's notes follow the slide's own text, after the line
 ///   "Speaker notes:", so that the next heading skips them.
 package enum SlideBookWriter {
@@ -41,10 +43,17 @@ package enum SlideBookWriter {
         document.author = tidied(deck.author)
         // One page to a slide: the count the writer holds to its limit.
         document.pageBreaks = shown.count
+        let numbered = !MarginReading.current.skipsSlideNumbers
+        var margins = MarginTracker()
         for (index, slide) in shown.enumerated() {
             // The first slide's page begins the body (`firstPageNumber`);
             // each later slide's begins its heading.
-            document.blocks += blocks(of: slide, beginsWithPageBreak: index > 0)
+            // A slide number set apart belongs to the heading alone.
+            margins.begin(slide.margins, readsSeparatePage: false)
+            document.blocks += blocks(
+                of: slide, numbered: numbered, margins: margins.take(page: numbered ? String(slide.number) : ""),
+                beginsWithPageBreak: index > 0
+            )
         }
         return RTFHTMLWriter.html(
             of: document, includesPages: includesPages, firstPageNumber: shown.first?.number ?? 1
@@ -53,15 +62,21 @@ package enum SlideBookWriter {
 
     // MARK: One Slide
 
-    /// The heading and the text of `slide`, with its notes after them.
-    private static func blocks(of slide: Slide, beginsWithPageBreak: Bool) -> [RTFBlock] {
+    /// The heading and the text of `slide`, with `margins`, the lines its
+    /// header and footer are read as, and its notes after them.
+    private static func blocks(of slide: Slide, numbered: Bool, margins: [String], beginsWithPageBreak: Bool) -> [RTFBlock] {
         let title = tidied(slide.title)
         var heading = RTFParagraph()
         if beginsWithPageBreak { heading.inlines.append(.pageBreak(slide.number)) }
-        heading.inlines.append(words(SlideWording.heading(number: slide.number, title: title)))
+        // The page marker above is independent of what the heading says.
+        // Never strip numbers the author typed into the title.
+        let label = numbered ? SlideWording.heading(number: slide.number, title: title)
+            : (title.isEmpty ? SlideWording.untitled : title)
+        heading.inlines.append(words(label))
 
         var result: [RTFBlock] = [.heading(heading, level: 1)]
         result += slide.blocks.flatMap(blocks(of:))
+        result += margins.map { .paragraph(RTFParagraph(inlines: [words($0)])) }
         let notes = slide.notes.flatMap(blocks(of:))
         if !notes.isEmpty {
             result.append(.paragraph(RTFParagraph(inlines: [words(SlideWording.speakerNotes)])))

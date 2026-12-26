@@ -271,6 +271,8 @@ private struct PhoneAudioBookInfo: View {
     @ObservedObject var reread: BookInfoRereadModel
     /// The metadata as edited.
     @State private var edited: AudioMetadata
+    /// The same timed-text choice as the Mac's Book Information sheet.
+    @StateObject private var transcript = TranscriptBookInfoModel()
     /// The metadata the sheet opened with, which Save compares with.
     @State private var opened: AudioMetadata
 
@@ -300,18 +302,25 @@ private struct PhoneAudioBookInfo: View {
             PhoneBookInfoFacts(book: book, library: library, reread: reread)
             Section {
                 PhoneBookInfoRow(PhoneLibraryVocabulary.durationRow, value: edited.duration)
+                // Show the transcript's source and edit history even for
+                // audio without the Narrator or Text choice, as on the Mac.
+                PhoneBookInfoRow(TranscriptionWording.bookInfoLabel, value: transcript.line ?? "")
+                NarrationPicker(model: transcript)
             }
         }
+        .task(id: book.id) { await transcript.load(for: book) }
     }
 
     /// Closes the sheet, then saves what was changed, as the Mac's editor
     /// does for audio, which writes no file.
     private func save(_ close: @escaping @MainActor () -> Void) {
         let edit = Book.MetadataEdit(opened: opened, saved: edited)
+        let choice = transcript
         let library = library
         let bookID = book.id
         close()
         DispatchQueue.main.async {
+            choice.saveNarration()
             if library.updateBookMetadata(edit, of: bookID) != nil {
                 PhoneBookInfoSave.say(PhoneLibraryVocabulary.metadataUpdated)
             }
@@ -341,6 +350,8 @@ private struct PhoneBookInfoForm<Fields: View>: View {
     @Environment(\.dismiss) private var dismiss
     /// The reader the sheet is over, or nil.
     @Environment(\.bookInfoReader) private var reader
+    /// SwiftUI can send a shortcut through a sheet of choices over this form.
+    @State private var place = PhoneButtonPlace()
 
     var body: some View {
         NavigationStack {
@@ -356,17 +367,23 @@ private struct PhoneBookInfoForm<Fields: View>: View {
                 }
             }
             .phoneSheetEscape { if !isReadingAgain { dismiss() } }
-            .phoneButtonKey(PhoneAppWording.save, PhoneShortcuts.saveBookInformation, isEnabled: isSaveEnabled) {
-                save { dismiss() }
-            }
+            .background(PhoneButtonPlaceReader(place: place))
             .navigationTitle(PhoneLibraryVocabulary.bookInformation)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 // In this order, so VoiceOver reads the title, then Cancel,
                 // then Save (the spec).
                 PhoneSheetButton(title: PhoneAppWording.cancel, isEnabled: !isReadingAgain) { dismiss() }
-                PhoneSheetButton(title: PhoneAppWording.save, isEnabled: isSaveEnabled) {
-                    save { dismiss() }
+                // SwiftUI reported handling Command-Return on a hidden button
+                // without calling Save. The visible toolbar button gets it (FR123).
+                ToolbarItem(placement: PhoneSheetButtonPlacement.placement) {
+                    PhoneActionButton(title: PhoneAppWording.save) {
+                        guard isSaveEnabled, place.view?.belongsToFrontScreen == true else { return }
+                        save { dismiss() }
+                    }
+                    .accessibilityLabel(PhoneAppWording.save)
+                    .keyboardShortcut(.return, modifiers: .command)
+                    .disabled(!isSaveEnabled)
                 }
             }
         }

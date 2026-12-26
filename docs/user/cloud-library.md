@@ -124,13 +124,13 @@ Stop Keeping on This Mac removes nothing: the download stays until the sync serv
 <!-- id: keeping-this-mac-own-choice; keys: Kept Books.json, machine-local, MachineLocalPaths; src: TextMouth/Services/KeptBooks.swift, TextMouth/Models/CloudStorageContract.swift -->
 
 Keeping is this Mac's own choice, as Finder's Keep Downloaded is: another Mac that opens the same library keeps only the books chosen there.
-The choice is saved in this Mac's own Kept Books.json (see [Where TextMouth keeps your library](this-macs-folders.md)), never in the library.
+The choice is saved in this Mac's own Kept Books.json (see [Folders of this Mac's own](this-macs-folders.md)), never in the library.
 
 ### The reading list's books
 <!-- id: reading-list-books; keys: Keep these books on this Mac, free space check, DOWNLOAD_SKIPPED_NO_ROOM, 1 GB reserve, options bar; src: TextMouth/ViewModels/LibraryViewModel+ReadingList.swift, TextMouth/Models/ReadingListWording.swift, TextMouth/Services/KeptBooks.swift -->
 
 The reading list's books are kept too, in a library in the cloud, while the checkbox "Keep these books on this Mac" in the Reading List's options bar is checked, which it is until you clear it.
-The checkbox is not there for a library on this Mac or another drive.
+The checkbox is not there for a library on this Mac or another drive that doesn't [sync](syncing-your-library.md#what-sync-carries).
 A book on the list shows and speaks "Kept on this Mac" like any kept book, downloads at once when it is only in the cloud, downloads again when the sync service removes it, and counts in the summary.
 When you add a book with Add to Reading List, VoiceOver hears the add, then, after it has finished, "Downloading Moby-Dick, a reading list book" (or "Downloading 3 books"), and the summary as Download Now says it.
 Books that arrive on the list from another Mac's sync, a first start after an update, and checking the checkbox download with one notice, once, such as "Downloading 7 reading list books".
@@ -264,7 +264,7 @@ Each pass that skipped books writes one MAINTENANCE_SKIPPED_IN_CLOUD line in the
 <!-- id: logs-cloud; keys: debug log, Logs folder, 2 MB, In this Mac's Logs folder; src: TextMouth/Base/DiagnosticLog.swift, TextMouth/Models/CloudStorageContract.swift -->
 
 Logs: they live in the library's Logs folder and sync with it, each kept to 2 MB with one older generation, so the uploads stay small, and TextMouth never downloads a log to write to it.
-To keep them off the cloud, choose In this Mac's Logs folder in Storage settings (see [Where TextMouth keeps your library](library-logs.md)).
+To keep them off the cloud, choose In this Mac's Logs folder in Storage settings (see [The diagnostic logs](library-logs.md)).
 
 ## Using several Macs
 <!-- id: using-several-macs; keys: two Macs, Sessions folder, TextMouth Is Open on Another Mac, lease; src: TextMouth/Services/LibrarySessionLease.swift -->
@@ -280,6 +280,7 @@ When another Mac's file was refreshed in the last three minutes, TextMouth warns
 Using one library on two Macs at the same time can lose reading positions and changes."
 Continue, which Return presses, keeps the library open here, and Quit TextMouth quits.
 It is only a warning: nothing is locked.
+If the other Mac saves its list over this one, TextMouth [keeps a copy of it](data-directory-files.md#when-another-mac-saves).
 A sync service's conflict copy of this Mac's own file never counts as another Mac.
 The file is written and read away from the main thread, so a Sessions folder that hasn't synced yet never stalls TextMouth; at quit, removing the file is given up to two seconds.
 
@@ -303,7 +304,7 @@ config.json travels with the library, so a dataDirectoryPath that another Mac wr
 Update TextMouth on every Mac that opens the library.
 A TextMouth older than 0.2.0, such as 0.1.1, can't open a library that holds a book in a format 0.2.0 added: rich text, rich text with attachments, Word 97-2003, OpenDocument, Word 2003 XML, web archive, SSML, or braille (BRF, BRL, or PEF).
 It finds the index unreadable and leaves it as it is, writing no index, but it still writes each book's record, which loses 0.2.0's records of edits and pages.
-It offers Rebuild Library Index; never choose it there (see library.json.unreadable-, under [Where TextMouth keeps your library](data-directory-files.md)).
+It offers Rebuild Library Index; never choose it there (see [the copies of an index that couldn't be read](data-directory-files.md#libraryjsonunreadable--copies-and-rebuild-library-index)).
 A TextMouth from 0.2.1 to 0.3.2 opens a library that holds a KFX book, a format added in 0.4.0, without that book (see the [changelog](changelog.md)).
 
 ### Conflict copies
@@ -315,7 +316,8 @@ TextMouth leaves alone the conflict copies a sync service makes of library.json,
 - and leaves each where it is.
 
 It doesn't merge what two Macs wrote.
-In a library in the cloud it does tell you, once for each copy, when a library is opened: an alert titled "Conflicting Copies Found" says which sync service set aside a copy of what, where it is, and what it holds beside what the original holds, and ends "TextMouth hasn't merged it or removed it."
+In a library in the cloud it does tell you, once for each copy of library.json, a feed's record or index, or a book's record, when TextMouth starts.
+An alert titled "Conflicting Copies Found" says which sync service set aside a copy of what, where it is, and what it holds beside what the original holds, and ends "TextMouth hasn't merged it or removed it."
 For example, for a feed's index: "It holds 0 episodes; the index holds 1 episode."
 The alert lists five copies at most, the rest go to the log; OK is the default, and Show in Finder shows the first copy's folder.
 It recognizes iCloud Drive's " 2" names, Google Drive's " (1)", and Dropbox's "(NAME's conflicted copy DATE)" and "(Case Conflict)" names, and iCloud's unresolved versions of a file.
@@ -370,11 +372,11 @@ Either file, when it can't be read, as a write cut short on another Mac can leav
 
 Feeds: their records, and their folders of downloads with their indexes, sync with the library, and each Mac refreshes them on its own.
 A played episode's download is deleted, and a download beyond a feed's newest is removed under its List and download choice, only by a Mac that holds the whole book, as its cloud state says.
-Opening the library waits for every feed's index, as it waits for library.json (see When the library isn't available, under [Where TextMouth keeps your library](where-your-library-lives.md)),
+Opening the library waits for every feed's index, as it waits for library.json (see [When the library isn't available](where-your-library-lives.md#when-the-library-isnt-available)),
 - and a Mac marks an item downloaded again, after an older version of TextMouth marked it otherwise, only when its file is on that Mac.
 
 A feed whose record is missing when TextMouth opens, as one an earlier version unsubscribed from on another Mac, keeps its downloads in its folder until a later launch of this Mac finds the record missing again;
-- only this Mac's own launches count (see Commands, under [Podcasts and article feeds](feed-commands.md)).
+- only this Mac's own launches count (see [Deleted episodes stay deleted](feed-commands.md#deleted-episodes-stay-deleted)).
 
 Unsubscribing and Resubscribe live in the feed's record, which another Mac reads as it next opens the library.
 

@@ -231,6 +231,22 @@ final class BrailleTranslatorTests: XCTestCase {
         XCTAssertEqual(result, [String(repeating: controlEscape, count: 4_000)])
     }
 
+    /// Every cell in a full record needs the longest code. The next record
+    /// begins with a different one, so a cut or a stale position is visible.
+    /// The cells are liblouis 3.39's with only lt-6dot.utb's undefined
+    /// rule omitted, for '\z0010fffd' and '\x2610' (B316).
+    func testAFullRecordOfTwelveCellCodesKeepsTheNextCharacter() throws {
+        let table = "lt-6dot.utb"
+        #if os(macOS)
+        try XCTSkipIf(BrailleTableCatalog.table(withID: table) == nil, "This Mac has no Lithuanian six-dot table")
+        #endif
+        let count = BrailleTranslator.maximumPieceScalars
+        let text = String(repeating: "\u{10FFFD}", count: count) + "\u{2610}"
+        let cells = try XCTUnwrap(try translate([text], table, .printToBraille).first)
+        XCTAssertEqual(cells.unicodeScalars.count, 12 * count + 8)
+        XCTAssertTrue(cells == String(repeating: "⠄⡳⠵⠚⠚⠁⠚⠋⠋⠋⠙⠄", count: count) + "⠄⡳⠭⠃⠋⠁⠚⠄")
+    }
+
     /// Cyrillic, which no table has, translates forward with Grade 2: each
     /// letter becomes an escape, the output is 11 times the input's bytes,
     /// and that is above the old output cap (10 times plus 1 MiB) once the

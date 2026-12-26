@@ -87,13 +87,55 @@ Headings and bookmarks as chapter lists (FMT24, FMT06).
   Each is one file, named for the picker's first format (chapterListItem: "Title.cue", or "Title - Bookmarks.txt").
   BookExportModel offers Convert headings to (ChapterListFormat.formats(for:): CUE sheet first, then Audacity labels); bookmarks have one format, Audacity labels, so no picker.
   The checkbox says the format and no size, since a chapter list is written, not copied (writesChapterList).
-- Who may write it: ChapterListFormat.fileBytes(of:book:) for the ChapterListEntry list that chapterListEntries(of:ofAudioAt:stem:access:) reads from the book's saved record in its package.
+- `ChapterListFormat.fileBytes(of:book:)` writes the entries that `chapterListEntries(of:ofAudioAt:stem:access:matching:)` reads from the saved record in the book's package.
   - Headings begin where the chapter's first clip does in a book of sections, at its file's start in a book of tracks, and, for a book of one file, as the file's own chapter list read them, since the index keeps only lengths rounded down to a tenth of a second.
   - Bookmarks sit where the reader plays them (bookmarkPlace), named by their name or "Bookmark N".
   - CueSheetWriter writes the book's TITLE and PERFORMER, a FILE line for each exported audio file (typed MP3, AIFF, or WAVE by extension), and a track for each chapter with INDEX 01 at its start to the nearest 1/75 s.
     The file is UTF-8 with a byte-order mark and CRLF line ends, and a quotation mark in a value becomes an apostrophe.
   - Audacity labels are points, one for each entry; entries in more than one file throw ChapterListExportError.severalFiles, and a book with no saved index throws noHeadings.
 - How others observe it: CueSheet and CueSheetArrangement read a written sheet back as the same headings.
+
+## Audio in another format
+<!-- id: export-audio-conversion; keys: Convert audio to, AudioExportJob, AudioExportConversion, joinsTracks, FMT30, FMT39, missingTrack, chapterLosses; src: TextMouth/Services/AudioExport/AudioExportJob.swift, TextMouth/Services/AudioExport/AudioExportConversion.swift, TextMouth/Services/AudioExport/BookExportService+Audio.swift, TextMouth/Models/AudioExportWording.swift, TextMouth/ViewModels/BookExportModel.swift, TextMouth/Services/BookExportService.swift, TextMouth/Services/AudioEditing/AudioEditRenderer.swift; status: incomplete; issues: FR124 -->
+
+`BookExportModel` offers the [audio formats and joining option](../../user/exporting-audio.md) through `AudioExportConversion` (FMT30).
+
+- `BookExportService.folderSource` pairs the saved headings with the files on disk.
+  `ListedTracks` accepts a name in different capitals only for one candidate and only when the disk reports the same volume and file number.
+  `BookExportModel.notice` names missing tracks before the export, even when none remain (B301).
+- `keepingChosenAudio` preserves the selected tracks through the final library check, subject to a new cloud refusal.
+  `AudioExportSource.Track` checks identity, size and timestamps before and after reading.
+  For a one-file book kept as a symbolic link, `Track.copy` follows the link so the export contains its own recording.
+  Missing tracks prevent joining and count as failures alongside a plain or separate export.
+- `AudioExportJob.run` checks the estimated size against `largestFile` and `SpeechExportSpace.check`.
+  It copies a single file already in the format byte for byte.
+  Otherwise the [audio editor's renderer](audio-edits.md) writes to the export's scratch folder, opening joined tracks one at a time.
+  `AudioExportJob.spans` rounds cumulative boundaries once for the audio and its accompanying list.
+  A track where no heading starts gets a chapter named after its file.
+- `AudioEditRenderer.DecodeShortfall` limits all the silence added across a book to `ImportAudioConverter.soundLengthError` (B266).
+  A track cannot disappear entirely.
+  The finished file must meet the same length tolerance.
+  The accompanying chapter list must still match the selected folder.
+- `BookExportOutcome.chapterLosses` names a file without every chapter, and `BookExportProgress.audio` reports the fraction converted.
+  `SpeechExportPower` holds the Mac awake.
+  On the iPhone a conversion asks for continued processing and keeps the sheet open.
+  Quitting the Mac app does not wait for an audiobook conversion.
+  Covers in MP3 and FLAC exports are tracked in FR124.
+
+## FLAC files TextMouth writes
+<!-- id: flac-files-textmouth-writes; keys: FLACEncoder, FLACTag, Vorbis comment, STREAMINFO, CHAPTER001, MD5, FMT39; src: TextMouth/Services/FLAC/FLACEncoder.swift, TextMouth/Services/FLAC/FLACTag.swift, TextMouth/Services/AudioEditing/AudioEditRenderer+FLAC.swift -->
+
+`AudioEditRenderer.renderFLAC` serves the audio editor's export and the Export dialog (FMT39).
+An in-place save of a FLAC book still makes Apple Lossless.
+
+- `FLACEncoder` writes the header because Core Audio omits tags and the bundled FFmpeg has no encoders.
+  `finish()` updates `STREAMINFO` with the length and the MD5 of the samples.
+  An encoder that fails to finish removes its file.
+- Core Audio needs a `channelMap` even for unchanged channel order or it can write silence for more than two channels.
+  It emits nothing for a clip shorter than one packet.
+  In that case `verbatimFrame` writes one [FLAC frame](https://www.rfc-editor.org/rfc/rfc9639.html#section-9.1.6) containing exactly the original samples, without adding silence.
+- Core Audio accepts 16 or 24 bits, so floats and deeper samples become 24 bits.
+- `FLACTag` writes the title, artist, narrator, series, and number in a Vorbis comment block, plus a time and title for up to 999 chapters, starting with "CHAPTER001" and "CHAPTER001NAME".
 
 ## Spoken audio export
 <!-- id: spoken-audio-export; keys: Text as spoken audio, M4B, M4A, MP3, text to speech export, AVSpeechSynthesizer, quit hold, Caches; src: TextMouth/Services/SpeechExport/, TextMouth/Models/SpeechExportWording.swift, TextMouth/Views/Export/BookExportSheet.swift, TextMouth/ViewModels/BookExportModel.swift, TextMouth/Services/BookExportService.swift, TextMouth/App/QuitHold.swift, TextMouth/Platform/macOS/App/AppDelegate.swift -->

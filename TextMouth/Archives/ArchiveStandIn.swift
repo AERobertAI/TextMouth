@@ -221,7 +221,10 @@ package enum ArchiveStandIn {
     private static let oldestBeingMade: time_t = 3_600
 
     /// Match only direct children with the exact spelling the writer generates.
-    static func removeLeftovers(in folder: URL) {
+    /// - Parameter locked: Whether a stand-in in use is told by its lock, as
+    ///   on a Mac, or else by this process having made it (`FileLocks`);
+    ///   tests pass the other.
+    static func removeLeftovers(in folder: URL, locked: Bool = FileLocks.areTaken) {
         let names = (try? FileManager.default.contentsOfDirectory(atPath: folder.path)) ?? []
         for name in names where name.hasPrefix(temporaryPrefix) {
             let isBeingMade = name.hasSuffix("." + FileArchiveOutput.makingExtension)
@@ -229,14 +232,15 @@ package enum ArchiveStandIn {
             guard finalName.hasSuffix(temporarySuffix),
                   let id = UUID(uuidString: String(finalName.dropFirst(temporaryPrefix.count).dropLast(temporarySuffix.count))),
                   finalName == temporaryName(id) else { continue }
+            if !locked, FileArchiveOutput.madeHere.withLock({ $0.contains(finalName) }) { continue }
             let path = folder.appendingPathComponent(name, isDirectory: false).path
-            // A writer or the minute-long cache here or in another copy
-            // holds the lock. Never wait, follow a link or remove a tree.
+            // On a Mac, a writer or the minute-long cache here or in another
+            // copy holds the lock. Never wait, follow a link or remove a tree.
             var info = stat()
             guard lstat(path, &info) == 0, info.st_mode & S_IFMT == S_IFREG else { continue }
             // Its writer may not hold the lock yet (B89).
             if isBeingMade, time(nil) - info.st_mtimespec.tv_sec < oldestBeingMade { continue }
-            let descriptor = open(path, O_RDONLY | O_NOFOLLOW | O_EXLOCK | O_NONBLOCK | O_CLOEXEC)
+            let descriptor = open(path, O_RDONLY | O_NOFOLLOW | O_CLOEXEC | FileLocks.openFlags)
             guard descriptor >= 0 else { continue }
             defer { close(descriptor) }
             guard unlink(path) == 0 else { continue }
@@ -315,7 +319,7 @@ package enum ArchiveStandIn {
         /// The stand-in kept, what it was made from, and when it was last used.
         private struct Kept: Sendable {
             let file: URL
-            /// Keeps the writer's lock until replacement or expiry.
+            /// Keeps the writer's lock, on a Mac, until replacement or expiry.
             let lock: FileHandle
             let source: Source
             var lastUsed: Date

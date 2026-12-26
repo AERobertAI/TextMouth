@@ -11,7 +11,8 @@ Both hold six-dot cells only.
 A BRF writes each cell as a character, North American Braille ASCII unless you choose other braille file characters below, with a form feed between its pages, for braille displays and embossers.
 In American (EBAE) and British braille, TextMouth mends what liblouis writes against their rules.
 Letters after a number have their letter sign, so that "5a" isn't read as "51".
-In American braille the pound sign, and the marks inside a word such as "a.m.", have their own cells.
+In American braille the pound sign, § and ¶, and the marks inside a word such as "a.m.", have their own cells.
+Contracted British braille keeps its short forms inside longer words, as in "greatest", where its rules let it.
 Web addresses and file names are in each code's own computer braille, and "æ" and "œ" are two letters each.
 Raised and lowered figures, as in "m²" and "H₂O", have their signs in Unified English Braille and British braille, and are in parentheses in American braille: "H(2)O".
 A note's number stands after an asterisk in American and British braille, as their rules say.
@@ -21,10 +22,10 @@ A book exported before version 0.6.13 keeps its old braille, and one before 0.6.
 A PEF is XML that holds the same pages as Unicode braille, for embossers; its head names the book's title, its author when the library has one, its language (English when the book names none), a unique identifier, and the date it was made.
 
 ## The braille options
-<!-- id: export-braille-options; keys: Cells per line, Lines per page, Line ends, Braille file characters, CR LF, stepper; src: TextMouth/Views/Export/BrailleExportOptionsView.swift, TextMouth/Models/BookExportWording+App.swift -->
+<!-- id: export-braille-options; keys: Cells per line, Lines per page, Print page numbers, Line ends, Braille file characters, CR LF, stepper; src: TextMouth/Views/Export/BrailleExportOptionsView.swift, TextMouth/Models/BookExportWording+App.swift -->
 
 While BRF or PEF is chosen, options sit under the Convert to pop-up (see [Exporting books](exporting-books.md)), in the order below.
-They start from the Braille setting (see [Settings](settings-braille.md)), at 40 cells by 25 lines with page numbers on and, for a BRF, CR LF line ends and the braille file characters of the Braille tab.
+They start from the Braille setting (see [Settings: the Braille tab](settings-braille.md)), at 40 cells by 25 lines with both kinds of page numbers on and, for a BRF, CR LF line ends and the braille file characters of the Braille tab.
 The dialog keeps them until it closes, and they are dimmed while an export runs.
 Each is read as its label, its value, and its hint:
 
@@ -40,6 +41,9 @@ Each is read as its label, its value, and its hint:
   Its hint is "How many lines each braille page holds, from 4 to 50."
 - "Braille page numbers", a checkbox.
   Its hint is "Whether each page's last line carries its braille page number."
+- "Print page numbers", a checkbox.
+  Its hint is "Whether the braille shows where each page of the printed book begins, for a book that has page numbers."
+  It is checked until you uncheck it, and does nothing for a book without page numbers.
 - "Line ends", for BRF only, a pop-up with "CR LF" and "LF".
   Its hint is "CR LF suits most braille displays and embossers."
   A PEF always ends a row with a line feed.
@@ -56,11 +60,11 @@ Each is read as its label, its value, and its hint:
 ## Pop-ups from the Braille tab
 <!-- id: export-braille-tab-pop-ups; keys: Mac tables, table check, refusal, print-only tables, direction forward; src: TextMouth/Views/Export/BrailleExportOptionsView.swift, TextMouth/Parsers/BrailleTableCatalog.swift, TextMouthProductionTests/BrailleTablePrintOnlyTests.swift -->
 
-The three pop-ups are the Braille tab's own, so they offer this Mac's tables too, check a Mac table the first time it is chosen, and speak a refusal as the Braille tab does (see [Settings](settings-braille.md)).
+The three pop-ups are the Braille tab's own, so they offer this Mac's tables too, check a Mac table the first time it is chosen, and speak a refusal as the Braille tab does (see [Settings: the Braille tab](settings-braille.md)).
 They offer more than the Braille tab does: the tables that only write braille.
 An export only ever writes braille, so it can use them, and they are one more choice in the Export dialog alone.
 
-- Which tables: the Mac app's own four English tables, VoiceOver's tables on this Mac, and the tables of VoiceOver's that only write braille, which the Mac judges by the newer liblouis (see Tables that only write braille, in [Settings](settings-braille.md)).
+- Which tables: the Mac app's own four English tables, VoiceOver's tables on this Mac, and the tables of VoiceOver's that only write braille, which the Mac judges by the newer liblouis (see [Tables that only write braille](settings-braille.md#tables-that-only-write-braille)).
   When one of them would be listed with the same words as a table that reads back, only the one that reads back is listed.
 - Their names say nothing of direction: a table that only writes braille is named as the others are, by its code, its contraction, and its language.
 - The options start from the Braille tab's choice.
@@ -87,10 +91,12 @@ The export then writes with the table the pop-ups show once the check has passed
 ## Eight-dot braille characters
 <!-- id: export-eight-dot-braille; keys: eight-dot cell, six-dot, @ sign, email address; src: TextMouth/Services/Export/BrailleExportWriters.swift -->
 
-Eight-dot braille characters already in a book's text are written as their six-dot part.
-A table that writes an ordinary character as an eight-dot cell fails that book's export, naming the character, as in "Couldn't export Moby-Dick - Text.brf: The braille table writes “«” as an eight-dot cell, but TextMouth's BRF and PEF files are six-dot only."
+Braille characters already in a book's text are written as themselves with nearly every table, and eight-dot ones as their six-dot part.
+A table that writes an ordinary character as an eight-dot cell fails that book's export, naming the character, as in "Couldn't export Moby-Dick - Text.brf: The braille table writes “@” as an eight-dot cell, but TextMouth's BRF and PEF files are six-dot only."
 When no one character is to blame, the sentence names the cell's dots.
 Some tables write @ in eight-dot computer braille, so a book holding an e-mail address fails to export with them; the other books export.
+Brackets, quotation marks, and dashes no longer do that with most tables: TextMouth writes them with the six-dot cells the same table has for them elsewhere.
+On the iPhone only the Persian, the Ethiopic, and three Chinese tables still have no six-dot cells for some of these marks.
 
 ## The braille layout
 <!-- id: export-braille-layout; keys: heading cells, paragraph indent, list indent, page number, blank lines; src: TextMouth/Services/Export/BrailleExportWriters.swift -->
@@ -107,6 +113,24 @@ The layout:
   An ordered list's items begin with their number and a period.
 - When "Braille page numbers" is checked, a page's last line carries its braille page number at the right, so a page holds one line of text fewer than "Lines per page" says.
 
+## The pages of the printed book
+<!-- id: export-braille-print-pages; keys: print page numbers, page change, dots 3-6, continuation letter, BANA 1.11, Roman numerals, combined pages; src: TextMouth/Services/BraillePrintPageNumber.swift, TextMouth/Services/BrailleLayout.swift, TextMouth/Export/BrailleExportBlocks.swift -->
+
+When "Print page numbers" is checked and the book has page numbers, the braille shows them as section 1.11 of Braille Formats (2016) says:
+
+- The number of the printed page stands at the right end of line 1, with at least three blank cells before it.
+- A printed page that begins further down has a line of dots 3-6 across the braille page, which ends in its number.
+  That line is never the last text on a braille page.
+- A printed page that goes on to more braille pages has a letter before its number there: "a" on the first, "b" on the second.
+  After "z" come "aa" to "zz", and the braille pages after those show no number.
+- Printed pages with no text, such as a picture's, are told with the next that has some, as in "4-5".
+- A page whose name is no number, such as "Cover", has the line of dots 3-6 alone.
+- Roman numerals, a chapter's number before the page's as in "6-12", and a letter after the number are written by the same rules.
+- A page that begins in the middle of a word begins after that word.
+
+A book you imported from a braille file has no print page numbers in its export, since the pages TextMouth knows of it are mostly braille pages.
+Nor has a book in which TextMouth knows of one page only, such as a Word document that holds no page breaks.
+
 ## Quotes, code, tables, and links in braille
 <!-- id: export-braille-blocks; keys: quote, code block, table rows, thematic break, link text; src: TextMouth/Services/Export/BrailleExportWriters.swift -->
 
@@ -116,18 +140,32 @@ The address of a link is not written, only its text.
 Italic and bold are written as emphasis, as the next section says, except in a table's cells, a code block, a numbered item's number, and the book's title, which are plain.
 
 ## Italic and bold in braille
-<!-- id: export-braille-emphasis; keys: emphasis signs, UEB, EBAE, sample test, byte for byte; src: TextMouth/Services/Export/BrailleExportWriters.swift; status: incomplete; issues: DR11 -->
+<!-- id: export-braille-emphasis; keys: emphasis signs, UEB, EBAE, passage, sample test, plain paragraph, byte for byte; src: TextMouth/Services/Export/BrailleExportWriters.swift -->
 
 Italic and bold in the book's text are written as the braille code's emphasis signs, where the table carries them.
 TextMouth's braille helper tests each table it uses, by writing a sample with each kind of emphasis and reading it back, and a table whose signs do not read back exactly as written writes plain braille.
 Unified English Braille, contracted or not, carries them.
-English Braille, American Edition, and most of this Mac's tables do not, since liblouis cannot read their emphasis back, so they write plain braille, and the export of a book with emphasis is then the export of the same book without it, byte for byte.
-TextMouth reads UEB braille back with its emphasis, as italic and bold in the book's text, and a word before an emphasis end sign comes back whole (see [What TextMouth reads](reads-daisy-and-braille.md), which also says how EBAE braille is read).
+English Braille, American Edition (EBAE), contracted or not, carries them too, by signs that TextMouth writes itself, as BANA's rules say:
+
+- A sign stands before each emphasized word.
+  Four words or more have a double sign before the first and a single one before the last, over several short paragraphs too.
+- TextMouth reads each paragraph back before it keeps the signs.
+  If any word would come back changed, the whole paragraph is written plain: the italic sign before "cat" would read as a period, as in ".cat".
+  That happens with an italic word that starts with a small a to k, and in uncontracted braille with m.
+  In a run of four italic words or more it happens only when the last word starts with k, with the contraction "in", or in uncontracted braille with m.
+  Bold words have no such letters.
+- Emphasis on a part of a word is not written, nor on a single letter that has a letter sign.
+- Neither is emphasis that sets nothing apart: a centered heading, a list of single words, or a whole quotation, all in one style.
+
+Most of this Mac's other tables write plain braille, since liblouis cannot read their emphasis back, and the export of a book with emphasis is then the export of the same book without it, byte for byte.
+TextMouth reads UEB and EBAE braille back with its emphasis, as italic and bold in the book's text, and a word before UEB's emphasis end sign comes back whole (see [What TextMouth reads](reads-daisy-and-braille.md)).
 
 ## A character the table lacks
 <!-- id: export-braille-missing-characters; keys: Chinese, Cyrillic, emoji, escape notation; src: TextMouth/Services/Export/BrailleExportWriters.swift -->
 
-A character the table lacks, such as Chinese, Cyrillic, or an emoji, is written in liblouis's escape notation, and TextMouth reads it back as that notation.
+A character the table lacks, such as Chinese, Cyrillic, or an emoji, is written in liblouis's escape notation, its code, as '\x2610' for a ballot box, and TextMouth reads it back as that notation.
+So is one that the Swedish, Sami, or Lithuanian table would write with its eight-dot sign for any character it lacks: an emoji fails no export.
+A few tables, such as the Danish, write a question mark instead.
 
 ## A word longer than a line
 <!-- id: export-braille-long-words; keys: hyphen, slash, line break; src: TextMouth/Services/Export/BrailleExportWriters.swift -->
@@ -141,6 +179,8 @@ The cut adds no hyphen or continuation indicator yet.
 TextMouth reads its own braille back with fewer heading levels than it wrote: levels 1 and 2 are both centered, so they read back as level 1; level 3, at cell 5, as level 2; and levels 4 to 6, at cell 7, as level 3 (see [What TextMouth reads](reads-daisy-and-braille.md)).
 
 ## Stop during a braille translation
-<!-- id: export-braille-stop; keys: helper time limit, translation, Stop; src: TextMouth/Services/Export/BrailleExportWriters.swift, TextMouth/ViewModels/BookExportModel.swift -->
+<!-- id: export-braille-stop; keys: translation, Stop; src: TextMouth/Services/Export/BrailleExportWriters.swift, TextMouth/Services/BrailleTranslator.swift, TextMouth/Services/InProcessEngine.swift -->
 
-Stop is read before a book's translation begins and after it ends, not during it, so a Stop pressed while a long book is translated takes effect when the translation ends, at the latest at the helper's time limit (see [Where TextMouth keeps your library](helper-programs.md)).
+On the Mac and the iPhone you can press Stop even while a book is being translated.
+The iPhone can take a few seconds to stop.
+TextMouth leaves out the unfinished file.

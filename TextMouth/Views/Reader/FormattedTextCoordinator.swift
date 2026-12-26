@@ -444,6 +444,18 @@ final class FormattedTextCoordinator: NSObject, ObservableObject, WKNavigationDe
     /// goes in and out again).
     var owesFocus: Bool { focusWhenReady != nil }
 
+    /// A waiting focus counts as being in the text until a different
+    /// view takes the keyboard. Check again when a newer skip takes over
+    /// since that can be before or after the page finishes loading.
+    private var pendingFocusStands: Bool {
+        guard let pending = focusWhenReady else { return true }
+        return FormattedTextFollowPolicy.pendingFocusStands(
+            windowIsActive: windowIsActive(),
+            keyboardHolderAtRequest: pending.keyboardHolder,
+            keyboardHolderNow: keyboardHolderElsewhere()
+        )
+    }
+
     /// Whether the follow rules are passed over for one step, because a
     /// command of the person's own moves the view (`showSpokenPlace()`).
     private var commandMovesView = false
@@ -659,16 +671,30 @@ final class FormattedTextCoordinator: NSObject, ObservableObject, WKNavigationDe
 
     /// The presses have ended. A listener who has left the text is not
     /// fetched back, and VoiceOver that is on the paragraph already stays.
+    ///
+    /// The iPhone doesn't tell of every swipe, so VoiceOver may have left the
+    /// paragraph that it is taken to be on (B286). While the book plays it is
+    /// asked there all the same: if it never left, it says nothing. Paused, it
+    /// isn't, since the sentence the skip came to would wait for its answer.
     private func land() {
         landing = nil
-        guard holdsListener else { return }
+        // A previous paragraph may still be waiting for VoiceOver. Its
+        // timeout must not speak the sentence of this new request.
+        endWaitForVoiceOver()
+        guard holdsListener, pendingFocusStands else {
+            focusWentElsewhere()
+            return
+        }
+        // The skip has taken over from any command waiting for a page.
+        focusWhenReady = nil
         showSpokenPlace()
         // VoiceOver reads the paragraph as it comes to the page that loads now.
         if !isReady { sayIfVoiceOverStays = nil }
-        if isReady, let spokenBlock, focusedBlock == spokenBlock {
+        let asksAnyway = landingsAreTold && reader?.isPaused() == false
+        if isReady, !asksAnyway, let spokenBlock, focusedBlock == spokenBlock {
             voiceOverStayed()
         } else {
-            focusSpokenBlock()
+            focus(.spoken, anew: asksAnyway, forSkip: true)
         }
     }
 
@@ -700,8 +726,13 @@ final class FormattedTextCoordinator: NSObject, ObservableObject, WKNavigationDe
     /// Gives the view keyboard focus, on `target`'s block where the page
     /// shown has it; asked while a page loads, it waits for the page, in
     /// place of any focus that waited already, and of a skip's landing: the
-    /// latest command decides.
-    private func focus(_ target: FocusTarget, asASheetCloses: Bool = false) {
+    /// latest command decides. The block gets the focus `anew`, as it does
+    /// for a listener who comes from outside the text (`focusBlock(_:anew:)`).
+    private func focus(_ target: FocusTarget, asASheetCloses: Bool = false, anew: Bool = false, forSkip: Bool = false) {
+        // Only the skip's own request may keep its sentence. By the time
+        // another command takes over, the page may have taken focus and
+        // still be waiting to hear whether VoiceOver followed it.
+        if !forSkip { sayIfVoiceOverStays = nil }
         endLanding()
         guard isReady || problem != nil else {
             focusWhenReady = (
@@ -710,6 +741,8 @@ final class FormattedTextCoordinator: NSObject, ObservableObject, WKNavigationDe
             return
         }
         focusWhenReady = nil
+        // Asked before the keyboard moves: with it the text holds every listener.
+        let anew = anew || !holdsListener
         takeKeyboardFocus()
         guard isReady, let chapter else { return }
         let block: Int?
@@ -738,13 +771,13 @@ final class FormattedTextCoordinator: NSObject, ObservableObject, WKNavigationDe
                 call("return textmouth.focusLink(link)", ["link": link]) { [weak self] result in // l10n: no (script)
                     // A link on the paragraph's other page can't take focus.
                     guard let self, generation == self.generation, let block, (try? result.get()) as? Bool == false else { return }
-                    self.focusBlock(block)
+                    self.focusBlock(block, anew: anew)
                 }
                 return
             }
         }
         guard let block else { return }
-        focusBlock(block)
+        focusBlock(block, anew: anew)
     }
 
     /// The block of the page shown that holds the place speech is at; nil
@@ -758,10 +791,13 @@ final class FormattedTextCoordinator: NSObject, ObservableObject, WKNavigationDe
     /// Gives `block` of the page the page's focus, which VoiceOver's cursor
     /// follows. A block that has it already, and that the app doesn't know
     /// VoiceOver to be on, loses it first: a focus that doesn't change would
-    /// leave VoiceOver where the listener has taken it since.
-    private func focusBlock(_ block: Int) {
+    /// leave VoiceOver where the listener has taken it since. So does any
+    /// block with `anew`, for a listener who comes from outside the text: the
+    /// page kept its focus as they left, and told of none as they came back
+    /// (B290).
+    private func focusBlock(_ block: Int, anew: Bool = false) {
         voiceOverFocusLog("FORMATTED_FOCUS asked=\(block)")
-        call("return textmouth.focusBlock(block, anew)", ["block": block, "anew": focusedBlock != block]) // l10n: no (script)
+        call("return textmouth.focusBlock(block, anew)", ["block": block, "anew": anew || focusedBlock != block]) // l10n: no (script)
     }
 
     /// VoiceOver landed on an element of the text, on the iPhone, which tells
@@ -781,7 +817,13 @@ final class FormattedTextCoordinator: NSObject, ObservableObject, WKNavigationDe
         pageIsNew = false
         let isOnThePagesFocus = voiceOverOnItsWay != nil
         endWaitForVoiceOver()
-        if isOnThePagesFocus { sayIfVoiceOverStays = nil } else { focusedBlock = nil }
+        if !isOnThePagesFocus {
+            focusedBlock = nil
+        } else if landing == nil {
+            // While another skip waits for quiet, this landing belongs
+            // to the previous paragraph. The new sentence is still owed.
+            sayIfVoiceOverStays = nil
+        }
         DiagnosticLog.event(.focus, "FORMATTED_FOCUS moved=\(isOnThePagesFocus ? "to the page's focus" : "by the listener")")
     }
 
@@ -800,11 +842,15 @@ final class FormattedTextCoordinator: NSObject, ObservableObject, WKNavigationDe
             try? await Task.sleep(for: .seconds(wait))
             guard !Task.isCancelled, let self else { return }
             self.voiceOverOnItsWay = nil
-            guard self.pageIsNew else {
+            let wasNew = self.pageIsNew
+            self.pageIsNew = false
+            // As for an actual landing, this deadline settles only the
+            // paragraph already asked for, never one still waiting.
+            guard self.landing == nil else { return }
+            guard wasNew else {
                 self.voiceOverStayed()
                 return
             }
-            self.pageIsNew = false
             self.sayIfVoiceOverStays = nil
             voiceOverFocusLog("FORMATTED_FOCUS untold=\(self.focusedBlock ?? -1)")
         }
@@ -885,14 +931,15 @@ final class FormattedTextCoordinator: NSObject, ObservableObject, WKNavigationDe
         // The view goes with VoiceOver only as speech itself moves: a
         // refresh that brings the same place again (a paused book's) leaves
         // a person who reads elsewhere, in another part, where they are.
-        // While presses go on it waits for their end (`commandMoved(to:)`).
-        let speechMoved = place != followedPlace && landing == nil
+        // Wait for the end of the presses even while an old page gives
+        // up focus and the new one has yet to take it.
+        let speechMoved = place != followedPlace
         followedPlace = place
-        let mayMove = commandMovesView || FormattedTextFollowPolicy.mayMove(
+        let mayMove = commandMovesView || (landing == nil && FormattedTextFollowPolicy.mayMove(
             focusIsInView: focusIsInView,
             movesVoiceOver: following.movesVoiceOver && speechMoved,
             secondsSinceScroll: lastScroll.map { now().timeIntervalSince($0) }
-        )
+        ))
         switch FormattedTextFollowPolicy.step(
             for: place, in: chapter.text, shown: shown, mayMove: mayMove, pages: reader.pages()
         ) {
@@ -976,7 +1023,10 @@ final class FormattedTextCoordinator: NSObject, ObservableObject, WKNavigationDe
             to: spokenBlock, from: lastSpokenBlock, settingIsOn: following.movesVoiceOver, focusIsInView: focusIsInView
         )
         lastSpokenBlock = spokenBlock
-        if moves, let spokenBlock { focusBlock(spokenBlock) }
+        // A command gives focus itself, either after this paint or when
+        // this page settles. Asking twice would blur the first landing
+        // and read the paragraph again. Remember it for the next tick.
+        if moves, !commandMovesView, !owesFocus, let spokenBlock { focusBlock(spokenBlock) }
     }
 
     /// The person changed a setting: the page is painted again when a
@@ -1563,12 +1613,12 @@ final class FormattedTextCoordinator: NSObject, ObservableObject, WKNavigationDe
     /// tells a waiting test.
     private func settled() {
         if let pending = focusWhenReady {
-            focusWhenReady = nil
-            if FormattedTextFollowPolicy.pendingFocusStands(
-                windowIsActive: windowIsActive(),
-                keyboardHolderAtRequest: pending.keyboardHolder,
-                keyboardHolderNow: keyboardHolderElsewhere()
-            ) {
+            // A newer skip still waiting for quiet decides where to go.
+            // Keep the original keyboard holder until that decision.
+            if !pendingFocusStands {
+                focusWentElsewhere()
+            } else if landing == nil {
+                focusWhenReady = nil
                 focus(pending.target)
             }
         }

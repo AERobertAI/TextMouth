@@ -19,6 +19,49 @@ final class MagicTapWindow: UIWindow {
 
     let shortcutHosts = NSHashTable<PhoneShortcutHost>.weakObjects()
 
+    /// The fixed Command keys UIKit must deliver even when a system
+    /// command or the field being edited would otherwise take them (FR123).
+    static func priorityCommand(_ binding: KeyBinding, title: String, action: Selector) -> UIKeyCommand {
+        let command = UIKeyCommand(input: binding.key, modifierFlags: .command, action: action)
+        command.title = title
+        command.wantsPriorityOverSystemBehavior = true
+        return command
+    }
+
+    /// UIKit may dispatch the menu command instead of an ordinary press.
+    /// Consume it even over a sheet, where no Library can answer.
+    @objc func openLibrarySettings(_ command: UIKeyCommand) {
+        guard !menuInFront else { return }
+        let host = answeringHosts.first { $0.belongsToFrontScreen && $0.shortcuts?.openSettings != nil }
+        host?.press(PhoneShortcuts.settings, at: ProcessInfo.processInfo.systemUptime)
+    }
+
+    /// Stop, which is Cancel while texts download (FR44), can scroll out of
+    /// the list. Keep its key on the window while Search Library is in front,
+    /// including while the field has the keyboard.
+    /// A sheet over it keeps its own use of Command-Period (FR123).
+    override var keyCommands: [UIKeyCommand]? {
+        guard let search = frontSearch, search.status.isSearching else { return super.keyCommands }
+        let stop = Self.priorityCommand(PhoneShortcuts.stopProgress, title: search.stopTitle,
+                                        action: #selector(stopLibrarySearch(_:)))
+        return [stop] + (super.keyCommands ?? [])
+    }
+
+    /// UIKit can keep a command past the end of a search or the opening
+    /// of a sheet. Check again at the press. The model ignores a late Stop.
+    @objc private func stopLibrarySearch(_ command: UIKeyCommand) {
+        frontSearch?.stopSearch()
+    }
+
+    /// Search is pushed on the app's one stack. A sheet or menu covers it
+    /// without changing the path, and a book pushed over it changes the path.
+    private var frontSearch: LibrarySearchModel? {
+        guard session != nil, isKeyWindow, windowScene?.activationState == .foregroundActive,
+              TextMouthAppDelegate.model.path.last == .librarySearch,
+              let root = rootViewController, root === frontController, !menuInFront else { return nil }
+        return TextMouthAppDelegate.model.librarySearch
+    }
+
     /// Escape can answer a sheet that has no other shortcuts. A text
     /// field need not resign first, and the window keeps no sheet alive.
     private let escapeHosts = NSHashTable<PhoneSheetEscapeHost>.weakObjects()
@@ -96,7 +139,7 @@ final class MagicTapWindow: UIWindow {
 
     /// A menu in the Library under an editor must never keep the
     /// editor from asking what to do with the listener's changes.
-    private var menuInFront: Bool {
+    var menuInFront: Bool {
         frontController?.viewIfLoaded?.hasActiveContextMenu == true
     }
 
@@ -194,8 +237,8 @@ final class MagicTapWindow: UIWindow {
         strokes.take(code, flags: flags, at: time, onProtected: onProtected)
     }
 
-    /// No second UIKeyCommand selector can repeat a held key, lose the
-    /// original modifiers, or reinterpret a cached command on a new screen.
+    /// Configurable shortcuts have no second UIKeyCommand selector to repeat
+    /// a held key or reinterpret a cached command on a new screen.
     override func pressesBegan(_ presses: Set<UIPress>, with event: UIPressesEvent?) {
         let remaining = presses.filter { press in
             guard let key = press.key else { return true }

@@ -102,12 +102,18 @@ extension FeedCenter {
     ///   there, and the folder's own sync keys carry the choice, so this
     ///   device's reading, which may lack a book not arrived yet, never
     ///   removes a folder that device kept. The outcome then says `.none`.
+    /// - Parameter stillAgreed: Whether what the question said still holds,
+    ///   such as that the files go to the Trash. Asked after each wait here,
+    ///   and tells the listener itself when it doesn't.
     /// - Returns: What deleting did, for the words the listener hears; nil
-    ///   for a missing feed, a deletion under way, or a sync waiting for work on a download.
+    ///   for a missing feed, a deletion under way, a sync waiting for work on
+    ///   a download, or a listener who agreed to something else.
     /// - Throws: `FeedDeleteError`, the feed then staying with what was not
     ///   deleted.
     @discardableResult
-    func deleteFeed(_ feedID: UUID, fromSync: Bool = false) async throws(FeedDeleteError) -> FeedDeleteOutcome? {
+    func deleteFeed(
+        _ feedID: UUID, fromSync: Bool = false, stillAgreed: @MainActor () -> Bool = { true }
+    ) async throws(FeedDeleteError) -> FeedDeleteOutcome? {
         guard store.record(of: feedID) != nil, let library, !downloads.isClosed(feedID) else { return nil }
         guard try mayDelete(feedID, in: library, fromSync: fromSync) else { return nil }
 
@@ -117,8 +123,16 @@ extension FeedCenter {
         defer { downloads.reopenFeed(feedID) }
         await downloads.runBesideImports {}
         // A reader or conversion can start during the wait (B292).
-        guard let feed = store.record(of: feedID)?.feed, let library = self.library,
-              try mayDelete(feedID, in: library, fromSync: fromSync) else { return nil }
+        guard var feed = store.record(of: feedID)?.feed, let library = self.library,
+              try mayDelete(feedID, in: library, fromSync: fromSync), stillAgreed() else { return nil }
+        // The listener agreed that conversions stop, so one begun during the
+        // wait stops too (B294); stopping takes time, so everything is looked
+        // at again. A synced deletion stops nothing (`mayDelete`).
+        if !fromSync, await library.stopConversions(of: Set(library.everyRow(ofFeed: feedID).map(\.id))) {
+            guard let current = store.record(of: feedID)?.feed,
+                  try mayDelete(feedID, in: library, fromSync: fromSync), stillAgreed() else { return nil }
+            feed = current
+        }
 
         // 2. Its downloads and kept packages, the index written first.
         let root = TextMouthPaths.root

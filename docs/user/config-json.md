@@ -30,6 +30,7 @@ How values are checked:
   When TextMouth next saves its settings, it keeps your file beside the new one, as "config.json.unreadable-" and the date and time.
 - An empty text field, an empty or unknown choice, and a voice speed or pitch of 0 all leave the current setting as it is.
 - A missing field also leaves its setting as it is, except for these, which are read as their defaults, so applying the file sets the default:
+  - defaultAudioSpeed, defaultAudioPitch,
   - rewindSmartMode, rewindSmartThreshold, sleepFadeOutDuration, sleepTimerAutoClose, punctuationPauseLevel, autoPlayOnNavigate,
   - bluetoothMonitoringEnabled, bluetoothDisconnectDelay, restartTimerGestureEnabled, restartTimerGesturePattern, restartTimerGestureWindow,
   - importDeleteBehavior, confirmBeforeDelete, moveToTrashInsteadOfDeleting, and keepsOriginalOfConvertedAudio.
@@ -57,6 +58,10 @@ Playback: skipForwardUnit, skipBackwardUnit, shiftSkipForwardUnit, shiftSkipBack
   See [Formatted text: following the speech](settings.md#formatted-text-following-the-speech).
   The iPhone's Settings has them under Reading, and config.json holds them for both.
 
+- The four skip units are "10 seconds", "15 seconds", "30 seconds", "60 seconds", "Sentence", "Paragraph", "Page", "Heading", "Subheading", or "Bookmark", and rewindOnResumeUnit is "None", "Sentence", "Paragraph", or "Heading".
+- rewindSmartThreshold is 5 to 600 seconds, sleepFadeOutDuration 0 to 10 seconds, and punctuationPauseLevel 0 to 3.
+- [Skipping, rewinding, and pauses](settings.md#skipping-rewinding-and-pauses) says what these do.
+
 On the iPhone, the [skip steps](reader-on-iphone.md#what-voiceover-passes-in-order) you choose in Navigation for text and audio are saved separately on that device, outside config.json.
 
 ### Audiobooks settings
@@ -78,7 +83,7 @@ Shortcuts: keyboardShortcuts, an object naming every action as Settings shows it
 The three actions of the formatted text are "Switch Formatted and Plain Text", "Move Between Book Content and Playback Controls", and "Go to Spoken Passage", which has no keys until you give it some.
 TextMouth reads a name in any letter case, and one ending in "…" with three periods or none.
 It still reads the names earlier versions wrote, as in "Recording Window: Stop" for the New Recording window's buttons and "Add Bookmark" for the bookmark command, now Toggle Bookmark in the menu, the Shortcuts tab, and config.json, writing only the new names.
-An action whose shortcuts you changed (see the Shortcuts tab, under [Finding your way around](settings-shortcuts.md)) is a list of its shortcuts, written like `option+shift+command+b`, as in "Release Media Controls": ["shift+r"], and an empty list leaves it without a shortcut.
+An action whose shortcuts you changed (see [Settings: the Shortcuts tab](settings-shortcuts.md)) is a list of its shortcuts, written like `option+shift+command+b`, as in "Release Media Controls": ["shift+r"], and an empty list leaves it without a shortcut.
 An action you changed whose Works in differs from its default is an object, as in "New from Text…": {"keys": ["shift+command+t"], "worksIn": "Every window"}.
 TextMouth writes the Works in pop-up's words, and reads them, or "every", "app", "library", or "reader", in any letter case, as it reads "keys" and "worksIn"; "keys" may be one shortcut written as text, an object without "worksIn" counts as a list, and a list works where its action does by default.
 An object naming no kind of window TextMouth knows isn't read.
@@ -91,7 +96,7 @@ Write a list to make an action yours, even with its default keys (a file of only
 A shortcut given to one action is taken from any other that works in any of the same windows (see Works in, under the Shortcuts tab), so one key can do one thing in an editor window or a Library window and another elsewhere.
 If an edit leaves one key on two actions you changed, the one whose entry you changed keeps it (when you changed both, the one the Shortcuts tab lists first), and the other goes without that key, keeping its others.
 TextMouth notes it in the debug log and saves the file again a moment later, to show the shortcuts in force.
-An action the file leaves out keeps its shortcuts. shortcutDoublePressSeconds is the double-press time (see the Shortcuts tab, under [Finding your way around](settings-shortcuts.md)), 0.2 to 2 seconds.
+An action the file leaves out keeps its shortcuts. shortcutDoublePressSeconds is the double-press time (see [Settings: the Shortcuts tab](settings-shortcuts.md)), 0.2 to 2 seconds.
 A value out of range, or between tenths, is read as the nearest allowed one and noted in the debug log, and a file without it leaves the time alone.
 
 - A file in the form earlier versions wrote, a list for every action with no text beginning with "default" and no object, is read as the old form it is.
@@ -119,27 +124,27 @@ Braille: brailleTable, the table braille files are read and written with, by its
 - "en-ueb-g1.ctb" or "en-ueb-g2.ctb" for Unified English Braille, uncontracted or contracted,
 - and "en-us-g1.ctb" or "en_US.tbl" for English Braille, American Edition, uncontracted or contracted,
 - or the bare file name of one of this Mac's VoiceOver tables, such as "fr-bfu-g2.ctb", which is the value an iPhone stores for its own table of that name,
-- or "mac:" and the file name of one of this Mac's VoiceOver tables, such as "mac:fr-bfu-g2.ctb" (see the Braille tab, under [Settings](settings-braille.md)).
+- or "mac:" and the file name of one of this Mac's VoiceOver tables, such as "mac:fr-bfu-g2.ctb" (see the [Braille tab](settings-braille.md#braille-tab)).
 
 TextMouth writes the table in use, "en-ueb-g2.ctb" until one is chosen.
 A missing, empty, or other value leaves the current table as it is.
 Other values are "mac:" and a name with a slash, a comma, or a leading dot, and a bare name of a file that is no table, such as "en-ueb-chardefs.uti", which a table only includes.
-A "mac:" name is taken as it is, without reading this Mac's tables: TextMouth checks the table before its first use, and an import or an export that needs a table this Mac lacks or refuses fails by name (see [Adding books](settings-braille.md)).
+A "mac:" name is taken as it is, without reading this Mac's tables: TextMouth checks the table before its first use, and an import or an export that needs a table this Mac lacks or refuses fails by name (see [Settings: the Braille tab](settings-braille.md)).
 A bare name that is none of the four is kept when this Mac has a VoiceOver file of that name that is a table TextMouth offers, and read with that file.
 TextMouth judges it from that one file's head and never reads the folder of tables at launch.
 A bare name this Mac has no table of, such as an iPhone's "en-nz-g2.ctb", or one whose VoiceOver table could never load, such as "is.tbl", leaves this Mac reading with its own table, and TextMouth writes the name back into config.json as it was, so that the iPhone keeps its choice.
 It does so until you change the table on this Mac, which then replaces the name.
-A table that only writes braille (see Tables that only write braille, in [Settings](settings-braille.md)) is kept too, and an export may use it; reading never offers it, but a setting that already names one keeps working.
+A table that only writes braille (see [Tables that only write braille](settings-braille.md#tables-that-only-write-braille)) is kept too, and an export may use it; reading never offers it, but a setting that already names one keeps working.
 It chooses the table for books imported and braille exported from then on.
 A book already in the library keeps the table it was imported with.
 A table's value travels between a Mac and an iPhone as it is, and neither rewrites it: a Mac keeps the bare name an iPhone stored, and an iPhone keeps the "mac:" name a Mac stored.
 Each reads the value with its own table of that file name: an iPhone reads "mac:fr-bfu-g2.ctb" with its "fr-bfu-g2.ctb".
 It refuses a "mac:" name it has no table of, in the words of [What TextMouth reads](reads-daisy-and-braille.md).
 
-brailleFileCode, the braille file characters a BRF or BRL file is read with, by id: "ascii-na", North American Braille ASCII, or "ascii-eurobraille", Eurobraille, six-dot (see the Braille tab, under [Settings](settings-braille.md)).
+brailleFileCode, the braille file characters a BRF or BRL file is read with, by id: "ascii-na", North American Braille ASCII, or "ascii-eurobraille", Eurobraille, six-dot (see the [Braille tab](settings-braille.md#braille-tab)).
 TextMouth writes the one in use, "ascii-na" until one is chosen.
 A missing, empty, or other value, "unicode" included, since TextMouth recognizes Unicode braille patterns by a file's bytes and never takes them from the setting, leaves the current choice as it is.
-It chooses the characters for books imported from then on, and the Export dialog starts a BRF with them; a book already in the library keeps the characters it was imported with (see [Where TextMouth keeps your library](book-packages.md)).
+It chooses the characters for books imported from then on, and the Export dialog starts a BRF with them; a book already in the library keeps the characters it was imported with (see [A book's package](book-packages.md)).
 
 ### Sounds settings
 <!-- id: sounds-settings; keys: soundEffectsEnabled, soundEffectsVolume, soundEffectAssignments, sound events, Picture Description; src: TextMouth/Services/ConfigService.swift, TextMouth/Views/Settings/SoundEffectsSettingsView.swift, TextMouth/Services/SoundEffectService.swift -->
@@ -183,7 +188,7 @@ recordingAnnouncesLevel, whether it announces the level while recording (false b
 ### Library views setting
 <!-- id: library-views-setting; keys: libraryViews, custom views, view filter, conditions, onePerFeed, UUID; src: TextMouth/Services/ConfigService.swift, TextMouth/Models/LibraryViewDefinition.swift, TextMouth/Models/LibraryViewDefinitionStore.swift -->
 
-Library: libraryViews, the Library window's views in the order its View pop-up offers them (see the Library tab, under [Settings](settings-library.md)).
+Library: libraryViews, the Library window's views in the order its View pop-up offers them (see [Settings: the Library tab](settings-library.md)).
 It is a list, and each entry is an object.
 A built-in view's entry names the view by "id", one of "Folders", "All Items", "Unopened", "Recently Opened", "Reading List", or "Feeds", and gives its "visibility", "always", "whenApplicable", or "hidden".
 It holds "name" or "filter" only once you have changed them, so a later TextMouth can improve the views it ships.
@@ -248,12 +253,12 @@ An older TextMouth drops libraryViews from config.json when it saves the file, b
 <!-- id: where-each-view-sort-kept; keys: view sort, /views/ key, library.json, folder sorts; src: TextMouth/ViewModels/LibraryViewModel+SortAndOrder.swift, TextMouth/Models/LibraryViewDefinition.swift -->
 
 Where each view's sort is kept: not in config.json.
-Every view's sort stays in library.json with the folders' sorts, a view of your own's and Feeds' under a key that begins with "/views/", as "/views/Feeds" (see [Where TextMouth keeps your library](data-directory-files.md)).
+Every view's sort stays in library.json with the folders' sorts, a view of your own's and Feeds' under a key that begins with "/views/", as "/views/Feeds" (see [What the data directory holds](data-directory-files.md)).
 
 ### Titles setting
 <!-- id: titles-setting; keys: leadingArticles, partOfTitle, ignoredWhenTyping, ignoredWhenTypingAndSorting, sort title, The Hobbit; src: TextMouth/Services/ConfigService.swift, TextMouth/Models/LeadingArticles.swift -->
 
-Library, the Titles section: leadingArticles, what a title's leading article does in the Library's lists (see the Library tab, under [Settings](settings-library.md)): "partOfTitle", the default, "ignoredWhenTyping", or "ignoredWhenTypingAndSorting".
+Library, the Titles section: leadingArticles, what a title's leading article does in the Library's lists (see [Settings: the Library tab](settings-library.md)): "partOfTitle", the default, "ignoredWhenTyping", or "ignoredWhenTypingAndSorting".
 TextMouth writes the choice in force.
 A missing or empty value, or a name that is not exactly one of these, leaves the current choice as it is.
 `showsNarratorInLibraryRows` (`true` or `false`, `false` by default) sets whether audiobooks' rows in the Library name their narrator, right after the author.
@@ -264,7 +269,7 @@ A missing or empty value, or a name that is not exactly one of these, leaves the
 Feeds: feedRefreshAtLaunch (true by default);
 
 - feedRefreshIntervalHours (1 to 168, the default 1, or 0 to refresh only at launch and when asked; any number below 1 reads as 0);
-- feedItems, the List and download choice (see Listing and downloading, under [Podcasts and article feeds](feed-downloads.md)): "everyListedNewestDownloaded", the default, "everyListedDownloadsByHand", or "onlyNewestListed", a name TextMouth doesn't know, or none, leaving the choice as it is;
+- feedItems, the List and download choice (see [Listing and downloading](feed-downloads.md#listing-and-downloading)): "everyListedNewestDownloaded", the default, "everyListedDownloadsByHand", or "onlyNewestListed", a name TextMouth doesn't know, or none, leaving the choice as it is;
 - feedNewestCount, the number that goes with it (1 to 2,000, the default 5; a number outside reads as the nearer of the two);
 - feedDeleteDownloadsDaysAfterPlayed (0, at once, to 365, the default 1, or -1 never; any negative number reads as -1);
 - and feedRefreshAlert and feedNotifications (false by default), whether an automatic refresh that finds new items shows an alert or posts notifications.
@@ -279,6 +284,17 @@ Transcription, the Playback tab's Transcription group: transcriptionLocale, the 
 An underscore reads as a hyphen, as in "en_GB"; an empty value, or anything that can't be a language identifier, keeps the current language.
 TextMouth writes the language in use, this Mac's English until one is chosen. offerTranscriptionAfterImport, whether TextMouth offers to transcribe each audiobook it imports (false by default).
 
+### Document settings
+<!-- id: config-document-settings; keys: readsHeadersAndFooters, readsDocumentComments, readsSlideNumbers, headers, footers, comments, DR15, DR16; src: TextMouth/Services/ConfigService.swift, TextMouth/Models/DocumentReading.swift -->
+
+Three settings belong to the Playback tab's Documents group.
+
+- readsHeadersAndFooters reads headers and footers, including dates and page numbers (false by default).
+- readsDocumentComments reads comments after the text (false by default).
+- readsSlideNumbers adds a number to each slide heading (true by default).
+
+A change here reads the books it applies to again, as the switches do (see [Settings](settings.md#documents)).
+
 ### Spreadsheet settings
 <!-- id: config-spreadsheet-settings; keys: namesSpreadsheetColumns, column names, Say column names before cells, FR58; src: TextMouth/Services/ConfigService.swift, TextMouth/Models/SpreadsheetReading.swift -->
 
@@ -289,7 +305,7 @@ A change here reads the library's spreadsheets again, as the switch does (see [S
 <!-- id: config-picture-settings; keys: pictureReading, pictureDescriptionInstructions, Pictures read, Description instructions; src: TextMouth/Services/ConfigService.swift, TextMouth/Models/PictureReading.swift -->
 
 Pictures, the Playback tab's Pictures group: pictureReading, which descriptions are spoken, "all" (the start), "authorOnly", or "none".
-Anything else reads as "all".
+Anything else leaves the current choice as it is.
 pictureDescriptionInstructions, your own words for the language model, on one line and at most 500 characters; a longer value is cut, and an empty one means none.
 See [Describing pictures](describing-pictures.md).
 
@@ -314,14 +330,16 @@ What stays out of config.json:
 - window positions,
 - the last sleep timer you used,
 - a feed's and a folder's own listening choices, among them its Open the next book in,
-  - which a feed keeps in its own record and a folder in library.json (see [Podcasts and article feeds](feed-listening-and-settings.md), [The Library window](library-window.md), and [Where TextMouth keeps your library](data-directory-files.md)),
+  - which a feed keeps in its own record and a folder in library.json (see [Listening on, feed settings, and transcripts](feed-listening-and-settings.md), [The Library window](library-window.md), and [What the data directory holds](data-directory-files.md)),
 - the preferences that record where the data directory is (its path, a bookmark of its folder, and the identity of the library expected there),
 - this Mac's identifier for the Sessions folder,
-- whether Edit Text has explained itself on this Mac (editTextExplained),
+- the interface language, and the Braille tab's Guess the braille code of new books (brailleGuessesTable),
+- the choices of [sync](syncing-your-library.md): its folder, Books on this device, Remove unopened downloads after, and Automatic syncing uses,
+- whether Edit Text and Edit Manifest have explained themselves on this Mac (editTextExplained, editManifestExplained),
 - whether this Mac has made the one-time move of finished books to their ends (library.finishedBooksAtEndVersion),
 - how this Mac's reader windows show a book's text, the View menu's Show Text As (bookContentMode), which each device keeps for itself,
 - whether VoiceOver moves on with the speech in the book's text, Move VoiceOver to the spoken paragraph (movesVoiceOverToSpokenParagraph), which each device keeps for itself, since it is about that device's VoiceOver and braille display,
 - the copy of every action's shortcuts that earlier versions saved, which TextMouth reads once to make the record of the ones you changed (customKeyboardBindings),
 - and the hidden switch for trace logging.
 
-It also keeps out whether this Mac has written each library's hand-edited titles and authors into their manifests (library.manifestHandEditsKeptVersion).
+It also keeps out whether this Mac has written each library's hand-edited titles, authors, series, numbers, and narrators into their manifests (library.manifestHandEditsKeptVersion).

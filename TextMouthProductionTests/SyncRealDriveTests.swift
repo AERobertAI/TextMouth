@@ -282,6 +282,33 @@ final class SyncRealDriveTests: XCTestCase {
             let serial = seconds(clock.now - serialStart)
             try await evictAll(files)
 
+            // FR44: the app's rolling window. Refill as soon as any
+            // file arrives, with the same polling and reads as either
+            // extreme. Only these made-up files are ever evicted.
+            let boundedStart = clock.now
+            var waiting = files.makeIterator()
+            var active: [URL] = []
+            var fetched = 0
+            while fetched < files.count {
+                while active.count < LibrarySearchCloud.width, let file = waiting.next() {
+                    try items.requestDownload(of: file)
+                    active.append(file)
+                }
+                var arrived: [URL] = []
+                guard try await CloudDriveWait.until(limit: perFileLimit, {
+                    arrived = active.filter { items.status(of: $0).state == .downloaded }
+                    return !arrived.isEmpty
+                }) != nil else {
+                    throw CloudDriveStepFailure(reason: "bounded window stalled after \(fetched) files")
+                }
+                for file in arrived { _ = try Data(contentsOf: file) }
+                active.removeAll { arrived.contains($0) }
+                fetched += arrived.count
+            }
+            let bounded = seconds(clock.now - boundedStart)
+            await note("case 6", "\(LibrarySearchCloud.width) at a time: \(bounded) s total, \(totalMB / bounded) MB/s", on: root)
+            try await evictAll(files)
+
             // All at once: start every download, wait until all are local, then read.
             let parallelStart = clock.now
             for file in files { try items.requestDownload(of: file) }
@@ -293,7 +320,7 @@ final class SyncRealDriveTests: XCTestCase {
             for file in files { _ = try Data(contentsOf: file) }
             let parallel = seconds(clock.now - parallelStart)
 
-            let median = each.sorted()[each.count / 2]
+            let median = try XCTUnwrap(each.sorted().dropFirst(each.count / 2).first)
             await note("case 6", String(format: "one at a time: %.1f s total, %.2f MB/s, median %.2f s a file (slowest %.1f s)", serial, totalMB / serial, median, each.max() ?? 0), on: root)
             await note("case 6", String(format: "all at once: %.1f s total, %.2f MB/s", parallel, totalMB / parallel), on: root)
             await note("case 6", String(format: "all at once took %.0f%% of the one-at-a-time time", 100 * parallel / serial), on: root)

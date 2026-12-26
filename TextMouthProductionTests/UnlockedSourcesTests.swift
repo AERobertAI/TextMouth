@@ -250,15 +250,22 @@ final class UnlockedSourcesTests: XCTestCase {
     }
 
     /// The detector's answer is kept by path, size, and date: asking for it without looking finds
-    /// nothing before the first look, the kept answer after, and nothing once the file is rewritten.
+    /// nothing before the first look, the kept answer after, and nothing once the answer is forgotten.
     func testTheDetectorKeepsItsAnswerWithoutLookingAgain() throws {
         let url = try lockedZIP()
         XCTAssertNil(ProtectionDetector.keptScheme(ofFileAt: url))
         XCTAssertEqual(ProtectionDetector.scheme(ofFileAt: url, format: .epub), .zip)
         XCTAssertEqual(ProtectionDetector.keptScheme(ofFileAt: url), .zip)
         XCTAssertNil(ProtectionDetector.keptScheme(ofFileAt: folder.appendingPathComponent("gone.zip")))
-        ProtectionDetector.forget(url)
+        // Publication renames the file. The row looks up the new path
+        // without opening it, and the old path must keep no answer.
+        let published = folder.appendingPathComponent("Added.zip")
+        try FileManager.default.moveItem(at: url, to: published)
+        ProtectionDetector.didMoveFile(from: url, to: published)
         XCTAssertNil(ProtectionDetector.keptScheme(ofFileAt: url))
+        XCTAssertEqual(ProtectionDetector.keptScheme(ofFileAt: published), .zip)
+        ProtectionDetector.forget(published)
+        XCTAssertNil(ProtectionDetector.keptScheme(ofFileAt: published))
     }
 
     /// A copy a crash left in a package is deleted by its exact name, and nothing else is.
@@ -317,6 +324,38 @@ final class UnlockedSourcesTests: XCTestCase {
         store.forget(forBook: "a")
         XCTAssertNil(store.password(forBook: "a"))
         XCTAssertEqual(store.rememberedPasswords(), [Secret("two")])
+    }
+
+    /// The answers kept between launches drop files that are gone (FU10).
+    func testKeptLooksDropMissingFiles() throws {
+        let folder = try makeSandboxDirectory("KeptLooks")
+        let here = folder.appendingPathComponent("here.pdf")
+        try Data().write(to: here)
+        let gone = folder.appendingPathComponent("gone.pdf")
+        XCTAssertEqual(ProtectionDetector.existingFilesOnly([here.path: 1, gone.path: 2]), [here.path: 1])
+    }
+
+    /// A store's writes asked for off the main thread happen in order (FU10).
+    func testForgettingLaterWaitsForItsTurn() {
+        let mine = InMemoryCredentialStore()
+        let restore = CredentialStores.use(mine)
+        defer { restore() }
+        CredentialStores.writes.async { mine.remember(Secret("one"), forBook: "a") }
+        CredentialStores.forgetLater(forBook: "a")
+        CredentialStores.waitForWrites()
+        XCTAssertNil(mine.password(forBook: "a"))
+    }
+
+    /// Quitting, and leaving the iPhone's app, wait for the Keychain: a password still to be forgotten stayed for good (FU10).
+    @MainActor
+    func testQuittingWaitsForAPasswordToBeForgotten() {
+        let mine = InMemoryCredentialStore()
+        let restore = CredentialStores.use(mine)
+        defer { restore() }
+        mine.remember(Secret("one"), forBook: "a")
+        CredentialStores.forgetLater(forBook: "a")
+        UnsavedChangesTerminationGuard.flushPendingWrites()
+        XCTAssertNil(mine.password(forBook: "a"))
     }
 
     /// A test's own store is used until it puts the default back.

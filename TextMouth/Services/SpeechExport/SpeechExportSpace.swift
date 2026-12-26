@@ -57,11 +57,31 @@ enum SpeechExportSpace {
     ) throws {
         let speechNeed = bytes(forSeconds: speechSeconds, at: speechBytesPerSecond)
         let fileNeed = bytes(forSeconds: fileSeconds, at: fileBytesPerSecond)
-        if sameVolume(speechFolder, fileFolder) {
-            try requireRoom(for: speechNeed.clampedPlus(fileNeed), on: speechFolder, freeSpace: freeSpace, reserve: reserve)
+        try check(
+            bytes: speechNeed, in: speechFolder, and: fileNeed, in: fileFolder,
+            freeSpace: freeSpace, sameVolume: sameVolume, reserve: reserve
+        )
+    }
+
+    /// Checks that the disks have room for `first` bytes in `firstFolder` and
+    /// `second` in `secondFolder`, which add up on one volume, as the check of
+    /// a speech export describes: also what an audiobook's converted audio
+    /// needs (FMT30).
+    /// - Throws: `SpeechExportError.notEnoughSpace(needed:)`.
+    static func check(
+        bytes first: Int64,
+        in firstFolder: URL,
+        and second: Int64,
+        in secondFolder: URL,
+        freeSpace: (URL) -> Int64?,
+        sameVolume: (URL, URL) -> Bool,
+        reserve: Int64 = ArchiveLimits.standard.freeSpaceReserve
+    ) throws {
+        if sameVolume(firstFolder, secondFolder) {
+            try requireRoom(for: first.clampedPlus(second), on: firstFolder, freeSpace: freeSpace, reserve: reserve)
         } else {
-            try requireRoom(for: speechNeed, on: speechFolder, freeSpace: freeSpace, reserve: reserve)
-            try requireRoom(for: fileNeed, on: fileFolder, freeSpace: freeSpace, reserve: reserve)
+            try requireRoom(for: first, on: firstFolder, freeSpace: freeSpace, reserve: reserve)
+            try requireRoom(for: second, on: secondFolder, freeSpace: freeSpace, reserve: reserve)
         }
     }
 

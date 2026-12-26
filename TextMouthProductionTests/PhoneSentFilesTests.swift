@@ -4,6 +4,18 @@ import XCTest
 @testable import TextMouthBase
 @testable import TextMouthParsers
 
+private extension PhoneSentFiles {
+    /// Tests concerned only with the import outcome give each success a book that stays listed.
+    mutating func ended(_ source: URL, cameIn: Bool) -> URL? {
+        ended(source, wholeIn: cameIn ? [UUID()] : nil)
+    }
+
+    /// Finish without any intervening removals.
+    mutating func settle(saving save: () -> Bool) -> (whole: [URL], untold: [URL])? {
+        settle(stillListed: { _ in true }, importedPaths: [], saving: save)
+    }
+}
+
 /// What becomes of a file another app sends to the iPhone (B274): it stays in
 /// the Inbox until the library has all it holds, whatever ends its import, and
 /// the alert that tells of a failure offers it again. The Inbox here is a
@@ -37,6 +49,86 @@ final class PhoneSentFilesTests: XCTestCase {
     private func gone(_ sent: inout PhoneSentFiles) -> [String] { names(sent.settle { true }?.whole ?? []) }
 
     // MARK: - Which Files Go
+
+    /// A successful import can lose a book before cleanup, even after a first attempt to save (B311).
+    /// The archive, a cancelled duplicate and the companion stay. An unrelated book can still go.
+    func testSweepRechecksEveryBookBeforeLettingASentFileGo() throws {
+        let files = try receive("Books.zip", "Talk.mp3", "Talk.vtt", "Guide.txt")
+        let copies = copies(of: files)
+        let archive = try XCTUnwrap(copies.first)
+        let recording = try XCTUnwrap(copies.first { $0.pathExtension == "mp3" })
+        let guide = try XCTUnwrap(copies.last)
+        var sent = PhoneSentFiles(inbox: inbox)
+        sent.handOver(files, copiedTo: copies, books: [archive, recording, guide], cancellation: ImportCancellation())
+        let kept = UUID(), removed = UUID(), discarded = UUID()
+        _ = sent.ended(archive, wholeIn: [removed, kept])
+        _ = sent.ended(recording, wholeIn: [discarded])
+        _ = sent.ended(guide, wholeIn: [kept])
+        XCTAssertNil(sent.settle(stillListed: { _ in true }, importedPaths: [], saving: { false }))
+        // The archive's own path proves one of its books at most, never the one that is gone.
+        let result = try XCTUnwrap(sent.settle(stillListed: { $0 == kept }, importedPaths: [archive.path], saving: { true }))
+        XCTAssertEqual(names(result.whole), ["Guide.txt"])
+        XCTAssertEqual(names(result.untold), ["Books.zip", "Talk.mp3"])
+    }
+
+    /// Replace Existing lists the new copy under the old book's ID, so the ID the import ended with is never listed.
+    /// The file it came from goes all the same: else each would stay for good, and an alert would say so each time.
+    /// An archive goes too, unless its transcript was left out for the old copy's.
+    func testASentFileGoesAfterReplaceExisting() throws {
+        let files = try receive("Guide.epub", "Reading.zip", "Lecture.zip")
+        let copies = copies(of: files)
+        var sent = PhoneSentFiles(inbox: inbox)
+        sent.handOver(files, copiedTo: copies, books: copies, cancellation: ImportCancellation())
+        var listed: [Book] = []
+        for copy in copies {
+            let imported = Book(title: copy.lastPathComponent, format: .txt, filePath: copy.path, md5Hash: copy.path, sourceFilePath: copy.path)
+            _ = sent.ended(copy, wholeIn: [imported.id])
+            listed.append(imported.withID(UUID()))
+        }
+        // The same archive, followed on its own, whose transcript gave way to the old copy's.
+        let lecture = try XCTUnwrap(copies.last)
+        var lone = PhoneSentFiles(inbox: inbox)
+        lone.handOver([files[2]], copiedTo: [lecture], books: [lecture], cancellation: ImportCancellation())
+        _ = lone.ended(lecture, wholeIn: [UUID()])
+        _ = lone.leaveOut(companionsOf: lecture, withItsBook: false)
+
+        let ids = Set(listed.map(\.id)), paths = Set(listed.compactMap(\.sourceFilePath))
+        let settled = try XCTUnwrap(sent.settle(stillListed: ids.contains, importedPaths: paths, saving: { true }))
+        XCTAssertEqual(names(settled.whole), ["Guide.epub", "Lecture.zip", "Reading.zip"])
+        XCTAssertEqual(settled.untold, [])
+        let leftOut = try XCTUnwrap(lone.settle(stillListed: ids.contains, importedPaths: paths, saving: { true }))
+        XCTAssertEqual(leftOut.whole, [], "the old copy's transcript stands, so the archive has the only copy of the new one's")
+    }
+
+    /// The import reports success before the duplicate question. Cancel discards the new book, and Replace Existing
+    /// can discard its transcript. In either case the transcript's only copy is inside the sent archive (B284).
+    func testDiscardedTranscriptKeepsItsSentArchiveAndVolumes() throws {
+        let files = try receive("Reading.part1.rar", "Reading.part2.rar", "Other.epub")
+        let copies = files.map { file in
+            scratch.appendingPathComponent(file.pathExtension).appendingPathComponent(file.lastPathComponent)
+        }
+        let archive = try XCTUnwrap(copies.first)
+        for withBook in [false, true] {
+            var sent = PhoneSentFiles(inbox: inbox)
+            sent.handOver(files, copiedTo: copies, books: copies, cancellation: ImportCancellation())
+            for copy in copies { _ = sent.ended(copy, cameIn: true) }
+            let kept = sent.leaveOut(companionsOf: archive, withItsBook: withBook)
+            XCTAssertEqual(names(kept), ["Reading.part1.rar", "Reading.part2.rar"])
+            XCTAssertEqual(gone(&sent), ["Other.epub"])
+        }
+    }
+
+    /// After a quit the original ID proves Keep Both. A matching path alone can mean a replacement which
+    /// kept the old transcript, so the archive must still be available in Files Not Imported.
+    func testReplacementPathAloneCannotRetireASentArchive() {
+        let copy = scratch.appendingPathComponent("Reading.zip")
+        let newBook = UUID()
+        var record = PhoneImportRecord(entries: [
+            .init(name: "Reading", copyPath: copy.path, sentFile: copy.lastPathComponent, wholeIn: [newBook])
+        ])
+        XCTAssertEqual(record.takeSentFilesInLibrary(listed: [UUID()], importedPaths: [copy.path]), [])
+        XCTAssertEqual(record.takeSentFilesInLibrary(listed: [newBook], importedPaths: [copy.path]), ["Reading.zip"])
+    }
 
     /// Of two files sent together, the one that came in goes and the one that failed stays, and is named to be offered.
     func testOnlyAFileTheLibraryHasGoes() throws {
@@ -283,7 +375,7 @@ final class PhoneSentFilesTests: XCTestCase {
         }
         var report: ZipImportResult?
         model.archiveReport = { _, result in report = result }
-        model.importFiles(urls: [archive], askingForPasswords: false)
+        model.importFiles(urls: [archive], passwords: .never)
         waitForQueuedImports(in: model)
 
         let result = try XCTUnwrap(report)
@@ -357,22 +449,80 @@ final class PhoneSentFilesTests: XCTestCase {
         XCTAssertTrue(message.contains("The original file was kept, because"), message)
     }
 
-    /// Even an identical transcript can be lost with its recording between
-    /// verification and insertion. The sent ZIP must stay in the Inbox.
+    /// Two text books can still have the same checksum in the library after
+    /// one file goes missing. Only the copy checked on disk can stand for a
+    /// book skipped in the ZIP. Losing that copy must keep the ZIP (B312).
+    func testAnUnreadableRowCannotStandInForTheVerifiedTextBook() async throws {
+        let model = try makeLibrary()
+        let source = try makeSandboxDirectory("TwoCopies").appendingPathComponent("Guide.txt")
+        let text = Data("Change at the second stop.".utf8)
+        try text.write(to: source)
+        let missing = try FileImportService.importFile(from: source)
+        let existing = try FileImportService.importFile(from: source)
+        defer { try? FileManager.default.removeItem(at: existing.tmbDirectory) }
+        model.library = Library(books: [missing, existing])
+        XCTAssertEqual(missing.md5Hash, existing.md5Hash)
+        try FileManager.default.removeItem(at: missing.bookFileURL)
+        let hash = existing.md5Hash
+        let match = await OffMainWork.run { model.lookForFile(withChecksum: hash) }
+        let archive = try makeTemporaryZip(prefix: "TwoCopies", entries: [
+            "Guide.txt": text, "Index.txt": Data("Departure times.".utf8)
+        ])
+        defer { try? FileManager.default.removeItem(at: archive) }
+        let result = try FileImportService.importZip(from: archive, existingHashes: [hash], match: { _ in match })
+        XCTAssertEqual(result.skippedDuplicates, 1)
+        XCTAssertFalse(result.keepsOriginal, "One copy was verified when the book was skipped")
+
+        model.library.removeBook(id: existing.id)
+        XCTAssertEqual(model.library.books.map(\.id), [missing.id])
+        try verifyArchiveStays(archive, after: result, in: model)
+    }
+
+    /// The other copy has the same audio checksum but no transcript (B312).
+    /// Losing the verified copy before insertion must keep the sent ZIP.
     func testRemovingASkippedRecordingKeepsItsTranscriptInTheSentZIP() throws {
+        try checkSkippedRecording(removedBeforeInsertion: true)
+    }
+
+    /// Even if another copy comes first in the list, cleanup must wait for the one with the captions.
+    func testSweepRequiresTheRecordingThatProvedTheTranscript() throws {
+        try checkSkippedRecording(removedBeforeInsertion: false)
+    }
+
+    /// Keep Both permits two rows with identical audio. Only one holds the ZIP's captions.
+    private func checkSkippedRecording(removedBeforeInsertion: Bool) throws {
         let model = try makeLibrary()
         let (archive, track) = try mixedArchive(withTranscript: true)
         defer { try? FileManager.default.removeItem(at: archive) }
+        let other = try FileImportService.importFile(from: track)
+        defer { try? FileManager.default.removeItem(at: other.tmbDirectory) }
         try caption().write(to: track.deletingPathExtension().appendingPathExtension("vtt"))
         let existing = try FileImportService.importFile(from: track)
         defer { try? FileManager.default.removeItem(at: existing.tmbDirectory) }
-        model.library = Library(books: [existing])
+        XCTAssertNotEqual(other.id, existing.id)
+        XCTAssertEqual(other.md5Hash, existing.md5Hash)
+        XCTAssertFalse(TranscriptStore.hasTranscript(of: other))
+        XCTAssertTrue(TranscriptStore.hasTranscript(of: existing))
+        model.library = Library(books: [other, existing])
         let result = try FileImportService.importZip(
-            from: archive, existingHashes: [existing.md5Hash], match: { _ in .heldAudio(existing) }
+            from: archive, existingHashes: [existing.md5Hash], match: { _ in .verified(existing) }
         )
         XCTAssertEqual(result.skippedDuplicates, 1)
         XCTAssertFalse(result.keepsOriginal)
+        if !removedBeforeInsertion {
+            var required: [UUID]?
+            model.importEnded = { _, books in
+                required = books
+                return []
+            }
+            model.completeZIPImport(
+                result, originalURL: archive, folderPath: "", request: ImportRequest(appliesAfterImportingBehavior: false)
+            )
+            XCTAssertEqual(Set(try XCTUnwrap(required)), Set(result.books.map(\.id) + [existing.id]))
+            return
+        }
         model.library.removeBook(id: existing.id)
+        XCTAssertEqual(model.library.books.map(\.id), [other.id])
         try verifyArchiveStays(archive, after: result, in: model)
         let message = try XCTUnwrap(model.errorMessage)
         XCTAssertTrue(message.contains("The original file was kept, because"), message)
@@ -460,7 +610,7 @@ final class PhoneSentFilesTests: XCTestCase {
         var sent = PhoneSentFiles(inbox: inbox)
         sent.handOver(files, copiedTo: [archive], books: [archive], cancellation: ImportCancellation())
         model.importEnded = { sources, books in
-            let originals = sources.compactMap { sent.ended($0, cameIn: books != nil) }
+            let originals = sources.compactMap { sent.ended($0, wholeIn: books) }
             return books == nil ? originals : []
         }
         model.completeZIPImport(
@@ -537,7 +687,7 @@ final class PhoneSentFilesTests: XCTestCase {
         }
         var report: ZipImportResult?
         model.archiveReport = { _, result in report = result }
-        model.importFiles(urls: [archive], askingForPasswords: false)
+        model.importFiles(urls: [archive], passwords: .never)
         waitForQueuedImports(in: model)
         let result = try XCTUnwrap(report)
         XCTAssertEqual(result.books.count, 2)
@@ -813,7 +963,7 @@ final class PhoneSentFilesTests: XCTestCase {
             return []
         }
         model.importFiles(
-            urls: set.map { folder.appendingPathComponent($0) }, askingForPasswords: false, applyingAfterImportingBehavior: false
+            urls: set.map { folder.appendingPathComponent($0) }, passwords: .never, applyingAfterImportingBehavior: false
         )
         XCTAssertTrue(eventually(within: 30) { model.collectionQuestion != nil }, "the archive never asked")
         model.cancelCollectionQuestion()
@@ -899,6 +1049,16 @@ final class PhoneSentFilesTests: XCTestCase {
             PhoneImportWording.alertMessage("", keeping: ["Dune.epub", "Emma.epub"]),
             "The files stay on this iPhone until they are imported or you remove them. Settings lists them under Storage."
         )
+    }
+
+    /// The alert a row of Settings opens says the file's name once: its message begins with it, so its title is the
+    /// heading's words and not the name again. The phone's view is read, since a Mac host can't show it.
+    func testTheAlertFromSettingsSaysTheFilesNameOnce() throws {
+        let file = AppSourceFile.folder.appendingPathComponent("Platform/iOS/Views/Settings/PhoneLibraryStorageRows.swift")
+        let source = try String(contentsOf: file, encoding: .utf8)
+        XCTAssertTrue(source.contains(#"presentAlert("", title: PhoneImportWording.notImportedHeading, keeping: [file.url])"#))
+        XCTAssertFalse(source.contains("title: file.id"), "The title says the name the message begins with")
+        XCTAssertTrue(PhoneImportWording.alertMessage("", keeping: ["Dune.epub"]).hasPrefix("“Dune.epub”"))
     }
 
     // MARK: - Volumes (B281)

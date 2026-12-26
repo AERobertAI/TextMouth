@@ -44,15 +44,17 @@ struct PhoneFolderDeleteQuestion: View {
                     isConfirmingDeleteEverything = true
                 }
             }
+            // A confirmed removal can wait for a conversion to stop. Neither
+            // choice can replace it and no dismissal can cancel it then.
+            .disabled(model.isWorking)
         }
         .voiceOverLands(on: $isQuestionFocused)
-        .phoneSheetEscape { if !isMovingContents { finish(nil) } }
+        .phoneSheetEscape(perform: cancel)
+        .interactiveDismissDisabled(model.isWorking)
         .navigationTitle(model.title)
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
-            PhoneSheetButton(title: PhoneAppWording.cancel) {
-                finish(nil)
-            }
+            PhoneSheetButton(title: PhoneAppWording.cancel, isEnabled: !model.isWorking, action: cancel)
         }
         // The Mac's Move Contents sheet, as a screen of this sheet's own.
         .navigationDestination(isPresented: $isMovingContents) {
@@ -69,11 +71,22 @@ struct PhoneFolderDeleteQuestion: View {
         // be deleted, the library's alert names.
         .alert(wording?.confirmationTitle ?? "", isPresented: $isConfirmingDeleteEverything) {
             Button(RecentlyDeletedWording.remove, role: .destructive) {
-                Task { finish(await model.deleteEverything()) }
+                Task {
+                    // A second answer must not close the first one's sheet.
+                    guard !model.isWorking else { return }
+                    finish(await model.deleteEverything())
+                }
             }
             Button(PhoneAppWording.cancel, role: .cancel) {}
         } message: {
-            Text(model.deleteQuestion(syncIsOn: SyncCenter.shared.status.isOn))
+            Text(model.deleteQuestion(syncIsOn: model.maySendRemovals))
         }
+    }
+
+    /// Cancel, Escape and a scrub all check the current state, even if the
+    /// press reached the sheet before it could redraw its disabled buttons.
+    private func cancel() {
+        guard !model.isWorking, !isMovingContents else { return }
+        finish(nil)
     }
 }

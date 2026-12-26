@@ -38,16 +38,12 @@ enum SyncPlaceholder {
         var book = newBook.book
         let content = newBook.content
         guard BookFolder.isValidLibraryPath(book.folderPath) else { throw Failure.invalidFolderPath }
-        if book.tmbDirectoryName.isEmpty {
-            book.tmbDirectoryName = TextMouthPaths.tmbName(
-                title: book.title, author: book.author, dateAdded: content.dateAdded, bookID: book.id
-            )
-        }
+        book.dateAdded = content.dateAdded
+        if book.tmbDirectoryName.isEmpty { book.tmbDirectoryName = packageName(for: book, in: libraryDirectory) }
         guard FileImportService.isManagedPackageName(book.tmbDirectoryName) else { throw Failure.invalidPackageName }
 
         let package = packageDirectory(of: book, in: libraryDirectory)
         book.nameFile(in: package)
-        book.dateAdded = content.dateAdded
         book.takeFiles(of: content)
         try write(book, holding: content, storeID: storeID, at: package)
         return book
@@ -79,11 +75,7 @@ enum SyncPlaceholder {
     static func makeWebPackage(for book: Book, libraryDirectory: URL = TextMouthPaths.libraryDir) throws -> Book {
         var book = book
         guard BookFolder.isValidLibraryPath(book.folderPath) else { throw Failure.invalidFolderPath }
-        if book.tmbDirectoryName.isEmpty {
-            book.tmbDirectoryName = TextMouthPaths.tmbName(
-                title: book.title, author: book.author, dateAdded: book.dateAdded, bookID: book.id
-            )
-        }
+        if book.tmbDirectoryName.isEmpty { book.tmbDirectoryName = packageName(for: book, in: libraryDirectory) }
         guard FileImportService.isManagedPackageName(book.tmbDirectoryName) else { throw Failure.invalidPackageName }
         let package = packageDirectory(of: book, in: libraryDirectory)
         book.filePath = package.appendingPathComponent(defaultContentName).path
@@ -117,6 +109,22 @@ enum SyncPlaceholder {
         return DatalessFiles.withoutDownloading {
             ([contentFile] + away.map { package.appendingPathComponent($0.path) })
                 .first { !FileManager.default.fileExists(atPath: $0.path) }
+        }
+    }
+
+    /// The name for the package of `book`, which has none here: its usual one, unless Remove from Library Only kept a
+    /// package of that name. That one's files are the listener's, and its marker would take the book out of the library
+    /// again at every launch, so a book that another device brings back gets a package beside it. Its name counts the
+    /// time added a second later for each kept package, so a merge that is made again finds the same name.
+    private static func packageName(for book: Book, in libraryDirectory: URL) -> String {
+        DatalessFiles.withoutDownloading {
+            var row = book
+            var added = book.dateAdded
+            repeat {
+                row.tmbDirectoryName = TextMouthPaths.tmbName(title: book.title, author: book.author, dateAdded: added, bookID: book.id)
+                added += 1
+            } while RemovedFromLibraryMarker.retires(book.id, in: packageDirectory(of: row, in: libraryDirectory))
+            return row.tmbDirectoryName
         }
     }
 

@@ -81,7 +81,7 @@ private struct PhoneLibraryErrorAlert: ViewModifier {
         // Files another app sent that stay here, though not in the library (B274).
         let files = library.errorFiles
         content
-            .alert(library.errorTitle ?? PhoneAppWording.errorTitle, isPresented: $library.showError) {
+            .alert(library.errorTitle ?? PhoneAppWording.errorTitle, isPresented: .droppingRepeats(library, \.showError)) {
                 if files.isEmpty {
                     Button(PhoneAppWording.errorDismiss, role: .cancel) {}
                 } else {

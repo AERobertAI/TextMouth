@@ -1,4 +1,5 @@
 import XCTest
+@testable import TextMouthBase
 @testable import TextMouth
 @testable import TextMouthSearch
 @testable import TextMouthParsers
@@ -103,6 +104,39 @@ final class PhoneBookSearchTests: XCTestCase {
 
         XCTAssertNil(row.location)
         XCTAssertEqual(row.label, "...the ferry left late..., at 50.0 percent of book")
+    }
+
+    /// The marked cache reads just like the unmarked text, including the
+    /// UTF-16 offset after an emoji. Search names the second sentence's
+    /// time, not the paragraph's, on both platforms.
+    func testMarkedTranscriptSearchKeepsSentenceTimesAndWords() throws {
+        let transcript = TranscriptFixtures.transcript([(path: "track.wav", duration: 8_000, sentences: [
+            TranscriptFixtures.sentence("Ticket 🎫.", from: 321, to: 1_500),
+            TranscriptFixtures.sentence("Check here.", from: 2_375, to: 3_500),
+        ])])
+        let audio = [Chapter(title: "Entry", text: String(repeating: " ", count: 80))]
+        let parts = TranscriptTextBuilder.chapters(
+            of: transcript, over: BookContentIndex.build(fromChapters: audio, format: .audio), bookFileName: "track.wav"
+        )
+        let built = try XCTUnwrap(TranscriptTextBuilder.text(of: parts, bookTitle: "Hall", bookAuthor: ""))
+        XCTAssertTrue(built.markdown.contains("<!-- time: 321ms -->"))
+        XCTAssertEqual(built.chapters.map(\.text), ["Entry\n\nTicket 🎫. Check here."])
+        let stamp = TranscriptFixtures.fingerprint()
+        let layer = TranscriptTextBuilder.index(of: built, from: transcript, fingerprint: TextCacheFingerprint(source: stamp, cache: stamp))
+        let text = TranscriptText(chapters: built.chapters, index: layer)
+        let corpus = BookSearchCorpus(
+            chapterTexts: text.chapters.map(\.text), chapterTitles: ["Entry"], headings: [], bookTitle: "Hall",
+            timing: BookSearchTiming.forTranscript(text, audioChapters: audio)
+        )
+        guard case .matches(let matches, _) = try BookSearchEngine.search(query: "Check", useRegex: false, in: corpus) else {
+            return XCTFail("No search results")
+        }
+        let result = try XCTUnwrap(matches.first)
+        XCTAssertEqual(result.characterOffset, "Entry\n\nTicket 🎫. ".utf16.count)
+        XCTAssertEqual(result.time, 2.375)
+        let source = PhoneBookSearchSource(corpus: corpus, totalCharacterCount: layer.totalCharacterCount,
+                                           totalWordCount: layer.totalWordCount, wordsPerMinute: 200)
+        XCTAssertTrue(source.row(for: result).label.hasSuffix(TimeFormatting.spoken(2.375)))
     }
 
     /// A transcript's result reads the exact time it is heard, and shows it.

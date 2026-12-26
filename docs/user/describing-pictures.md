@@ -59,8 +59,9 @@ The Playback tab of Settings (Pictures on the iPhone's Settings page) has three 
   Choose it beside Pictures read, or choose None to turn it off; it follows the Sound Effects switch and volume.
   It is silent for a picture without a description, for a picture glued into a word (such as a drop capital), and whenever Pictures read silences the description.
 - Description instructions: a line of your own words for the language model, such as which details matter to you.
-  It holds 500 characters, says "Characters: 120 of 500" as you type, and announces when it is full.
-  Reset removes it.
+  It holds 500 characters, and the line under it counts them, as in "Characters: 120 of 500".
+  If you type or paste more, TextMouth keeps the first 500 and VoiceOver says "Characters: 500 of 500".
+  Reset to Default removes it.
   It adds to TextMouth's own rules and never replaces them, and a description still says only what was found.
   In languages other than English no model sentence is written, so it does nothing there.
 
@@ -76,8 +77,8 @@ A picture with no description, or whose description is only its file's name, rea
 One marked decorative, or a file shown three times or more in the book, is silent.
 The note shows in the text view, search, braille, and text exports, and is spoken under "Descriptions, including the computer's".
 Book Information has a Pictures row on both the Mac and the iPhone, as in "Pictures: 12, 3 without a description" or "12, none without a description", leaving out decoration and ornaments.
-KFX books, rich text folders (.rtfd), SVG pictures in EPUBs, and charts in Apple's iWork documents stay silent for undescribed pictures, and spreadsheets read no pictures at all.
-A FictionBook already in the library stays silent until Redo Text Extraction, and an ornament in a flat OpenDocument file (.fodt, .fodp) is noted every time.
+Markdown files, KFX books, SVG pictures in EPUBs, and charts in Apple's iWork documents stay silent for undescribed pictures, and spreadsheets read no pictures at all.
+A FictionBook or web archive that was in the library before 0.6.13 stays silent until Redo Text Extraction, and an ornament in a flat OpenDocument file (.fodt, .fodp) is noted every time.
 
 ## Editing a description
 <!-- id: describe-pictures-edit; keys: Edit Text, edited description, picture marker; src: TextMouth/Parsers/MarkdownPictureMarker.swift, TextMouth/Services/Pictures/PictureDescriptionStore.swift -->

@@ -489,6 +489,10 @@ final class TranscriptSearchTests: XCTestCase {
         let pier = try matches("pier", in: corpus)
         let ferry = try matches("ferry", in: corpus)
 
+        // The paragraph starts at zero, but the second sentence keeps
+        // its own finer time. The next chapter's marker is not searchable.
+        XCTAssertTrue(try matches("3000ms", in: corpus).isEmpty)
+        XCTAssertTrue(try matches("time:", in: corpus).isEmpty)
         XCTAssertEqual(pier.map(\.chapterIndex), [0])
         XCTAssertEqual(try XCTUnwrap(pier.first?.time), 1.5, accuracy: 0.001)
         XCTAssertEqual(ferry.map(\.chapterIndex), [1])

@@ -232,9 +232,9 @@ extension AudioEditRenderingTests {
                 // A book AVFoundation can't decode is asked only not to end the app.
                 guard book.decodes else { continue }
                 // A compressed export, with its priming and padding, lasts a
-                // few frames more or less than the cut; a PCM one is exact.
+                // few frames more or less than the cut; PCM and FLAC are exact.
                 let samples = try AudioTestFixtures.floatSamples(of: output)
-                let slack = format.isPCM ? 0 : 4_000
+                let slack = format.isPCM || format == .flac ? 0 : 4_000
                 if abs(samples.count - 16_000) > slack {
                     problems.append("\(book) as \(format): lasts \(samples.count) frames, not 16,000")
                 }

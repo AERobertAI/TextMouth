@@ -9,7 +9,7 @@ Part of [TextMouth's documentation](../../README.md).
 - The iPhone's Library lists folders and books by the view you choose, and each row's commands are on VoiceOver's Actions rotor and in its context menu, one row at a time.
 - At the Reading List, the row after Library view is Reading List Options, whose value is the choice of When a book ends, as in "Reading List Options, Play the book below".
   It opens a sheet with the list's three choices in the Mac's words (see [The options above the list](library-reading-list.md#the-options-above-the-list)): When a book ends, as three rows with the one in force read as selected, then the switches Skip finished books and Remove books when finished.
-  The last two switches give the list [a voice, speed, and pitch of its own](own-voice-and-speed.md).
+  Below those, two more switches give the list [a voice, speed, and pitch of its own](own-voice-and-speed.md).
   Each choice is saved as you make it, the sheet stays until Done, and VoiceOver's focus returns to Reading List Options.
   The choice to keep the list's books downloaded is in Settings (see [Syncing on the iPhone](syncing-on-iphone.md)).
 - Open a folder and choose the first button on the bottom bar, "Folder settings for …", or choose Folder Settings, the first action on the folder's row.
@@ -62,7 +62,7 @@ Choose what the window lists in the View pop-up, a pop-up button above the list.
 Its visible label is "View", and VoiceOver calls it "Library view", reading its value first, as in "Unopened, Library view, pop-up button"; a braille display shows the value and the label.
 Choosing an item says nothing more than VoiceOver's own reading of the item.
 The pop-up is no wider than 320 points, so a long name never makes the window's content wider than the window.
-TextMouth ships six views: Folders, All Items, Unopened, Recently Opened, Reading List, and Feeds; you arrange them, hide them, and make views of your own in the Library tab of Settings (see [Settings](settings-library.md)).
+TextMouth ships six views: Folders, All Items, Unopened, Recently Opened, Reading List, and Feeds; you arrange them, hide them, and make views of your own in the Library tab of Settings (see [Settings: the Library tab](settings-library.md)).
 
 ### Which views the pop-up offers
 <!-- id: which-views-pop-up-offers; keys: Always, When Applicable, hidden view, Library tab, view order; src: TextMouth/Models/LibraryViewDefinition.swift, TextMouth/Models/LibraryViewDefinitionList.swift, TextMouth/ViewModels/LibraryViewModel+Views.swift, TextMouth/Models/LibraryViewsSettingsWording.swift -->
@@ -116,9 +116,9 @@ Opening a feed's row there opens the feed's folder, in Folders, as it does in th
 
 A view of your own, or a built-in view you changed, lists what its conditions find.
 Its window title is "Library: Unread EPUBs (Date Added Descending)", the view's name and the sort shown; a view that lists only feeds is named alone, as Feeds is.
-A view without a Books section that lists nothing, such as Feeds, a view of your own, or a built-in view you changed to list feeds alone, shows one row, "Nothing matches this view now."
-The summary bar and Speak Info count the rows the view lists, as in "23 books, 2 feeds" or "5 episodes".
-The shipped views look as they always have, and a shipped view with nothing to list shows no such row.
+When Feeds, a view of your own, or a built-in view you changed to list feeds alone lists nothing, it shows one row, "Nothing matches this view now."
+Any other view with nothing to list shows no such row.
+The summary line counts what the view lists, as in "23 books, 2 feeds" or "5 episodes".
 
 ### Go to View
 <!-- id: go-view; keys: Command-1, Go to View 1, goToView, Library menu, number keys; src: TextMouth/Models/KeyboardShortcut.swift, TextMouth/Models/LibraryViewPickerWording.swift, TextMouth/ViewModels/LibraryViewModel+Views.swift, TextMouth/App/MenuCommands.swift -->
@@ -140,7 +140,7 @@ Each folder and view keeps its own sort, except the Reading List (your order) an
 Unopened starts with date added, newest first, or No Folder's sort if it wasn't manual order.
 A checkmark marks the field in the Sort menu; choosing it again keeps the sort and says it, as in "Sorted by Title, ascending".
 Sort Descending or Sort Ascending reverses the order and is dimmed in manual order.
-Whether leading articles count in the Title and Series sorts, and in title ties, is set by Leading articles in Settings (see [Settings](settings-library.md)); by default they count, so The Hobbit sorts under T.
+Whether leading articles count in the Title and Series sorts, and in title ties, is set by Leading articles in Settings (see [Settings: the Library tab](settings-library.md)); by default they count, so The Hobbit sorts under T.
 
 ## Where a book's author comes from
 <!-- id: where-book-author-comes-from; keys: creator, Unknown author, EPUB metadata, contributor, Book Info; src: TextMouth/Parsers/EPUBParser.swift, TextMouth/Services/FileImportService.swift, TextMouth/Models/BookInfo.swift -->
@@ -202,7 +202,7 @@ Destination folder: Reports/Q3."; once they close, Return presses Move again and
 ### Episodes and articles
 <!-- id: episodes-articles; keys: feed items, Move to Library, feed folder, stay in feeds; src: TextMouth/ViewModels/LibraryViewModel+BookOperations.swift, TextMouth/ViewModels/LibraryViewModel+MoveToLibrary.swift, TextMouth/ViewModels/LibraryViewModel+FeedItemMove.swift -->
 
-Episodes and articles stay in their feeds' folders: their rows offer no Move to Folder… (Move to Library…, on a downloaded one's row, makes it a book of the library's own; see [Podcasts and article feeds](feed-commands.md)).
+Episodes and articles stay in their feeds' folders: their rows offer no Move to Folder… (Move to Library…, on a downloaded one's row, makes it a book of the library's own; see [Feed, episode, and article commands](feed-commands.md)).
 With only episodes and articles selected, the Library menu's Move to Folder… (Shift-Command-M) and the edit bar's Move open no Move dialog, while a selection holding books too moves only its books.
 Either way VoiceOver says which stayed, a moment after the dialog has closed when there is one, as in "Left “Ep.
 368” where it is: episodes and articles stay in their feeds; Move to Library… makes one a book of your library."
@@ -210,7 +210,7 @@ Either way VoiceOver says which stayed, a moment after the dialog has closed whe
 ### When a move fails
 <!-- id: when-move-fails; keys: move failed, sheet stays open, Delete Folder, Move Contents, rename; src: TextMouth/Views/Library/LibrarySheetViews.swift, TextMouth/ViewModels/LibraryViewModel+FolderManagement.swift, TextMouth/Models/FolderOperationConflict.swift, TextMouth/Services/FileImportService.swift -->
 
-A move, a folder's rename or move, or Delete Folder's Move Contents that fails keeps its sheet open with the reason, which VoiceOver hears once, and trying again clears that reason until the new attempt answers.
+A move, a folder's rename or move, or Delete Folder's Move Contents Out that fails keeps its sheet open with the reason, which VoiceOver hears once, and trying again clears that reason until the new attempt answers.
 
 If TextMouth ends in the middle of a folder move, as when iOS ends the iPhone's app, the next launch finds each book's files where the move put them, so no book is listed without them, and Rebuild Directory does the same.
 A book's reading place saved during the move comes back with it.
@@ -219,23 +219,23 @@ Deleting a book while its files are moving is refused, saying that books are bei
 ## Book Info and Command-I
 <!-- id: book-info-command-i; keys: Info sheet, title and author, metadata editor, showBookInfo; src: TextMouth/Views/Library/LibrarySheetViews.swift, TextMouth/Models/LibraryInfoWording.swift, TextMouth/Views/Library/LibraryBookInfoLoader.swift, TextMouth/Models/KeyboardShortcut.swift -->
 
-Book Info, in a book's context menu, edits a book's details (see [Book Information](book-information.md)); an EPUB or audiobook opens its own metadata editor, and a feed item opens read-only (see [Podcasts and article feeds](feed-commands.md)).
+Book Info, in a book's context menu, edits a book's details (see [Book Information](book-information.md)); an EPUB or audiobook opens its own metadata editor, and a feed item opens read-only (see [Feed, episode, and article commands](feed-commands.md)).
 Save waits for a title of more than spaces, and drops the spaces typed around the title or the author.
 
 ### The Braille Code row
 <!-- id: braille-code-row; keys: braille table, braille language, bookInfoLabel, mac: table name; src: TextMouth/Models/LibraryInfoWording.swift, TextMouth/Views/Library/LibrarySheetViews.swift, TextMouth/Parsers/BrailleTableCatalog.swift -->
 
-A braille book's sheet, under the heading Book Information, has the same fields and one more row, "Braille Code", after Format, which names the code the book was imported with, such as "Unified English Braille, contracted (Grade 2)".
-VoiceOver reads it as "Braille Code, Unified English Braille, contracted (Grade 2)".
+A braille book's Book Information sheet has one more row, "Braille Code", after Format, which names the code the book is read in, such as "Unified English Braille, contracted (Grade 2)".
+It is a pop-up button that reads the book again in another code (see [Braille Code](book-information.md#braille-code)).
 A book read with one of this Mac's tables (see [Settings](settings.md)) has its language after the code, as in "French braille, contracted (Grade 2), in French", or, for a table that states no contraction, "Italian braille, in Italian"; Speak Full Info says the same words after "Braille code: ".
 A book an iPhone read with a table of that kind, whose stored name has no "mac:" in front, is named the same way.
 When this Mac no longer has the table, the row gives the table's stored name instead, as in "mac:fr-bfu-g2.ctb".
-A book read with a table that only writes braille (see Tables that only write braille, in [Settings](settings-braille.md)) is named the same way and keeps working.
+A book read with a table that only writes braille (see [Tables that only write braille](settings-braille.md#tables-that-only-write-braille)) is named the same way and keeps working.
 
 ### The Text Encoding row
 <!-- id: text-encoding-row; keys: character encoding, charset, bookInfoLabel; src: TextMouth/Models/LibraryInfoWording.swift, TextMouth/Views/Library/LibrarySheetViews.swift, TextMouth/ViewModels/TextEncodingChoiceModel.swift -->
 
-A plain text, Markdown, or HTML book you added from a file has one more row in its Book Information sheet, "Text Encoding", after Format.
+A plain text, Markdown, HTML, CSV, TSV, WebVTT, SubRip, or LRC book you added from a file has one more row in its Book Information sheet, "Text Encoding", after Format.
 It is a pop-up button that names the encoding the book's file is read in and reads the file again in another when you choose one (see Text Encoding, in [Book Information](book-information.md#text-encoding)).
 
 ### Command-I
@@ -267,7 +267,7 @@ These commands aren't among the row's actions in VoiceOver's Actions menu.
 A summary line gives each location's book count and its listening time remaining at the current speed, and, in a library in the cloud, how many of its books are in the cloud and how many are kept on this Mac.
 The count never counts a feed's episodes and articles as books: where the Feeds section lists feeds, it names them beside the books, as in "743 books, 2 feeds", or "2 feeds" where there is no book.
 In Recently Opened and the Reading List, which list episodes and articles beside books, it counts each kind, as in "9 books, 1 article", as the list's heading does, "Books (9), Articles (1)".
-And in a feed's folder it counts the feed's episodes instead (see Feeds in the library, under [Podcasts and article feeds](feeds.md)).
+And in a feed's folder it counts the feed's episodes instead (see [Feeds in the library](feeds.md#feeds-in-the-library)).
 VoiceOver hears the same words entering a folder, as in "Library, 743 books, 2 feeds", and in a folder's row, as in "Podcasts, 3 books, 2 feeds".
 Storage settings' Library Statistics, on the Mac and the iPhone, count the books, then the feeds, where there are any, the folders, and the books kept in packages, and Use This Library's confirmation counts the library in use the same way.
 
@@ -287,7 +287,7 @@ The toolbar's buttons for adding and for settings:
 - Between New Folder and the Sort menu, a folder of the Folders view has Feed Settings or Folder Settings, and the Reading List has Reading List Settings.
   The top of the library and the other views have none of them.
   A feed's folder, the folder that lists the feed's episodes or articles, gets Feed Settings, even when it also holds books of your own; any other folder gets Folder Settings.
-  - Feed Settings opens the feed's Feed Info, the sheet that Command-I opens on the feed's row (see [Podcasts and article feeds](feed-commands.md)).
+  - Feed Settings opens the feed's Feed Info, the sheet that Command-I opens on the feed's row (see [Feed, episode, and article commands](feed-commands.md)).
     VoiceOver calls the button "Feed settings for" and the feed's title, as in "Feed settings for Planet Money", and its hint is "Opens the feed's settings: where its downloads go, what it lists and downloads, and what happens when an episode ends".
   - Folder Settings opens the Folder Settings sheet (below).
     VoiceOver calls the button "Folder settings for" and the folder's name, as in "Folder settings for Classics", and its hint is "Opens the folder's settings: what it holds, and what happens when one of its books ends".
@@ -318,7 +318,7 @@ On the Mac, the Folder Settings sheet shows a plain folder's facts and how liste
   Its hint then is "Available only while this folder's books go on to another book when one ends", and it keeps its choice for when they do.
   A dimmed choice is not in effect: Next in Folder and Previous in Folder then follow the global setting.
   The checkbox "Skip finished books", checked unless you clear it, has the hint "Applies when listening goes on to another book".
-  What they do is under When a book ends, including Where the next book opens, in [Reader windows](reader-book-end.md).
+  What they do is under [When a book ends](reader-book-end.md#when-a-book-ends) and [Where the next book opens](reader-book-end.md#where-the-next-book-opens).
   These three apply to the books directly in the folder, never to those in the folders inside it.
 - Two checkboxes after them give the folder [a voice, speed, and pitch of its own](own-voice-and-speed.md), which count in the folders inside it too.
 - Done closes the sheet, and so do Return and Escape, since nothing in the sheet takes typing.
@@ -332,13 +332,14 @@ A Retry pressed while TextMouth moves its data directory, edits a folder, or reb
 Quitting while something is unsaved asks first.
 
 ## Deleting a book or a folder
-<!-- id: deleting-book-or-folder; keys: Delete Folder, Delete Everything, shared files, Remove from Library Only, Removal Behavior, Trash; src: TextMouth/ViewModels/LibraryViewModel+FolderManagement.swift, TextMouth/ViewModels/LibraryViewModel+BookOperations.swift, TextMouth/Phone/PhoneLibraryEdit.swift, TextMouth/Models/RemovalWording.swift -->
+<!-- id: deleting-book-or-folder; keys: shared files, Trash; src: TextMouth/ViewModels/LibraryViewModel+FolderManagement.swift, TextMouth/ViewModels/LibraryViewModel+BookOperations.swift, TextMouth/Phone/PhoneLibraryEdit.swift, TextMouth/Models/RemovalWording.swift -->
 
-- Delete Everything under Delete Folder… on the Mac deletes the folder's books as Removal Behavior says.
+- On the Mac, Delete Folder… offers Move Everything to Trash, or Delete Everything Permanently, as Removal Behavior says.
   Anything else in the folder goes to the Trash, even while books are deleted permanently: a book you took out with Remove from Library Only, or a file you put there in Finder.
 - Two books in your library can use the same files, after a library was put together from copies.
   Deleting either is refused on both apps: "Another book in your library uses the same files, so they were not deleted."
-  On the Mac, Remove from Library Only still takes one of them off the list.
+  On the Mac, Remove from Library Only takes one of them off the list; the files and the other book stay.
+- A removal [keeps to what its question said](settings-storage.md#when-something-changes-before-a-removal).
 
 ### Removing a book that is in use
 <!-- id: removing-book-in-use; keys: open window, playing, conversion, unsaved audio edits, audio editor, transcription, export; src: TextMouth/ViewModels/LibraryViewModel+RemovalPreparation.swift, TextMouth/Platform/macOS/App/BookWindows.swift, TextMouth/Models/RemovalWording.swift -->
@@ -352,7 +353,7 @@ It also stops the conversion of the book's audio.
   Cancel there keeps every book you were removing.
 - A book being transcribed or exported stays, and so does one the audio editor is recording into or working on.
   An alert says why, without asking first, and to try again when that ends.
-  On the iPhone, a book open in the audio editor or in Edit Text stays too.
+  On the iPhone, a book open in the audio editor, Edit Text, or Edit Manifest stays too.
 
 ## When a folder is deleted or renamed in another window
 <!-- id: when-folder-deleted-renamed-another; keys: nearest folder, folder renamed, folder moved, index recovery, deleted folder; src: TextMouth/Views/Library/LibraryView.swift, TextMouth/ViewModels/LibraryViewModel+IndexRecovery.swift, TextMouth/ViewModels/LibraryViewModel+FolderManagement.swift -->

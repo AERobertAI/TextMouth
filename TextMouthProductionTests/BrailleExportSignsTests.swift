@@ -264,6 +264,129 @@ final class BrailleExportSignsTests: XCTestCase {
         XCTAssertEqual(try BrailleTranslator.translate(braille, table: welsh, direction: .brailleToPrint, workingIn: work), print)
     }
 
+    // MARK: - Eight Dots
+
+    /// Asserts that `table` writes each sample's print as its cells.
+    private func assertCells(
+        _ samples: [(print: String, cells: String)], _ table: String, file: StaticString = #filePath, line: UInt = #line
+    ) throws {
+        let cells = try BrailleTranslator.translate(samples.map(\.print), table: table, direction: .printToBraille, workingIn: work)
+        XCTAssertEqual(cells, samples.map(\.cells), table, file: file, line: line)
+    }
+
+    /// The marks of print, wherever they stand, are written in six dots with every table of the app's own pack but five, for
+    /// which no six-dot cell is known: one such cell fails the export of a whole book.
+    func testOnlyFiveTablesWriteAMarkInEightDots() throws {
+        let marks = "!\"#$%&'()*+,-./:;<=>?@[]^_`{|}~\u{A1}\u{A7}\u{AB}\u{B0}\u{B7}\u{B9}\u{BB}\u{BF}\u{D7}"
+            + "\u{2010}\u{2011}\u{2013}\u{2014}\u{2018}\u{2019}\u{201A}\u{201C}\u{201D}\u{201E}\u{2020}\u{2022}\u{2026}\u{2032}"
+            + "\u{2039}\u{203A}\u{20AC}\u{2610}\u{1F642}"
+        let prints = marks.flatMap { mark in ["\(mark)", "a\(mark)b", "a \(mark) b", "1\(mark)", "\(mark)1", "(\(mark))", "a\(mark)\u{2013}b"] }
+        let tables = BrailleTableCatalog.bundledAll.map(\.id)
+        let found = try tables.filter { table in
+            try BrailleTranslator.translate(prints, table: table, direction: .printToBraille, workingIn: work)
+                .contains { BrailleCells.firstEightDotCell(in: $0) != nil }
+        }
+        let known = ["fa-ir-g1.utb", "gez.tbl", "zh-hk.ctb", "zh-tw.ctb", "zh_CHN.tbl"]
+        XCTAssertEqual(Set(found), Set(known).intersection(tables))
+    }
+
+    #if os(iOS)
+    /// Greek's table has six-dot cells for a bracket or a quotation mark that opens or closes a word, and had eight dots for any
+    /// other, so that no book with "f(x)" or "(...)" was exported. macOS's table doesn't load in TextMouth.
+    func testGreekMarksThatOpenOrCloseNoWord() throws {
+        try assertCells(
+            [
+                ("(α)", "⠶⠁⠶"), ("f(x)", "⠰⠋⠶⠰⠭⠶"), ("μαθητής(τρια)", "⠍⠁⠹⠜⠞⠐⠜⠎⠶⠞⠗⠊⠁⠶"), ("(%)", "⠶⠈⠴⠶"), ("(...)", "⠶⠲⠲⠲⠶"),
+                ("«α»", "⠦⠁⠴"), ("« α »", "⠦⠀⠁⠀⠴"), ("[α]", "⠷⠁⠾"), ("[...]", "⠷⠲⠲⠲⠾"), ("{α}", "⠯⠁⠽"), ("α{β}", "⠁⠯⠃⠽"),
+                ("\"α\"", "⠠⠦⠁⠴⠄"), ("\"...α\"", "⠠⠦⠲⠲⠲⠁⠴⠄"), ("(\"€5\")", "⠶⠠⠦⠈⠑⠼⠑⠴⠄⠶"),
+            ], "el.ctb"
+        )
+    }
+
+    /// el.ctb's prepunc and postpunc signs for a double quote, as in "α". A symbol with
+    /// no letter or punctuation class used to get two closing signs, or the pair reversed.
+    func testGreekQuotesAroundASymbolOpenAndClose() throws {
+        try assertCells(
+            [
+                ("\"+\"", "⠠⠦⠬⠴⠄"), ("\"☐\"!", "⠠⠦⠄⡳⠰⠭⠃⠋⠁⠚⠄⠴⠄⠖"),
+                ("(\" δ \")", "⠶⠠⠦⠀⠙⠀⠴⠄⠶"), ("\"(\" και \"+\"", "⠠⠦⠶⠴⠄⠀⠅⠣⠀⠠⠦⠬⠴⠄"),
+            ], "el.ctb"
+        )
+    }
+
+    /// Greek's question mark, semicolon, dash and curled quotation marks as books type them were written as codes: "Τι;" ended
+    /// in '\x003b', cell for cell.
+    func testGreekMarksAsBooksTypeThem() throws {
+        try assertCells(
+            [("τι;", "⠞⠊⠢"), ("α\u{B7} β", "⠁⠆⠀⠃"), ("— α — β", "⠠⠤⠀⠁⠀⠠⠤⠀⠃"), ("α – β", "⠁⠀⠠⠤⠀⠃"), ("\u{201C}α;\u{201D}", "⠠⠦⠁⠢⠴⠄")], "el.ctb"
+        )
+    }
+    #endif
+
+    /// en-gb-g1.utb spells out "com" after a hyphen. With the nonbreaking hyphen
+    /// the reader used to lose all three letters, reading "e − merce" (B316).
+    func testBritishNonbreakingHyphenKeepsComInTheWord() throws {
+        let table = try tableOfThisDevice(british)
+        let words = ["e-commerce", "non-commercial", "self-composed"]
+        let firm = words.map { $0.replacingOccurrences(of: "-", with: "\u{2011}") }
+        let cells = try BrailleTranslator.translate(firm, table: table, direction: .printToBraille, workingIn: work)
+        XCTAssertEqual(cells, try BrailleTranslator.translate(words, table: table, direction: .printToBraille, workingIn: work))
+        XCTAssertEqual(try BrailleTranslator.translate(cells, table: table, direction: .brailleToPrint, workingIn: work), words)
+    }
+
+    /// The capitals of Bashkir's own letters are written as the small ones, as its table writes all others, and Hungarian's "ź" as
+    /// its "ž". With eight dots for them, a book with one of them wasn't exported (B316).
+    func testLettersThatATableHadInEightDots() throws {
+        let bashkir = try tableOfThisDevice("ba.utb"), own = "ӘӨҠҒҪҘҺҮҢ"
+        let cells = try BrailleTranslator.translate(
+            [own, own.lowercased(), "Һәм Өфө", "БАШҠОРТ", "5 Ҡ"], table: bashkir, direction: .printToBraille, workingIn: work
+        )
+        XCTAssertEqual(cells, ["⠜⠣⠩⠻⠌⠬⠧⠽⠹", "⠜⠣⠩⠻⠌⠬⠧⠽⠹", "⠧⠜⠍⠀⠣⠋⠣", "⠃⠁⠱⠩⠕⠗⠞", "⠼⠑⠀⠩"])
+        try assertCells(
+            [("Łódź", "⠇⠪⠙⠣"), ("Łódź–Warszawa", "⠇⠪⠙⠣⠤⠤⠺⠁⠗⠱⠁⠺⠁"), ("\u{2512}\u{2571}", "⠶⠢")], tableOfThisDevice("hu-hu-g2.ctb")
+        )
+    }
+
+    /// The other tables with eight dots for a mark in some places, or everywhere: Hungarian's "’" that closes no word, Hebrew's
+    /// "[" that opens none, the hyphen at which no line ends, Swedish's "«", and Norwegian's "¹".
+    func testMarksOfOtherLanguagesInSixDots() throws {
+        try assertCells([("O’Neill", "⠕⠠⠄⠝⠑⠊⠇⠇"), ("a „ b", "⠁⠀⠦⠀⠃"), ("a[–b]", "⠁⠨⠮⠤⠤⠃⠨⠵"), ("a’–b", "⠁⠠⠄⠤⠤⠃")], tableOfThisDevice("hu-hu-g2.ctb"))
+        try assertCells([("[...]", "⠠⠶⠨⠨⠨⠶⠄"), ("אב[גד]", "⠁⠧⠠⠶⠛⠙⠶⠄")], tableOfThisDevice("he-IL.utb"))
+        try assertCells([("10\u{2011}letnica", "⠼⠁⠚⠤⠇⠑⠞⠝⠊⠉⠁")], tableOfThisDevice("sl.tbl"))
+        try assertCells([("a\u{2011}b", "⠁⠤⠃")], tableOfThisDevice("ckb.tbl"))
+        try assertCells([("well\u{2011}known", "⠺⠑⠇⠇⠤⠐⠅⠝")], tableOfThisDevice(british))
+        try assertCells([("«Hej», ‹du›", "⠰⠠⠓⠑⠚⠶⠃⠂⠀⠐⠙⠥⠐")], tableOfThisDevice("sv-g1.ctb"))
+        try assertCells([("ord¹", "⠕⠗⠙⠨⠼⠁"), ("1¹", "⠼⠁⠨⠁")], tableOfThisDevice("no-no-g1.ctb"))
+    }
+
+    /// Liblouis 3.39 with only the eight-dot undefined rule omitted. The apostrophe around the code is
+    /// dot 3 in lt-6dot.utb and dot 5 in sv-6common.uti. Swedish also signs an isolated a and b, as
+    /// lou_translate does with the unchanged table, but leaves the pairs ab and cd unmarked.
+    func testACharacterTheTableDoesNotKnowIsWrittenAsItsCode() throws {
+        for (name, quote, a, b) in [("lt-6dot.utb", "⠄", "⠁", "⠃"), ("sv-g1.ctb", "⠐", "⠒⠁", "⠒⠃")] {
+            let box = quote + "⡳⠭⠃⠋⠁⠚" + quote
+            let faces = "\(quote)⡳⠽⠁⠋⠋⠙⠃\(quote)\(quote)⡳⠽⠁⠋⠋⠙⠉\(quote)"
+            try assertCells(
+                [("a\u{2610}b", a + box + b), ("ab\u{2610}cd", "⠁⠃" + box + "⠉⠙"), ("\u{1F642}\u{1F643}", faces)],
+                tableOfThisDevice(name)
+            )
+        }
+        // lt-6dot.utb explicitly gives the replacement character the very same eight-dot sign.
+        try assertCells([("\u{FFFD}", "⠄⡳⠭⠋⠋⠋⠙⠄")], tableOfThisDevice("lt-6dot.utb"))
+    }
+
+    /// Every other table that includes sv-6common.uti uses its punctuation too. The longest escape
+    /// is liblouis 3.39's '\z0010fffd' with that file's undefined rule omitted.
+    func testSwedishEscapePunctuationInEveryTableThatUsesIt() throws {
+        var tables = ["sv-g0.utb", "sv-g1.ctb", "sv-g2.ctb"]
+        #if os(iOS)
+        tables += ["ovd-6g0.utb", "smi-6g0.utb", "sv-6g0d.utb", "sv-6g0p.utb", "sv-6g1d.ctb", "sv-6g2d.ctb"]
+        #endif
+        for name in tables {
+            try assertCells([("\u{10FFFD}", "⠐⡳⠵⠚⠚⠁⠚⠋⠋⠋⠙⠐")], tableOfThisDevice(name))
+        }
+    }
+
     // MARK: - Raised and Lowered Figures
 
     /// UEB puts ⠰⠔ before a superscript and ⠰⠢ before a subscript, and the grouping signs round one that is no single number or
@@ -372,6 +495,21 @@ final class BrailleExportSignsTests: XCTestCase {
                 ("aftereffects", "AFT]E6ECTS"), ("befriended", "2FRI5D$"), ("blinding", "BL9D+"), ("blindingly", "BL9D+LY"),
                 ("unfriended", "UNFRI5D$"), ("drafter", "DRAFT]"), ("rafters", "RAFT]S"), ("lacrosse", "LACROSSE"),
                 ("muchacho", "MU*A*O"), ("furbelow", "FURBEL["), ("mustard", "MU/>D"), ("shoulder", "%\\LD]"),
+            ], british
+        )
+    }
+
+    /// The rule book's own list of words, Appendix III, against which the additions are measured: "acrosses" and "perhapses" are
+    /// spelled out, since `ACRES` is "acres", and so is the name "Goodge"; "musty", "suchlike", and "somesuch" are not. Each is
+    /// read back, as "afterword" is, which came back as "afword" (B282).
+    func testBritishShortformsFollowTheRuleBooksList() throws {
+        try skipWithoutBritishTables()
+        try assertWrites(
+            [
+                ("acrosses", "ACROSSES"), ("perhapses", "P]HAPSES"), ("Goodge", ",GOODGE"), ("Livingood", ",LIV9GD"), ("Hapgood", ",HAPGD"),
+                ("Osgood", ",OSGD"), ("belittle", "2LL"), ("belittled", "2LLD"), ("befriends", "2FRS"), ("befriended", "2FRI5D$"),
+                ("musts", "M/S"), ("musty", "M/Y"), ("mustiness", "M/I;S"), ("mustang", "MU/ANG"), ("muster", "MU/]"),
+                ("suchlike", "S*LIKE"), ("somesuch", "\"SS*"), ("nonesuch", "N\"OS*"), ("Afterword", ",AF^W"), ("colourblind", "COL\\RBL"),
             ], british
         )
     }

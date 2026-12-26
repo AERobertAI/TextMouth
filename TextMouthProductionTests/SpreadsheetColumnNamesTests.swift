@@ -58,13 +58,14 @@ final class SpreadsheetColumnNamesTests: CloudMaintenanceTestCase {
 
     /// An Excel file of the three sheets, each holding `rows`, in place of
     /// whatever is at `url`.
-    private func writeWorkbook(of rows: [[String]], to url: URL) throws {
+    private func writeWorkbook(of rows: [[String]], to url: URL, withHeader: Bool = false) throws {
         let elements = rows.enumerated().map { index, texts -> String in
             let number = index + 1
             let cells = zip(["A", "B", "C"], texts).filter { !$0.1.isEmpty }.map { xlsxText("\($0.0)\(number)", $0.1) }
             return "<row r=\"\(number)\">\(cells.joined())</row>"
         }
-        let sheets = ["Shed", "Attic", "Loft"].map { XLSXTestSheet(name: $0, rows: elements.joined()) }
+        let printed = withHeader ? "<headerFooter><oddHeader>Storage</oddHeader></headerFooter>" : ""
+        let sheets = ["Shed", "Attic", "Loft"].map { XLSXTestSheet(name: $0, rows: elements.joined(), after: printed) }
         let package = try makeSheetPackage(named: "Goods.xlsx", parts: xlsxParts(sheets: sheets))
         try Data(contentsOf: package).write(to: url)
     }
@@ -72,8 +73,10 @@ final class SpreadsheetColumnNamesTests: CloudMaintenanceTestCase {
     /// The workbook in a package of its own in this test's folder, recorded
     /// as read in `reading`, nil as every spreadsheet was before the switch,
     /// with its text cache committed.
-    private func makeWorkbook(reading: TableReading? = nil, hash: String = UUID().uuidString) throws -> Book {
-        var book = try makeSpreadsheet("Goods") { try writeWorkbook(of: Self.goods, to: $0) }
+    private func makeWorkbook(reading: TableReading? = nil, hash: String = UUID().uuidString, withHeader: Bool = false) throws -> Book {
+        var book = try makePackagedFile("Goods", format: .spreadsheet, fileExtension: "xlsx") {
+            try writeWorkbook(of: Self.goods, to: $0, withHeader: withHeader)
+        }
         book.md5Hash = hash
         book.tableReading = reading
         return try commitCache(of: book)
@@ -172,6 +175,96 @@ final class SpreadsheetColumnNamesTests: CloudMaintenanceTestCase {
 
     // MARK: - Reading a Book Again
 
+    /// The document setting changes only printed margins. With the margin
+    /// present the column switch still carries repeated words by their cells.
+    /// Turning both back restores the original bytes, places and notes.
+    func testPrintedHeadersAndColumnNamesKeepTheirOwnPlaces() async throws {
+        let store = makeSandboxedPreferences("print-columns")
+        let places = try spots()
+        let book = try saving(places, in: .commas, wordless: 4, on: makeWorkbook(withHeader: true))
+        let model = makeModel(with: [book])
+        let file = MarkdownCacheService.cacheURL(for: book)
+        let original = try Data(contentsOf: file)
+        DocumentPreferences.readsHeadersAndFooters.write(true, to: store)
+        model.followDocumentSwitches(in: store, atLaunch: true)
+        await model.documentSwitchesPass?.value
+
+        let added = "Header: Storage\n\n"
+        for reading in [TableReading.columnNames, .commas] {
+            SpreadsheetPreferences.namesColumns.write(reading == .columnNames, to: store)
+            model.followColumnNamesSwitch(in: store, atLaunch: true)
+            await model.columnNamesPass?.value
+            let row = try XCTUnwrap(model.bookByID(book.id))
+            let text = Self.text(reading).replacingOccurrences(of: "Shed\n\n", with: "Shed\n\n" + added)
+            XCTAssertEqual(try MarkdownCacheService.loadFromCache(for: row).chapters.map(\.text), [text])
+            XCTAssertEqual(row.marginReading, .headersAndFooters)
+            XCTAssertEqual(row.tableReading, reading)
+            let offsets = places.compactMap { $0[reading] }.map { $0 + added.utf16.count }
+            XCTAssertEqual(row.readingPosition?.characterOffset, offsets.first)
+            XCTAssertEqual(row.bookmarks.map(\.characterOffset), Array(offsets.dropFirst()))
+            XCTAssertEqual(row.bookmarks.map(\.label), book.bookmarks.map(\.label))
+        }
+        DocumentPreferences.readsHeadersAndFooters.write(false, to: store)
+        model.followDocumentSwitches(in: store, atLaunch: true)
+        await model.documentSwitchesPass?.value
+        XCTAssertEqual(try Data(contentsOf: file), original)
+        try assertPlaces(of: XCTUnwrap(model.bookByID(book.id)), are: places, in: .commas, "row")
+        try assertPlaces(of: recordedBook(like: book), are: places, in: .commas, "record")
+    }
+
+    /// The package still records a local reading even if the row lost
+    /// its analysis. A switch from another device can move these places,
+    /// including one without words, instead of waiting for a first opening.
+    func testSyncMovesPlacesInAWorkbookReadHereDespiteItsRow() async throws {
+        let places = try spots()
+        var book = try saving(places, in: .commas, wordless: 4, on: makeWorkbook(withHeader: true))
+        book.cacheFormatVersion = nil
+        book.textCacheFingerprint = nil
+        XCTAssertTrue(book.recordsNoReadingHere)
+        XCTAssertNotNil(book.ownStoredRecord()?.state.textCacheFingerprint)
+
+        let model = makeModel(with: [book])
+        let result = await model.syncApplySharedValue(
+            SyncSharedValueUpdate(bookID: book.id, name: "marginReading", value: .string("headersAndFooters"))
+        )
+        XCTAssertEqual(result, .landed)
+        let added = "Header: Storage\n\n"
+        let expected = places.compactMap { $0[.commas] }.map { $0 + added.utf16.count }
+        for saved in [try XCTUnwrap(model.bookByID(book.id)), try recordedBook(like: book)] {
+            XCTAssertEqual(saved.marginReading, .headersAndFooters)
+            XCTAssertEqual(saved.readingPosition?.characterOffset, expected.first)
+            XCTAssertEqual(saved.bookmarks.map(\.characterOffset), Array(expected.dropFirst()))
+            XCTAssertEqual(saved.bookmarks.map(\.label), book.bookmarks.map(\.label))
+        }
+    }
+
+    /// Both settings reach the same workbook. Even if the listener turns
+    /// both before the first pass starts, each one finishes in order and
+    /// neither is postponed to the next launch.
+    func testWorkbookSwitchesFinishInTheOrderChosen() async throws {
+        let store = makeSandboxedPreferences("print-and-columns")
+        let book = try makeWorkbook(withHeader: true)
+        let model = makeModel(with: [book])
+        DocumentPreferences.readsHeadersAndFooters.write(true, to: store)
+        SpreadsheetPreferences.namesColumns.write(true, to: store)
+        let heard = await recordingAnnouncementsWhileAwaiting {
+            model.followDocumentSwitches(in: store)
+            model.followColumnNamesSwitch(in: store)
+            await model.columnNamesPass?.value
+            await model.documentSwitchesPass?.value
+        }
+        XCTAssertEqual(heard.announcements.map(\.message), [
+            "TextMouth has read 1 document again.", "1 spreadsheet now says its column names."
+        ])
+        let row = try XCTUnwrap(model.bookByID(book.id))
+        let expected = Self.text(.columnNames).replacingOccurrences(of: "Shed\n\n", with: "Shed\n\nHeader: Storage\n\n")
+        XCTAssertEqual(try MarkdownCacheService.loadFromCache(for: row).chapters.map(\.text), [expected])
+        XCTAssertEqual(row.marginReading, .headersAndFooters)
+        XCTAssertEqual(row.tableReading, .columnNames)
+        XCTAssertTrue(DocumentPreferences.progress.read(from: store).waiting.isEmpty)
+        XCTAssertTrue(SpreadsheetPreferences.progress.read(from: store).waiting.isEmpty)
+    }
+
     /// A spreadsheet of the library read again with its column names, and
     /// then without them: the text, the row, and the record say so, and every
     /// place goes with its cell and comes back to where it was, the one saved
@@ -267,7 +360,7 @@ final class SpreadsheetColumnNamesTests: CloudMaintenanceTestCase {
     func testTheFirstReadingOverAnotherDevicesTextKeepsEveryPlaceInItsCell() async throws {
         let spots = try spots()
         for (here, there, atLaunch) in [(TableReading.columnNames, TableReading.commas, false), (.commas, .columnNames, true)] {
-            var arrived = try makeSpreadsheet("Goods") { try writeWorkbook(of: Self.goods, to: $0) }
+            var arrived = try makePackagedFile("Goods", format: .spreadsheet, fileExtension: "xlsx") { try writeWorkbook(of: Self.goods, to: $0) }
             arrived.cacheFormatVersion = nil
             arrived.tableReading = there
             let fetched = try XCTUnwrap(MarkdownCacheService.extractedMarkdown(for: arrived, includesPages: true))
@@ -378,7 +471,7 @@ final class SpreadsheetColumnNamesTests: CloudMaintenanceTestCase {
     /// A spreadsheet locked with a password keeps no text here: it is read
     /// anew each time it is opened, as its book records.
     func testAProtectedSpreadsheetReadsAsItsBookRecords() throws {
-        var book = try makeLockedWorkbook()
+        var book = try makeLockedBook(of: copyOfFormatSample("xlsx/inventory.xlsx"), format: .spreadsheet)
         try UnlockedSources.unlock(fileAt: book.bookFileURL, format: .spreadsheet, password: Secret("secret"))
         defer { UnlockedSources.release(book.bookFileURL) }
 
@@ -390,42 +483,5 @@ final class SpreadsheetColumnNamesTests: CloudMaintenanceTestCase {
             let text = allText(of: try openedContent(of: book))
             XCTAssertTrue(text.components(separatedBy: "\n").contains(row), text)
         }
-    }
-}
-
-// MARK: - Spreadsheets in Packages
-
-extension CloudMaintenanceTestCase {
-    /// A spreadsheet in a package of its own in this test's folder, whose
-    /// file, with the extension `fileExtension`, `write` puts at the address
-    /// it is given; not read yet. Its title begins with `name` and is its
-    /// own, so the debug log's lines that name it are this test's.
-    func makeSpreadsheet(
-        _ name: String, format: BookFormat = .spreadsheet, fileExtension: String = "xlsx", _ write: (URL) throws -> Void
-    ) throws -> Book {
-        let title = "\(name) \(UUID().uuidString.prefix(8))"
-        let package = TextMouthPaths.tmbPath(folderPath: folderPath, tmbName: "\(title).tmb")
-        try FileManager.default.createDirectory(at: package, withIntermediateDirectories: true)
-        let file = package.appendingPathComponent("\(title).\(fileExtension)")
-        try write(file)
-        return Book(
-            title: title, format: format, filePath: file.path, md5Hash: UUID().uuidString, folderPath: folderPath,
-            tmbDirectoryName: "\(title).tmb", sourceFilePath: "/Users/reader/Documents/\(title).\(fileExtension)", cacheFormatVersion: "3.0.3"
-        )
-    }
-
-    /// The inventory sample locked with the password "secret", in a package
-    /// of its own.
-    func makeLockedWorkbook() throws -> Book {
-        let plain = try Data(contentsOf: copyOfFormatSample("xlsx/inventory.xlsx"))
-        let made = TestOfficeEncryptor.agile(
-            package: plain, password: "secret", hash: "SHA512", spinCount: 100, padInfoTo: 4200, padPackageTo: 4200
-        )
-        let locked = TestCompoundFileWriter.file(
-            streams: [("EncryptionInfo", Data(made.info)), ("EncryptedPackage", Data(made.package))]
-        )
-        let book = try makeSpreadsheet("Locked") { try locked.write(to: $0) }
-        XCTAssertTrue(book.isPasswordProtected, "the workbook needs no password")
-        return book
     }
 }

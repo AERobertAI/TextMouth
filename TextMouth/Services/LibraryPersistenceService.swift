@@ -806,7 +806,9 @@ enum LibraryPersistenceService {
     /// (`MarkdownCacheService.GeneratedCache.tableReading`), so the record
     /// never holds that text beside a book that records spaces, and a
     /// content.md lost later is read again alike. Nil keeps the latest
-    /// state's; nothing records spaces over commas.
+    /// state's; nothing records spaces over commas. `marginReading` is what
+    /// the content.md holds of the document's margins (DR15, DR16), which a
+    /// re-read that changes it passes, for the same reason.
     ///
     /// The book returned holds what the record now holds of the three
     /// decisions, the encoding, the braille file code, and the braille table,
@@ -843,6 +845,7 @@ enum LibraryPersistenceService {
         brailleTable: BrailleTableDecision? = nil,
         htmlReading: HTMLReading? = nil,
         tableReading: TableReading? = nil,
+        marginReading: MarginReading? = nil,
         webSource: WebSource? = nil
     ) throws -> Book? {
         guard !analyzed.tmbDirectoryName.isEmpty else { return nil }
@@ -894,6 +897,10 @@ enum LibraryPersistenceService {
             // How the new text's tables were read (B26), in the same write.
             if let tableReading {
                 merged.tableReading = tableReading
+            }
+            // What the new text holds of the margins (DR15, DR16), too.
+            if let marginReading {
+                merged.marginReading = marginReading
             }
             // What a reload learnt of the book's web address (FR67), in
             // the same write as the text it brought.
@@ -1073,9 +1080,9 @@ enum LibraryPersistenceService {
 
     /// `book` with the decisions the record just written holds, its text
     /// encoding and who decided it, its braille file code, its braille
-    /// table with the version it was read under, and how its HTML page and
-    /// its tables are read (FR67, B26), which a merge into a lagging
-    /// row or a waiting snapshot may not hold: the record keeps the one that
+    /// table with the version it was read under, and how its HTML page, its
+    /// tables, and its margins are read (FR67, B26, DR16), which a merge into a
+    /// lagging row or a waiting snapshot may not hold: the record keeps the one that
     /// stands (`Book.bookInfo(replacing:...)`), and a book returned to the
     /// library must say what was written, so a rebuild's summary brings the
     /// row up to date (the review of October 30, finding 2).
@@ -1088,6 +1095,7 @@ enum LibraryPersistenceService {
         book.brailleTableOrigin = written.brailleTableOrigin
         book.htmlReading = written.htmlReading
         book.tableReading = written.tableReading
+        book.marginReading = written.marginReading
         book.webSource = written.webSource
         return book
     }
@@ -1497,6 +1505,21 @@ enum LibraryPersistenceService {
             failureCenter.withdraw(.book(book.id))
             RemovedFromLibraryMarker.log("removed from the library; its package stays at \(package.path)", for: book)
             return PackageRetirement(isPackageMarked: true, recordDeletionError: deleteRecord(of: book))
+        }
+    }
+
+    /// Takes `book` out of a package that another book uses too, for Remove
+    /// from Library Only: nothing in the package changes, and no marker or
+    /// missing record tells of a removal, since the package is still listed.
+    /// Writes queued for `book`, and any later one, are dropped all the same:
+    /// they would put its record in the place of the other book's.
+    static func leaveSharedPackage(of book: Book) -> PackageRetirement {
+        bookInfoSaveQueue.sync {
+            retiredPackages.insert(RetiredPackage(book))
+            cancelQueuedWrites(for: book)
+            failureCenter.withdraw(.book(book.id))
+            RemovedFromLibraryMarker.log("removed from the library; its package stays another book's", for: book)
+            return PackageRetirement(isPackageMarked: false, recordDeletionError: nil)
         }
     }
 

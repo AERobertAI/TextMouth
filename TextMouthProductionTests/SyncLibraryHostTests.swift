@@ -258,6 +258,41 @@ final class SyncLibraryHostTests: XCTestCase {
         XCTAssertTrue(SyncPlaceholder.isPlaceholder(package: package, contentFile: added.bookFileURL))
     }
 
+    /// Remove from Library Only keeps a book's package and marks it. When another device brings the book back, it gets
+    /// a package of its own. In the kept one it left the library again at every launch, and none of its places were
+    /// saved with it.
+    func testABookBroughtBackLeavesThePackageKeptFromIt() async throws {
+        let model = LibraryViewModel(initializeServices: false)
+        let newBook = makeNewBook("Brought Back")
+        // Under its usual name, as an import makes it.
+        let kept = try SyncPlaceholder.makePackage(for: newBook, storeID: UUID())
+        made.append(kept.tmbDirectory)
+        try Data("Kept words".utf8).write(to: kept.bookFileURL)
+        /// The files of the kept package, by name.
+        func keptFiles() throws -> [String: Data] {
+            let names = try FileManager.default.contentsOfDirectory(atPath: kept.tmbDirectory.path)
+            return try Dictionary(uniqueKeysWithValues: names.map { name in
+                (name, try Data(contentsOf: kept.tmbDirectory.appendingPathComponent(name)))
+            })
+        }
+        model.library = Library(books: [kept])
+        model.removeBooksFromLibraryOnly([kept])
+        XCTAssertNil(model.bookByID(kept.id))
+        let before = try keptFiles()
+
+        _ = await model.applySync(makeApplication(library: Library(), add: [newBook]))
+
+        let back = try XCTUnwrap(model.bookByID(kept.id))
+        made.append(back.tmbDirectory)
+        XCTAssertEqual(try keptFiles(), before, "the listener's files are as they were")
+        XCTAssertEqual(try BookInfo.load(from: back.tmbDirectory).metadata.bookID, kept.id)
+        var launched = model.library
+        RemovedFromLibraryMarker.removeRetiredBooks(from: &launched)
+        XCTAssertEqual(launched.books.map(\.id), [kept.id], "the next launch keeps the book")
+        let again = try SyncPlaceholder.makePackage(for: newBook, storeID: UUID())
+        XCTAssertEqual(again.tmbDirectoryName, back.tmbDirectoryName, "a merge made again leaves no second package")
+    }
+
     /// Another device's new book is left out when a row here has its checksum, which can be wrong: an audiobook keeps its
     /// archive's when a track of it is edited, and a text can have that of a file it had once. The new book then never
     /// came, and nothing said so (B269). The next sync adds it now. A book that is here already stays one book, as does one
@@ -382,6 +417,26 @@ final class SyncLibraryHostTests: XCTestCase {
         }
     }
 
+    /// Another device, where two books have a package each, converted the file
+    /// of one, and it comes here under its new name. Here they share the
+    /// package, so the other names the new file as well (B321).
+    func testAFileUnderANewNameIsNamedByBothBooksOfThePackage() throws {
+        let model = LibraryViewModel(initializeServices: false)
+        var book = try makePlaceholder("Described")
+        book.cacheFormatVersion = MarkdownCacheService.currentCacheVersion
+        model.library = Library(books: [book, book.withID(UUID())])
+        let content = makeNewBook("Described").content
+        XCTAssertNotEqual(content.md5Hash, book.md5Hash)
+        model.syncDidUpdateContent(
+            bookID: book.id, content: content,
+            outcome: StoreUpdateOutcome(contentPath: "Renamed.txt", changedContent: true)
+        )
+
+        XCTAssertEqual(model.library.books.map(\.fileInPackage), ["Renamed.txt", "Renamed.txt"])
+        XCTAssertEqual(model.library.books.map(\.md5Hash), [content.md5Hash, content.md5Hash])
+        XCTAssertTrue(model.library.books.allSatisfy { $0.cacheFormatVersion == nil })
+    }
+
     /// Picture descriptions another device made reach this device's text (B37): its text is written with them,
     /// so it is marked to be read again, and nothing else of the row changes. An update that only kept this
     /// device's own files changes nothing.
@@ -403,6 +458,21 @@ final class SyncLibraryHostTests: XCTestCase {
         XCTAssertEqual(row.filePath, book.filePath, "the book's own file did not change")
         XCTAssertEqual(row.md5Hash, book.md5Hash)
         XCTAssertEqual(row.format, book.format)
+    }
+
+    /// What a row learned of its book's new file is on the disk once the sync has had the library saved, before it notes the
+    /// file as taken: a stop right after that loses nothing (FU109).
+    func testTheSyncHasTheLibrarySavedAtOnce() async throws {
+        let model = LibraryViewModel(initializeServices: false)
+        let book = try makePlaceholder("Saved At Once"), content = makeNewBook("Saved At Once").content
+        model.library = Library(books: [book])
+        XCTAssertNotEqual(book.md5Hash, content.md5Hash)
+        model.syncDidUpdateContent(bookID: book.id, content: content, outcome: StoreUpdateOutcome(changedContent: true))
+        let isSaved = await model.syncSaveRows()
+        XCTAssertTrue(isSaved)
+        LibraryPersistenceService._discardPendingIndexSaveForTesting()
+        let saved = try XCTUnwrap(LibraryPersistenceService.load().library)
+        XCTAssertEqual(saved.books.first { $0.id == book.id }?.md5Hash, content.md5Hash)
     }
 
     /// Two devices changed the book's file at once (B161): the listener hears it once, and whose file is in use, both where
@@ -763,6 +833,24 @@ final class SyncLibraryHostTests: XCTestCase {
         XCTAssertEqual(moved.folderPath, folder.fullPath)
         XCTAssertTrue(FileManager.default.fileExists(atPath: moved.tmbDirectory.path))
         XCTAssertFalse(FileManager.default.fileExists(atPath: book.tmbDirectory.path))
+    }
+
+    /// Handing the first book's edit marker to the second is part of
+    /// this removal, not a newer local edit that should defer its key.
+    func testApplyRemovesBothOwnersEvenWhenTheFirstHasEditedText() async throws {
+        keepDeletionsOutOfTheTrash()
+        let model = LibraryViewModel(initializeServices: false)
+        var first = try makePlaceholder("Edited")
+        let second = first.withID(UUID())
+        first.editedText = EditedText(cacheDigest: "edited", takenAt: Date())
+        model.library = Library(books: [first, second])
+        let keys: Set<SyncKey> = [.book(first.id, .presence), .book(second.id, .presence)]
+        let applied = await model.applySync(
+            makeApplication(library: model.library, remove: [first.id, second.id], keys: keys)
+        )
+        XCTAssertTrue(model.library.books.isEmpty)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: first.tmbDirectory.path))
+        XCTAssertEqual(applied, keys)
     }
 
     /// A book a person removed elsewhere is removed here, package and row;

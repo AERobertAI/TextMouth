@@ -217,6 +217,7 @@ The iPhone's is `.keepingBytes`, `EPUBPackageEditor`, since iOS has no tree that
 - the tree reader plans the changes with the Mac's rules (`plan(for:in:)`): which `creator` names the author, a new element only for a value the package lacks, and none for a value it already reads as, apart from white space around it;
 - the author is written only when the package reads as another (`EPUBParser.authorName`), so an author named in a `dcterms:creator` meta or a contributor, and a package that names no one, are left as written, where the Mac's writer fills the first `creator` or adds one;
 - `PackageMarkup` scans the markup alone for each element's place in the bytes, so a comment, a CDATA section, an entity, and the spacing are never decoded, and it reads any encoding whose markup is ASCII;
+- clearing a series' number also takes out what refines it, and the series stays;
 - each change is one splice: an element's content, an empty-element tag opened up, or new `dc:` elements on lines of their own at the end of `metadata`;
 - both writers name a new element by `newElementName(in:)`: the prefix the document binds to Dublin Core there, no prefix where Dublin Core is the default namespace, and `dc:` with its own declaration otherwise.
   The Mac's `newDublinCoreElement` calls it, since a bare `dc:` failed the save's own check in such a package;

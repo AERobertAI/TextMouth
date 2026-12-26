@@ -21,6 +21,17 @@ import TextMouthParsers
 /// with the one step that replaces a file (`renameReplacing(_:_:)`), which
 /// the search texts use too.
 extension SavedFile {
+    /// Exchange two files or folders on one volume in one step. Returns
+    /// nil on success, or the errno that left both items where they were.
+    static func swapItems(_ first: URL, _ second: URL) -> Int32? {
+        first.withUnsafeFileSystemRepresentation { from in
+            second.withUnsafeFileSystemRepresentation { to in
+                guard let from, let to else { return EINVAL }
+                return renamex_np(from, to, UInt32(RENAME_SWAP)) == 0 ? nil : errno
+            }
+        }
+    }
+
     /// What one read of a saved file found.
     enum Read: Equatable {
         /// No file: a first launch, or the file was removed.

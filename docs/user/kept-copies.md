@@ -10,6 +10,7 @@ Kept Copies lists earlier versions of a book's text or files that TextMouth save
 
 TextMouth keeps a copy before replacing text or files you might want back:
 - An earlier text of a book, when Edit Text couldn't take a save, when another device's edit replaced yours, when a book was read again in another encoding or braille code, when Replace Existing replaced a book with edited text, or when an edit saved outside Edit Text was replaced.
+  An edited text that Redo Text Extraction or Reload from Web replaces is kept too, and so is an article's text when a new download of it has another.
 - An earlier book file, when sync found that the book's own file changed on two devices at once (see [When a book changed on two devices](#when-a-book-changed-on-two-devices)).
 - An unreadable transcript, book details, or book index that TextMouth set aside.
 
@@ -25,6 +26,7 @@ It is the last row of the book's details, and appears for a downloaded feed epis
 Books with no kept copies do not show the row.
 
 Each row in the list says what the copy is, its date, time, and size, newest first.
+- An earlier text reads "Text"; a record that was set aside reads "Transcript", "Book details", or "Book index".
 - An earlier book file kept by sync reads "Earlier file “alice.epub”".
 - An audiobook's tracks that went together are one row, as in "12 earlier files, the first is “01.mp3”".
 - An earlier book file kept by version 0.6.12 or earlier, which didn't note the name, reads "Earlier file, name not known".

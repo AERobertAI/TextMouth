@@ -269,6 +269,37 @@ final class LibraryInfoWordingTests: XCTestCase {
         XCTAssertEqual(LibraryInfoWording.remaining(3_600), "1 hour remaining")
     }
 
+    /// Titles and headings can use a different script from the interface. Never add a second stop after a question
+    /// mark, a quoted sentence or a danda, either in Speak Info or in a run of announcements on the phone.
+    @MainActor
+    func testABooksOwnSentenceMarksSurviveInAnEnglishInterface() {
+        let parts = ["متى؟", "「はい。」", "वह लौटा।", "“When?”", "Next"]
+        let spoken = "متى؟ 「はい。」 वह लौटा। “When?” Next."
+        XCTAssertEqual(LibraryInfoWording.sentences(parts), spoken)
+        XCTAssertEqual(PhoneAnnouncer.joined(parts), spoken)
+        XCTAssertEqual(PhoneReaderWording.audiobookHasNoText(heading: "「はい。」"), "This audiobook has no text. 「はい。」")
+    }
+
+    /// French can put a space inside the closing quote. A closing quote in German can open one in English.
+    /// Only the title without a sentence mark needs a full stop after the quote.
+    @MainActor
+    func testQuotedTitlesEndAtTheirOwnStopInFrenchAndGerman() {
+        let parts = ["„Was?“", "« Quand ? »", "»Nein.«", "« Titre »"]
+        let spoken = "„Was?“ « Quand ? » »Nein.« « Titre »."
+        XCTAssertEqual(LibraryInfoWording.sentences(parts), spoken)
+        XCTAssertEqual(PhoneAnnouncer.joined(parts), spoken)
+    }
+
+    /// An unpunctuated series and a question need just one Chinese full stop between them and no intervening space.
+    @MainActor
+    func testSpeakInfoAndThePhoneJoinWithTheInterfaceLanguagesOwnStops() {
+        InterfaceLanguage.withScope(language: "zh-Hans", region: "CN") {
+            let parts = ["第一卷", "几点了？"]
+            XCTAssertEqual(LibraryInfoWording.sentences(parts), "第一卷。几点了？")
+            XCTAssertEqual(PhoneAnnouncer.joined(parts), "第一卷。几点了？")
+        }
+    }
+
     /// The words of a press with nothing selected, and the notes the
     /// summaries use, are pinned.
     func testTheNotesArePinned() {

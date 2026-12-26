@@ -876,6 +876,8 @@ final class ContentAnalysisMergeTests: XCTestCase {
             htmlReading: seed.isMultiple(of: 2) ? .wholePage : .article,
             // One case only (`.commas`, B26), so an even seed leaves it unset, as the table's origin.
             tableReading: seed.isMultiple(of: 2) ? nil : .commas,
+            // Two values, as the HTML reading has (DR15, DR16).
+            marginReading: seed.isMultiple(of: 2) ? .comments : .headersAndFooters,
             webSource: WebSource(address: URL(fileURLWithPath: "/Users/reader/web/book-\(seed).html"))
         )
         // A key a later TextMouth added to the row (V04), which no

@@ -185,7 +185,9 @@ final class ScreenOpeningUITests: TextMouthUITestCase {
         try requireSound("Sending keys to a web link's question")
         typealias Sample = FormattedTextVoiceOverUITests
         let book = try writeFileToSend(named: "\(Sample.linksTitle).md", data: Data(Sample.linksText.utf8))
-        let app = try launchIntoTheReader(sendingBookAt: book)
+        let notes = try noteFolder()
+        var read = Set<URL>()
+        let app = try launchIntoTheReader(sendingBookAt: book, environment: ["TEXTMOUTH_UI_KEYS": notes.path])
         try press(try showTextAsButton(in: app), expecting: "Formatted text", in: app)
         let link = app.webViews.firstMatch.links[Sample.linkWords]
         let question = app.alerts[Sample.linkQuestion]
@@ -193,10 +195,23 @@ final class ScreenOpeningUITests: TextMouthUITestCase {
         for (key, name) in keys {
             tap(link, until: question, in: app, what: "the web link")
             try waitUntilStill(app)
+            XCTAssertTrue(question.buttons[Sample.cancelTitle].isHittable, "No Cancel before \(name)")
+            XCTAssertTrue(question.buttons["Open"].isHittable, "No Open before \(name)")
             try pressHardwareKey(key, called: name)
-            XCTAssertTrue(question.waitForNonExistence(timeout: Self.patience), "\(name) left the question up:\n\(app.debugDescription)")
+            let closed = question.waitForNonExistence(timeout: Self.patience)
+            #if targetEnvironment(simulator)
+            // A successful send tells us only that XCTest took the event.
+            // Log what arrived even on failure, and count the actual Cancel
+            // actions. Dismissal alone could also mean Open failed to launch.
+            let met = try newNotes(in: notes, since: &read)
+            print("Web link question, \(name) met \(met)")
+            XCTAssertEqual(met.filter { $0 == "web link Cancel" }.count, 1,
+                           "\(name) did not press Cancel exactly once. The app noted \(met):\n\(app.debugDescription)")
+            #endif
+            XCTAssertTrue(closed, "\(name) left the question up:\n\(app.debugDescription)")
             // A browser needs a moment to come in front of TextMouth.
             XCTAssertFalse(app.wait(for: .runningBackground, timeout: 3), "\(name) opened the link")
+            XCTAssertFalse(question.exists, "\(name) asked again")
         }
     }
 
@@ -387,13 +402,8 @@ final class ScreenOpeningUITests: TextMouthUITestCase {
     /// of Search Library while its field is being typed in, and does nothing
     /// behind the sheet of places (FR123).
     func testCommandCommaOpensSettingsAndCommandPeriodStopsASearch() throws {
-        try requireSound("Typing a search")
-        let book = try writeFileToSend(named: "Three Ferries.md", data: Data(PhoneHeadingsVoiceOverUITests.text.utf8))
-        let notes = try noteFolder()
+        let (app, notes) = try launchForSearchKey()
         var read = Set<URL>()
-        let app = try launchIntoTheReader(sendingBookAt: book, environment: [
-            "TEXTMOUTH_UI_HELD_SEARCH": "1", "TEXTMOUTH_UI_KEYS": notes.path
-        ])
         let library = app.navigationBars["Library"], settings = app.navigationBars["Settings"]
         let shortcuts = app.navigationBars["Shortcuts"]
         /// Presses `key` with Command once the screen is still: a screen that comes or goes takes no key.
@@ -404,9 +414,6 @@ final class ScreenOpeningUITests: TextMouthUITestCase {
             print("FR123 Command-\(key) met \(met)")
             XCTAssertEqual(app.state, .runningForeground, "Command-\(key) left TextMouth. The app noted \(met)")
         }
-        app.navigationBars.buttons.element(boundBy: 0).tap()
-        XCTAssertTrue(library.appears(within: Self.patience), "Back didn't reach the Library:\n\(app.debugDescription)")
-
         try press("/")
         assertStaysOpen(shortcuts, in: app)
         for (name, key) in [("Settings", "Comma"), ("Search Library: Stop", "Period"), ("Book Information: Save", "Return")] {
@@ -430,12 +437,7 @@ final class ScreenOpeningUITests: TextMouthUITestCase {
         settings.buttons.element(boundBy: 0).tap()
         XCTAssertTrue(library.appears(within: Self.patience), "Back didn't leave Settings:\n\(app.debugDescription)")
 
-        tap(app.buttons["Search Library"], until: app.navigationBars["Search Library"], in: app, what: "Search Library")
-        try type("ferry", intoFieldLabeled: "Search the library", in: app)
-        // XCUITest also exposes the zero-size shortcut button outside
-        // the list (as for Save). Only the actual row comes and goes.
-        let stop = app.cells.buttons["Stop"]
-        XCTAssertTrue(stop.appears(within: Self.patience), "The search did not go on:\n\(app.debugDescription)")
+        let stop = try startHeldSearch(in: app)
         let places = app.navigationBars["Search in"]
         tap(app.buttons["Search in"], until: places, in: app, what: "Search in")
         try press(".")
@@ -446,6 +448,52 @@ final class ScreenOpeningUITests: TextMouthUITestCase {
 
         app.textFields["Search the library"].tap()
         try press(".")
+        assertSearchStopped(in: app)
+    }
+
+    /// Stop straight from the field, without opening a sheet or moving
+    /// the keyboard away and back first (FR123).
+    func testCommandPeriodStopsASearchWhileTyping() throws {
+        let (app, notes) = try launchForSearchKey()
+        _ = try startHeldSearch(in: app)
+        try waitUntilStill(app)
+        typeCommandKey(".", in: app)
+        #if targetEnvironment(simulator)
+        // UIKit can dispatch Period as a menu action. The warm-up key
+        // immediately before it records which screen has the keyboard.
+        var read = Set<URL>()
+        let met = try newNotes(in: notes, since: &read)
+        XCTAssertTrue(met.contains { $0.hasPrefix("Command + Y:") && $0.contains("typing true") },
+                      "The search field didn't have the keyboard: \(met)")
+        #endif
+        assertSearchStopped(in: app)
+    }
+
+    /// Back to the Library with one book and a search that waits for Stop.
+    private func launchForSearchKey() throws -> (XCUIApplication, URL) {
+        try requireSound("Typing a search")
+        let book = try writeFileToSend(named: "Three Ferries.md", data: Data(PhoneHeadingsVoiceOverUITests.text.utf8))
+        let notes = try noteFolder()
+        let app = try launchIntoTheReader(sendingBookAt: book, environment: [
+            "TEXTMOUTH_UI_HELD_SEARCH": "1", "TEXTMOUTH_UI_KEYS": notes.path
+        ])
+        app.navigationBars.buttons.element(boundBy: 0).tap()
+        XCTAssertTrue(app.navigationBars["Library"].appears(within: Self.patience), "Back didn't reach the Library:\n\(app.debugDescription)")
+        return (app, notes)
+    }
+
+    /// Start typing and wait for the real Stop row, leaving the field active.
+    private func startHeldSearch(in app: XCUIApplication) throws -> XCUIElement {
+        tap(app.buttons["Search Library"], until: app.navigationBars["Search Library"], in: app, what: "Search Library")
+        try type("ferry", intoFieldLabeled: "Search the library", in: app)
+        let stop = app.cells.buttons["Stop"]
+        XCTAssertTrue(stop.appears(within: Self.patience), "The search did not go on:\n\(app.debugDescription)")
+        return stop
+    }
+
+    /// The held search must finish as stopped, with its Stop row gone.
+    private func assertSearchStopped(in app: XCUIApplication) {
+        let stop = app.cells.buttons["Stop"]
         let stopped = app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH 'Stopped after 1 of 1 book'")).firstMatch
         XCTAssertTrue(stopped.appears(within: Self.patience), "Command-Period did not stop the search:\n\(app.debugDescription)")
         XCTAssertFalse(stop.exists, "Stop stayed after the search")

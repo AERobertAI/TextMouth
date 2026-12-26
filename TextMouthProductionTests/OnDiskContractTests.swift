@@ -66,8 +66,8 @@ final class OnDiskContractTests: XCTestCase {
     /// same reason: 0.2.1 to 0.6.2 open a library that holds one without it.
     /// "lrc" and "ttml" (FMT37, December 21, 2026) were added at the end for
     /// that reason too: 0.2.1 to 0.6.10 open one without them.
-    /// "fictionBook" (FMT26, December 21, 2026) was added last, and 0.2.1 to
-    /// 0.6.10 open without it.
+    /// "fictionBook" (FMT26, December 21, 2026) was added next, and 0.2.1 to
+    /// 0.6.10 open without it. Through 0.6.13 they open without email (FMT45).
     func testEveryBookFormatIsSavedUnderItsOwnName() {
         XCTAssertEqual(
             BookFormat.allCases.map(\.rawValue),
@@ -79,7 +79,7 @@ final class OnDiskContractTests: XCTestCase {
                 "spreadsheet", "csv",
                 "iworkPages", "iworkKeynote", "iworkNumbers",
                 "webVTT", "subRip", "lrc", "ttml",
-                "fictionBook",
+                "fictionBook", "email",
             ],
             Self.because("a BookFormat's raw value, or the cases", Self.formatForces)
         )
@@ -293,7 +293,7 @@ final class OnDiskContractTests: XCTestCase {
             "feedRefreshAlert", "feedNotifications", "logLocation", "transcriptionLocale",
             "offerTranscriptionAfterImport", "brailleTable", "brailleFileCode",
             "leadingArticles", "pictureReading", "pictureDescriptionInstructions", "namesSpreadsheetColumns",
-            "showsNarratorInLibraryRows",
+            "showsNarratorInLibraryRows", "readsHeadersAndFooters", "readsDocumentComments", "readsSlideNumbers",
         ]
         XCTAssertEqual(
             Set(object.keys),
@@ -358,6 +358,10 @@ final class OnDiskContractTests: XCTestCase {
             // key, read leniently; an older TextMouth keeps it among a row's unknown keys (V04), and
             // reads the book's tables with spaces whenever it reads the book's file again.
             "tableReading",
+            // DR15 and DR16. The book's choices of headers and footers, comments and slide numbers.
+            // A book that never left the original reading still omits this key. An older TextMouth
+            // keeps it among a row's unknown keys (V04) and uses its own reading for a rebuild.
+            "marginReading",
             // FR110 and FR114: the book's series, its number there, and its narrator, with the names of those
             // the person typed, written only for a book that has one. An optional key, read leniently; an
             // older TextMouth from 0.5.0 on keeps it among a row's unknown keys (V04) and shows none of it.
@@ -402,6 +406,8 @@ final class OnDiskContractTests: XCTestCase {
             "htmlReading", "webSource",
             // B26: how the book's tables are read, as in a library row.
             "tableReading",
+            // DR15 and DR16: what is read of its margins, as in a library row.
+            "marginReading",
             // FR110 and FR114: the series, its number, and the narrator, as in a library row.
             "details",
             // Risk 4 of the local-first research: Move to Library's note,
@@ -497,6 +503,8 @@ final class OnDiskContractTests: XCTestCase {
             // B26: how a book's tables were read, so that a book added back reads them as it did, though
             // its content.md were gone. An optional key, read leniently; an older TextMouth ignores it.
             "tableReading",
+            // DR15 and DR16: what was read of its margins, for the same reason and read the same way.
+            "marginReading",
             // FR110 and FR114: the series, its number, and the narrator, so that a book added back keeps what
             // the person typed. An optional key, read leniently; an older TextMouth ignores it.
             "details",
@@ -784,8 +792,9 @@ final class OnDiskContractTests: XCTestCase {
                 // and table styles' symbol fonts (DR20) took rich text to 1.3.0, DOCX to 1.5.0, and Word 6
                 // to Word 2003 and Word 2003 XML to 1.4.0; the same mark for OpenDocument text and
                 // slide decks (B257) took them to 1.2.0 and 1.1.0.
+                // A rich text package's attachments (DR17) took .rtfd to 1.4.0.
                 let raised = [
-                    "epub": "1.0.5", "html": "1.0.7", "rtf": "1.3.0", "rtfd": "1.3.0", "doc": "1.4.0",
+                    "epub": "1.0.5", "html": "1.0.7", "rtf": "1.3.0", "rtfd": "1.4.0", "doc": "1.4.0",
                     "docx": "1.5.0", "odt": "1.2.0", "wordml": "1.4.0", "slides": "1.1.0",
                     // Plain text went to 1.0.1 with the text decoder's steps for unmarked Unicode, and to
                     // 1.1.0 (December 22, 2026) when a line in a script without capitals stopped being a
@@ -839,7 +848,7 @@ final class OnDiskContractTests: XCTestCase {
         XCTAssertEqual(
             withoutPages,
             // A delimited text (FMT15) has rows, each cell as it is written.
-            ["markdown", "webarchive", "ssml", "audio", "csv", "webVTT", "subRip", "lrc", "ttml", "fictionBook"],
+            ["markdown", "webarchive", "ssml", "audio", "csv", "webVTT", "subRip", "lrc", "ttml", "fictionBook", "email"],
             Self.because("the formats without pages", forces)
         )
     }
@@ -938,6 +947,9 @@ final class OnDiskContractTests: XCTestCase {
         config.offerTranscriptionAfterImport = true
         config.pictureDescriptionInstructions = "Keep it short."
         config.namesSpreadsheetColumns = true
+        config.readsHeadersAndFooters = true
+        config.readsDocumentComments = true
+        config.readsSlideNumbers = false
         config.showsNarratorInLibraryRows = true
         config.libraryViews = LibraryViewDefinitionList.shipped.fileEntries
         return config
@@ -1012,6 +1024,7 @@ final class OnDiskContractTests: XCTestCase {
             brailleTableOrigin: .guessed,
             htmlReading: .article,
             tableReading: .commas,
+            marginReading: .both,
             webSource: WebSource(address: URL(fileURLWithPath: "/Users/reader/web/book.html"))
         )
     }

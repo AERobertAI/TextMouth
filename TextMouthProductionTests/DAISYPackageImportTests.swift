@@ -308,8 +308,62 @@ final class DAISYPackageImportTests: XCTestCase {
             + "from the archive “\(archive.lastPathComponent)”, and the archive is the only copy of its text."
     }
 
-    /// An archive holding a DAISY book with audio imports as its audio
-    /// alone: its text, the DTBook a braille reader reads, stays in the
+    /// A DTBook with real SMIL targets supplies a timed transcript while the
+    /// original archive (including untimed text) stays protected (FR113).
+    func testTalkingBookKeepsTimedTextWithTheRecording() throws {
+        var entries = try Self.talkingBookEntries()
+        entries["content/timetables.xml"] = Data("""
+        <dtbook><book><bodymatter><level1>
+        <p id="c1">The first crossing.</p><p>Unrecorded.</p>
+        <p id="c2">The return.</p>
+        </level1></bodymatter></book></dtbook>
+        """.utf8)
+        let archive = try makeArchive(entries)
+        let imported = try FileImportService.importDAISYAudioZipWithReport(from: archive, toFolder: folderPath)
+        XCTAssertFalse(imported.mayDeleteOriginal)
+        guard case .found(let transcript) = TranscriptStore.read(from: imported.book.tmbDirectory) else {
+            return XCTFail("Missing the DAISY transcript")
+        }
+        XCTAssertEqual(transcript.source, .daisyNarration)
+        let sentences = transcript.files.flatMap(\.sentences)
+        XCTAssertEqual(sentences.map(\.text), ["The first crossing.", "The return."])
+        XCTAssertEqual(sentences.map(\.startMilliseconds), [0, 1000])
+    }
+
+    /// A DAISY 2.02 navigation heading also has a timed text target, but
+    /// only a target in the book's actual text belongs in the transcript.
+    /// Its filename can differ in case from the archive's spelling.
+    func testNavigationLabelsDoNotBecomeTheTalkingBooksText() throws {
+        let wave = try XCTUnwrap(Self.talkingBookEntries()["content/timetables.wav"])
+        let navigation = """
+        <html><head><meta name="dc:title" content="Departures"/></head><body>
+        <h1 id="label"><a href="part.smil#start">Departures</a></h1>
+        </body></html>
+        """
+        let smil = """
+        <smil><body><seq>
+        <par id="start"><text src="ncc.html#label"/>
+        <audio src="part.wav" clip-begin="npt=0s" clip-end="npt=1s"/></par>
+        <par id="reading"><text src="CHAPTER.HTML#times"/>
+        <audio src="part.wav" clip-begin="npt=1s" clip-end="npt=2s"/></par>
+        </seq></body></smil>
+        """
+        let archive = try makeArchive([
+            "ncc.html": Data(navigation.utf8), "part.smil": Data(smil.utf8), "part.wav": wave,
+            "chapter.html": Data(#"<html><body><p id="times">Board at six.</p></body></html>"#.utf8)
+        ])
+        let imported = try FileImportService.importDAISYAudioZipWithReport(from: archive, toFolder: folderPath)
+        guard case .found(let transcript) = TranscriptStore.read(from: imported.book.tmbDirectory) else {
+            return XCTFail("Missing the DAISY 2.02 transcript")
+        }
+        let sentences = transcript.files.flatMap(\.sentences)
+        XCTAssertEqual(sentences.map(\.text), ["Board at six."])
+        XCTAssertEqual(sentences.map(\.startMilliseconds), [1000])
+        XCTAssertTrue(TranscriptBookInfoModel.offersNarration(for: imported.book, lookup: .found(transcript)))
+    }
+
+    /// An archive holding a DAISY book with audio imports as an audiobook.
+    /// Its full text, the DTBook a braille reader reads, stays in the
     /// archive, which is then its only copy. So the archive is never
     /// deleted after the import, nor offered for deletion, whatever the
     /// "After Importing a Book" preference says; when the preference would
@@ -520,6 +574,21 @@ final class DAISYPackageImportTests: XCTestCase {
         XCTAssertEqual(
             imported.originalKeptNotice?.hasSuffix("Not imported from the archive: “reader.epub”. To import the rest, unzip the archive."), true
         )
+    }
+
+    /// A loose XML book inside a ZIP has no path on disk. The DAISY import
+    /// must still detect it and keep both a chosen original and a sent copy.
+    func testLooseSpeechDocumentBesideDAISYTextKeepsTheArchive() throws {
+        var entries = Fixtures.packageBook.mapValues { Data($0.utf8) }
+        entries["extras/announcement.xml"] = Data("<speak>Leave by the side door.</speak>".utf8)
+        let archive = try makeArchive(entries)
+
+        let imported = try FileImportService.importFileWithReport(from: archive, toFolder: folderPath)
+
+        XCTAssertFalse(imported.mayDeleteOriginal)
+        XCTAssertFalse(imported.holdsAllOfOriginal)
+        XCTAssertEqual(imported.archiveLeftovers?.otherBooks, ["announcement.xml"])
+        XCTAssertTrue(imported.originalKeptNotice?.contains("announcement.xml") == true)
     }
 
     // MARK: - Folders of Tracks
@@ -891,6 +960,29 @@ final class DAISYPackageImportTests: XCTestCase {
         XCTAssertEqual(again.books, [])
         XCTAssertEqual(again.failures, [])
         XCTAssertEqual(try folderEntries(), Set(result.books.map(\.tmbDirectoryName)))
+    }
+
+    /// The package's checksum counts a chapter's bytes but does not read
+    /// them. Two editions of the same length must keep their archive even
+    /// when they count as a single book to duplicate detection (B261).
+    func testSkippingADifferentEditionOfTheSameLengthKeepsTheArchive() throws {
+        var changed = Fixtures.packageBook
+        let path = "content/timetables.xml"
+        let earlier = try XCTUnwrap(changed[path])
+        let later = earlier.replacingOccurrences(of: "north pier", with: "south pier")
+        XCTAssertNotEqual(earlier, later)
+        XCTAssertEqual(earlier.utf8.count, later.utf8.count)
+        changed[path] = later
+        var entries = Self.archiveEntries(Fixtures.packageBook, inFolder: "First")
+        entries.merge(Self.archiveEntries(changed, inFolder: "Second")) { first, _ in first }
+        let archive = try makeArchive(entries)
+
+        let result = try FileImportService.importZip(from: archive, toFolder: folderPath)
+
+        XCTAssertEqual(result.books.count, 1)
+        XCTAssertEqual(result.skippedDuplicates, 1)
+        XCTAssertTrue(result.keepsOriginal)
+        XCTAssertTrue(result.skippedUnproven)
     }
 
     /// A DAISY book in an archive that cannot be imported is named once in
