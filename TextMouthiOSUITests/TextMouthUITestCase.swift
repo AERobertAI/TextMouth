@@ -70,6 +70,8 @@ class TextMouthUITestCase: XCTestCase {
 
     /// For the `environment` of a launch that needs the animations in a class that goes without them.
     static let withAnimations = [stillVariable: "0"]
+    /// For the `environment` of a launch whose test looks only at settled screens, in a class that has the animations.
+    static let withoutAnimations = [stillVariable: "1"]
     /// The app's variable for a screen without animations (`PhoneLaunchRequest.stillVariable`).
     private static let stillVariable = "TEXTMOUTH_UI_STILL"
 

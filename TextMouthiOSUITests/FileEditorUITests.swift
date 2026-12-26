@@ -16,11 +16,13 @@ import XCTest
 /// isn't allowed. What a save does to a book's record is the shared tests'
 /// (`PhoneBookTextEditingTests`); that a refusal is said once, and behind
 /// VoiceOver's speech, is the model's tests' (`PhoneFileEditorModelTests`).
+///
+/// A test that looks only at settled screens launches `withoutAnimations`.
+/// Escape's test keeps them, and so do the jumps to the end of a long text
+/// (`PhoneLibraryStorageVoiceOverUITests.swift`): their fault was an animated
+/// scroll (B75), which a still app never makes.
 @MainActor
 final class FileEditorUITests: TextMouthUITestCase {
-    /// Only settled screens are looked at (`TextMouthUITestCase.showsAnimations`), but for the test of Escape.
-    override class var showsAnimations: Bool { false }
-
     /// The command's name in Book Actions, in English.
     fileprivate static let editText = "Edit Text…"
     /// The beginning of the editor's title over a book's text.
@@ -62,7 +64,7 @@ final class FileEditorUITests: TextMouthUITestCase {
     /// order VoiceOver reads them, and Cancel, with nothing changed, closes
     /// it back to the reader without a question.
     func testEditTextOpensTheEditorInItsOrderAndCancelClosesIt() throws {
-        let app = try launchIntoTheReader()
+        let app = try launchIntoTheReader(environment: Self.withoutAnimations)
 
         openTheTextEditor(in: app)
 
@@ -100,7 +102,7 @@ final class FileEditorUITests: TextMouthUITestCase {
     /// question leaves the edits intact. Discard returns to the reader.
     func testCancelWithChangesAsksBeforeItDiscardsThem() throws {
         try requireSound("Typing")
-        let app = try launchIntoTheReader(environment: Self.withAnimations)
+        let app = try launchIntoTheReader()
         openTheTextEditor(in: app)
         let area = textView(in: app)
         try type(Self.typed, into: area, named: "editor's text view", in: app)
@@ -134,7 +136,7 @@ final class FileEditorUITests: TextMouthUITestCase {
     /// unsaved left, so its Cancel closes it without a question.
     func testSaveTakesATypedChangeAndTheEditorOpensOnItAgain() throws {
         try requireSound("Typing")
-        let app = try launchIntoTheReader()
+        let app = try launchIntoTheReader(environment: Self.withoutAnimations)
         try saveTextEdit(Self.typed, in: app)
         openTheTextEditor(in: app)
         XCTAssertTrue((textView(in: app).value as? String)?.contains(Self.typed) == true, "The saved text does not hold what was typed")
@@ -150,7 +152,7 @@ final class FileEditorUITests: TextMouthUITestCase {
     /// asks before it throws the change away.
     func testARefusedSaveKeepsTheEditorOpenWithItsReasonAboveTheText() throws {
         try requireSound("Typing")
-        let app = try launch(sendingTheBook: false)
+        let app = try launch(sendingBookAt: nil, environment: Self.withoutAnimations)
         let edit = try interfaceTextButtons(in: app).edit
         tap(edit, until: app.navigationBars["Interface Text"], in: app, what: "the Edit Interface Text button")
         let area = textView(in: app)
@@ -185,7 +187,7 @@ final class FileEditorUITests: TextMouthUITestCase {
     /// opens the editor on the person's own lines, and Cancel closes it back
     /// to Settings with the button still there.
     func testEditInterfaceTextOpensTheEditorOverSettings() throws {
-        let app = try launch(sendingTheBook: false)
+        let app = try launch(sendingBookAt: nil, environment: Self.withoutAnimations)
         let (edit, export) = try interfaceTextButtons(in: app)
         XCTAssertLessThan(edit.frame.minY, export.frame.minY, "Edit Interface Text… is not above Export Interface Text…")
 
