@@ -1063,7 +1063,7 @@ has_six_dots(const widechar *cells, int n) {
    TextMouth's own that stands for one (`OWN_CELLS`). */
 static int
 is_closing_mark(widechar cell) {
-	return is_trailing_mark((widechar)(cell & ~OWN_DOTS)) || cell == ITALIC_ENDS || cell == (CELL_WITH | OWN_DOTS);
+	return is_trailing_mark((widechar)(cell & ~OWN_DOTS)) || cell == ITALIC_ENDS || cell == (CELL_WITH | OWN_DOTS) || cell == (CELL_6 | OWN_DOTS);
 }
 
 /* Whether `cells[i..end)` are all marks that may end a word. */
@@ -4018,6 +4018,61 @@ repeat_capitals(const widechar *cells, int start, int end, int n, int flag, cell
 	}
 }
 
+/*
+ * Whether the reach of a letter sign ends before the part of a word at `cells[at]`, after a hyphen or a dash and before `end`.
+ * It goes on over letters drawn out, which have no sign of their own (Rule II.13.b), "we-l-l" ⠰⠇⠤⠇, and over capitals after a
+ * hyphen, "V-X" (Rule VII.30.a) and "AB-CD". "a", "i", and "o" are no word signs, and liblouis may capitalize them alone.
+ */
+static int
+ends_letter_sign(const widechar *cells, int at, int end) {
+	spoken_part part = part_at(cells, at, end);
+	int is_alone = only_trailing_marks(cells, at + 1, part.end);
+	if (part.first == part.end) return 0;
+	if (part.first > at) return cells[at] == CELL_56 || (cells[at - 2] == CELL_36 && is_in_capitals(cells, at, end));
+	return is_upper_sign(cells[at]) && !(is_alone && (cells[at] == cells[at - 2] || is_one_of(cells[at], "aio")));
+}
+
+/*
+ * Where the letters end that have a letter sign among their signs at `cells[at]`, in the word that begins at `cells[start]`, when
+ * only marks part them from a hyphen or a dash that ends its reach (`ends_letter_sign`); `at` for all else, and for a letter that
+ * is the last one before its hyphen again, "su-u-ch" ⠎⠥⠤⠰⠥⠤⠡.
+ */
+static int
+signed_letters_end(const widechar *cells, int start, int at, int end) {
+	spoken_part part = part_at(cells, at, end);
+	int stop = part.first;
+	int next = part.end;
+	int is_signed = 0;
+	for (int k = at; k < part.first; k++) is_signed = is_signed || cells[k] == CELL_56;
+	while (stop < part.end && is_letter_cell(cells[stop])) stop++;
+	while (next < end && cells[next] == CELL_36) next++;
+	if (!is_signed || stop == part.first || next == part.end || !only_trailing_marks(cells, stop, part.end)) return at;
+	if (at > start + 1 && cells[at - 1] == CELL_36 && last_letter(cells[at - 2]) == cells[part.first]) return at;
+	return ends_letter_sign(cells, next, end) ? stop : at;
+}
+
+/*
+ * Writes the word `cells[start..end)` with the letters after a letter sign as TextMouth's own (`put_own_letters`) where a hyphen
+ * or a dash and another word follow, since the sign's influence ends there (British 5.6.7; Rules II.12.a(4) and VII.30.a):
+ * liblouis took it on to the blank, and read "al-always" ⠰⠁⠇⠤⠁⠇⠺ as "al-alw" and "vitamin C--that" ⠰⠠⠉⠤⠤⠞ as "vitamin
+ * C--t" (B338). After the letters of a word ⠰ is no such sign, but begins "-tion" ⠰⠝ and its like.
+ */
+static void
+end_letter_signs(const widechar *cells, int start, int end, int n, int has_letter_sign, cell_list *out) {
+	(void)n;
+	for (int i = start; i < end; i++) {
+		/* After an apostrophe ⠰ alone, "'n--n--not": before a capital of TextMouth's own, "s'I", liblouis would read "so'I". */
+		int may_begin = has_letter_sign && (i == start || is_leading_mark(cells[i - 1]) || (cells[i - 1] == CELL_3 && cells[i] == CELL_56));
+		int stop = may_begin ? signed_letters_end(cells, start, i, end) : i;
+		if (stop > i) {
+			put_own_letters(cells, part_at(cells, i, end), stop, out);
+			i = stop - 1;
+		} else {
+			put_cell(out, cells[i]);
+		}
+	}
+}
+
 /* Whether `first` and `last`, two small letters, are those of a word with "dd" between them, whose sign ⠲ is the full
    stop too: "ODDS." and "O.S." are both ⠠⠠⠕⠲⠎⠲. */
 static int
@@ -4164,7 +4219,8 @@ rewrite_words(const widechar *cells, int n, int flag, word_writer write, int *co
  * Rewrites what liblouis misreads in EBAE's cells `cells[0..n)`: the ellipses
  * (`sign_ellipsis`), the capitals (`repeat_capitals`), and the numbers
  * (`sign_numbers`), when `signs` is set, and then, in contracted EBAE, the
- * stammered words (`spell_stammers`), `signs` again, and all others (`fix_ebae_word`). Returns the new cells, which the caller frees, and
+ * stammered words (`spell_stammers`), `signs` again, all others (`fix_ebae_word`),
+ * and how far a letter sign reaches (`end_letter_signs`). Returns the new cells, which the caller frees, and
  * sets `*count` to how many there are; or returns NULL and leaves `*count` alone,
  * for the caller to read the cells as they are, when there is nothing to rewrite
  * or no memory.
@@ -4181,6 +4237,8 @@ fix_ebae_cells(const table_emphasis *emphasis, const widechar *cells, int n, int
 			{signs, emphasis->contracted, sign_numbers},
 			{signs && emphasis->contracted, emphasis->has_letter_sign, spell_stammers},
 			{emphasis->contracted, emphasis->has_letter_sign, fix_ebae_word},
+			/* After the pass that writes letter signs of its own. */
+			{emphasis->contracted, emphasis->has_letter_sign, end_letter_signs},
 	};
 	widechar *words = NULL;
 	for (size_t k = 0; k < sizeof passes / sizeof passes[0]; k++) {
