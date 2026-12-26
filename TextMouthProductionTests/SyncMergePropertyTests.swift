@@ -1040,6 +1040,107 @@ extension SyncMergePropertyTests {
     }
 }
 
+// MARK: - A book removed while its audio is edited elsewhere
+
+extension SyncMergePropertyTests {
+    /// What the third device, which hasn't heard of the removal, does with the book.
+    private enum UnawareOfTheRemoval: CaseIterable { case edited, editedThreeTimes, listened }
+
+    /// An edit of the audio moves the book's bookmarks and place, and nobody chose that: a book that another device removed
+    /// stays removed, though the clock of a third one, which made them, is days ahead (B285). It does so whichever device's
+    /// ID is the later one, whether the removal or the edit came first, and whether the removal has a receipt or was held
+    /// until Sync Now. Five minutes of listening are the listener's, and bring the book back.
+    func testAnEditOfItsAudioNeverBringsARemovedBookBack() async throws {
+        for deed in UnawareOfTheRemoval.allCases {
+            for ahead: TimeInterval in [0, 7_200, 3 * 86_400] {
+                for numbers in [[1, 2, 3], [1, 3, 2]] {
+                    for removesFirst in [true, false] where removesFirst || ahead > 86_400 {
+                        for hasReceipt in [true, false] {
+                            let what = "\(deed), clock \(Int(ahead)) s ahead, devices \(numbers), \(removesFirst ? "removed" : "changed") first, \(hasReceipt ? "" : "no ")receipt"
+                            let books = try await removeABook(whileElsewhere: deed, clockAhead: ahead, numbers: numbers, removesFirst: removesFirst, hasReceipt: hasReceipt)
+                            XCTAssertEqual(books, Array(repeating: deed == .listened ? 1 : 0, count: 3), what)
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    /// Has the second of three devices remove an audiobook and the third do `deed` with it, neither having heard of the
+    /// other. The first one, whose clock is `ahead`, was the last to name the bookmark and to listen. Returns how many books
+    /// each device has once all have heard of everything.
+    private func removeABook(
+        whileElsewhere deed: UnawareOfTheRemoval, clockAhead ahead: TimeInterval, numbers: [Int], removesFirst: Bool, hasReceipt: Bool
+    ) async throws -> [Int] {
+        var book = SyncTestFixtures.book(id: SyncTestFixtures.id(3), title: "The Mill, read aloud")
+        book.bookmarks = [Bookmark(
+            id: SyncTestFixtures.id(21), number: 1, chapterIndex: 0, characterOffset: 900, label: "Race", dateCreated: Date(timeIntervalSince1970: 100)
+        )]
+        let library = SyncTestFixtures.library(books: [book]), root = try makeSandboxDirectory("sync-removed-and-edited")
+        /// `time` on the clock of the device `index`.
+        func clock(_ index: Int, _ time: TimeInterval) -> TimeInterval { index == 0 ? time + ahead : time }
+        var devices = try numbers.enumerated().map {
+            try SyncHistory.Device($0.element, root: root, library: library, time: clock($0.offset, 1_000))
+        }
+        /// Every device takes what all the others have sent, at `time`.
+        func meet(at time: TimeInterval) async throws {
+            for index in devices.indices {
+                try await devices[index].receive(devices.indices.filter { $0 != index }.flatMap { devices[$0].entries }, time: clock(index, time))
+            }
+        }
+        /// Changes the book on the device `index` at `time`, and records it.
+        func change(_ index: Int, at time: TimeInterval, _ body: (inout Book) -> Void) async throws {
+            try devices[index].reopen(clock(index, time))
+            try await devices[index].record()
+            devices[index].library.edit(book.id, body)
+            try await devices[index].record()
+        }
+        /// The listener's place at `offset`, left at `time` on the clock of the device `index`.
+        func place(_ offset: Int, _ index: Int, _ time: TimeInterval) -> ReadingPosition {
+            var place = ReadingPosition(characterOffset: offset)
+            place.lastUpdated = Date(timeIntervalSince1970: clock(index, time))
+            return place
+        }
+        for index in devices.indices { try await devices[index].record() }
+        try await meet(at: 1_050)
+        try await change(0, at: 1_100) { $0.bookmarks[0].label = "Sluice" }
+        let listening = place(800, 0, 1_110)
+        try await change(0, at: 1_110) { $0.readingPosition = listening }
+        for time: TimeInterval in [1_150, 1_160] { try await meet(at: time) }
+
+        /// The second device removes the book, with the person's receipt or as Sync Now confirms it.
+        func remove() async throws {
+            try devices[1].reopen(1_200)
+            try await devices[1].record()
+            if hasReceipt { try devices[1].files.removing(book.id, at: Date(timeIntervalSince1970: 1_200)) {} }
+            devices[1].library.removeBook(id: book.id)
+            try await devices[1].engine.record(library: devices[1].library, removalIDs: hasReceipt ? devices[1].files.removalIDs() : nil)
+        }
+        /// What the third device does, with one record each time.
+        func act() async throws {
+            let start: TimeInterval = removesFirst ? 1_300 : 1_170
+            switch deed {
+            case .edited, .editedThreeTimes:
+                for edit in 0..<(deed == .edited ? 1 : 3) {
+                    try await change(2, at: start + Double(edit)) { row in
+                        row.bookmarks[0].characterOffset -= 50
+                        row.readingPosition?.characterOffset -= 50
+                        if let moved = row.readingPosition?.dateOnceMoved { row.readingPosition?.lastUpdated = moved }
+                    }
+                }
+            case .listened:
+                for save in 0..<10 {
+                    let time = start + 30 * Double(save), read = place(1_000 + save, 2, time)
+                    try await change(2, at: time) { $0.readingPosition = read }
+                }
+            }
+        }
+        if removesFirst { try await remove(); try await act() } else { try await act(); try await remove() }
+        for time: TimeInterval in [1_700, 1_710, 1_720] { try await meet(at: time) }
+        return devices.map(\.library.books.count)
+    }
+}
+
 // MARK: - Clocks that differ
 
 extension SyncMergePropertyTests {

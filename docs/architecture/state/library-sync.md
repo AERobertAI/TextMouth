@@ -106,6 +106,8 @@ It also puts every change of a value this device had, removals too, right after 
 A bookmark or a list of skipped headings can also move by itself (`SyncValueCoding.canMove`), and a move comes right after the entry too.
 So a person's change of one leaves room for 1,024 moves (`SyncStamp.nextChoice`, B278).
 Nothing else has that room: a book removed on one device would come back for its mere opening on another before.
+A removal that has to follow such an entry goes past those moves (`SyncStamp.nextRemoval`, B285), so an edit of the audio on another device can't undo it.
+A reading place has no such room, so a removal goes four steps past one: past an edit or two, and before a listener who went on for some minutes.
 `latestStamp(answeredBy:)` puts a merge's repair just after what it answers so later choices can still win.
 
 ## Keys, registers, and merging
@@ -204,6 +206,7 @@ The full library baseline must show the book present, the projection must lack i
 For each eligible book the latest request supplies the stamp for the usual null `presence` entry.
 `followingWhatWasHere` moves that stamp past the entries this device wrote for the book, such as a place recorded while removal was under way, and past every value its baseline holds.
 A device whose clock is over a day ahead gives such values stamps that no other clock follows, so without this its books would come back.
+How far past an entry it goes depends on the key ([stamps](#stamps-and-the-clock)).
 At launch a newer live `presence` keeps a leftover receipt at its original time so a recovery still wins, unless that `presence` is over a day ahead of the request.
 A later change on another device can still bring back a book.
 After recording succeeds the engine retires the receipts it read, including those for books still present, except for [held removals](#holding-a-large-removal).
