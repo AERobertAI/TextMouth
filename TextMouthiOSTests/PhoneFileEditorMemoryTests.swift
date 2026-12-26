@@ -211,6 +211,29 @@ final class PhoneFileEditorMemoryTests: XCTestCase {
 
     // MARK: - One Run
 
+    /// A search may scroll to a match without changing the selection.
+    /// Keep the text and caret intact in both directions, including
+    /// composed characters and the extra line after a trailing newline.
+    func testLongRevealLeavesSelectionAndTextAlone() throws {
+        try TestMachine.skipUnlessGitHubRunner("UIKit editor layout")
+        let text = String(repeating: "Café ⠃ 🚢\n", count: 2_000)
+        let view = PhoneEditorTextView.make(text: text, usingTextKit2: true)
+        view.frame = Self.screen
+        view.layoutIfNeeded()
+        let original = NSRange(location: 2, length: 0)
+        view.selectedRange = original
+        for position in [view.endOfDocument, view.beginningOfDocument] {
+            let offset = view.offset(from: view.beginningOfDocument, to: position)
+            view.scrollRangeToVisible(NSRange(location: offset, length: 0))
+            view.layoutIfNeeded()
+            XCTAssertFalse(view.isScrollAnimating)
+            XCTAssertTrue(view.bounds.intersects(view.caretRect(for: position)))
+            XCTAssertEqual(view.selectedRange, original)
+            XCTAssertEqual(view.text, text)
+            XCTAssertNotNil(view.textLayoutManager)
+        }
+    }
+
     /// The sentence typed into the text, twice.
     private static let typed = "A pilot boat waits at the outer mark. "
 
