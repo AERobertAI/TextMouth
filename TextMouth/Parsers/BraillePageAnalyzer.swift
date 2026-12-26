@@ -999,6 +999,15 @@ package enum BraillePageAnalyzer {
             guard hasRight || left != nil else { return nil }
             // A number word alone with no text is not a head (a page number's row).
             guard !body.isEmpty || (hasRight && left != nil) else { return nil }
+            // A running head leaves "at least three blank cells" at the
+            // left (Braille Formats 2016, §1.8.2). A paragraph in cell 3
+            // or its runover in cell 1 can repeat beside a print number.
+            // Keep recognizing the older layouts with a left page number
+            // or a flush-left part number in the head.
+            if left == nil {
+                let indent = makeRow(body).indent
+                guard indent >= minGap || (indent == 0 && cells[body.range].contains(numberSign)) else { return nil }
+            }
             return PageHead(rowIndex: index, left: left, text: body)
         }
 

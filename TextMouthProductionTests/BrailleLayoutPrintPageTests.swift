@@ -191,10 +191,34 @@ final class BrailleLayoutPrintPageTests: XCTestCase {
 
     // MARK: - Reading It Back
 
+    /// Passes the laid-out cells through both file formats, including their
+    /// form feeds or page elements and blank lines, before reading the text.
+    private func readBoth(
+        _ pages: [[String]], format: BraillePageFormat, code: EnglishBrailleCode? = .unified,
+        file: StaticString = #filePath, line: UInt = #line
+    ) throws -> BrailleStructure {
+        let metadata = PEFMetadata(title: "Test", author: "", language: "en", identifier: "test", date: "2026-12-26")
+        let brf = try BrailleFileReader.pages(fromASCII: BrailleFileWriter.brf(pages: pages), kind: .brf)
+        let pef = try BrailleFileReader.pages(fromPEF: BrailleFileWriter.pef(pages: pages, metadata: metadata, format: format))
+        let read = BraillePageAnalyzer.structure(of: brf, code: code)
+        XCTAssertEqual(read, BraillePageAnalyzer.structure(of: pef, code: code), file: file, line: line)
+        return read
+    }
+
+    /// A repeated paragraph opening beside a print page number is still
+    /// text. Each of these twelve identical paragraphs must survive.
+    func testRepeatedParagraphsBesidePrintPageNumbersAreNotRunningHeads() throws {
+        let blocks = [paragraph("AGAIN", pages: ["7"])] + Array(repeating: paragraph("AGAIN"), count: 11)
+        let format = BraillePageFormat(cellsPerLine: 20, linesPerPage: 4)
+        let read = try readBoth(BrailleLayout.pages(of: blocks, format: format), format: format)
+        XCTAssertEqual(read.blocks, blocks.map(\.block))
+        XCTAssertEqual(read.pages.compactMap(\.printPageNumber).map(brailleASCII), ["#G", "A#G", "B#G", "C#G"])
+        XCTAssertEqual(read.pages.compactMap(\.braillePageLabel), ["1", "2", "3", "4"])
+    }
+
     /// TextMouth's own reader takes the numbers and the lines of dots 3-6 for page numbers and not for text: the paragraphs
     /// read back as they were, and each numbered page is found where it begins, the front matter's Roman numerals and a
-    /// number of two pages among them. No two paragraphs are the same: words that stand on line 1 of page after page beside a
-    /// number are a running head to the reader.
+    /// number of two pages among them.
     func testTheNumbersReadBackAsPages() throws {
         let starts = [["iv"], ["v"], ["1"], ["2", "3"], ["Plate"], ["5"]]
         let letters = Array("BFGHJKNPQRSTW")
@@ -204,7 +228,7 @@ final class BrailleLayoutPrintPageTests: XCTestCase {
             }
         }
         let format = BraillePageFormat(cellsPerLine: 30, linesPerPage: 10, numbersPages: true)
-        let read = BraillePageAnalyzer.structure(of: BrailleLayout.pages(of: blocks, format: format), formatted: true, code: .unified)
+        let read = try readBoth(BrailleLayout.pages(of: blocks, format: format), format: format)
         XCTAssertEqual(read.blocks.map { brailleASCII($0.text) }, blocks.map { brailleASCII($0.block.text) })
 
         // Line 1's number is a page that begins there or, after a letter, one that goes on.
