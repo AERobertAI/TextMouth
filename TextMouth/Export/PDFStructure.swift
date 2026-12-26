@@ -8,16 +8,16 @@ import Foundation
 /// A screen reader takes its heading keys, its list and table commands, and
 /// its links from these.
 enum PDFRole: String, Equatable, Sendable {
-    case document = "Document"
+    case document = "Document" // l10n: no (a PDF structure type)
     case heading1 = "H1", heading2 = "H2", heading3 = "H3", heading4 = "H4", heading5 = "H5", heading6 = "H6"
     case paragraph = "P"
-    case list = "L", listItem = "LI", label = "Lbl", listBody = "LBody"
-    case table = "Table", row = "TR", headerCell = "TH", dataCell = "TD"
-    case blockQuote = "BlockQuote"
-    case code = "Code"
-    case link = "Link"
-    case figure = "Figure"
-    case span = "Span"
+    case list = "L", listItem = "LI", label = "Lbl", listBody = "LBody" // l10n: no (PDF structure types)
+    case table = "Table", row = "TR", headerCell = "TH", dataCell = "TD" // l10n: no (PDF structure types)
+    case blockQuote = "BlockQuote" // l10n: no (a PDF structure type)
+    case code = "Code" // l10n: no (a PDF structure type)
+    case link = "Link" // l10n: no (a PDF structure type)
+    case figure = "Figure" // l10n: no (a PDF structure type)
+    case span = "Span" // l10n: no (a PDF structure type)
 
     /// The role of a heading of `level`, kept within 1 to 6.
     static func heading(level: Int) -> PDFRole {
@@ -222,7 +222,7 @@ struct PDFStructure: Equatable, Sendable {
             }
         }
         var entries = "/Type /StructElem /S /\(element.role.rawValue) /P \((element.parent.map { firstObject + $0 } ?? root)) 0 R" // l10n: no (PDF syntax)
-        if let ownPage { entries += " /Pg \(pageObjects[ownPage]) 0 R" }
+        if let ownPage { entries += " /Pg \(pageObjects[ownPage]) 0 R" } // l10n: no (PDF syntax)
         if let text = element.alternativeText { entries += " /Alt \(PDFSyntax.textString(text))" }
         if let text = element.actualText { entries += " /ActualText \(PDFSyntax.textString(text))" }
         if let attribute = element.attribute { entries += " /A \(attribute.serialized)" }

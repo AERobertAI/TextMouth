@@ -25,6 +25,34 @@ struct PDFExportError: LocalizedError, LogDescribing, Equatable {
     }
 }
 
+// MARK: - The Keys the Rewriter Reads and Sets
+
+/// The keys of PDF's dictionaries that the rewriter reads and sets, each
+/// under a name that says what it is.
+enum PDFKey {
+    static let previousTable = "Prev" // l10n: no (a PDF key)
+    static let tableStream = "XRefStm" // l10n: no (a PDF key)
+    static let length = "Length" // l10n: no (a PDF key)
+    static let filter = "Filter" // l10n: no (a PDF key)
+    static let filterParameters = "DecodeParms" // l10n: no (a PDF key)
+    static let catalog = "Root" // l10n: no (a PDF key)
+    static let pages = "Pages" // l10n: no (a PDF key)
+    static let kids = "Kids" // l10n: no (a PDF key)
+    static let type = "Type" // l10n: no (a PDF key)
+    static let metadata = "Metadata" // l10n: no (a PDF key)
+    static let size = "Size" // l10n: no (a PDF key)
+    static let language = "Lang" // l10n: no (a PDF key)
+    static let tabOrder = "Tabs" // l10n: no (a PDF key)
+    static let contents = "Contents" // l10n: no (a PDF key)
+    static let annotations = "Annots" // l10n: no (a PDF key)
+    static let structureTree = "StructTreeRoot" // l10n: no (a PDF key)
+    static let markInformation = "MarkInfo" // l10n: no (a PDF key)
+    static let viewerPreferences = "ViewerPreferences" // l10n: no (a PDF key)
+    static let structureParents = "StructParents" // l10n: no (a PDF key)
+    static let structureParent = "StructParent" // l10n: no (a PDF key)
+    static let flags = "F" // l10n: no (a PDF key)
+}
+
 // MARK: - The File Core Graphics Drew
 
 /// The PDF file that Core Graphics drew, read as far as the rewriter needs:
@@ -96,7 +124,7 @@ struct PDFDrawnFile {
                 offsets[number] = kind == "n" && offset > 0 && offset < tableOffset ? offset : nil
             }
         }
-        guard let trailer, trailer["Prev"] == nil, trailer["XRefStm"] == nil else {
+        guard let trailer, trailer[PDFKey.previousTable] == nil, trailer[PDFKey.tableStream] == nil else {
             throw PDFSyntaxError("the file has more than one cross-reference table") // l10n: no (log text)
         }
         self.offsets = offsets
@@ -151,10 +179,10 @@ struct PDFDrawnFile {
 
     /// The length a stream's `dictionary` gives, which may be an object of its own.
     private func length(of dictionary: PDFDictionary) throws -> Int? {
-        if let number = dictionary["Length"]?.referencedObject {
+        if let number = dictionary[PDFKey.length]?.referencedObject {
             return try object(number).value.integer
         }
-        return dictionary["Length"]?.integer
+        return dictionary[PDFKey.length]?.integer
     }
 
     /// The dictionary that the object `number` is.
@@ -171,7 +199,7 @@ struct PDFDrawnFile {
     /// - Throws: `PDFSyntaxError` for a filter other than Flate.
     func data(of stream: Range<Int>, in dictionary: PDFDictionary) throws -> [UInt8] {
         let stored = Array(bytes[stream])
-        switch dictionary["Filter"] {
+        switch dictionary[PDFKey.filter] {
         case nil:
             return stored
         case .name("FlateDecode")?, .array([.name("FlateDecode")])?: // l10n: no (PDF syntax)
@@ -188,8 +216,8 @@ struct PDFDrawnFile {
     func pageObjects(under node: Int, depth: Int = 16) throws -> [Int] {
         guard depth > 0 else { throw PDFSyntaxError("the page tree is too deep") } // l10n: no (log text)
         let dictionary = try dictionary(node)
-        if dictionary["Type"] == .name("Page") { return [node] } // l10n: no (PDF syntax)
-        guard let kids = dictionary["Kids"]?.array else { throw PDFSyntaxError("a page tree node has no kids") } // l10n: no (log text)
+        if dictionary[PDFKey.type] == .name("Page") { return [node] } // l10n: no (PDF syntax)
+        guard let kids = dictionary[PDFKey.kids]?.array else { throw PDFSyntaxError("a page tree node has no kids") } // l10n: no (log text)
         var pages: [Int] = []
         for kid in kids {
             guard let number = kid.referencedObject else { throw PDFSyntaxError("a page tree's kid is no reference") } // l10n: no (log text)
@@ -318,11 +346,11 @@ enum PDFFileRewriter {
         cancellation: BookExportCancellation
     ) throws {
         let drawn = try PDFDrawnFile(contentsOf: drawnURL)
-        guard let catalogNumber = drawn.trailer["Root"]?.referencedObject else {
+        guard let catalogNumber = drawn.trailer[PDFKey.catalog]?.referencedObject else {
             throw PDFSyntaxError("the trailer names no catalog") // l10n: no (log text)
         }
         let catalog = try drawn.dictionary(catalogNumber)
-        guard let pageTree = catalog["Pages"]?.referencedObject else {
+        guard let pageTree = catalog[PDFKey.pages]?.referencedObject else {
             throw PDFSyntaxError("the catalog names no pages") // l10n: no (log text)
         }
         let pageObjects = try drawn.pageObjects(under: pageTree)
@@ -350,12 +378,12 @@ enum PDFFileRewriter {
             }
             annotationObjects.append(annotations)
         }
-        let metadataNumber = catalog["Metadata"]?.referencedObject
+        let metadataNumber = catalog[PDFKey.metadata]?.referencedObject
         let annotationKeys = structure.annotationKeys()
 
         // The new objects follow the drawn file's: the elements, the
         // structure tree's root, and the parent tree.
-        let firstElement = max(drawn.offsets.count, drawn.trailer["Size"]?.integer ?? 0)
+        let firstElement = max(drawn.offsets.count, drawn.trailer[PDFKey.size]?.integer ?? 0)
 
         // The file is made only now, and removed again when the writing fails,
         // so a file that was there before is never taken for this one's.
@@ -426,7 +454,7 @@ enum PDFFileRewriter {
         /// Writes the stream object `number` of `dictionary`, holding `data`.
         func writeStream(_ number: Int, _ dictionary: PDFDictionary, _ data: [UInt8]) throws {
             var dictionary = dictionary
-            dictionary["Length"] = .number(String(data.count))
+            dictionary[PDFKey.length] = .number(String(data.count))
             newOffsets[number] = output.offset
             try output.write("\(number) 0 obj\n\(dictionary.serialized)\nstream\n") // l10n: no (PDF syntax)
             try output.write(data)
@@ -437,17 +465,17 @@ enum PDFFileRewriter {
             if place % 256 == 0 { try cancellation.checkCancelled() }
             let number = object.number
             if number == plan.catalogNumber {
-                catalog["StructTreeRoot"] = .reference(number: root, generation: 0)
-                catalog["MarkInfo"] = .dictionary(PDFDictionary(key: "Marked", .boolean(true))) // l10n: no (PDF syntax)
-                catalog["ViewerPreferences"] = .dictionary(PDFDictionary(key: "DisplayDocTitle", .boolean(true))) // l10n: no (PDF syntax)
+                catalog[PDFKey.structureTree] = .reference(number: root, generation: 0)
+                catalog[PDFKey.markInformation] = .dictionary(PDFDictionary(key: "Marked", .boolean(true))) // l10n: no (PDF syntax)
+                catalog[PDFKey.viewerPreferences] = .dictionary(PDFDictionary(key: "DisplayDocTitle", .boolean(true))) // l10n: no (PDF syntax)
                 if let language = plan.details.language {
-                    catalog["Lang"] = .string(PDFSyntax.bytes(PDFSyntax.textString(language)))
+                    catalog[PDFKey.language] = .string(PDFSyntax.bytes(PDFSyntax.textString(language)))
                 }
                 try writeObject(number, catalog.serialized)
             } else if let index = plan.pageIndexes[number] {
                 var page = try drawn.dictionary(number)
-                page["StructParents"] = .number(String(index))
-                page["Tabs"] = .name("S")
+                page[PDFKey.structureParents] = .number(String(index))
+                page[PDFKey.tabOrder] = .name("S")
                 try writeObject(number, page.serialized)
             } else if let index = plan.contentPages[number] {
                 let (value, stream) = try drawn.object(number)
@@ -455,15 +483,15 @@ enum PDFFileRewriter {
                     throw PDFSyntaxError("a page's content is no stream") // l10n: no (log text)
                 }
                 let content = try marked(drawn.data(of: stream, in: dictionary), page: index, of: structure)
-                dictionary["Filter"] = .name("FlateDecode") // l10n: no (PDF syntax)
-                dictionary["DecodeParms"] = nil
+                dictionary[PDFKey.filter] = .name("FlateDecode") // l10n: no (PDF syntax)
+                dictionary[PDFKey.filterParameters] = nil
                 try writeStream(number, dictionary, try PDFSyntax.deflate(content))
             } else if let (page, place) = plan.annotationPlaces[number] {
                 var annotation = try drawn.dictionary(number)
-                annotation["StructParent"] = .number(String(plan.annotationKeys[page][place]))
-                annotation["Contents"] = .string(PDFSyntax.bytes(PDFSyntax.textString(structure.pages[page].annotations[place].contents)))
+                annotation[PDFKey.structureParent] = .number(String(plan.annotationKeys[page][place]))
+                annotation[PDFKey.contents] = .string(PDFSyntax.bytes(PDFSyntax.textString(structure.pages[page].annotations[place].contents)))
                 // Printed with its page, as PDF/A asks of every annotation.
-                annotation["F"] = .number("4")
+                annotation[PDFKey.flags] = .number("4")
                 try writeObject(number, annotation.serialized)
             } else if number == plan.metadataNumber {
                 // The metadata is kept as plain XML, which any tool finds.
@@ -472,8 +500,8 @@ enum PDFFileRewriter {
                     throw PDFSyntaxError("the metadata is no stream") // l10n: no (log text)
                 }
                 let metadata = try drawn.data(of: stream, in: dictionary)
-                dictionary["Filter"] = nil
-                dictionary["DecodeParms"] = nil
+                dictionary[PDFKey.filter] = nil
+                dictionary[PDFKey.filterParameters] = nil
                 try writeStream(number, dictionary, metadata)
             } else if !drawn.isDrawnStructure(object.range) {
                 newOffsets[number] = output.offset
@@ -520,8 +548,8 @@ enum PDFFileRewriter {
     /// The number of the object that is the content stream of `page`.
     /// - Throws: `PDFSyntaxError` for a page with no content or more than one stream.
     private static func contentObject(of page: PDFDictionary) throws -> Int {
-        if let number = page["Contents"]?.referencedObject { return number }
-        if let streams = page["Contents"]?.array, streams.count == 1, let number = streams[0].referencedObject { return number }
+        if let number = page[PDFKey.contents]?.referencedObject { return number }
+        if let streams = page[PDFKey.contents]?.array, streams.count == 1, let number = streams[0].referencedObject { return number }
         throw PDFSyntaxError("a page's content is not one stream") // l10n: no (log text)
     }
 
@@ -529,7 +557,7 @@ enum PDFFileRewriter {
     /// page without any.
     /// - Throws: `PDFSyntaxError` for annotations that are not objects of their own.
     private static func annotationObjects(of page: PDFDictionary, in drawn: PDFDrawnFile) throws -> [Int] {
-        var listed = page["Annots"]
+        var listed = page[PDFKey.annotations]
         if let number = listed?.referencedObject { listed = try drawn.object(number).value }
         guard let listed else { return [] }
         guard let annotations = listed.array else { throw PDFSyntaxError("a page's annotations are no array") } // l10n: no (log text)
@@ -594,7 +622,7 @@ enum PDFFileRewriter {
             }
         }
         var trailer = trailer
-        trailer["Size"] = .number(String(offsets.count))
+        trailer[PDFKey.size] = .number(String(offsets.count))
         try output.write("trailer\n\(trailer.serialized)\nstartxref\n\(tableOffset)\n%%EOF\n") // l10n: no (PDF syntax)
     }
 }
