@@ -1706,6 +1706,7 @@ targets:
       - TextMouthProductionTests/FFmpegImportSnifferTests.swift
       - TextMouthProductionTests/FFmpegMetadataTests.swift
       - TextMouthProductionTests/FFmpegTestSupport.swift
+      - TextMouthProductionTests/EmailParserTests.swift
       - TextMouthProductionTests/FictionBookImportTests.swift
       - TextMouthModuleTests/FictionBookReaderTests.swift
       - TextMouthProductionTests/FileDigestTests.swift

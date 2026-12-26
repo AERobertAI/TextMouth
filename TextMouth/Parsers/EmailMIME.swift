@@ -1,0 +1,213 @@
+import Foundation
+import TextMouthBase
+
+/// A refusal gives no excerpt of a private message, even in the log.
+struct EmailDamage: LocalizedError, LogDescribing {
+    var errorDescription: String? { EmailWording.damaged }
+    var logDescription: String { "Damaged or incomplete email." } // l10n: no (debug log)
+}
+
+/// The parts of an Internet message that describe its contents (RFC 2045).
+/// Work on byte slices until the transfer encoding has been removed. A part
+/// can use an entirely different character set from its enclosing message.
+struct EmailPart {
+    let fields: [String: String]
+    let body: Data
+    let type: Field
+    let disposition: Field
+
+    /// Unfold continuation lines before decoding any encoded words. Retain
+    /// the first occurrence only. The limit includes ignored headers too.
+    init(_ bytes: Data, defaultType: String = "text/plain") throws {
+        var fields: [String: String] = [:]
+        var name = ""
+        var value = Data()
+        var rest = bytes
+        let limit = 256 * 1024
+        while !rest.isEmpty {
+            let line = try Self.takeLine(from: &rest, limit: limit)
+            guard bytes.count - rest.count <= limit else { throw DocumentTooLargeError(limit: Int64(limit)) }
+            if line.isEmpty { break }
+            if line.first == 32 || line.first == 9 {
+                value.append(line)
+                continue
+            }
+            if !name.isEmpty, fields[name] == nil { fields[name] = Self.fieldText(value) }
+            guard let colon = line.firstIndex(of: 58), colon > line.startIndex,
+                  line[..<colon].allSatisfy({ (33...126).contains($0) }) else { throw EmailDamage() }
+            name = String(decoding: line[..<colon], as: UTF8.self).lowercased()
+            value = Data(line[(colon + 1)...])
+        }
+        if !name.isEmpty, fields[name] == nil { fields[name] = Self.fieldText(value) }
+        self.fields = fields
+        self.body = rest
+        self.type = Field(fields["content-type"] ?? defaultType)
+        self.disposition = Field(fields["content-disposition"] ?? "")
+    }
+
+    /// Consume one CRLF or LF line without copying the remainder. Limit the
+    /// search itself so even a header without a newline stops promptly.
+    static func takeLine(from bytes: inout Data, limit: Int) throws -> Data {
+        let end = bytes.prefix(limit + 1).firstIndex(of: 10) ?? bytes.endIndex
+        guard end - bytes.startIndex <= limit else { throw DocumentTooLargeError(limit: Int64(limit)) }
+        let line = bytes[..<end]
+        bytes = end == bytes.endIndex ? Data() : bytes[(end + 1)...]
+        return line.last == 13 ? line.dropLast() : line
+    }
+
+    /// Headers outside encoded words can themselves contain UTF-8 (RFC 6532).
+    private static func fieldText(_ bytes: Data) -> String {
+        text(bytes, charset: nil).trimmingCharacters(in: .whitespaces)
+    }
+
+    /// Subject, sender, date and filenames must each stay on one line,
+    /// including after an encoded word has supplied a newline.
+    func header(_ name: String) -> String {
+        Self.words(fields[name] ?? "")
+    }
+
+    /// RFC 2047 discards whitespace only between adjacent encoded words.
+    /// Leave a damaged word as written so its neighbours are still read.
+    static func words(_ raw: String) -> String {
+        let pattern = #"=\?([^?\s]{1,100})\?([bBqQ])\?([^?\s]{1,4096})\?="#
+        guard raw.contains("=?"), let expression = try? NSRegularExpression(pattern: pattern) else {
+            return oneLine(raw)
+        }
+        let source = raw as NSString
+        let whole = NSRange(location: 0, length: source.length)
+        var result = ""
+        var end = 0
+        var previous = false
+        for match in expression.matches(in: raw, range: whole) {
+            let gap = source.substring(with: NSRange(location: end, length: match.range.location - end))
+            let encoded = Data(source.substring(with: match.range(at: 3)).utf8)
+            let base64 = source.substring(with: match.range(at: 2)).lowercased() == "b"
+            let bytes = base64 ? Data(base64Encoded: encoded) : unescape(encoded, marker: 61, word: true)
+            if let bytes {
+                if !previous || !gap.allSatisfy(\.isWhitespace) { result += gap }
+                result += text(bytes, charset: source.substring(with: match.range(at: 1)))
+            } else {
+                result += gap
+                result += source.substring(with: match.range)
+            }
+            previous = bytes != nil
+            end = NSMaxRange(match.range)
+        }
+        result += source.substring(from: end)
+        return oneLine(result)
+    }
+
+    /// Keep address punctuation and remove any control or line breaks.
+    static func oneLine(_ text: String) -> String {
+        text.components(separatedBy: CharacterSet.controlCharacters.union(.newlines)).joined(separator: " ")
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
+    /// As in the other text readers, valid UTF-8 wins over an obsolete
+    /// declaration. Honour multibyte Unicode encodings before that test.
+    static func text(_ bytes: Data, charset: String?) -> String {
+        let encoding = charset.flatMap { $0.utf8.count <= 100 ? TextFileDecoder.encoding(forLabel: $0) : nil }
+        if !bytes.contains(0), let utf8 = String(data: bytes, encoding: .utf8) {
+            return TextFileDecoder.droppingLeadingByteOrderMarks(utf8)
+        }
+        let text = encoding.flatMap { TextFileDecoder.decodedText(bytes, in: $0) }
+        return TextFileDecoder.droppingLeadingByteOrderMarks(text ?? TextFileDecoder.windows1252Text(bytes))
+    }
+
+    /// Do not read a cut-off base64 message as though it were complete.
+    /// An attachment never gets this far, whatever its transfer encoding.
+    func decodedBody() throws -> Data {
+        switch fields["content-transfer-encoding"]?.lowercased() {
+        case "base64":
+            let compact = body.filter { $0 != 32 && $0 != 9 && $0 != 10 && $0 != 13 }
+            guard let decoded = Data(base64Encoded: compact) else { throw EmailDamage() }
+            return decoded
+        case "quoted-printable": return Self.unescape(body, marker: 61)
+        default: return body
+        }
+    }
+
+    /// Quoted-printable, including soft wrapping, Q words (underscore
+    /// means space) and RFC 2231 percent escapes share two-digit bytes.
+    static func unescape(_ data: Data, marker: UInt8, word: Bool = false) -> Data {
+        var output = Data()
+        output.reserveCapacity(data.count)
+        var index = data.startIndex
+        while index < data.endIndex {
+            let byte = data[index]
+            index += 1
+            if byte == marker {
+                if index + 1 < data.endIndex,
+                   let high = Character(Unicode.Scalar(data[index])).hexDigitValue,
+                   let low = Character(Unicode.Scalar(data[index + 1])).hexDigitValue {
+                    output.append(UInt8(high * 16 + low))
+                    index += 2
+                    continue
+                }
+                if marker == 61, !word {
+                    if data[index...].starts(with: [13, 10]) { index += 2; continue }
+                    if data[index...].first == 10 { index += 1; continue }
+                }
+            }
+            output.append(word && byte == 95 ? 32 : byte)
+        }
+        return output
+    }
+
+    /// A semicolon inside a quoted filename belongs to that filename.
+    struct Field {
+        let token: String
+        private var parameters: [String: String] = [:]
+
+        /// Split only outside quotes, taking quoted pairs literally.
+        init(_ value: String) {
+            var pieces: [String] = []
+            var piece = ""
+            var quoted = false
+            var escaped = false
+            for character in value {
+                if escaped {
+                    piece.append(character)
+                    escaped = false
+                } else if quoted && character == "\\" {
+                    escaped = true
+                } else if character == "\"" {
+                    quoted.toggle()
+                } else if !quoted && character == ";" {
+                    pieces.append(piece)
+                    piece = ""
+                } else {
+                    piece.append(character)
+                }
+            }
+            pieces.append(piece)
+            token = pieces[0].trimmingCharacters(in: .whitespaces).lowercased()
+            for piece in pieces.dropFirst() {
+                guard let equals = piece.firstIndex(of: "=") else { continue }
+                let key = piece[..<equals].trimmingCharacters(in: .whitespaces).lowercased()
+                parameters[key] = piece[piece.index(after: equals)...].trimmingCharacters(in: .whitespaces)
+            }
+        }
+
+        /// Prefer an extended parameter to its ASCII fallback (RFC 2231).
+        /// Join continuations as bytes since one character may span two.
+        func parameter(_ name: String) -> String? {
+            if let extended = parameters[name + "*"] { return Self.extendedValue(extended) }
+            var value = ""
+            var index = 0
+            while let piece = parameters["\(name)*\(index)*"] ?? parameters["\(name)*\(index)"] {
+                value += piece
+                index += 1
+            }
+            if index == 0 { return parameters[name] }
+            return parameters[name + "*0*"] == nil ? value : Self.extendedValue(value)
+        }
+
+        /// The language between apostrophes describes the name, not its bytes.
+        private static func extendedValue(_ value: String) -> String {
+            let fields = value.split(separator: "'", maxSplits: 2, omittingEmptySubsequences: false)
+            guard fields.count == 3 else { return value }
+            return EmailPart.text(EmailPart.unescape(Data(fields[2].utf8), marker: 37), charset: String(fields[0]))
+        }
+    }
+}
