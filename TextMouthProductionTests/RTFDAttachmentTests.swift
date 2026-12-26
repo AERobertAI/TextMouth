@@ -17,15 +17,22 @@ final class RTFDAttachmentTests: XCTestCase {
         return "{{\\NeXTGraphic \(escaped) \\width80 \\height80 \\appleattachmentpadding0 \\appleaqc\n}¬}"
     }
 
-    /// The HTML the reader makes of a package whose TXT.rtf holds `body`, the
-    /// document written in the code page Cocoa names, its characters as UTF-8.
+    /// The bytes of a document that holds `body`, as Cocoa writes one: names
+    /// in UTF-8, and the character that stands for a file as the one byte of
+    /// the code page the document names.
+    private func document(_ body: String) -> Data {
+        let source = "{\\rtf1\\ansi\\ansicpg1252\\cocoartf2908\n\\f0\\fs24 \(body)}"
+        let pieces = source.components(separatedBy: "¬").map { Data($0.utf8) }
+        return Data(pieces.joined(separator: [0xAC]))
+    }
+
+    /// The HTML the reader makes of a package whose TXT.rtf holds `body`.
     private func packageHTML(_ body: String) throws -> String {
         let folder = FileManager.default.temporaryDirectory
             .appendingPathComponent("RTFDAttachmentTests-\(UUID().uuidString).rtfd", isDirectory: true)
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         addTeardownBlock { try? FileManager.default.removeItem(at: folder) }
-        let source = "{\\rtf1\\ansi\\ansicpg1252\\cocoartf2908\n\\f0\\fs24 \(body)}"
-        try Data(source.utf8).write(to: folder.appendingPathComponent("TXT.rtf"))
+        try document(body).write(to: folder.appendingPathComponent("TXT.rtf"))
         return try RTFDocumentReader.html(of: folder, as: .rtfd, includesPages: false)
     }
 
@@ -74,9 +81,7 @@ final class RTFDAttachmentTests: XCTestCase {
         XCTAssertFalse(hidden.contains("hidden.pdf"), hidden)
         XCTAssertFalse(hidden.contains("<img"), hidden)
 
-        let flat = try RTFDocumentReader.html(
-            from: Data(("{\\rtf1 Words " + attachment("notes.txt") + "}").utf8), includesPages: false
-        )
+        let flat = try RTFDocumentReader.html(from: document("Words " + attachment("notes.txt")), includesPages: false)
         XCTAssertFalse(flat.contains("notes"), flat)
     }
 
