@@ -738,6 +738,21 @@ final class PhoneShortcutTests: XCTestCase {
         XCTAssertEqual(actions, [.increaseSpeed])
     }
 
+    /// With Command held, iOS 27.2 names the shifted key "=" as well, and it is Plus all the same (B335). The key of the
+    /// Czech layout that has "%" above its "=" is not, nor is "=" without Shift. A shortcut that an older version recorded
+    /// under the wrong name keeps its key.
+    func testShiftedEqualsIsPlusWhileCommandHidesIt() throws {
+        for modified in ["=", ""] {
+            let plus = try XCTUnwrap(KeyBinding.phoneKey(.keyboardEqualSign, characters: "=", flags: [.command, .shift], modified: modified))
+            XCTAssertEqual(plus, KeyBinding(key: "+", command: true, shift: true))
+            XCTAssertEqual(plus.olderPhoneRecording, KeyBinding(key: "=", command: true, shift: true))
+        }
+        XCTAssertEqual(KeyBinding.phoneKey(.keyboardHyphen, characters: "=", flags: [.command, .shift], modified: "=")?.key, "=")
+        XCTAssertEqual(KeyBinding.phoneKey(.keyboardEqualSign, characters: "=", flags: .command, modified: "=")?.key, "=")
+        XCTAssertNil(KeyBinding(key: "+", command: true).olderPhoneRecording)
+        XCTAssertNil(KeyBinding(key: "k", command: true, shift: true).olderPhoneRecording)
+    }
+
     /// Every Works in choice survives a read from the shortcut store.
     func testWorksInChoicesAreSaved() {
         let store = makeSandboxedPreferences("PhoneWorksIn")

@@ -287,7 +287,8 @@ final class MagicTapWindow: UIWindow {
             guard permits(press) else { return true }
             let hosts = answeringHosts
             if let binding = KeyBinding.phoneKey(key) {
-                if hosts.contains(where: { run(binding, of: key, at: press.timestamp, in: $0) }) { return false }
+                for name in [binding, binding.olderPhoneRecording].compactMap({ $0 })
+                    where hosts.contains(where: { run(name, of: key, at: press.timestamp, in: $0) }) { return false }
                 if binding == .space, pressVoiceOversElement() { return false }
             }
             guard key.modifierFlags.intersection([.command, .control]).isEmpty,
