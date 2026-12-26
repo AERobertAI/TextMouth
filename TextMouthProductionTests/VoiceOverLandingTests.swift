@@ -878,6 +878,30 @@ final class VoiceOverLandingTests: XCTestCase {
             time += VoiceOverPageLandings.patience
             VoiceOverLanding.shared.pageTookFocus(page)
             XCTAssertFalse(FormattedTextView.voiceOverIsOutside(page), "VoiceOver was in the page: \(wasInPage)")
+            // The next time the window goes from the front VoiceOver is on a control, and it is back there.
+            time += VoiceOverPageLandings.patience
+            VoiceOverLanding.shared.voiceOverLanded(on: place.other)
+            NotificationCenter.default.post(name: NSWindow.didResignKeyNotification, object: place.window)
+            NotificationCenter.default.post(name: NSWindow.didBecomeKeyNotification, object: place.window)
+            VoiceOverLanding.shared.voiceOverLanded(on: place.another)
+            XCTAssertTrue(FormattedTextView.voiceOverIsOutside(page), "VoiceOver was in the page the time before: \(wasInPage)")
+        }
+    }
+
+    /// VoiceOver has just come into the page as another window comes to the front, or the page's window closes. Its landing in that other window is
+    /// where AppKit says, and not in the page.
+    func testALandingInAnotherWindowIsNotInThePage() throws {
+        let (place, page) = try placeBesideAPage()
+        let elsewhere = Place()
+        defer { elsewhere.window.close() }
+        for (what, leaves) in [
+            ("lost the keys", { NotificationCenter.default.post(name: NSWindow.didResignKeyNotification, object: place.window) }),
+            ("closed", { place.window.close() }),
+        ] as [(String, () -> Void)] {
+            VoiceOverLanding.shared.voiceOverComes(into: page)
+            leaves()
+            VoiceOverLanding.shared.voiceOverLanded(on: elsewhere.other)
+            XCTAssertTrue(VoiceOverLanding.shared.element(in: elsewhere.window) === elsewhere.other, "The page's window \(what)")
         }
     }
 
